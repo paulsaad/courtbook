@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet } from "react-native";
-import { useRouter } from "expo-router";
+import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { formatInTimeZone } from "date-fns-tz";
 import { supabase } from "../lib/supabase";
@@ -12,7 +12,6 @@ const rpc: Rpc = (fn, a) => supabase.rpc(fn, a ?? {});
 /** Draft 0149: the in-app sign of an open proposal (push is off). One line per open proposal, opening its booking. */
 export function ProposalsBanner() {
   const me = useMyId();
-  const router = useRouter();
   const q = useQuery({ queryKey: proposalsKey(me ?? ""), enabled: !!me, queryFn: () => fetchProposals(rpc, me!), refetchInterval: 60_000 });
   if (!me || q.data?.kind !== "ok" || q.data.owner !== me) return null;
   const open = q.data.rows.filter((r) => r.status === "open" && Date.parse(r.expires_at) > Date.now());
