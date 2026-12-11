@@ -217,7 +217,11 @@ function RecurringBlocks({ clubId, timezone, today, times, courts, courtName, se
 
   async function run(dry: boolean) {
     setBusy(true); setMsg(null);
-    const { data, error } = await createClient().rpc("staff_block_series", { ...args, p_dry_run: dry });
+    // every argument written out (not spread), so the stage-compatibility check can resolve this call against each schema
+    const { data, error } = await createClient().rpc("staff_block_series", {
+      p_club: args.p_club, p_courts: args.p_courts, p_isodow: args.p_isodow, p_start: args.p_start, p_end: args.p_end,
+      p_from: args.p_from, p_until: args.p_until, p_reason: args.p_reason, p_dry_run: dry,
+    });
     setBusy(false);
     if (error) { setMsg({ ok: false, text: hoursErrorText(error.message) }); if (!dry) setCheck(null); return; }
     if (dry) { setCheck((data ?? []) as SeriesRow[]); return; }
