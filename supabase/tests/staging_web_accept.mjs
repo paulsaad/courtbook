@@ -226,7 +226,16 @@ try {
   // (/api/account/close); if a step fails, the retry route or the admin page finishes it. Nothing waits for an admin.
   console.log("--- D. account deletion (M2): one confirmation closes the account; the deletion runs at once");
   sql(`update clubs set payment_mode = 'at_desk' where id = '${CLUB}'`);
-  const b1 = await D.api.rpc("book_at_desk", { p_court: COURT, p_start: at(3, "10:00"), p_end: at(3, "11:00"), p_token: randomUUID() });
+  // post-S1 (11 Dec): the 0.8.0 path, booking_quote → reserve_quoted, whatever the legacy doors say (book_at_desk is
+  // closed after S1). Answers [{ booking_id }] or { error }, as the checks below read; price_changed is an error.
+  const reserveApi = async (api, court, s0, s1, token) => {
+    const q = await api.rpc("booking_quote", { p_court: court, p_start: s0, p_end: s1 });
+    if (q.error) return q;
+    const r = await api.rpc("reserve_quoted", { p_court: court, p_start: s0, p_end: s1, p_token: token, p_quote: q.data });
+    if (r.error) return r;
+    return r.data?.booking_id ? { data: [{ booking_id: r.data.booking_id }], error: null, status: r.status } : { data: null, error: { message: `price_changed` }, status: r.status };
+  };
+  const b1 = await reserveApi(D.api, COURT, at(3, "10:00"), at(3, "11:00"), randomUUID());
   const DB1 = (Array.isArray(b1.data) ? b1.data[0] : b1.data)?.booking_id;
   record("D0", "fixture: the account has a future booking", !!DB1, errOf(b1));
   { await go(D.page, "/profile");
@@ -250,13 +259,13 @@ try {
     // refusal was about the account.
     const S0 = at(3, "12:00"), S1 = at(3, "13:00");
     const onSlot = () => sql(`select count(*) from bookings where court_id='${COURT}' and start_at='${S0}' and status <> 'cancelled'`);
-    const r = await D.api.rpc("book_at_desk", { p_court: COURT, p_start: S0, p_end: S1, p_token: randomUUID() });
+    const r = await reserveApi(D.api, COURT, S0, S1, randomUUID());
     const why = errOf(r) ?? "booked!";
     const gone = !!r.error && ((r.error.code === "23503" && /bookings_player_id_fkey/.test(why)) || why === "account_closed" || r.status === 401 || /^PGRST30[1-3]$/.test(r.error.code ?? ""));
     record("D6a", "the deleted account's old session is refused for the account itself (profile gone / account closed / token refused)", gone, `${r.error?.code ?? ""} ${why}`.trim());
     record("D6b", "and nothing was booked: no booking for the deleted account, the hour still free",
       sql(`select count(*) from bookings where player_id='${D.id}' or created_by='${D.id}'`) === "0" && onSlot() === "0", `slot ${onSlot()}`);
-    const c = await P.api.rpc("book_at_desk", { p_court: COURT, p_start: S0, p_end: S1, p_token: randomUUID() });
+    const c = await reserveApi(P.api, COURT, S0, S1, randomUUID());
     const cid = (Array.isArray(c.data) ? c.data[0] : c.data)?.booking_id;
     record("D6c", "control: a live player books that same hour with the same call",
       !c.error && !!cid && sql(`select coalesce((select player_id::text from bookings where id='${cid}'), '')`) === P.id && onSlot() === "1", errOf(c)); }
