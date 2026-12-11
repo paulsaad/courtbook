@@ -98,7 +98,7 @@ function Contact({ club, busy, run }: { club: ClubRow; busy: boolean; run: Run }
   const [email, setEmail] = useState(c.contact_email ?? "");
   return (
     <section className={section}>
-      <h2 className="font-medium">Contact</h2>
+      <h2 id="contact" className="scroll-mt-24 font-medium">Contact</h2>
       <p className="text-xs text-muted">Shown to players on the club&apos;s page. A phone number is required before the club can be published.</p>
       <label className="flex flex-col gap-1 text-sm">Phone<input className={input} inputMode="tel" autoComplete="off" value={phone} placeholder="+961 6 123 456" onChange={(e) => setPhone(e.target.value)} /></label>
       <label className="flex flex-col gap-1 text-sm">Email (optional)<input className={input} inputMode="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
@@ -168,7 +168,7 @@ function Hours({ f, setF, busy, save }: { f: Settings; setF: SetF; busy: boolean
   );
   return (
     <section className={section}>
-      <h2 className="font-medium">Hours and booking rules</h2>
+      <h2 id="hours" className="scroll-mt-24 font-medium">Hours and booking rules</h2>
       <div className="flex gap-3">
         <label className="flex flex-1 flex-col gap-1 text-sm">Opens<input className={input} type="time" step={1800} value={f.open} onChange={(e) => set("open", e.target.value)} /></label>
         <label className="flex flex-1 flex-col gap-1 text-sm">Closes<input className={input} type="time" step={1800} value={f.close === "24:00" ? "23:59" : f.close} onChange={(e) => set("close", e.target.value === "23:59" ? "24:00" : e.target.value)} /></label>
@@ -211,7 +211,7 @@ function Location({ f, setF, areas, town, busy, save }: { f: Settings; setF: Set
 
   return (
     <section className={section}>
-      <h2 className="font-medium">Location</h2>
+      <h2 id="location" className="scroll-mt-24 font-medium">Location</h2>
       <label className="flex flex-col gap-1 text-sm">Governorate
         <select className={input} value={gov} onChange={(e) => pickGov(e.target.value)}>
           <option value="">Not set</option>{areas.map((g) => <option key={g.code} value={g.code}>{g.name_en}</option>)}
@@ -271,7 +271,7 @@ function Courts({ clubId, courts, sports, busy, run }: { clubId: string; courts:
   const [surface, setSurface] = useState("");
   return (
     <section className={section}>
-      <h2 className="font-medium">Courts</h2>
+      <h2 id="courts" className="scroll-mt-24 font-medium">Courts</h2>
       <ul className="divide-y divide-grid">
         {courts.map((c) => (
           <li key={c.id} className="flex items-center justify-between py-2 text-sm">
@@ -312,7 +312,7 @@ function Prices({ clubId, courts, rules, busy, run, open, close }: { clubId: str
   const daysOf = (mask: number) => (mask === 127 ? "every day" : DAYS.filter((_, i) => mask & (1 << i)).join(" "));
   return (
     <section className={section}>
-      <h2 className="font-medium">Prices (per hour)</h2>
+      <h2 id="prices" className="scroll-mt-24 font-medium">Prices (per hour)</h2>
       <p className="text-xs text-muted">Every bookable time must be covered by a rule. A court-specific rule beats a whole-club rule.</p>
       <ul className="divide-y divide-grid">
         {rules.map((r) => (
