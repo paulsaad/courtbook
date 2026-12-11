@@ -1,0 +1,54 @@
+[
+  {
+    "booked_min": 2250.0,
+    "bookings": 27,
+    "cancelled": 3,
+    "customer_key": "player:c9000000-0000-4000-8000-0000000b0021",
+    "kind": "player",
+    "last_visit": "2026-12-09T16:30:00+00:00",
+    "name": "Ali Fares",
+    "next_visit": "2026-12-17T17:30:00+00:00",
+    "no_shows": 1,
+    "phone": "+96171300021",
+    "upcoming": 2
+  },
+  {
+    "booked_min": 1650.0,
+    "bookings": 20,
+    "cancelled": 1,
+    "customer_key": "player:c9000000-0000-4000-8000-0000000b0011",
+    "kind": "player",
+    "last_visit": "2026-12-08T14:00:00+00:00",
+    "name": "Samir Fares",
+    "next_visit": "2026-12-12T13:00:00+00:00",
+    "no_shows": 3,
+    "phone": "+96171300011",
+    "upcoming": 3
+  },
+  {
+    "booked_min": 1710.0,
+    "bookings": 19,
+    "cancelled": 3,
+    "customer_key": "player:c9000000-0000-4000-8000-0000000b0031",
+    "kind": "player",
+    "last_visit": "2026-12-09T17:00:00+00:00",
+    "name": "Samir Fares",
+    "next_visit": "2026-12-10T16:30:00+00:00",
+    "no_shows": 0,
+    "phone": "+96171300031",
+    "upcoming": 4
+  },
+  {
+    "booked_min": 1290.0,
+    "bookings": 17,
+    "cancelled": 0,
+    "customer_key": "player:c9000000-0000-4000-8000-0000000b0001",
+    "kind": "player",
+    "last_visit": "2026-12-09T15:30:00+00:00",
+    "name": "Ali Fares",
+    "next_visit": "2026-12-10T11:30:00+00:00",
+    "no_shows": 0,
+    "phone": "+96171300001",
+    "upcoming": 2
+  }
+]

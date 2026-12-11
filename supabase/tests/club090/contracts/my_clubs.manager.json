@@ -1,0 +1,24 @@
+[
+  {
+    "club_id": "c9000000-0000-4000-8000-0000000c0001",
+    "is_demo": true,
+    "name": "Cedars Sports Club",
+    "payment_mode": "at_desk",
+    "published": true,
+    "rank": 2,
+    "role": "manager",
+    "slug": "cedars",
+    "timezone": "Asia/Beirut"
+  },
+  {
+    "club_id": "c9000000-0000-4000-8000-0000000c0002",
+    "is_demo": true,
+    "name": "Tripoli Tennis Centre",
+    "payment_mode": "at_desk",
+    "published": true,
+    "rank": 3,
+    "role": "owner",
+    "slug": "tripoli-tennis",
+    "timezone": "Asia/Beirut"
+  }
+]
