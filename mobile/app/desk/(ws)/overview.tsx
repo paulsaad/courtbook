@@ -1,10 +1,11 @@
 import { useCallback, useEffect } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "../../../components/Text";
 import { Loading } from "../../../components/StateView";
 import { Card, NotYet, Row, SampleBanner, SectionTitle, Shortcut, Stat, usd } from "../../../components/desk/ui";
+import { DayStatus } from "../../../components/desk/DayStatus";
 import { deskKey, deskKV, paymentKV, useDesk } from "../../../lib/desk/context";
 import { offers, RANK_LABEL } from "../../../lib/desk/access";
 import { pendingWalkIns } from "../../../lib/desk/walkIn";
@@ -33,7 +34,10 @@ export default function Overview() {
   const ov = useQuery({ queryKey: deskKey(d, "overview", today), queryFn: () => d.source.overview(club.club_id, today), refetchInterval: 60_000 });
   const pend = useQuery({ queryKey: deskKey(d, "pending"), queryFn: () => pendingWalkIns(deskKV, d.scope ?? "none") });
   const pays = useQuery({ queryKey: deskKey(d, "payments-pending"), queryFn: () => pendingPayments(paymentKV, d.scope ?? "none"), gcTime: 0 });
-  const refetchAll = useCallback(() => [now.refetch(), day.refetch(), ov.refetch(), pend.refetch(), pays.refetch()], [now, day, ov, pend, pays]);
+  const qc = useQueryClient();
+  // the dashboard's own lines (DayStatus) refresh with the rest
+  const refetchAll = useCallback(() => [now.refetch(), day.refetch(), ov.refetch(), pend.refetch(), pays.refetch(),
+    ...["marks", "outside-hours", "staff-close", "staff-close-check"].map((k) => qc.invalidateQueries({ queryKey: deskKey(d, k) }))], [now, day, ov, pend, pays, qc, d]);
   const pull = usePullRefresh(refetchAll);
   // a refusal ("forbidden", "not_staff") re-reads the memberships; a club the account left closes the workspace
   const refusal = [info.data, now.data, day.data, ov.data].find((r) => r?.kind === "error") as { message: string } | undefined;
@@ -98,6 +102,8 @@ export default function Overview() {
                 </View>
               )) : now.isLoading ? <Loading /> : <View style={{ padding: space.lg }}><Text variant="secondary">Couldn't read the courts. Pull to refresh.</Text></View>}
             </Card>
+
+            <DayStatus overview={o} bookings={day.data?.kind === "ok" ? day.data.value.bookings : null} courts={courts} from={from} to={to} />
 
             <SectionTitle>Today</SectionTitle>
             {o ? (
