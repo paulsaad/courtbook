@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { requireClub } from "../../../components/desk/RequireClub";
 import { Alert, Linking, Platform, ScrollView, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import * as Crypto from "expo-crypto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "../../../components/Text";
 import { Button } from "../../../components/Button";
@@ -44,6 +45,8 @@ function DeskBooking() {
   const marksQ = useQuery({ queryKey: deskKey(d, "marks", day), enabled: !!b, queryFn: () => d.source.marks(club.club_id, midnightIn(day, tz).toISOString(), midnightIn(addDays(day, 1), tz).toISOString()) });
   const hoursQ = useQuery({ queryKey: deskKey(d, "hours", day), enabled: !!b, queryFn: () => d.source.hoursOn(club.club_id, day, day), staleTime: 5 * 60_000 });
   const [busy, setBusy] = useState(false);
+  // draft 0146: one request id per screen, so a retry after a lost answer replays the same registration
+  const lateReq = useRef<string>(Crypto.randomUUID());
   const [msg, setMsg] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   const [moveTo, setMoveTo] = useState<number | null>(null);
@@ -73,11 +76,21 @@ function DeskBooking() {
 
   const mark = marksQ.data?.kind === "ok" ? marksQ.data.value.find((m) => m.booking_id === b.id) : undefined;
   const ci = checkInActions(b, mark, dayKey(new Date(), tz) === day, Date.now());
-  const doArrive = async () => { setBusy(true); await after(await d.source.arrive(b.id), ended ? "Late arrival registered. No payment was recorded." : "Marked as arrived."); };
-  // Paul, 10 Dec: a late arrival can be registered the same club day, after the time ended. It records presence only,
-  // with the registration time and who registered it (the server keeps both); money is untouched.
-  const arrive = () => ended
-    ? confirm("Register a late arrival?", `The booking ended at ${timeIn(b.end_at, tz)}. This records that the guest came, registered now by you. It does not record any payment and does not change what is owed.`, "Register late arrival", doArrive)
+  const doArrive = async () => {
+    setBusy(true);
+    if (!ci.late) { await after(await d.source.arrive(b.id), "Marked as arrived."); return; }
+    const r = await d.source.lateArrival(b.id, lateReq.current);
+    if (r.kind === "ok") {
+      await after({ kind: "ok", value: true, origin: r.origin } as never,
+        `${r.value.was_no_show ? "No-show reversed; arrival" : "Late arrival"} registered at ${timeIn(r.value.arrived_at, tz)}${r.value.late_minutes ? ` (${r.value.late_minutes} min after the start)` : ""}. No payment was recorded.`);
+    } else await after(r as never, "");
+  };
+  // Paul, 10 Dec: a late arrival can be registered the same club day, after the time ended (or after a same-day
+  // no-show). It records presence only, with the registration time and who registered it; money is untouched.
+  const arrive = () => ci.late
+    ? confirm(b.status === "no_show" ? "Register the arrival and reverse the no-show?" : "Register a late arrival?",
+        `${b.status === "no_show" ? "The booking was marked a no-show. " : `The booking ended at ${timeIn(b.end_at, tz)}. `}This records that the guest came, registered now by you. It does not record any payment and does not change what is owed.`,
+        b.status === "no_show" ? "Register arrival" : "Register late arrival", doArrive)
     : void doArrive();
   const undoArrive = () => confirm("Undo the arrival?", "The booking goes back to not arrived.", "Undo arrival",
     async () => { setBusy(true); await after(await d.source.undoArrive(b.id), "Arrival undone."); });
@@ -132,7 +145,7 @@ function DeskBooking() {
             </Card>
           ) : null}
           {offers(club.rank, "money_record") ? <Button variant="secondary" label="Record a payment at the desk" onPress={() => router.push({ pathname: "/desk/money", params: { booking: b.id, day } })} /> : null}
-          {ci.arrive ? <Button label={ended ? "Register late arrival" : "Mark as arrived"} busy={busy} onPress={() => void arrive()} /> : null}
+          {ci.arrive ? <Button label={ci.late ? (b.status === "no_show" ? "Register arrival (reverses the no-show)" : "Register late arrival") : "Mark as arrived"} busy={busy} onPress={() => void arrive()} /> : null}
           {ci.undoArrive ? <Button variant="secondary" label="Undo arrival" busy={busy} onPress={undoArrive} /> : null}
           {ci.noShow ? <Button variant="secondary" label="Mark as no-show" busy={busy} onPress={noShow} /> : null}
           {!ended ? <Button variant="danger" label="Cancel: the guest cancelled" busy={busy} onPress={() => cancel(false)} /> : null}

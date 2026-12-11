@@ -29,6 +29,10 @@ export interface DeskSource {
   marks(clubId: string, fromIso: string, toIso: string): Promise<Read<DeskMark[]>>;
   /** mark_arrived / undo_arrived / undo_no_show (0143). The server decides (today only, 24 h undo). */
   arrive(bookingId: string): Promise<Read<true>>;
+  /** Draft 0146 register_late_arrival(p_booking, p_request): any time of the booking's own club day, also after its end
+   *  or after a same-day no-show (reversed in the same transaction). The time recorded is the registration's; the staff
+   *  member is the caller; money never moves (money_would_change refuses). Idempotent by the request id. */
+  lateArrival(bookingId: string, requestId: string): Promise<Read<{ arrived_at: string; late_minutes: number; was_no_show: boolean; replayed: boolean }>>;
   undoArrive(bookingId: string): Promise<Read<true>>;
   undoNoShow(bookingId: string): Promise<Read<true>>;
   /** desk_day_version (0143): a fingerprint of [fromIso, toIso) — instants, ≤ 8 days; re-read the day only when it changes. */
@@ -172,6 +176,11 @@ export function serverSource(db: RpcClient): DeskSource {
     hoursOn: (clubId, from, to) => call("club_hours_on", () => db.rpc("club_hours_on", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<HoursRow>(d)),
     marks: (clubId, from, to) => call("desk_marks", () => db.rpc("desk_marks", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<DeskMark>(d)),
     arrive: (id) => call("mark_arrived", () => db.rpc("mark_arrived", { p_booking: id }), () => true as const),
+    lateArrival: (id, req) => call("register_late_arrival", () => db.rpc("register_late_arrival", { p_booking: id, p_request: req }), (d) => {
+      const o = (d ?? {}) as Record<string, unknown>;
+      if (typeof o.arrived_at !== "string") throw new Error("unexpected answer");   // never guess an arrival
+      return { arrived_at: o.arrived_at, late_minutes: Number(o.late_minutes ?? 0), was_no_show: o.was_no_show === true, replayed: o.replayed === true };
+    }),
     undoArrive: (id) => call("undo_arrived", () => db.rpc("undo_arrived", { p_booking: id }), () => true as const),
     undoNoShow: (id) => call("undo_no_show", () => db.rpc("undo_no_show", { p_booking: id }), () => true as const),
     dayVersion: (clubId, from, to) => call("desk_day_version", () => db.rpc("desk_day_version", { p_club: clubId, p_from: from, p_to: to }), (d) => String(d ?? "")),

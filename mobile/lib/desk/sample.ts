@@ -229,6 +229,7 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
   const member = (club: string) => memberships.some((m) => m.club_id === club);
   const level = (club: string) => memberships.find((m) => m.club_id === club)?.level ?? 0;
   let lose = 0;
+  const lateReq = new Map<string, { booking: string; answer: { arrived_at: string; late_minutes: number; was_no_show: boolean; replayed: boolean } }>();
   // hours (0143 in the sample): a weekly schedule per club (absent = the club's single pair every day), date rules, series
   const week = new Map<string, { isodow: number; open_min: number; close_min: number }[]>();
   const dates = new Map<string, Map<string, { open_min: number | null; close_min: number | null; note: string | null }[]>>();
@@ -460,6 +461,25 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       const m = marks.get(id);
       if (!m?.arrived_at) marks.set(id, { booking_id: id, arrived_at: now().toISOString(), no_show_at: null, no_show_undo_until: null });
       return ok(true as const);
+    },
+    async lateArrival(id, req) {
+      const b = s.bookings.find((x) => x.id === id);
+      if (!b) return fail("not_found");
+      if (!member(courtClub(b.court_id)?.id ?? "")) return fail("forbidden");
+      const prev = lateReq.get(req);
+      if (prev) return prev.booking === id ? ok({ ...prev.answer, replayed: true }) : fail("request_conflict");
+      const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(iso));
+      if (day(b.start_at) !== day(now().toISOString())) return fail("not_today");
+      if (b.status !== "confirmed" && b.status !== "no_show") return fail("not_confirmed");
+      const m = marks.get(id);
+      if (m?.arrived_at) return ok({ arrived_at: m.arrived_at, late_minutes: Math.max(0, Math.floor((Date.parse(m.arrived_at) - Date.parse(b.start_at)) / 60_000)), was_no_show: false, replayed: true });
+      const was = b.status === "no_show" || !!m?.no_show_at;
+      b.status = "confirmed";
+      const t = now().toISOString();
+      marks.set(id, { booking_id: id, arrived_at: t, no_show_at: null, no_show_undo_until: null, arrived_by_name: "You" });
+      const answer = { arrived_at: t, late_minutes: Math.max(0, Math.floor((Date.parse(t) - Date.parse(b.start_at)) / 60_000)), was_no_show: was, replayed: false };
+      lateReq.set(req, { booking: id, answer }); s.seq++;
+      return ok(answer);
     },
     async undoArrive(id) {
       const m = marks.get(id);

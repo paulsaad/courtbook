@@ -444,18 +444,67 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   ok("H14 the series is listed (block_series read, as the website)", sl.kind === "ok" && sl.value.some((x) => x.id === sid), errOf(sl));
   const ended = await manager.endBlockSeries(sid, addDay(from, 8));
   ok("H15 ending it from the second week removes the later 2 occurrences", ended.kind === "ok" && ended.value === 2, ended.kind === "ok" ? ended.value : errOf(ended));
-  // late arrival: a confirmed booking of today that has ended; the ledger is untouched
-  const [late] = await q(`select b.id from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status = 'confirmed' and b.arrived_at is null
-                            and (b.start_at at time zone c.timezone)::date = (now() at time zone c.timezone)::date and b.end_at < now() order by b.end_at limit 1`, [CEDARS]);
-  if (late) {
-    const led0 = Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [late.id]))[0].c);
-    const a = await reception.arrive(late.id);
-    const [row] = await q(`select arrived_at, arrived_by from bookings where id = $1`, [late.id]);
-    ok("H16 late arrival (ended earlier today) is registered, with the time and who registered it", a.kind === "ok" && row.arrived_at && row.arrived_by === RECEPTION, { a: errOf(a), row });
-    ok("H17 late arrival records no money (ledger unchanged)", Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [late.id]))[0].c) === led0);
-  } else ok("H16 late arrival: no ended booking yet today (early Beirut hour), skipped", true);
-  const [y] = await q(`select b.id from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status = 'confirmed' and (b.start_at at time zone c.timezone)::date = (now() at time zone c.timezone)::date - 1 limit 1`, [CEDARS]);
-  ok("H18 yesterday's booking cannot be registered (not_today)", y ? errOf(await reception.arrive(y.id)).includes("not_today") : true);
+  // late arrival (draft 0146), deterministic at any hour (11 Dec campaign WS17): controlled bookings on a dedicated court,
+  // their times set directly (as superuser, triggers off for that statement only) so "ended earlier today" exists even at
+  // 00:01 Beirut. Never the shared fixture's rows.
+  const mk = async (startSql, endSql, status = "confirmed", court = null) => {
+    const cols = (await q(`select string_agg(quote_ident(column_name), ', ' order by ordinal_position) c from information_schema.columns
+                             where table_schema = 'public' and table_name = 'bookings' and is_generated = 'NEVER' and coalesce(identity_generation, '') <> 'ALWAYS'`))[0].c;
+    await q(`set session_replication_role = replica`);
+    try {
+      const [{ id }] = await q(`insert into bookings (${cols}) select ${cols} from jsonb_populate_record(null::bookings,
+          (select to_jsonb(b) || jsonb_build_object('id', gen_random_uuid(), 'court_id', $2::uuid, 'start_at', ${startSql}, 'end_at', ${endSql}, 'status', $3::text,
+                  'arrived_at', null, 'arrived_by', null, 'no_show_at', null, 'no_show_by', null, 'client_token', null, 'player_id', null, 'source', 'staff', 'guest_name', 'H16 guest')
+             from bookings b where b.club_id = $1 and b.status = 'confirmed' and b.court_id is not null limit 1)) returning id`, [CEDARS, court ?? hcourt, status]);
+      return id;
+    } finally { await q(`set session_replication_role = origin`); }
+  };
+  const [{ id: hcourt }] = await q(`insert into courts select * from jsonb_populate_record(null::courts,
+      (select to_jsonb(c) || jsonb_build_object('id', gen_random_uuid(), 'name', 'H16 court ' || substr(md5(random()::text), 1, 6), 'sort', 999)
+         from courts c where c.club_id = $1 and c.active limit 1)) returning id`, [CEDARS]);
+  const dayStart = `(date_trunc('day', now() at time zone 'Asia/Beirut') at time zone 'Asia/Beirut')`;
+  // ended before now, same Beirut day: [max(dayStart, now - 31 min), now - 1 s] (if now is within 2 s of midnight, wait)
+  const [{ since }] = await q(`select extract(epoch from now() - ${dayStart})::float since`);
+  if (since < 3) await new Promise((r) => setTimeout(r, 3000));
+  const endedId = await mk(`greatest(${dayStart}, now() - interval '31 minutes')`, `now() - interval '1 second'`);
+  const led0 = Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [endedId]))[0].c);
+  const m0 = JSON.stringify((await q(`select booking_money_figures($1) m`, [endedId]))[0].m);
+  const req = (await q(`select gen_random_uuid() r`))[0].r;
+  const la = await reception.lateArrival(endedId, req);
+  const [row] = await q(`select arrived_at, arrived_by, status from bookings where id = $1`, [endedId]);
+  const [ev] = await q(`select kind, by_profile, late_minutes, request_id from booking_desk_events where booking_id = $1`, [endedId]);
+  ok("H16 late arrival (ended earlier today) registered: registration time and the staff member recorded, audit row written",
+    la.kind === "ok" && !la.value.replayed && row.arrived_by === RECEPTION && ev?.kind === "late_arrival" && ev.by_profile === RECEPTION && ev.request_id === req,
+    { la: la.kind === "ok" ? la.value : errOf(la), row, ev });
+  ok("H17 late arrival records no money (ledger and money figures unchanged)",
+    Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [endedId]))[0].c) === led0 && JSON.stringify((await q(`select booking_money_figures($1) m`, [endedId]))[0].m) === m0);
+  const lateAgain = await reception.lateArrival(endedId, req);
+  ok("H17b the same request again replays the first registration (lost answer)", lateAgain.kind === "ok" && lateAgain.value.replayed && lateAgain.value.arrived_at === (la.kind === "ok" ? la.value.arrived_at : ""), lateAgain);
+  const other = await reception.lateArrival(endedId, (await q(`select gen_random_uuid() r`))[0].r);
+  ok("H17c a second staff tap (new request) answers the existing arrival, nothing new kept", other.kind === "ok" && other.value.replayed
+    && Number((await q(`select count(*) c from booking_desk_events where booking_id = $1`, [endedId]))[0].c) === 1, other);
+  // a same-day no-show: registering the arrival reverses it in the same transaction
+  // a second dedicated court: the first already holds the arrived booking at that time
+  const [{ id: hcourt2 }] = await q(`insert into courts select * from jsonb_populate_record(null::courts,
+      (select to_jsonb(c) || jsonb_build_object('id', gen_random_uuid(), 'name', 'H16 court ' || substr(md5(random()::text), 1, 6), 'sort', 998)
+         from courts c where c.club_id = $1 and c.active limit 1)) returning id`, [CEDARS]);
+  const nsId = await mk(`greatest(${dayStart}, now() - interval '31 minutes')`, `now() - interval '1 second'`, "no_show", hcourt2);
+  const ns = await reception.lateArrival(nsId, (await q(`select gen_random_uuid() r`))[0].r);
+  const [nsRow] = await q(`select status, arrived_at from bookings where id = $1`, [nsId]);
+  ok("H16b arrival after a same-day no-show: reversed (confirmed, arrived), recorded as arrival_after_no_show", ns.kind === "ok" && ns.value.was_no_show && nsRow.status === "confirmed" && nsRow.arrived_at
+    && (await q(`select kind from booking_desk_events where booking_id = $1`, [nsId]))[0]?.kind === "arrival_after_no_show", { ns: ns.kind === "ok" ? ns.value : errOf(ns), nsRow });
+  // a no-show whose time was booked again meanwhile: reversing it would double-book the court. The database refuses
+  // (exclusion constraint); finding for Main (11 Dec): the raw constraint text reaches the app, no contract error code.
+  const nsTaken = await mk(`greatest(${dayStart}, now() - interval '31 minutes')`, `now() - interval '1 second'`, "no_show", hcourt);
+  const taken = await reception.lateArrival(nsTaken, (await q(`select gen_random_uuid() r`))[0].r);
+  ok("H16c arrival after a no-show whose slot is taken again: refused, nothing changed (never a double booking)",
+    taken.kind === "error" && (await q(`select status from bookings where id = $1`, [nsTaken]))[0].status === "no_show", errOf(taken));
+  // yesterday: refused, deterministic (a booking placed yesterday on the dedicated court)
+  const yId = await mk(`${dayStart} - interval '20 hours'`, `${dayStart} - interval '19 hours'`);
+  ok("H18 yesterday's booking cannot be registered (not_today), nothing kept", errOf(await reception.lateArrival(yId, (await q(`select gen_random_uuid() r`))[0].r)).includes("not_today")
+    && (await q(`select arrived_at from bookings where id = $1`, [yId]))[0].arrived_at === null);
+  ok("H18b a cancelled booking cannot be registered (not_confirmed)", errOf(await reception.lateArrival(await mk(`greatest(${dayStart}, now() - interval '31 minutes')`, `now() - interval '1 second'`, "cancelled"), (await q(`select gen_random_uuid() r`))[0].r)).includes("not_confirmed"));
+  ok("H18c a player (no club role) cannot register an arrival (forbidden)", /forbidden|not_authenticated/.test(errOf(await player.lateArrival(endedId, (await q(`select gen_random_uuid() r`))[0].r))));
 }
 
 console.log(`\n${pass} PASS, ${fail} FAIL`);

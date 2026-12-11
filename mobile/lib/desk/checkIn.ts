@@ -6,7 +6,9 @@ import type { DeskBooking, DeskMark } from "./types";
  * club090.no_show_undo_hours, 24). Which buttons a booking offers is decided here from what the server answered; the
  * server decides again on every tap and its refusals are shown in words (never its raw text).
  */
-export type CheckInActions = { arrive: boolean; undoArrive: boolean; noShow: boolean; undoNoShow: boolean; arrivedAt: string | null };
+export type CheckInActions = { arrive: boolean; undoArrive: boolean; noShow: boolean; undoNoShow: boolean; arrivedAt: string | null;
+  /** Draft 0146: arrival registered through register_late_arrival (after the end, or reversing a same-day no-show). */
+  late: boolean };
 
 export function checkInActions(b: Pick<DeskBooking, "status" | "start_at" | "end_at">, mark: DeskMark | undefined, isToday: boolean, now: number): CheckInActions {
   const arrivedAt = mark?.arrived_at ?? null;
@@ -15,7 +17,9 @@ export function checkInActions(b: Pick<DeskBooking, "status" | "start_at" | "end
   const undoUntil = mark?.no_show_undo_until ? Date.parse(mark.no_show_undo_until) : NaN;
   return {
     arrivedAt,
-    arrive: confirmed && isToday && !arrivedAt,
+    // Paul, 10 Dec: the same club day, also after the end or after a same-day no-show (0146 reverses it)
+    arrive: (confirmed || b.status === "no_show") && isToday && !arrivedAt,
+    late: isToday && !arrivedAt && (b.status === "no_show" || (confirmed && ended)),
     undoArrive: confirmed && !!arrivedAt,
     // a guest who arrived is never a no-show (the server refuses `arrived` too)
     noShow: confirmed && started && !ended && !arrivedAt,
@@ -32,6 +36,10 @@ const TEXT: Record<string, string> = {
   not_no_show: "This booking isn't marked as a no-show any more. Pull down to refresh.",
   outside_opening_hours: "That time is outside the club's opening hours.",
   not_on_grid: "That start time isn't on the club's booking grid.",
+  // draft 0146: reversing a no-show whose time was booked again (the database refuses the overlap; no contract code yet)
+  no_double_booking_court: "That time has been booked again since the no-show, so the arrival can't be registered on it. Nothing was changed.",
+  money_would_change: "Registering the arrival would change what is owed, so it was refused. Nothing was changed. Use the money screen instead.",
+  request_conflict: "That request was already used for another booking. Close this screen and try again.",
   search_too_short: "Type at least 2 letters of a name, or 3 digits of a phone number.",
 };
 export function deskErrorText(code: string | undefined): string {
