@@ -31,13 +31,21 @@ The explicit platform responsibilities remain available, each with a written rea
 
 No financial operation is permitted solely because of platform-admin status. This covers payments, drawers, voids, refunds, waivers and adjustments.
 
+### Onboarding assistance (D-A1b, 11 Dec)
+Before MatchSlot approves a NEW club, a platform administrator may configure its identity, contact, location, courts, prices, hours and photos. Each operation is named and logged. It is not general club authority: no bookings, cancellations, moves, no-shows, blocks, staff or money, at any time. After approval the administrator only reads.
+
+### Platform money (OD-3, payouts)
+- Platform administrators read platform fees, settlements and the information legitimate platform support needs.
+- They never read a club's internal cash drawers, customers' financial histories or staff financial activity by admin status alone.
+- Payouts from MatchSlot to a club are MatchSlot's own responsibility. Recording them is off for the pilot while online payments are off.
+
 ### Customer contact data (D-P1)
 - Receptionists, managers and owners may see the phone numbers of legitimate customers of their own club: people with bookings at that club.
 - There is no global player directory and no cross-club access.
 - A player's profile is readable only by that player (and by platform administrators, read-only).
 
 ### Managers and money (D-M1)
-- Managers may view 93 days of their own club's financial history, counted in the club's own days. Owners have the same visibility period.
+- Managers may view the last 93 club days of their own club's financial history. Owners can read older history in periods of up to 93 days.
 - This grants reading only. Corrections, refunds, waivers and adjustments stay owner-only.
 
 ### Owners and publication (OD-2)
@@ -62,6 +70,12 @@ No financial operation is permitted solely because of platform-admin status. Thi
 | A-M1-2 | A manager's waiver, refund or adjustment is refused | `test.sh` S1b; `access_matrix.sh` |
 | A-OD2-1 | A new club with everything but an owner is neither approved (`club_not_ready`) nor published (`club_not_approved`) | `onboarding.sh` N4, N4b |
 | A-OD2-2 | Existing ownerless clubs keep operating, no owner is chosen automatically, and the overview names what waits for an owner | `onboarding.sh` E3, E4 |
+| A-S-1 | A new club's set-up by an admin: every listed operation works and is logged; desk, staff and money operations are refused | `setup_boundaries.sh` S1–S13; control `generic` |
+| A-S-2 | A running approval makes an admin's set-up write wait and then refuses it; a running set-up write is counted by the approval | `setup_races.sh` R1, R2; control `nolock` |
+| A-S-3 | Approval, `admin_set_club_published` and the direct update give one readiness answer, owner included for a new club; a running court removal is counted | `setup_boundaries.sh` D3–D5; `setup_races.sh` R3, R4; controls `guard`, `nolock2` |
+| A-S-4 | No admin path to a club role: no self-assignment as owner, no self-approved transfer, no staff rows | `setup_boundaries.sh` P1–P5; control `selfowner` |
+| A-OD3-1 | The club's internal money is refused to an admin who is not a member (also one who manages another club), to another club's staff and in direct table reads; platform money reads work | `setup_boundaries.sh` F1–F6; `access_matrix.sh`; `portal.sh` C0; control `od3` |
+| A-PAY-1 | Payout recording refused while the switch is off; the infrastructure works when it is on | `setup_boundaries.sh` F7, F8; `run.sh` 105w0 |
 
 ### Paul, on his phone and the website (with device acceptance; nothing is activated on staging or live for this)
 

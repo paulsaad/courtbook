@@ -161,8 +161,12 @@ def render(fns, by, calls, why, per):
          "-- Rollback: grant execute on each function to anon, authenticated (the grants they had: see the document).",
          "begin;"]
     for f in revoke:
-        S.append(f"revoke execute on function {f['sig']} from public, anon, authenticated;")
-        S.append(f"grant execute on function {f['sig']} to service_role;")
+        # (11 Dec) 0144 is the LAST stage (s8), but numbered before 0145–0153: applied in number order (CI's journeys,
+        # run.sh) a helper defined by a later draft does not exist yet, so each statement is skipped, with a notice, when
+        # its function is missing; applied last, as staged, every function exists and every statement runs
+        q = f['sig'].replace("'", "''")
+        S.append(f"do $$ begin if to_regprocedure('{q}') is null then raise notice '0144: % not defined yet (later draft), skipped', '{q}'; return; end if;")
+        S.append(f"  revoke execute on function {f['sig']} from public, anon, authenticated; grant execute on function {f['sig']} to service_role; end $$;")
     S.append("commit;")
     return doc, "\n".join(S) + "\n", revoke, keep
 

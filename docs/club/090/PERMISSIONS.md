@@ -12,27 +12,34 @@ browser by `portal.sh`.
 |---|---|---|---|---|---|
 | Overview: courts now, today's bookings, recent activity | ✓ | ✓ | ✓ | read | not found |
 | Overview: money today | — ("shown to managers and owners") | ✓ | ✓ | — (`not_permitted`) | not found |
-| Calendar, walk-ins, move, cancel, no-show, block a court | ✓ | ✓ | ✓ | read only (D-A1) | not found |
+| Calendar, walk-ins, move, cancel, no-show, block a court | ✓ | ✓ | ✓ | read only (D-A1); never during set-up either | not found |
 | Bookings list | ✓ | ✓ | ✓ | read only | not found |
 | Customers: name, phone, history — legitimate customers of THIS club only (D-P1) | ✓ | ✓ | ✓ | read only | not found (no global player directory, no cross-club access) |
 | Record a payment (cash into own drawer, card) | ✓ | ✓ | ✓ | — (never: WS23) | not found |
 | Void own payment (24 h, drawer open) | ✓ | ✓ | ✓ | — | — |
 | Day totals on the Money page | — | ✓ | ✓ | — | — |
 | Reports (usage) + CSV | — (page refused, CSV 403) | ✓ up to 93 days | ✓ up to 93 days | read | not found |
-| Money report (reading) | — | 93 club days (D-M1) | 93 club days | read (OD-3 open) | — |
+| Money report (reading) | — | the last 93 club days (D-M1) | any period, ≤ 93 days each | — (OD-3: members only) | — |
 | Refund handed back, waiver, adjustment, corrections | — | — (D-M1 grants reading only) | ✓ (reason required) | — (never) | — |
-| Courts, hours, prices, club details, close courts | — | ✓ | ✓ | — (D-A1 read-only) | — |
+| Courts, hours, prices, club details, photos | — | ✓ | ✓ | only a NEW club before approval (onboarding assistance, logged); otherwise — | — |
+| Close courts for a period | — | ✓ | ✓ | — | — |
+| Desk drawers, the desk ledger, customers' money history, staff close (internal club money) | own drawer / per booking | ✓ | ✓ | — (OD-3) | — |
+| Platform money: online payments and fees, refunds due online, settlements | — | — | ✓ (own club) | ✓ (OD-3) | — |
+| Record a payout (MatchSlot → club) | — | — | — | off for the pilot (`payouts_disabled`) | — |
 | Team: invite, change role, remove | — | reception only | ✓ (club keeps one owner) | — | — |
-| Ownership transfer | — | — | request | approves (platform duty) | — |
-| Onboarding, approval, publication, moderation, first owner | — | — | — | ✓ (platform duties, with reason, logged) | — |
+| Ownership transfer | — | — | request | approves (platform duty; never a transfer to themselves) | — |
+| Onboarding, approval, publication, moderation, first owner | — | — | — | ✓ (platform duties, with reason, logged; never themselves as owner) | — |
 | Publish a NEW club without an owner (OD-2) | — | — | — | refused (`club_not_ready` / `club_not_approved`) | — |
 
 Platform admin (D-A1, decided 11 Dec): **read-only** for a club's operational records. `club090.admin_club_changes`
 is recorded as `refused` by 0140; a missing or misspelt value is also read-only, and only a deliberate row with exactly
 `allowed` would reopen non-money changes (audited). No financial operation is ever permitted by admin status alone
 (`club_member_can`, WS23): payments, drawers, voids, refunds, waivers and adjustments need club membership and rank.
-MatchSlot's explicit platform duties stay available: onboarding, approval and publication (0153), moderation, assigning
-the first owner (0150) and approving an ownership transfer, each with a written reason and an access-log row. Money in
+MatchSlot's explicit platform duties stay available: onboarding assistance for a NEW club before approval (an explicit
+list: identity, contact, location, hours, courts, prices, photos; never staff, desk or money), approval and publication
+(0153), moderation, assigning the first owner (0150; never themselves) and approving an ownership transfer, each with a
+written reason or an access-log row. OD-3: the club's internal money is read by its members only; MatchSlot reads
+platform money (online payments and fees, settlements). Payout recording is off for the pilot. Money in
 the overview stays `not_permitted` for an admin. The website does not open `/staff/<slug>` for an admin.
 
 OD-2 (decided): a new club cannot be approved or published without an assigned owner (0153 onboarding rows; tests

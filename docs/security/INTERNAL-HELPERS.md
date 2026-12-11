@@ -9,10 +9,10 @@ Client code searched (any quoted function name in `src/` or `mobile/`, dynamic c
 - int/pilot-26nov-staging `568006c0`: 215 function names
 - staging website `62c3fefb`: 215 function names
 - candidate 9 `56e79127`: 215 function names
-- club/090-portal `e44a7af2`: 256 function names
+- club/090-portal `76b45bf4`: 256 function names
 - club/090-native `888e8d0a`: 265 function names
 
-Functions in `public` (not from an extension): 489. Executable today by anon or authenticated: 278.
+Functions in `public` (not from an extension): 490. Executable today by anon or authenticated: 278.
 **Needed by a client role: 261** (C client call, G top-level operation that checks its own caller, A 0.9.0 contract operation, P policy, V view/default/check, W trigger of a table a client role writes directly, I invoker caller that needs it).
 **Internal, to be revoked from public, anon and authenticated: 17** (service_role granted explicitly).
 

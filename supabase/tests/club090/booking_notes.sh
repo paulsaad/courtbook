@@ -7,6 +7,8 @@ PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_notes_t
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | tail -1; }
+# CONTROL=nopurge (11 Dec): the closure trigger removed → N12 must fail (B7 not wired)
+[ "${CONTROL:-}" = nopurge ] && q "drop trigger booking_notes_purge_on_closure on bookings" >/dev/null
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement' | { o=$(cat); e=$(echo "$o" | grep -m1 '^ERR '); [ -n "$e" ] && echo "$e" || echo "$o" | tail -1; }; }
 anon() { $PSQL -X -q -At -d $T -c "set role anon;" -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | tail -1; }
 n=0; fails=0
@@ -40,9 +42,9 @@ chk "N4 staff of another club: forbidden, and the same answer as a booking that 
 chk "N5 anon: no function, no table" \
   "$(anon "select count(*) from booking_notes_list('$B')") / $(anon "select count(*) from booking_notes")" \
   "ERR permission denied for function booking_notes_list / ERR permission denied for table booking_notes"
-chk "N6 only the four note functions read or write the table (no player-facing function can reach it)" \
+chk "N6 only the note functions (and the closure trigger, B7) read or write the table (no player-facing function can reach it)" \
   "$(q "select string_agg(proname, ' ' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ '\mbooking_notes\M' and proname <> 'booking_notes_list'") $(q "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'booking_notes_list'")" \
-  "add_booking_note purge_booking_notes withdraw_booking_note 1"
+  "add_booking_note booking_notes_purge_on_closure purge_booking_notes withdraw_booking_note 1"
 leak=$(for f in my_booking my_bookings_money my_booking_payment; do as $PL "select $f(array['$B']::uuid[])::text" ; as $PL "select $f('$B')::text"; done 2>/dev/null | grep -c "$SECRET")
 chk "N7 the player's own booking answers (my_booking, my_booking_payment, my_bookings_money) never carry the note" "$leak" "0"
 chk "N7b ...nor any booking answer the desk's player view could show (desk_booking as staff has no note field)" \
@@ -73,6 +75,22 @@ R4=$(q "select gen_random_uuid()")
 q "insert into booking_notes (booking_id, club_id, body, length, created_by, request_id) select '$B', '$CED', 'n' || g, 2, '$REC', gen_random_uuid() from generate_series(1, 50) g" >/dev/null
 chk "N10b at most 50 live notes per booking: too_many_notes" "$(as $REC "select add_booking_note('$B', 'one more', '$R4')")" "ERR too_many_notes"
 q "delete from booking_notes where body like 'n%' and length = 2" >/dev/null
+
+echo "== B7 (11 Dec): account closure through the real deletion step erases the player's notes at once"
+PL2=$(q "select player_id from bookings where club_id = '$CED' and player_id is not null and player_id <> '$PL' and status = 'confirmed' and start_at > now() limit 1")
+B2=$(q "select id from bookings where player_id = '$PL2' and club_id = '$CED' and status = 'confirmed' and start_at > now() limit 1")
+BP=$(q "select id from bookings where club_id = '$CED' and player_id is not null and player_id <> '$PL2' and status = 'confirmed' and start_at > now() limit 1")
+BW=$(q "select id from bookings where club_id = '$CED' and player_id is null and guest_name is not null and guest_name <> 'Former player' and status = 'confirmed' limit 1")
+for b in $B2 $BP $BW; do as $REC "select add_booking_note('$b', 'closure check $b', gen_random_uuid())" >/dev/null; done
+STAFFNOTE=$(q "select count(*) from booking_notes where created_by = '$REC' and body is not null")
+q "insert into account_deletions (subject_id, requested_via, status) values ('$PL2', 'web', 'closing')" >/dev/null   # the request, as the app makes it
+DEL=$(q "select (delete_account_data('$PL2') is not null)::text")
+chk "N12 the closing player's booking: note text erased by the deletion step itself (purged, audit row kept)" \
+  "$DEL $(q "select player_id is null from bookings where id = '$B2'") $(q "select count(*) from booking_notes where booking_id = '$B2' and body is null and purged_at is not null")$(q "select count(*) from booking_notes where booking_id = '$B2' and body is not null")" "true t 10"
+chk "N12b another player's and a walk-in guest's notes are untouched (the walk-in follows the 400-day rule only)" \
+  "$(q "select count(*) from booking_notes where booking_id in ('$BP', '$BW') and body like 'closure check %'")" "2"
+chk "N12c control: the trigger fires only on that anonymisation (a cancelled booking keeps its notes)" \
+  "$(q "update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where id = '$BP' returning 1") $(q "select count(*) from booking_notes where booking_id = '$BP' and body is not null")" "1 1"
 
 echo "== the same request sent twice at once (deterministic: the second proven waiting before the first commits)"
 R5=$(q "select gen_random_uuid()")
