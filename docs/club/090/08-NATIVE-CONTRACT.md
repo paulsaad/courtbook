@@ -15,7 +15,7 @@ database disagree. Nothing here is applied anywhere; drafts 0140–0143 wait for
   `outside_opening_hours`, `not_on_grid`). A club the caller is not a member of answers `forbidden`, exactly as a rank too
   low: the app must not tell "not yours" from "not allowed". Anything else (a constraint, a timeout) is a generic failure.
 - **Ranks.** receptionist 1 < manager 2 < owner 3; *min rank* is read from the function body. A platform admin passes
-  club gates only under decision D-A1 (open).
+  club READ gates; under decision D-A1 (decided 11 Dec: read-only) it passes no change gate and never a money one.
 - **Time.** `timestamptz` travels as UTC ISO-8601. Days (`p_day`, `p_from`, `p_to`, `on_date`) are the CLUB's local date
   (`clubs.timezone`, `Asia/Beirut` for every pilot club); minutes (`*_min`) are after the club's local midnight. Show
   times in the club's time zone, never the phone's. Every time decision (today, windows, undo limits) uses the database
@@ -189,7 +189,7 @@ Operations: 74 (75 signatures).
 
 - **Arguments:** `p_club uuid, p_from date, p_to date`
 - **Answer:** `TABLE(day date, bookings_made integer, bookings_played integer, bookings_upcoming integer, no_shows integer, cancelled integer, late_cancellations integer, reserved_future_cents bigint, earned_cents bigint, cash_received_cents bigint, card_received_cents bigint, online_received_cents bigint, platform_fee_cents bigint, refunds_at_club_cents bigint, refunds_online_cents bigint, waived_cents bigint, adjustments_cents bigint, outstanding_cents bigint, settled_cents bigint)`
-- **Kind:** read (stable); min rank: owner; manager for the last club_policy manager_money_days club days (D-M1); executable by authenticated: yes; anon: no
+- **Kind:** read (stable); min rank: owner; manager for the last club_policy manager_money_days club days (D-M1, decided 11 Dec: 93); executable by authenticated: yes; anon: no
 - **Errors:** `bad_range`, `forbidden`
 - **Time:** Club-local dates, inclusive; one row per day.
 - **Money:** Integer cents.
