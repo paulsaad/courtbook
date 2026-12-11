@@ -34,7 +34,9 @@
       ],
       "numbered": false,
       "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
-      "_why_s8": "s7 lacks 0144 (internal helper grants: permission hardening). The candidate is qualified at s8, the hardened stage."
+      "_why_s8": "s7 lacks 0144 (internal helper grants: permission hardening). The candidate is qualified at s8, the hardened stage.",
+      "finalHardening": "internal_helper_grants",
+      "_finalHardening": "The stage's last migration must be the internal-helper grants hardening (draft 0144 today): a stage without the final permission hardening is refused (config/backendStage.js)."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",

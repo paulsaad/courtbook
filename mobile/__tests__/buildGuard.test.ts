@@ -53,7 +53,7 @@ describe("build guard (G4 in code)", () => {
 // WS3 (10 Dec): the rest of the distributed-build list, each with a build that must be refused.
 import { checkResolvedConfig, approvedFromRequirements, paymentHostsProblem, profileProblem, IDS, DISTRIBUTED, DEVELOPMENT_ONLY } from "../config/buildGuard";
 // a release whose database changes are numbered (final review item 2); the real requirements are tested below
-const NUM = { backend: { minMigration: "0135", stage: { name: "s8", numbered: true, drafts: ["supabase/migrations/0136_club_roles.sql"] } } };
+const NUM = { backend: { minMigration: "0135", stage: { name: "s8", numbered: true, finalHardening: "club_roles", drafts: ["supabase/migrations/0136_club_roles.sql"] } } };
 import { normaliseHosts, isAllowedPaymentPage } from "../lib/paymentPage";
 describe("build guard WS3: E2E bundle, unapproved features, payment hosts, identifiers, version, runtime", () => {
   const none = {};
@@ -170,7 +170,7 @@ describe("app.config.ts with the guard (distributed EAS builds)", () => {
   });
   it("a correct iOS staging build resolves to the staging app (database changes taken as numbered)", () => {
     Object.assign(process.env, ios);
-    jest.doMock("../config/backendStage", () => ({ checkBackendStage: () => ({}), BackendStageError: class extends Error {} }));
+    jest.doMock("../config/backendStage", () => ({ checkBackendStage: () => ({}), BackendStageError: class extends Error {}, repoMigrations: () => null }));
     const c = load();
     jest.dontMock("../config/backendStage");
     expect([c.ios.bundleIdentifier, c.android.package, c.version, c.runtimeVersion]).toEqual([IDS.staging, IDS.staging, require("../release/requirements.json").version, { policy: "appVersion" }]);
@@ -252,7 +252,7 @@ describe("final review item 2: distributed builds need numbered database changes
     expect(() => crc(cfg, env)).toThrow(/not numbered yet \(14 drafts/);
   });
   it("the same with numbered drafts: allowed", () => {
-    expect(crc(cfg, env, real.version, { backend: { minMigration: "0135", stage: { name: "s8", numbered: true, drafts: ["supabase/migrations/0136_a.sql", "supabase/migrations/0137_b.sql"] } } })).toBeNull();
+    expect(crc(cfg, env, real.version, { backend: { minMigration: "0135", stage: { name: "s8", numbered: true, finalHardening: "internal_helper_grants", drafts: ["supabase/migrations/0136_a.sql", "supabase/migrations/0137_internal_helper_grants.sql"] } } })).toBeNull();
   });
   it.each([
     ["numbered missing", { minMigration: "0135", stage: { name: "s8", drafts: ["supabase/migrations/0136_a.sql"] } }, /not numbered yet/],
@@ -264,5 +264,50 @@ describe("final review item 2: distributed builds need numbered database changes
   ])("%s: refused", (_n, backend, why) => { expect(() => checkBackendStage({ backend })).toThrow(why); });
   it("a local run (no EAS_BUILD) is not a distributed build: not judged", () => {
     expect(crc(cfg, {})).toBeNull();
+  });
+});
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { checkBackendStage: cbs13, repoMigrations } = require("../config/backendStage");
+const pathWs13 = require("node:path");
+describe("WS13 (12 Dec): harder numbered-database guard — inventory, names, duplicates, order, final hardening", () => {
+  const m = (n: number, name = `step_${n}`) => `supabase/migrations/${String(n).padStart(4, "0")}_${name}.sql`;
+  const H = "internal_helper_grants";
+  const stage = (drafts: string[], extra: object = {}) => ({ version: "0.9.0", backend: { minMigration: "0135", stage: { name: "s8", numbered: true, finalHardening: H, drafts, ...extra } } });
+  const good = [m(136), m(137), m(138, H)];
+  const repo = [m(134), m(135), ...good];
+  it("control: complete, ordered, ending with the hardening, every file present: allowed", () => {
+    expect(cbs13(stage(good), { migrations: repo })).toMatchObject({ stage: "s8", top: "0138" });
+  });
+  it.each([
+    ["0.9.0 without stage metadata", { version: "0.9.0", backend: { minMigration: "0135" } }, undefined, /no backend stage metadata/],
+    ["the same number twice", stage([m(136), m(136, "again"), m(137, H)]), undefined, /same migration number twice/],
+    ["wrong order", stage([m(137), m(136), m(138, H)]), undefined, /not in order/],
+    ["a gap in the sequence (0137 missing)", stage([m(136), m(138, H)]), undefined, /0137 is missing/],
+    ["not starting right after the base", stage([m(137), m(138, H)]), undefined, /0136 is missing/],
+    ["missing final hardening (0144 left out)", stage([m(136), m(137)]), undefined, /does not end with the final permission hardening/],
+    ["hardening not last", stage([m(136, H), m(137)]), undefined, /does not end with the final permission hardening/],
+    ["no finalHardening named", stage(good, { finalHardening: undefined }), undefined, /names no final permission hardening/],
+    ["an invented name", stage([m(136), m(137, "invented"), m(138, H)]), repo, /does not exist in supabase\/migrations/],
+    ["a renamed file", stage([m(136), m(137), m(138, H)]), [m(135), m(136), m(137, "renamed"), m(138, H)], /does not exist/],
+    ["a repository migration left out of the stage", stage([m(136), m(137), m(138, H)]), [...repo.slice(0, 4), m(137, "other"), m(138, H)], /in the repository but not in the stage/],
+    ["numbered false with numbered files", stage(good, { numbered: false }), repo, /not numbered yet/],
+    ["uppercase file name", stage([m(136), "supabase/migrations/0137_Bad.sql", m(138, H)]), undefined, /not a numbered migration file/],
+  ])("%s: refused", (_n, req, migrations, why) => { expect(() => cbs13(req, { migrations })).toThrow(why); });
+  it("guards require the repository: a numbered stage with no migrations folder is refused", () => {
+    expect(() => cbs13(stage(good), { migrations: null, requireRepo: true })).toThrow(/folder is not available/);
+  });
+  it("a 0.8.0 release without stage metadata stays allowed (0.8.0 does not need 0140+)", () => {
+    expect(cbs13({ version: "0.8.0", backend: { minMigration: "0135" } })).toMatchObject({ stage: null });
+  });
+  it("today's real requirements: refused (drafts), and they name the final hardening", () => {
+    const real = require("../release/requirements.json");
+    expect(real.backend.stage.finalHardening).toBe(H);
+    expect(real.backend.stage.drafts[real.backend.stage.drafts.length - 1]).toContain(H);
+    expect(() => cbs13(real, { migrations: repoMigrations(pathWs13.join(__dirname, "..", "..")) })).toThrow(/not numbered yet/);
+  });
+  it("the repository's real migrations are read (sanity: 0135 is the numbered base and present)", () => {
+    const list = repoMigrations(pathWs13.join(__dirname, "..", ".."))!;
+    expect(list.some((f: string) => f.startsWith("supabase/migrations/0135_"))).toBe(true);
   });
 });

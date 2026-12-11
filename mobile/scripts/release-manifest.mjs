@@ -9,6 +9,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const { checkBackendStage, repoMigrations } = createRequire(import.meta.url)("../config/backendStage.js");
 
 const mobile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: mobile, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], ...opts }).trim();
@@ -70,7 +72,14 @@ export function verify(manifest, { profile, now = null, backendMigration = null,
   // number, so nothing can be verified until Main numbers them (requirements.json backend.stage.numbered).
   const st = manifest.backend.stage;
   if (st && st.numbered !== true) out.push(`backend stage ${st.name}: ${st.drafts?.length ?? "?"} required changes are drafts without a migration number; this release cannot be verified against any database until they are numbered`);
-  if (backendMigration !== null && backendMigration < manifest.backend.minMigration) out.push(`backend at migration ${backendMigration}; this release needs ${manifest.backend.minMigration}`);
+  // WS13: a numbered stage must also be complete, ordered, present in the repository and end with the final hardening;
+  // the database must then be at the stage's LAST migration, not merely at the numbered base.
+  let need = manifest.backend.minMigration;
+  if (st && st.numbered === true) {
+    try { need = checkBackendStage({ version: manifest.version, backend: manifest.backend }, { migrations: repoMigrations(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")) }).top ?? need; }
+    catch (e) { out.push(`backend stage: ${e.message}`); }
+  }
+  if (backendMigration !== null && backendMigration < need) out.push(`backend at migration ${backendMigration}; this release needs ${need}`);
   if (backendContract !== null && !String(manifest.backend.contract.sha).startsWith(backendContract) && !String(backendContract).startsWith(manifest.backend.contract.sha)) out.push(`backend contract ${backendContract}; this release was built for ${manifest.backend.contract.sha}`);
   return out;
 }

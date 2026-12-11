@@ -14,6 +14,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { profileTarget, resolvedConfig } from "./release-manifest.mjs";
 import { BLOCKER_CATEGORIES, blockerShape, devTools, identity, migrationLevel, notificationCapability, separation } from "./release-checks.mjs";
 
@@ -114,7 +115,13 @@ else {
 // --- database stage (0.9.0): drafts without migration numbers cannot be matched to any database
 {
   const st = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8")).backend.stage;
-  if (st) add("database stage", st.numbered === true ? "PASS" : "BLOCKED", st.numbered === true ? `stage ${st.name}: numbered` : `stage ${st.name}: ${st.drafts.length} drafts not yet numbered migrations (Main)`);
+  if (st && st.numbered !== true) add("database stage", "BLOCKED", `stage ${st.name}: ${st.drafts.length} drafts not yet numbered migrations (Main)`);
+  else if (st) {
+    // WS13: the same rule as the build and OTA guards (complete, ordered, present, ending with the final hardening)
+    const { checkBackendStage, repoMigrations } = createRequire(import.meta.url)("../config/backendStage.js");
+    try { const r = checkBackendStage(JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8")), { migrations: repoMigrations(path.join(mobile, "..")) }); add("database stage", "PASS", `stage ${st.name}: numbered, complete through ${r.top}`); }
+    catch (e) { add("database stage", "FAIL", e.message); }
+  }
 }
 
 // --- known blockers (release/requirements.json, maintained by PR)

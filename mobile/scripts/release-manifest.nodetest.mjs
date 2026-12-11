@@ -10,7 +10,10 @@ import { generate, profileTarget, resolvedConfig, verify } from "./release-manif
 const reviewed = generate({ profile: "staging", fingerprint: false });
 const now = { ...reviewed, clean: true };
 // the other properties are tested on a manifest whose drafts are numbered; the real (un-numbered) one must refuse
-const m = { ...reviewed, backend: { ...reviewed.backend, stage: { ...reviewed.backend.stage, numbered: true } } };
+// WS13: a numbered stage must be real (files present, complete, ending with the final hardening). The stand-in is the
+// repository's own 0135 above the 0134 base: the database must then reach 0135.
+const mig135 = fs.readdirSync("../supabase/migrations").find((f) => f.startsWith("0135_"));
+const m = { ...reviewed, backend: { ...reviewed.backend, minMigration: "0134", stage: { name: "s8", numbered: true, finalHardening: mig135.slice(5, -4), drafts: [`supabase/migrations/${mig135}`] } } };
 now.backend = m.backend;
 const diff = (patch, opts = {}) => verify(m, { now: { ...now, ...patch }, ...opts });
 
@@ -32,7 +35,7 @@ test("the wrong environment or channel is detected", () => {
 });
 test("a backend below the required migration is detected", () => {
   assert.match(verify(m, { now, backendMigration: "0132" }).join(), /needs 0135/);
-  assert.deepEqual(verify(m, { now, backendMigration: "0135" }), []);   // release/requirements.json minMigration
+  assert.deepEqual(verify(m, { now, backendMigration: "0135" }), []);   // the stage's last migration
 });
 test("the wrong backend contract is detected", () => {
   assert.match(verify(m, { now, backendContract: "abcdef12" }).join(), /contract/);
@@ -80,7 +83,16 @@ test("drafts without migration numbers: verify refuses (fail closed); numbered: 
   const m = base({ name: "s8", drafts: ["a", "b"], numbered: false });
   assert.match(verify(m, { now: { ...m } }).join(), /drafts without a migration number/);
   const n = base({ name: "s8", drafts: ["a"], numbered: true });
-  assert.deepEqual(verify(n, { now: { ...n } }), []);
+  assert.match(verify(n, { now: { ...n } }).join(), /not a numbered migration file/);   // WS13: "numbered" with draft-like names
+  // WS13: a numbered stage's files must exist in the repository; the database must reach the stage's LAST migration.
+  const mig = fs.readdirSync("../supabase/migrations").filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort();
+  const top = mig.filter((f) => Number(f.slice(0, 4)) <= 135).pop(), prev = mig.filter((f) => Number(f.slice(0, 4)) <= 134).pop();
+  const real = (files, fin) => ({ ...base({ name: "sX", numbered: true, finalHardening: fin, drafts: files.map((f) => `supabase/migrations/${f}`) }), backend: { ...base(null).backend, minMigration: prev.slice(0, 4), stage: { name: "sX", numbered: true, finalHardening: fin, drafts: [`supabase/migrations/${top}`] } } });
+  const ok = real([top], top.slice(5, -4));
+  assert.deepEqual(verify(ok, { now: { ...ok } }), []);
+  assert.match(verify(ok, { now: { ...ok }, backendMigration: prev.slice(0, 4) }).join(), new RegExp(`needs ${top.slice(0, 4)}`));
+  const inv = { ...ok, backend: { ...ok.backend, stage: { ...ok.backend.stage, drafts: [`supabase/migrations/${top.slice(0, 5)}invented_name.sql`], finalHardening: "invented_name" } } };
+  assert.match(verify(inv, { now: { ...inv } }).join(), /does not exist in supabase\/migrations/);
   const r = JSON.parse(fs.readFileSync("release/requirements.json", "utf8"));
   assert.equal(r.backend.stage.numbered, false);   // today: drafts; this test is changed by the PR that numbers them
 });
