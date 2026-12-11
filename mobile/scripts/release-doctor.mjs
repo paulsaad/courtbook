@@ -111,6 +111,12 @@ else {
   else { const lv = migrationLevel(r.pins ?? r.stage, JSON.parse(fs.readFileSync(pinsFile, "utf8")), reqm); add("migration level", lv.length ? "FAIL" : "PASS", lv.join("; ") || `harness stage ${r.pins ?? r.stage} reaches ${reqm}`); }
 }
 
+// --- database stage (0.9.0): drafts without migration numbers cannot be matched to any database
+{
+  const st = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8")).backend.stage;
+  if (st) add("database stage", st.numbered === true ? "PASS" : "BLOCKED", st.numbered === true ? `stage ${st.name}: numbered` : `stage ${st.name}: ${st.drafts.length} drafts not yet numbered migrations (Main)`);
+}
+
 // --- known blockers (release/requirements.json, maintained by PR)
 const req = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8"));
 const shape = blockerShape(req.blockers);

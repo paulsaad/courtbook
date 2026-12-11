@@ -43,7 +43,19 @@ function stagingSplash(plugins: ExpoConfig["plugins"]): ExpoConfig["plugins"] {
   });
 }
 
+// G4 in code: a distributed EAS build with a forbidden switch, the wrong app for its profile, or the other app's
+// database stops here (config/buildGuard.js). Local runs are unaffected.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { checkBuildEnv, checkResolvedConfig } = require("./config/buildGuard") as typeof import("./config/buildGuard");
+
 export default ({ config }: ConfigContext): ExpoConfig => {
+  checkBuildEnv(process.env);
+  const out = resolve(config);
+  checkResolvedConfig(out, process.env);   // identifiers, version and runtime of a distributed build
+  return out;
+};
+
+function resolve(config: ConfigContext["config"]): ExpoConfig {
   const base = (process.env.E2E_BUILD === "1"
     ? { ...config, updates: { ...config.updates, enabled: false } }
     : config) as ExpoConfig;
@@ -61,4 +73,4 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     plugins: stagingSplash(base.plugins),
   });
-};
+}

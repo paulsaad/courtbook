@@ -1,0 +1,240 @@
+{
+  "PN-1 home": {
+    "failedAfterMs": 5370,
+    "requestsWhileFailing": 20,
+    "shownWhileFailing": "MatchSlot | FIND | BOOK | PLAY | Book a court | Free times, today and the coming days | Find a court | Find a coach | Your areas | Choose | Up next | All bookings | No connection | No connection. Check your internet and try again. | Try again | Games that need players | See all | No connection | No connection. Check your internet and try again. | Try again",
+    "failureLines": [
+      "No connection",
+      "No connection. Check your internet and try again.",
+      "Try again"
+    ],
+    "callsWhileFailing": [
+      "POST /rest/v1/rpc/unread_notice_counts",
+      "POST /rest/v1/rpc/my_playing_prefs",
+      "POST /rest/v1/rpc/areas",
+      "POST /rest/v1/rpc/open_matches",
+      "POST /rest/v1/rpc/my_favourite_clubs",
+      "POST /rest/v1/rpc/club_discovery",
+      "POST /rest/v1/rpc/my_agenda"
+    ],
+    "recoveredRequests": 7,
+    "shownAfter": "1 | 12 | MatchSlot | FIND | BOOK | PLAY | Book a court | Free times today at 4 clubs | Padel | Tennis | Badminton | Basketball | Football | Other | Squash | Volleyball | Find a court | Find a coach | "
+  },
+  "PN-2 home": {
+    "textsBefore": 59,
+    "textsAfter": 59,
+    "kept": 58,
+    "refreshRequests": 24,
+    "added": [
+      "Free times, today and the coming days"
+    ]
+  },
+  "PN-3 home": {
+    "requests": 8,
+    "mostRepeats": 2,
+    "shown": "1 | 12 | MatchSlot | FIND | BOOK | PLAY | Book a court | Free times today at 4 clubs | Padel | Tennis | Badminton | Basketball | Football | Other | Squash | Volleyball | Find a court | Find a coach | "
+  },
+  "PN-1 courts": {
+    "failedAfterMs": 3598,
+    "requestsWhileFailing": 8,
+    "shownWhileFailing": "Courts | All sports | Badminton | Basketball | Football | Padel | Squash | Tennis | Volleyball | Near me | More | Today | 8 | Wed | 9 | Thu | 10 | Fri | 11 | Sat | 12 | Sun | 13 | Mon | 14 | Tue | 15 | Wed | 16 | Thu | 17 | Fri | 18 | Sat | 19 | Sun | 20 | Mon | 21 | Tue | 22 | Times not loaded | No connection | No connection. Check your internet and try again. | Try again",
+    "failureLines": [
+      "No connection",
+      "No connection. Check your internet and try again.",
+      "Try again"
+    ],
+    "callsWhileFailing": [
+      "GET /rest/v1/sports?select=code%2Cname_en%2Cactive&order=name_en.asc",
+      "POST /rest/v1/rpc/my_playing_prefs",
+      "POST /rest/v1/rpc/club_day_order"
+    ],
+    "recoveredRequests": 6,
+    "shownAfter": "Courts | All sports | Badminton | Basketball | Football | Padel | Squash | Tennis | Volleyball | All Lebanon | Add your areas | Near me | More | Today | 8 | Wed | 9 | Thu | 10 | Fri | 11 | Sat | 12 | "
+  },
+  "PN-2 courts": {
+    "textsBefore": 86,
+    "textsAfter": 85,
+    "kept": 84,
+    "refreshRequests": 14,
+    "added": [
+      "Couldn't refresh · times as of #:#"
+    ]
+  },
+  "PN-3 courts": {
+    "requests": 7,
+    "mostRepeats": 2,
+    "shown": "Courts | All sports | Badminton | Basketball | Football | Padel | Squash | Tennis | Volleyball | All Lebanon | Add your areas | Near me | More | Today | 8 | Wed | 9 | Thu | 10 | Fri | 11 | Sat | 12 | "
+  },
+  "PN-1 bookings": {
+    "failedAfterMs": 3560,
+    "requestsWhileFailing": 3,
+    "shownWhileFailing": "No connection | No connection. Check your internet and try again. | Try again",
+    "failureLines": [
+      "No connection",
+      "No connection. Check your internet and try again.",
+      "Try again"
+    ],
+    "callsWhileFailing": [
+      "POST /rest/v1/rpc/my_agenda"
+    ],
+    "recoveredRequests": 2,
+    "shownAfter": "Bookings | Upcoming | Past and cancelled | All | Courts | Games | This week | SAT | 12 | DEC | GAME | 17:00 to 18:30 | Synthetic Pay-at-Club · Padel match | You're organising | SAT | 12 | DEC | COURT "
+  },
+  "PN-2 bookings": {
+    "textsBefore": 68,
+    "textsAfter": 69,
+    "kept": 68,
+    "refreshRequests": 6,
+    "added": [
+      "Couldn't refresh · bookings as of #:#"
+    ]
+  },
+  "PN-3 bookings": {
+    "requests": 3,
+    "mostRepeats": 2,
+    "shown": "Bookings | Upcoming | Past and cancelled | All | Courts | Games | This week | SAT | 12 | DEC | GAME | 17:00 to 18:30 | Synthetic Pay-at-Club · Padel match | You're organising | SAT | 12 | DEC | COURT "
+  },
+  "PN-1 games": {
+    "failedAfterMs": 3584,
+    "requestsWhileFailing": 14,
+    "shownWhileFailing": "Games | Post a game | All sports | Badminton | Basketball | Football | Padel | Squash | Tennis | Volleyball | Today | This week | Any time | All of Lebanon | My level | No connection | No connection. Check your internet and try again. | Try again",
+    "failureLines": [
+      "No connection",
+      "No connection. Check your internet and try again.",
+      "Try again"
+    ],
+    "callsWhileFailing": [
+      "GET /rest/v1/sports?select=code%2Cname_en%2Cactive&order=name_en.asc",
+      "POST /rest/v1/rpc/open_matches",
+      "POST /rest/v1/rpc/my_levels",
+      "POST /rest/v1/rpc/areas",
+      "POST /rest/v1/rpc/my_account_status"
+    ],
+    "recoveredRequests": 5,
+    "shownAfter": "Games | Post a game | All sports | Badminton | Basketball | Football | Padel | Squash | Tennis | Volleyball | Today | This week | Any time | All of Lebanon | My level | Updated 16:23 | 16 open games |"
+  },
+  "PN-2 games": {
+    "textsBefore": 167,
+    "textsAfter": 167,
+    "kept": 166,
+    "refreshRequests": 14,
+    "added": [
+      "Couldn't refresh · games as of #:#"
+    ]
+  },
+  "PN-3 games": {
+    "requests": 6,
+    "mostRepeats": 2,
+    "shown": "Games | Post a game | All sports | Badminton | Basketball | Football | Padel | Squash | Tennis | Volleyball | Today | This week | Any time | All of Lebanon | My level | Updated 16:23 | 16 open games |"
+  },
+  "PN-1 activity": {
+    "failedAfterMs": 3571,
+    "requestsWhileFailing": 6,
+    "shownWhileFailing": "No connection | No connection. Check your internet and try again. | Try again",
+    "failureLines": [
+      "No connection",
+      "No connection. Check your internet and try again.",
+      "Try again"
+    ],
+    "callsWhileFailing": [
+      "GET /rest/v1/notifications?select=id%2Ckind%2Cmatch_id%2Cbooking_id%2Cbody",
+      "POST /rest/v1/rpc/my_agenda"
+    ],
+    "recoveredRequests": 2,
+    "shownAfter": "Synthetic Cy left your game | Padel match · Wed 16 Dec 18:00 · Synthetic Pay-at-Club | 1 min ago · Opens the game | The court booking for your game was cancelled. | Choose what to do: link another boo"
+  },
+  "PN-2 activity": {
+    "textsBefore": 32,
+    "textsAfter": 32,
+    "kept": 32,
+    "refreshRequests": 6,
+    "added": []
+  },
+  "PN-3 activity": {
+    "requests": 3,
+    "mostRepeats": 2,
+    "shown": "Synthetic Cy left your game | Padel match · Wed 16 Dec 18:00 · Synthetic Pay-at-Club | 1 min ago · Opens the game | The court booking for your game was cancelled. | Choose what to do: link another boo"
+  },
+  "PN-1 notifications": {
+    "failedAfterMs": 305,
+    "requestsWhileFailing": 0,
+    "shownWhileFailing": "Notifications | Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app.",
+    "failureLines": [],
+    "callsWhileFailing": [],
+    "recoveredRequests": 0,
+    "shownAfter": "Notifications | Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app."
+  },
+  "PN-2 notifications": {
+    "textsBefore": 2,
+    "textsAfter": 2,
+    "kept": 2,
+    "refreshRequests": 0,
+    "added": []
+  },
+  "PN-3 notifications": {
+    "requests": 0,
+    "mostRepeats": 0,
+    "shown": "Notifications | Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app."
+  },
+  "PN-1 messages": {
+    "failedAfterMs": 5311,
+    "requestsWhileFailing": 5,
+    "shownWhileFailing": "No connection | No connection. Check your internet and try again. | Try again",
+    "failureLines": [
+      "No connection",
+      "No connection. Check your internet and try again.",
+      "Try again"
+    ],
+    "callsWhileFailing": [
+      "POST /rest/v1/rpc/my_conversations",
+      "POST /rest/v1/rpc/unread_notice_counts"
+    ],
+    "recoveredRequests": 2,
+    "shownAfter": "Padel game | Wed 16 Dec 18:00–19:30 · Synthetic Pay-at-Club | New messages | Tennis game | Thu 17 Dec 18:00–19:30 · Synthetic Pay-at-Club | Padel game | Sat 12 Dec 17:00–18:30 · Synthetic Pay-at-Club "
+  },
+  "PN-2 messages": {
+    "textsBefore": 11,
+    "textsAfter": 13,
+    "kept": 11,
+    "refreshRequests": 5,
+    "added": [
+      "Couldn't refresh your messages. Showing the last update.",
+      "Try again"
+    ]
+  },
+  "PN-3 messages": {
+    "requests": 3,
+    "mostRepeats": 2,
+    "shown": "Padel game | Wed 16 Dec 18:00–19:30 · Synthetic Pay-at-Club | New messages | Tennis game | Thu 17 Dec 18:00–19:30 · Synthetic Pay-at-Club | Padel game | Sat 12 Dec 17:00–18:30 · Synthetic Pay-at-Club "
+  },
+  "PN-1 profile": {
+    "failedAfterMs": 3667,
+    "requestsWhileFailing": 16,
+    "shownWhileFailing": "Profile | ? | Signed in | Signed in as your account | Edit profile | Sign out | Sports and levels | Couldn't load your sports just now. Check your connection. | Open sports | Activity | Where I play | Help & Feedback | Account and privacy | Sign out of all devices | Delete account | About this app | Version | mock (build mock) | Runtime | mock | Channel | mock | Code | Built-in | Test tools (test builds only) | Lose the connection when reserving | Off | Answer lost | Request lost | Answer lost: the booking is really made, then the app acts as if the answer never arrived. | \n | Request lost: nothing is sent; the app acts as if the request never left. | \n | While on, the app cannot check bookings either. Closing the app turns this off. | Connection log | Shown online · safeguards online · server answers 0 (last never) · no answer 0 | 0 s ago: phone says connected yes, server reachable yes ",
+    "failureLines": [
+      "Couldn't load your sports just now. Check your connection."
+    ],
+    "callsWhileFailing": [
+      "POST /rest/v1/rpc/my_account_deletion",
+      "POST /rest/v1/rpc/my_photo",
+      "GET /rest/v1/profiles?select=name&id=eq.a0000000-0000-4000-8000-0000000000",
+      "POST /rest/v1/rpc/my_account_status",
+      "GET /rest/v1/profiles?select=name%2Cphone%2Csports&id=eq.a0000000-0000-400",
+      "POST /rest/v1/rpc/my_levels"
+    ],
+    "recoveredRequests": 6,
+    "shownAfter": "Profile | SA | Synthetic Alex | Signed in as your account | Edit profile | Sign out | Sports and levels | Add the sports you play, then a level for each. Optional. It helps you find games that suit yo"
+  },
+  "PN-2 profile": {
+    "textsBefore": 76,
+    "textsAfter": 76,
+    "kept": 76,
+    "refreshRequests": 18,
+    "added": []
+  },
+  "PN-3 profile": {
+    "requests": 7,
+    "mostRepeats": 1,
+    "shown": "Profile | SA | Synthetic Alex | Signed in as your account | Edit profile | Sign out | Sports and levels | Add the sports you play, then a level for each. Optional. It helps you find games that suit yo"
+  }
+}

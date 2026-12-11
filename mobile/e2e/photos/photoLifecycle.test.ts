@@ -38,6 +38,10 @@ const pick = (f: { file: string; width: number | null; height: number | null }) 
 };
 const dims = (p: string) => execFileSync("python3", ["-c", "import sys; from PIL import Image; im=Image.open(sys.argv[1]); print(im.width, im.height, im.format)", p]).toString().trim().split(" ");
 
+// CI generates the files and sets REQUIRE_PHOTO_FIXTURES=1: there, missing files FAIL instead of skipping (review item 4)
+test("the real photo fixtures are present where they are required", () => {
+  if (process.env.REQUIRE_PHOTO_FIXTURES === "1") expect(manifest.length).toBeGreaterThan(0);
+});
 (manifest.length ? describe : describe.skip)("real fixtures through the app's preparation", () => {
   test.each(manifest.filter((m) => m.width).map((m) => [m.file, m] as const))("%s → a square JPEG of at most 1024 px, under the upload limit", async (_f, m) => {
     const prepared = await pick(m);

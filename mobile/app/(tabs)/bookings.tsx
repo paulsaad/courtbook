@@ -1,3 +1,4 @@
+import { ProposalsBanner } from "../../components/ProposalsBanner";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
@@ -73,6 +74,7 @@ export default function Bookings() {
     >
       <ScreenTitle title="Bookings" />
       <PendingReservationBanner />
+      <ProposalsBanner />
       <Segmented options={[{ key: "upcoming", label: "Upcoming" }, { key: "past", label: "Past and cancelled" }]} value={view} onChange={setView} />
       <View style={styles.filters} accessibilityRole="radiogroup" accessibilityLabel="Show">
         {([["all", "All"], ["booking", "Courts"], ["match", "Games"]] as const).map(([k, label]) => (

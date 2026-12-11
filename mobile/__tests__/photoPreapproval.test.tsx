@@ -165,6 +165,22 @@ describe("Profile with pre-approval", () => {
     expect(pick).not.toHaveBeenCalled();
     expect(screen.getByTestId("photo-problem").props.children).toBe(PHOTO_TEXT.uploadsUnavailable);
   });
+  // 11 Dec (CI flake on 457708e8, review item 4): the tap's handler can belong to a render from BEFORE the failed refresh
+  // (React had not re-rendered yet). Deterministic reproduction: keep that render's handler, fail the refresh, call it.
+  // Before the fix the picker opened (the stale render said "moderation on"); now the cache's latest state is read too.
+  it("round 4 (race): a handler from before the failed refresh does not open the picker", async () => {
+    server([row({ state: "approved", approved_version: 5 })]);
+    const client = qc();
+    const pick = jest.fn(async () => null);
+    await render(<QueryClientProvider client={client}><ProfilePhotoActions userId="A" pick={pick} cleanup={() => {}} /></QueryClientProvider>);
+    const b = await screen.findByTestId("photo-choose");
+    const stale = b.props.onClick ?? b.props.onPress;                // this render's closure: canUpload true
+    mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo" ? { data: null, error: { code: "08006", message: "offline" } } : { data: null, error: null }));
+    await client.refetchQueries({ queryKey: ["my-photo"] }).catch(() => {});   // outside act: no re-render forced
+    await act(async () => { await stale(); });
+    expect(pick).not.toHaveBeenCalled();
+    expect(screen.getByTestId("photo-problem").props.children).toBe(PHOTO_TEXT.uploadsUnavailable);
+  });
   it("round 4: the capability is read again just before sending; if moderation is gone, nothing is sent", async () => {
     server([row({ state: "approved", approved_version: 5 })]);
     const send = jest.fn(async () => ({ status: 200, body: { version: 9, state: "pending" } }));
