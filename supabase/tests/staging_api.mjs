@@ -118,6 +118,10 @@ try {
   const rowOf = (r) => (Array.isArray(r.data) ? r.data[0] : r.data);
   const DOOR = sql("select coalesce((select value from app_settings where key = 'legacy_booking'), '(no setting)')");
   console.log(`legacy booking doors (app_settings legacy_booking): ${DOOR}${DOOR === "allowed" ? " — open (before S1)" : " — closed (after S1)"}`);
+  // reserve_quoted books only what booking_quote can quote: a published club a player can see. The demo club is hidden
+  // from players only when hide_demo_clubs is on (a live-only switch): then this suite cannot book there, and says so.
+  record("Q0", "the demo club is visible to players (hide_demo_clubs not on), so booking_quote can quote the test courts",
+    sql("select coalesce((select value from app_settings where key = 'hide_demo_clubs'), 'false')") !== "true", "hide_demo_clubs is on");
   // the 0.8.0 path: the player is shown booking_quote and sends that same quote back to reserve_quoted. Answers in the
   // shape the checks below read: [{ booking_id, payment_id, already }] or { error }. price_changed (nothing recorded)
   // becomes an error so it can never pass as a booking.
