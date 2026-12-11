@@ -85,6 +85,7 @@ export type Block = { id: string; court_id: string; start_at: string; end_at: st
 /** Database error names → what the desk sees */
 export const ERRORS: Record<string, string> = {
   exceeds_balance: "That is more than this club is owed. Check the balance above. Money that was never collected does not count.",
+  payouts_disabled: "Recording payouts is switched off for the pilot (online payments are off). Nothing was recorded.",
   never_collected: "This payment was never collected, so there is nothing to refund.",
   not_refund_due: "That payment is not awaiting a refund.",
   bad_amount: "Enter an amount greater than zero.",
