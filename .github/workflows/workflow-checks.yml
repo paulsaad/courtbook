@@ -42,6 +42,18 @@ jobs:
         run: bash .github/scripts/eas-app-env.test.sh
       - name: An iOS pilot build needs valid App Store signing credentials (mocked answers)
         run: bash .github/tests/eas-credentials-check.test.sh
+      - name: The iOS provisioning profile must fit the app (synthetic profiles; entitlements, team, bundle, devices, certificate, expiry)
+        run: node --test .github/tests/ios-profile.test.mjs
+      - name: A stale recorded database stage is refused (Staging database run titles; both directions)
+        run: node --test .github/tests/stage-record-check.test.mjs
+      - name: checks_only never writes to EAS (static check of mobile-build.yml and the scripts it calls)
+        run: python3 .github/tests/checks-only.py
+      - name: database-stage decision (unknown stops a real build; only warns in checks_only)
+        run: bash .github/tests/stage-policy.sh
+      - name: OTA updates pass the same gates as builds, and never replace newer code (WS7)
+        run: |
+          python3 .github/tests/ota-workflow.py
+          node --test .github/tests/ota-order-check.test.mjs
       - name: The build's feature switches are read reliably (fake eas; failures, secret switches, formats)
         run: bash .github/tests/eas-build-env.test.sh
       - name: Deletion-retry probe never sends the real bearer before the final call (fake curl; protected, public, broken)
