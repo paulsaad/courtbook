@@ -1,5 +1,6 @@
 import { STATE_LABEL } from "@/lib/club/onboarding";
 import Link from "next/link";
+import { isMissingFunction } from "@/lib/missingFunction";
 import PortalShell, { Card, Empty, Problem } from "@/components/club/PortalShell";
 import { can, portalContext } from "@/lib/club/portal";
 
@@ -25,6 +26,8 @@ export default async function SetupPage({ params }: { params: Promise<{ slug: st
   ]);
   // WS5 (0153): MatchSlot's onboarding state and the first-owner item; absent before 0153 (the page works without them)
   const onbRes = await supabase.rpc("club_onboarding_status", { p_club: club.club_id });
+  // only "not there yet" (before 0153) is shown as nothing; any other failure is a failed page (W1), as for the reads above
+  if (onbRes.error && !isMissingFunction(onbRes.error)) return <PortalShell club={club} clubs={clubs} active="setup" title="Courts, hours & prices"><Problem what="the set-up" /></PortalShell>;
   const onb = (onbRes.error ? [] : onbRes.data ?? []) as { state: string; item: string; required: boolean; ok: boolean; detail: string | null }[];
   const onbState = onb[0]?.state ?? null;
   const owner = onb.find((x) => x.item === "owner" && x.required);

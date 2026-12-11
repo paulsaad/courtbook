@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
+import { isMissingFunction } from "@/lib/missingFunction";
 import NewClubForm from "../NewClubForm";
 import WorkNav from "@/components/WorkNav";
 import { STATE_LABEL } from "@/lib/club/onboarding";
@@ -15,8 +16,10 @@ export default async function AdminClubs() {
   if (!me?.roles?.includes("admin")) return <main className="p-6">Admins only.</main>;
   const { data: clubs } = loaded(await supabase.from("clubs").select("id, name, slug, active, service_fee_usd, courts(count)").order("name"), "the clubs");
   // WS6 (0153): every club's onboarding at a glance (state, owner, what is missing); absent before 0153
+  // a failed read is a failed page (W1), never an empty overview; only "not there yet" (before 0153) is shown as nothing
   const onbRes = await supabase.rpc("admin_clubs_onboarding");
-  const onb = new Map(((onbRes.error ? [] : onbRes.data ?? []) as { club_id: string; state: string; owner_count: number; missing_required: string | null; waiting_for_an_owner: string | null }[]).map((o) => [o.club_id, o]));
+  const onbRows = onbRes.error && isMissingFunction(onbRes.error) ? [] : loaded(onbRes, "the clubs").data ?? [];
+  const onb = new Map((onbRows as { club_id: string; state: string; owner_count: number; missing_required: string | null; waiting_for_an_owner: string | null }[]).map((o) => [o.club_id, o]));
   return (
     <>
     <WorkNav area="admin" active="clubs" />
