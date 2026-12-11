@@ -197,8 +197,9 @@ try {
     const want = sql(`select ((now() at time zone 'Asia/Beirut')::date + 9)::text`);
     await page.waitForURL(new RegExp(`/staff/cedars\\?date=${want}`), { timeout: 15000 }).catch(() => {});
     ok("F3 Open day goes to that day's calendar", page.url().includes(`date=${want}`), page.url());
-    await go(page, "/staff/cedars/bookings?q=444909&all=1");
-    ok("F4 phone digits find the same two", (await page.locator("text=Zz Findme Karam").count()) === 2);
+    // 0151 (campaign III, WS4): a number is searched from its start; the middle digits "444909" no longer match
+    await go(page, "/staff/cedars/bookings?q=71%20444%209&all=1");
+    ok("F4 the start of the phone finds the same two", (await page.locator("text=Zz Findme Karam").count()) === 2);
     await go(page, "/staff/cedars/bookings?q=44&all=1");
     ok("F5 two digits are not a search: the one-day list, no error", page.url().includes("all=1") && !(await page.locator("text=Couldn't load").count()) && (await page.getByRole("form", { name: "Filters" }).count()) === 1);
     await ctx.close();
