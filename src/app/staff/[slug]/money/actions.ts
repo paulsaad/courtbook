@@ -113,3 +113,29 @@ export async function ownerEntry(_prev: RecordState, form: FormData): Promise<Re
   revalidatePath(`/staff/${slug}/money`);
   return { ok: kind === "refund" ? "Money handed back, recorded." : kind === "waiver" ? "Waiver recorded." : "Adjustment recorded." };
 }
+
+const CLOSE_REFUSAL: Record<string, string> = {
+  forbidden: "Only the club's owner can close another person's drawer. Nothing was changed.",
+  note_required: "Explain the difference (or the reason \"other\"): how much and why, without customer names. Nothing was changed.",
+  bad_close_reason: "Choose why you are closing this drawer. Nothing was changed.",
+  session_closed: "That drawer is already closed. Nothing was changed.",
+  use_own_close: "This is your own drawer: close it in \u201cYour cash drawer\u201d. Nothing was changed.",
+  bad_amount: "Enter the cash you counted (0 or more). Nothing was changed.",
+  not_found: "That drawer no longer exists. Nothing was changed.",
+};
+/** Paul's D1 (12 Dec): the owner closes a drawer someone else left open (a revoked or unavailable cashier), counted,
+ *  with a reason code and, when it differs, an explanation (D3). The cashier stays the drawer's cashier. */
+export async function ownerCloseDrawer(_prev: RecordState, form: FormData): Promise<RecordState> {
+  const slug = String(form.get("slug") ?? ""); const session = String(form.get("session") ?? ""); const request = String(form.get("request") ?? "");
+  const counted = cents(form.get("counted")); const reason = String(form.get("reason") ?? ""); const note = String(form.get("note") ?? "").trim();
+  if (!Number.isFinite(counted) || counted < 0) return { error: "Enter the cash you counted (0 or more)." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("owner_close_cash_session", { p_session: session, p_counted_cents: counted, p_reason: reason, p_note: note || null, p_request: request });
+  if (error) {
+    const code = Object.keys(CLOSE_REFUSAL).find((k) => error.message?.startsWith(k));
+    return code ? { error: CLOSE_REFUSAL[code] } : { error: "We couldn't confirm the close. Reload the page: it shows whether the drawer is still open.", uncertain: true };
+  }
+  revalidatePath(`/staff/${slug}/money`);
+  const d = data as { difference_cents?: number; replayed?: boolean } | null; const diff = Number(d?.difference_cents ?? 0);
+  return { ok: `${d?.replayed ? "Already closed by this form." : "Drawer closed on their behalf."} ${diff === 0 ? "The count matches." : `Difference recorded: ${diff > 0 ? "+" : "\u2212"}$${(Math.abs(diff) / 100).toFixed(2)}.`} The cashier stays recorded as the cashier.` };
+}

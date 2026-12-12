@@ -49,7 +49,7 @@ settle() {  # <booking> <a name for the reasons>: paid in full, with a void whos
   e=$(led "$1" payment "$due" null); led "$1" void "-$due" "'$2 paid twice'" "$e" >/dev/null; led "$1" payment "$due" "'cash from $2'" >/dev/null; }
 note() { as $REC "select add_booking_note('$1', '$2', gen_random_uuid())" >/dev/null; }
 RM() {  # <who> <reason code> <booking ids...>: the removal of exactly those bookings
-  local who=$1 why=$2; shift 2; local arr; arr=$(printf "'%s'," "$@"); as $who "select club_remove_guest_details('$CED', array[${arr%,}]::uuid[], '$why', gen_random_uuid())"; }
+  local who=$1 why=$2; shift 2; local arr; arr=$(printf "'%s'," "$@"); as $who "select club_remove_guest_details('$CED', array[${arr%,}]::uuid[], '$why', 'seen_in_person', gen_random_uuid())"; }
 DETAILS() { q "select coalesce(guest_name, '-') || '|' || coalesce(guest_phone, '-') || '|' || (customer_removed_at is not null) from bookings where id = '$1'"; }
 NOTES() { q "select count(*) from booking_notes where booking_id = '$1' and body is not null"; }
 
@@ -93,14 +93,14 @@ chk "I8 a closed account's booking: use_account_deletion; an earlier removal: al
   "$(RM $MAN asked_at_desk $CLOSED) $(RM $MAN asked_at_desk $A1) $(RM $MAN asked_at_desk $A2 $A1) $(DETAILS $A2)" \
   "ERR use_account_deletion ERR already_removed ERR already_removed Sami Test|-|false"
 chk "I9 an empty selection, a repeated id: bad_selection; a reason outside the list: bad_removal_reason" \
-  "$(as $MAN "select club_remove_guest_details('$CED', array[]::uuid[], 'asked_at_desk', gen_random_uuid())") $(RM $MAN asked_at_desk $A2 $A2) $(RM $MAN 'Sami asked me' $A2)" \
+  "$(as $MAN "select club_remove_guest_details('$CED', array[]::uuid[], 'asked_at_desk', 'seen_in_person', gen_random_uuid())") $(RM $MAN asked_at_desk $A2 $A2) $(RM $MAN 'Sami asked me' $A2)" \
   "ERR bad_selection ERR bad_selection ERR bad_removal_reason"
 chk "I10 the bookings never ticked keep their details, here and at Tripoli" \
   "$(q "select count(*) from bookings where id in ('$A2','$B2','$F2','$M1') and customer_removed_at is null") $(NOTES $A2)$(NOTES $B2)$(NOTES $F2)" "4 111"
 
 echo "== G. what goes, what stays, who may"
 chk "G1 refused: a receptionist, another club's staff, a player (forbidden); no request id" \
-  "$(RM $REC asked_at_desk $A2) $(RM $OTH asked_at_desk $A2) $(RM $PLY asked_at_desk $A2) $(as $MAN "select club_remove_guest_details('$CED', array['$A2']::uuid[], 'asked_at_desk', null)")" \
+  "$(RM $REC asked_at_desk $A2) $(RM $OTH asked_at_desk $A2) $(RM $PLY asked_at_desk $A2) $(as $MAN "select club_remove_guest_details('$CED', array['$A2']::uuid[], 'asked_at_desk', 'seen_in_person', null)")" \
   "ERR forbidden ERR forbidden ERR forbidden ERR request_required"
 chk "G2 every removed booking: name 'Removed customer', no phone, marked; no note text; every ledger reason '[removed on request]'" \
   "$(q "select count(*) from bookings where id in ($REMOVED) and guest_name = 'Removed customer' and guest_phone is null and customer_removed_at is not null") $(q "select count(*) from booking_notes where booking_id in ($REMOVED) and body is not null") $(q "select count(*) from club_ledger where booking_id in ($REMOVED) and reason is not null and reason <> '[removed on request]'")" \
@@ -116,12 +116,12 @@ LEAK=$($PSQL -X -q -At -d $T -c "do \$\$ declare r record; k int; tot int := 0; 
   end loop; raise notice 'total %', tot; end \$\$" 2>&1 | grep -oE 'leak [^ ]+|total [0-9]+' | tr '\n' ' ')
 chk "G4 the removed people's names and numbers are in no text column of any table" "$LEAK" "total 0 "
 chk "G5 each request: a reason code and a reference the database made (RR-<date>-<n>), the booking ids, no free-text column; the access log carries the reference" \
-  "$(q "select count(*) from customer_removal_requests where reference ~ '^RR-[0-9]{8}-[0-9]+$' and reason_code = any (removal_reason_codes())") $(q "select count(*) from club_access_log l join customer_removal_requests r on r.reference = l.reason where l.action = 'customer_details_removed'") $(q "select count(*) from information_schema.columns where table_name = 'customer_removal_requests' and data_type = 'text' and column_name not in ('reference', 'reason_code', 'processed_by_rank')")" \
+  "$(q "select count(*) from customer_removal_requests where reference ~ '^RR-[0-9]{8}-[0-9]+$' and reason_code = any (removal_reason_codes())") $(q "select count(*) from club_access_log l join customer_removal_requests r on r.reference = l.reason where l.action = 'customer_details_removed'") $(q "select count(*) from information_schema.columns where table_name = 'customer_removal_requests' and data_type = 'text' and column_name not in ('reference', 'reason_code', 'identity_check', 'processed_by_rank')")" \
   "6 6 0"
 RQ=$(q "select gen_random_uuid()"); G9=$(mk "Ziad Test" "03 101 202" -17); settle $G9 "guest of G9"; note $G9 "note for G9"
-FIRSTREF=$(as $MAN "select r->>'reference' from club_remove_guest_details('$CED', array['$G9']::uuid[], 'asked_at_desk', '$RQ') r")
+FIRSTREF=$(as $MAN "select r->>'reference' from club_remove_guest_details('$CED', array['$G9']::uuid[], 'asked_at_desk', 'seen_in_person', '$RQ') r")
 chk "G6 the same request again (a lost response): its first answer, replayed; the same id for another selection or person: request_conflict" \
-  "$(as $MAN "select (r->>'replayed') || ' ' || (r->>'reference' = '$FIRSTREF') from club_remove_guest_details('$CED', array['$G9']::uuid[], 'asked_at_desk', '$RQ') r") $(as $OWN "select club_remove_guest_details('$CED', array['$G9']::uuid[], 'asked_at_desk', '$RQ')") $(as $MAN "select club_remove_guest_details('$CED', array['$A2']::uuid[], 'asked_at_desk', '$RQ')")" \
+  "$(as $MAN "select (r->>'replayed') || ' ' || (r->>'reference' = '$FIRSTREF') from club_remove_guest_details('$CED', array['$G9']::uuid[], 'asked_at_desk', 'seen_in_person', '$RQ') r") $(as $OWN "select club_remove_guest_details('$CED', array['$G9']::uuid[], 'asked_at_desk', 'seen_in_person', '$RQ')") $(as $MAN "select club_remove_guest_details('$CED', array['$A2']::uuid[], 'asked_at_desk', 'seen_in_person', '$RQ')")" \
   "true true ERR request_conflict ERR request_conflict"
 GU=$(mk "Upcoming Test" "03 303 404" 3); GO=$(mk "Owing Test" "03 505 606" -16)
 chk "G7 refused while a ticked booking is still ahead (has_upcoming_bookings) or owes money (money_open); nothing changed" \
@@ -157,7 +157,7 @@ chk "X2 a manager cannot redact; an unknown kind: bad_kind; another club: forbid
   "ERR forbidden ERR bad_kind ERR forbidden"
 # Campaign IV (WS12): another club's rows named under the owner's OWN club id: not found, untouched
 TB=$(q "set session_replication_role = replica; insert into bookings (club_id, court_id, guest_name, start_at, end_at, status, source, price_usd)
-        select '$TRI', id, 'Tripoli guest', now() - interval '20 days', now() - interval '20 days' + interval '1 hour', 'confirmed', 'staff', 10 from courts where club_id = '$TRI' limit 1 returning id" | head -1)
+        select '$TRI', id, 'Tripoli guest', (current_date - 20 + time '04:00') at time zone 'Asia/Beirut', (current_date - 20 + time '05:00') at time zone 'Asia/Beirut', 'confirmed', 'staff', 10 from courts where club_id = '$TRI' limit 1 returning id" | head -1)
 TL=$(q "insert into club_ledger (club_id, booking_id, kind, method, amount_cents, recorded_by, request_id, reason) values ('$TRI', '$TB', 'adjustment', null, 0, '$OWN', gen_random_uuid(), 'Tripoli text') returning id" | head -1)
 TS=$(q "insert into cash_sessions (club_id, opened_by, float_cents, closed_at, counted_cents, expected_cents, difference_note) values ('$TRI', '$OWN', 0, now(), 0, 0, 'Tripoli note') returning id" | head -1)
 chk "X4 the owner names another club's ledger row and drawer under her own club: not_found; their text untouched" \
@@ -190,6 +190,11 @@ chk "R3 recorded: the admin reads the health (fresh, no error, nothing overdue);
   "$(as $ADM "select (h->>'stale') || ' ' || coalesce(h->>'last_error', 'none') || ' ' || (h->>'notes_overdue') from club_retention_health() h") $(q "select record_club_retention_failure('57014')") $(as $ADM "select club_retention_health()->>'last_error'")" \
   "false none 0  57014"
 
+# Paul's P4 (12 Dec): reasonable identity verification, recorded as a code (never a document number or a name)
+P4=$(mk "Pia Verify" "03 444 555" -33); settle $P4 "Pia"
+chk "I11 no identity verification, or one outside the list: identity_not_verified, nothing changed; with one: removed, the code recorded" \
+  "$(as $MAN "select club_remove_guest_details('$CED', array['$P4']::uuid[], 'asked_at_desk', null, gen_random_uuid())") $(as $MAN "select club_remove_guest_details('$CED', array['$P4']::uuid[], 'asked_at_desk', 'looked honest', gen_random_uuid())") $(DETAILS $P4 | cut -d'|' -f1) $(as $MAN "select club_remove_guest_details('$CED', array['$P4']::uuid[], 'asked_by_phone', 'called_back_on_booking_phone', gen_random_uuid())->>'bookings'") $(q "select identity_check from customer_removal_requests where '$P4' = any(booking_ids)")" \
+  "ERR identity_not_verified ERR identity_not_verified Pia Verify 1 called_back_on_booking_phone"
 echo; echo "$n checks, $fails failed"
 [ $fails = 0 ] && echo "PRIVACY: PASS" || echo "PRIVACY: FAIL"
 exit $([ $fails = 0 ] && echo 0 || echo 1)

@@ -7,12 +7,12 @@
   {
    "draft": "supabase/drafts/0140_club_roles.sql",
    "migration": "supabase/migrations/0136_club_roles.sql",
-   "sha256": "ae404e80444a57f1735e7eefafb01c006107d2309c5004d8796bd76d25152a06"
+   "sha256": "27630f6a6e13f8b465f0ac571922988f2ef973f783c7d7deaebf90aa5a0ff3c3"
   },
   {
    "draft": "supabase/drafts/0141_club_money.sql",
    "migration": "supabase/migrations/0137_club_money.sql",
-   "sha256": "4866b6d6536f735bd00eccda49ef5ffdc0ec3803443acedd393993bb72c7b4aa"
+   "sha256": "4832cba1c7265f6a0c9129d80ae2a8fc31c3fec81288165769c5cefd98675b38"
   },
   {
    "draft": "supabase/drafts/0142_club_portal_reads.sql",
@@ -37,7 +37,7 @@
   {
    "draft": "supabase/drafts/0146_late_arrival.sql",
    "migration": "supabase/migrations/0142_late_arrival.sql",
-   "sha256": "9716d93e18109f72588812922a8244bff7027324d4721321d92dc86fb8d61189"
+   "sha256": "4b2b602a61e47956376428d05e57ab3b4da88c7e4af9a509c66403c9ff34c7cb"
   },
   {
    "draft": "supabase/drafts/0147_staff_close.sql",
@@ -57,7 +57,7 @@
   {
    "draft": "supabase/drafts/0151_club_customers.sql",
    "migration": "supabase/migrations/0146_club_customers.sql",
-   "sha256": "cb6484605bc5efb008c67dccab260bfbdb7881896b9c646d3f77141eeff226cf"
+   "sha256": "d7531c059462b2fdbd0d596e37148646f3a063999fac86d9e04dda28b7b46f4b"
   },
   {
    "draft": "supabase/drafts/0152_desk_history.sql",
@@ -67,17 +67,17 @@
   {
    "draft": "supabase/drafts/0153_club_onboarding.sql",
    "migration": "supabase/migrations/0148_club_onboarding.sql",
-   "sha256": "b33bae667fda20572ac77b970cbf3ac8c7739fa06b541127ae9a928ff3439b0d"
+   "sha256": "be6ded94124af2529a1b78e3679b7b360adf5f40b948dfa8214268cf2f107a69"
   },
   {
    "draft": "supabase/drafts/0144_internal_helper_grants.sql",
    "migration": "supabase/migrations/0149_internal_helper_grants.sql",
-   "sha256": "09a306ce083142c60665a0530fc3e248e65ed55b8806dc32b8942b0a4da724cb"
+   "sha256": "de5d941a5060653c24e45ae5ac300b2a272279cd7d60a22a44c843934a88b08b"
   }
  ],
  "schema": {
   "method": "supabase/tools/attest/schema_fingerprint.sql",
-  "local_build": "c254042962b0d5469b8a5a78db45c30b",
+  "local_build": "c2eb1ca8ee0dd7729ba029fd99eddb72",
   "note": "local PostgreSQL 16 build of 0001-0135 + these files, no fixture; calibrate before comparing with a hosted database"
  }
 }

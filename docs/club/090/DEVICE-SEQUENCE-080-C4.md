@@ -1,6 +1,10 @@
-# 0.8.0 device-fixture campaign: the sequence as it stands on 12 Dec (Campaign IV, WS28)
+# 0.8.0 device-fixture campaign: the sequence as it stands on 12 Dec (Campaign IV, WS28; corrected 12 Dec, Paul's priority 5)
 
-Nothing here was run, loaded, retired or removed. This page updates the one-page operator checklist (#379,
+**Correction (12 Dec, Paul):** S1 (closing the legacy booking doors on staging) and the verification after it, manual
+and automated, are **completed**. They were listed below as operations still to execute; they are now recorded as done
+and must not be run again. The remaining operations start at step 8 (after the pre-checks 0–2).
+
+Nothing on this page was run, loaded, retired or removed by Main. This page updates the one-page operator checklist (#379,
 `docs/release/OPERATOR-CHECKLIST-080.md`, 11 Dec) to the heads read on GitHub at about 01:45 UTC on 12 Dec (read-only).
 The detailed steps, expected outputs and stop rules are unchanged in `OPERATOR-RUNBOOK-080-FINAL.md` (#379).
 
@@ -25,10 +29,6 @@ The only change from the 11 Dec checklist is step 0.
 | ☐ | 0 | Paul | — | — | **#419 merged** (record correction: staging at 0135). #393's content is already in int through #433 |
 | ☐ | 1 | Main | no | — | int `568006c0` or later, #410 in it, fixture ref `2af15931…` |
 | ☐ | 2 `device_fixtures_check` | Paul + approval | no | — | `fixture state: none`, `0 0 0 0` |
-| ☐ | 3 | — | — | — | B1–B7 done (register §16a); repeat only if a phone changed |
-| ☐ | 4 `check` | Paul + approval | no | — | 127 migrations to `0135_push_token_possession.sql`, nothing pending; Main writes "S1 prerequisites met" |
-| ☐ | 5–6 S1 | Paul + approval | **yes** | `close the legacy booking doors on staging` | the postcheck passes; then the post-S1 verification (#433) |
-| ☐ | 7 | Paul + approval, phones | throwaway rows only | — | the 0.8.0 phones still book; 0.7.x answers `update_required` |
 | ☐ | 8–9 fixtures | Paul + approval | **yes** | `load device fixtures on staging` + evidence `2af15931…` | the loaded counts match the runbook |
 | ☐ | 10 | Paul, phones | — | — | the device sessions are done (Aux's C9 guide) |
 | ☐ | 11 retire | Paul + approval | **yes** | `retire device fixture accounts on staging` | the same day as step 9 |
@@ -36,6 +36,18 @@ The only change from the 11 Dec checklist is step 0.
 | ☐ | 13 remove | Paul + approval | **yes** | `remove device fixtures on staging` | `0 0 0 0` |
 | ☐ | 14 | Paul + approval | no | — | the real-data check is clean |
 | ☐ | 15 | Paul | — | — | staging sign-off |
+
+### Already completed (record only; do not execute again)
+
+| Step | What | Evidence |
+|---|---|---|
+| 3 | B1–B7 (register §16a) | done before S1 |
+| 4 `check` | 127 migrations to `0135_push_token_possession.sql`, nothing pending | done before S1 |
+| 5–6 S1 | the legacy booking doors closed on staging (phrase `close the legacy booking doors on staging`); postcheck passed | completed (Paul, 11 Dec) |
+| 6b | automated post-S1 verification (#433, merged into int at `568006c0`) | completed |
+| 7 | manual post-S1 verification on the phones (0.8.0 still books; 0.7.x answers `update_required`) | completed (Paul) |
+
+If a phone or a build changes before step 8, step 3's checks are repeated for that phone only; S1 is never repeated.
 
 ## Interplay with 0.9.0 (new on this page)
 

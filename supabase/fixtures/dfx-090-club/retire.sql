@@ -26,8 +26,12 @@ declare gen int := current_setting('dfx.gen')::int; tag text := 'dfx-090-club.1-
         clubs_ uuid[]; accounts uuid[]; a uuid; n_cancel int; ledger_before text; log_before text; log_max bigint;
         drawers_before text; reasons_before jsonb; bad int; n_redacted int;
 begin
-  if not (coalesce(current_setting('courtbook.fixture_target', true), '') = 'local-disposable' and current_database() like 'club090%') then   -- coalesce: an unset mark is NULL, and "if not NULL" would not refuse
-    raise exception 'refusing: dfx-090-club.1 retires only in a marked local scratch copy of club090 (staging: a separate reviewed workflow)';
+  -- 12 Dec: staging only through the reviewed workflow (marker, target mark and Paul's exact phrase)
+  if not ((coalesce(current_setting('courtbook.fixture_target', true), '') = 'staging-reviewed'
+           and coalesce(current_setting('courtbook.fixture_authorized', true), '') = 'retire club fixture dfx-090-club.1 on staging'
+           and to_regclass('staging_meta.applied') is not null)
+          or (coalesce(current_setting('courtbook.fixture_target', true), '') = 'local-disposable' and current_database() like 'club090%')) then   -- coalesce: an unset mark is NULL
+    raise exception 'refusing: dfx-090-club.1 retires only in a marked local scratch copy of club090, or on staging through the reviewed workflow with Paul''s phrase';
   end if;
   perform 1 from clubs where fixture_generation = tag order by id for update;   -- one retirement at a time
   select array_agg(id order by id) into clubs_ from clubs where fixture_generation = tag;
@@ -36,6 +40,11 @@ begin
     raise notice 'dfx-090-club.1 g% is already retired: nothing to do', gen; return;
   end if;
   select array_agg(id order by id) into accounts from auth.users where email ~ ('^club\.[a-z0-9.]+\.g' || gen || '@courtbook\.test$');
+  -- staging: only the workflow's fixed fixture ids (df09GG00-…), never another account whose e-mail happens to match
+  if coalesce(current_setting('courtbook.fixture_target', true), '') = 'staging-reviewed'
+     and exists (select 1 from unnest(coalesce(accounts, '{}')) x where x::text !~ ('^df09' || lpad(gen::text, 2, '0') || '00-0000-4000-8000-0000000000[0-9]{2}$')) then
+    raise exception 'refusing: an account matching the fixture e-mails of g% is not a fixture sign-in', gen;
+  end if;
   -- the protected records, fingerprinted before (compared after: unchanged)
   select md5(coalesce(string_agg((to_jsonb(l) - 'reason')::text, '|' order by l.id), '')) into ledger_before from club_ledger l where l.club_id = any(clubs_);
   select coalesce(jsonb_object_agg(l.id::text, l.reason), '{}') into reasons_before from club_ledger l where l.club_id = any(clubs_);
@@ -52,9 +61,13 @@ begin
   end loop;
   delete from auth.users where id = any(coalesce(accounts, '{}'));
   -- 3. walk-ins still ahead: cancelled by the club
+  -- (12 Dec, E3: a checked-in booking is cancelled only by an exceptional path; this retirement of SYNTHETIC records is
+  -- MatchSlot's own server work, so it passes the guard explicitly, for this one statement)
+  perform set_config('club090.cancel_after_arrival', 'on', true);
   update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club'
    where club_id = any(clubs_) and status in ('confirmed', 'pending') and start_at > now();
   get diagnostics n_cancel = row_count;
+  perform set_config('club090.cancel_after_arrival', 'off', true);
   -- 4. hidden and retired, for good
   update clubs set active = false, unpublished_at = coalesce(unpublished_at, now()), unpublished_reason = 'dfx-090-club.1 retired',
                    fixture_retired_at = now() where id = any(clubs_);

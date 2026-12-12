@@ -39,7 +39,7 @@ alter table club_access_log drop constraint if exists club_access_log_action_che
 alter table club_access_log add constraint club_access_log_action_check check (action = any (array['invited', 'invitation_revoked',
   'accepted', 'confirmed', 'role_changed', 'removed', 'left', 'transfer_requested', 'transfer_accepted', 'transfer_approved',
   'transfer_refused', 'transfer_cancelled', 'transfer_expired', 'admin_access', 'owner_assigned', 'closed_account',
-  'club_approved', 'club_published', 'club_unpublished', 'customer_details_removed', 'text_redacted']));
+  'club_approved', 'club_published', 'club_unpublished', 'customer_details_removed', 'text_redacted', 'drawer_closed_by_owner']));
 
 -- The new columns are MatchSlot's record. authenticated holds table-level UPDATE on clubs (the admin page writes the
 -- table directly under the "admin update" policy), so a column revoke would not hold: a trigger refuses any signed-in

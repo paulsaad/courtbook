@@ -5,6 +5,9 @@ import { removeGuest, type RemoveState } from "./actions";
 export type RemovableVisit = { booking_id: string; label: string };
 const REASONS: [string, string][] = [["asked_at_desk", "Asked at the desk"], ["asked_by_phone", "Asked by phone"], ["asked_by_email", "Asked by e-mail"],
   ["asked_through_matchslot", "Asked through MatchSlot"], ["legal_request", "A legal request"]];
+// Paul's P4 (12 Dec): reasonable identity verification, recorded as how it was done (never a document number)
+const IDENTITY: [string, string][] = [["seen_in_person", "Seen in person (we recognise them, or they showed ID)"], ["called_back_on_booking_phone", "Called back on the phone number of these bookings"],
+  ["reply_from_known_email", "A reply from an e-mail address we already know is theirs"], ["verified_legal_request", "A verified legal request"]];
 
 /** A walk-in customer's removal request (managers and owners; the database refuses anyone else). The bookings are
  *  ticked one by one: a shared name or phone never decides who someone is. */
@@ -23,6 +26,8 @@ export function RemoveGuest({ slug, club, visits }: { slug: string; club: string
           ))}
         </fieldset>
         <label className="block text-sm">How it was asked<select name="reason" required className="mt-1 h-11 w-full rounded-xl border border-grid px-3">{REASONS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+        <label className="block text-sm">How you checked who is asking<select name="identity" required defaultValue="" className="mt-1 h-11 w-full rounded-xl border border-grid px-3"><option value="" disabled>Choose</option>{IDENTITY.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+        <p className="text-xs text-muted">Don&apos;t write or keep an ID number: only how you checked is recorded.</p>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" className="h-5 w-5" />I checked who is asking and these bookings are theirs</label>
         {s?.error && <p role="alert" className="text-sm text-danger">{s.error}</p>}
         <button disabled={pending} className="h-11 rounded-xl border border-danger px-4 text-sm font-semibold text-danger">{pending ? "Removing…" : "Remove their details"}</button>

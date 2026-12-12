@@ -206,14 +206,19 @@ alter table club_access_log drop constraint if exists club_access_log_action_che
 alter table club_access_log add constraint club_access_log_action_check check (action = any (array['invited', 'invitation_revoked',
   'accepted', 'confirmed', 'role_changed', 'removed', 'left', 'transfer_requested', 'transfer_accepted', 'transfer_approved',
   'transfer_refused', 'transfer_cancelled', 'transfer_expired', 'admin_access', 'owner_assigned', 'closed_account',
-  'customer_details_removed', 'text_redacted']));
+  'customer_details_removed', 'text_redacted', 'drawer_closed_by_owner']));
 create or replace function removal_reason_codes() returns text[] language sql immutable as $$
   select array['asked_at_desk', 'asked_by_phone', 'asked_by_email', 'asked_through_matchslot', 'legal_request'] $$;
+create or replace function removal_identity_codes() returns text[] language sql immutable as $$
+  select array['seen_in_person', 'called_back_on_booking_phone', 'reply_from_known_email', 'verified_legal_request'] $$;
+revoke all on function removal_identity_codes() from public, anon, authenticated;
 create table if not exists customer_removal_requests (
   id            bigint generated always as identity primary key,
   club_id       uuid not null references clubs(id),
   reference     text not null unique,
   reason_code   text not null check (reason_code = any (removal_reason_codes())),
+  -- Paul's P4 (12 Dec): how the person asking was verified to be the person on the ticked bookings (a code)
+  identity_check text not null check (identity_check = any (removal_identity_codes())),
   processed_by  uuid not null,
   processed_by_rank text not null check (processed_by_rank in ('owner', 'manager', 'admin')),
   processed_at  timestamptz not null default clock_timestamp(),
@@ -225,7 +230,8 @@ create table if not exists customer_removal_requests (
 alter table customer_removal_requests enable row level security;
 revoke all on customer_removal_requests from public, anon, authenticated;
 
-create or replace function club_remove_guest_details(p_club uuid, p_bookings uuid[], p_reason text, p_request uuid)
+drop function if exists club_remove_guest_details(uuid, uuid[], text, uuid);
+create or replace function club_remove_guest_details(p_club uuid, p_bookings uuid[], p_reason text, p_identity text, p_request uuid)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); rank_ text; ids uuid[]; n int; b record; nn int := 0; nl int := 0; e jsonb;
         prev customer_removal_requests%rowtype; ref text; rid bigint;
@@ -246,6 +252,7 @@ begin
                               'notes_erased', prev.notes_erased, 'ledger_reasons_erased', prev.ledger_reasons_erased);
   end if;
   if p_reason is null or not (p_reason = any (removal_reason_codes())) then raise exception 'bad_removal_reason'; end if;
+  if p_identity is null or not (p_identity = any (removal_identity_codes())) then raise exception 'identity_not_verified'; end if;
   select array_agg(distinct x order by x) into ids from unnest(p_bookings) x where x is not null;
   n := coalesce(cardinality(ids), 0);
   if n = 0 or n > 200 or n <> coalesce(cardinality(p_bookings), 0) then raise exception 'bad_selection'; end if;
@@ -273,25 +280,26 @@ begin
     e := booking_privacy_erase(b.id);
     nn := nn + (e->>'notes')::int; nl := nl + (e->>'ledger_reasons')::int;
   end loop;
-  insert into customer_removal_requests (club_id, reference, reason_code, processed_by, processed_by_rank, booking_ids, notes_erased, ledger_reasons_erased, request_id)
-  values (p_club, 'RR-pending-' || p_request, p_reason, me, rank_, ids, nn, nl, p_request) returning id into rid;
+  insert into customer_removal_requests (club_id, reference, reason_code, identity_check, processed_by, processed_by_rank, booking_ids, notes_erased, ledger_reasons_erased, request_id)
+  values (p_club, 'RR-pending-' || p_request, p_reason, p_identity, me, rank_, ids, nn, nl, p_request) returning id into rid;
   ref := 'RR-' || to_char(now() at time zone 'Asia/Beirut', 'YYYYMMDD') || '-' || rid;
   update customer_removal_requests set reference = ref where id = rid;
   insert into club_access_log (actor, actor_rank, club_id, subject, action, role_before, role_after, reason)
   values (me, rank_, p_club, null, 'customer_details_removed', null, null, ref);
   return jsonb_build_object('replayed', false, 'reference', ref, 'bookings', n, 'notes_erased', nn, 'ledger_reasons_erased', nl);
 end $$;
-revoke all on function club_remove_guest_details(uuid, uuid[], text, uuid) from public, anon;
-grant execute on function club_remove_guest_details(uuid, uuid[], text, uuid) to authenticated;
+revoke all on function club_remove_guest_details(uuid, uuid[], text, text, uuid) from public, anon;
+grant execute on function club_remove_guest_details(uuid, uuid[], text, text, uuid) to authenticated;
 
 -- the requests handled at one club (owner, manager; MatchSlot): reference, reason code, who, when, counts; never a name
+drop function if exists club_removal_requests(uuid);   -- P4: + identity_check (a new answer column)
 create or replace function club_removal_requests(p_club uuid)
-returns table (processed_at timestamptz, processed_by_name text, reference text, reason_code text, bookings int, notes_erased int, ledger_reasons_erased int)
+returns table (processed_at timestamptz, processed_by_name text, reference text, reason_code text, identity_check text, bookings int, notes_erased int, ledger_reasons_erased int)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if not (club_member_rank_at_least(p_club, 2) or is_admin()) then raise exception 'forbidden'; end if;
-  return query select r.processed_at, staff_display_name(r.processed_by), r.reference, r.reason_code, cardinality(r.booking_ids), r.notes_erased, r.ledger_reasons_erased
+  return query select r.processed_at, staff_display_name(r.processed_by), r.reference, r.reason_code, r.identity_check, cardinality(r.booking_ids), r.notes_erased, r.ledger_reasons_erased
     from customer_removal_requests r where r.club_id = p_club order by r.processed_at desc, r.id desc limit 200;
 end $$;
 revoke all on function club_removal_requests(uuid) from public, anon;

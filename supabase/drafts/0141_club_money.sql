@@ -52,7 +52,14 @@ create table if not exists cash_sessions (
   opened_by uuid not null, opened_at timestamptz not null default now(),
   float_cents bigint not null check (float_cents >= 0),
   closed_at timestamptz, counted_cents bigint, expected_cents bigint, difference_note text,
-  check ((closed_at is null) = (counted_cents is null))
+  -- Paul's D1 (12 Dec): who closed the drawer, and how. opened_by stays the cashier (attribution never moves);
+  -- closed_by is the person who counted and closed it; 'owner' = the owner's audited emergency closure of someone
+  -- else's drawer (a revoked or unavailable cashier), always with a reason code
+  closed_by uuid, close_kind text, close_reason text, close_request uuid unique,
+  check ((closed_at is null) = (counted_cents is null)),
+  check (close_kind is null or (close_kind in ('cashier', 'owner') and closed_at is not null)),
+  check ((coalesce(close_kind, '') = 'owner') = (close_reason is not null)),
+  check (close_reason is null or close_reason in ('access_revoked', 'cashier_unavailable', 'left_open_at_end_of_day', 'other'))
 );
 create unique index if not exists one_open_session on cash_sessions (club_id, opened_by) where closed_at is null;
 alter table cash_sessions enable row level security;
@@ -390,9 +397,85 @@ begin
                                      where session_id = s.id and method = 'cash' and kind in ('payment', 'void', 'refund')), 0);   -- S3
   if p_counted_cents is null or p_counted_cents < 0 then raise exception 'bad_amount'; end if;
   if p_counted_cents <> exp and coalesce(btrim(p_note), '') = '' then raise exception 'note_required'; end if;
-  update cash_sessions set closed_at = now(), counted_cents = p_counted_cents, expected_cents = exp, difference_note = nullif(btrim(p_note), '') where id = s.id;
+  update cash_sessions set closed_at = now(), counted_cents = p_counted_cents, expected_cents = exp, difference_note = nullif(btrim(p_note), ''),
+                           closed_by = auth.uid(), close_kind = 'cashier' where id = s.id;
   return p_counted_cents - exp;
 end $$;
+
+-- Paul's D1 (12 Dec): revoking a member is never blocked by an open drawer. The OWNER closes a drawer left open by
+-- someone else (a revoked, demoted or unavailable cashier) with the counted amount and a reason code; a difference
+-- needs an explanation (D3). The cashier stays the drawer's cashier (opened_by, every ledger row's recorded_by);
+-- closed_by, close_kind 'owner', close_reason and the time are recorded, and the access log names both. Lock: the
+-- drawer FOR UPDATE, which waits for every payment, void or refund holding it FOR SHARE (the same order as the
+-- cashier's own close), so the count includes everything that committed and nothing can enter the drawer afterwards.
+create or replace function drawer_close_reason_codes() returns text[] language sql immutable as $$
+  select array['access_revoked', 'cashier_unavailable', 'left_open_at_end_of_day', 'other'] $$;
+create or replace function owner_close_cash_session(p_session uuid, p_counted_cents bigint, p_reason text, p_note text, p_request uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare s cash_sessions%rowtype; exp bigint;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if p_request is null then raise exception 'request_required'; end if;
+  select * into s from cash_sessions where id = p_session for update;
+  if not found then raise exception 'not_found'; end if;
+  if not club_member_can(s.club_id, 3) then raise exception 'forbidden'; end if;   -- the owner only; membership held FOR SHARE
+  if s.close_request = p_request then                                                 -- the same request again: its answer
+    return jsonb_build_object('session', s.id, 'expected_cents', s.expected_cents, 'counted_cents', s.counted_cents,
+                              'difference_cents', s.counted_cents - s.expected_cents, 'replayed', true);
+  end if;
+  if s.closed_at is not null then raise exception 'session_closed'; end if;
+  if s.opened_by = auth.uid() then raise exception 'use_own_close'; end if;          -- one's own drawer: the ordinary close
+  if p_reason is null or not (p_reason = any (drawer_close_reason_codes())) then raise exception 'bad_close_reason'; end if;
+  if p_counted_cents is null or p_counted_cents < 0 then raise exception 'bad_amount'; end if;
+  exp := s.float_cents + coalesce((select sum(case when kind = 'refund' then -amount_cents else amount_cents end) from club_ledger
+                                     where session_id = s.id and method = 'cash' and kind in ('payment', 'void', 'refund')), 0);
+  if p_counted_cents <> exp and coalesce(btrim(p_note), '') = '' then raise exception 'note_required'; end if;
+  if p_reason = 'other' and coalesce(btrim(p_note), '') = '' then raise exception 'note_required'; end if;
+  update cash_sessions set closed_at = now(), counted_cents = p_counted_cents, expected_cents = exp, difference_note = nullif(btrim(p_note), ''),
+                           closed_by = auth.uid(), close_kind = 'owner', close_reason = p_reason, close_request = p_request where id = s.id;
+  insert into club_access_log (actor, actor_rank, club_id, subject, action, ref, reason)
+  values (auth.uid(), 'owner', s.club_id, s.opened_by, 'drawer_closed_by_owner', s.id, p_reason);
+  return jsonb_build_object('session', s.id, 'expected_cents', exp, 'counted_cents', p_counted_cents, 'difference_cents', p_counted_cents - exp, 'replayed', false);
+end $$;
+revoke all on function owner_close_cash_session(uuid, bigint, text, text, uuid) from public, anon;
+grant execute on function owner_close_cash_session(uuid, bigint, text, text, uuid) to authenticated;
+revoke all on function drawer_close_reason_codes() from public, anon, authenticated;
+
+-- D1: the owner's list of drawers still open at the club, whoever opened them (a revoked cashier's included), with
+-- what each should hold. Owner only (money of other members).
+create or replace function club_open_drawers(p_club uuid)
+returns table (session_id uuid, opened_by uuid, name text, current_member boolean, opened_at timestamptz, float_cents bigint,
+               cash_in_cents bigint, expected_cents bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if not club_member_rank_at_least(p_club, 3) then raise exception 'forbidden'; end if;
+  return query
+  select s.id, s.opened_by, p.name, exists (select 1 from club_staff m where m.club_id = s.club_id and m.profile_id = s.opened_by),
+         s.opened_at, s.float_cents, x.c, s.float_cents + x.c
+    from cash_sessions s left join profiles p on p.id = s.opened_by
+    cross join lateral (select coalesce(sum(case when l.kind = 'refund' then -l.amount_cents else l.amount_cents end), 0)::bigint c from club_ledger l
+                         where l.session_id = s.id and l.method = 'cash' and l.kind in ('payment', 'void', 'refund')) x
+   where s.club_id = p_club and s.closed_at is null
+   order by s.opened_at;
+end $$;
+revoke all on function club_open_drawers(uuid) from public, anon;
+grant execute on function club_open_drawers(uuid) to authenticated;
+
+-- A closed drawer is a record: nothing changes it any more, except the privacy redaction of its note (the one
+-- change club_redact_text makes, under the transaction's privacy flag)
+create or replace function cash_sessions_closed_immutable() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.closed_at is null then return case when tg_op = 'DELETE' then old else new end; end if;
+  if tg_op = 'DELETE' then raise exception 'drawer_closed_immutable'; end if;
+  if current_setting('club090.privacy_redaction', true) = 'on' and new.difference_note = '[removed on request]'
+     and (to_jsonb(new) - 'difference_note') = (to_jsonb(old) - 'difference_note') then return new; end if;
+  raise exception 'drawer_closed_immutable';
+end $$;
+revoke all on function cash_sessions_closed_immutable() from public, anon, authenticated;
+drop trigger if exists cash_sessions_closed_immutable on cash_sessions;
+create trigger cash_sessions_closed_immutable before update or delete on cash_sessions for each row execute function cash_sessions_closed_immutable();
 
 -- 6. the report. Five dates kept apart (§13): booked on · played on · money received on · refunded on · settled on.
 -- Days are the club's local days, converted once: [local midnight, next local midnight) in UTC.
