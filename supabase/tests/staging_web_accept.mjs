@@ -9,10 +9,12 @@
 // Env: DB (staging connection string), STAGING_SUPABASE_URL, STAGING_ANON_KEY, STAGING_SERVICE_ROLE_KEY, EXPECTED_REF, APP_URL.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { finishRun } from "./web_accept_finish.mjs";
+// review of #440 (12 Dec): what a clean-up would remove or modify, from the foreign keys themselves (lib/cleanup_collateral.sql)
+const COLLATERAL_SQL = readFileSync(new URL("./lib/cleanup_collateral.sql", import.meta.url), "utf8");
 import { createServerClient } from "@supabase/ssr";
 
 const DB = process.env.DB, URL_ = process.env.STAGING_SUPABASE_URL?.trim(), ANON = process.env.STAGING_ANON_KEY?.trim();
@@ -109,7 +111,7 @@ const PROBLEM_ROWS = (r) => `
         and (x.profile_id not in ${r("accounts")} or (x.suspended_by is not null and x.suspended_by not in ${r("accounts")}))
     -- rows the database removes ON ITS OWN when a test club, booking, game or account goes (ON DELETE CASCADE): none may be a real person's
     union all select 'a real person''s favourite of the test club ' || x.club_id from club_favourites x where x.club_id in ${r("clubs")} and x.profile_id not in ${r("accounts")}
-    union all select 'a real person''s coaching link to the test club ' || x.club_id from coach_clubs x where x.club_id in ${r("clubs")} and x.coach_id not in ${r("accounts")}
+    union all select 'a real person''s coaching link to the test club ' || x.club_id from coach_clubs x where x.club_id in ${r("clubs")} and x.coach_id not in (select id from coaches where profile_id in ${r("accounts")})
     union all select 'a real person''s hidden or read mark on the test game ' || x.match_id from (select profile_id, match_id from match_hidden union all select profile_id, match_id from conversation_reads) x
         where x.match_id in ${r("games")} and x.profile_id not in ${r("accounts")}
     union all select 'a pending notice to a real person about a test booking or game' from notice_outbox x
@@ -156,6 +158,14 @@ function orphans(S) {
       perform set_config('wa.orphans', out, false);
     end $o$; select current_setting('wa.orphans');`).split("\n").pop();
 }
+/** The rows removeIds deletes explicitly, per table, as primary-key row text (what cleanup_collateral starts from). */
+function seedsOf(S) {
+  const pair = (xs) => xs.map((x) => `(${x.replace(":", ",")})`);
+  return { clubs: S.clubs, courts: S.courts, price_rules: S.prices, blocks: S.blocks, bookings: S.bookings, payments: S.payments,
+    matches: S.games, match_messages: S.messages, match_players: pair(S.players), club_staff: pair(S.staff), reports: S.reports,
+    moderation_log: S.moderation_log, account_suspensions: S.suspensions, notifications: S.notifications,
+    account_deletions: S.deletion_records, "auth.users": S.accounts, profiles: S.accounts };
+}
 /** Check and delete in ONE transaction (all or nothing): lock, select again, check again, delete exactly those ids, prove. */
 function removeIds(S) {
   const T = (n) => `(select x from wa_sel_${n})`;
@@ -177,6 +187,9 @@ function removeIds(S) {
       select coalesce(string_agg(p, '; '), '') into why from (${PROBLEM_ROWS(T)}) z;
       if why <> '' then raise exception 'cleanup_ownership: %', why; end if;
     end $do$;
+    ${COLLATERAL_SQL}
+    do $cc$ declare why text := pg_temp.cleanup_collateral(${q(JSON.stringify(seedsOf(S)))}::jsonb, ${lit(S.accounts)}::uuid[], ${lit(S.clubs)}::uuid[]);
+    begin if why <> '' then raise exception 'cleanup_collateral: %', why; end if; end $cc$;
     alter table moderation_log disable trigger moderation_log_append_only;
     delete from moderation_log where id in ${T("moderation_log")};
     alter table moderation_log enable trigger moderation_log_append_only;
@@ -213,7 +226,19 @@ function cleanup() {
   removeIds(S); LAST_SELECTION = S;
   const left = orphans(S);
   if (left) console.log(`clean-up: rows left in place without a foreign key (reported, not deleted): ${left}`);
+  // review of #440: a row written AFTER the scan (a worker's outbox, a token) that still names a removed id: the scan
+  // runs again after a settle time and reports what appeared meanwhile (still reported only, never deleted)
+  const settle = Number(process.env.ORPHAN_SETTLE_MS ?? 15000);
+  if (settle > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, settle);
+  const late = lateOrphans(left, orphans(S));
+  if (late) console.log(`clean-up: rows that appeared AFTER the first scan and name a removed id (reported, not deleted): ${late}`);
   return left;
+}
+/** what the second scan names beyond the first (per table.column: the increase) */
+function lateOrphans(first, second) {
+  const parse = (x) => Object.fromEntries((x ?? "").split(/;\s*/).map((e) => e.trim()).filter(Boolean).map((e) => { const i = e.lastIndexOf(" "); return [e.slice(0, i), Number(e.slice(i + 1))]; }));
+  const a = parse(first), b = parse(second);
+  return Object.entries(b).filter(([k, v]) => v > (a[k] ?? 0)).map(([k, v]) => `${k} +${v - (a[k] ?? 0)}`).join("; ");
 }
 const retain = () => selection();
 /** How many of this run's records exist: the kept ids OR this run's accounts (by id, deleted account included). */

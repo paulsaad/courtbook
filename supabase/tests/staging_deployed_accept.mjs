@@ -41,7 +41,9 @@
 //   GH_FIXTURE (a JSON file standing in for the API), so the same checks and their refusals are exercised.
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+// review of #440 (12 Dec): what the clean-up would remove or modify, from the foreign keys themselves
+const COLLATERAL_SQL = readFileSync(new URL("./lib/cleanup_collateral.sql", import.meta.url), "utf8");
 import { randomUUID } from "node:crypto";
 
 const MODE = process.env.MODE ?? "staging";
@@ -128,7 +130,16 @@ const REAL_ROWS = (C, K, A) => {
     union all select 'a real person''s favourite of the run''s club' from club_favourites x where x.club_id in ${C} and x.profile_id not in ${A}
     union all select 'a real person is staff at the run''s club' from club_staff x where x.club_id in ${C} and x.profile_id not in ${A}
     union all select 'a run account is staff at a real club' from club_staff x where x.profile_id in ${A} and x.club_id not in ${C}
-    union all select 'a payment ' || x.id || ' of a real person on the run''s bookings' from payments x where x.booking_id in ${B} and x.profile_id is not null and x.profile_id not in ${A}`;
+    union all select 'a payment ' || x.id || ' of a real person on the run''s bookings' from payments x where x.booking_id in ${B} and x.profile_id is not null and x.profile_id not in ${A}
+    -- review of #440 (12 Dec): reconciled with staging_web_accept.mjs and the foreign-key catalogue (lib/cleanup_collateral.sql
+    -- then checks every row the database itself would remove or modify)
+    union all select 'a real person''s coaching link to the run''s club' from coach_clubs x where x.club_id in ${C} and x.coach_id not in (select id from coaches where profile_id in ${A})
+    union all select 'a desk request at the run''s club or booking was made by a real person' from staff_book_requests x
+        where (x.club_id in ${C} or x.booking_id in ${B}) and x.created_by not in ${A}
+    union all select 'a report by or handled by a real person about the run' from reports x
+        where (x.match_id in ${G} or x.profile_id in ${A} or x.message_id in (select id from match_messages where profile_id in ${A} or match_id in ${G}))
+          and ((x.reporter_id is not null and x.reporter_id not in ${A}) or (x.handled_by is not null and x.handled_by not in ${A}))
+    union all select 'a real person''s game is attached to the run''s booking' from matches x where x.booking_id in ${B} and x.organizer_id not in ${A}`;
 };
 function cleanup() {
   const U = accountsSel(), COURTS = courtsSel(), TESTCLUBS = clubsSel();
@@ -154,6 +165,28 @@ function cleanup() {
       select coalesce(string_agg(p, '; '), '') into why from (${REAL_ROWS(ids(MADE.clubs), ids(MADE.courts), ids(MADE.accounts))}) z;
       if why <> '' then raise exception 'cleanup_ownership: %', why; end if;
     end $do$;
+    ${COLLATERAL_SQL}
+    do $cc$ declare why text; g uuid[] := array(select id from matches where organizer_id in ${U}); bk uuid[]; seeds jsonb; begin
+      bk := array(select id from bookings where court_id in ${COURTS} or player_id in ${U} or created_by in ${U});
+      -- the rows the deletions below remove explicitly (the same conditions), as primary-key row text
+      seeds := jsonb_build_object(
+        'notifications', (select coalesce(jsonb_agg(id::text), '[]') from notifications where profile_id in ${U} or actor_id in ${U}),
+        'match_messages', (select coalesce(jsonb_agg(id::text), '[]') from match_messages where profile_id in ${U} or match_id = any(g)),
+        'match_players', (select coalesce(jsonb_agg(format('(%s,%s)', match_id, profile_id)), '[]') from match_players where profile_id in ${U} or match_id = any(g)),
+        'matches', (select coalesce(jsonb_agg(x::text), '[]') from unnest(g) x),
+        'player_levels', (select coalesce(jsonb_agg(format('(%s,%s)', profile_id, sport)), '[]') from player_levels where profile_id in ${U}),
+        'payments', (select coalesce(jsonb_agg(id::text), '[]') from payments where booking_id = any(bk)),
+        'bookings', (select coalesce(jsonb_agg(x::text), '[]') from unnest(bk) x),
+        'blocks', (select coalesce(jsonb_agg(id::text), '[]') from blocks where court_id in ${COURTS}),
+        'courts', (select coalesce(jsonb_agg(id::text), '[]') from courts where id in ${COURTS} or club_id in ${TESTCLUBS}),
+        'price_rules', (select coalesce(jsonb_agg(id::text), '[]') from price_rules where club_id in ${TESTCLUBS}),
+        'club_staff', (select coalesce(jsonb_agg(format('(%s,%s)', club_id, profile_id)), '[]') from club_staff where profile_id in ${U} or club_id in ${TESTCLUBS}),
+        'clubs', (select coalesce(jsonb_agg(id::text), '[]') from clubs where id in ${TESTCLUBS}),
+        'auth.users', (select coalesce(jsonb_agg(id::text), '[]') from auth.users where id in ${ids(MADE.accounts)}),
+        'profiles', (select coalesce(jsonb_agg(id::text), '[]') from profiles where id in ${ids(MADE.accounts)}));
+      why := pg_temp.cleanup_collateral(seeds, array(select id from auth.users where id in ${ids(MADE.accounts)}), array(select id from clubs where id in ${ids(MADE.clubs)}));
+      if why <> '' then raise exception 'cleanup_collateral: %', why; end if;
+    end $cc$;
     delete from notifications where profile_id in ${U} or actor_id in ${U};
     delete from match_messages where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});
     delete from match_players where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});

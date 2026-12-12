@@ -22,8 +22,10 @@
 //   node supabase/tests/web_accept_fixtures_local.mjs     (PSQL="sudo -u postgres psql"; needs courtbook_test: run.sh)
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { snapshot, collateralDiff, changedRows } from "./lib/cleanup_diff.mjs";
 const P = (process.env.PSQL ?? "psql").split(" ");
 const SCRATCH = "wa_fixtures_rehearsal";
+process.env.ORPHAN_SETTLE_MS ??= "0";   // the rehearsal checks the second scan directly (F11f); no waiting
 const psql = (db, q) => execFileSync(P[0], [...P.slice(1), "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", db, "-c", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 psql("postgres", `drop database if exists ${SCRATCH}`); psql("postgres", `create database ${SCRATCH} template ${process.env.TEMPLATE ?? "courtbook_test"}`);
 const sql = (q) => psql(SCRATCH, q);
@@ -34,7 +36,10 @@ try {
   const grab = (re) => { const m = src.match(re); if (!m) throw new Error(`not found in the script: ${re}`); return m[0]; };
   // the script's fixture block, from OWNED_CLUB to the UNRELATED fingerprint, run with this scratch database
   const block = grab(/const OWNED_CLUB = [\s\S]*?\n\/\/ The first clean-up removes what earlier runs left/).replace(/\n\/\/ The first clean-up removes what earlier runs left$/, "");
-  const F = new Function("sql", `${block}\nreturn { selection, ownershipProblems, removeIds, cleanup, UNRELATED, IDS, count, lockParents, orphans };`)(sql);
+  // CONTROL=nocollateral: the catalogue check answers nothing → F11e must FAIL
+  const COLLATERAL_SQL = readFileSync(new URL("./lib/cleanup_collateral.sql", import.meta.url), "utf8")
+    .replace("  return out;\nend $f$;", process.env.CONTROL === "nocollateral" ? "  return '';\nend $f$;" : "  return out;\nend $f$;");
+  const F = new Function("sql", "COLLATERAL_SQL", `${block}\nreturn { selection, ownershipProblems, removeIds, cleanup, UNRELATED, IDS, count, lockParents, orphans, lateOrphans };`)(sql, COLLATERAL_SQL);
   const STAMP = "rehearse1";
   const ACC = `zz-web-acc-${STAMP}`; let CLUB = null;
   const fns = () => sql("select md5(string_agg(p.oid::regprocedure::text || md5(p.prosrc), '|' order by 1)) from pg_proc p where pronamespace = 'public'::regnamespace");
@@ -180,6 +185,29 @@ try {
     chk("F11d a desk request at a test club made by a real person stops the clean-up, named",
       (() => { const M = leftovers("old11d"); sql(`insert into staff_book_requests (club_id, request_id, created_by, payload_sha256, requested_start) values ('${M.c}', gen_random_uuid(), '${REAL}', decode(repeat('00', 32), 'hex'), now())`);
                const p = F.ownershipProblems(F.selection()); sql(`delete from staff_book_requests where created_by = '${REAL}'`); F.cleanup(); return p.includes("desk request at the test club was made by a real person"); })()); }
+  // F11e (review of #440): a row the database would MODIFY by ON DELETE SET NULL and that names a real person
+  { const L = leftovers("old11e"); sql(`insert into credit_transactions (profile_id, delta, kind, created_by) values ('${REAL}', 1, 'admin_adjust', '${L.a}')`);
+    const nb = all(); let thrown = ""; try { F.cleanup(); } catch (e) { thrown = String(e.stderr ?? e.message); }
+    chk("F11e a real person's credit entry recorded by a test account (would be modified: created_by → null): refused inside the transaction by the catalogue check, named; nothing removed",
+      thrown.includes("cleanup_collateral") && /MODIFIED row\(s\) of credit_transactions/.test(thrown) && all() === nb, thrown.slice(0, 200));
+    sql(`delete from credit_transactions where profile_id = '${REAL}'`); F.cleanup(); }
+  // F12 (review of #440): an independent proof over every row of every table
+  { const L = leftovers("old12"); const S = F.selection(); snapshot(sql, "zz_snap_a"); F.cleanup(); snapshot(sql, "zz_snap_b");
+    const bad = collateralDiff(sql, "zz_snap_a", "zz_snap_b", S.accounts, S.clubs);
+    chk("F12 every row of every table compared before and after a clean-up: none removed, changed or added names a real account or club",
+      bad === "" && changedRows(sql, "zz_snap_a", "zz_snap_b") !== "0 0" && sql(`select count(*) from clubs where id = '${L.c}'`) === "0", bad);
+    // F12b the proof itself sees collateral: a real person's row removed by hand between the two copies is named
+    snapshot(sql, "zz_snap_c"); sql(`insert into notifications (profile_id, kind, body) values ('${REAL}', 'booking', 'x')`); snapshot(sql, "zz_snap_d");
+    chk("F12b control of the proof: a real person's row that changed between the two copies is named", /public\.notifications/.test(collateralDiff(sql, "zz_snap_c", "zz_snap_d", S.accounts, S.clubs)));
+    sql(`delete from notifications where profile_id = '${REAL}'; drop table zz_snap_a; drop table zz_snap_b; drop table zz_snap_c; drop table zz_snap_d`);
+    // F11f rows arriving AFTER the orphan scan: the second scan reports them as such
+    const L2 = leftovers("old12f"); const S2 = F.selection(); const log = console.log; console.log = () => {}; let first = "";
+    try { first = F.cleanup(); } finally { console.log = log; }
+    sql(`insert into apple_tokens (profile_id, apple_sub, ciphertext, nonce, key_id) values ('${L2.a}', 'zz', decode(repeat('00', 17), 'hex'), decode(repeat('00', 12), 'hex'), 'k')`);
+    const second = F.orphans(S2); const late = F.lateOrphans(first, second); if (process.env.DBG) console.log(JSON.stringify({ first, second, late, a: L2.a, inS: S2.accounts.includes(L2.a) }));
+    chk("F11f a row written after the clean-up's scan that names a removed account is reported by the second scan as having appeared after, and kept",
+      late === "public.apple_tokens.profile_id +1" && sql(`select count(*) from apple_tokens where profile_id = '${L2.a}'`) === "1", late);
+    sql(`delete from apple_tokens where profile_id = '${L2.a}'`); }
   // F3 the run's own club, as the script makes it
   const f0 = fns(); const base = F.UNRELATED(F.selection());
   eval(grab(/  sql\(`insert into clubs \(name, slug, timezone[\s\S]*?const COURT = [^\n]+/).replace("const COURT", "globalThis.COURT"));

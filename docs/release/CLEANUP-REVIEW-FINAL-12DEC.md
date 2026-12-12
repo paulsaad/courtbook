@@ -58,3 +58,37 @@ accounts, the clean-up may delete those two kinds by id in the same transaction 
 
 `<db>`: a local 0135 build with the seed, and the 0.9.0 s8 reference build (`build.sh club090_ref` with FIXTURE=0,
 DRAFT_0144=1).
+
+## 4. Review of #440 (12 Dec, later): reconciliation, catalogue check, independent proof
+
+**Findings fixed**
+- deployed_accept's `REAL_ROWS` lacked protections web_accept had: coaching links, desk requests, reports by or handled
+  by a real person, a real person's game attached to the run's booking. Added, each with a negative control (D1).
+- Both scripts compared `coach_clubs.coach_id` (a `coaches.id`) with account ids. Corrected to the coach's account.
+- Neither script considered rows the database would **modify**: `ON DELETE SET NULL` children (a real person's credit
+  entry, report or payment that names a test account) were changed silently.
+
+**Catalogue check (`supabase/tests/lib/cleanup_collateral.sql`), shared by both clean-ups, inside their transaction
+after the locks and before any deletion.** From the rows each clean-up deletes explicitly:
+1. the full `ON DELETE CASCADE` closure, to a fixed point (the catalogue has cascades three levels deep:
+   profiles → coaches → coach_clubs and availability; profiles → push_devices → push_token_challenges → push_outbox);
+2. every row kept but changed by `SET NULL` / `SET DEFAULT`;
+3. each removed or modified row must name only test accounts and clubs (every foreign key to profiles, auth.users or
+   clubs). Anything else refuses the clean-up, named by table and count. `NO ACTION` references are not followed: such
+   a row makes the deletion itself fail (all or nothing).
+Hand-written checks stay as readable first-line reasons; the catalogue check is what makes the list complete.
+
+**Independent proof (`lib/cleanup_diff.mjs`, local rehearsals):** every row of every table in public, auth and storage
+copied before and after a clean-up; no row removed, changed or added names a real account or club (F12, D6). The proof
+has its own control (F12b: a real person's row changed between the copies is named).
+
+**Rows without foreign keys** are still reported, never deleted. The scan runs right after the commit and again after
+a settle time (`ORPHAN_SETTLE_MS`, 15 s); what appeared in between is reported as such (F11f).
+
+| Rehearsal | 0135 (seeded) | 0.9.0 s8 |
+|---|---|---|
+| web_accept_fixtures_local | 45/45 | 45/45 |
+| deployed_accept_cleanup_local | 18/18 | 18/18 |
+
+Controls: `CONTROL=nocollateral` (the catalogue check answers nothing) → F11e and D5 fail; `CONTROL=nocheck` → D1
+fails; F11b (old lock list) lets the real row in; F12b.

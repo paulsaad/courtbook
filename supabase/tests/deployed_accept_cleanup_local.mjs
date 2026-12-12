@@ -11,6 +11,7 @@
 //   node supabase/tests/deployed_accept_cleanup_local.mjs     (PSQL="sudo -u postgres psql"; needs courtbook_test)
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { snapshot, collateralDiff, changedRows } from "./lib/cleanup_diff.mjs";
 const P = (process.env.PSQL ?? "psql").split(" ");
 const SCRATCH = "dep_cleanup_rehearsal";
 const psql = (db, q) => execFileSync(P[0], [...P.slice(1), "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", db, "-c", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -37,7 +38,10 @@ try {
     sql(`set session_replication_role = replica; insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('${c}', '${k}', '${a}', '${at(4, "10:00")}', '${at(4, "11:00")}', 'confirmed', 'app')`);
     const g = sql(`set session_replication_role = replica; insert into matches (organizer_id, sport, start_at, status) values ('${a}', 'padel', '${at(5, "10:00")}', 'open') returning id`);
     const write = sql;
-    const F = new Function("sql", "write", "MADE", "STAMP", "COURT_NAME", "CLUB_SLUG", "JSLUG", `${block}\nreturn { cleanup, ownership };`)(sql, write, MADE, STAMP, COURT_NAME, CLUB_SLUG, JSLUG);
+    // CONTROL=nocollateral: the catalogue check answers nothing → D5 must FAIL (a real row modified by SET NULL)
+    const COLLATERAL_SQL = readFileSync(new URL("./lib/cleanup_collateral.sql", import.meta.url), "utf8")
+      .replace("  return out;\nend $f$;", process.env.CONTROL === "nocollateral" ? "  return '';\nend $f$;" : "  return out;\nend $f$;");
+    const F = new Function("sql", "write", "MADE", "STAMP", "COURT_NAME", "CLUB_SLUG", "JSLUG", "COLLATERAL_SQL", `${block}\nreturn { cleanup, ownership };`)(sql, write, MADE, STAMP, COURT_NAME, CLUB_SLUG, JSLUG, COLLATERAL_SQL);
     return { ...F, c, k, a, o, g, at, STAMP };
   };
   const REAL = sql("insert into auth.users (id, email) values (gen_random_uuid(), 'real.person@example.org') returning id");
@@ -57,6 +61,15 @@ try {
     ["a real person's hidden mark on the run's game", `insert into match_hidden (profile_id, match_id) values ('${REAL}', '${R.g}')`, `delete from match_hidden where profile_id = '${REAL}'`, "hidden or read mark"],
     ["a real person's favourite of the run's club", `insert into club_favourites (profile_id, club_id) values ('${REAL}', '${R.c}')`, `delete from club_favourites where profile_id = '${REAL}'`, "favourite of the run's club"],
     ["a real person on the run's club staff", `insert into club_staff (club_id, profile_id) values ('${R.c}', '${REAL}')`, `delete from club_staff where profile_id = '${REAL}'`, "a real person is staff at the run's club"],
+    // review of #440 (12 Dec): the protections web_accept had and deployed_accept lacked, each planted
+    ["a real person's coaching link to the run's club", `with c as (insert into coaches (profile_id) values ('${REAL}') returning id) insert into coach_clubs (coach_id, club_id) select id, '${R.c}' from c`,
+      `delete from coach_clubs where club_id = '${R.c}'; delete from coaches where profile_id = '${REAL}'`, "coaching link"],
+    ["a real person's desk request at the run's club", `insert into staff_book_requests (club_id, request_id, created_by, payload_sha256, requested_start) values ('${R.c}', gen_random_uuid(), '${REAL}', decode(repeat('00', 32), 'hex'), now())`,
+      `delete from staff_book_requests where created_by = '${REAL}'`, "desk request"],
+    ["a real person's report about the run's game", `insert into reports (reporter_id, target_kind, match_id, target_key, reason) values ('${REAL}', 'game', '${R.g}', '${R.g}', 'spam')`,
+      `delete from reports where reporter_id = '${REAL}'`, "report by or handled by a real person"],
+    ["a real person's game attached to the run's booking", `insert into matches (organizer_id, sport, start_at, status, booking_id) values ('${REAL}', 'padel', '${R.at(6, "10:00")}', 'open', '${B}')`,
+      `delete from matches where organizer_id = '${REAL}'`, "game is attached to the run's booking"],
     ["a run account on a real club's staff", `insert into club_staff (club_id, profile_id) values ('${BAT}', '${R.o}')`, `delete from club_staff where club_id = '${BAT}' and profile_id = '${R.o}'`, "a run account is staff at a real club"],
   ];
   for (const [what, plant, unplant, expect] of real) {
@@ -80,8 +93,18 @@ try {
     let thrown = ""; try { R.cleanup(); } catch (e) { thrown = String(e.stderr ?? e.message); }
     await new Promise((r) => blocker.on("close", r));
     chk("D3a interrupted after its checks, while deleting: nothing removed", /killed at courts/.test(err) && /terminat|closed|connection/i.test(thrown) && all() === nb && gone(R) === "5", `${err.slice(0, 60)} | ${thrown.slice(0, 120)}`); }
-  { const before = fp(); R.cleanup();
-    chk("D3b/D4 the retry removes everything the run made, and nothing else changed", gone(R) === "0" && fp() === before); }
+  // D5 (review of #440): a row the database would MODIFY (ON DELETE SET NULL) and that names a real person: refused by
+  // the catalogue check (lib/cleanup_collateral.sql); no hand-written rule covers it
+  { sql(`insert into credit_transactions (profile_id, delta, kind, created_by) values ('${REAL}', 1, 'admin_adjust', '${R.o}')`); const nb = all();
+    let thrown = ""; try { R.cleanup(); } catch (e) { thrown = String(e.stderr ?? e.message); }
+    chk("D5 a real person's credit entry recorded by a run account (would be modified: created_by → null): refused inside the transaction, named; nothing removed",
+      thrown.includes("cleanup_collateral") && /MODIFIED row\(s\) of credit_transactions/.test(thrown) && all() === nb && gone(R) === "5", thrown.slice(0, 220));
+    sql(`delete from credit_transactions where profile_id = '${REAL}'`); }
+  { const before = fp(); snapshot(sql, "zz_snap_a"); R.cleanup(); snapshot(sql, "zz_snap_b");
+    chk("D3b/D4 the retry removes everything the run made, and nothing else changed", gone(R) === "0" && fp() === before);
+    const bad = collateralDiff(sql, "zz_snap_a", "zz_snap_b", [R.a, R.o], [R.c]);
+    chk("D6 independent proof: every row of every table compared before and after; none removed, changed or added names a real account or club",
+      bad === "" && changedRows(sql, "zz_snap_a", "zz_snap_b") !== "0 0", `${bad} (rows removed/added: ${changedRows(sql, "zz_snap_a", "zz_snap_b")})`); }
 } finally { psql("postgres", `drop database if exists ${SCRATCH}`); }
 console.log(`\n${n} checks, ${fails} failed`); console.log(fails ? "DEPLOYED_ACCEPT CLEAN-UP (local): FAIL" : "DEPLOYED_ACCEPT CLEAN-UP (local): PASS");
 process.exit(fails ? 1 : 0);
