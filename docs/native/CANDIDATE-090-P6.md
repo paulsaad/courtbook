@@ -10,7 +10,7 @@
 | p5 | `14d759b0` | p4 + #441 `539bbe90` + free map `30fd7e7b` + adversarial suite |
 | #441 final | `3aefc94e` (`ded05213`, `dd5a46e8`, `3aefc94e` after `539bbe90`) | Website only: sign-out clears every club's private search cookies through the cookie store (one name per club); portal P2-B1 and P2-B3 corrected. **No draft changed** |
 | #444 map health | `7d767461`, `c7542f06` | Ready only when tiles are drawn; provider stop after success; recovery; credit links; OpenFreeMap disclosure; Directions independence |
-| p6 commits | `a4a89f72`, `ed59cd10`, `dc455751`, `f46cdf08` | Merges; requirements → `3aefc94e`; six negative controls; device rows MAP-10–14 |
+| p6 commits | `a4a89f72`, `ed59cd10`, `dc455751`, `f46cdf08`, test fix merge (head below) | Merges; requirements → `3aefc94e`; six negative controls; device rows MAP-10–14 |
 
 ## 2. Backend attestation (Aux, from scratch on `3aefc94e`)
 
@@ -21,7 +21,7 @@
 
 ## 3. Results
 
-The database qualification ran on `dc455751`. The final head `f46cdf08` differs from it only by 3 lines of privacy-page text
+The database qualification ran on `dc455751`. The final head differs from it only by 3 lines of privacy-page text and one test mock (`mapIndependence` mocks the Supabase client: CI has no Supabase env)
 (`src/app/privacy/page.tsx`). The website and legal tests below were run on `f46cdf08`.
 
 | Check | Result |
