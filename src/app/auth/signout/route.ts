@@ -27,9 +27,9 @@ export async function POST(request: Request) {
   await supabase.auth.signOut({ scope: "local" });
   // through the same cookie store as the session cookies (Next writes that store's changes on the response; headers
   // appended by hand alongside them were not kept). One name per club, each on its own /staff/<slug> path.
-  const jar = await cookies();
+  const jar = slugs.length ? await cookies() : null;
   for (const slug of slugs) for (const name of privateCookiesOf(slug))
-    jar.set(name, "", { path: `/staff/${slug}`, expires: new Date(0), maxAge: 0, httpOnly: true, sameSite: "strict", secure: process.env.VERCEL === "1" });
+    jar!.set(name, "", { path: `/staff/${slug}`, expires: new Date(0), maxAge: 0, httpOnly: true, sameSite: "strict", secure: process.env.VERCEL === "1" });
   const res = NextResponse.redirect(new URL("/", request.url), { status: 303 });
   return res;
 }
