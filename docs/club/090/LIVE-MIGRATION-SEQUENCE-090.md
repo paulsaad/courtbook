@@ -49,7 +49,15 @@ a straight build of the same files.
 First run (12 Dec, `club/090-c5` before the regenerated 0144): all 34 numbered files and the 13 club drafts applied;
 **0144 refused** — the four new client functions of Paul's decisions (`owner_close_cash_session`, `club_open_drawers`,
 `club_cancel_after_arrival`, the new `club_remove_guest_details`) were not yet in its reviewed list. That is 0144
-working as designed (strict). Result after the regeneration: see the #439 successor's report.
+working as designed (strict). After regenerating 0144 (268 reviewed client functions: +4, −1 old signature):
+
+| Point | Live path from 0093 | Straight build |
+|---|---|---|
+| 0135 | `f0eef8cd610598d938bb738f6dc5f11b` | `f0eef8cd610598d938bb738f6dc5f11b` |
+| after the 14 drafts | `c2eb1ca8ee0dd7729ba029fd99eddb72` | `c2eb1ca8ee0dd7729ba029fd99eddb72` (= `backend-manifest-090.json` `local_build`) |
+
+`LIVE SEQUENCE 090: PASS` — 48 steps after 0093, each in its own transaction. The 0135 value is also the local
+reference for staging's B2 calibration.
 
 With decision L1 (b) (no payment schema on live), `supabase/tests/live/live_path.sh` lists the blocked steps (0115,
 0118, 0130, 0132) and 0.9.0 cannot reach live.

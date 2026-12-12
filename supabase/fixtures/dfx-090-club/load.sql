@@ -19,11 +19,16 @@ declare
   tz constant text := 'Asia/Beirut';
   t0 timestamptz := (current_setting('dfx.t0')::timestamp) at time zone 'Asia/Beirut';
   town uuid; ced uuid; tri uuid; k jsonb := '{}'; acc jsonb := '{}'; b jsonb := '{}'; r record; x record; r2 record; s uuid; who text;
-  e text; i int;
+  e text; i int; staging boolean;
 begin
   -- 1. where, and when
-  if not (coalesce(current_setting('courtbook.fixture_target', true), '') = 'local-disposable' and current_database() like 'club090%') then   -- coalesce: an unset mark is NULL, and "if not NULL" would not refuse
-    raise exception 'refusing: dfx-090-club.1 loads only into a marked local scratch copy of club090 (staging: a separate reviewed workflow, Paul''s authorization)';
+  -- 12 Dec (Paul's priority 2): the staging mode, used only by the reviewed workflow (.github/scripts/club-fixture-090.sh):
+  -- the staging marker, the workflow's target mark and Paul's exact phrase, all three. Anything else is refused.
+  staging := coalesce(current_setting('courtbook.fixture_target', true), '') = 'staging-reviewed'
+             and coalesce(current_setting('courtbook.fixture_authorized', true), '') = 'load club fixture dfx-090-club.1 on staging'
+             and to_regclass('staging_meta.applied') is not null;
+  if not (staging or (coalesce(current_setting('courtbook.fixture_target', true), '') = 'local-disposable' and current_database() like 'club090%')) then   -- coalesce: an unset mark is NULL, and "if not NULL" would not refuse
+    raise exception 'refusing: dfx-090-club.1 loads only into a marked local scratch copy of club090, or into staging through the reviewed workflow with Paul''s phrase';
   end if;
   if to_regprocedure('club_money_day_visible(uuid,date)') is null or to_regprocedure('club_remove_guest_details(uuid,uuid[],text,text,uuid)') is null
      or not exists (select 1 from information_schema.columns where table_name = 'clubs' and column_name = 'fixture_generation') then
@@ -44,8 +49,20 @@ begin
                                  ('R2', 'club.reception2'), ('XA', 'club.revoked.a'), ('XI', 'club.revoked.i'),
                                  ('PA', 'club.player.a'), ('PI', 'club.player.i')) v(key, local) loop
     e := r.local || '.g' || gen || '@courtbook.test';
-    if exists (select 1 from auth.users where lower(email) = e) then raise exception 'refusing: % exists already', e; end if;
-    insert into auth.users (id, email) values (gen_random_uuid(), e) returning id into s;
+    if staging then
+      -- staging: the workflow made the sign-in through Supabase Auth (fixed id df09GG00-…-0000000000KK, confirmed e-mail,
+      -- password from the secret) just before this transaction; it must be that fresh account and nothing else
+      select id into s from auth.users where lower(email) = e;
+      if s is null then raise exception 'refusing: % has no sign-in (the workflow creates it first)', e; end if;
+      if s::text !~ ('^df09' || lpad(gen::text, 2, '0') || '00-0000-4000-8000-0000000000[0-9]{2}$') then raise exception 'refusing: % is not a fixture sign-in (id %)', e, s; end if;
+      if exists (select 1 from club_staff where profile_id = s) or exists (select 1 from bookings where player_id = s or created_by = s)
+         or exists (select 1 from profiles where id = s and name is not null) then
+        raise exception 'refusing: % is already in use', e;
+      end if;
+    else
+      if exists (select 1 from auth.users where lower(email) = e) then raise exception 'refusing: % exists already', e; end if;
+      insert into auth.users (id, email) values (gen_random_uuid(), e) returning id into s;
+    end if;
     update profiles set name = 'Fixture ' || r.key || ' g' || gen, rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
      where id = s;
     acc := acc || jsonb_build_object(r.key, s);

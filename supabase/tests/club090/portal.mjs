@@ -293,9 +293,9 @@ try {
       await shot(m.page, "desktop-cancel-after-checkin");
       await confirm.click(); await m.page.waitForTimeout(2500);
       ok("E3-UI2 a manager cancels it after check-in only with a reason: cancelled (club-caused), the reason recorded as a desk event by the manager",
-         offAtFirst && sql(`select status || '|' || coalesce(cancel_cause, '-') from bookings where id = 'f1d00000-0000-4000-8000-0000000000a1'`) === "cancelled|club"
+         offAtFirst && sql(`select status || '|' || coalesce(cancelled_cause, '-') from bookings where id = 'f1d00000-0000-4000-8000-0000000000a1'`) === "cancelled|club"
          && sql(`select count(*) from booking_desk_events where booking_id = 'f1d00000-0000-4000-8000-0000000000a1' and kind = 'cancelled_after_arrival' and reason = 'court_unusable' and by_profile = '${U.manager}'`) === "1",
-         sql(`select status || '|' || coalesce(cancel_cause, '-') from bookings where id = 'f1d00000-0000-4000-8000-0000000000a1'`));
+         sql(`select status || '|' || coalesce(cancelled_cause, '-') from bookings where id = 'f1d00000-0000-4000-8000-0000000000a1'`));
       await m.ctx.close(); }
     sql(`delete from bookings where id = 'f1d00000-0000-4000-8000-0000000000a1'`);
     sql(`update clubs set open_time = '07:00', close_time = '23:00' where slug = 'cedars'`);
@@ -362,8 +362,10 @@ try {
   // ---- accessibility of the pages changed on 10 Dec (axe, WCAG 2.1 A/AA; critical and serious fail, as web_e2e WS11)
   { const AXE = fs.readFileSync(`${process.env.PW_MODULE}/axe-core/axe.min.js`, "utf8");
     for (const [who, w, h, p, open] of [[null, 390, 844, "/club/cedars"], [null, 834, 1112, "/club/cedars"], [null, 1440, 900, "/club/cedars"], [null, 390, 844, `/club/cedars?date=${DAY(-1)}`], [null, 1440, 900, `/club/cedars?date=${DAY(-1)}`],
-                                        ["reception", 390, 844, "/staff/cedars", true], ["reception", 1440, 900, "/staff/cedars"], ["owner", 390, 844, "/staff/cedars/money"], ["reception", 390, 844, "/staff/cedars/bookings?q=walk&all=1"], ["manager", 390, 844, "/staff/cedars/hours"], ["manager", 1440, 900, "/staff/cedars/hours"]]) {
-      const { ctx, page } = await as(who, w, h); await go(page, p); await page.waitForTimeout(300);
+                                        ["reception", 390, 844, "/staff/cedars", true], ["reception", 1440, 900, "/staff/cedars"], ["owner", 390, 844, "/staff/cedars/money"], ["reception", 390, 844, "every-date search for walk (posted, P2)"], ["manager", 390, 844, "/staff/cedars/hours"], ["manager", 1440, 900, "/staff/cedars/hours"]]) {
+      const { ctx, page } = await as(who, w, h);
+      if (p.startsWith("every-date")) await findEvery(page, "cedars", "walk"); else await go(page, p);
+      await page.waitForTimeout(300);
       if (open) await page.locator('header nav[aria-label="Club sections"] summary').click();
       await page.addScriptTag({ content: AXE });
       const v = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] }, resultTypes: ["violations"] }))
@@ -626,7 +628,10 @@ try {
     ok("P2-C the chosen customer is not in the address", !/privacy|guest|[?&]c=|[?&]q=/i.test(page.url()), page.url());
     await page.getByText("Remove this customer's details").click();
     const f = page.getByRole("form", { name: "Remove this customer's details" });
-    // Campaign IV (WS1): nothing ticked → refused; then the booking ticked, a reason chosen, the identity check confirmed
+    // Campaign IV (WS1): nothing ticked → refused; then the booking ticked, a reason chosen, the identity check confirmed.
+    // P4 (12 Dec): the identity-check select is required, so the browser stops an empty one; it is chosen first here so
+    // that the database's own refusal of "nothing ticked" is what is tested
+    await f.getByLabel("How you checked who is asking").selectOption("seen_in_person");
     await f.getByRole("button", { name: "Remove their details" }).click();
     await f.getByRole("alert").waitFor({ timeout: 10000 }).catch(() => {});   // the form's own alert (Next's route announcer is one too)
     const refused = await f.getByRole("alert").innerText().catch(() => "");
@@ -655,7 +660,9 @@ try {
     await go(page, "/staff/cedars/bookings?q=findme&all=1&date=" + DAY(0)); const u2 = page.url();
     ok("P2-L an old link with a search or a customer opens the same page without it", !/[?&](q|c)=/.test(u1) && !/[?&]q=|findme/.test(u2) && u2.includes("date="), `${u1} | ${u2}`);
     await ctx.close(); legacyVisit = false; }
-  { const bad = seenUrls.filter((u) => /[?&](q|c)=|findme|pager|privacy|zz[+%20 ]|walk(?!-in)|444|7700|player%3A|guest%3A/i.test(u.replace(/\/_next\/static\/[^?]*/, "")));
+  // (Next's own image addresses carry "q=75", the image quality: that parameter is removed before the check)
+  { const bare = (u) => u.replace(/\/_next\/static\/[^?]*/, "").replace(/(\/_next\/image\?(?:[^#]*&)?)q=\d+(&|$)/, "$1$2");
+    const bad = seenUrls.filter((u) => /[?&](q|c)=|findme|pager|privacy(%20|\+| )guest|zz(%20|\+| )|walk(?!-in)|444|7700|player%3A|guest%3A/i.test(bare(u)));
     ok("P2-URL no address requested from the website in this run carries a customer's name, phone, search or customer key", seenUrls.length > 100 && bad.length === 0,
        `${seenUrls.length} addresses; ${bad.slice(0, 3).join(" ; ")}`); }
 } finally { await browser.close(); }

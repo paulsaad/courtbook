@@ -35,10 +35,36 @@ not a lawyer; the retention periods marked **[legal]** must be set with legal ad
   (reference, reason code, who and with what rank, when, the booking ids, counts) and in the access log. After a
   removal, a correction on such a booking takes only a reason from a reviewed list (no free text); an owner can also
   redact a free-text drawer note, ledger reason or access-log reason that holds a name (`club_redact_text`).
+- **Identity check (Paul's P4, 12 Dec):** every removal also records **how** the staff member checked that the person
+  asking is the person on the ticked bookings, as one of four codes (seen in person; called back on the bookings'
+  phone; a reply from an e-mail already known to be theirs; a verified legal request). No document number is ever
+  typed or kept. Without a code: `identity_not_verified`, nothing changes.
+- **Addresses and request logs (Paul's P2, 12 Dec; a commercial requirement):** a customer's name, phone number, a
+  search term and a chosen customer never appear in a website address, so they never reach the hosting provider's
+  request logs, browser history or a copied link. Searches and the chosen customer are posted and kept for 30 minutes
+  in an HttpOnly, SameSite=Strict cookie limited to the club's workspace path; old addresses carrying them redirect to
+  the clean page. Database calls already travel in request bodies; the error monitoring strips query strings. The
+  browser journeys record every address requested in a run and fail on any name, phone, search or customer key.
+  Exception, for Paul to confirm: the public club finder's `/courts?q=` holds a **town or club** name typed by a player
+  (no person), kept so a search can be shared.
+- **Privacy hints (Paul's P1):** free-text fields that staff fill (block reason, closure note, invitation note, drawer
+  explanation) say "no customer names".
 - **Kept on every erasure, never changed:** booking times, courts, status and price; every ledger amount, kind,
   method, timestamp, recorder, request id, reversal link and drawer; the access log. The ledger stays append-only:
   its one allowed change is the reason text → `[removed on request]`, only inside the privacy functions (a
   transaction flag; no signed-in role has UPDATE on the ledger at all), every other column proved unchanged.
+
+### Retention periods: legal review required (Paul's P3, 12 Dec)
+
+The periods above (booking notes 400 days; money history 93 days for staff; the access log, the removal requests and
+the ledger kept with the club's records; backups 30 days, BACKUP-POLICY-PROPOSAL-090.md) are **engineering defaults,
+not legal positions**. They need review by a lawyer for Lebanon (Law No. 81 of 2018 on electronic transactions and
+personal data) and for any foreign customer's law that may apply, before the privacy page is published and before the
+first real club. Each is one constant or one worker setting; none is a schema change. Questions for the review:
+1. How long may a club keep a walk-in's name and phone after the booking (today: until a removal request)?
+2. How long must money records be kept for tax and accounting (today: indefinitely, without the person after removal)?
+3. Is 30 days right for encrypted backups that still hold removed names until they expire?
+4. What must the privacy page say about the identity check and the removal reference?
 
 ## 3. Who sees a person's money history (OD-3, D-M1, D-CU2)
 
