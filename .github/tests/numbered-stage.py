@@ -54,7 +54,7 @@ ctl = {
   "step removed": (check_build(step_re.sub("\n", B), G, A), "no step runs checkBackendStage"),
   "step conditional on checks_only": (check_build(B.replace("refused while they are drafts)\n        run:", "refused while they are drafts)\n        if: inputs.checks_only\n        run:"), G, A), "conditional"),
   "guard without the call": (check_build(B, G.replace("checkBackendStage(req", "void (req"), A), "does not call checkBackendStage"),
-  "ota guard without the call": (check_update(U, O.replace("checkBackendStage(req)", "void req")), "does not call checkBackendStage"),
+  "ota guard without the call": (check_update(U, O.replace("checkBackendStage(req", "void (req")), "does not call checkBackendStage"),
 }
 m = re.search(r"\n      - name: Build\n(?:        [^\n]*\n)+", B)
 moved = step_re.sub("\n", B)
