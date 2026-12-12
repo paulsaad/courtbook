@@ -129,6 +129,23 @@ Full jest on this branch: 3581/3581.
 - **Directions** on the club page imports nothing from the map and is a plain Google Maps directions address
   (no key, no API): it works with the map removed or failing (`mapIndependence.test.tsx`).
 
+## 4b2. Main's privacy review of p7 (12 Dec): findings and answers
+
+1. **Hosts not pinned → fixed in p8** (`lib/mapStylePinned.ts`).
+   - The app reads the style and each tiled source's TileJSON itself (two reads for Liberty).
+   - It requires every address to be **https on `tiles.openfreemap.org`**: style, glyphs, sprite, TileJSON, the tile addresses, and any other address anywhere in the style except attribution text.
+   - MapLibre gets the checked style object with the tile addresses written in, so no TileJSON lookup is left to the native side.
+   - Any other host, plain http, an odd shape, or a read over 10 s means the List (load note). Read once per app session; a failure is not kept.
+   - Tests S1–S9 and H13. Control: an unchecked style drawn at once makes 2 tests fail.
+   - Bundling a reviewed copy of the style, Main's first option, was not possible here: the host is not reachable from this workspace. Run-time pinning gives the same guarantee without a stored copy going stale.
+2. **What the provider learns.** The phone's IP and the area on screen.
+   - The tiles stop at **zoom 14** (TileJSON `maxzoom` 14; test S9). Zooming further re-uses zoom-14 tiles, so the finest area the provider can see is one zoom-14 tile, about 2 km across in Lebanon, never a building.
+   - Near me uses approximate location only (ACCESS_FINE_LOCATION blocked).
+3. **Request headers.** The style and TileJSON reads use plain `fetch` with `credentials: "omit"` and no Authorization header (test S2). The app installs no global fetch wrapper, and Supabase uses its own client. The tile, font and sprite requests are made by MapLibre Native's own HTTP stack; the app configures no interceptor, custom header or shared client for it (app.json plugins and config checked). Device confirmation of headers needs a proxy on the phone; not part of Paul's rows.
+4. **Apple privacy manifest.** To be confirmed on the first real iOS build: the MapLibre framework inside the built app carries its `PrivacyInfo.xcprivacy`. This is a step in `BUILD-PROCEDURE-090.md` (unzip the .ipa and look inside `Frameworks/`).
+
+Legal questions L-MAP1–3 stay with Paul and legal (Main's comment on #449).
+
 ## 4c. Remaining risk, accepted for the pilot (12 Dec review of p7; no further map revision)
 
 1. **After first readiness, any drawn feature resets the failure count.** That includes water and land, and tiles

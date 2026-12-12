@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent } from "react-native";
-import { Camera, Map, Marker, type CameraRef, type MapRef, type ViewStateChangeEvent } from "@maplibre/maplibre-react-native";
+import { Camera, Map, Marker, type CameraRef, type MapRef, type StyleSpecification, type ViewStateChangeEvent } from "@maplibre/maplibre-react-native";
 import { hhmm } from "@shared/time";
 import type { LatLng } from "@shared/places";
 import { MapControls, MapCredits, MapPreview, MarkerBody, markerA11y, previewMax } from "./ClubMapParts";
@@ -10,7 +10,7 @@ import {
 } from "../lib/clubMap";
 import type { MapAvailability } from "../lib/mapAvailability";
 import { MAP_BACKSTOP_MS, MAP_LOAD_TIMEOUT_MS, MAP_REPROBE_MS, initialHealth, probeBoxes, stepHealth, usefulCount, type MapFailure, type MapHealth, type MapHealthEvent } from "../lib/mapHealth";
-import { MAP_STYLE_URL } from "../lib/mapStyle";
+import { loadPinnedStyle } from "../lib/mapStylePinned";
 import { color } from "../lib/theme";
 
 /**
@@ -96,6 +96,14 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
       feed({ type: "probe", features: found.length, useful: usefulCount(found as { properties?: Record<string, unknown> | null }[]), span: regionRef.current.latitudeDelta });
     } catch { feed({ type: "probeError" }); }
   };
+  // the map's hosts, pinned (12 Dec, Main's privacy review): the style and its TileJSON are read and checked first;
+  // MapLibre gets the checked style, with tile addresses written in. A refused or unreadable style → the List.
+  const [style, setStyle] = useState<Record<string, unknown> | null>(null);
+  useEffect(() => {
+    let on = true;
+    loadPinnedStyle().then((s) => { if (on) setStyle(s); }, () => { if (on) feed({ type: "failEvent" }); });
+    return () => { on = false; };
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     live.current = true;
     const t = setTimeout(() => feed({ type: "timeout" }), MAP_LOAD_TIMEOUT_MS);
@@ -111,10 +119,11 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
         recenterLabel={origin ? "Back to my approximate location" : "Show every club on the map"} />
       <View style={{ height: mapH }} testID="club-map-view"
         onTouchStart={() => onMapTouch?.(true)} onTouchEnd={() => onMapTouch?.(false)} onTouchCancel={() => onMapTouch?.(false)}>
+        {style && (
         <Map
           ref={mapRef}
           style={StyleSheet.absoluteFill}
-          mapStyle={MAP_STYLE_URL}
+          mapStyle={style as unknown as StyleSpecification}
           onDidFinishLoadingStyle={() => { void probe(); }}
           onDidFinishRenderingMapFully={() => { void probe(); }}
           onDidFailLoadingMap={() => feed({ type: "failEvent" })}
@@ -142,6 +151,7 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
             </Marker>
           ) : null}
         </Map>
+        )}
       </View>
       <MapCredits />
       {current ? <MapPreview cluster={current} date={date} sport={sport} maxHeight={previewMax(windowH)} onLayout={setCardH}

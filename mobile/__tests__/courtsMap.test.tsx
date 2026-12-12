@@ -286,7 +286,11 @@ describe("12 Dec review: layout, Near me, readiness, offline, grey markers, unpl
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { ClubMap } = require("../components/ClubMap");
     await render(wrap(<ClubMap clubs={[club1]} origin={{ lat: 33.9, lng: 35.5 }} date="2099-11-24" sport={null} availability={{ ok: true, provider: "maplibre" }} onLoadError={jest.fn()} height={400} />));
-    expect(__maps.lastProps.mapStyle).toBe("https://tiles.openfreemap.org/styles/liberty");
+    // 12 Dec (Main's privacy review): MapLibre gets the checked style object, tile addresses written in, all on OpenFreeMap
+    await waitFor(() => expect(__maps.lastProps?.mapStyle).toBeTruthy());
+    const st = __maps.lastProps.mapStyle as { sources: Record<string, { tiles: string[]; url?: string }> };
+    expect(st.sources.openmaptiles.url).toBeUndefined();
+    expect(st.sources.openmaptiles.tiles.every((t) => t.startsWith("https://tiles.openfreemap.org/"))).toBe(true);
     expect(__maps.lastProps).toMatchObject({ touchRotate: false, touchPitch: false, attribution: true });
     expect(screen.getByTestId("map-credits")).toBeTruthy();
     expect(within(screen.getByTestId("club-map-view")).queryByTestId("map-credits")).toBeNull();   // adjacent, not over the map
@@ -639,6 +643,17 @@ describe("13 Dec (Paul): Map mode folds the filters into one bar; the map is the
       await act(async () => { jest.advanceTimersByTime(65_000); });
       expect(onLoadError).not.toHaveBeenCalled();
     } finally { jest.useRealTimers(); }
+  });
+  it("H13 a style pointing at another host is refused before anything is drawn: the List with the load note", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { __setStyleLoader, MapHostError } = require("../lib/mapStylePinned");
+    __setStyleLoader(async () => { throw new MapHostError("glyphs"); });
+    __maps.lastProps = null;
+    const mounts = __maps.mounts;
+    const onLoadError = await mountMap();
+    await waitFor(() => expect(onLoadError).toHaveBeenCalledWith("style"));
+    expect(__maps.mounts).toBe(mounts);                                // MapLibre was never mounted with an unchecked style
+    expect(__maps.lastProps).toBeNull();
   });
   it("H12 the checks are bounded: 5 small boxes per check, and a quiet map is checked about twice a minute at most", async () => {
     jest.useFakeTimers();
