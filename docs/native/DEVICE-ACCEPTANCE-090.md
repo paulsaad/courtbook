@@ -200,6 +200,8 @@ the amounts the website's club report shows afterwards; the phone never computes
 
 ### Group M: the interactive map (player, required if the map is in the release)
 
+**If Group M fails** (12 Dec plan): with p8 builds installed, switch the map off by update (`aux/090-p8-map-off`, same fingerprints); before any build, use `aux/090-p8-nomap` (MapLibre removed). Both keep List mode and Directions (`BUILD-PROCEDURE-090.md` §6).
+
 | ID | Phone | Steps | Expected |
 |---|---|---|---|
 | MAP-1 | both | Courts → Map | Above the map: List/Map, Near me, and one line naming the day, sport and area, with **Filters**. Streets are drawn. Green markers have free times, grey ones have none |

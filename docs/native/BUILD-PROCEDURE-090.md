@@ -82,10 +82,9 @@ If it is missing, App Store submission (not staging) needs our own declaration o
 | Situation | Path | Needs |
 |---|---|---|
 | p8 builds are already installed | **`aux/090-p8-map-off` `90210f76`**: the map is switched off in JavaScript; MapLibre stays in the build, unused, and OpenFreeMap is never contacted. Fingerprints equal p8's (`3b4eb563` / `ec72cce4`) | an **update** (OTA) only |
-| No 0.9.0 build yet, or the map should not be in the binary at all | **`aux/090-p8-nomap` `8bd04aa8`**: MapLibre and its plugin removed from the build; the privacy page without OpenFreeMap. Fingerprints live `23a77060`, staging `91d3b629` | **new builds** |
+| No 0.9.0 build yet, or the map should not be in the binary at all | **`aux/090-p8-nomap` `b52ac4b9`**: MapLibre and its plugin removed from the build; the privacy page without OpenFreeMap; the location permission text back to 0.8.0's. Fingerprints live `22fc3a40`, staging `cda6ff12` | **new builds** |
 
 Both keep List mode, the filters and every club page's Directions. Tests: 3713/3713 (map off) and 3644/3644 (removed).
-On the removed branch, the location permission text still mentions the map provider. It must be reverted to 0.8.0's text before such a build (see the follow-up commit on that branch).
 
 ## 7. Rollback
 

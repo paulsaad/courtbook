@@ -13,6 +13,9 @@
 | Largest system font | `maxFontSizeMultiplier` per text style; layout tests (`a17Layout`, `a17Guards`) | 0.8.0: **PASS on both phones** (Paul, 12 Dec). 0.9.0's new screens (desk, map bar) need the device rows below |
 | Keyboard | `chatKeyboard` tests; desk forms keep the field above the keyboard | 0.8.0 chat: **PASS on both phones**. 0.9.0 desk forms: device rows |
 
+**Journeys on a real local database:** `a11y`, `a11y-tabs` and `a11y-report` (player journeys) check labels and roles
+as rendered. They are part of the player journey run in the p8 report.
+
 What code cannot show: how VoiceOver and TalkBack actually read and move. **11.1 was not done on 0.8.0.** The rows
 below are the first screen-reader pass.
 
