@@ -7,7 +7,7 @@
 # club090. LOCAL ONLY.   PSQL="sudo -u postgres psql" bash supabase/tests/club090/matrix_races.sh
 #   X1 collect vs collect · X2 collect vs void · X3 void vs refund · X4 cancel vs collect · X5 cancel vs check-in
 #   X6 cancel vs reschedule acceptance · X7 move vs reservation · X8 reservation vs block · X9 reservation vs walk-in
-#   X10 unpublication vs reservation
+#   X10 unpublication vs reservation · X11 void vs void · X12 open vs open (two tabs)
 # After every pair: no two live bookings overlap on a court, and every booking's money adds up (booking_money: paid −
 # refunded − waived ± adjusted against the price; never more refunded than paid, never a negative refund due).
 #   CONTROL=nolock  record_reception_payment without its booking lock (FOR UPDATE) → X1 must FAIL (collected twice)
@@ -162,6 +162,18 @@ D=$(day 13); clear $SQ $D 09:00 10:00; R=$(LS $P1 "$(RESERVE $P1 $SQ $D 09:00 10
 chk "X10b the reservation first: it stands (it committed while the club was published); the club is then hidden" \
   "$(echo $R | cut -d' ' -f2) $(q "select count(*) from bookings where court_id = '$SQ' and start_at = '$(at $D 09:00)' and status = 'confirmed'") $(q "select active from clubs where id = '$CED'") $(SANE)" "ok 1 f 0"
 echo "     (X10b: waited=$(echo $R | cut -d' ' -f1); the unpublication answered: $(echo $R | cut -d' ' -f3-))"
+q "update clubs set active = true where id = '$CED'" >/dev/null   # published again for the pairs below
+
+echo "== X11 void vs void (the same payment, two members, two requests)"
+D=$(day 67); B=$(walkin $SQ $D 14:00 15:00); as $REC "$(PAY $B 1000)" >/dev/null; E=$(q "select max(id) from club_ledger where booking_id = '$B'")
+chk "X11 the second void waits, then is refused (already_voided); one void (one_void_per_entry never reached)" \
+  "$(LS $REC "select void_reception_payment($E, 'typed the wrong amount', gen_random_uuid())::text" $MAN "select void_reception_payment($E, 'typed the wrong amount', gen_random_uuid())::text" | J | cut -d' ' -f2,3) $(q "select count(*) from club_ledger where voids_id = $E") $(SANE)" "ok ERR 1 0"
+echo "== X12 open vs open (one member, two tabs, one drawer)"
+q "update cash_sessions set closed_at = now(), counted_cents = expected_cents, expected_cents = coalesce(expected_cents, float_cents) where opened_by = '$REC' and closed_at is null" >/dev/null
+R=$(LS $REC "select open_cash_session('$CED', 2000)::text" $REC "select open_cash_session('$CED', 2000)::text" | J)
+chk "X12 the second open is refused (session_already_open or the one_open_session index answered as such); one open drawer" \
+  "$(echo $R | cut -d' ' -f2) $(q "select count(*) from cash_sessions where opened_by = '$REC' and closed_at is null")" "ok 1"
+echo "     (X12: waited=$(echo $R | cut -d' ' -f1); the second open answered: $(echo $R | cut -d' ' -f3-))"
 
 echo; echo "$n checks, $fails failed"
 [ $fails = 0 ] && echo "MATRIX RACES: PASS" || echo "MATRIX RACES: FAIL"
