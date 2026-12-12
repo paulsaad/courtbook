@@ -34,12 +34,12 @@ alter table clubs add column if not exists unpublished_reason text;
 do $$ begin
   alter table clubs add constraint clubs_approval_complete check ((approved_at is null) = (approval_reason is null));
 exception when duplicate_object then null; end $$;
--- the access log learns three MatchSlot actions (and keeps 0151's customer_details_removed)
+-- the access log learns three MatchSlot actions (and keeps 0151's customer_details_removed and text_redacted)
 alter table club_access_log drop constraint if exists club_access_log_action_check;
 alter table club_access_log add constraint club_access_log_action_check check (action = any (array['invited', 'invitation_revoked',
   'accepted', 'confirmed', 'role_changed', 'removed', 'left', 'transfer_requested', 'transfer_accepted', 'transfer_approved',
   'transfer_refused', 'transfer_cancelled', 'transfer_expired', 'admin_access', 'owner_assigned', 'closed_account',
-  'club_approved', 'club_published', 'club_unpublished', 'customer_details_removed']));
+  'club_approved', 'club_published', 'club_unpublished', 'customer_details_removed', 'text_redacted']));
 
 -- The new columns are MatchSlot's record. authenticated holds table-level UPDATE on clubs (the admin page writes the
 -- table directly under the "admin update" policy), so a column revoke would not hold: a trigger refuses any signed-in
@@ -47,6 +47,12 @@ alter table club_access_log add constraint club_access_log_action_check check (a
 create or replace function clubs_onboarding_columns_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  -- Campaign IV (WS6): a retired device-test fixture stays retired, for EVERY caller, server work included: its
+  -- retirement mark and generation never change again (and the check below keeps it inactive while it is marked)
+  if old.fixture_retired_at is not null
+     and (new.fixture_retired_at, new.fixture_generation) is distinct from (old.fixture_retired_at, old.fixture_generation) then
+    raise exception 'fixture_retired_permanently';
+  end if;
   if auth.uid() is null then return new; end if;
   -- review of #435 round 2 (WS1): the two migration-only marks, in_service_before_090 (OD-2's transition exception) and
   -- is_demo (no approval, no owner, simulated payment), are never changed by a signed-in caller, not even through
