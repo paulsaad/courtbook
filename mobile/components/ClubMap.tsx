@@ -9,7 +9,7 @@ import {
   regionToBounds, samePoint, zoom, type Bounds, type Cluster, type MapClub, type MapRegion,
 } from "../lib/clubMap";
 import type { MapAvailability } from "../lib/mapAvailability";
-import { MAP_LOAD_TIMEOUT_MS, MAP_REPROBE_MS, initialHealth, probeBoxes, stepHealth, type MapFailure, type MapHealth, type MapHealthEvent } from "../lib/mapHealth";
+import { MAP_BACKSTOP_MS, MAP_LOAD_TIMEOUT_MS, MAP_REPROBE_MS, initialHealth, probeBoxes, stepHealth, usefulCount, type MapFailure, type MapHealth, type MapHealthEvent } from "../lib/mapHealth";
 import { MAP_STYLE_URL } from "../lib/mapStyle";
 import { color } from "../lib/theme";
 
@@ -86,18 +86,22 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
     const again = after.phase === "loading" || (after.phase === "ready" && after.strikes > 0);
     if (again && !reprobe.current) reprobe.current = setTimeout(() => { reprobe.current = null; void probe(); }, MAP_REPROBE_MS);
   };
+  // after a move, check the new area once its tiles have had time to arrive — whether or not a render event follows
+  const probeSoon = () => { if (!reprobe.current && live.current) reprobe.current = setTimeout(() => { reprobe.current = null; void probe(); }, MAP_REPROBE_MS); };
   const probe = async () => {
     const m = mapRef.current;
     if (!m || !live.current || health.current.phase === "failed") return;
     try {
-      const found = await Promise.all(probeBoxes(size.current.w, size.current.h).map((b) => m.queryRenderedFeatures(b)));
-      feed({ type: "probe", features: found.reduce((n, f) => n + (f?.length ?? 0), 0), span: regionRef.current.latitudeDelta });
+      const found = (await Promise.all(probeBoxes(size.current.w, size.current.h).map((b) => m.queryRenderedFeatures(b)))).flatMap((f) => f ?? []);
+      feed({ type: "probe", features: found.length, useful: usefulCount(found as { properties?: Record<string, unknown> | null }[]), span: regionRef.current.latitudeDelta });
     } catch { feed({ type: "probeError" }); }
   };
   useEffect(() => {
     live.current = true;
     const t = setTimeout(() => feed({ type: "timeout" }), MAP_LOAD_TIMEOUT_MS);
-    return () => { live.current = false; clearTimeout(t); if (reprobe.current) clearTimeout(reprobe.current); };
+    // backstop (12 Dec review): a check every 30 s while shown, not relying on MapLibre's render events
+    const b = setInterval(() => { if (health.current.phase === "ready") void probe(); }, MAP_BACKSTOP_MS);
+    return () => { live.current = false; clearTimeout(t); clearInterval(b); if (reprobe.current) clearTimeout(reprobe.current); };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -115,7 +119,7 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
           onDidFinishRenderingMapFully={() => { void probe(); }}
           onDidFailLoadingMap={() => feed({ type: "failEvent" })}
           // the clusters are recomputed when the map settles, never per frame; nothing is requested from MatchSlot
-          onRegionDidChange={(e: NativeSyntheticEvent<ViewStateChangeEvent>) => setRegion(clampRegion(boundsToRegion(e.nativeEvent.bounds as Bounds)))}
+          onRegionDidChange={(e: NativeSyntheticEvent<ViewStateChangeEvent>) => { setRegion(clampRegion(boundsToRegion(e.nativeEvent.bounds as Bounds))); probeSoon(); }}
           touchRotate={false}
           touchPitch={false}
           compass={false}

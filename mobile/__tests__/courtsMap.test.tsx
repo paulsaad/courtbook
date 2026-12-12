@@ -45,7 +45,7 @@ function wrap(children: ReactNode) {
 beforeEach(() => {
   __setSummaryFn(false);
   sent.length = 0; mockStore.clear(); pointsFail = false; delay = {};
-  __maps.mounts = 0; __maps.readyNever = false; __maps.loadedNever = false; __maps.failNow = false; __maps.tileFeatures = 3; __maps.queryFails = false; __maps.queries = 0; __maps.animations.length = 0; onlineManager.setOnline(true);
+  __maps.mounts = 0; __maps.readyNever = false; __maps.loadedNever = false; __maps.failNow = false; __maps.tileFeatures = 3; __maps.featureClass = "primary"; __maps.queryFails = false; __maps.queries = 0; __maps.animations.length = 0; onlineManager.setOnline(true);
   (router.push as jest.Mock).mockReset();
   rows = {
     all: [slot("bey", "Beirut Club"), slot("tri", "Tripoli Club", "tennis"), slot("full", "Full Club", "padel", 30), slot("nopoint", "Hill Club")],
@@ -593,6 +593,65 @@ describe("13 Dec (Paul): Map mode folds the filters into one bar; the map is the
       await act(async () => { await r.unmount(); });
       await act(async () => { jest.advanceTimersByTime(30_000); });
       expect(onLoadError).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
+  });
+
+  // ---- 12 Dec review of p6: useful streets, and checks that do not depend on render events ----
+  it("H8 only water or land drawn (no road, no place name): not ready; the list after 20 s", async () => {
+    jest.useFakeTimers();
+    try {
+      __maps.featureClass = "ocean";
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(20_100); });
+      expect(onLoadError).toHaveBeenCalledWith("timeout");
+    } finally { jest.useRealTimers(); }
+  });
+  it("H9 a move to an area whose tiles never come, with NO render event at all: noticed from the move alone", async () => {
+    jest.useFakeTimers();
+    try {
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      __maps.tileFeatures = 0;
+      await act(async () => { (__maps.lastProps.onRegionDidChange as (e: unknown) => void)({ nativeEvent: { bounds: [35.0, 33.0, 36.5, 34.6] } }); });
+      await act(async () => { jest.advanceTimersByTime(2_100); });    // probe after the move: empty (strike 1)
+      expect(onLoadError).not.toHaveBeenCalled();
+      await act(async () => { jest.advanceTimersByTime(2_100); });    // re-probe: empty (strike 2)
+      expect(onLoadError).toHaveBeenCalledWith("stopped");
+    } finally { jest.useRealTimers(); }
+  });
+  it("H10 backstop: the map goes blank with no event and no move; noticed within about 32 s", async () => {
+    jest.useFakeTimers();
+    try {
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      __maps.tileFeatures = 0;
+      await act(async () => { jest.advanceTimersByTime(30_000); });   // the 30 s check: strike 1
+      await act(async () => { jest.advanceTimersByTime(2_100); });    // re-probe: strike 2
+      expect(onLoadError).toHaveBeenCalledWith("stopped");
+    } finally { jest.useRealTimers(); }
+  });
+  it("H11 after ready, a sea-only view (water drawn, no road) is a working map, not a failure", async () => {
+    jest.useFakeTimers();
+    try {
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      __maps.featureClass = "ocean";
+      await act(async () => { jest.advanceTimersByTime(65_000); });
+      expect(onLoadError).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
+  });
+  it("H12 the checks are bounded: 5 small boxes per check, and a quiet map is checked about twice a minute at most", async () => {
+    jest.useFakeTimers();
+    try {
+      await mountMap();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      const q0 = __maps.queries;
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(__maps.queries - q0).toBeLessThanOrEqual(2 * 5);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { probeBoxes, usefulCount } = require("../lib/mapHealth");
+      expect(probeBoxes(390, 400)).toHaveLength(5);
+      expect(usefulCount([{ properties: { class: "primary" } }, { properties: { class: "ocean" } }, { properties: { class: "town" } }, { properties: null }])).toBe(2);
     } finally { jest.useRealTimers(); }
   });
 });
