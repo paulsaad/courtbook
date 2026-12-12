@@ -71,7 +71,10 @@ rc=0
 case "$mode" in
   weekdays) C=""; for x in $J; do c=$(dayshift_copy "$x") || exit 2; C="$C $c"; COPIES="${COPIES:-} supabase/tests/web_e2e/$c.mjs"; done
             for wd in 0 1 2 3 4 5 6; do AUX_DAY_SHIFT_MS=$(shift_for wd $wd) run "target weekday $wd" 0 $C || rc=1; done ;;
-  midnight) for t in 23:55 00:05; do run "Beirut $t" "$(shift_for at $t)" $J || rc=1; done ;;
+  # the day line computes exactly what it would at 23:55 and 00:05 Beirut (the whole-clock shift can only be used within
+  # an hour of the real instant: the journeys' own sign-in tokens expire after an hour). The server keeps the real clock.
+  midnight) C=""; for x in $J; do c=$(dayshift_copy "$x") || exit 2; C="$C $c"; COPIES="${COPIES:-} supabase/tests/web_e2e/$c.mjs"; done
+            for t in 23:55 00:05; do AUX_DAY_SHIFT_MS=$(shift_for at $t) run "Beirut $t" 0 $C || rc=1; done ;;
   repeat)   for i in $(seq 1 "$N"); do run "repeat $i" 0 $J || rc=1; done ;;
   order)    rest=$(for x in $CI_LIST; do case " $J " in *" $x "*) ;; *) printf '%s ' "$x";; esac; done)
             run "first" 0 $J $rest || rc=1; run "last" 0 $rest $J || rc=1 ;;
