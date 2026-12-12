@@ -10,8 +10,17 @@
 //   F5 an interrupted run (killed before its clean-up): the next run's first clean-up removes its rows, U0 holds
 //   F6 a clean-up that fails part way: nothing at all removed (one transaction), the error surfaces; the retry succeeds
 //   F7 a test account deleted through the website: its deletion record is recognised by its e-mail and removed
+//   Campaign IV (WS5): the check and the deletion are ONE transaction
+//   F8 every other category (messages, notifications, reports, moderation, suspensions, deletion records) and every row
+//      the database would remove on its own by cascade (favourites, hidden/read marks, pending notices): a real
+//      person's row stops the clean-up before anything is removed, named
+//   F9 a real person's row appearing AFTER the check and before the deletion (joins the test game, books at the test
+//      club, is notified about the test booking): the deletion refuses (selection changed), nothing removed, the real
+//      row kept. F9c shows the hazard: a by-id deletion without that in-transaction check takes the real row with it
+//   F10 a clean-up interrupted after its checks, while deleting (its connection killed): nothing removed; the retry
+//      removes everything
 //   node supabase/tests/web_accept_fixtures_local.mjs     (PSQL="sudo -u postgres psql"; needs courtbook_test: run.sh)
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 const P = (process.env.PSQL ?? "psql").split(" ");
 const SCRATCH = "wa_fixtures_rehearsal";
@@ -94,6 +103,61 @@ try {
   { sql(`insert into account_deletions (subject_id, requested_via, status, summary) values (gen_random_uuid(), 'web', 'data_removed', '{"email": "web-del-old7@courtbook.test"}')`);
     const S = F.selection(); F.removeIds(S);
     chk("F7 a deleted test account's deletion record: selected by its e-mail and removed", S.deletion_records.length === 1 && sql("select count(*) from account_deletions where summary::text like '%web-del-old7%'") === "0"); }
+  // F8 every other category, and the cascades
+  { const L = leftovers("old8"); const G = sql(`select id from matches where organizer_id = '${L.a}'`); const B = sql(`select id from bookings where player_id = '${L.a}'`);
+    const unexpected8 = [
+      ["a real person's message in the test game", `insert into match_messages (match_id, profile_id, body, seq) values ('${G}', '${REAL}', 'hi', 1)`, `delete from match_messages where profile_id = '${REAL}'`, "in a test game is a real person's"],
+      ["a notification to a real person about the test booking", `insert into notifications (profile_id, kind, booking_id, body) values ('${REAL}', 'booking', '${B}', 'x')`, `delete from notifications where profile_id = '${REAL}'`, "is addressed to a real person"],
+      ["a real person's report about the test account", `insert into reports (reporter_id, target_kind, profile_id, target_key, reason) values ('${REAL}', 'player', '${L.a}', '${L.a}', 'spam')`, `delete from reports where reporter_id = '${REAL}'`, "was made or handled by a real person"],
+      ["a real admin's moderation entry about the test account", `set session_replication_role = replica; insert into moderation_log (admin_id, action, profile_id) values ('${REAL}', 'suspend', '${L.a}')`, `set session_replication_role = replica; delete from moderation_log where admin_id = '${REAL}'`, "was written by a real admin"],
+      ["a suspension of the test account set by a real admin", `insert into account_suspensions (profile_id, reason, suspended_by) values ('${L.a}', 'x', '${REAL}')`, `delete from account_suspensions where profile_id = '${L.a}'`, "or was set by a real admin"],
+      ["a real account's deletion record processed by the test account", `insert into account_deletions (subject_id, requested_via, status, processed_by) values ('${REAL}', 'web', 'closing', '${L.a}')`, `delete from account_deletions where subject_id = '${REAL}'`, "is a real account's"],
+      ["a real person's favourite of the test club (cascade)", `insert into club_favourites (profile_id, club_id) values ('${REAL}', '${L.c}')`, `delete from club_favourites where profile_id = '${REAL}'`, "favourite of the test club"],
+      ["a real person's hidden mark on the test game (cascade)", `insert into match_hidden (profile_id, match_id) values ('${REAL}', '${G}')`, `delete from match_hidden where profile_id = '${REAL}'`, "hidden or read mark on the test game"],
+      ["a pending notice to a real person about the test game (cascade)", `insert into notice_outbox (source, profile_id, match_id, kind, body) values ('notice', '${REAL}', '${G}', 'x', 'x')`, `delete from notice_outbox where profile_id = '${REAL}'`, "pending notice to a real person"],
+    ];
+    for (const [what, plant, unplant, expect] of unexpected8) {
+      sql(`set session_replication_role = replica; ${plant}`);   /* planted past the app's own rules */ const nb = all(); const p = F.ownershipProblems(F.selection()); let thrown = ""; try { F.cleanup(); } catch (e) { thrown = e.message; }
+      chk(`F8 ${what}: named, the clean-up withheld, nothing removed`, p.includes(expect) && thrown.includes("withheld") && all() === nb, p || "no problem found");
+      sql(unplant);
+    }
+    F.cleanup(); chk("F8z with the real rows gone, the same leftovers are accepted and removed", sql(`select count(*) from clubs where id = '${L.c}'`) === "0"); }
+  // F9 a real person's row appears after the check, before the deletion
+  { const late = [
+      ["joins the test game", (L, G) => `insert into match_players (match_id, profile_id) values ('${G}', '${REAL}')`, (L, G) => `select count(*) from match_players where match_id = '${G}' and profile_id = '${REAL}'`],
+      ["books at the test club", (L) => `set session_replication_role = replica; insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('${L.c}', '${L.k}', '${REAL}', '${at(8, "10:00")}', '${at(8, "11:00")}', 'confirmed', 'app')`, (L) => `select count(*) from bookings where club_id = '${L.c}' and player_id = '${REAL}'`],
+      ["is notified about the test booking", (L) => `insert into notifications (profile_id, kind, booking_id, body) select '${REAL}', 'booking', id, 'x' from bookings where player_id = '${L.a}'`, () => `select count(*) from notifications where profile_id = '${REAL}'`],
+    ];
+    for (const [what, plant, kept] of late) {
+      const L = leftovers(`old9${what.length}`); const G = sql(`select id from matches where organizer_id = '${L.a}'`);
+      const S = F.selection(); const p = F.ownershipProblems(S);   // checked: clean
+      sql(`set session_replication_role = replica; ${plant(L, G)}`); const nb = all();
+      let thrown = ""; try { F.removeIds(S); } catch (e) { thrown = String(e.stderr ?? e.message); }
+      chk(`F9 a real person ${what} after the check: the deletion refuses (selection changed), nothing removed, the real row kept`,
+        p === "" && /cleanup_selection_changed/.test(thrown) && all() === nb && sql(kept(L, G)) === "1", `${p} | ${thrown.slice(0, 160)}`);
+      if (what === "joins the test game")
+        chk("F9c the hazard it closes: a by-id deletion of that game without the in-transaction check removes the real person's row (cascade; rolled back here)",
+          sql(`begin; delete from matches where id = '${G}'; select count(*) from match_players where profile_id = '${REAL}'; rollback;`) === "0");
+      sql(`set session_replication_role = replica; delete from match_players where profile_id = '${REAL}'; delete from notifications where profile_id = '${REAL}'; set session_replication_role = replica; delete from bookings where player_id = '${REAL}'`);
+      F.cleanup();
+    }
+  }
+  // F10 interrupted after the checks, while deleting: another session holds the courts table, the clean-up waits at its
+  // court deletion (every check already passed, every earlier deletion done), and its connection is killed
+  { const L = leftovers("old10"); const nb = all();
+    const blocker = spawn(P[0], [...P.slice(1), "-X", "-q", "-At", "-d", SCRATCH, "-c", `begin; lock table courts in share mode;
+      do $$ declare w int; begin for i in 1..200 loop
+        select pid into w from pg_locks where relation = 'courts'::regclass and not granted and pid <> pg_backend_pid() limit 1;
+        if w is not null then perform pg_sleep(0.3); perform pg_terminate_backend(w); raise notice 'killed at courts'; return; end if;
+        perform pg_sleep(0.05); end loop; end $$; commit;`], { stdio: ["ignore", "pipe", "pipe"] });
+    let err = ""; blocker.stderr.on("data", (d) => (err += d));
+    for (let i = 0; i < 100 && sql("select count(*) from pg_locks where relation = 'courts'::regclass and mode = 'ShareLock' and granted") === "0"; i++) await new Promise((r) => setTimeout(r, 100));
+    let thrown = ""; try { F.cleanup(); } catch (e) { thrown = String(e.stderr ?? e.message); }
+    await new Promise((r) => blocker.on("close", r));
+    chk("F10a a clean-up killed while deleting (after every check): the connection dropped, nothing at all removed",
+      /killed at courts/.test(err) && /terminat|server closed|connection/i.test(thrown) && all() === nb && sql(`select count(*) from clubs where id = '${L.c}'`) === "1", `${err.slice(0, 80)} | ${thrown.slice(0, 120)}`);
+    F.cleanup();
+    chk("F10b the retry removes it", sql(`select (select count(*) from clubs where id = '${L.c}') + (select count(*) from auth.users where id = '${L.a}')`) === "0"); }
   // F3 the run's own club, as the script makes it
   const f0 = fns(); const base = F.UNRELATED(F.selection());
   eval(grab(/  sql\(`insert into clubs \(name, slug, timezone[\s\S]*?const COURT = [^\n]+/).replace("const COURT", "globalThis.COURT"));

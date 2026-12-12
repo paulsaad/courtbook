@@ -110,9 +110,43 @@ const UNRELATED = () => sql(`select md5(concat_ws('|',
   (select count(*)::text from auth.users where id not in ${ids(MADE.accounts)}),
   (select md5(coalesce(string_agg(t::text, ',' order by key), '')) from app_settings t)))`);
 let UNRELATED_BEFORE = null;
+// Campaign IV (WS5, 12 Dec): the ownership check runs AGAIN inside the clean-up's own transaction, after the run's
+// clubs, courts, profiles and accounts are locked (a new row pointing at one of them waits), together with a check that
+// nothing the deletions or their cascades would reach is a real person's. A failed check raises: nothing is removed.
+const REAL_ROWS = (C, K, A) => {
+  const G = `(select id from matches where organizer_id in ${A})`, B = `(select id from bookings where court_id in ${K} or club_id in ${C} or player_id in ${A} or created_by in ${A})`;
+  return `
+      select 'booking ' || b.id || ' at the run''s court or club is a real person''s' p from bookings b where (b.court_id in ${K} or b.club_id in ${C})
+        and ((b.player_id is not null and b.player_id not in ${A}) or (b.created_by is not null and b.created_by not in ${A}))
+    union all select 'a run account''s booking ' || b.id || ' is at a real court' from bookings b where (b.player_id in ${A} or b.created_by in ${A}) and b.court_id not in ${K}
+    union all select 'a real person plays in the run''s game ' || x.match_id from match_players x where x.match_id in ${G} and x.profile_id not in ${A}
+    union all select 'a real person''s message in the run''s game ' || x.match_id from match_messages x where x.match_id in ${G} and x.profile_id not in ${A}
+    union all select 'a notification to a real person about the run' from notifications x where (x.match_id in ${G} or x.booking_id in ${B} or x.actor_id in ${A}) and x.profile_id not in ${A}
+    union all select 'a pending notice to a real person about the run' from notice_outbox x where (x.match_id in ${G} or x.booking_id in ${B}) and x.profile_id not in ${A}
+    union all select 'a real person''s hidden or read mark on the run''s game' from (select profile_id, match_id from match_hidden union all select profile_id, match_id from conversation_reads) x
+        where x.match_id in ${G} and x.profile_id not in ${A}
+    union all select 'a real person''s favourite of the run''s club' from club_favourites x where x.club_id in ${C} and x.profile_id not in ${A}
+    union all select 'a real person is staff at the run''s club' from club_staff x where x.club_id in ${C} and x.profile_id not in ${A}
+    union all select 'a run account is staff at a real club' from club_staff x where x.profile_id in ${A} and x.club_id not in ${C}
+    union all select 'a payment ' || x.id || ' of a real person on the run''s bookings' from payments x where x.booking_id in ${B} and x.profile_id is not null and x.profile_id not in ${A}`;
+};
 function cleanup() {
   const U = accountsSel(), COURTS = courtsSel(), TESTCLUBS = clubsSel();
+  const diff = (byName, made) => `(select count(*) from (${byName}) n full join (select unnest(array[${made.map((x) => `'${x}'`).join(",")}]::uuid[]) id) m using (id) where n.id is null or m.id is null)`;
   write(`begin;
+    set local lock_timeout = '20s';
+    select 1 from clubs where id in ${ids(MADE.clubs)} order by id for update;
+    select 1 from courts where id in ${ids(MADE.courts)} order by id for update;
+    select 1 from profiles where id in ${ids(MADE.accounts)} order by id for update;
+    select 1 from auth.users where id in ${ids(MADE.accounts)} order by id for update;
+    do $do$ declare why text; begin
+      if ${diff(`select id from clubs where slug in ('${CLUB_SLUG}', '${JSLUG}')`, MADE.clubs)} + ${diff(`select id from courts where name = '${COURT_NAME}' or club_id in ${ids(MADE.clubs)}`, MADE.courts)}
+         + ${diff(`select id from auth.users where email like 'dep-%-${STAMP}@courtbook.test'`, MADE.accounts)} <> 0 then
+        raise exception 'cleanup_ownership: the run''s names no longer select exactly what it made';
+      end if;
+      select coalesce(string_agg(p, '; '), '') into why from (${REAL_ROWS(ids(MADE.clubs), ids(MADE.courts), ids(MADE.accounts))}) z;
+      if why <> '' then raise exception 'cleanup_ownership: %', why; end if;
+    end $do$;
     delete from notifications where profile_id in ${U} or actor_id in ${U};
     delete from match_messages where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});
     delete from match_players where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});
