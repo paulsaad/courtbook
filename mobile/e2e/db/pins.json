@@ -862,6 +862,141 @@
         "pr": 374,
         "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
       }
+    ],
+    "090p": [
+      {
+        "file": "supabase/drafts/0140_club_roles.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0141_club_money.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0142_club_portal_reads.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0143_club_desk.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0150_first_owner.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0145_booking_notes.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0146_late_arrival.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0147_staff_close.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0148_shorten_booking.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0149_reschedule_proposals.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0151_club_customers.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      },
+      {
+        "file": "supabase/drafts/0152_desk_history.sql",
+        "pr": 426,
+        "sha": "eb53160b5eb6f8d8a9af4f7520b6bb0a05b1a6e8"
+      }
+    ],
+    "0135": [],
+    "090s8": [
+      {
+        "file": "supabase/drafts/0140_club_roles.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0141_club_money.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0142_club_portal_reads.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0143_club_desk.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0150_first_owner.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0145_booking_notes.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0146_late_arrival.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0147_staff_close.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0148_shorten_booking.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0149_reschedule_proposals.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0151_club_customers.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0152_desk_history.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0153_club_onboarding.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      },
+      {
+        "file": "supabase/drafts/0144_internal_helper_grants.sql",
+        "pr": 435,
+        "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
+      }
     ]
   },
   "_proposals": "Stages ending in 'fix' add a LOCAL proposal file after Main's pinned files: they show what the app needs, they are not Main's code.",

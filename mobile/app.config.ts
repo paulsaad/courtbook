@@ -22,6 +22,17 @@ const STAGING_ASSETS = {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { resolveAndroidFirebase } = require("./config/firebase") as typeof import("./config/firebase");
 
+// WS2: the Android map key, from the EAS environment only (config/mapsKey.js); none means list only on Android
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { resolveAndroidMapsKey } = require("./config/mapsKey") as typeof import("./config/mapsKey");
+function withMapsKey(cfg: ExpoConfig): ExpoConfig {
+  const apiKey = resolveAndroidMapsKey(process.env);
+  if (!apiKey) return cfg;
+  // Expo strips android.config from the configuration the app can read at runtime, so the app is told by a flag
+  // (never the key itself) that this binary carries one (lib/mapAvailability.ts)
+  return { ...cfg, android: { ...cfg.android, config: { ...cfg.android?.config, googleMaps: { apiKey } } }, extra: { ...cfg.extra, androidMap: true } };
+}
+
 function withFirebase(cfg: ExpoConfig): ExpoConfig {
   const { googleServicesFile } = resolveAndroidFirebase(process.env);
   if (!googleServicesFile) return cfg;
@@ -43,12 +54,24 @@ function stagingSplash(plugins: ExpoConfig["plugins"]): ExpoConfig["plugins"] {
   });
 }
 
+// G4 in code: a distributed EAS build with a forbidden switch, the wrong app for its profile, or the other app's
+// database stops here (config/buildGuard.js). Local runs are unaffected.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { checkBuildEnv, checkResolvedConfig } = require("./config/buildGuard") as typeof import("./config/buildGuard");
+
 export default ({ config }: ConfigContext): ExpoConfig => {
+  checkBuildEnv(process.env);
+  const out = resolve(config);
+  checkResolvedConfig(out, process.env);   // identifiers, version and runtime of a distributed build
+  return out;
+};
+
+function resolve(config: ConfigContext["config"]): ExpoConfig {
   const base = (process.env.E2E_BUILD === "1"
     ? { ...config, updates: { ...config.updates, enabled: false } }
     : config) as ExpoConfig;
-  if (process.env.APP_VARIANT !== "staging") return withFirebase(base);
-  return withFirebase({
+  if (process.env.APP_VARIANT !== "staging") return withMapsKey(withFirebase(base));
+  return withMapsKey(withFirebase({
     ...base,
     name: "MatchSlot Staging",
     scheme: "matchslot-staging",
@@ -60,5 +83,5 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       adaptiveIcon: { ...STAGING_ASSETS.adaptiveIcon },
     },
     plugins: stagingSplash(base.plugins),
-  });
-};
+  }));
+}

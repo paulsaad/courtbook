@@ -4,6 +4,9 @@
  * nothing can start a payment and nothing claims "booked"; the same booking opened from Bookings behaves as usual.
  * The matching itself (court, not just club; payment model; amounts; identifiers) is tested in reservation.test.tsx.
  */
+// 0.9.0 reschedule proposals (draft 0149) have their own tests (rescheduleUI); this file tests the screen around them
+jest.mock("../components/RescheduleProposal", () => ({ RescheduleProposal: () => null }));
+jest.mock("../components/ProposalsBanner", () => ({ ProposalsBanner: () => null }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 const mockParams: { current: Record<string, string> } = { current: { id: "b1" } };
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams.current, useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));

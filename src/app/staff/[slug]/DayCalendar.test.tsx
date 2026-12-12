@@ -56,7 +56,7 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
-import DayCalendar, { AddSheet } from "./DayCalendar";
+import DayCalendar, { AddSheet, LIVE_POLL_MS } from "./DayCalendar";
 // these tests describe a desk on a database WITHOUT request ids (before 0128): only a deployment configured for it
 // (NEXT_PUBLIC_DESK_LEGACY_BOOKING=1) may book through the old call; without the flag it refuses (walkInRequest.test.ts)
 process.env.NEXT_PUBLIC_DESK_LEGACY_BOOKING = "1";
@@ -974,6 +974,55 @@ describe("Phase I-2b: keyboard calendar", () => {
     expect(focused().getAttribute("aria-label")).toBe("Add booking Padel 1 08:00");
   });
 
+  it("R8 (workspace): N opens a new walk-in at the active free time", async () => {
+    rpcImpl = async (fn) => (fn === "club_hours_on" ? { data: [{ on_date: DAY, open_min: 480, close_min: 1380, source: "club", note: null }], error: null } : { data: [], error: null });
+    view({ date: DAY, bookings: [rami], blocks: [net], inWorkspace: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { (group().querySelector('[data-cell="court-a:2"]') as HTMLElement).focus(); });   // Padel 1 09:00
+    await key("n");
+    expect(screen.getByRole("button", { name: "Add booking" })).toBeDefined();          // the add form's submit
+  });
+
+  it("R8 (workspace): N on a booking does nothing; / jumps to Find unless typing", async () => {
+    view({ date: DAY, bookings: [rami], blocks: [net], inWorkspace: true });
+    await act(async () => { (group().querySelector('[data-cell="court-a:5"]') as HTMLElement).focus(); });
+    await key("ArrowDown");                                                                 // onto Rami
+    await key("N");
+    expect(screen.queryByRole("button", { name: "Add booking" })).toBeNull();
+    await act(async () => { fireEvent.keyDown(document.body, { key: "/" }); });
+    expect(focused().getAttribute("type")).toBe("search");
+    // typing "/" inside a field is just a character
+    await act(async () => { fireEvent.keyDown(focused(), { key: "/" }); });
+    expect(focused().getAttribute("type")).toBe("search");
+  });
+
+  it("0.9.0 hours (workspace): times outside the day's opening periods are closed, not bookable, and say so", async () => {
+    rpcImpl = async (fn) => (fn === "club_hours_on"
+      ? { data: [{ on_date: DAY, open_min: 480, close_min: 720, source: "week", note: null }, { on_date: DAY, open_min: 960, close_min: 1380, source: "week", note: null }], error: null }
+      : { data: [], error: null });
+    view({ date: DAY, bookings: [], blocks: [], inWorkspace: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const at = (row: number) => group().querySelector<HTMLButtonElement>(`[data-cell="court-a:${row}"]`)!;
+    expect(at(7).getAttribute("aria-label")).toBe("Add booking Padel 1 11:30");           // 11:30–12:00 open
+    expect(at(8).disabled).toBe(true);                                                        // 12:00 closed
+    expect(at(8).getAttribute("aria-label")).toBe("Padel 1 12:00, closed");
+    expect(at(8).dataset.closed).toBe("true");
+    expect(at(16).disabled).toBe(false);                                                      // 16:00 open again
+    await act(async () => { at(8).focus(); });
+    await key("n");
+    expect(screen.queryByRole("button", { name: "Add booking" })).toBeNull();
+  });
+
+  it("without the workspace the 0.8.0 calendar asks nothing about hours and N does nothing", async () => {
+    const calls: string[] = [];
+    rpcImpl = async (fn) => { calls.push(fn); return { data: [], error: null }; };
+    view({ date: DAY, bookings: [], blocks: [] });
+    await act(async () => { (group().querySelector('[data-cell="court-a:2"]') as HTMLElement).focus(); });
+    await key("n");
+    expect(calls).not.toContain("club_hours_on");
+    expect(screen.queryByRole("button", { name: "Add booking" })).toBeNull();
+  });
+
   it("a booking or block is one stop: arrows land on it and step past it; covered slots are not reachable", async () => {
     view({ date: DAY, bookings: [rami], blocks: [net] });
     // the free slots under Rami (11:00–12:30) and the block (10:00–12:00) are not exposed at all
@@ -1200,7 +1249,7 @@ describe("Phase I-2b: find a booking on this day", () => {
     expect(screen.getByText("2 bookings found")).toBeDefined();
     expect(screen.getByRole("button", { name: /^Rami Haddad,/ }).className).toContain("ring-turf");
     expect(screen.getByRole("button", { name: /^Maya Khoury,/ }).className).not.toContain("ring-turf");
-    fireEvent.change(box, { target: { value: "999 8" } });                 // phone from club_booking_contacts
+    fireEvent.change(box, { target: { value: "70 999" } });                // phone from club_booking_contacts (from its start: campaign III WS4)
     expect(Array.from(screen.getByRole("list", { name: "Matching bookings" }).querySelectorAll("button")).map((b) => b.textContent)).toEqual([expect.stringContaining("Maya Khoury")]);
     expect(queries).toBe(before);                                           // searching read nothing
     // Enter in the box does nothing; ↓ goes to the result; Enter/click opens it; Esc in the box clears it
@@ -1214,6 +1263,21 @@ describe("Phase I-2b: find a booking on this day", () => {
     expect(document.activeElement).toBe(box);                               // back to the search box
     await act(async () => { fireEvent.keyDown(box, { key: "Escape" }); });
     expect((box as HTMLInputElement).value).toBe("");
+  });
+
+  it("R1 (0.9.0 workspace): offers the same name or phone on every date, only in the workspace and only for a usable search", async () => {
+    view({ date: DAY, bookings: rows, inWorkspace: true });
+    const box = screen.getByRole("searchbox", { name: /Find a booking/ });
+    fireEvent.change(box, { target: { value: "r" } });                      // too short: no link
+    expect(screen.queryByRole("link", { name: /Search every date/ })).toBeNull();
+    fireEvent.change(box, { target: { value: " zz nobody " } });
+    const link = screen.getByRole("link", { name: /Search every date for “zz nobody”/ });
+    expect(link.getAttribute("href")).toBe(`/staff/${club.slug}/bookings?q=zz+nobody&all=1`);
+    expect(screen.getByText("No booking on this day matches.")).toBeDefined();
+    cleanup();
+    view({ date: DAY, bookings: rows });                                    // the 0.8.0 calendar: no link
+    fireEvent.change(screen.getByRole("searchbox", { name: /Find a booking/ }), { target: { value: "zz nobody" } });
+    expect(screen.queryByRole("link", { name: /Search every date/ })).toBeNull();
   });
 
   it("is not offered on phones, in Now or in Week", async () => {
@@ -1858,5 +1922,44 @@ describe("Close all courts: the range shown is the range sent", () => {
     expect(selectBy("To").value).toBe("21:00");
     await act(async () => { screen.getByRole("button", { name: "Close courts" }).click(); });
     await waitFor(() => expect(calls.find((c) => c.fn === "close_club")?.args).toMatchObject({ p_start: z("17:00"), p_end: z("21:00") }));
+  });
+});
+
+describe("R2 live desk (0.9.0 workspace): another device's change appears within seconds", () => {
+  afterEach(() => { rpcImpl = async () => ({ data: [], error: null }); });
+  it("re-reads the day as soon as the fingerprint changes, and never while it stays the same", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let version = "v1"; let polls = 0; let reads = 0;
+    rpcImpl = async (fn) => { if (fn === "desk_day_version") { polls++; return { data: version, error: null }; } return { data: [], error: null }; };
+    handler = async (q) => { if (q.filters.rpc === "desk_bookings") reads++; return ok([]); };
+    view({ inWorkspace: true, date: "2026-11-12" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    const before = reads;
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 3); });     // same fingerprint: no re-read
+    expect(reads).toBe(before);
+    expect(polls).toBeGreaterThanOrEqual(3);
+    version = "v2";                                                                          // a player books on another device
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS); });
+    expect(reads).toBe(before + 1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 2); });     // settled again
+    expect(reads).toBe(before + 1);
+  });
+  it("a failed fingerprint read changes nothing (the 60-second refresh stays the fallback)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let reads = 0;
+    rpcImpl = async (fn) => (fn === "desk_day_version" ? { data: null, error: { message: "boom" } } : { data: [], error: null });
+    handler = async (q) => { if (q.filters.rpc === "desk_bookings") reads++; return ok([]); };
+    view({ inWorkspace: true, date: "2026-11-12" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 4); });
+    expect(reads).toBe(0);
+    expect(screen.queryByText(/Couldn't load the latest/)).toBeNull();
+  });
+  it("is not asked outside the workspace (the 0.8.0 desk keeps its 60-second refresh only)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let polls = 0;
+    rpcImpl = async (fn) => { if (fn === "desk_day_version") polls++; return { data: [], error: null }; };
+    view({ date: "2026-11-12" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 3); });
+    expect(polls).toBe(0);
   });
 });

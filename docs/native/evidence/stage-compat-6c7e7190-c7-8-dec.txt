@@ -1,0 +1,400 @@
+psql:/dev/stdin:26: NOTICE:  trigger "price_rules_overlap_check" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:39: NOTICE:  policy "coaches: read approved" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:40: NOTICE:  policy "coaches: apply" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:41: NOTICE:  policy "coaches: edit own" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:42: NOTICE:  policy "coaches: admin delete" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:98: NOTICE:  trigger "bookings_sync_matches" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:26: NOTICE:  policy "player_levels: read own" for relation "player_levels" does not exist, skipping
+psql:/dev/stdin:57: NOTICE:  constraint "matches_level_range" of relation "matches" does not exist, skipping
+psql:/dev/stdin:39: NOTICE:  function booking_match(uuid) does not exist, skipping
+psql:/dev/stdin:62: NOTICE:  policy "match_hidden: own" for relation "match_hidden" does not exist, skipping
+psql:/dev/stdin:12: NOTICE:  constraint "clubs_payment_mode_check" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:18: NOTICE:  constraint "clubs_max_upcoming_check" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:171: NOTICE:  trigger "payments_no_money_at_desk" for relation "payments" does not exist, skipping
+psql:/dev/stdin:31: NOTICE:  policy "club_media: read" for relation "club_media" does not exist, skipping
+psql:/dev/stdin:48: NOTICE:  constraint "clubs_description_len" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:50: NOTICE:  constraint "clubs_arrival_len" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:73: NOTICE:  trigger "club_media_cover_sync" for relation "club_media" does not exist, skipping
+psql:/dev/stdin:254: NOTICE:  policy "club-media: public read" for relation "storage.objects" does not exist, skipping
+psql:/dev/stdin:254: NOTICE:  policy "club-media: no client writes" for relation "storage.objects" does not exist, skipping
+psql:/dev/stdin:212: NOTICE:  policy "club-media: no client insert" for relation "storage.objects" does not exist, skipping
+psql:/dev/stdin:212: NOTICE:  policy "club-media: no client update" for relation "storage.objects" does not exist, skipping
+psql:/dev/stdin:212: NOTICE:  policy "club-media: no client delete" for relation "storage.objects" does not exist, skipping
+psql:/dev/stdin:130: NOTICE:  policy "club_payouts: admin read" for relation "club_payouts" does not exist, skipping
+psql:/dev/stdin:8: NOTICE:  constraint "clubs_address_len" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:31: NOTICE:  function hold_slot(uuid,uuid,timestamptz,timestamptz,uuid) does not exist, skipping
+psql:/dev/stdin:16: NOTICE:  policy "blocks: staff read" for relation "blocks" does not exist, skipping
+psql:/dev/stdin:34: NOTICE:  constraint "clubs_simulated_only_demo" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:399: NOTICE:  trigger "match_messages_guard" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:41: NOTICE:  policy "player_blocks: own" for relation "player_blocks" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "match_players_block_guard" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:73: NOTICE:  trigger "blocks_direct_write_rules" for relation "blocks" does not exist, skipping
+psql:/dev/stdin:20: NOTICE:  policy "blocks: staff delete" for relation "blocks" does not exist, skipping
+psql:/dev/stdin:35: NOTICE:  trigger "blocks_direct_insert_refused" for relation "blocks" does not exist, skipping
+psql:/dev/stdin:42: NOTICE:  policy "clubs: admin insert" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:43: NOTICE:  policy "clubs: admin update" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:44: NOTICE:  policy "clubs: admin delete" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:297: NOTICE:  policy "courts: staff insert" for relation "courts" does not exist, skipping
+psql:/dev/stdin:297: NOTICE:  policy "courts: staff update" for relation "courts" does not exist, skipping
+psql:/dev/stdin:297: NOTICE:  policy "courts: staff delete" for relation "courts" does not exist, skipping
+psql:/dev/stdin:302: NOTICE:  policy "price_rules: staff insert" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:302: NOTICE:  policy "price_rules: staff update" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:302: NOTICE:  policy "price_rules: staff delete" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:72: NOTICE:  policy "account_deletions: own or admin read" for relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:96: NOTICE:  trigger "bookings_deletion_guard" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:98: NOTICE:  trigger "matches_deletion_guard" for relation "matches" does not exist, skipping
+psql:/dev/stdin:100: NOTICE:  trigger "match_players_deletion_guard" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:102: NOTICE:  trigger "match_messages_deletion_guard" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:104: NOTICE:  trigger "coaches_deletion_guard" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:127: NOTICE:  trigger "profiles_delete_guard" for relation "profiles" does not exist, skipping
+psql:/dev/stdin:37: NOTICE:  trigger "profiles_protect_age" for relation "profiles" does not exist, skipping
+psql:/dev/stdin:91: NOTICE:  trigger "bookings_age_check" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:93: NOTICE:  trigger "matches_age_check" for relation "matches" does not exist, skipping
+psql:/dev/stdin:95: NOTICE:  trigger "match_players_age_check" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:97: NOTICE:  trigger "match_messages_age_check" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:99: NOTICE:  trigger "coaches_age_check" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:120: NOTICE:  trigger "clubs_publish_guard" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:38: NOTICE:  trigger "moderation_log_append_only" for relation "moderation_log" does not exist, skipping
+psql:/dev/stdin:179: NOTICE:  trigger "reports_enforce_retention" for relation "reports" does not exist, skipping
+psql:/dev/stdin:35: NOTICE:  constraint "account_deletions_held_reason_check" of relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:39: NOTICE:  constraint "account_deletions_last_error_check" of relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "club_staff" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "profiles" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "availability_rules" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "courts" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "credit_transactions" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "availability_exceptions" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "credit_packs" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "matches" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "blocks" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "club_payouts" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "payments" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "coach_clubs" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "notifications" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "districts" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "towns" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "club_media" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "sports" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "governorates" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "player_levels" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "match_hidden" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "app_settings" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "media_orphans" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "reports" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "blocked_terms" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "account_suspensions" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "player_blocks" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "moderation_log" does not exist, skipping
+psql:/dev/stdin:28: NOTICE:  policy "club_favourites: own read" for relation "club_favourites" does not exist, skipping
+psql:/dev/stdin:70: NOTICE:  function my_favourite_clubs() does not exist, skipping
+psql:/dev/stdin:96: NOTICE:  trigger "closed_account_lockout" for relation "club_favourites" does not exist, skipping
+psql:/dev/stdin:36: NOTICE:  policy "player_areas: own read" for relation "player_areas" does not exist, skipping
+psql:/dev/stdin:38: NOTICE:  policy "player_prefs: own read" for relation "player_prefs" does not exist, skipping
+psql:/dev/stdin:156: NOTICE:  constraint "clubs_map_point_pair" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:170: NOTICE:  trigger "closed_account_lockout" for relation "player_areas" does not exist, skipping
+psql:/dev/stdin:170: NOTICE:  trigger "closed_account_lockout" for relation "player_prefs" does not exist, skipping
+psql:/dev/stdin:128: NOTICE:  trigger "courts_keep_booked_active" for relation "courts" does not exist, skipping
+psql:/dev/stdin:144: NOTICE:  trigger "bookings_need_active_court" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:168: NOTICE:  trigger "clubs_prices_stay_complete" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:171: NOTICE:  trigger "price_rules_stay_complete" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:90: NOTICE:  constraint "sports_names_present" of relation "sports" does not exist, skipping
+psql:/dev/stdin:95: NOTICE:  constraint "sports_names_trimmed" of relation "sports" does not exist, skipping
+psql:/dev/stdin:107: NOTICE:  constraint "courts_sport_fkey" of relation "courts" does not exist, skipping
+psql:/dev/stdin:108: NOTICE:  constraint "matches_sport_fkey" of relation "matches" does not exist, skipping
+psql:/dev/stdin:109: NOTICE:  constraint "player_levels_sport_fkey" of relation "player_levels" does not exist, skipping
+psql:/dev/stdin:126: NOTICE:  trigger "sports_guard" for relation "sports" does not exist, skipping
+psql:/dev/stdin:157: NOTICE:  trigger "sport_choice_guard" for relation "profiles" does not exist, skipping
+psql:/dev/stdin:158: NOTICE:  trigger "sport_choice_guard" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:159: NOTICE:  trigger "sport_choice_guard" for relation "courts" does not exist, skipping
+psql:/dev/stdin:160: NOTICE:  trigger "sport_choice_guard" for relation "matches" does not exist, skipping
+psql:/dev/stdin:169: NOTICE:  trigger "sport_choice_guard" for relation "player_levels" does not exist, skipping
+psql:/dev/stdin:213: NOTICE:  trigger "photo_moderators_log" for relation "photo_moderators" does not exist, skipping
+psql:/dev/stdin:227: NOTICE:  trigger "photo_moderators_truncate_log" for relation "photo_moderators" does not exist, skipping
+psql:/dev/stdin:275: NOTICE:  trigger "photo_evidence_on_report" for relation "reports" does not exist, skipping
+psql:/dev/stdin:305: NOTICE:  trigger "photo_evidence_retention" for relation "reports" does not exist, skipping
+psql:/dev/stdin:306: NOTICE:  trigger "reports_photo_evidence_retention" for relation "reports" does not exist, skipping
+psql:/dev/stdin:319: NOTICE:  trigger "photo_evidence_hold_guard" for relation "reports" does not exist, skipping
+psql:/dev/stdin:350: NOTICE:  trigger "photo_hold_release_guard" for relation "reports" does not exist, skipping
+psql:/dev/stdin:435: NOTICE:  trigger "closed_account_lockout" for relation "player_photos" does not exist, skipping
+psql:/dev/stdin:435: NOTICE:  trigger "closed_account_lockout" for relation "player_photo_uploads" does not exist, skipping
+psql:/dev/stdin:435: NOTICE:  trigger "closed_account_lockout" for relation "photo_evidence" does not exist, skipping
+psql:/dev/stdin:435: NOTICE:  trigger "closed_account_lockout" for relation "photo_moderators" does not exist, skipping
+psql:/dev/stdin:453: NOTICE:  trigger "player_photo_on_closure" for relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:43: NOTICE:  constraint "payments_kind_check" of relation "payments" does not exist, skipping
+psql:/dev/stdin:45: NOTICE:  constraint "payments_fee_only_shape" of relation "payments" does not exist, skipping
+psql:/dev/stdin:120: NOTICE:  policy "payment attempts: read own or admin" for relation "payment_attempts" does not exist, skipping
+psql:/dev/stdin:123: NOTICE:  policy "fee charges: admin" for relation "fee_charges" does not exist, skipping
+psql:/dev/stdin:48: NOTICE:  policy "reconciliation issues: admin" for relation "payment_reconciliation_issues" does not exist, skipping
+psql:/dev/stdin:89: NOTICE:  function record_reconciliation_issue(text,text,text,pg_catalog.numeric,text,text) does not exist, skipping
+psql:/dev/stdin:17: NOTICE:  constraint "clubs_service_fee_whole_cents" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:32: NOTICE:  constraint "payment_attempts_end_reason_check" of relation "payment_attempts" does not exist, skipping
+psql:/dev/stdin:39: NOTICE:  constraint "payment_attempts_end_reason_terminal" of relation "payment_attempts" does not exist, skipping
+psql:/dev/stdin:47: NOTICE:  constraint "fee_charges_club_cancel_shape" of relation "fee_charges" does not exist, skipping
+psql:/dev/stdin:60: NOTICE:  trigger "fee_charges_club_cancel_immutable" for relation "fee_charges" does not exist, skipping
+psql:/dev/stdin:57: NOTICE:  trigger "photo_decisions_append_only" for relation "photo_decisions" does not exist, skipping
+psql:/dev/stdin:60: NOTICE:  trigger "photo_decisions_no_truncate" for relation "photo_decisions" does not exist, skipping
+psql:/dev/stdin:144: NOTICE:  function my_photo() does not exist, skipping
+psql:/dev/stdin:253: NOTICE:  trigger "closed_account_lockout" for relation "player_photo_pending" does not exist, skipping
+psql:/dev/stdin:253: NOTICE:  trigger "closed_account_lockout" for relation "player_photo_declined" does not exist, skipping
+psql:/dev/stdin:253: NOTICE:  trigger "closed_account_lockout" for relation "photo_decisions" does not exist, skipping
+psql:/dev/stdin:174: NOTICE:  trigger "apple_token_on_closure" for relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:185: NOTICE:  trigger "closed_account_lockout" for relation "apple_tokens" does not exist, skipping
+psql:/dev/stdin:44: NOTICE:  trigger "platform_fault_cancellations_append_only" for relation "platform_fault_cancellations" does not exist, skipping
+psql:/dev/stdin:47: NOTICE:  trigger "platform_fault_cancellations_no_truncate" for relation "platform_fault_cancellations" does not exist, skipping
+psql:/dev/stdin:134: NOTICE:  function my_booking_money(uuid) does not exist, skipping
+psql:/dev/stdin:159: NOTICE:  trigger "closed_account_lockout" for relation "platform_fault_cancellations" does not exist, skipping
+psql:/dev/stdin:106: NOTICE:  trigger "bookings_notice_player" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:124: NOTICE:  trigger "platform_fault_notice_only" for relation "platform_fault_cancellations" does not exist, skipping
+psql:/dev/stdin:97: NOTICE:  trigger "reports_coach_notice" for relation "reports" does not exist, skipping
+psql:/dev/stdin:112: NOTICE:  trigger "reports_coach_escalated" for relation "reports" does not exist, skipping
+psql:/dev/stdin:223: NOTICE:  trigger "reports_photo_notice" for relation "reports" does not exist, skipping
+psql:/dev/stdin:334: NOTICE:  function deliver_pending_notices(pg_catalog.int4,uuid) does not exist, skipping
+psql:/dev/stdin:61: NOTICE:  trigger "match_messages_seq" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:159: NOTICE:  function my_conversations(pg_catalog.int4,timestamptz,uuid) does not exist, skipping
+psql:/dev/stdin:450: NOTICE:  trigger "account_deletions_notice_outbox" for relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:468: NOTICE:  trigger "closed_account_lockout" for relation "notice_outbox" does not exist, skipping
+psql:/dev/stdin:468: NOTICE:  trigger "closed_account_lockout" for relation "notice_failures" does not exist, skipping
+psql:/dev/stdin:468: NOTICE:  trigger "closed_account_lockout" for relation "conversation_reads" does not exist, skipping
+psql:/dev/stdin:468: NOTICE:  trigger "closed_account_lockout" for relation "conversation_heads" does not exist, skipping
+psql:/dev/stdin:468: NOTICE:  trigger "closed_account_lockout" for relation "notice_admin_actions" does not exist, skipping
+psql:/dev/stdin:167: NOTICE:  trigger "bookings_confirmation" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:349: NOTICE:  function booking_confirmation_health() does not exist, skipping
+psql:/dev/stdin:29: NOTICE:  role "authenticator" has already been granted membership in role "push_sender" by role "postgres"
+psql:/dev/stdin:230: NOTICE:  trigger "push_mark_notices_ins" for relation "notifications" does not exist, skipping
+psql:/dev/stdin:231: NOTICE:  trigger "push_mark_notices_upd" for relation "notifications" does not exist, skipping
+psql:/dev/stdin:232: NOTICE:  trigger "push_mark_notices_del" for relation "notifications" does not exist, skipping
+psql:/dev/stdin:261: NOTICE:  trigger "push_mark_messages" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:262: NOTICE:  trigger "push_mark_messages_upd" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:263: NOTICE:  trigger "push_mark_cursor_ins" for relation "conversation_reads" does not exist, skipping
+psql:/dev/stdin:264: NOTICE:  trigger "push_mark_cursor_upd" for relation "conversation_reads" does not exist, skipping
+psql:/dev/stdin:265: NOTICE:  trigger "push_mark_members_ins" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:266: NOTICE:  trigger "push_mark_members_upd" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:267: NOTICE:  trigger "push_mark_members_del" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:268: NOTICE:  trigger "push_mark_hidden" for relation "match_hidden" does not exist, skipping
+psql:/dev/stdin:269: NOTICE:  trigger "push_mark_games" for relation "matches" does not exist, skipping
+psql:/dev/stdin:294: NOTICE:  trigger "push_forget_closing" for relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:21: NOTICE:  function my_booking(uuid) does not exist, skipping
+psql:/dev/stdin:22: NOTICE:  function my_postable_bookings() does not exist, skipping
+psql:/dev/stdin:23: NOTICE:  function my_booking_payment(uuid) does not exist, skipping
+psql:/dev/stdin:24: NOTICE:  function my_bookings_money(uuid[]) does not exist, skipping
+psql:/dev/stdin:25: NOTICE:  function my_booking_by_token(uuid) does not exist, skipping
+psql:/dev/stdin:65: NOTICE:  policy "bookings: read own" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:69: NOTICE:  policy "payments: read own" for relation "payments" does not exist, skipping
+psql:/dev/stdin:22: NOTICE:  constraint "bookings_cutoff_source_check" of relation "bookings" does not exist, skipping
+psql:/dev/stdin:35: NOTICE:  trigger "bookings_record_cutoff" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:41: NOTICE:  constraint "bookings_cutoff_range" of relation "bookings" does not exist, skipping
+psql:/dev/stdin:26: NOTICE:  trigger "price_rules_overlap_check" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:39: NOTICE:  policy "coaches: read approved" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:40: NOTICE:  policy "coaches: apply" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:41: NOTICE:  policy "coaches: edit own" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:42: NOTICE:  policy "coaches: admin delete" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:98: NOTICE:  trigger "bookings_sync_matches" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:26: NOTICE:  policy "player_levels: read own" for relation "player_levels" does not exist, skipping
+psql:/dev/stdin:57: NOTICE:  constraint "matches_level_range" of relation "matches" does not exist, skipping
+psql:/dev/stdin:39: NOTICE:  function booking_match(uuid) does not exist, skipping
+psql:/dev/stdin:62: NOTICE:  policy "match_hidden: own" for relation "match_hidden" does not exist, skipping
+psql:/dev/stdin:12: NOTICE:  constraint "clubs_payment_mode_check" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:18: NOTICE:  constraint "clubs_max_upcoming_check" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:171: NOTICE:  trigger "payments_no_money_at_desk" for relation "payments" does not exist, skipping
+psql:/dev/stdin:31: NOTICE:  policy "club_media: read" for relation "club_media" does not exist, skipping
+psql:/dev/stdin:48: NOTICE:  constraint "clubs_description_len" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:50: NOTICE:  constraint "clubs_arrival_len" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:73: NOTICE:  trigger "club_media_cover_sync" for relation "club_media" does not exist, skipping
+psql:/dev/stdin:254: NOTICE:  policy "club-media: public read" for relation "storage.objects" does not exist, skipping
+psql:/dev/stdin:254: NOTICE:  policy "club-media: no client writes" for relation "storage.objects" does not exist, skipping
+psql:/dev/stdin:212: NOTICE:  policy "club-media: no client insert" for relation "storage.objects" does not exist, skipping
+psql:/dev/stdin:212: NOTICE:  policy "club-media: no client update" for relation "storage.objects" does not exist, skipping
+psql:/dev/stdin:212: NOTICE:  policy "club-media: no client delete" for relation "storage.objects" does not exist, skipping
+psql:/dev/stdin:130: NOTICE:  policy "club_payouts: admin read" for relation "club_payouts" does not exist, skipping
+psql:/dev/stdin:8: NOTICE:  constraint "clubs_address_len" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:31: NOTICE:  function hold_slot(uuid,uuid,timestamptz,timestamptz,uuid) does not exist, skipping
+psql:/dev/stdin:16: NOTICE:  policy "blocks: staff read" for relation "blocks" does not exist, skipping
+psql:/dev/stdin:34: NOTICE:  constraint "clubs_simulated_only_demo" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:399: NOTICE:  trigger "match_messages_guard" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:41: NOTICE:  policy "player_blocks: own" for relation "player_blocks" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "match_players_block_guard" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:73: NOTICE:  trigger "blocks_direct_write_rules" for relation "blocks" does not exist, skipping
+psql:/dev/stdin:20: NOTICE:  policy "blocks: staff delete" for relation "blocks" does not exist, skipping
+psql:/dev/stdin:35: NOTICE:  trigger "blocks_direct_insert_refused" for relation "blocks" does not exist, skipping
+psql:/dev/stdin:42: NOTICE:  policy "clubs: admin insert" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:43: NOTICE:  policy "clubs: admin update" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:44: NOTICE:  policy "clubs: admin delete" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:297: NOTICE:  policy "courts: staff insert" for relation "courts" does not exist, skipping
+psql:/dev/stdin:297: NOTICE:  policy "courts: staff update" for relation "courts" does not exist, skipping
+psql:/dev/stdin:297: NOTICE:  policy "courts: staff delete" for relation "courts" does not exist, skipping
+psql:/dev/stdin:302: NOTICE:  policy "price_rules: staff insert" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:302: NOTICE:  policy "price_rules: staff update" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:302: NOTICE:  policy "price_rules: staff delete" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:72: NOTICE:  policy "account_deletions: own or admin read" for relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:96: NOTICE:  trigger "bookings_deletion_guard" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:98: NOTICE:  trigger "matches_deletion_guard" for relation "matches" does not exist, skipping
+psql:/dev/stdin:100: NOTICE:  trigger "match_players_deletion_guard" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:102: NOTICE:  trigger "match_messages_deletion_guard" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:104: NOTICE:  trigger "coaches_deletion_guard" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:127: NOTICE:  trigger "profiles_delete_guard" for relation "profiles" does not exist, skipping
+psql:/dev/stdin:37: NOTICE:  trigger "profiles_protect_age" for relation "profiles" does not exist, skipping
+psql:/dev/stdin:91: NOTICE:  trigger "bookings_age_check" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:93: NOTICE:  trigger "matches_age_check" for relation "matches" does not exist, skipping
+psql:/dev/stdin:95: NOTICE:  trigger "match_players_age_check" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:97: NOTICE:  trigger "match_messages_age_check" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:99: NOTICE:  trigger "coaches_age_check" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:120: NOTICE:  trigger "clubs_publish_guard" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:38: NOTICE:  trigger "moderation_log_append_only" for relation "moderation_log" does not exist, skipping
+psql:/dev/stdin:179: NOTICE:  trigger "reports_enforce_retention" for relation "reports" does not exist, skipping
+psql:/dev/stdin:35: NOTICE:  constraint "account_deletions_held_reason_check" of relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:39: NOTICE:  constraint "account_deletions_last_error_check" of relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "club_staff" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "profiles" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "availability_rules" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "courts" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "credit_transactions" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "availability_exceptions" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "credit_packs" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "matches" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "blocks" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "club_payouts" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "payments" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "coach_clubs" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "notifications" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "districts" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "towns" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "club_media" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "sports" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "governorates" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "player_levels" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "match_hidden" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "app_settings" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "media_orphans" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "reports" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "blocked_terms" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "account_suspensions" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "player_blocks" does not exist, skipping
+psql:/dev/stdin:82: NOTICE:  trigger "closed_account_lockout" for relation "moderation_log" does not exist, skipping
+psql:/dev/stdin:28: NOTICE:  policy "club_favourites: own read" for relation "club_favourites" does not exist, skipping
+psql:/dev/stdin:70: NOTICE:  function my_favourite_clubs() does not exist, skipping
+psql:/dev/stdin:96: NOTICE:  trigger "closed_account_lockout" for relation "club_favourites" does not exist, skipping
+psql:/dev/stdin:36: NOTICE:  policy "player_areas: own read" for relation "player_areas" does not exist, skipping
+psql:/dev/stdin:38: NOTICE:  policy "player_prefs: own read" for relation "player_prefs" does not exist, skipping
+psql:/dev/stdin:156: NOTICE:  constraint "clubs_map_point_pair" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:170: NOTICE:  trigger "closed_account_lockout" for relation "player_areas" does not exist, skipping
+psql:/dev/stdin:170: NOTICE:  trigger "closed_account_lockout" for relation "player_prefs" does not exist, skipping
+psql:/dev/stdin:128: NOTICE:  trigger "courts_keep_booked_active" for relation "courts" does not exist, skipping
+psql:/dev/stdin:144: NOTICE:  trigger "bookings_need_active_court" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:168: NOTICE:  trigger "clubs_prices_stay_complete" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:171: NOTICE:  trigger "price_rules_stay_complete" for relation "price_rules" does not exist, skipping
+psql:/dev/stdin:90: NOTICE:  constraint "sports_names_present" of relation "sports" does not exist, skipping
+psql:/dev/stdin:95: NOTICE:  constraint "sports_names_trimmed" of relation "sports" does not exist, skipping
+psql:/dev/stdin:107: NOTICE:  constraint "courts_sport_fkey" of relation "courts" does not exist, skipping
+psql:/dev/stdin:108: NOTICE:  constraint "matches_sport_fkey" of relation "matches" does not exist, skipping
+psql:/dev/stdin:109: NOTICE:  constraint "player_levels_sport_fkey" of relation "player_levels" does not exist, skipping
+psql:/dev/stdin:126: NOTICE:  trigger "sports_guard" for relation "sports" does not exist, skipping
+psql:/dev/stdin:157: NOTICE:  trigger "sport_choice_guard" for relation "profiles" does not exist, skipping
+psql:/dev/stdin:158: NOTICE:  trigger "sport_choice_guard" for relation "coaches" does not exist, skipping
+psql:/dev/stdin:159: NOTICE:  trigger "sport_choice_guard" for relation "courts" does not exist, skipping
+psql:/dev/stdin:160: NOTICE:  trigger "sport_choice_guard" for relation "matches" does not exist, skipping
+psql:/dev/stdin:169: NOTICE:  trigger "sport_choice_guard" for relation "player_levels" does not exist, skipping
+psql:/dev/stdin:213: NOTICE:  trigger "photo_moderators_log" for relation "photo_moderators" does not exist, skipping
+psql:/dev/stdin:227: NOTICE:  trigger "photo_moderators_truncate_log" for relation "photo_moderators" does not exist, skipping
+psql:/dev/stdin:275: NOTICE:  trigger "photo_evidence_on_report" for relation "reports" does not exist, skipping
+psql:/dev/stdin:305: NOTICE:  trigger "photo_evidence_retention" for relation "reports" does not exist, skipping
+psql:/dev/stdin:306: NOTICE:  trigger "reports_photo_evidence_retention" for relation "reports" does not exist, skipping
+psql:/dev/stdin:319: NOTICE:  trigger "photo_evidence_hold_guard" for relation "reports" does not exist, skipping
+psql:/dev/stdin:350: NOTICE:  trigger "photo_hold_release_guard" for relation "reports" does not exist, skipping
+psql:/dev/stdin:435: NOTICE:  trigger "closed_account_lockout" for relation "player_photos" does not exist, skipping
+psql:/dev/stdin:435: NOTICE:  trigger "closed_account_lockout" for relation "player_photo_uploads" does not exist, skipping
+psql:/dev/stdin:435: NOTICE:  trigger "closed_account_lockout" for relation "photo_evidence" does not exist, skipping
+psql:/dev/stdin:435: NOTICE:  trigger "closed_account_lockout" for relation "photo_moderators" does not exist, skipping
+psql:/dev/stdin:453: NOTICE:  trigger "player_photo_on_closure" for relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:43: NOTICE:  constraint "payments_kind_check" of relation "payments" does not exist, skipping
+psql:/dev/stdin:45: NOTICE:  constraint "payments_fee_only_shape" of relation "payments" does not exist, skipping
+psql:/dev/stdin:120: NOTICE:  policy "payment attempts: read own or admin" for relation "payment_attempts" does not exist, skipping
+psql:/dev/stdin:123: NOTICE:  policy "fee charges: admin" for relation "fee_charges" does not exist, skipping
+psql:/dev/stdin:48: NOTICE:  policy "reconciliation issues: admin" for relation "payment_reconciliation_issues" does not exist, skipping
+psql:/dev/stdin:89: NOTICE:  function record_reconciliation_issue(text,text,text,pg_catalog.numeric,text,text) does not exist, skipping
+psql:/dev/stdin:17: NOTICE:  constraint "clubs_service_fee_whole_cents" of relation "clubs" does not exist, skipping
+psql:/dev/stdin:32: NOTICE:  constraint "payment_attempts_end_reason_check" of relation "payment_attempts" does not exist, skipping
+psql:/dev/stdin:39: NOTICE:  constraint "payment_attempts_end_reason_terminal" of relation "payment_attempts" does not exist, skipping
+psql:/dev/stdin:47: NOTICE:  constraint "fee_charges_club_cancel_shape" of relation "fee_charges" does not exist, skipping
+psql:/dev/stdin:60: NOTICE:  trigger "fee_charges_club_cancel_immutable" for relation "fee_charges" does not exist, skipping
+psql:/dev/stdin:57: NOTICE:  trigger "photo_decisions_append_only" for relation "photo_decisions" does not exist, skipping
+psql:/dev/stdin:60: NOTICE:  trigger "photo_decisions_no_truncate" for relation "photo_decisions" does not exist, skipping
+psql:/dev/stdin:144: NOTICE:  function my_photo() does not exist, skipping
+psql:/dev/stdin:253: NOTICE:  trigger "closed_account_lockout" for relation "player_photo_pending" does not exist, skipping
+psql:/dev/stdin:253: NOTICE:  trigger "closed_account_lockout" for relation "player_photo_declined" does not exist, skipping
+psql:/dev/stdin:253: NOTICE:  trigger "closed_account_lockout" for relation "photo_decisions" does not exist, skipping
+psql:/dev/stdin:174: NOTICE:  trigger "apple_token_on_closure" for relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:185: NOTICE:  trigger "closed_account_lockout" for relation "apple_tokens" does not exist, skipping
+psql:/dev/stdin:44: NOTICE:  trigger "platform_fault_cancellations_append_only" for relation "platform_fault_cancellations" does not exist, skipping
+psql:/dev/stdin:47: NOTICE:  trigger "platform_fault_cancellations_no_truncate" for relation "platform_fault_cancellations" does not exist, skipping
+psql:/dev/stdin:134: NOTICE:  function my_booking_money(uuid) does not exist, skipping
+psql:/dev/stdin:159: NOTICE:  trigger "closed_account_lockout" for relation "platform_fault_cancellations" does not exist, skipping
+psql:/dev/stdin:106: NOTICE:  trigger "bookings_notice_player" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:124: NOTICE:  trigger "platform_fault_notice_only" for relation "platform_fault_cancellations" does not exist, skipping
+psql:/dev/stdin:97: NOTICE:  trigger "reports_coach_notice" for relation "reports" does not exist, skipping
+psql:/dev/stdin:112: NOTICE:  trigger "reports_coach_escalated" for relation "reports" does not exist, skipping
+psql:/dev/stdin:223: NOTICE:  trigger "reports_photo_notice" for relation "reports" does not exist, skipping
+psql:/dev/stdin:334: NOTICE:  function deliver_pending_notices(pg_catalog.int4,uuid) does not exist, skipping
+psql:/dev/stdin:61: NOTICE:  trigger "match_messages_seq" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:159: NOTICE:  function my_conversations(pg_catalog.int4,timestamptz,uuid) does not exist, skipping
+psql:/dev/stdin:450: NOTICE:  trigger "account_deletions_notice_outbox" for relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:468: NOTICE:  trigger "closed_account_lockout" for relation "notice_outbox" does not exist, skipping
+psql:/dev/stdin:468: NOTICE:  trigger "closed_account_lockout" for relation "notice_failures" does not exist, skipping
+psql:/dev/stdin:468: NOTICE:  trigger "closed_account_lockout" for relation "conversation_reads" does not exist, skipping
+psql:/dev/stdin:468: NOTICE:  trigger "closed_account_lockout" for relation "conversation_heads" does not exist, skipping
+psql:/dev/stdin:468: NOTICE:  trigger "closed_account_lockout" for relation "notice_admin_actions" does not exist, skipping
+psql:/dev/stdin:167: NOTICE:  trigger "bookings_confirmation" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:349: NOTICE:  function booking_confirmation_health() does not exist, skipping
+psql:/dev/stdin:29: NOTICE:  role "authenticator" has already been granted membership in role "push_sender" by role "postgres"
+psql:/dev/stdin:230: NOTICE:  trigger "push_mark_notices_ins" for relation "notifications" does not exist, skipping
+psql:/dev/stdin:231: NOTICE:  trigger "push_mark_notices_upd" for relation "notifications" does not exist, skipping
+psql:/dev/stdin:232: NOTICE:  trigger "push_mark_notices_del" for relation "notifications" does not exist, skipping
+psql:/dev/stdin:261: NOTICE:  trigger "push_mark_messages" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:262: NOTICE:  trigger "push_mark_messages_upd" for relation "match_messages" does not exist, skipping
+psql:/dev/stdin:263: NOTICE:  trigger "push_mark_cursor_ins" for relation "conversation_reads" does not exist, skipping
+psql:/dev/stdin:264: NOTICE:  trigger "push_mark_cursor_upd" for relation "conversation_reads" does not exist, skipping
+psql:/dev/stdin:265: NOTICE:  trigger "push_mark_members_ins" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:266: NOTICE:  trigger "push_mark_members_upd" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:267: NOTICE:  trigger "push_mark_members_del" for relation "match_players" does not exist, skipping
+psql:/dev/stdin:268: NOTICE:  trigger "push_mark_hidden" for relation "match_hidden" does not exist, skipping
+psql:/dev/stdin:269: NOTICE:  trigger "push_mark_games" for relation "matches" does not exist, skipping
+psql:/dev/stdin:294: NOTICE:  trigger "push_forget_closing" for relation "account_deletions" does not exist, skipping
+psql:/dev/stdin:21: NOTICE:  function my_booking(uuid) does not exist, skipping
+psql:/dev/stdin:22: NOTICE:  function my_postable_bookings() does not exist, skipping
+psql:/dev/stdin:23: NOTICE:  function my_booking_payment(uuid) does not exist, skipping
+psql:/dev/stdin:24: NOTICE:  function my_bookings_money(uuid[]) does not exist, skipping
+psql:/dev/stdin:25: NOTICE:  function my_booking_by_token(uuid) does not exist, skipping
+psql:/dev/stdin:65: NOTICE:  policy "bookings: read own" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:69: NOTICE:  policy "payments: read own" for relation "payments" does not exist, skipping
+psql:/dev/stdin:22: NOTICE:  constraint "bookings_cutoff_source_check" of relation "bookings" does not exist, skipping
+psql:/dev/stdin:35: NOTICE:  trigger "bookings_record_cutoff" for relation "bookings" does not exist, skipping
+psql:/dev/stdin:41: NOTICE:  constraint "bookings_cutoff_range" of relation "bookings" does not exist, skipping
+psql:/dev/stdin:59: NOTICE:  constraint "payment_attempts_final_shape" of relation "payment_attempts" does not exist, skipping
+psql:/dev/stdin:371: NOTICE:  trigger "clubs_fee_online_needs_enforcement" for relation "clubs" does not exist, skipping
+psql:/dev/stdin:391: NOTICE:  trigger "app_settings_legacy_booking_guard" for relation "app_settings" does not exist, skipping
+psql:/dev/stdin:50: NOTICE:  trigger "closed_account_lockout" for relation "push_token_challenges" does not exist, skipping
+psql:/dev/stdin:108: NOTICE:  trigger "app_settings_push_delivery_guard" for relation "app_settings" does not exist, skipping
+controls: all deliberately wrong app calls caught
+resolve: 97 extracted calls; 11 unresolved sites, all covered by manual.json
+  limit: RLS is checked for a permissive policy's presence, not for whether its condition admits this caller's rows
+## app-0135-0130 at 0135 (reference 0130): 25 table calls, 90 rpc calls
+- MISSING at this stage (relation, column or function): 0
+- REGRESSION for the role the call uses (allowed at reference, refused at this stage): 0
+- refused for the role the call uses (anon and authenticated; service_role for admin files; push_sender for the push sender): 0
+- other verdict changes (roles the call does not use): 4
+    lib/paymentState.ts:24 rpc my_payment_state — authenticated: allowed at 0135, not at 0130
+    lib/paymentState.ts:24 rpc my_payment_state — service_role: allowed at 0135, not at 0130
+    lib/push/PushRoot.tsx:59 rpc confirm_push_token — authenticated: allowed at 0135, not at 0130
+    lib/push/PushRoot.tsx:59 rpc confirm_push_token — service_role: allowed at 0135, not at 0130
+- needs a manual look (non-literal input): 0
