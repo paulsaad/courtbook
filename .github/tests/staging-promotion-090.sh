@@ -153,7 +153,7 @@ for n in $(seq 136 149); do n=0$n
     continue
   fi
   if [ $n = 0149 ]; then
-    psql -q -d $S -c "create function public.zz_unreviewed_drift() returns int language sql as 'select 1'" >/dev/null
+    psql -q -d $S -c "create function public.zz_unreviewed_drift() returns int language sql as 'select 1'" -c "grant execute on function public.zz_unreviewed_drift() to authenticated" >/dev/null
     out=$(run_apply $n "$(phrase $n)"); rc=$?; echo "$out" > "$LOGS/I3-$n.txt"; [ $rc != 0 ] && echo "$out" | grep -q "zz_unreviewed_drift" && [ "$(recorded $n)" = 0 ] && [ "$(recorded 0148)" = 1 ]
     ok "I3 0149 with an unreviewed client function on the target: refused as a whole, it is named, stage stays 0148" $?
     psql -q -d $S -c "drop function public.zz_unreviewed_drift()" >/dev/null
