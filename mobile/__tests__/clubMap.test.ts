@@ -1,9 +1,7 @@
-/** WS1/WS3/WS4: the Courts map's pure logic (lib/clubMap.ts), the map availability rule and the Android key rule. */
+/** WS1/WS3/WS4: the Courts map's pure logic (lib/clubMap.ts), the map availability rule and the zero-cost rule (13 Dec). */
 import { clampRegion, clusterClubs, freshnessWords, inLebanon, LEBANON, loadView, markerLabel, placeClubs, regionAround, regionNear, saveView, VIEW_KEY, zoom, type MapClub } from "../lib/clubMap";
 import { mapAvailability } from "../lib/mapAvailability";
 import type { ClubDay } from "../lib/courts";
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { resolveAndroidMapsKey } = require("../config/mapsKey");
 
 const club = (id: string, starts: string[] = ["2026-12-12T16:00:00Z"], extra: Partial<ClubDay> = {}): ClubDay => ({
   id, name: `Club ${id}`, slug: id, town: "Batroun", priceFrom: 40, timezone: "Asia/Beirut", slotMinutes: 30, minMinutes: 60, maxMinutes: 120,
@@ -88,22 +86,37 @@ describe("remembered presentation, never a position", () => {
   });
 });
 
-describe("map availability and the Android key", () => {
-  it("iOS: Apple Maps; Android: only with a key (react-native-maps crashes without one); web: schematic preview", () => {
-    expect(mapAvailability("ios", {})).toEqual({ ok: true, provider: "apple" });
-    expect(mapAvailability("android", { android: {} }).ok).toBe(false);
-    expect(mapAvailability("android", { extra: { androidMap: "true" } }).ok).toBe(false);
-    // the key itself is never visible at runtime (Expo strips android.config); only the build's flag counts
-    expect(mapAvailability("android", { android: { config: { googleMaps: { apiKey: "AIza" + "x".repeat(35) } } } }).ok).toBe(false);
-    expect(mapAvailability("android", { extra: { androidMap: true } })).toEqual({ ok: true, provider: "google" });
-    expect(mapAvailability("web", null)).toEqual({ ok: true, provider: "schematic" });
+describe("13 Dec (Paul): the map costs nothing to run (MapLibre + OpenFreeMap; no key, no billing, no usage charge)", () => {
+  it("iOS and Android draw the same MapLibre map with no key; web is a schematic preview", () => {
+    expect(mapAvailability("ios")).toEqual({ ok: true, provider: "maplibre" });
+    expect(mapAvailability("android")).toEqual({ ok: true, provider: "maplibre" });
+    expect(mapAvailability("web")).toEqual({ ok: true, provider: "schematic" });
+    expect(mapAvailability("windows").ok).toBe(false);
   });
-  it("the key comes only from the EAS environment; a malformed value stops a distributed build, never a local run", () => {
-    expect(resolveAndroidMapsKey({})).toBeNull();
-    expect(resolveAndroidMapsKey({ MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY: "AIza" + "a".repeat(35) })).toBe("AIza" + "a".repeat(35));
-    expect(resolveAndroidMapsKey({ MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY: "sk_live_123" })).toBeNull();
-    expect(() => resolveAndroidMapsKey({ MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY: "sk_live_123", EAS_BUILD: "true" })).toThrow(/not a Google Maps API key/);
+  it("no paid map SDK, no key and no paid map API anywhere in the app: dependencies, config and source", () => {
+    const fs = require("node:fs"), path = require("node:path");
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "../package.json"), "utf8"));
+    const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
+    for (const bad of ["react-native-maps", "expo-maps", "@rnmapbox/maps", "react-native-google-places-autocomplete", "@react-native-google-signin/google-maps"]) expect(deps).not.toContain(bad);
+    expect(deps).toContain("@maplibre/maplibre-react-native");
+    const app = fs.readFileSync(path.join(__dirname, "../app.json"), "utf8") + fs.readFileSync(path.join(__dirname, "../app.config.ts"), "utf8");
+    expect(app).not.toMatch(/googleMaps|MAPS_ANDROID_KEY|AIza[0-9A-Za-z_-]{35}/);
+    const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e: { name: string; isDirectory: () => boolean }) =>
+      e.isDirectory() ? (["node_modules", "__tests__", "__mocks__", "e2e"].includes(e.name) ? [] : walk(path.join(d, e.name))) : /\.(ts|tsx|js)$/.test(e.name) ? [path.join(d, e.name)] : []);
+    const src = ["lib", "components", "app", "config"].flatMap((d) => walk(path.join(__dirname, "..", d))).map((f) => fs.readFileSync(f, "utf8")).join("\n");
+    // paid map services and the public OSM tile servers (never an unrestricted production backend)
+    expect(src).not.toMatch(/maps\.googleapis\.com|places\.googleapis|routes\.googleapis|api\.mapbox\.com|api\.maptiler\.com|tile\.openstreetmap\.org|nominatim\.openstreetmap\.org/);
   });
+  it("the map's only network host is OpenFreeMap's public instance, and the credits name OpenStreetMap", () => {
+    const { MAP_STYLE_URL, MAP_HOSTS, MAP_CREDITS } = require("../lib/mapStyle");
+    expect(new URL(MAP_STYLE_URL).host).toBe("tiles.openfreemap.org");
+    expect(MAP_HOSTS).toEqual(["tiles.openfreemap.org"]);
+    expect(MAP_CREDITS).toMatch(/© OpenStreetMap contributors/);
+    expect(MAP_CREDITS).toMatch(/OpenMapTiles/);
+  });
+});
+
+describe("the Android key (removed 13 Dec)", () => {
   it("app.json carries no map key (the repository never holds one)", () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const app = require("../app.json").expo;

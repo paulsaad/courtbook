@@ -340,7 +340,7 @@ export const PRICE_BESIDE_NAME_MAX_SCALE = 1.3;
 
 /** The map area's smallest height (dp): the toolbar above and at least MAP_MIN_VISIBLE of map. The preview card opens
  *  below the map and the page scrolls to it on a short phone. */
-export const MAP_MIN_H = 280;
+export const MAP_MIN_H = 302;   // 13 Dec: + the map-data credits line under the map (22 dp), so the map itself keeps 224 dp
 
 /** Club cards drawn at a time on the Courts list (perf, 7 Dec: 500 clubs). */
 export const CARD_PAGE = 50;
