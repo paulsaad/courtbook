@@ -32,7 +32,7 @@ try {
     const k = sql(`insert into courts (club_id, name, sport, surface, sort) values ('${c}', '${COURT_NAME}', 'padel', 'test', 1) returning id`); MADE.courts.push(k);
     const a = sql(`insert into auth.users (id, email) values (gen_random_uuid(), 'dep-p-${STAMP}@courtbook.test') returning id`); MADE.accounts.push(a);
     const o = sql(`insert into auth.users (id, email) values (gen_random_uuid(), 'dep-o-${STAMP}@courtbook.test') returning id`); MADE.accounts.push(o);
-    sql(`insert into club_staff (club_id, profile_id, role) values ('${c}', '${o}', 'owner')`);
+    sql(`insert into club_staff (club_id, profile_id) values ('${c}', '${o}')`);
     const at = (d, h) => sql(`select ((((now() at time zone 'Asia/Beirut')::date + ${d}) + time '${h}') at time zone 'Asia/Beirut')`);
     sql(`set session_replication_role = replica; insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('${c}', '${k}', '${a}', '${at(4, "10:00")}', '${at(4, "11:00")}', 'confirmed', 'app')`);
     const g = sql(`set session_replication_role = replica; insert into matches (organizer_id, sport, start_at, status) values ('${a}', 'padel', '${at(5, "10:00")}', 'open') returning id`);
@@ -56,8 +56,8 @@ try {
     ["a pending notice to a real person about the run's game", `insert into notice_outbox (source, profile_id, match_id, kind, body) values ('notice', '${REAL}', '${R.g}', 'x', 'x')`, `delete from notice_outbox where profile_id = '${REAL}'`, "a pending notice to a real person"],
     ["a real person's hidden mark on the run's game", `insert into match_hidden (profile_id, match_id) values ('${REAL}', '${R.g}')`, `delete from match_hidden where profile_id = '${REAL}'`, "hidden or read mark"],
     ["a real person's favourite of the run's club", `insert into club_favourites (profile_id, club_id) values ('${REAL}', '${R.c}')`, `delete from club_favourites where profile_id = '${REAL}'`, "favourite of the run's club"],
-    ["a real person on the run's club staff", `insert into club_staff (club_id, profile_id, role) values ('${R.c}', '${REAL}', 'receptionist')`, `delete from club_staff where profile_id = '${REAL}'`, "a real person is staff at the run's club"],
-    ["a run account on a real club's staff", `insert into club_staff (club_id, profile_id, role) values ('${BAT}', '${R.o}', 'manager')`, `delete from club_staff where club_id = '${BAT}' and profile_id = '${R.o}'`, "a run account is staff at a real club"],
+    ["a real person on the run's club staff", `insert into club_staff (club_id, profile_id) values ('${R.c}', '${REAL}')`, `delete from club_staff where profile_id = '${REAL}'`, "a real person is staff at the run's club"],
+    ["a run account on a real club's staff", `insert into club_staff (club_id, profile_id) values ('${BAT}', '${R.o}')`, `delete from club_staff where club_id = '${BAT}' and profile_id = '${R.o}'`, "a run account is staff at a real club"],
   ];
   for (const [what, plant, unplant, expect] of real) {
     sql(`set session_replication_role = replica; ${plant}`); const nb = all();
