@@ -220,6 +220,23 @@ the amounts the website's club report shows afterwards; the phone never computes
 | MAP-14 | both | With the map failed (MAP-13) or the List chosen: open a club → **Directions** | Google Maps opens with a route to the club |
 | MAP-15 | iPhone | Streets showing over Tripoli → Network Link Conditioner **100% Loss** → pan slowly so half the screen stays on the area already seen | Record which happens: the list with "The map stopped loading…", **or** a map with blank patches and no note (the accepted risk: note how long, and check the List button works) |
 | MAP-16 | both | Use the map for 5 minutes: street level, all of Lebanon, the coast, the mountains | Never blank or grey with no note for more than about 30 s. If it happens, write down the place and zoom |
+| MAP-17 | both | Map open → Filters → choose another day (e.g. tomorrow) → Show the map | The summary names the new day; marker colours change to that day's free times; tap a green marker: its card's first free time is on that day |
+| MAP-18 | both | Filters → type a club or town (e.g. "Batroun") → Search on the keyboard → Show the map | Only matching clubs are marked; clearing the search brings the others back |
+| MAP-19 | both | Zoom to street level over **Batroun** and over **Beirut** (as MAP-9 for Tripoli) | Streets and labels recognisable; every pilot club's marker is on its real street (compare with the club's address). Record any club placed wrongly |
+| MAP-20 | both | Use the map for **15 minutes** with the phone awake: change days and sports, zoom, pan, open cards, switch List/Map, lock and unlock once | No freeze, no blank map left with no note, no crash; the app stays responsive. Record the phone's warmth and battery drop |
+
+**Map pass/fail criteria (13 Dec).** The map is a convenience. List plus Directions is the full fallback and is never removed.
+
+| Class | Rows | If any fails |
+|---|---|---|
+| **Critical** (wrong or stuck information, or a dead end) | MAP-1, 3, 7, 10, 11, 13, 14, 16, 17, 19 (a club on the wrong street), 20 | Ship **List + Directions**: the map-off update `aux/090-p8-map-off` (same native fingerprint, OTA) or, before any 0.9.0 build, the no-map tree `aux/090-p8-nomap`. **The pilot is not delayed for the map** |
+| Important (fix in a later update) | MAP-2, 4, 5, 8, 12, 18 | Note it; the map stays if every critical row passes |
+| Record only | MAP-9 detail level, MAP-15 (Risk 1), Samsung/iOS rendering differences | Decide with Paul from what was seen |
+
+What counts as **blank**: grey or empty tiles over an area, with no message, for more than about 30 s while online. No new
+health-detection mechanism is added before real-device evidence: the existing failure rules (load timeout, provider failure
+after success) stay as they are.
+
 
 ### Group K (added 13 Dec): keyboard and text
 
