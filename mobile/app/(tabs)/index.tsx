@@ -3,7 +3,8 @@ import { usePullRefresh } from "../../lib/pullRefresh";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatInTimeZone } from "date-fns-tz";
-import { hhmm, todayIn } from "@shared/time";
+import { hhmm } from "@shared/time";
+import { useOnNewDay, useToday } from "../../lib/days";
 import { Text } from "../../components/Text";
 import { HomeBrand } from "../../components/Brand";
 import { HomeHeaderIcons } from "../../components/ActivityBell";
@@ -120,11 +121,14 @@ export default function Home() {
   const session = useSession();
   const insets = useSafeAreaInsets(); // no header on Home: the brand row is the top of the screen
   const userId = session.status === "signed-in" ? session.session.user.id : null;
-  const today = todayIn(BEIRUT);
+  // Date rollover (12 Dec): today follows midnight and the return to the foreground; the clubs' next free times are read
+  // again when it changes, so "Free times today" never counts the day before.
+  const today = useToday(BEIRUT);
   const slots = useHomeDirectory();   // one light row per club (not every club's slots: perf 7 Dec)
   const agenda = useAgenda(!!userId);
   // Shared with the sections below (the same cached queries), so pull-to-refresh renews them too.
   const games = useOpenGames(DEFAULT_FILTERS, { signedIn: !!userId });
+  useOnNewDay(today, () => { void slots.refetch(); if (userId) void games.refetch(); });
   const prefs = usePlayingPrefs(userId);
 
   const summary = freeToday(slots.data, today, BEIRUT);

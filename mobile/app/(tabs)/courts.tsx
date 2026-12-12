@@ -21,7 +21,7 @@ import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { type ClubDay } from "../../lib/courts";
 import { BEIRUT } from "../../lib/queries";
 import { useCourtsList } from "../../lib/courtsList";
-import { bookingDays } from "../../lib/days";
+import { bookingDays, dateLeftWindow, useToday } from "../../lib/days";
 import { FavouriteHeart } from "../../components/FavouriteHeart";
 import { useSession } from "../../lib/session";
 import { usePlayingPrefs, useRememberArea } from "../../lib/playing";
@@ -45,8 +45,13 @@ import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/the
  * where the tab opens. Hearts save favourite clubs (0087).
  */
 export default function Courts() {
-  const days = useMemo(() => bookingDays(BEIRUT), []);
+  // Date rollover (device test 12 Dec: "Today 11" shown on the 12th until the app was closed): today is read again at
+  // midnight while the screen is open and whenever the app returns to the foreground (useToday), the strip follows it,
+  // and a selected day that has passed moves to today. A later day the player chose stays.
+  const today = useToday(BEIRUT);
+  const days = useMemo(() => bookingDays(BEIRUT), [today]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [date, setDate] = useState(days[0].key);
+  useEffect(() => { if (dateLeftWindow(date, days, true)) setDate(days[0].key); }, [days, date]);
   const [sport, setSport] = useState<string | null>(null);
   const catalogue = useSports();   // active sports, alphabetical (admin-managed catalogue)
   // Home's sport chips open this tab with ?sport=…; a later chip tap on Home changes it again
