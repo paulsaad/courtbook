@@ -1,5 +1,5 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { removeGuest, type RemoveState } from "./actions";
 
 export type RemovableVisit = { booking_id: string; label: string };
@@ -11,8 +11,9 @@ const IDENTITY: [string, string][] = [["seen_in_person", "Seen in person (we rec
 
 /** A walk-in customer's removal request (managers and owners; the database refuses anyone else). The bookings are
  *  ticked one by one: a shared name or phone never decides who someone is. */
-export function RemoveGuest({ slug, club, visits }: { slug: string; club: string; visits: RemovableVisit[] }) {
+export function RemoveGuest({ slug, club, visits, onDone }: { slug: string; club: string; visits: RemovableVisit[]; onDone?: () => void }) {
   const [s, act, pending] = useActionState<RemoveState, FormData>(removeGuest, null);
+  useEffect(() => { if (s?.ok) onDone?.(); }, [s, onDone]);   // the page re-reads this customer's bookings (nothing is cached elsewhere)
   if (s?.ok) return <p role="status" className="mt-3 text-sm text-turf">{s.ok}</p>;
   return (
     <details className="mt-4 rounded-xl border border-grid bg-white p-3">

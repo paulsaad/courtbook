@@ -64,7 +64,14 @@ begin
   if coalesce(p_offset, 0) < 0 then raise exception 'bad_offset'; end if;
   -- only digits and phone punctuation: a phone search (fewer than 3 digits that matter, e.g. "+961" alone, matches nobody)
   if q ~ '^[0-9٠-٩۰-۹ +().-]*$' then q := ''; end if;
-  return query
+  -- 13 Dec (performance; the same answer, proved row for row by supabase/tests/club090/customers_equivalence.sh):
+  -- normalising a stored phone costs a few regular expressions; doing it for every booking made the full list and the
+  -- phone searches of a 64,000-booking club take 0.4-0.55 s. The full list and a pure phone search (q emptied above)
+  -- take the grouped path below: bookings are first summed per player / guest name / stored phone, and each DISTINCT
+  -- stored phone is then normalised once. Any search with letters keeps the reviewed row path unchanged (its name
+  -- filter is cheap and leaves few rows to key).
+  if not everyone and (length(q) >= 1 or length(qd) < 3) then
+    return query
   with x as (
     select b.*, case when b.player_id is not null then 'player:' || b.player_id
                      else 'guest:' || lower(btrim(coalesce(b.guest_name, ''))) || '|' || coalesce(phone_digits(b.guest_phone), '') end as k,
@@ -90,6 +97,47 @@ begin
         or (length(q) >= 1 and x.nm ilike like_term(q))
         or phone_matches(x.ph, qd)
      group by x.k)
+  select g.k, g.kd, g.nm, g.ph, g.bk, g.up, g.cx, g.ns, g.lv, g.nv, g.bm, count(*) over ()
+    from g
+   order by g.ord desc nulls last, g.k
+   offset coalesce(p_offset, 0)
+   limit least(greatest(coalesce(p_limit, 50), 1), 200);
+    return;
+  end if;
+  return query
+  with x as (
+    -- stage 1: one row per (player, guest name as typed up to case and outer spaces, stored phone): the counts are sums
+    -- over these, the name and phone maxima of maxima, so nothing is lost, and no phone is normalised yet
+    select b.player_id, lower(btrim(coalesce(b.guest_name, ''))) gname,
+           max(coalesce(p.name, b.guest_name)) nm, max(coalesce(p.phone, b.guest_phone)) ph,
+           (count(*) filter (where b.status in ('confirmed', 'no_show')))::int bk,
+           (count(*) filter (where b.status = 'confirmed' and b.start_at > now()))::int up,
+           (count(*) filter (where b.status = 'cancelled'))::int cx,
+           (count(*) filter (where b.status = 'no_show'))::int ns,
+           max(b.start_at) filter (where b.status in ('confirmed', 'no_show') and b.start_at <= now()) lv,
+           min(b.start_at) filter (where b.status = 'confirmed' and b.start_at > now()) nv,
+           coalesce(sum(range_minutes(b.period)) filter (where b.status in ('confirmed', 'no_show')), 0) bm,
+           max(b.start_at) ord
+      from bookings b left join profiles p on p.id = b.player_id
+     where b.club_id = p_club and b.status in ('confirmed', 'no_show', 'cancelled')
+       and (b.player_id is not null or b.guest_name is not null)
+       and not (b.player_id is null and b.source = 'app')             -- a closed account (0086: "Former player"): no person any more
+       and b.customer_removed_at is null                               -- WS2: a removed customer (closed account, guest request) neither
+     group by b.player_id, lower(btrim(coalesce(b.guest_name, ''))), b.guest_phone),
+  pd as materialized (select s.ph, phone_digits(s.ph) d from (select distinct x.ph from x where x.ph is not null) s),  -- once per distinct phone
+  y as (
+    -- stage 2: d = phone_digits(coalesce(ph, '')), '' for no phone. A walk-in's ph IS its stored guest_phone (no account),
+    -- so the key's coalesce(phone_digits(guest_phone), '') is d; a player's ph is the account's phone or the booking's
+    select x.*, coalesce(pd.d, '') d from x left join pd on pd.ph = x.ph
+     where everyone                                                            -- no search: everyone
+        or (length(qd) >= 3 and starts_with(coalesce(pd.d, ''), qd))),         -- = phone_matches(ph, qd)
+  g as (
+    -- stage 3: one row per customer
+    select case when y.player_id is not null then 'player:' || y.player_id else 'guest:' || y.gname || '|' || y.d end k,
+           case when bool_or(y.player_id is not null) then 'player' else 'walk_in' end kd,
+           max(y.nm) nm, max(y.ph) ph, sum(y.bk)::int bk, sum(y.up)::int up, sum(y.cx)::int cx, sum(y.ns)::int ns,
+           max(y.lv) lv, min(y.nv) nv, sum(y.bm) bm, max(y.ord) ord
+      from y group by 1)
   select g.k, g.kd, g.nm, g.ph, g.bk, g.up, g.cx, g.ns, g.lv, g.nv, g.bm, count(*) over ()
     from g
    order by g.ord desc nulls last, g.k

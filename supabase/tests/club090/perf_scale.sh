@@ -92,6 +92,10 @@ t $REC "club_money_day (today)" 300 "select count(*) from club_money_day('$CED',
 t $MAN "club_money_day (T-60)" 300 "select count(*) from club_money_day('$CED', $D - 60)"
 t $MAN "club_customers (search 'perf guest 12')" 300 "select count(*) from club_customers('$CED', 'perf guest 12', 30, 0)"
 t $MAN "club_customers (search a phone)" 300 "select count(*) from club_customers('$CED', '03 001234', 30, 0)"
+# 13 Dec: the two broadest reads were not measured: the full list (no search — what the Customers page opens with)
+# and a short phone prefix that matches thousands of numbers
+t $MAN "club_customers (no search: the full list)" 300 "select count(*) from club_customers('$CED', null, 50, 0)"
+t $MAN "club_customers (broad phone prefix '+961 3 00')" 300 "select count(*) from club_customers('$CED', '+961 3 00', 50, 0)"
 t $MAN "club_customer_bookings (one guest)" 300 "select count(*) from club_customer_bookings('$CED', '$K', 30, 0)"
 t $MAN "club_overview" 500 "select club_overview('$CED') is not null"
 t $OWN "club_period_report (93 days)" 2000 "select count(*) from club_period_report('$CED', $D - 92, $D)"

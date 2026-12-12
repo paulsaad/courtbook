@@ -24,6 +24,14 @@ describe("P2: no customer data in addresses or routine logs", () => {
   it("the staff workspace never builds an address with a search or a customer key", () => {
     expect(hits(/[?&](q|c)=\$\{|searchParams\.set\(\s*["'](q|c)["']|URLSearchParams\(\{[^}]*\bq\b\s*[:,}]/, /^app\/staff\//)).toEqual([]);
   });
+  it("search state is never stored: no cookie, browser storage or IndexedDB in the customer and booking searches (review of #441, final)", () => {
+    const SEARCH = /^app\/staff\/\[slug\]\/(customers\/|bookings\/|everyDateHandoff|memberOf)/;
+    expect(hits(/localStorage|sessionStorage|indexedDB|document\.cookie|cookies\(\)|\.cookies\.(set|delete)/, SEARCH)).toEqual([]);
+    // and no server code under the staff workspace writes a cookie at all
+    expect(hits(/\.set\(\s*(cookieName|["'`]ms_)/, /^app\/staff\//)).toEqual([]);
+    // the searches reach the server only as server-action POSTs: the search pages contain no GET form with a name field
+    expect(hits(/method=["']get["'][^>]*>[\s\S]{0,800}name=["']q["']/i, SEARCH)).toEqual([]);
+  });
   it("server logs in the website print no request body, form value, search or customer field", () => {
     const logs = SRC.flatMap((f) => [...f.s.matchAll(/console\.(log|info|warn|error)\(([^;]*)\);/g)].map((m) => `${f.p}: ${m[2]}`));
     expect(logs.filter((l) => /form\.get|formData|await req(uest)?\.(json|text|formData)|\bq\b|search|guest_name|guest_phone|phone|customer/i.test(l))).toEqual([]);
