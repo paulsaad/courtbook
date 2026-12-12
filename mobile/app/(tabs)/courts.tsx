@@ -81,6 +81,7 @@ export default function Courts() {
   useEffect(() => { let on = true; void loadView(secureKeyValue).then((v) => { if (on && maps.ok) setView(v); }); return () => { on = false; }; }, [maps.ok]);
   const pickView = (v: CourtsView) => { setView(v); void saveView(secureKeyValue, v); };
   const [mapFailed, setMapFailed] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // Item 3 (12 Dec): offline, the map provider cannot load tiles (and Apple Maps would not say so): the list is shown
   // with a note instead, and the map comes back by itself when the phone is online again.
   const online = useOnline();
@@ -126,25 +127,9 @@ export default function Courts() {
     if (viewH && areaY && target > scrollY.current + 1) page.current?.scrollTo({ y: target, animated: true });
   };
 
-  return (
-    <ScrollView
-      ref={page}
-      onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
-      scrollEventThrottle={32}
-      style={styles.page}
-      // Map mode: the page still scrolls (a short phone needs it to reach the map), except while a finger is on the
-      // map, which then gets every gesture (pan, zoom) instead of the page
-      scrollEnabled={!mapTouch}
-      onLayout={(e) => setViewH(Math.round(e.nativeEvent.layout.height))}
-      contentContainerStyle={{ paddingBottom: showMap ? 0 : 32 }}
-      // with the search keyboard open, the first tap on a club opens it (not just closes the keyboard)
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
-    >
-      <View style={{ paddingHorizontal: 20 }}><ScreenTitle title="Courts" /></View>
-      <PendingReservationBanner style={{ marginHorizontal: 16, marginTop: 12 }} />
-      <View style={styles.filters}>
+  // the filter controls are the same element in List mode and in Map mode's open filter panel (nothing is lost)
+  const filterControls = (
+    <>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Chip tone="sport" label="All sports" selected={sport === null} onPress={() => setSport(null)} />
           {catalogue.map(({ code: s, name }) => (
@@ -188,12 +173,82 @@ export default function Courts() {
         </View>
         {search ? <Text variant="secondary" style={{ paddingHorizontal: 20 }} testID="courts-search-note">Showing clubs matching “{search}”</Text> : null}
         <DateStrip days={days} selected={date} onSelect={setDate} more windowNote="Book up to 14 days ahead" />
-        {maps.ok ? (
+    </>
+  );
+  const segmented = (
+    <>
+      {maps.ok ? (
           <View style={{ paddingHorizontal: 20 }} testID="courts-view">
-            <Segmented options={[{ key: "list", label: "List" }, { key: "map", label: "Map" }]} value={view} onChange={(v) => { setMapFailed(false); pickView(v); }} />
+            <Segmented options={[{ key: "list", label: "List" }, { key: "map", label: "Map" }]} value={view} onChange={(v) => { setMapFailed(false); setFiltersOpen(false); pickView(v); }} />
           </View>
         ) : null}
-      </View>
+    </>
+  );
+  const compact = showMap;
+  const dayName = days.find((d) => d.key === date);
+  const sportLabel = sport ? (catalogue.find((c) => c.code === sport)?.name ?? sport) : "All sports";
+  const placeLabel = nearOn ? "Near me" : area ? (area.label ?? area.governorate) : "All Lebanon";
+  const filterSummary = [dayName ? `${dayName.weekday} ${dayName.day}` : date, sportLabel, placeLabel, search ? `“${search}”` : null].filter(Boolean).join(" · ");
+
+  return (
+    <ScrollView
+      ref={page}
+      onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
+      scrollEventThrottle={32}
+      style={styles.page}
+      // Map mode: the page still scrolls (a short phone needs it to reach the map), except while a finger is on the
+      // map, which then gets every gesture (pan, zoom) instead of the page
+      scrollEnabled={!mapTouch}
+      onLayout={(e) => setViewH(Math.round(e.nativeEvent.layout.height))}
+      contentContainerStyle={{ paddingBottom: showMap ? 0 : 32 }}
+      // with the search keyboard open, the first tap on a club opens it (not just closes the keyboard)
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
+    >
+      <View style={{ paddingHorizontal: 20 }}><ScreenTitle title="Courts" /></View>
+      <PendingReservationBanner style={{ marginHorizontal: 16, marginTop: 12 }} />
+      {compact ? (
+        // 13 Dec (Paul): in Map mode the map is the main content. The filters fold into one bar that names what is
+        // chosen (date, sport, area or Near me, search); "Filters" opens the same controls as the list, unchanged.
+        <View style={styles.filters} testID="map-filter-bar">
+          {/* row 1: List/Map and Near me; row 2: what is chosen, full width, and "Filters" */}
+          <View style={styles.compactRow}>
+            <View style={{ flex: 1 }} testID="courts-view">
+              <Segmented options={[{ key: "list", label: "List" }, { key: "map", label: "Map" }]} value={view} onChange={(v) => { setMapFailed(false); setFiltersOpen(false); pickView(v); }} />
+            </View>
+            {!filtersOpen ? (
+              <Chip label={near.busy ? "Finding you…" : "Near me"} selected={nearOn} disabled={near.busy} testID="near-me"
+                onPress={() => void near.toggle()} icon={<Icon name="compass" size={16} color={nearOn ? color.onDark : color.cedar} />} />
+            ) : null}
+          </View>
+          <View style={styles.compactRow}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
+              accessibilityLabel={`Filters: ${filterSummary}. ${filtersOpen ? "Double tap to hide them" : "Double tap to change them"}`}
+              onPress={() => setFiltersOpen((v) => !v)} style={[styles.compactBtn, filtersOpen && styles.compactBtnOpen]} testID="map-filters-toggle">
+              <Icon name="search" size={16} color={color.cedar} />
+              <Text numberOfLines={2} style={{ flex: 1 }} testID="map-filter-summary">{filterSummary}</Text>
+              <Text style={{ color: color.cedar, fontWeight: "600" }}>{filtersOpen ? "Done" : "Filters"}</Text>
+            </Pressable>
+          </View>
+          {!filtersOpen && note ? <Text variant="secondary" style={{ paddingHorizontal: space.lg }} testID="near-note">{note}</Text> : null}
+          {filtersOpen ? (
+            <View testID="map-filters-panel" style={{ gap: space.sm }}>
+              {filterControls}
+              <View style={{ paddingHorizontal: 20 }}>
+                <Pressable accessibilityRole="button" onPress={() => setFiltersOpen(false)} style={styles.done} testID="map-filters-done">
+                  <Text style={{ color: color.onDark, fontWeight: "600" }}>Show the map</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ) : (
+        <View style={styles.filters}>
+          {filterControls}
+          {segmented}
+        </View>
+      )}
       {showMap ? (
         q.isPending ? <Loading label="Loading the map's clubs" />
         : q.isError && !q.data ? <ErrorState error={q.error} onRetry={() => void q.refetch()} />
@@ -203,7 +258,6 @@ export default function Courts() {
         : (
           <>
             <MapNotes placed={mapped.placed.length} unplaced={mapped.unplaced.length}
-              freshness={freshnessWords(q.dataUpdatedAt || null, (ms) => hhmm(new Date(ms).toISOString(), BEIRUT))}
               outside={near.state.status === "on" && !inLebanon(near.state.point)} />
             {mapped.placed.length > 0 ? (
               <View style={{ minHeight: mapH }} onLayout={(e) => setAreaY(Math.round(e.nativeEvent.layout.y))} testID="map-area">
@@ -214,7 +268,8 @@ export default function Courts() {
                 ) : null}
               </View>
             ) : null}
-            <MapBelow placed={mapped.placed.length} unplaced={mapped.unplaced} date={date} sport={sport} timeOf={(c) => hhmm(c.starts[0], c.timezone)} />
+            <MapBelow placed={mapped.placed.length} unplaced={mapped.unplaced} date={date} sport={sport} timeOf={(c) => hhmm(c.starts[0], c.timezone)}
+              freshness={freshnessWords(q.dataUpdatedAt || null, (ms) => hhmm(new Date(ms).toISOString(), BEIRUT))} />
           </>
         )
       ) : (<>
@@ -364,6 +419,10 @@ export function ClubCard({ club, date, sport, cover, userId = null, km = null }:
 }
 
 const styles = StyleSheet.create({
+  compactRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 },
+  compactBtn: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: TOUCH, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.card },
+  compactBtnOpen: { borderColor: color.cedar },
+  done: { minHeight: TOUCH, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: color.cedar },
   page: { flex: 1, backgroundColor: color.ground },
   cardTopRow: { flexDirection: "row", alignItems: "flex-start" },
   filters: { backgroundColor: color.card, borderBottomWidth: 1, borderBottomColor: color.line, paddingTop: space.md, paddingBottom: space.md, gap: space.md },
