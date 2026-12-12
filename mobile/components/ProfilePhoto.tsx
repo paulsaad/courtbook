@@ -229,7 +229,7 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
       {preview ? (
         <View style={styles.previewRow}>
           {chosen ? (
-            <View style={[preview.style, styles.preview, { overflow: "hidden" }]} testID="photo-chosen">
+            <View style={[preview.style, styles.preview, { overflow: "hidden" }]} accessible accessibilityRole="image" accessibilityLabel="The photo you chose, not yet saved" testID="photo-chosen">
               <Image source={{ uri: chosen }} style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} contentFit="cover" cachePolicy="memory" />
             </View>
           ) : <MyPhoto userId={userId} name={preview.name} style={[preview.style, styles.preview]} />}
