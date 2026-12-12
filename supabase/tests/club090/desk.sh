@@ -13,6 +13,7 @@ $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T t
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 clean() { sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement|^DETAIL' | { o=$(cat); e=$(echo "$o" | grep -m1 '^ERR '); [ -n "$e" ] && echo "$e" || echo "$o" | tail -1; }; }
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | clean; }
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | clean; }
 anon() { $PSQL -X -q -At -d $T -c "set role anon;" -c "$1" 2>&1 | clean; }
 n=0; fails=0
@@ -36,11 +37,11 @@ book() { as $REC "select booking_id from staff_book_req('$1', '$2', $(at "$3" "$
 
 case "${CONTROL:-}" in
   "") ;;
-  silent)  q "$(sed -n '/^create or replace function club_set_hours/,/^end \$\$;/p' supabase/drafts/0143_club_desk.sql | sed "s/if n <> coalesce(p_ack_bookings, 0) then raise exception 'bookings_outside_new_hours' using detail = n::text; end if;//")" >/dev/null
+  silent) o=$(sed -n '/^create or replace function club_set_hours/,/^end \$\$;/p' supabase/drafts/0143_club_desk.sql); mutate_text $T silent "$o" "$(printf '%s\n' "$o" | sed "s/if n <> coalesce(p_ack_bookings, 0) then raise exception 'bookings_outside_new_hours' using detail = n::text; end if;//")"
            echo "CONTROL silent: hours changes accepted whatever bookings they leave outside" ;;
-  partial) q "$(sed -n '/^create or replace function staff_block_series/,/^end \$\$;/p' supabase/drafts/0143_club_desk.sql | sed "s/if bad > 0 then raise exception 'series_conflicts' using detail = bad::text; end if;//")" >/dev/null
+  partial) o=$(sed -n '/^create or replace function staff_block_series/,/^end \$\$;/p' supabase/drafts/0143_club_desk.sql); mutate_text $T partial "$o" "$(printf '%s\n' "$o" | sed "s/if bad > 0 then raise exception 'series_conflicts' using detail = bad::text; end if;//")"
            echo "CONTROL partial: a series skips what is in the way" ;;
-  arrived) q "$(sed -n '/^create or replace function mark_no_show/,/^end \$\$;/p' supabase/drafts/0143_club_desk.sql | sed "s/if b.arrived_at is not null then raise exception 'arrived'; end if;//")" >/dev/null
+  arrived) o=$(sed -n '/^create or replace function mark_no_show/,/^end \$\$;/p' supabase/drafts/0143_club_desk.sql); mutate_text $T arrived "$o" "$(printf '%s\n' "$o" | sed "s/if b.arrived_at is not null then raise exception 'arrived'; end if;//")"
            echo "CONTROL arrived: no-show allowed after arrival" ;;
   rawrebook) echo "CONTROL rawrebook: undo_no_show without the rebooking check (planted at C7)" ;;
   *) echo "unknown CONTROL"; exit 2 ;;
@@ -155,7 +156,7 @@ expect "C6 the desk cannot write arrival columns directly (only through the func
 q "update bookings set no_show_at = now(), no_show_by = '$REC' where id = '$B1'" >/dev/null
 q "insert into bookings (id, club_id, court_id, guest_name, start_at, end_at, status, source, created_by, price_usd, fee_usd) values
    ('dddddddd-0000-4000-8000-000000000003', '$Y', '$YA', 'Took the freed court', $NOWH, $NOWH + interval '1 hour', 'confirmed', 'staff', '$REC', 20, 0)" >/dev/null
-[ "${CONTROL:-}" = rawrebook ] && q "create or replace function assert_no_rebooking(p_booking uuid) returns void language sql as 'select'" >/dev/null
+[ "${CONTROL:-}" = rawrebook ] && mutate_sql $T rawrebook "create or replace function assert_no_rebooking(p_booking uuid) returns void language sql as 'select'" "select prosrc = 'select' from pg_proc where proname = 'assert_no_rebooking'"
 expect "C7 undoing a no-show whose court was booked since answers court_rebooked (not a raw database error); both bookings unchanged" \
   "$(as $REC "select undo_no_show('$B1')") $(q "select string_agg(status::text, ',' order by guest_name) from bookings where id in ('$B1', 'dddddddd-0000-4000-8000-000000000003')")" \
   "ERR court_rebooked no_show,confirmed"
@@ -178,4 +179,5 @@ expect "R2 a player, another club's staff and anon cannot read it; more than 8 d
 
 echo
 echo "$n checks, $fails failed"
+mutation_required
 [ "$fails" = 0 ] && echo "CLUB090 DESK: PASS" || { echo "CLUB090 DESK: FAIL"; exit 1; }

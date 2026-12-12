@@ -25,13 +25,15 @@ LS() { sudo -u postgres env PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} nod
 J() { python3 -c 'import sys,json; d=json.loads(sys.stdin.read()); f=lambda r: "ok" if r["ok"] else "ERR " + r["error"].split(":")[0].split(" ")[0]; print(d["waited"], f(d["a"]), f(d["b"]))'; }
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
-redef() { q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, \$x\$$3\$x\$); end \$\$" >/dev/null || exit 2; }
+. supabase/tests/lib/mutate.sh
+redef() { mutate_fn $T "$1" "$2" "$3"; }   # review of #441 at 84c9c0d6: a stale pattern stops the suite (lib/mutate.sh)
 case "${CONTROL:-}" in
-  noguard) q "drop trigger bookings_arrived_cancel_guard on bookings" >/dev/null ;;
+  noguard) mutate_sql $T noguard "drop trigger bookings_arrived_cancel_guard on bookings" "select not exists (select 1 from pg_trigger where tgname = 'bookings_arrived_cancel_guard')" ;;
   replayfirst) redef club_cancel_after_arrival "if v_court is not null then perform 1 from courts where id = v_court for update; end if;" "if exists (select 1 from booking_desk_events where request_id = p_request) then return jsonb_build_object('booking', p_booking, 'replayed', true); end if; if v_court is not null then perform 1 from courts where id = v_court for update; end if;" ;;
   nodrawerlock) redef owner_close_cash_session "select * into s from cash_sessions where id = p_session for update;" "select * into s from cash_sessions where id = p_session;" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
+mutation_required
 CED=c9000000-0000-4000-8000-0000000c0001; OWN=c9000000-0000-4000-8000-00000000a001; MAN=c9000000-0000-4000-8000-00000000a002
 REC=c9000000-0000-4000-8000-00000000a003; SQ=c9000000-0000-4000-8000-00000000d107; T2=c9000000-0000-4000-8000-00000000d106
 REC2=c9000000-0000-4000-8000-00000000a0d1; REC3=c9000000-0000-4000-8000-00000000a0d2

@@ -12,14 +12,12 @@ PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_custeq
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1 | tail -1; }
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
 $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -f supabase/tests/club090/customers_reference.sql >/dev/null || { echo "reference failed"; exit 2; }
-if [ "${CONTROL:-}" = rawkey ]; then
-  q "do \$\$ declare d text := pg_get_functiondef('club_customers(uuid,text,int,int)'::regprocedure); begin
-       if position('|| y.d end k' in d) = 0 then raise exception 'control text not found'; end if;
-       execute replace(d, '|| y.d end k', '|| coalesce(y.ph, '''') end k'); end \$\$" >/dev/null
-fi
+[ "${CONTROL:-}" = rawkey ] && mutate_fn $T 'club_customers(uuid,text,int,int)' '|| y.d end k' "|| coalesce(y.ph, '') end k"
+mutation_required
 CED=c9000000-0000-4000-8000-0000000c0001
 $PSQL -X -q -d $T -v ON_ERROR_STOP=1 >/dev/null <<SQL || { echo "dataset failed"; exit 2; }
 set session_replication_role = replica;

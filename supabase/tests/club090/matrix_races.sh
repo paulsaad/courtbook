@@ -14,13 +14,11 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_matrix
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
-if [ "${CONTROL:-}" = nolock ]; then
-  $PSQL -X -q -d $T -c "do \$\$ declare d text := pg_get_functiondef('record_reception_payment(uuid,bigint,text,uuid,bigint,integer)'::regprocedure);
-    begin if position('perform 1 from bookings where id = p_booking for update;' in d) = 0 then raise exception 'control text not found'; end if;
-    execute replace(d, 'perform 1 from bookings where id = p_booking for update;', 'perform 1;'); end \$\$" >/dev/null || exit 2
-fi
+[ "${CONTROL:-}" = nolock ] && mutate_fn $T 'record_reception_payment(uuid,bigint,text,uuid,bigint,integer)' 'perform 1 from bookings where id = p_booking for update;' 'perform 1;'
+mutation_required
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL |^DETAIL|^HINT' | tail -1; }
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL |^DETAIL|^HINT' | head -1 | sed 's/^.*ERROR:  /ERR /' | cut -c1-80; }
 LS() { sudo -u postgres env PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} node supabase/tests/lib/lockstep.mjs $T "$@"; }

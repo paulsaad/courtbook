@@ -9,15 +9,17 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=club090_bk_src; DST=club090_bk_restored; status=0
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 PGU=${PGUSER_CMD:-sudo -u postgres}
 ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; [ -n "${2:-}" ] && echo "     $2"; status=1; }
 $PSQL -q -X -d postgres -c "drop database if exists $SRC" -c "create database $SRC template ${SOURCE:-club090}" >/dev/null 2>&1 || { echo "needs club090 (build.sh)"; exit 2; }
 trap '$PSQL -q -X -d postgres -c "drop database if exists $SRC" -c "drop database if exists $DST" >/dev/null 2>&1; rm -f /tmp/club090_bk.dump' EXIT
 $PGU pg_dump -Fc -f /tmp/club090_bk.dump $SRC || { echo "pg_dump failed"; exit 2; }
 $PSQL -q -X -d postgres -c "drop database if exists $DST" -c "create database $DST" >/dev/null
-extra=""; [ "${CONTROL:-}" = nodata ] && extra="--schema-only" && echo "CONTROL nodata: schema only"
+extra=""; [ "${CONTROL:-}" = nodata ] && extra="--schema-only" && mutate_note "nodata: the restore takes the schema only" test "$extra" = --schema-only
 $PGU pg_restore --exit-on-error $extra -d $DST /tmp/club090_bk.dump 2>/tmp/club090_bk_restore.log || { tail -5 /tmp/club090_bk_restore.log; bad "R0 pg_restore failed"; exit 1; }
-[ "${CONTROL:-}" = notrigger ] && $PSQL -q -X -d $DST -c "drop trigger if exists club_ledger_immutable on club_ledger" >/dev/null && echo "CONTROL notrigger"
+[ "${CONTROL:-}" = notrigger ] && mutate_sql $DST notrigger "drop trigger if exists club_ledger_immutable on club_ledger" "select not exists (select 1 from pg_trigger where tgname = 'club_ledger_immutable')"
+mutation_required
 ok "R0 dumped $(du -h /tmp/club090_bk.dump | cut -f1) and restored, no error"
 same() { local a b; a=$($PSQL -X -q -At -d $SRC -c "$2" 2>&1); b=$($PSQL -X -q -At -d $DST -c "$2" 2>&1)
   if [ "$a" = "$b" ] && [ -n "$a" ]; then ok "$1"; else bad "$1" "$(diff <(echo "$a") <(echo "$b") | head -4)"; fi; }

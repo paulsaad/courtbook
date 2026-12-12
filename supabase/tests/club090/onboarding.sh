@@ -6,6 +6,7 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; T=club090_onb
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 DRAFT_UNTIL=0152 bash supabase/tests/club090/build.sh $T >/dev/null 2>&1 || { echo "SETUP: build to 0152 failed"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 clean() { sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement|^DETAIL|^HINT' | { o=$(cat); e=$(echo "$o" | grep -m1 '^ERR '); [ -n "$e" ] && echo "$e" || echo "$o" | tail -1; }; }
@@ -28,10 +29,13 @@ FP="select md5(string_agg(x, '|' order by x)) from (
 BEFORE=$(q "$FP"); NCLUBS=$(q "select count(*) from clubs"); NOOWN=$(q "select count(*) from clubs c where not exists (select 1 from club_staff s where s.club_id = c.id and s.role = 'owner')")
 $PSQL -X -q -d $T -1 -f supabase/drafts/0153_club_onboarding.sql >/dev/null 2>&1 || { echo "SETUP: 0153 failed"; $PSQL -X -q -d $T -1 -f supabase/drafts/0153_club_onboarding.sql 2>&1 | grep -m3 ERROR; exit 2; }
 if [ "${CONTROL:-}" = noapproval ]; then
-  q "create or replace function bookings_need_approved_club() returns trigger language plpgsql as 'begin return new; end'" >/dev/null
-  q "$(sed -n '/^create or replace function clubs_publish_guard/,/^end \$\$;/p' supabase/drafts/0153_club_onboarding.sql | sed "s/if new.approved_at is null and not new.is_demo then raise exception 'club_not_approved'; end if;//")" >/dev/null
+  mutate_sql $T noapproval-bookings "create or replace function bookings_need_approved_club() returns trigger language plpgsql as 'begin return new; end'" \
+    "select prosrc = 'begin return new; end' from pg_proc where proname = 'bookings_need_approved_club'"
+  o=$(sed -n '/^create or replace function clubs_publish_guard/,/^end \$\$;/p' supabase/drafts/0153_club_onboarding.sql)
+  mutate_text $T noapproval-publish "$o" "$(printf '%s\n' "$o" | sed "s/if new.approved_at is null and not new.is_demo then raise exception 'club_not_approved'; end if;//")"
   echo "CONTROL noapproval: approval no longer required to publish or to take desk bookings"
 fi
+mutation_required
 chk "E1 courts, prices, bookings, customers, money, staff, photos and visibility of every existing club are byte-for-byte the same after 0153" "$(q "$FP")" "$BEFORE"
 chk "E2 every existing club is approved with the recorded reason (none re-reviewed silently); the visible ones are recorded as published" \
   "$(q "select count(*) filter (where approval_reason = 'in service before 0.9.0 onboarding (0153)') || '/' || count(*) || ' ' || bool_and(active = (first_published_at is not null)) from clubs")" "$NCLUBS/$NCLUBS true"

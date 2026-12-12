@@ -19,6 +19,7 @@ LIB=${FAKETIME_LIB:-/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1}
 [ -r "$LIB" ] || { echo "SKIP money_window_time: libfaketime not found ($LIB)"; exit 3; }
 PGBIN=${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)}
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 D=/tmp/club090_window_ft; DB=club090_window
 FT="sudo -u postgres psql -h $D -p 5434 -X -q -At -d $DB"
 start() { sudo -u postgres env LD_PRELOAD="$LIB" FAKETIME="@$1" TZ=UTC "$PGBIN/pg_ctl" -D $D/data -o "-p 5434 -k $D -c listen_addresses=''" -l $D/log -w start >/dev/null; }
@@ -33,11 +34,10 @@ sudo -u postgres pg_dump -Fc -d $SRC -f $D/src.dump || { echo "FAIL dump"; exit 
 sudo -u postgres pg_restore -h $D -p 5434 -d $DB --no-owner --role=postgres -j 2 $D/src.dump >/dev/null 2>$D/restore.err || true
 [ "$($FT -c "select to_regproc('club_money_day_visible') is not null")" = t ] || { echo "FAIL restore"; tail -5 $D/restore.err; exit 1; }
 if [ "${CONTROL:-}" = utc ]; then
-  $FT -c "do \$\$ declare d text := pg_get_functiondef('club_money_day_visible'::regproc); begin
-    if position('now() at time zone (select timezone from clubs where id = p_club)' in d) = 0 then raise exception 'control text not found'; end if;
-    execute replace(d, 'now() at time zone (select timezone from clubs where id = p_club)', 'now() at time zone ''UTC'''); end \$\$" || exit 2
+  PSQL="sudo -u postgres psql -h $D -p 5434" mutate_fn $DB club_money_day_visible 'now() at time zone (select timezone from clubs where id = p_club)' "now() at time zone 'UTC'"
   echo "CONTROL utc: the rule's today in UTC"
 fi
+mutation_required
 CED=c9000000-0000-4000-8000-0000000c0001; OWN=c9000000-0000-4000-8000-00000000a001; MAN=c9000000-0000-4000-8000-00000000a002
 REC=c9000000-0000-4000-8000-00000000a003; SQ=c9000000-0000-4000-8000-00000000d107
 stop
