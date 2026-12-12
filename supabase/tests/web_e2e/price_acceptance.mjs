@@ -58,7 +58,12 @@ try {
   const page = await ctx.newPage(); current = page; page.setDefaultTimeout(15000);
   await page.goto(`${WEB}/club/batroun?date=${day}`, settled);
   const labels = await page.getByRole("button", { name: /, free$/ }).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-  const pick = labels.map((l) => { const m = /^(.+), (\d\d:\d\d), free$/.exec(l); return { court: m[1], t: m[2], l }; }).find((s) => s.t >= "10:00" && s.t <= "13:00");
+  // 13 Dec: only a time whose authoritative quote IS the club-wide $20 just set. courtbook_test (run.sh) leaves
+  // court-specific rules behind, e.g. Padel 1 on Saturdays 10:00–12:00 at $25: six days ahead of a Sunday that court and
+  // time were picked and the sheet rightly showed $25 (CI #455 and #441 alike, 13 Dec 00:44 Beirut). The journey's
+  // expectations are unchanged; it no longer depends on the day of the week.
+  const quoteIs20 = (s) => q(`select quote_price((select id from courts where club_id = '${CLUB}' and name = '${s.court.replace(/'/g, "''")}'), ('${day} ${s.t}'::timestamp at time zone '${TZ}'), ('${day} ${s.t}'::timestamp at time zone '${TZ}') + interval '1 hour')`) === "20.00";
+  const pick = labels.map((l) => { const m = /^(.+), (\d\d:\d\d), free$/.exec(l); return { court: m[1], t: m[2], l }; }).find((s) => s.t >= "10:00" && s.t <= "13:00" && quoteIs20(s));
   if (!pick) throw new Error("no free morning time that day");
   console.log(`     ${pick.court} at ${pick.t} on ${day}`);
   const before = mine();
