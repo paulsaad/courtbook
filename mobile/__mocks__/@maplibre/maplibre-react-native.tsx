@@ -1,26 +1,37 @@
 /**
  * Jest stand-in for @maplibre/maplibre-react-native (a native module that does not exist under Jest). It draws the map
  * and its markers as plain Views so screen tests can find and press markers, records every Map mount and camera
- * request (as regions, so tests read them the same way: WS4 proves panning sends no MatchSlot request), and calls
- * onDidFinishLoadingMap at once unless `__maps.loadedNever` (or the older name `readyNever`) is set, and
- * onDidFailLoadingMap at once when `__maps.failNow` is set (tiles unreachable).
+ * request (as regions, so tests read them the same way: WS4 proves panning sends no MatchSlot request).
+ * On mount: onDidFailLoadingMap when `__maps.failNow`; otherwise, unless `__maps.loadedNever` (older name `readyNever`),
+ * onDidFinishLoadingStyle, onDidFinishLoadingMap and onDidFinishRenderingMapFully. The map ref's queryRenderedFeatures
+ * answers `__maps.tileFeatures` features per sample box (0 = the style loaded but no tile was drawn) or rejects when
+ * `__maps.queryFails`. `__maps.emit(name)` fires one of the map's callbacks later (a re-render, a failure).
  */
 import { forwardRef, useEffect, useImperativeHandle, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
-export const __maps = { mounts: 0, animations: [] as unknown[], readyNever: false, loadedNever: false, failNow: false, lastProps: null as Record<string, unknown> | null, cameraProps: null as Record<string, unknown> | null };
+export const __maps = { mounts: 0, animations: [] as unknown[], readyNever: false, loadedNever: false, failNow: false, tileFeatures: 3, queryFails: false, queries: 0,
+  emit: (name: string) => { (__maps.lastProps?.[name] as (() => void) | undefined)?.(); }, lastProps: null as Record<string, unknown> | null, cameraProps: null as Record<string, unknown> | null };
 const toRegion = ([w, s, e, n]: number[]) => ({ latitude: (s + n) / 2, longitude: (w + e) / 2, latitudeDelta: Math.abs(n - s), longitudeDelta: Math.abs(e - w) });
 
 interface MapProps { children?: ReactNode; testID?: string; accessibilityLabel?: string; [k: string]: unknown }
-export function Map(props: MapProps) {
+export const Map = forwardRef<unknown, MapProps>(function Map(props, ref) {
+  useImperativeHandle(ref, () => ({
+    queryRenderedFeatures: async () => {
+      __maps.queries++;
+      if (__maps.queryFails) throw new Error("query failed");
+      return Array.from({ length: __maps.tileFeatures }, (_, i) => ({ type: "Feature", id: i, properties: {}, geometry: null }));
+    },
+  }));
   useEffect(() => {
     __maps.mounts++;
-    if (__maps.failNow) (props.onDidFailLoadingMap as (() => void) | undefined)?.();
-    else if (!__maps.readyNever && !__maps.loadedNever) (props.onDidFinishLoadingMap as (() => void) | undefined)?.();
+    const call = (n: string) => (props[n] as (() => void) | undefined)?.();
+    if (__maps.failNow) call("onDidFailLoadingMap");
+    else if (!__maps.readyNever && !__maps.loadedNever) { call("onDidFinishLoadingStyle"); call("onDidFinishLoadingMap"); call("onDidFinishRenderingMapFully"); }
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   __maps.lastProps = props;
   return <View testID="rn-map" accessibilityLabel={props.accessibilityLabel as string | undefined}>{props.children as ReactNode}</View>;
-}
+});
 export const Camera = forwardRef<unknown, Record<string, unknown>>(function Camera(props, ref) {
   __maps.cameraProps = props;
   useImperativeHandle(ref, () => ({

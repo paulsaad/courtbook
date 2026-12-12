@@ -16,5 +16,12 @@
  */
 export const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 export const MAP_CREDITS = "© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap";
+/** Each credit opens its source (13 Dec): OSM's copyright and licence page (ODbL), as OSMF's guideline asks, the
+ *  OpenMapTiles project and OpenFreeMap. Fixed https addresses, opened in the in-app browser. */
+export const MAP_CREDIT_LINKS = [
+  { label: "© OpenStreetMap contributors", url: "https://www.openstreetmap.org/copyright" },
+  { label: "© OpenMapTiles", url: "https://www.openmaptiles.org/" },
+  { label: "OpenFreeMap", url: "https://openfreemap.org/" },
+] as const;
 /** Hosts the map may contact: the style, tiles, fonts and sprites all come from here (checked by a test). */
 export const MAP_HOSTS = ["tiles.openfreemap.org"] as const;

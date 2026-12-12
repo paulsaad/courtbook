@@ -101,13 +101,38 @@ not use the public OpenStreetMap tile servers as a production backend.
 
 Full jest on this branch: 3581/3581.
 
+## 4b. Map health (13 Dec, review of p5): a loaded style is not a visible map
+
+`lib/mapHealth.ts` (pure) and `ClubMap.tsx`:
+- **Ready** only when MapLibre reports features drawn from tiles in five small sample boxes
+  (`queryRenderedFeatures`; markers are app views and never count). Samples are taken when the style has loaded,
+  whenever the map reports itself fully rendered, and every 2 s while loading.
+- **The timeout covers the whole load**, style and first visible tiles: **20 s** (was 15 s, and stopped at style load).
+  The style can arrive while every tile fails; that now ends in the List with "The map couldn't load…".
+- **After ready**, two consecutive empty screens 2 s apart, on an area at least ~2 km tall, count as "stopped". The List then shows
+  "The map stopped loading…" with "Try the map again". A close-up of an empty place, or a failing query, is not
+  judged. MapLibre's own failure event after ready also counts as stopped.
+- **Offline**: the map is not mounted, and the list has a note. Back online: mounted afresh, with a fresh check. A failure
+  that happened while the link was bad clears by itself once the phone is back online.
+- **Unmount** cancels every pending sample and timer. Nothing is reported late.
+- Tests: `courtsMap` H1–H7 (style then no tiles; slow tiles at 18 s; stop after success; single empty screen refilled;
+  failure event after ready; close-up and query errors; reconnect recovery; offline→online remount; unmount). Negative
+  control: when style load is treated as ready (the old behaviour), H1, H1b, H5 and one more fail.
+- **Credits** are links: OSM → openstreetmap.org/copyright, OpenMapTiles, OpenFreeMap. They open in the in-app browser
+  and are always visible under the map (`mapIndependence.test.tsx`).
+- **Directions** on the club page imports nothing from the map and is a plain Google Maps directions address
+  (no key, no API): it works with the map removed or failing (`mapIndependence.test.tsx`).
+
 ## 5. Not verified here (device rows)
 
 | Row | Phone | Check |
 |---|---|---|
 | MAP-9 | both | Lebanon detail: streets and labels around 3 pilot clubs (Tripoli, Batroun, Jbeil). Record "usable" or "too sparse" |
-| MAP-10 | both | Credits line visible under the map; (i) opens the attribution |
-| MAP-11 | A17 | Cold start of Courts → Map on mobile data: first tiles in under 5 s, or the list after 15 s |
+| MAP-10 | both | Credits line visible under the map; each credit opens its page (OSM: copyright and licence); (i) opens the attribution |
+| MAP-11 | both | Cold start of Courts → Map on mobile data: first tiles in under 5 s, or the list after 20 s. Never a blank map left on screen |
+| MAP-12 | iPhone | Slow link: Settings → Developer → Network Link Conditioner → "Very Bad Network" → Courts → Map. Streets within 20 s, or the List with "The map couldn't load…". Never a blank map |
+| MAP-13 | iPhone | Provider failure after success: map showing streets → Network Link Conditioner "100% Loss" → pan far away (another region) → within about 5 s the List with "The map stopped loading…" (or the offline note, if the phone itself reports no connection). Conditioner off → "Try the map again" (or wait, if it showed the offline note) → streets again |
+| MAP-14 | both | Map failed or off: open any club → Directions opens Google Maps with a route |
 
 MAP-1 to MAP-8 still apply. MAP-6 (A17 without a key) no longer exists: there is no key.
 

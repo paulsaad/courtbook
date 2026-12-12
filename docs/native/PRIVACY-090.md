@@ -56,3 +56,15 @@ type.** The store forms and the privacy text must still say that **clubs enter d
 | Pending sensitive operations | The server decides every operation at the time it runs. A late result is removed by the same guard. Unconfirmed payments hold no personal data and stay with their own account (`deskAccess`) | I13, `deskAccess` |
 
 All three new tests fail without the change.
+
+## 4. The free map (13 Dec, review of p5)
+
+| Item | What happens | Declared |
+|---|---|---|
+| Map images (style, tiles, fonts, symbols) | The phone downloads them **directly** from `tiles.openfreemap.org`. MatchSlot's servers are not involved. OpenFreeMap receives the phone's IP address and the requested tile addresses, which show the area on screen. When Near me centres the map, that area is roughly where the player is (to the tile, not the rounded point). No account, position, booking or identifier is sent. MapLibre Native has no telemetry | Website privacy page: a new bullet under "What we do not do" and an OpenFreeMap item under "Who can see what" (proposed on #444, for Main and legal review) |
+| OpenFreeMap's own policy (privacy notice, updated 11 Dec 2026) | Access logs anonymised, **without** IP addresses. Error logs may include the IP address and the requested address. All logs deleted after 7 days. IP logging may be turned on during a security incident, kept up to 30 days. No cookies or tracking. May use Cloudflare as CDN (Cloudflare's own policy then applies). Servers at Hetzner | Quoted in plain words on the privacy page |
+| Apple privacy manifest / App Store label | The app collects nothing new: no data reaches MatchSlot, and a third party the phone contacts directly is not "collection by the developer or a partner SDK" unless the SDK collects data. MapLibre collects none | No change proposed. **Open for legal (L-MAP1):** confirm |
+| Play Data safety | Same reasoning: no new data type collected or shared by the app. The Google Maps SDK disclosure that the react-native-maps draft needed (M2 in MAP-090.md) is gone with the key | No change proposed. **Open for legal (L-MAP1)** |
+
+The privacy page's line "The only location information we receive is the approximate location… that Sentry works out"
+stays true: OpenFreeMap is not "we". The new bullet beside it says what the map service can infer.
