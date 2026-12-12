@@ -12,8 +12,9 @@ import type { ClubMedia } from "@/lib/media";
 import { feeSummary } from "@/lib/fees";
 import ClubHeader from "./ClubHeader";
 import PlayerGrid, { type Occ } from "./PlayerGrid";
+import { onlinePaymentOff } from "@/lib/payments/onlineReady";
 
-type ClubRow = Club & { booking_window_days: number; service_fee_usd: number; location_url: string | null; hold_minutes: number; town_id: string | null; address: string | null; lat: number | string | null; lng: number | string | null };
+type ClubRow = Club & { booking_window_days: number; service_fee_usd: number; location_url: string | null; hold_minutes: number; town_id: string | null; address: string | null; lat: number | string | null; lng: number | string | null; is_demo?: boolean | null };
 
 export default async function ClubPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ date?: string; at?: string; court?: string; dur?: string }> }) {
   const { slug } = await params;
@@ -73,6 +74,9 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
     .filter((x, i, all) => all.findIndex((y) => y.start_at === x.start_at) === i)        // one court per time
     .slice(0, 8).map((x) => ({ court_id: x.court_id, court: courtName.get(x.court_id)!, start_at: x.start_at }));
   const fees = feeSummary(club.payment_mode ?? null, club.service_fee_usd);
+  // WS5 (device test 12 Dec): a real club while online payment is off never offers it (lib/payments/onlineReady.ts)
+  const onlineOff = onlinePaymentOff(club.is_demo);
+  const paysOnline = (club.payment_mode === "fee_online" && Number(club.service_fee_usd) > 0) || club.payment_mode === "simulated";
   const media = mediaRes.error ? [] : (mediaRes.data ?? []) as ClubMedia[];
   const photos = [...media.filter((m) => m.kind === "cover"), ...media.filter((m) => m.kind === "gallery")];
   const place = [head.town, head.district].filter(Boolean).join(", ") || null;
@@ -80,13 +84,13 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
     <main className="mx-auto flex min-h-screen max-w-[1200px] flex-col lg:px-10">
       <ClubHeader club={head} tab="" signedIn={!!user} />
       <ClubEssentials slug={club.slug} timezone={club.timezone} courts={courtList} sportNames={sportNames}
-        paymentLine={club.payment_mode === "at_desk" ? "Pay at the club" : (fees.payment ?? "Paid in the app").split(".")[0]}
+        paymentLine={club.payment_mode === "at_desk" ? "Pay at the club" : onlineOff && paysOnline ? "Online payment not available" : (fees.payment ?? "Paid in the app").split(".")[0]}
         cancelLine={`Free cancellation until ${club.cancel_cutoff_hours} h before`} windowDays={club.booking_window_days}
         minMinutes={club.min_booking_minutes} facilities={club as unknown as Record<string, boolean | null>} next={next}
         clubName={club.name} photos={photos} place={place} address={club.address} directions={directionsUrl(club.lat, club.lng, club.location_url)} />
       {/* B10: a next-free-time shortcut navigates to this same page with ?at=&court=: the key makes the grid start again
           from that choice (its state would otherwise keep the previous one) */}
-      <PlayerGrid key={preselect ? `${preselect.courtId}|${preselect.date}|${preselect.time}` : "grid"} signedIn={!!user} club={club} courts={(courts ?? []) as Court[]} occ={(occ ?? []) as Occ[]} occError={!!occError} date={date} hold={hold} preselect={preselect} sportNames={sportNames} />
+      <PlayerGrid key={preselect ? `${preselect.courtId}|${preselect.date}|${preselect.time}` : "grid"} signedIn={!!user} club={club} courts={(courts ?? []) as Court[]} occ={(occ ?? []) as Occ[]} occError={!!occError} date={date} hold={hold} preselect={preselect} sportNames={sportNames} onlineOff={onlineOff} />
     </main>
   );
 }
