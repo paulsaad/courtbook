@@ -9,7 +9,7 @@
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/access_matrix.sh
 set -u
 cd "$(dirname "$0")/../../.."
-PSQL=${PSQL:-psql}; SRC=club090; T=club090_access
+PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_access
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | tail -1; }
