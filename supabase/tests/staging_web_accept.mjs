@@ -1,9 +1,11 @@
 // Website acceptance for launch-1 (0078–0084) on STAGING, in a real browser (puppeteer) against this branch's website built
 // against staging (the `web_accept` action builds it on http://localhost:3100). Disposable fixtures only:
-//   accounts web-*@courtbook.test (one is a temporary admin), a temporary court zz-web-1 in the demo club, a test club
-//   zz-web-<time>, one test game with one message. Existing clubs, players, bookings and calendar blocks are never touched;
-//   the demo club's payment mode is switched for the test and put back. Everything is removed at the end, on failure and
-//   on cancellation; Z1 checks it. Neither feature switch is changed.
+//   accounts web-*@courtbook.test (one is a temporary admin), its OWN temporary club zz-web-acc-<time> (a demo club,
+//   pay at the club, Beirut, with a court zz-web-1 and prices), a test club zz-web-<time> created through the admin page,
+//   one test game with one message. No existing club, court, price, block, staff row, booking, payment, account or
+//   setting is read for writing or changed (U1 proves it; review of #433, 11 Dec: the run used to add a court to the
+//   Batroun demo club and switch its payment mode). Everything is removed at the end, on failure and on cancellation;
+//   Z1 checks it. Neither feature switch is changed.
 // Env: DB (staging connection string), STAGING_SUPABASE_URL, STAGING_ANON_KEY, STAGING_SERVICE_ROLE_KEY, EXPECTED_REF, APP_URL.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -29,53 +31,170 @@ const admin = createClient(URL_, SERVICE, opts);
 const PW = `T-${randomUUID()}`;
 const STAMP = Date.now().toString(36);
 
-const CLUB = sql("select id from clubs where slug='batroun'");
-const MODE = sql(`select payment_mode from clubs where id='${CLUB}'`);
-const U = "(select id from auth.users where email like 'web-%@courtbook.test')";
-const TESTCOURTS = `(select id from courts where club_id = '${CLUB}' and name like 'zz-web-%')`;
-// (zzz-web-…: two hidden clubs left by the first runs of this test on 23 Nov, before the URL-name fix)
-const TESTCLUBS = "(select id from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%')";
+const ACC = `zz-web-acc-${STAMP}`;   // this run's own club (covered by every zz-web-% clean-up below)
+let CLUB = null;                     // its id, once created (after the first clean-up)
+// Review of #434, round 2 (11 Dec): POSITIVE OWNERSHIP for every destructive selection. Nothing is removed through a
+// name pattern any more. selection() finds candidates by this test's markers and turns them into explicit id lists;
+// ownershipProblems() checks every one of them (and the rows around them); only then does removeIds() delete, by those
+// ids, in one transaction. A row the markers select that is not provably this test's (a club with a test-like URL name
+// but another name, a "zz-web-*" court at someone else's club, a real person's booking at a test club, a test account's
+// row at a real club, a real person in a test game) stops the clean-up before a single row is removed.
+//   a test club  : URL name zz-web-… or zzz-web-… (23 Nov runs) AND a name starting "ZZ web" (any case)
+//   a test account: e-mail web-<tag>-<stamp>@courtbook.test on the reserved .test domain (nothing else can receive mail
+//                   there), plus every account this run created (IDS, kept even after one is deleted)
+const OWNED_CLUB = "(slug ~ '^zzz?-web-[a-z0-9-]+$' and name ~* '^z+ ?web')";
+const OWNED_EMAIL = "(email ~ '^web-[a-z0-9]+-[a-z0-9]+@courtbook\\.test$')";
 const IDS = [];    // every account this run made, kept after one is deleted (its sign-in row and e-mail are gone)
-const idList = () => (IDS.length ? IDS.map((i) => `'${i}'`).join(",") : "null");
-const RUN = () => `(select id from auth.users where email like 'web-%@courtbook.test' union all select unnest(array[${IDS.length ? idList() : ""}]::uuid[]))`;
 const inList = (a) => (a && a.length ? `(${a.map((x) => `'${x}'`).join(",")})` : "(null)");
-/** The ids of every record this run made, read BEFORE clean-up (review of #183): the check after clean-up then counts
- *  these exact rows, instead of finding them through parent rows (accounts, courts, clubs) it has just deleted. */
-function retain() {
-  const ids = (q) => { const v = sql(`select coalesce(string_agg(x::text, ','), '') from (${q}) z(x)`); return v ? [...new Set(v.split(","))] : []; };
-  const A = inList(ids(`select * from ${RUN()} a`));
-  const K = { accounts: ids(`select * from ${RUN()} a`) };
-  K.clubs = ids(`select id from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%'`);
-  K.courts = ids(`select id from courts where name like 'zz-web-%' or club_id in ${inList(K.clubs)}`);
-  K.prices = ids(`select id from price_rules where club_id in ${inList(K.clubs)}`);
-  K.staff = ids(`select club_id::text || ':' || profile_id::text from club_staff where profile_id in ${A} or club_id in ${inList(K.clubs)}`);
-  K.bookings = ids(`select id from bookings where court_id in ${inList(K.courts)} or player_id in ${A} or created_by in ${A}`);
-  K.payments = ids(`select id from payments where booking_id in ${inList(K.bookings)}`);
-  K.games = ids(`select id from matches where organizer_id in ${A}`);
-  K.players = ids(`select match_id::text || ':' || profile_id::text from match_players where profile_id in ${A} or match_id in ${inList(K.games)}`);
-  K.messages = ids(`select id from match_messages where profile_id in ${A} or match_id in ${inList(K.games)}`);
-  K.reports = ids(`select id from reports where reporter_id in ${A} or profile_id in ${A} or handled_by in ${A} or match_id in ${inList(K.games)}`);
-  K.moderation_log = ids(`select id from moderation_log where admin_id in ${A} or profile_id in ${A} or report_id in ${inList(K.reports)}`);
-  K.suspensions = ids(`select profile_id from account_suspensions where profile_id in ${A} or suspended_by in ${A}`);
-  K.notifications = ids(`select id from notifications where profile_id in ${A} or actor_id in ${A} or match_id in ${inList(K.games)}`);
-  K.deletion_records = ids(`select id from account_deletions where subject_id in ${A} or processed_by in ${A}`);
-  return K;
+const listOf = (q) => { const v = sql(`select coalesce(string_agg(x::text, ',' order by x::text), '') from (${q}) z(x)`); return v ? [...new Set(v.split(","))] : []; };
+const UUID0 = "'00000000-0000-0000-0000-000000000000'";
+const ids = (a) => (a && a.length ? `(${a.map((x) => `'${x}'`).join(",")})` : `(${UUID0})`);   // never "in (null)": "not in (null)" filters everything
+// Campaign IV (WS5, 12 Dec): the ownership check and the deletion run in ONE transaction. Between a check made in one
+// statement and a deletion made in another, a real person could book at the test club, join the test game or be sent
+// a notification about it, and a cascade would remove that row with the test's. removeIds() now (1) locks every
+// selected parent (club, profile, account, game: a new row pointing at one waits on that lock), (2) selects again from
+// the markers INSIDE the transaction and refuses if any category differs from what was checked, (3) runs the ownership
+// check again on that selection, (4) deletes, (5) proves no selected row remains. Any refusal or interruption rolls the
+// whole transaction back: nothing is removed.
+/** The selection, category by category; r(name) is the set an earlier category selected (ids, or a table in the transaction). */
+const SELECT = [
+  ["clubs", () => `select id from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%'`],
+  ["accounts", () => `select id from auth.users where email like 'web-%@courtbook.test'${IDS.length ? ` union select unnest(array[${IDS.map((i) => `'${i}'`).join(",")}]::uuid[])` : ""}`],
+  ["courts", (r) => `select id from courts where club_id in ${r("clubs")}`],
+  ["prices", (r) => `select id from price_rules where club_id in ${r("clubs")}`],
+  ["blocks", (r) => `select id from blocks where club_id in ${r("clubs")}`],
+  ["staff", (r) => `select club_id::text || ':' || profile_id::text from club_staff where club_id in ${r("clubs")} or profile_id in ${r("accounts")}`],
+  ["bookings", (r) => `select id from bookings where club_id in ${r("clubs")} or player_id in ${r("accounts")} or created_by in ${r("accounts")}`],
+  ["payments", (r) => `select id from payments where booking_id in ${r("bookings")} or profile_id in ${r("accounts")}`],
+  ["games", (r) => `select id from matches where organizer_id in ${r("accounts")}`],
+  ["players", (r) => `select match_id::text || ':' || profile_id::text from match_players where profile_id in ${r("accounts")} or match_id in ${r("games")}`],
+  ["messages", (r) => `select id from match_messages where profile_id in ${r("accounts")} or match_id in ${r("games")}`],
+  ["reports", (r) => `select id from reports where reporter_id in ${r("accounts")} or profile_id in ${r("accounts")} or handled_by in ${r("accounts")} or match_id in ${r("games")}`],
+  ["moderation_log", (r) => `select id from moderation_log where admin_id in ${r("accounts")} or profile_id in ${r("accounts")} or report_id in ${r("reports")}`],
+  ["suspensions", (r) => `select profile_id from account_suspensions where profile_id in ${r("accounts")} or suspended_by in ${r("accounts")}`],
+  ["notifications", (r) => `select id from notifications where profile_id in ${r("accounts")} or actor_id in ${r("accounts")} or match_id in ${r("games")} or booking_id in ${r("bookings")}`],
+  // a test account deleted through the website is gone from auth.users: its record is recognised by the e-mail in it
+  ["deletion_records", (r) => `select id from account_deletions where subject_id in ${r("accounts")} or processed_by in ${r("accounts")}
+                                 or summary::text ~ 'web-[a-z0-9]+-[a-z0-9]+@courtbook\\.test'`],
+];
+/** The candidates, as explicit id lists (the review's "positive ownership": every later step uses only these). */
+function selection() {
+  const S = {};
+  for (const [n, q] of SELECT) S[n] = listOf(q((x) => ids(S[x])));
+  return S;
 }
-/** How many of this run's records exist: the kept ids (if any) OR found through this run's accounts (by id, deleted
- *  account included, and by e-mail). Z0 before clean-up, Z1 after. */
+const TEST_EMAIL_IN = (col) => `coalesce(${col}::text, '') ~ 'web-[a-z0-9]+-[a-z0-9]+@courtbook\\.test'`;
+/** Every reason a selection is not provably this test's own, as one SQL expression ("" = none). */
+const PROBLEM_ROWS = (r) => `
+      select 'club ' || slug || ' (' || name || ') is not a ZZ web test club' p from clubs where id in ${r("clubs")} and not ${OWNED_CLUB}
+    union all select 'account ' || coalesce(email, id::text) || ' is not a test account' from auth.users where id in ${r("accounts")}
+        and not ${OWNED_EMAIL} and id not in ${ids(IDS)}
+    union all select 'court ' || k.name || ' at ' || c.slug || ' (not a test club): never removed by this test' from courts k join clubs c on c.id = k.club_id
+        where k.name like 'zz-web-%' and k.club_id not in ${r("clubs")}
+    union all select 'a test account is staff at ' || c.slug from club_staff s join clubs c on c.id = s.club_id where s.profile_id in ${r("accounts")} and s.club_id not in ${r("clubs")}
+    union all select 'a real person is staff at the test club ' || c.slug from club_staff s join clubs c on c.id = s.club_id where s.club_id in ${r("clubs")} and s.profile_id not in ${r("accounts")}
+    union all select 'booking ' || b.id || ' at the test club ' || c.slug || ' is a real person''s' from bookings b join clubs c on c.id = b.club_id
+        where b.club_id in ${r("clubs")} and ((b.player_id is not null and b.player_id not in ${r("accounts")}) or (b.created_by is not null and b.created_by not in ${r("accounts")}))
+    union all select 'booking ' || b.id || ' of a test account at ' || c.slug || ' (not a test club)' from bookings b join clubs c on c.id = b.club_id
+        where b.club_id not in ${r("clubs")} and (b.player_id in ${r("accounts")} or b.created_by in ${r("accounts")})
+    union all select 'payment ' || p.id || ' of a real person' from payments p where p.id in ${r("payments")} and p.profile_id is not null and p.profile_id not in ${r("accounts")}
+    union all select 'a real person plays in the test game ' || mp.match_id from match_players mp where mp.match_id in ${r("games")} and mp.profile_id not in ${r("accounts")}
+    -- Campaign IV (WS5): every other category the clean-up removes
+    union all select 'message ' || m.id || ' in a test game is a real person''s' from match_messages m where m.id in ${r("messages")} and m.profile_id is not null and m.profile_id not in ${r("accounts")}
+    union all select 'notification ' || x.id || ' is addressed to a real person' from notifications x where x.id in ${r("notifications")} and x.profile_id not in ${r("accounts")}
+    union all select 'report ' || x.id || ' was made or handled by a real person' from reports x where x.id in ${r("reports")}
+        and ((x.reporter_id is not null and x.reporter_id not in ${r("accounts")}) or (x.handled_by is not null and x.handled_by not in ${r("accounts")}))
+    union all select 'moderation entry ' || x.id || ' was written by a real admin' from moderation_log x where x.id in ${r("moderation_log")} and x.admin_id is not null and x.admin_id not in ${r("accounts")}
+    union all select 'a suspension of ' || x.profile_id || ' is a real person''s or was set by a real admin' from account_suspensions x where x.profile_id in ${r("suspensions")}
+        and (x.profile_id not in ${r("accounts")} or (x.suspended_by is not null and x.suspended_by not in ${r("accounts")}))
+    -- rows the database removes ON ITS OWN when a test club, booking, game or account goes (ON DELETE CASCADE): none may be a real person's
+    union all select 'a real person''s favourite of the test club ' || x.club_id from club_favourites x where x.club_id in ${r("clubs")} and x.profile_id not in ${r("accounts")}
+    union all select 'a real person''s coaching link to the test club ' || x.club_id from coach_clubs x where x.club_id in ${r("clubs")} and x.coach_id not in ${r("accounts")}
+    union all select 'a real person''s hidden or read mark on the test game ' || x.match_id from (select profile_id, match_id from match_hidden union all select profile_id, match_id from conversation_reads) x
+        where x.match_id in ${r("games")} and x.profile_id not in ${r("accounts")}
+    union all select 'a pending notice to a real person about a test booking or game' from notice_outbox x
+        where (x.booking_id in ${r("bookings")} or x.match_id in ${r("games")}) and x.profile_id is not null and x.profile_id not in ${r("accounts")}
+    union all select 'deletion record ' || x.id || ' is a real account''s' from account_deletions x where x.id in ${r("deletion_records")}
+        and x.subject_id not in ${r("accounts")} and not ${TEST_EMAIL_IN("x.summary")}`;
+const PROBLEMS = (r) => `select coalesce(string_agg(p, '; '), '') from (${PROBLEM_ROWS(r)}) z`;
+/** Every reason the selection is not provably this test's own ("" = none). The same check runs again inside removeIds. */
+function ownershipProblems(S) { return sql(PROBLEMS((n) => ids(S[n]))); }
+/** Check and delete in ONE transaction (all or nothing): lock, select again, check again, delete exactly those ids, prove. */
+function removeIds(S) {
+  const T = (n) => `(select x from wa_sel_${n})`;
+  const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
+  const lit = (a) => `array[${a.map(q).join(",")}]::text[]`;
+  const pair = (n, x, y) => `(${x}::text || ':' || ${y}::text) in ${T(n)}`;
+  const UUIDS = new Set(["staff", "players"]);   // the two pair categories are text; every other is an id
+  const parents = `select 1 from clubs where id in ${ids(S.clubs)} order by id for update;
+    select 1 from profiles where id in ${ids(S.accounts)} order by id for update;
+    select 1 from auth.users where id in ${ids(S.accounts)} order by id for update;
+    select 1 from matches where id in ${ids(S.games)} order by id for update;`;
+  const reselect = SELECT.map(([n, f]) => `create temp table wa_sel_${n} on commit drop as select distinct x${UUIDS.has(n) ? "" : "::uuid"} as x from (${f(T)}) z(x);`).join("\n    ");
+  const compare = SELECT.map(([n]) => `if (select coalesce(string_agg(x::text, ',' order by x::text), '') from wa_sel_${n})
+          is distinct from (select coalesce(string_agg(v, ',' order by v), '') from unnest(${lit(S[n])}) v) then
+        raise exception 'cleanup_selection_changed: % differs from what was checked', '${n}'; end if;`).join("\n      ");
+  sql(`begin;
+    set local lock_timeout = '20s';
+    ${parents}
+    ${reselect}
+    do $do$ declare why text; begin
+      ${compare}
+      select coalesce(string_agg(p, '; '), '') into why from (${PROBLEM_ROWS(T)}) z;
+      if why <> '' then raise exception 'cleanup_ownership: %', why; end if;
+    end $do$;
+    alter table moderation_log disable trigger moderation_log_append_only;
+    delete from moderation_log where id in ${T("moderation_log")};
+    alter table moderation_log enable trigger moderation_log_append_only;
+    delete from reports where id in ${T("reports")};
+    delete from account_suspensions where profile_id in ${T("suspensions")};
+    delete from notifications where id in ${T("notifications")};
+    delete from match_messages where id in ${T("messages")};
+    delete from match_players where ${pair("players", "match_id", "profile_id")};
+    delete from matches where id in ${T("games")};
+    delete from payments where id in ${T("payments")};
+    delete from bookings where id in ${T("bookings")};
+    delete from blocks where id in ${T("blocks")};
+    delete from price_rules where id in ${T("prices")};
+    delete from courts where id in ${T("courts")};
+    delete from club_staff where ${pair("staff", "club_id", "profile_id")};
+    delete from clubs where id in ${T("clubs")};
+    delete from account_deletions where id in ${T("deletion_records")};
+    update profiles set roles = array_remove(roles, 'admin') where id in ${T("accounts")};   -- an admin account cannot be deleted (profiles_delete_guard)
+    delete from auth.users where id in ${T("accounts")};
+    do $do$ begin
+      if exists (select 1 from clubs where id in ${T("clubs")}) or exists (select 1 from auth.users where id in ${T("accounts")})
+         or exists (select 1 from profiles where id in ${T("accounts")}) or exists (select 1 from bookings where id in ${T("bookings")})
+         or exists (select 1 from matches where id in ${T("games")}) or exists (select 1 from courts where id in ${T("courts")}) then
+        raise exception 'cleanup_incomplete: a selected row is still there';
+      end if;
+    end $do$;
+    commit;`);
+}
+/** Clean-up = select, check, remove. A problem withholds the removal (thrown: finishRun records it as Zc failed). */
+let LAST_SELECTION = null;
+function cleanup() {
+  const S = selection(); const problems = ownershipProblems(S);
+  if (problems) throw new Error(`clean-up withheld (positive ownership): ${problems}`);
+  removeIds(S); LAST_SELECTION = S;
+}
+const retain = () => selection();
+/** How many of this run's records exist: the kept ids OR this run's accounts (by id, deleted account included). */
 function count(K = {}) {
-  const L = inList([...new Set([...IDS, ...(K.accounts ?? [])])]), k = (n) => inList(K[n]);
+  const L = ids([...new Set([...IDS, ...(K.accounts ?? [])])]), k = (n) => ids(K[n]);
+  const pair = (n, x, y) => (K[n]?.length ? `(${x}::text || ':' || ${y}::text) in ${inList(K[n])}` : "false");
   const q = {
-    accounts: `select count(*) from auth.users where email like 'web-%@courtbook.test' or id in ${L}`,
+    accounts: `select count(*) from auth.users where id in ${L}`,
     profiles: `select count(*) from profiles where id in ${L}`,
-    clubs: `select count(*) from clubs where id in ${k("clubs")} or slug like 'zz-web-%' or slug like 'zzz-web-%'`,
-    courts: `select count(*) from courts where id in ${k("courts")} or name like 'zz-web-%'`,
+    clubs: `select count(*) from clubs where id in ${k("clubs")}`,
+    courts: `select count(*) from courts where id in ${k("courts")}`,
     prices: `select count(*) from price_rules where id in ${k("prices")}`,
-    staff: `select count(*) from club_staff where club_id::text || ':' || profile_id::text in ${k("staff")} or profile_id in ${L}`,
+    blocks: `select count(*) from blocks where id in ${k("blocks")}`,
+    staff: `select count(*) from club_staff where ${pair("staff", "club_id", "profile_id")} or profile_id in ${L}`,
     bookings: `select count(*) from bookings where id in ${k("bookings")} or player_id in ${L} or created_by in ${L}`,
-    payments: `select count(*) from payments where id in ${k("payments")} or booking_id in ${k("bookings")}`,
+    payments: `select count(*) from payments where id in ${k("payments")}`,
     games: `select count(*) from matches where id in ${k("games")} or organizer_id in ${L}`,
-    players: `select count(*) from match_players where match_id::text || ':' || profile_id::text in ${k("players")} or profile_id in ${L}`,
+    players: `select count(*) from match_players where ${pair("players", "match_id", "profile_id")} or profile_id in ${L}`,
     messages: `select count(*) from match_messages where id in ${k("messages")} or profile_id in ${L}`,
     reports: `select count(*) from reports where id in ${k("reports")} or reporter_id in ${L} or profile_id in ${L} or handled_by in ${L}`,
     moderation_log: `select count(*) from moderation_log where id in ${k("moderation_log")} or admin_id in ${L} or profile_id in ${L}`,
@@ -87,34 +206,33 @@ function count(K = {}) {
 }
 const nonzero = (o) => Object.entries(o ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`).join(", ") || "none";
 const SEEN = {};   // what this run reached, so Z0 knows which tables must show its records
-function cleanup() {
-  const U = RUN();   // this run's accounts, including any deleted through the website
-  sql(`begin;
-    alter table moderation_log disable trigger moderation_log_append_only;
-    delete from moderation_log where admin_id in ${U} or profile_id in ${U} or report_id in (select id from reports where reporter_id in ${U} or profile_id in ${U});
-    alter table moderation_log enable trigger moderation_log_append_only;
-    delete from reports where reporter_id in ${U} or profile_id in ${U} or handled_by in ${U} or match_id in (select id from matches where organizer_id in ${U});
-    delete from account_suspensions where profile_id in ${U} or suspended_by in ${U};
-    delete from notifications where profile_id in ${U} or actor_id in ${U};
-    delete from match_messages where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});
-    delete from match_players where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});
-    delete from matches where organizer_id in ${U};
-    delete from payments where booking_id in (select id from bookings where court_id in ${TESTCOURTS} or court_id in (select id from courts where club_id in ${TESTCLUBS}) or player_id in ${U} or created_by in ${U});
-    delete from bookings where court_id in ${TESTCOURTS} or court_id in (select id from courts where club_id in ${TESTCLUBS}) or player_id in ${U} or created_by in ${U};
-    delete from courts where id in ${TESTCOURTS};
-    delete from price_rules where club_id in ${TESTCLUBS};
-    delete from courts where club_id in ${TESTCLUBS};
-    delete from club_staff where profile_id in ${U} or club_id in ${TESTCLUBS};
-    delete from clubs where id in ${TESTCLUBS};
-    delete from account_deletions where subject_id in ${U} or processed_by in ${U} or summary::text like '%web-%@courtbook.test%';
-    update profiles set roles = array_remove(roles, 'admin') where id in ${U};   -- an admin account cannot be deleted (profiles_delete_guard)
-    delete from auth.users where email like 'web-%@courtbook.test';
-    update clubs set payment_mode = '${MODE}' where id = '${CLUB}';
-    commit;`);
-}
-cleanup();
+// U0/U1: a fingerprint of every row outside a selection's EXACT ids (never a name pattern: a "zz-web-*" court at a real
+// club is inside the fingerprint, so removing it would be caught): every club, court, price rule, block, staff row,
+// booking and payment, the number of other accounts, and every setting
+const UNRELATED = (S) => { const C = ids(S.clubs), A = ids(S.accounts);
+  return sql(`select md5(concat_ws('|',
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from clubs t where id not in ${C}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from courts t where id not in ${ids(S.courts)}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from price_rules t where id not in ${ids(S.prices)}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from blocks t where id not in ${ids(S.blocks)}),
+  (select md5(coalesce(string_agg(t::text, ',' order by club_id, profile_id), '')) from club_staff t where (club_id::text || ':' || profile_id::text) not in ${inList(S.staff.length ? S.staff : ["-"])}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from bookings t where id not in ${ids(S.bookings)}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from payments t where id not in ${ids(S.payments)}),
+  (select count(*)::text from auth.users where id not in ${A}),
+  (select md5(coalesce(string_agg(t::text, ',' order by key), '')) from app_settings t)))`); };
+// The first clean-up removes what earlier runs left. U0o: every row it selected is provably this test's (else the run
+// stops before a single row is removed); U0: the fingerprint of everything else is the same before and after it.
+const FIRST = selection();
+const problems0 = ownershipProblems(FIRST);
+record("U0o", "the first clean-up selects only this test's own leftovers (positive ownership of every club, court, account, staff row, booking, payment and game)", problems0 === "", problems0);
+if (problems0) { console.log("stopping before the first clean-up: a selected row is not provably this test's"); process.exit(1); }
+const leftovers = `${FIRST.clubs.length} clubs, ${FIRST.accounts.length} accounts, ${FIRST.bookings.length} bookings`;
+const UNRELATED_FIRST = UNRELATED(FIRST);
+removeIds(FIRST);
+const UNRELATED_BEFORE = UNRELATED(FIRST);
+record("U0", `the first clean-up (earlier runs' leftovers: ${leftovers}) changed nothing outside them`, UNRELATED_BEFORE === UNRELATED_FIRST, `${UNRELATED_FIRST} → ${UNRELATED_BEFORE}`);
 let browser;
-const bye = () => { try { cleanup(); } finally { process.exit(130); } };
+const bye = () => { try { cleanup(); } catch (e) { console.log(String(e.message).slice(0, 400)); } finally { process.exit(130); } };
 process.on("SIGINT", bye); process.on("SIGTERM", bye);
 
 async function person(tag, name) {
@@ -165,7 +283,14 @@ try {
   const D = await person("del", "zz web delete"), T = await person("rep", "zz web reporter"), X = await person("x", "zz web reported");
   sql(`update profiles set roles = array_append(roles, 'admin') where id = '${A.id}'`);
   for (const who of [A, D, T, X]) sql(`update profiles set age_confirmed_at = now(), age_confirmed_via = 'web' where id = '${who.id}'`);
-  sql(`insert into courts (club_id, name, sport, surface, sort) values ('${CLUB}', 'zz-web-1', 'padel', 'test', 931)`);
+  // this run's own club: a demo club (shown while hide_demo_clubs is off, S0), paying at the club, in Beirut, with the
+  // demo club's rules (30-minute grid, 6 h cut-off, 08:00–23:00, 60–180 minutes) and its prices ($20 / $30 after 17:00)
+  sql(`insert into clubs (name, slug, timezone, slot_minutes, cancel_cutoff_hours, open_time, close_time, min_booking_minutes, max_booking_minutes, is_demo, payment_mode, active)
+              values ('ZZ web acceptance ${STAMP} (temporary)', '${ACC}', 'Asia/Beirut', 30, 6, '08:00', '23:00', 60, 180, true, 'at_desk', true)`);
+  CLUB = sql(`select id from clubs where slug = '${ACC}'`);
+  sql(`insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label)
+       values ('${CLUB}', null, 127, '08:00', '17:00', 20, 'off-peak'), ('${CLUB}', null, 127, '17:00', '23:00', 30, 'peak')`);
+  sql(`insert into courts (club_id, name, sport, surface, sort) values ('${CLUB}', 'zz-web-1', 'padel', 'test', 1)`);
   const COURT = sql(`select id from courts where club_id='${CLUB}' and name='zz-web-1'`);
   record("S0", "switches untouched: both off", sql("select count(*) from app_settings where key in ('hide_demo_clubs','require_age_confirmation') and value = 'true'") === "0");
 
@@ -181,7 +306,7 @@ try {
     const t = await text(P.page);
     record(`V2${path}`, `ordinary player: ${path} → "Admins only." and no admin data`, t.includes("Admins only.") && !t.includes("Account deletion requests") && !t.includes("Mark handled"), t.slice(0, 80));
   }
-  { await go(P.page, "/staff/batroun/settings"); const t = await text(P.page); record("V3", "ordinary player: a club's settings → not staff", t.includes("You are not staff at"), t.slice(0, 80)); }
+  { await go(P.page, `/staff/${ACC}/settings`); const t = await text(P.page); record("V3", "ordinary player: a club's settings → not staff", t.includes("You are not staff at"), t.slice(0, 80)); }
   const anonApi = createClient(URL_, ANON, opts);
   for (const [who, c] of [["signed out", anonApi], ["player", P.api]]) {
     const r1 = await c.rpc("admin_reports", { p_status: "open" });
@@ -227,7 +352,6 @@ try {
   // M2 (0086, 23 Nov): one confirmation closes the account, signs it out everywhere and runs the deletion at once
   // (/api/account/close); if a step fails, the retry route or the admin page finishes it. Nothing waits for an admin.
   console.log("--- D. account deletion (M2): one confirmation closes the account; the deletion runs at once");
-  sql(`update clubs set payment_mode = 'at_desk' where id = '${CLUB}'`);
   // post-S1 (11 Dec): the 0.8.0 path, booking_quote → reserve_quoted, whatever the legacy doors say (book_at_desk is
   // closed after S1). Answers [{ booking_id }] or { error }, as the checks below read; price_changed is an error.
   const reserveApi = async (api, court, s0, s1, token) => {
@@ -271,7 +395,6 @@ try {
     const cid = (Array.isArray(c.data) ? c.data[0] : c.data)?.booking_id;
     record("D6c", "control: a live player books that same hour with the same call",
       !c.error && !!cid && sql(`select coalesce((select player_id::text from bookings where id='${cid}'), '')`) === P.id && onSlot() === "1", errOf(c)); }
-  sql(`update clubs set payment_mode = '${MODE}' where id = '${CLUB}'`);
 
   // ------------------------------------------------------------------ C. new club: hidden until complete and published
   console.log("--- C. new club setup and publishing");
@@ -296,7 +419,7 @@ try {
       !t.includes(`ZZ Web ${STAMP}`) && !d.error && !(d.data ?? []).some((c) => c.slug === SLUG) && !ds.error && !(ds.data ?? []).some((c) => c.slug === SLUG),
       `page ${end}: ${t.slice(0, 60).replace(/\s+/g, " ")} | discovery ${errOf(d) ?? "ok"} | slots ${errOf(ds) ?? "ok"}`);
     // 0085: an unpublished club's row is unreadable through the API (no error, no row). Controls: the same anonymous
-    // query reads the published demo club now (C2b), and this club once published (C8).
+    // query reads this run's own published demo club now (C2b), and this club once published (C8).
     const pub = await anonApi.from("clubs").select("id").eq("id", CLUB);
     record("C2a", "signed out: the hidden club's own row is unreadable through the API (0085): no row, no error", !r.error && (r.data ?? []).length === 0, `${errOf(r) ?? "ok"}, ${(r.data ?? []).length} row`);
     record("C2b", "control: the same anonymous query reads a published club", !pub.error && (pub.data ?? []).length === 1, `${errOf(pub) ?? "ok"}, ${(pub.data ?? []).length} row`); }
@@ -384,8 +507,12 @@ try {
     retain, count, cleanup, record, nonzero,
     need: ["accounts", "courts", ...(SEEN.deletion ? ["deletion_records"] : []), ...(SEEN.games ? ["games", "players", "messages"] : []), ...(SEEN.report ? ["reports"] : []), ...(SEEN.log ? ["moderation_log"] : [])],
     extra: () => {
-      const mode = sql(`select payment_mode from clubs where id='${CLUB}'`), sw = sql("select count(*) from app_settings where key in ('hide_demo_clubs','require_age_confirmation') and value = 'true'");
-      return [mode === MODE && sw === "0", `payment mode ${mode} (expected ${MODE}); switches on: ${sw}`];
+      const sw = sql("select count(*) from app_settings where key in ('hide_demo_clubs','require_age_confirmation') and value = 'true'");
+      // after a withheld clean-up there is no removed selection: U1 compares against the run's own rows still there
+      const after = UNRELATED(LAST_SELECTION ?? selection());
+      record("U1", "nothing outside this run's fixtures changed: every other club, court, price, block, staff row, booking, payment, account count and setting identical",
+        after === UNRELATED_BEFORE, `${UNRELATED_BEFORE} → ${after}`);
+      return [sw === "0", `switches on: ${sw}`];
     },
   });
 }
