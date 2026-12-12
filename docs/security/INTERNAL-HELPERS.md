@@ -99,7 +99,7 @@ Functions in `public` (not from an extension): 511. Executable today by anon or 
 | `club_booking_contacts(uuid,uuid[])` | CAG | authenticated |
 | `club_booking_ledger(uuid,integer,integer)` | CAG | authenticated |
 | `club_bookings_outside_hours_list(uuid)` | CA | authenticated |
-| `club_cancel_after_arrival(uuid,text,uuid)` | CG | authenticated |
+| `club_cancel_after_arrival(uuid,text,uuid)` | CAG | authenticated |
 | `club_cancel_booking(uuid,boolean)` | CAG | authenticated |
 | `club_coach_requests(uuid)` | C | authenticated |
 | `club_common_duration(uuid)` | CG | authenticated |
@@ -120,7 +120,7 @@ Functions in `public` (not from an extension): 511. Executable today by anon or 
 | `club_invitations_list(uuid)` | CAG | authenticated |
 | `club_money_day(uuid,date)` | CAG | authenticated |
 | `club_onboarding_status(uuid)` | CG | authenticated |
-| `club_open_drawers(uuid)` | CG | authenticated |
+| `club_open_drawers(uuid)` | CAG | authenticated |
 | `club_overview(uuid,date)` | CAG | authenticated |
 | `club_owner_assignment_report()` | G | authenticated |
 | `club_ownership_preflight()` | G | authenticated |
@@ -132,8 +132,8 @@ Functions in `public` (not from an extension): 511. Executable today by anon or 
 | `club_readiness(uuid)` | CG | authenticated |
 | `club_recent_guests(uuid,text)` | CAG | authenticated |
 | `club_redact_text(uuid,text,text,uuid)` | G | authenticated |
-| `club_removal_requests(uuid)` | G | authenticated |
-| `club_remove_guest_details(uuid,uuid[],text,text,uuid)` | CG | authenticated |
+| `club_removal_requests(uuid)` | AG | authenticated |
+| `club_remove_guest_details(uuid,uuid[],text,text,uuid)` | CAG | authenticated |
 | `club_remove_member(uuid,uuid)` | CAG | authenticated |
 | `club_retention_health()` | G | authenticated |
 | `club_set_hours(uuid,jsonb,jsonb,boolean,integer)` | CAG | authenticated |
@@ -241,7 +241,7 @@ Functions in `public` (not from an extension): 511. Executable today by anon or 
 | `my_rules_accepted()` | CG | authenticated |
 | `open_cash_session(uuid,bigint)` | CAG | authenticated |
 | `open_matches(sport,text,timestamp with time zone,timestamp with time zone,text,text,integer)` | CG | authenticated |
-| `owner_close_cash_session(uuid,bigint,text,text,uuid)` | CG | authenticated |
+| `owner_close_cash_session(uuid,bigint,text,text,uuid)` | CAG | authenticated |
 | `owner_money_entry(uuid,text,bigint,text,text,uuid,uuid)` | CAG | authenticated |
 | `payments_list(uuid,date)` | C | authenticated |
 | `payments_summary(date)` | C | authenticated |
