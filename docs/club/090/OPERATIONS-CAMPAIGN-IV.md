@@ -57,6 +57,7 @@ pilot.
 | Staff member leaves | Removal; their open drawer is orphaned | D-1 |
 | Owner unreachable | Managers see 93 days of money but cannot refund, waive or adjust (owner only) | **E-2:** decide whether a manager may refund cash in the owner's absence. Today: no |
 | Club wants to leave MatchSlot | See WS20 (`CLUB-DEPARTURE-PROPOSAL.md`) | legal items there |
+| A checked-in booking cancelled by the club | Allowed today (matrix_races X5b): the cancellation applies; `arrived_at` stays; club cause → nothing owed, any payment owed back | **E-3:** decide whether a booking marked arrived may still be cancelled (e.g. a court failure mid-session) or must be closed differently |
 | Clock change night (DST) | Days follow Beirut local time; the money window is proven at both DST nights (money_window_time.sh); bookings across the change follow `timestamptz` | none found |
 
 ## WS22 — backup failure scenarios and a restore into an isolated environment
