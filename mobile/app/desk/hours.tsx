@@ -195,7 +195,7 @@ function DateRuleForm({ today, onAdd }: { today: string; onAdd: (r: DateRule) =>
         <Chip label="Different hours" selected={!closed} onPress={() => setClosed(false)} role="radio" />
       </View>
       {!closed ? <View style={st.periodRow}><TimeField value={iv.open} label="Opens" onChange={(v) => setIv({ ...iv, open: v })} /><Text>–</Text><TimeField value={iv.close} label="Closes" onChange={(v) => setIv({ ...iv, close: v })} /></View> : null}
-      <TextInput value={note} onChangeText={setNote} placeholder="Note players see (optional), e.g. Christmas" accessibilityLabel="Note, optional" style={st.input} placeholderTextColor={color.muted} maxLength={80} />
+      <TextInput value={note} onChangeText={setNote} placeholder="Note players see (optional), e.g. Christmas (no customer names)" accessibilityLabel="Note, optional" style={st.input} placeholderTextColor={color.muted} maxLength={80} />
       {err ? <Text variant="strong" accessibilityRole="alert">{err}</Text> : null}
       <Button variant="secondary" label="Add to the change" onPress={add} />
     </Card>
@@ -236,7 +236,7 @@ function SeriesForm({ clubId, courts, today, tz, onDone }: { clubId: string; cou
         <TextInput value={s.from} onChangeText={(x) => set({ from: x })} placeholder="From YYYY-MM-DD" accessibilityLabel="First date" style={[st.input, { flex: 1 }]} maxLength={10} placeholderTextColor={color.muted} />
         <TextInput value={s.until} onChangeText={(x) => set({ until: x })} placeholder="Until YYYY-MM-DD" accessibilityLabel="Last date" style={[st.input, { flex: 1 }]} maxLength={10} placeholderTextColor={color.muted} />
       </View>
-      <TextInput value={s.reason} onChangeText={(x) => set({ reason: x })} placeholder="Reason (required), e.g. Academy training" accessibilityLabel="Reason, required" style={st.input} maxLength={80} placeholderTextColor={color.muted} />
+      <TextInput value={s.reason} onChangeText={(x) => set({ reason: x })} placeholder="Reason (required), e.g. Academy training (no customer names)" accessibilityLabel="Reason, required" style={st.input} maxLength={80} placeholderTextColor={color.muted} />
       {!rows ? <Button variant="secondary" label="Check the dates" busy={busy} onPress={() => void dry()} /> : (
         <>
           <Text variant="strong">{v!.create} closure{v!.create === 1 ? "" : "s"} to create{v!.past ? `, ${v!.past} already passed` : ""}.</Text>

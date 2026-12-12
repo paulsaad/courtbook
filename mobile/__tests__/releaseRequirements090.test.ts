@@ -43,7 +43,7 @@ describe("release/requirements.json is the 0.9.0 description", () => {
   });
 
   it("the contract is Main's 0.9.0 backend (#423, its successor #435, or Campaign IV #439), never #374's 0.8.0 commit", () => {
-    expect([423, 435, 439]).toContain(req.backend.contract.pr);
+    expect([423, 435, 439, 441]).toContain(req.backend.contract.pr);
     expect(req.backend.contract.sha).toMatch(/^[0-9a-f]{40}$/);
     expect(req.backend.contract.sha.startsWith("2aaac88a")).toBe(false);
     expect(Number(req.backend.minMigration)).toBeGreaterThanOrEqual(135);

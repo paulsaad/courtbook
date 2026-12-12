@@ -318,7 +318,7 @@ function Drawer({ state, onChanged, refetch }: { state: Read<CashSession | null>
           <Text variant="secondary">Open since {timeIn(s.opened_at, club.timezone)} · float {usd(s.float_cents)} · cash recorded into it {usd(s.cash_in_cents)}</Text>
           <Text variant="caption">Count the cash in the drawer and enter it. The server compares your count with what it expects and tells you the difference; the expected figure is shown after closing, in Daily close by staff.</Text>
           <TextInput value={counted} onChangeText={setCounted} keyboardType="decimal-pad" accessibilityLabel="Cash counted in the drawer, in US dollars" placeholder="Cash counted, e.g. 140.00" style={input} placeholderTextColor={color.muted} />
-          <TextInput value={note} onChangeText={setNote} accessibilityLabel="Note if the count differs" placeholder="Note (needed if the count differs)" style={[input, { fontSize: 16 }]} placeholderTextColor={color.muted} />
+          <TextInput value={note} onChangeText={setNote} accessibilityLabel="Note if the count differs" placeholder="How much and why (needed if the count differs); no customer names" style={[input, { fontSize: 16 }]} placeholderTextColor={color.muted} />
           <Text variant="caption" testID="drawer-note-privacy">{PERMANENT_TEXT}</Text>
           {confirmClose ? (
             <>

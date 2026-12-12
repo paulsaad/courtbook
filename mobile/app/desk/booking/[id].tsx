@@ -1,3 +1,4 @@
+import { cancelOffer } from "../../../lib/desk/cancelRule";
 import { useEffect, useRef, useState } from "react";
 import { requireClub } from "../../../components/desk/RequireClub";
 import { Alert, Linking, Platform, ScrollView, View } from "react-native";
@@ -100,6 +101,7 @@ function DeskBooking() {
   const openProposal = myProposals.find((x) => x.status === "open" && Date.parse(x.expires_at) > Date.now()) ?? null;
   const lastProposal = openProposal ?? myProposals.sort((x, y) => (y.proposed_at ?? "").localeCompare(x.proposed_at ?? ""))[0] ?? null;
   const ci = checkInActions(b, mark, dayKey(new Date(), tz) === day, Date.now());
+  const cancelRule = cancelOffer(ended, ci.arrivedAt, club.rank);
   const doArrive = async () => {
     setBusy(true);
     if (!ci.late) { await after(await d.source.arrive(b.id), "Marked as arrived."); return; }
@@ -206,8 +208,10 @@ function DeskBooking() {
           {ci.arrive ? <Button label={ci.late ? (b.status === "no_show" ? "Register arrival (reverses the no-show)" : "Register late arrival") : "Mark as arrived"} busy={busy} onPress={() => void arrive()} /> : null}
           {ci.undoArrive ? <Button variant="secondary" label="Undo arrival" busy={busy} onPress={undoArrive} /> : null}
           {ci.noShow ? <Button variant="secondary" label="Mark as no-show" busy={busy} onPress={noShow} /> : null}
-          {!ended ? <Button variant="danger" label="Cancel: the guest cancelled" busy={busy} onPress={() => cancel(false)} /> : null}
-          {!ended ? <Button variant="danger" label="Cancel: the club cancelled" busy={busy} onPress={() => cancel(true)} /> : null}
+          {/* E3 (12 Dec): a checked-in booking has no ordinary cancellation (lib/desk/cancelRule.ts) */}
+          {cancelRule.kind === "ordinary" ? <Button variant="danger" label="Cancel: the guest cancelled" busy={busy} onPress={() => cancel(false)} /> : null}
+          {cancelRule.kind === "ordinary" ? <Button variant="danger" label="Cancel: the club cancelled" busy={busy} onPress={() => cancel(true)} /> : null}
+          {cancelRule.kind === "checked_in" ? <Text variant="secondary" testID="desk-cancel-checked-in">{cancelRule.note}</Text> : null}
         </>
       ) : null}
       {ci.undoNoShow && offers(club.rank, "booking_actions") ? <Button variant="secondary" label="Undo no-show" busy={busy} onPress={undoNoShow} /> : null}
