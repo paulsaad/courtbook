@@ -57,7 +57,7 @@
   {
    "draft": "supabase/drafts/0151_club_customers.sql",
    "migration": "supabase/migrations/0146_club_customers.sql",
-   "sha256": "d7531c059462b2fdbd0d596e37148646f3a063999fac86d9e04dda28b7b46f4b"
+   "sha256": "fe2c8f2119b299dcb0b0338c0e539b0b546b2d915bc724710d4b961d2da4d763"
   },
   {
    "draft": "supabase/drafts/0152_desk_history.sql",
@@ -77,7 +77,7 @@
  ],
  "schema": {
   "method": "supabase/tools/attest/schema_fingerprint.sql",
-  "local_build": "d74d4d9352923a62da8ee19c7f7a5c91",
+  "local_build": "ffc2edd59a6c8bdb4eb4a9e96f703526",
   "note": "local PostgreSQL 16 build of 0001-0135 + these files, no fixture; calibrate before comparing with a hosted database"
  }
 }
