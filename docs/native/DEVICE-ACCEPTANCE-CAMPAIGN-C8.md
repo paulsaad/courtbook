@@ -108,7 +108,7 @@ Clean up: cancel the L1 and L2 bookings.
 | 1.3 | Open a free time and keep the panel open | — | — | — | — |
 | 1.4 | — | (Staff, on the laptop: change the Device Desk Club price to $35) | — | — | — |
 | 1.5 | Tap Reserve on the open panel | — | "The price has changed", showing $35; nothing booked until you Accept; then Booked at $35 | 1 booking at $35 | yes |
-| 1.6 | Device Fee Club → a free time | — | "Reserve on the website", no Pay button; nothing is booked from the app | no booking | yes |
+| 1.6 | Device Fee Club → a free time | — | No Pay button; nothing is booked from the app. **Wording (corrected 12 Dec, WS4):** "Online payment for this club isn't available at the moment. Book at the club's desk or contact the club." The button reads "Online payment not available" and is disabled. Builds before the wording fix still say "Reserve on the website", which is wrong because online payment is off there too | no booking | yes |
 
 ### Session 2: two devices, one court (concurrent booking)
 | Row | A17 (Alpha) | iP (Bravo) | Expected | Database | Blocks |
@@ -128,7 +128,7 @@ Clean up: cancel the L1 and L2 bookings.
 | Row | A17 (Alpha) | Expected | Database | Blocks |
 |---|---|---|---|---|
 | 4.1 | Bookings → the booking 3 days ahead at 20:00 → Cancel | You are asked first, then "Cancelled"; the time is free again | `cancelled` | yes |
-| 4.2 | The booking starting in about 2 hours | No Cancel button; "Call the club" instead | unchanged | no (note it) |
+| 4.2 | The booking starting in about 2 hours | **Corrected 12 Dec (WS3):** "Cancel booking" is offered (cancellation is allowed until the start). The text says "Less than 6 h before start" and gives the club's refund rule (pay-at-club: "Please tell the club", with a Call club button). After confirming: cancelled under that rule. (Before 12 Dec this row wrongly expected "No Cancel button".) | `cancelled`, late | no (note it) |
 | 4.3 | Bell → "cancelled by the club" | The notice opens **that** booking, showing "cancelled by the club" | — | yes |
 | 4.4 | — (Staff on the laptop cancels Alpha's booking from 1.1) | Within a minute, without restarting, the booking shows cancelled and a Bell notice arrives | — | yes |
 

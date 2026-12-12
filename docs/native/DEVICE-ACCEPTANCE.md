@@ -35,7 +35,7 @@ The tests are grouped so the same data is reused: one booking and one game per s
 
 **Session A: booking and payments wording (A's account)**
 - A1: a desk club shows "Pay $30 at the club · free cancellation until …".
-- A2: a booking inside the cutoff shows "Call club".
+- A2: a booking inside the cutoff shows "Cancel booking" with the late-cancellation text ("Less than N h before start. Please tell the club") and "Call club" beside it. (Corrected 12 Dec, WS3: "Call club" only was wrong; cancellation is allowed until the start.)
 - A3: changing the date while times load never books the old day.
 - A4: largest system font: the panel stays usable and Reserve stays visible.
 

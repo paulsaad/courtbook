@@ -61,7 +61,7 @@ Evidence for each check: a screenshot, or a 10-second recording for timing, keyb
 | B-4 | Staff edits the price again while the dialog is open, then Alpha taps Accept | asked again with the newest amount; nothing booked until accepted | S1 |
 | B-5 | Airplane mode right after tapping Reserve, then reconnect | "couldn't confirm" until checked; then exactly one booking or none, never two | S1 |
 | B-6 | Cancel the booking 3 days ahead (state `cancellation`) | asked first, then Cancelled; the time is free again | S1 |
-| B-7 | The booking inside the cutoff | "Call club", no Cancel | S2 |
+| B-7 | The booking inside the cutoff | **Corrected 12 Dec (WS3):** "Cancel booking" is offered, with the late-cancellation text and the club's rule (pay-at-club: Call club beside it). Was wrongly: "Call club", no Cancel | S2 |
 | B-8 | The booking the club cancelled: tap its Bell notice | opens **the booking**, status cancelled by the club | S1 |
 | B-9 | Change the date while times are loading, then tap a time | never books the old day | S1 |
 

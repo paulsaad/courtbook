@@ -55,7 +55,7 @@ Nothing here has been run on a physical phone yet.
 | I3 | A17 | — | Back to Alpha | Alpha's data back, Charlie's gone | — | **yes** |
 | **4. Cancellation** | | | | | | |
 | C1 | A17 / Alpha | `cancellation` | Cancel the booking 3 days ahead | Asked first, then Cancelled; the time is free again on Courts | that booking `cancelled`; the slot free | **yes** |
-| C2 | A17 / Alpha | `cancellation` | Open the booking inside the cut-off | "Call club", no Cancel | unchanged | no (S2) |
+| C2 | A17 / Alpha | `cancellation` | Open the booking inside the cut-off | **Corrected 12 Dec (WS3):** "Cancel booking" is offered, with "Less than N h before start. Please tell the club" and a Call club button (was wrongly: "no Cancel") | unchanged until cancelled | no (S2) |
 | C3 | A17 / Alpha | `cancellation` | Bell → the club-cancelled notice | Opens **the booking**, status cancelled by the club | — | **yes** |
 | **5. Push genuinely off** | | | | | | |
 | PO1 | both | fresh install | During S1 and C1, watch for a permission question | **None**, ever | no `push_devices` row for Alpha or Bravo | **yes** |

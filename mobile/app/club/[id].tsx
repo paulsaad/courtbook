@@ -28,6 +28,7 @@ import { afterReserve, reservableInApp } from "../../lib/feePayment";
 import { useSession } from "../../lib/session";
 import { MESSAGES, useReservation, type Selection } from "../../lib/reservation";
 import { feeOnlineNote, joinParts, timeRange, unit } from "../../lib/panelText";
+import { ONLINE_PAYMENT_UNAVAILABLE } from "../../lib/reserveButton";
 import { reserveButton } from "../../lib/reserveButton";
 import { useOnline } from "../../lib/online";
 import { haptic } from "../../lib/haptics";
@@ -532,7 +533,7 @@ export default function Club() {
             ) : feeClub ? (
               <Text variant="caption">{feeOnlineNote(money(fee), clubPay.data?.holdMinutes)}</Text>
             ) : mode.isSuccess ? (
-              <Text variant="caption">This club takes payment in the app. That arrives in the next update. Reserve it on the website for now.</Text>
+              <Text variant="caption" testID="online-payment-unavailable">{ONLINE_PAYMENT_UNAVAILABLE}</Text>
             ) : null}
           </ScrollView>
           <Button
