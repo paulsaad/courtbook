@@ -3,7 +3,7 @@
 Items 4 and 11 of Paul's 11 Dec review. This supersedes §D of `PILOT-090-NATIVE.md`.
 
 **13 Dec update (candidate `cand/090-app-p4`).** Changes in this version:
-- Group M (map) and the map rows' Android key preconditions;
+- Group M (map): MapLibre + OpenFreeMap, no key or billing precondition (MAP-6 retired; MAP-9–MAP-11 added 13 Dec);
 - F9–F10 for the money window, with Main's #439 wording;
 - K10–K12 for the keyboard and filters;
 - O1–O3 for offline recovery;
@@ -138,7 +138,7 @@ lists what each lane changed. That listing is the session record.
 |---|---|---|---|
 | D-1 | Staging promoted to s8 (0136–0149, the reviewed inventory in `mobile/release/requirements.json`) through Main's reviewed release order (#419 stage record first) | Main, then Paul | open |
 | D-2 | 0.9.0 staging binaries built from the frozen candidate (proposed `cand/090-app-p4`, at the head reviewed for the freeze) | Aux prepares, Paul authorizes the EAS build | open |
-| D-2m | **Map rows only:** the staging Android key exists in EAS (development environment) before the Android build (`MAPS-KEYS-090.md`). Without it, Android shows no Map switch: run MAP-6 instead of MAP-1–MAP-5 on the A17 | Paul | open |
+| D-2m | **Map rows:** no precondition. The map is MapLibre with OpenFreeMap tiles: no key, no account, no billing (`MAP-FREE-090.md`). Google Cloud keys and billing are **not** required for 0.9.0 | — | none |
 | D-3 | `dfx-090-club.1`: written by Main (#435, updated on #439: retirement compares the ledger without reasons, never un-retired), suite `dfx090` PASS on p4. Loading needs a reviewed staging workflow (Main's register C1, not written) and Paul's authorization per generation | Main, Paul | written; load open |
 | D-4 | `dfx-080-c9.1` loaded for the player regressions (after S1) | Main, Paul | open (#394 held) |
 | D-5 | Both phones on the staging build, signed out of any real account | Paul | — |
@@ -207,9 +207,12 @@ the amounts the website's club report shows afterwards; the phone never computes
 | MAP-3 | both | Tap a marker → See times and book → book a court | The club page opens with the same day; the booking works exactly as from the list |
 | MAP-4 | both | Near me → Allow (then, on a second run, Don't allow) | Allowed: the open map recentres near you; the dot is approximate. Refused: the map stays on Lebanon and says why |
 | MAP-5 | both | Zoom in and out, pan, recentre; open a card | Nothing covers the map or its legal text; the card is below the map; the page scrolls to it on the iPhone |
-| MAP-6 | A17 without the staging key | Courts | No List/Map switch; the list is unchanged |
+| MAP-6 | both | (retired: there is no key to be missing) | — |
 | MAP-7 | both | Airplane mode with the map open; then back online | "You're offline, so the map can't load" with the list; the map comes back by itself |
 | MAP-8 | both | TalkBack / VoiceOver on the map | Markers read "Name, distance, free times from HH:MM" or "no free times on this day"; Filters reads its summary and whether it is open |
+| MAP-9 | both | Zoom to street level over Tripoli and over the club you know best | Main roads and the club's street are drawn and labelled well enough to recognise the place. **Write down** any area that is blank or wrong (Lebanon OSM detail is uneven) |
+| MAP-10 | both | Look under the map | The line "© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap" is visible without tapping; the (i) opens the same credits |
+| MAP-11 | both | Force-close the app, open Courts → Map on mobile data | Streets appear within about 5 s. If the map never appears, the list is shown with a short message (no blank screen) |
 
 ### Group K (added 13 Dec): keyboard and text
 
@@ -238,10 +241,9 @@ the amounts the website's club report shows afterwards; the phone never computes
 | P5 | charlie | The uncertain-payment scenario (`payment-uncertain.sql`) | Fail-closed message. No automatic retry |
 | P6 | alpha → bravo | Account switching | No data from alpha after the switch |
 
-**Phase A** (first session, about 60 min): F1, F3, F5, F9, C1, C3, C7, K1, K5, O2, P1, MAP-1, MAP-3 (or MAP-6 on an
-A17 without the key).
+**Phase A** (first session, about 60 min): F1, F3, F5, F9, C1, C3, C7, K1, K5, O2, P1, MAP-1, MAP-3, MAP-10.
 **Phase B** runs every other row: F2, F4, F6–F8, F10, C2, C4–C6, C8, K2–K4, K6–K12, O1, O3, MAP-2, MAP-4, MAP-5, MAP-7,
-MAP-8, P2–P6.
+MAP-8, MAP-9, MAP-11, P2–P6.
 **Both Phase A and Phase B are mandatory, on both phones, before the commercial pilot.** Phase A alone is not sufficient, and
 no row may be waived. Each phase runs on its own fixture generation (§1.1).
 
