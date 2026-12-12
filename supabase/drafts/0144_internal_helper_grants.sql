@@ -8,7 +8,9 @@
 -- it the last file name). It is STRICT: a helper that does not exist makes the revoke fail (no skip, no notice), and
 -- the closing check fails the whole file unless (1) every helper below exists with no client EXECUTE and (2) the
 -- functions a client role can execute are EXACTLY the reviewed list (any missing or unintended grant: named, refused).
-begin;
+-- Campaign IV (WS23): no BEGIN or COMMIT of its own. Every migration runs inside the applier's transaction together
+-- with its record (staging-db.yml: psql -1, the file and the staging_meta.applied insert); a COMMIT here ended that
+-- transaction early, so the record was written outside it. Apply with psql -1 (or the CLI's transaction).
 revoke execute on function assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone) from public, anon, authenticated; grant execute on function assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone) to service_role;
 revoke execute on function club_can(uuid,integer) from public, anon, authenticated; grant execute on function club_can(uuid,integer) to service_role;
 revoke execute on function club_member_can(uuid,integer) from public, anon, authenticated; grant execute on function club_member_can(uuid,integer) to service_role;
@@ -326,4 +328,3 @@ begin
   if unexpected is not null then raise exception '0144: functions executable by a client role that the reviewed list does not have: %', unexpected; end if;
   if absent is not null then raise exception '0144: reviewed client functions missing: %', absent; end if;
 end $$;
-commit;
