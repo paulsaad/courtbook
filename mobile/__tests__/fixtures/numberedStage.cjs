@@ -13,7 +13,7 @@ const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 function hardeningSql(internal = INTERNAL, kept = []) {
   const lines = internal.map((g) => `revoke execute on function ${g} from public, anon, authenticated; grant execute on function ${g} to service_role;`);
   const arr = (xs) => `array[${xs.map((x) => `'${x}'`).join(", ")}]::text[]`;
-  return `-- stand-in hardening\nbegin;\n${lines.join("\n")}\ndo $$\ndeclare internal text[] := ${arr(internal)};\n        kept text[] := ${arr(kept)};\nbegin perform 1; end $$;\ncommit;\n`;
+  return `-- stand-in hardening (no transaction of its own: the applier runs psql -1)\n${lines.join("\n")}\ndo $$\ndeclare internal text[] := ${arr(internal)};\n        kept text[] := ${arr(kept)};\nbegin perform 1; end $$;\n`;
 }
 const bodyOf = (f, i) => `-- stand-in migration ${i} ${f}\nselect 1;\n`;
 function withReview(stage, { internal = INTERNAL } = {}) {

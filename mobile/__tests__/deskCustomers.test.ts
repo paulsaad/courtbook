@@ -71,6 +71,7 @@ describe("#435 round 2 (WS3): money outside the reader's 93-club-day window", ()
     const line = moneyLine({ ...b, price_cents: 3600, paid_cents: null, outstanding_cents: null, refund_due_cents: null, money_hidden: true });
     expect(line).toBe(`price $36.00 · ${MONEY_OWNER_ONLY}`);
     expect(line).not.toMatch(/not read|\$0/);
+    expect(line).toContain("Owner only");
   });
   it("money_hidden false or absent (older server): unchanged", () => {
     expect(moneyLine({ ...b, price_cents: 3600, paid_cents: 3600, outstanding_cents: 0, refund_due_cents: 0, money_hidden: false })).toBe("price $36.00 · paid $36.00");
@@ -79,7 +80,8 @@ describe("#435 round 2 (WS3): money outside the reader's 93-club-day window", ()
   it("the new refusals have the shared sentences (the same table as the website)", () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { ERRORS } = require("@shared/types");
-    expect(ERRORS.outside_money_window).toBe("Money older than the last 93 club days is shown to the owner only.");
+    expect(ERRORS.outside_money_window).toBe("Money older than the last 93 club days is shown to the owner only. Contact the club's owner for it.");   // #439 WS14
+    for (const k of ["already_removed", "bad_selection", "bad_removal_reason", "reason_not_allowed_after_removal"]) expect(typeof ERRORS[k]).toBe("string");
     for (const k of ["customer_removed", "has_upcoming_bookings", "money_open", "use_account_deletion"]) expect(typeof ERRORS[k]).toBe("string");
   });
 });
@@ -93,6 +95,16 @@ describe("#435 round 2: every club_overview money state the server sends has its
     expect(all).toEqual(expect.arrayContaining(["outside_money_window", "not_permitted", "not_recorded"]));
     const screen = fs.readFileSync(path.join(__dirname, "../app/desk/(ws)/overview.tsx"), "utf8");
     for (const s of all) expect(screen).toContain(`"${s}"`);
-    expect(screen).toMatch(/state === "outside_money_window" \? [\s\S]{0,120}93 club days/);
+    expect(screen).toMatch(/state === "outside_money_window" \? [\s\S]{0,120}\{ERRORS\.outside_money_window\}/);   // the website's sentence
+  });
+});
+
+describe("#439 WS14: staff close refusals", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { closeErrorText } = require("../lib/desk/staffClose");
+  it("outside the window: the website's sentence; a future day: not happened yet; never '93 days at most' for an owner", () => {
+    expect(closeErrorText("outside_money_window")).toBe("Money older than the last 93 club days is shown to the owner only. Contact the club's owner for it.");
+    expect(closeErrorText("bad_range")).toBe("That day can't be shown: it hasn't happened yet.");
+    expect(closeErrorText("forbidden")).toMatch(/only your own row/);
   });
 });

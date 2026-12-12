@@ -1,3 +1,4 @@
+import { ERRORS } from "@shared/types";
 import { useCallback, useEffect } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -129,7 +130,7 @@ export default function Overview() {
                     {o.money.refunded_cents ? <Stat label="Refunded" figure={{ value: o.money.refunded_cents }} format={usd} /> : null}
                   </View>
                 ) : o.money.state === "not_recorded" ? <Card><Text variant="secondary">This club has not recorded any payment in MatchSlot yet. Money appears here once the desk records one.</Text></Card>
-                : o.money.state === "outside_money_window" ? <Card><Text variant="secondary" testID="overview-money-window">Money older than the last 93 club days is shown to the owner only.</Text></Card>
+                : o.money.state === "outside_money_window" ? <Card><Text variant="secondary" testID="overview-money-window">{ERRORS.outside_money_window}</Text></Card>
                 : <Card><Text variant="secondary">Money for this day isn't shown here.</Text></Card>}
               </>
             ) : null}

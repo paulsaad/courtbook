@@ -177,7 +177,7 @@ function Reports() {
             </View>
           ) : totals.data?.kind === "unavailable" ? <Text variant="caption">Period totals are not available on this server; each day below stands alone.</Text> : null}
           {moneyDays ? <Text variant="caption" testID="money-basis">{`Money for ${dayLabel(moneyFrom)}${moneyFrom === moneyTo ? "" : ` – ${dayLabel(moneyTo)}`} (club days), the whole club (no court or sport filter)${club.rank !== "owner" && (moneyFrom !== from || moneyTo !== to) ? ". Managers see only the club's most recent days; the owner sees any range" : ""}.`}</Text>
-            : <NotYet title="No money for these days at your responsibility" body="Managers see money for the club's last 93 days, today included. Choose days in that period; the owner sees any range." />}
+            : <NotYet title="No money for these days at your responsibility" body="Managers see money for the club's last 93 days, today included. Choose days in that period. Contact the club's owner for older money; the owner sees any range." />}
           {!moneyDays ? null : money.isLoading ? <Loading /> : money.data?.kind === "unavailable" ? (
             <NotYet title="Money report not available on this server" body="This part of MatchSlot isn't switched on for this club's server yet. Nothing is shown in its place; use the website meanwhile." />
           ) : money.data?.kind === "error" ? (

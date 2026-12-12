@@ -134,6 +134,10 @@ function checkReviewed(st, b, files, opts) {
 /** The hardening file's own text against the recorded contract (exported for tests). */
 function checkHardeningText(text, internal, app, n = "?") {
   const sql = text.replace(/--[^\n]*/g, "");
+  // #439 WS23: staging-db applies each file and its record in ONE transaction (psql -1); a file that begins or commits
+  // its own transaction breaks that (the record could be written without the change, or the reverse)
+  const own = sql.replace(/\$\$[\s\S]*?\$\$/g, "");
+  if (/^\s*(begin|commit|rollback|start\s+transaction)\s*;/im.test(own)) throw new BackendStageError(`stage ${n}: the hardening opens or commits its own transaction (it must run inside the applier's single transaction).`);
   const revokes = [...sql.matchAll(/revoke\s+execute\s+on\s+function\s+([a-z_][a-z0-9_]*\([^()]*\))\s+from\s+([a-z_,\s]+?);/gi)].map((m) => ({ sig: m[1].replace(/\s+/g, " "), from: m[2].split(",").map((x) => x.trim().toLowerCase()).sort().join(",") }));
   const got = new Set(revokes.map((r) => r.sig)), exp = new Set(internal);
   const missing = internal.filter((g) => !got.has(g)), extra = [...got].filter((g) => !exp.has(g));

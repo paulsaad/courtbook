@@ -69,7 +69,8 @@ export function CustomerResults({ term, tz }: { term: string; tz: string }) {
 const ATTEND: Record<string, string> = { arrived: "came", not_recorded: "arrival not recorded" };
 const STATUS: Record<string, string> = { confirmed: "", cancelled: "cancelled", no_show: "no-show", pending: "requested" };
 
-export const MONEY_OWNER_ONLY = "money older than the last 93 club days is shown to the owner only";
+// #439 WS14 wording (the website's): hidden cells read "Owner only", never $0.00
+export const MONEY_OWNER_ONLY = "paid: Owner only (older than the last 93 club days)";
 export function moneyLine(b: CustomerBooking): string {
   // the server's figures as they are; a figure the server did not give is "not read", never $0
   const f = (n: number | null) => (n === null || n === undefined ? "not read" : usd(Number(n)));

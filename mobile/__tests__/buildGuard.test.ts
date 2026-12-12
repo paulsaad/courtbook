@@ -364,10 +364,13 @@ describe("12 Dec item 7: the exact reviewed migration inventory and the final-ha
     expect(() => checkHardeningText(ok + "grant execute on function helper_one(uuid) to service_role, anon;\n", INTERNAL, APP)).toThrow(/only service_role/);
     expect(() => checkHardeningText(ok.replace(/kept text\[\]/, "kept_x text[]"), INTERNAL, APP)).toThrow(/no strict closing check/);
     expect(() => checkHardeningText(ok, INTERNAL, [...APP, "club_overview"])).toThrow(/could no longer call club_overview/);
+    // #439 WS23: its own BEGIN/COMMIT breaks the applier's one transaction (the $$ body's "begin" is not a transaction)
+    expect(() => checkHardeningText(`begin;\n${ok}commit;\n`, INTERNAL, APP)).toThrow(/opens or commits its own transaction/);
+    expect(() => checkHardeningText(`${ok}COMMIT;\n`, INTERNAL, APP)).toThrow(/own transaction/);
   });
 });
 
-describe("12 Dec item 7 on the real tree: Main's reviewed inventory (#435 914ff1b5) and the real final hardening", () => {
+describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1f, Aux's own attestation) and the real final hardening", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const { sha256 } = require("../config/backendStage");

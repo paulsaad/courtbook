@@ -38,22 +38,22 @@
       "finalHardening": "internal_helper_grants",
       "_finalHardening": "The stage's last migration must be the internal-helper grants hardening (draft 0144 today): a stage without the final permission hardening is refused (config/backendStage.js).",
       "reviewed": {
-        "source": "#435 club/090-decisions 914ff1b5: docs/club/090/MIGRATION-PROMOTION-PROPOSAL-090.md §1 (drafts byte-identical since c8c493c2)",
+        "source": "#439 club/090-campaign4 e0382a1f (code qualified at 2c3d1866). Aux's own attestation, 12 Dec: sha256 of each draft in this tree; equal to docs/club/090/backend-manifest-090.json; 0001–0135 + these 14 files applied one by one with psql -1 (0144 has no BEGIN/COMMIT of its own) give schema fingerprint c254042962b0d5469b8a5a78db45c30b, equal to the manifest's local_build. Pending independent review of #439.",
         "files": [
           {
             "draft": "supabase/drafts/0140_club_roles.sql",
             "migration": "supabase/migrations/0136_club_roles.sql",
-            "sha256": "042a46c3d42ad1105f830a93b10e760b028165e87a9cfca73ca0221210624257"
+            "sha256": "ae404e80444a57f1735e7eefafb01c006107d2309c5004d8796bd76d25152a06"
           },
           {
             "draft": "supabase/drafts/0141_club_money.sql",
             "migration": "supabase/migrations/0137_club_money.sql",
-            "sha256": "fadfecd82c84a709fedb909dbff2fb66e77518b468e5a1880814e41140444993"
+            "sha256": "4866b6d6536f735bd00eccda49ef5ffdc0ec3803443acedd393993bb72c7b4aa"
           },
           {
             "draft": "supabase/drafts/0142_club_portal_reads.sql",
             "migration": "supabase/migrations/0138_club_portal_reads.sql",
-            "sha256": "9270dd2cdad0b6200ec65fcb212ac23d69e94959f780daa4d081f6ab6e0706a3"
+            "sha256": "35aed70fd3c79af654615b24a50112b10ca8eb5d99136a9a1ebc672d65fba6bd"
           },
           {
             "draft": "supabase/drafts/0143_club_desk.sql",
@@ -68,7 +68,7 @@
           {
             "draft": "supabase/drafts/0145_booking_notes.sql",
             "migration": "supabase/migrations/0141_booking_notes.sql",
-            "sha256": "294316632e3397a09112f1c8e7f86a1426e46739ebd509efb93f36fc1ffe6bb3"
+            "sha256": "f83a1fb9762ea30a27ab811f98390ce607738b9e17f6493c7315592c8a7469fb"
           },
           {
             "draft": "supabase/drafts/0146_late_arrival.sql",
@@ -93,7 +93,7 @@
           {
             "draft": "supabase/drafts/0151_club_customers.sql",
             "migration": "supabase/migrations/0146_club_customers.sql",
-            "sha256": "61a4474f6776dde3861cb10f971d2b722cf5514501a954d922737a7c89cf33f7"
+            "sha256": "cb6484605bc5efb008c67dccab260bfbdb7881896b9c646d3f77141eeff226cf"
           },
           {
             "draft": "supabase/drafts/0152_desk_history.sql",
@@ -103,14 +103,15 @@
           {
             "draft": "supabase/drafts/0153_club_onboarding.sql",
             "migration": "supabase/migrations/0148_club_onboarding.sql",
-            "sha256": "ac6818bd945bc9506220f8c28b56dee75fb2a2bb76333c619b646145f6f70dc3"
+            "sha256": "b33bae667fda20572ac77b970cbf3ac8c7739fa06b541127ae9a928ff3439b0d"
           },
           {
             "draft": "supabase/drafts/0144_internal_helper_grants.sql",
             "migration": "supabase/migrations/0149_internal_helper_grants.sql",
-            "sha256": "e8ef4a01008853c71dd0388f9f73053f6d9174391cdc095da892d0939b2ec8b0"
+            "sha256": "09a306ce083142c60665a0530fc3e248e65ed55b8806dc32b8942b0a4da724cb"
           }
-        ]
+        ],
+        "schema": "c254042962b0d5469b8a5a78db45c30b"
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
@@ -139,10 +140,10 @@
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
-      "pr": 435,
-      "sha": "914ff1b5eae523a71560eef026e5ca2708f61d5b",
+      "pr": 439,
+      "sha": "e0382a1ffad243041b6820fdc33619204b1bb678",
       "revision": "1.0.0",
-      "_note": "Main's final reviewed 0.9.0 backend head: #435 914ff1b5 (review round 2; drafts byte-identical since c8c493c2). Replaces 27f50c49. Updated by PR when Main's reviewed head changes."
+      "_note": "Main's Campaign IV backend: #439 e0382a1f (code 2c3d1866). Replaces #435 914ff1b5. Not yet independently reviewed: p4 stays a proposal until it is; numbered stays false."
     },
     "functions": [
       "accept_club_invitation",
