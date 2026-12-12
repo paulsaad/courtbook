@@ -50,3 +50,24 @@ So during the pilot there is today **no automatic backup at any layer**. Every b
 
 - Supabase, Database Backups: https://supabase.com/docs/guides/platform/backups
 - Supabase pricing: https://supabase.com/pricing
+
+## 3. Unattended daily verified backups: the prepared design (12 Dec, later; NOT activated)
+
+Recommended by the review and pending Paul's approval: Supabase Pro for production before commercial launch (staging
+may stay Free); our own verified backup daily and unattended. Nothing below exists yet.
+
+| Part | Design |
+|---|---|
+| Workflow | `db-backup.yml` on `main` after #446 (the hardened version: exact target, verified TLS, restore precheck), plus a `schedule:` trigger limited to source live, 23:30 Beirut daily. A schedule runs only from `main` |
+| Environment | a new `backup-scheduled` environment: deployment branch `main` only; no reviewer (otherwise it cannot run unattended); secrets: a **read-only** database role's connection string (not the owner's `LIVE_DB_URL`) and its own passphrase. The approved, manual `live-backup` stays for on-demand runs |
+| Read-only role | a dedicated Postgres role with `SELECT` on the dumped schemas and nothing else, created by a reviewed live step (a live operation: separately authorized) |
+| Encryption | AES-256 (gpg, passphrase from the environment), as today; nothing unencrypted leaves the runner |
+| Verification | the existing restore into a throwaway Supabase on the runner, every count and fingerprint compared; red = nothing kept |
+| Missed-backup alert | a second scheduled job at 08:00 Beirut reads the last successful backup run (GitHub API, read only) and fails if it is older than 26 hours; a failed scheduled run e-mails the repository owner (GitHub's default) and is a health finding |
+| Retention | 30 days as GitHub artifacts (P3 legal review decides the final period) |
+| Off-site copy | weekly copy of the encrypted file to storage Paul controls outside GitHub (needs a destination and its credential: external configuration) |
+| Restore testing | monthly: restore the latest backup into a scratch project, run the read-only checks; never over live |
+| Storage objects | `pg_dump` does not contain Supabase Storage files (club photos, player photos). Add a step that lists every bucket object (S3-compatible API, read only) and copies them into the same encrypted archive, with a count compared before and after |
+
+Activation needs, each separately: Paul's plan choice; merging #446; creating the environment, the read-only role and
+its secrets; adding the schedule; choosing the off-site destination.

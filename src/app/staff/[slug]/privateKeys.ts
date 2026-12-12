@@ -1,8 +1,10 @@
 /** Paul's P2 (12 Dec): the private search cookie's names, lifetime and binding (shared by the action and the pages). */
 export type Area = "customers" | "bookings";
 export const PRIVATE_MAX_AGE = 30 * 60;
-export const cookieName = (area: Area, k: "q" | "c") => `ms_${area}_${k}`;
-export const ALL_PRIVATE_COOKIES = [cookieName("customers", "q"), cookieName("customers", "c"), cookieName("bookings", "q")];
+/** One name per club (and the club's own /staff/<slug> path): a sign-out clears every club's cookies through the same
+ *  cookie store as the session cookies (a name can be set only once per response). */
+export const cookieName = (slug: string, area: Area, k: "q" | "c") => `ms_${slug.replace(/-/g, "_")}_${area}_${k}`;
+export const privateCookiesOf = (slug: string) => [cookieName(slug, "customers", "q"), cookieName(slug, "customers", "c"), cookieName(slug, "bookings", "q")];
 
 /** Review of #441 (12 Dec): a value is valid only for the session, the account, the club and the role that stored it.
  *  Signing out, signing in as someone else (a new session), or a change or loss of the role at this club makes every
