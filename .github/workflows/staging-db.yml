@@ -237,7 +237,7 @@ jobs:
           # only when EVERY earlier step in this list is recorded and NO later one is. No step can be skipped, and none
           # can run after a later one. Each step block below calls order_check after its own authorization and ordering
           # checks and before its preflight, so those keep their messages; this is the single order they all agree with.
-          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134 0135"
+          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144 0145 0146 0147 0148 0149"
           order_check() {  # <number>
             local num=$1 o before=yes missing= later=
             for o in $ORDER; do
@@ -394,9 +394,11 @@ jobs:
           # 0.8.0 B (docs/release/080-RELEASE-8DEC.md, prepared 8 Dec, never run): 0127 cutoff snapshot, 0128 walk-in
           # request ids, 0129 availability, 0130 price acceptance, 0132 payment state, 0133 legacy booking expand, 0134
           # lock order fixes, 0135 push token possession (9 Dec). Each on its own, with its OWN phrase, after 0126 (the M1 restrict), in order;
-          # read-only preflight before, postcheck after. 0131 is a retired number (folded into 0124). 0136 (restrict,
-          # renumbered from 0134 on 9 Dec) is staged, not in the folder, so nothing here can apply it. Undo files exist
-          # for each (supabase/rollback/<n>_down.sql); never run by this workflow.
+          # read-only preflight before, postcheck after. 0131 is a retired number (folded into 0124). The legacy restrict
+          # (supabase/staged/0136_legacy_booking_restrict.sql, renumbered from 0134 on 9 Dec) stays staged, not in the
+          # folder, so nothing here can apply it; 0136 in the folder is 0.9.0's club roles (below), and the restrict takes
+          # the next free number in its own PR (docs/club/090/PROMOTION-SEQUENCE-090.md, N1). Undo files exist for each
+          # (supabase/rollback/<n>_down.sql); never run by this workflow.
           pre_b=; post_b=; mig_b=
           if echo "$plan" | grep -qE '^01(2[789]|3[0-5])_'; then
             [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0127 to 0135 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
@@ -420,13 +422,43 @@ jobs:
             bash .github/scripts/run-check.sh "$DB" "$pre_b" status \
               || { echo "::error::$mig_b preflight failed: nothing was applied."; exit 1; }
           fi
+          # 0.9.0 club workspace (0136–0149; docs/club/090/PROMOTION-SEQUENCE-090.md, prepared 13 Dec, never run): the 14
+          # reviewed drafts as promoted by supabase/tools/promotion/promote_090.sh. Each on its own, with its OWN phrase,
+          # in the manifest's order (0149, the internal helper grants, last); the file must be byte for byte the
+          # manifest's (docs/club/090/backend-manifest-090.json: sha256); read-only preflight before (which also refuses
+          # while an 0.8.0 device fixture exists), postcheck after. Recovery is forward (the same document, §5); no undo
+          # is run by this workflow.
+          pre_c=; post_c=; mig_c=
+          if echo "$plan" | grep -qE '^01(3[6-9]|4[0-9])_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0136 to 0149 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
+            mig_c=$(echo "$plan" | cut -c1-4); name_c=$plan
+            case $mig_c in
+              0136) need='^0135_' ;; 0137) need='^0136_' ;; 0138) need='^0137_' ;; 0139) need='^0138_' ;;
+              0140) need='^0139_' ;; 0141) need='^0140_' ;; 0142) need='^0141_' ;; 0143) need='^0142_' ;;
+              0144) need='^0143_' ;; 0145) need='^0144_' ;; 0146) need='^0145_' ;; 0147) need='^0146_' ;;
+              0148) need='^0147_' ;; 0149) need='^0148_' ;;
+              *) echo "::error::$mig_c has no reviewed step: nothing was applied."; exit 1 ;;
+            esac
+            want_c=$(python3 -c "import json,sys; m=json.load(open('docs/club/090/backend-manifest-090.json')); r=[f['sha256'] for f in m['files'] if f['migration']=='supabase/migrations/'+sys.argv[1]]; print(r[0] if len(r)==1 else '')" "$name_c") \
+              || { echo "::error::the 0.9.0 manifest could not be read: nothing was applied."; exit 1; }
+            [ -n "$want_c" ] || { echo "::error::$name_c is not in docs/club/090/backend-manifest-090.json (a 0.9.0 file under another name): nothing was applied."; exit 1; }
+            [ "$(sha256sum "supabase/migrations/$name_c" | cut -d' ' -f1)" = "$want_c" ] || { echo "::error::$name_c differs from the reviewed manifest (sha256 $want_c): nothing was applied."; exit 1; }
+            phrase="apply $mig_c $(echo "${name_c:5}" | sed 's/\.sql$//; s/_/ /g') on staging"
+            pre_c=supabase/live/c090_${mig_c}_preflight.sql; post_c=supabase/live/c090_${mig_c}_postcheck.sql
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$mig_c needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig_c needs ${need:1:4} applied first. Nothing was applied."; exit 1; }
+            order_check "$mig_c"
+            echo "$mig_c: authorized, byte for byte the manifest's; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre_c" status \
+              || { echo "::error::$mig_c preflight failed: nothing was applied."; exit 1; }
+          fi
           # Every migration from 0099 on needs a reviewed step here (preflight, postcheck, and for 0111/0112 their own
           # authorization). A number without one is refused, so a new migration can never go through the generic apply
           # unchecked. Retired numbers 0094–0098 are refused above; 0103 (#170), 0104 (#190) and M12 (0105–0110, 0114) have their own steps.
           for name in $plan; do
             num=${name:0:4}
             [ "$((10#$num))" -ge 99 ] || continue
-            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0132|0133|0134|0135) ;;
+            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149) ;;
               *) echo "::error::$name has no reviewed step in this workflow (read-only preflight, postcheck, authorization): nothing was applied."; exit 1 ;;
             esac
           done
@@ -528,6 +560,11 @@ jobs:
             echo "$mig_b: applied and recorded (committed); running the postcheck"
             bash .github/scripts/run-check.sh "$DB" "$post_b" status \
               || { echo "::error::$mig_b IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. Undoing it (supabase/rollback/${mig_b}_down.sql) needs separate approval; never run here."; exit 1; }
+          fi
+          if [ -n "$post_c" ]; then
+            echo "$mig_c: applied and recorded (committed); running the postcheck"
+            bash .github/scripts/run-check.sh "$DB" "$post_c" status \
+              || { echo "::error::$mig_c IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. Recovery is forward (docs/club/090/PROMOTION-SEQUENCE-090.md §5); never edit or re-run an applied file; no undo is run by this workflow."; exit 1; }
           fi
           if [ -n "$post0111" ]; then
             echo "$mig0111: applied and recorded (committed); running the postcheck"
