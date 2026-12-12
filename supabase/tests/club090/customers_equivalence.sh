@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # 13 Dec: club_customers (0151) was made faster: every DISTINCT stored phone is normalised once instead of every
 # booking's phone. This proves it gives the SAME answer as the reviewed version (customers_reference.sql, frozen),
-# row for row and page by page, on a scratch copy of the club090 fixture build (DRAFT_0144=1 build.sh club090_fx) plus awkward data: the same person typed with
+# row for row and page by page, on a scratch copy of club090 (build.sh, with its fixture) plus awkward data: the same person typed with
 # different case and spaces, the phone with +961, 00961, a leading 0, Arabic-Indic digits, punctuation or none at all,
 # players with and without a phone on their account, closed accounts, removed customers, every status, and volume.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/customers_equivalence.sh
 #   CONTROL=rawkey   the new function keys walk-ins by the RAW phone (not normalised) → E1 and E2 must FAIL
 set -u
 cd "$(dirname "$0")/../../.."
-PSQL=${PSQL:-psql}; SRC=${SRC:-club090_fx}; T=club090_custeq
+PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_custeq
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1 | tail -1; }
