@@ -128,6 +128,7 @@
           "next_free_slot(uuid,sport)",
           "payment_uncertainty_window()",
           "phone_digits(text)",
+          "phone_digits_match(text,text)",
           "phone_matches(text,text)",
           "phone_query(text)",
           "rank_of(text)",
@@ -136,7 +137,7 @@
           "unread_conversation_count()"
         ]
       },
-      "_hardening": "The final permission hardening (draft 0144 → 0149): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable."
+      "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",

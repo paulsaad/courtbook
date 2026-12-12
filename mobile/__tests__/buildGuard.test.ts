@@ -381,7 +381,8 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     expect(st.reviewed.files.map((f: { draft: string }) => f.draft)).toEqual(st.drafts);
     for (const f of st.reviewed.files) expect(sha256(fs.readFileSync(path.join(repo, f.draft)))).toBe(f.sha256);
     expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 14 }, (_, i) => String(136 + i).padStart(4, "0")));
-    expect(st.hardening.internal).toHaveLength(17);
+    expect(st.hardening.internal).toHaveLength(18);   // #441 b65541aa: 0144 also revokes phone_digits_match (Main, 12 Dec)
+    expect(st.hardening.internal).toContain("phone_digits_match(text,text)");
   });
   it("promotion rehearsal: the drafts copied under their reviewed names, numbered: allowed by the real guard (repository required)", () => {
     const root = tmpRoot();

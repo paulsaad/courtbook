@@ -88,8 +88,9 @@ describe("remembered presentation, never a position", () => {
 
 describe("13 Dec (Paul): the map costs nothing to run (MapLibre + OpenFreeMap; no key, no billing, no usage charge)", () => {
   it("iOS and Android draw the same MapLibre map with no key; web is a schematic preview", () => {
-    expect(mapAvailability("ios")).toEqual({ ok: true, provider: "maplibre" });
-    expect(mapAvailability("android")).toEqual({ ok: true, provider: "maplibre" });
+    // map removed from 0.9.0 (alternative branch): no map on phones; the web preview keeps its schematic
+    expect(mapAvailability("ios").ok).toBe(false);
+    expect(mapAvailability("android").ok).toBe(false);
     expect(mapAvailability("web")).toEqual({ ok: true, provider: "schematic" });
     expect(mapAvailability("windows").ok).toBe(false);
   });
@@ -98,7 +99,7 @@ describe("13 Dec (Paul): the map costs nothing to run (MapLibre + OpenFreeMap; n
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "../package.json"), "utf8"));
     const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
     for (const bad of ["react-native-maps", "expo-maps", "@rnmapbox/maps", "react-native-google-places-autocomplete", "@react-native-google-signin/google-maps"]) expect(deps).not.toContain(bad);
-    expect(deps).toContain("@maplibre/maplibre-react-native");
+    expect(deps).not.toContain("@maplibre/maplibre-react-native");   // removed: no map library in the build
     const app = fs.readFileSync(path.join(__dirname, "../app.json"), "utf8") + fs.readFileSync(path.join(__dirname, "../app.config.ts"), "utf8");
     expect(app).not.toMatch(/googleMaps|MAPS_ANDROID_KEY|AIza[0-9A-Za-z_-]{35}/);
     const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e: { name: string; isDirectory: () => boolean }) =>
