@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCoverShown } from "../lib/a11yCover";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Text, AlertText } from "./Text";
 import { Button } from "./Button";
@@ -48,6 +49,7 @@ function WelcomeForm({ userId, email }: { userId: string; email: string | null }
 
   return (
     <View style={styles.cover} accessibilityViewIsModal testID="welcome-step">
+      <CoverShown />
       <KeyboardAware>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.top}>
@@ -95,3 +97,6 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   actions: { gap: space.md, marginTop: space.lg },
 });
+
+/** Registers the cover while it is on screen (lib/a11yCover): the app behind it is hidden from TalkBack too. */
+function CoverShown() { useCoverShown(); return null; }

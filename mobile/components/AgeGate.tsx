@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCoverShown } from "../lib/a11yCover";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
@@ -39,6 +40,7 @@ function AgeQuestion({ email }: { email: string | null }) {
 
   return (
     <View style={styles.cover} accessibilityViewIsModal testID="age-gate">
+      <CoverShown />
       {/* Deletion from here asks for an email code or password: the cover is lifted by padding so the field and its
           button stay above the keyboard (edge to edge, Android does not resize; overnight review 5 Dec). */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" testID="age-gate-keyboard">
@@ -99,3 +101,6 @@ const styles = StyleSheet.create({
   body: { ...text.body, color: color.muted, textAlign: "center" },
   problem: { ...text.caption, color: color.danger },
 });
+
+/** Registers the cover while it is on screen (lib/a11yCover): the app behind it is hidden from TalkBack too. */
+function CoverShown() { useCoverShown(); return null; }
