@@ -40,18 +40,37 @@ async function as(who, width = 1440, height = 900) {
 const seenUrls = []; let legacyVisit = false;
 /** R1 + P2: search a club's bookings by posting the name or phone (never in the address); then every date if offered */
 async function findEvery(page, slug, q, { every = true } = {}) {
+  // review of #441 (final): the day list's name-or-phone filter runs in the page; "Search every date" posts it
   await go(page, `/staff/${slug}/bookings`);
-  const f = page.getByRole("form", { name: "Filters" });
-  await f.locator('input[name="q"]').fill(q);
-  await Promise.all([page.waitForLoadState("networkidle"), f.getByRole("button", { name: "Apply" }).click()]);
-  await page.waitForTimeout(500);
-  const btn = page.getByRole("form", { name: "Filters" }).getByRole("button", { name: "Search every date" });
-  if (every && await btn.count()) { await btn.click(); await page.waitForURL(/all=1/, { timeout: 15000 }).catch(() => {}); await page.waitForLoadState("networkidle"); }
+  const f = page.getByRole("search", { name: "Find in this list" });
+  await f.getByLabel("Name or phone").fill(q);
+  const btn = f.getByRole("button", { name: "Search every date" });
+  if (every && await btn.count()) { await btn.click(); await page.getByTestId("find-count").waitFor({ timeout: 15000 }).catch(() => {}); await page.waitForLoadState("networkidle"); }
 }
 async function customerSearch(page, slug, q) {
   await go(page, `/staff/${slug}/customers`);
   const f = page.getByRole("search"); await f.locator('input[name="q"]').fill(q);
-  await Promise.all([page.waitForLoadState("networkidle"), f.getByRole("button", { name: "Search" }).click()]); await page.waitForTimeout(500);
+  await f.getByRole("button", { name: "Search" }).click();
+  await f.getByRole("button", { name: "Clear" }).waitFor({ timeout: 15000 }).catch(() => {}); await page.waitForLoadState("networkidle");
+}
+/** Review of #441 (final): every place a browser can keep something — the address, cookies (decoded), localStorage,
+ *  sessionStorage, IndexedDB and the history entry — searched for the term; [] when it is nowhere. */
+async function storedAnywhere(ctx, page, term) {
+  const t = term.toLowerCase(), has = (x) => { const v = String(x ?? "").toLowerCase(); let d = v; try { d = decodeURIComponent(v); } catch {} let b = ""; try { b = Buffer.from(v, "base64").toString("utf8").toLowerCase(); } catch {} return v.includes(t) || d.includes(t) || b.includes(t); };
+  const where = [];
+  if (has(page.url())) where.push("address");
+  for (const c of await ctx.cookies()) if (has(c.value)) where.push(`cookie ${c.name}`);
+  const inPage = await page.evaluate(async () => {
+    const dump = (st) => { const o = {}; try { for (let i = 0; i < st.length; i++) { const k = st.key(i); o[k] = st.getItem(k); } } catch {} return o; };
+    let idb = [];
+    try { idb = (await indexedDB.databases()).map((d) => d.name); } catch {}
+    return { local: dump(localStorage), session: dump(sessionStorage), idb, history: JSON.stringify(history.state ?? null) };
+  }).catch(() => ({ local: {}, session: {}, idb: [], history: "" }));
+  for (const [k, v] of Object.entries(inPage.local)) if (has(k) || has(v)) where.push(`localStorage ${k}`);
+  for (const [k, v] of Object.entries(inPage.session)) if (has(k) || has(v)) where.push(`sessionStorage ${k}`);
+  for (const n of inPage.idb) if (has(n)) where.push(`indexedDB ${n}`);
+  if (has(inPage.history)) where.push("history state");
+  return where;
 }
 async function shot(page, name) { await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true }); }
 async function go(page, p) { const r = await page.goto(WEB + p, { waitUntil: "networkidle" }); return r?.status() ?? 0; }
@@ -209,8 +228,10 @@ try {
     await page.getByRole("searchbox", { name: /Find a booking/ }).fill("findme");
     const link = page.getByRole("button", { name: /Search every date for “findme”/ });
     ok("F1 the day's Find offers every date when nothing on this day matches (a posted button, P2)", (await link.count()) === 1 && (await page.locator("text=No booking on this day matches.").count()) === 1);
-    await link.click(); await page.waitForURL(/all=1/); await page.waitForLoadState("networkidle");
-    ok("F1b P2: the every-date page's address carries no name or search", !/findme|[?&]q=/i.test(page.url()), page.url());
+    await link.click(); await page.waitForURL(/\/staff\/cedars\/bookings$/, { timeout: 15000 }).catch(() => {});
+    await page.getByTestId("find-count").waitFor({ timeout: 15000 }).catch(() => {}); await page.waitForLoadState("networkidle");
+    ok("F1b P2: the every-date results come with an address that carries no name or search, and nothing stored anywhere",
+       /\/staff\/cedars\/bookings$/.test(page.url()) && (await storedAnywhere(ctx, page, "findme")).length === 0, `${page.url()} ${(await storedAnywhere(ctx, page, "findme")).join(", ")}`);
     const up = await page.getByRole("region", { name: "Upcoming" }).innerText().catch(() => "");
     const past = await page.getByRole("region", { name: "Earlier" }).innerText().catch(() => "");
     ok("F2 every date: the booking 9 days ahead under Upcoming and the one 40 days back under Earlier, with name and phone",
@@ -224,7 +245,7 @@ try {
     await findEvery(page, "cedars", "71 444 9");
     ok("F4 the start of the phone finds the same two", (await page.locator("text=Zz Findme Karam").count()) === 2);
     await findEvery(page, "cedars", "44");
-    ok("F5 two digits are not a search: the one-day list, no every-date offer, no error", !(await page.locator("text=Couldn't load").count()) && (await page.getByRole("form", { name: "Filters" }).count()) === 1
+    ok("F5 two digits are not a search: the one-day list, no every-date offer, no error", !(await page.locator("text=Couldn't").count()) && (await page.getByRole("search", { name: "Find in this list" }).count()) === 1
        && (await page.getByRole("button", { name: "Search every date" }).count()) === 0);
     await ctx.close();
     const t = await as("other", 1440, 900); await findEvery(t.page, "tripoli-tennis", "findme");
@@ -237,15 +258,15 @@ try {
                 generate_series(1, 55) n, lateral (select (((now() at time zone 'Asia/Beirut')::date + 20 + n) + time '07:00') at time zone 'Asia/Beirut' st) s`);
     const pg = await as("reception", 1440, 900); await findEvery(pg.page, "cedars", "zz pager");
     const c1 = await pg.page.getByTestId("find-count").innerText();
-    const next = pg.page.getByRole("navigation", { name: "Pages of results" }).getByRole("link", { name: "Next 5" });
+    const next = pg.page.getByRole("navigation", { name: "Pages of results" }).getByRole("button", { name: "Next 5" });
     ok("F7 55 matches: page 1 says 1–50 of 55 and offers the next 5 (nothing hidden)", /1–50 of 55/.test(c1) && (await next.count()) === 1 && (await pg.page.locator("section[aria-label] li").count()) === 50, c1);
-    await next.click(); await pg.page.waitForURL(/page=2/, { timeout: 15000 }).catch(() => {}); await pg.page.waitForLoadState("networkidle");
+    await next.click(); await pg.page.getByText(/51–55 of 55/).waitFor({ timeout: 15000 }).catch(() => {}); await pg.page.waitForLoadState("networkidle");
     const c2 = await pg.page.getByTestId("find-count").innerText();
     ok("F8 page 2: 51–55 of 55, the last five, and Previous", /51–55 of 55/.test(c2) && (await pg.page.locator("section[aria-label] li").count()) === 5
-       && (await pg.page.getByRole("link", { name: "Previous 50" }).count()) === 1, c2);
+       && (await pg.page.getByRole("button", { name: "Previous 50" }).count()) === 1, c2);
     { const ef = pg.page.getByRole("form", { name: "Search every date" });
       await ef.locator('input[name="from"]').fill(DAY(21)); await ef.locator('input[name="to"]').fill(DAY(23));
-      await Promise.all([pg.page.waitForURL(/from=/, { timeout: 15000 }).catch(() => {}), ef.getByRole("button", { name: "Search" }).click()]); await pg.page.waitForLoadState("networkidle"); }
+      await ef.getByRole("button", { name: "Search" }).click(); await pg.page.getByText(/1–3 of 3/).waitFor({ timeout: 15000 }).catch(() => {}); await pg.page.waitForLoadState("networkidle"); }
     ok("F9 a date range narrows it: 1–3 of 3", /1–3 of 3/.test(await pg.page.getByTestId("find-count").innerText()));
     await pg.ctx.close();
     sql(`delete from bookings where guest_name like 'Zz Pager %'`);
@@ -652,36 +673,64 @@ try {
     if (await link.count()) { await link.click(); await page.waitForLoadState("networkidle"); }
     ok("G-UI2 a receptionist is not offered the removal", (await page.getByText("Remove this customer's details").count()) === 0);
     await ctx.close(); }
-  // ---- review of #441 (12 Dec): a stored search belongs to the session, account, club and role that made it
-  { const searched = async (page) => { await go(page, "/staff/cedars/customers"); return (await page.getByRole("search").getByRole("button", { name: "Clear" }).count()) === 1; };
+  // ---- review of #441 (final): a customer search is NEVER stored. It lives in the page's memory only; every request
+  // re-checks the member's current role. So: nothing in the address, cookies, storage or history; nothing revived by a
+  // restored role, another account, another club, a sign-out or a failed request.
+  { const CED = "(select id from clubs where slug = 'cedars')", TRI = "(select id from clubs where slug = 'tripoli-tennis')";
+    const shownSearch = async (page) => (await page.getByRole("search").getByRole("button", { name: "Clear" }).count()) === 1
+      || (await page.getByRole("search").locator('input[name="q"]').inputValue().catch(() => "")) !== "";
     const { ctx, page } = await as("manager", 1440, 900);
-    await customerSearch(page, "cedars", "walk"); const kept = await searched(page);
-    sql(`update club_staff set role = 'receptionist' where profile_id = '${U.manager}' and club_id = (select id from clubs where slug = 'cedars')`);
-    const afterRole = await searched(page);
-    sql(`update club_staff set role = 'manager' where profile_id = '${U.manager}' and club_id = (select id from clubs where slug = 'cedars')`);
-    const backRole = await searched(page);
-    ok("P2-B1 the search stays for the same session, and is ignored while the role at the club differs from the one it was made under",
-       kept && !afterRole, `${kept} ${afterRole}`);
-    // reported, not asserted as a protection: the same person regaining the SAME role in the same session within the
-    // 30 minutes reads their own last search again (permanent invalidation needs a membership version in my_clubs)
-    console.log(`note P2-B1b same role restored within the lifetime: the search is ${backRole ? "readable again" : "still ignored"}`);
     await customerSearch(page, "cedars", "walk");
-    const privateOnes = (await ctx.cookies()).filter((c) => c.name.startsWith("ms_"));   // the search cookies stay; the sign-in changes
-    await ctx.clearCookies(); await ctx.addCookies(privateOnes);
-    await ctx.addCookies(await cookiesFor(U.reception));
-    const otherAccount = await searched(page);
-    ok("P2-B2 another account signed in in the same browser does not see the previous person's search", !otherAccount);
+    const during = await storedAnywhere(ctx, page, "walk");
+    ok("P2-B0 while a search's results are on screen, the term is nowhere in the address, cookies, storage, IndexedDB or history",
+       (await shownSearch(page)) && during.length === 0, during.join(", "));
+    // B1: the role revoked, then restored: nothing comes back
+    sql(`create table zz_saved_staff as select * from club_staff where profile_id = '${U.manager}' and club_id = ${CED}; delete from club_staff where profile_id = '${U.manager}' and club_id = ${CED}`);
+    await page.getByRole("search").getByRole("button", { name: "Search" }).click();
+    await page.getByText(/no longer have access/).waitFor({ timeout: 10000 }).catch(() => {});
+    const goneShown = (await page.getByText(/no longer have access/).count()) === 1 && (await page.getByRole("region", { name: "Customers table" }).count()) === 0;
+    sql(`insert into club_staff select * from zz_saved_staff; drop table zz_saved_staff`);
+    const stillGone = (await page.getByText(/no longer have access/).count()) === 1;
+    await go(page, "/staff/cedars/customers");
+    ok("P2-B1 the role removed: the next request is refused and everything shown goes; restored: nothing revives (the page and a reload start empty, nothing stored)",
+       goneShown && stillGone && !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0, `${goneShown} ${stillGone}`);
+    // B2: another account in the same browser
+    await customerSearch(page, "cedars", "walk");
+    await ctx.clearCookies(); await ctx.addCookies(await cookiesFor(U.reception));
+    await go(page, "/staff/cedars/customers");
+    ok("P2-B2 another account signed in in the same browser sees no search of the previous person, and none is stored",
+       !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0);
+    // B3: sign-out (the browser posts the form, as the app's Sign out button does), then signing in again
     await ctx.clearCookies(); await ctx.addCookies(await cookiesFor(U.manager));
     await customerSearch(page, "cedars", "walk");
-    const before = (await ctx.cookies()).filter((c) => c.name.startsWith("ms_")).length;
-    // the browser itself posts the sign-out form (as the app's Sign out button does), so it applies the Set-Cookie headers
-    await go(page, "/staff/cedars/customers");
     await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/staff"), { timeout: 15000 }).catch(() => {}),
       page.evaluate(() => { const f = document.createElement("form"); f.method = "POST"; f.action = "/auth/signout"; document.body.appendChild(f); f.submit(); })]);
     await page.waitForLoadState("networkidle");
-    const left = (await ctx.cookies()).filter((c) => c.name.startsWith("ms_") && c.value !== ""), after = left.length;
-    ok("P2-B3 signing out clears the club workspace's search cookies (none with a value left)", before >= 1 && after === 0,
-       `${before} → ${after}: ${(await ctx.cookies()).filter((c) => c.name.startsWith("ms_")).map((c) => `${c.name}@${c.path}=${c.value.slice(0, 6)} exp ${c.expires}`).join(", ")}`);
+    const afterOut = await storedAnywhere(ctx, page, "walk");
+    await ctx.addCookies(await cookiesFor(U.manager)); await go(page, "/staff/cedars/customers");
+    ok("P2-B3 after sign-out nothing of the search is left anywhere, and signing in again starts empty",
+       afterOut.length === 0 && !(await shownSearch(page)), afterOut.join(", "));
+    // B4: two club workspaces of the same person
+    const added = sql(`insert into club_staff (club_id, profile_id, role) values (${TRI}, '${U.manager}', 'receptionist') on conflict do nothing returning 1`) === "1";
+    await customerSearch(page, "cedars", "walk");
+    await go(page, "/staff/tripoli-tennis/customers");
+    const otherClub = !(await shownSearch(page)) && (await page.getByText(/Customers/).count()) > 0;
+    await go(page, "/staff/cedars/customers");
+    ok("P2-B4 a member of two clubs: a search in one club's workspace is not in the other's, nor back in the first after moving away",
+       otherClub && !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0);
+    if (added) sql(`delete from club_staff where club_id = ${TRI} and profile_id = '${U.manager}'`);   // only what this check added
+    // B5: failed network requests
+    await customerSearch(page, "cedars", "walk");
+    await ctx.setOffline(true);
+    const f = page.getByRole("search"); await f.locator('input[name="q"]').fill("zz offline"); await f.getByRole("button", { name: "Search" }).click();
+    await page.getByText(/Couldn.t search/).waitFor({ timeout: 15000 }).catch(() => {});
+    const failedShown = (await page.getByText(/Couldn.t search/).count()) === 1 && (await page.getByRole("search").getByRole("button", { name: "Clear" }).count()) === 0;
+    await page.evaluate(() => { const fm = document.createElement("form"); fm.method = "POST"; fm.action = "/auth/signout"; document.body.appendChild(fm); fm.submit(); }).catch(() => {});
+    await page.waitForTimeout(1500);
+    await ctx.setOffline(false);
+    await go(page, "/staff/cedars/customers");
+    ok("P2-B5 offline: a failed search says so and clears the earlier results; a sign-out that cannot reach the server leaves this browser signed in (as documented), but no search is left or comes back",
+       failedShown && !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0 && (await storedAnywhere(ctx, page, "zz offline")).length === 0, `${failedShown}`);
     await ctx.close(); }
 
   // ---- Paul's P2 (12 Dec): an old address carrying a search or a customer opens the clean page; and no address the
@@ -693,8 +742,20 @@ try {
     ok("P2-L an old link with a search or a customer opens the same page without it", !/[?&](q|c)=/.test(u1) && !/[?&]q=|findme/.test(u2) && u2.includes("date="), `${u1} | ${u2}`);
     await ctx.close(); legacyVisit = false; }
   // (Next's own image addresses carry "q=75", the image quality: that parameter is removed before the check)
-  { const bare = (u) => u.replace(/\/_next\/static\/[^?]*/, "").replace(/(\/_next\/image\?(?:[^#]*&)?)q=\d+(&|$)/, "$1$2");
-    const bad = seenUrls.filter((u) => /[?&](q|c)=|findme|pager|privacy(%20|\+| )guest|zz(%20|\+| )|walk(?!-in)|444|7700|player%3A|guest%3A/i.test(bare(u)));
+  // review of #441 (final): P2-URL failed intermittently. Its pattern matched "444", "7700" and "walk" ANYWHERE in an
+  // address. Measured on this run's 4,274 addresses with the old pattern, by re-drawing the random parts 2,000 times:
+  // the ids of records created during the run (a booking's id in ?b=…, random hex) make it fail in 5.0% of runs, Next's
+  // router tokens (?_rsc=…, 16 random characters) in 0.8% — no customer data involved either way. Now: router tokens,
+  // Next's own files and record ids (UUIDs; a customer key keeps its "player:"/"guest:" prefix, which is still caught)
+  // are removed first, and every pattern is a search or customer value this run actually typed (the phone fragments as
+  // typed or URL-encoded). All addresses are kept in SHOTS/requested-addresses.txt for audit.
+  { const bare = (u) => u.replace(/[?&]_rsc=[^&#]*/g, "").replace(/\/_next\/[^#]*/, "/_next/")
+                         .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<id>");
+    const TYPED = /[?&](q|c|key|search)=|findme|pager|privacy(%20|\+| )guest|zz(%20|\+| )|[=/]walk\b|71(%20|\+| )?444|444(%20|\+| )?9|7700(%20|\+| )?900|player(%3A|:)|guest(%3A|:)/i;
+    fs.writeFileSync(path.join(SHOTS, "requested-addresses.txt"), seenUrls.join("\n"));
+    const looseHits = seenUrls.filter((u) => /444|7700/.test(u) && !TYPED.test(bare(u)));
+    if (looseHits.length) console.log(`note P2-URL: ${looseHits.length} address(es) contain 444 or 7700 only inside Next's tokens or files or record ids, e.g. ${looseHits[0].slice(0, 120)}`);
+    const bad = seenUrls.filter((u) => TYPED.test(bare(u)));
     ok("P2-URL no address requested from the website in this run carries a customer's name, phone, search or customer key", seenUrls.length > 100 && bad.length === 0,
        `${seenUrls.length} addresses; ${bad.slice(0, 3).join(" ; ")}`); }
 } finally { await browser.close(); }

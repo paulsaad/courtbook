@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { bookingDate, clubLocalToUtc, dayBounds, hhmm, moveTarget, nextDayStart, nowMs, shiftDate, slotTimes, todayIn, toMin, weekStart } from "@/lib/time";
 import { explainBookingError } from "@/lib/report";
 import { deskBookingErrorText, deskMarkErrorText } from "@/lib/deskErrors";
-import { privateSearch } from "./privateSearch";
+import { handOff } from "./everyDateHandoff";
 import { blockErrorText, friendlyError, settlement, SETTLEMENT_TEXT, type Block, type Booking, type Club, type Court } from "@/lib/types";
 import { blockEndOptions, blockStartOptions, bookingSlotOptions, minToHhmm, pickSlots, type Busy } from "./durations";
 import { DESKTOP_QUERY, useDialog, useIsDesktop } from "@/components/useDialog";
@@ -1416,9 +1416,10 @@ function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen
   value: string; onChange: (v: string) => void; results: Booking[];
   courtName: (id: string | null) => string; tz: string; onOpen: (b: Booking) => void;
   /** R1 (0.9.0 workspace): the same name or phone on every date, from the database. Paul's P2: the name or phone is
-   *  posted (privateSearch), never put in the address */
+   *  handed to the Bookings page in memory (everyDateHandoff) and sent only in a POST body, never in an address */
   everyDateSlug?: string;
 }) {
+  const router = useRouter();
   const listRef = useRef<HTMLUListElement>(null);
   const items = () => Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
   const shown = value.trim().length > 0;
@@ -1454,11 +1455,8 @@ function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen
             </li>
           ))}
           {everyDateSlug && findSearchable(value) && (
-            <li><form action={privateSearch}>
-              <input type="hidden" name="slug" value={everyDateSlug} /><input type="hidden" name="area" value="bookings" />
-              <input type="hidden" name="op" value="every" /><input type="hidden" name="q" value={value.trim()} />
-              <button className="block w-full px-3 py-2 text-left font-semibold text-turf underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf">Search every date for “{value.trim()}”</button>
-            </form></li>
+            <li><button type="button" onClick={() => { handOff(everyDateSlug, value.trim()); router.push(`/staff/${everyDateSlug}/bookings`); }}
+              className="block w-full px-3 py-2 text-left font-semibold text-turf underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf">Search every date for “{value.trim()}”</button></li>
           )}
         </ul>
       )}
