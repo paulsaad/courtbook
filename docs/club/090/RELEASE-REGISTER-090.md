@@ -9,8 +9,8 @@ activation or production change has been made by Main.
 | What | Branch | Commit | State |
 |---|---|---|---|
 | Reviewed 0.9.0 backend baseline | #441 `club/090-c5` | `6c1b7da5ecd16070fe664cd9948bf312e9d29806` | preserved; drafts as at `b65541aa` |
-| Readiness tools, workflow steps, docs (this register) | `prep/090-readiness` (from `6c1b7da5`) | __PREP_HEAD__ | pushed; no PR |
-| **Integration rehearsal: the above + int** | `prep/090-readiness-int` | __INT_HEAD__ | the tree a promotion PR would start from (§3, I-1) |
+| Readiness tools, workflow steps, docs (this register) | `prep/090-readiness` (from `6c1b7da5`) | the head that contains this register | pushed; no PR |
+| **Integration rehearsal: the above + int** | `prep/090-readiness-int` | that head merged into the integration (draft #455, not for merge) | the tree a promotion PR would start from (§3, I-1) |
 | 0.8.0 line | `int/pilot-26nov-staging` | `e7209cba` | staging is at 0135 |
 | 0.8.0 website: staging-only test sign-in | #450 | `a7b409b8` | CI green, draft |
 | 0.8.0 website: no online payment offered while off | #451 | `adbb8f4e` | CI green, draft |
@@ -62,7 +62,7 @@ The 0149 value is reached by the staging path (with data, on a disposable cluste
 | **Production path from 0093** | `live_sequence_090.sh` (48 steps); `live_interrupt_090.sh` (each step killed before COMMIT, then applied) | PASS; **97/97** |
 | 0.8.0 clients at every per-file stage | stage-compat: website `e7209cba`, `56e79127`; app `b4a7498d`, `31002d48` (p0136–p0149) | 0 missing / 0 regressions / 0 refused at every stage |
 | 0.9.0 app at 0149 | stage-compat `e79a6256` (p7's own manual map) | 0 / 0 / 0 |
-| Full club090 matrix | __MATRIX__ | __MATRIX_RESULT__ |
+| Full club090 matrix | `matrix_wt.sh` on the integration head `e3f4a28d` (route matrix included) | **53/53 suites**; core 407/0; helper grants 4/4, strict 5/5, inventory PASS |
 | Core suite at 0.9.0, doors closed | `run.sh` with the 14 files, `LEGACY_CLOSED=1` | 407/0 |
 | Push at 0.9.0 | push 124, push_off 30, p801 21, controls 9 caught, badge 9, undo 11 | all pass |
 | Website routes × roles | `route_matrix.sh` (441 answers) | 10/10 |
@@ -72,7 +72,8 @@ The 0149 value is reached by the staging path (with data, on a disposable cluste
 | Backup workflow (main line) | backup-tls (5 new checks), compare, credential-environments, cases | all pass; schedule-control and gate-control caught |
 | Fixtures | `staging-club-fixture-090.sh` 22/22 (R7 coexistence, T2b census); `dfx090.sh` 29/29 | PASS |
 | 0.8.0 fixtures on staging (WS6) | run #354 + audit (39 OK, 10 INFO, 0 CHECK) + census | reviewed 12 Dec; retirement may proceed |
-| Deliberate-breakage controls | `controls/run.sh` | __CONTROLS__ |
+| Deliberate-breakage controls | `controls/run.sh` on the integration tree | **59 of 59 CAUGHT**, each proven applied (decisions noguard/replayfirst included: the hour no longer matters) |
+| Integration CI (#455) | draft PR, base int, not for merge | __CI455__ |
 
 ## 4. Findings of this campaign
 
@@ -86,6 +87,8 @@ The 0149 value is reached by the staging path (with data, on a disposable cluste
 | **F-B1** | A `pg_dump`/`pg_restore` copy shows a NULL ACL where the source had the owner-default text. The rights are identical; the attest fingerprint differs on restored copies | method | compare restored copies by effective privileges |
 | **F-B2** | `db-backup-staging` is not protected, but its push runs a workflow holding the staging backup secrets | security | proposal for Paul's settings (BACKUP-OPERATIONS-090.md §7) |
 | **O-W1** | A platform admin sees customer phones on the 0.8.0 desk calendar (logged), as D-A1 decides | observation | Paul may decide otherwise |
+| **F-T2** | CI `database-regression` on #455 failed at first: int's `migrations/sequence.sh` (G) forbade any step numbered 0136 in staging-db.yml, a rule written while 0136 meant the staged legacy restrict. Updated with the promotion (N1): 0136 may have a step only if the 0.9.0 steps apply the manifest's file byte for byte, and the restrict's sha256 is not in the manifest and the restrict is not in the folder. 61/61 locally; control: without the byte check, G fails | test rule (N1) | updated on `prep/090-readiness`; follows N1 |
+| **F-T1** | The browser journey `price_acceptance` failed every Sunday (Beirut): it books six days ahead, and courtbook_test keeps a core-suite Saturday rule for Padel 1 (10:00–12:00, $25), so the sheet rightly showed $25. It is pre-existing: reproduced on #441 `6c1b7da5` as well as on the integration. Fixed in the test, which now picks a time whose quote is the club-wide price it set; expectations unchanged; 11/11 on a Saturday | test defect (CI) | fixed on `prep/090-readiness`; int and its PRs (#450, #451) are still exposed on Sundays |
 | I3 control | My first 0149 drift control planted a function without a client grant, so 0149 rightly accepted it. Fixed to grant it; the refusal is now proven | test defect | fixed |
 | V3b control | My first effective-privilege check errored on both databases and compared two empty strings. Fixed; empty comparisons now fail | test defect | fixed |
 
