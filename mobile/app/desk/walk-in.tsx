@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useFollowingDay } from "../../lib/days";
 import { requireClub } from "../../components/desk/RequireClub";
 import { ScrollView, TextInput, View, StyleSheet } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -35,9 +36,8 @@ function WalkInScreen() {
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const c = info.data?.kind === "ok" ? info.data.value : null;
   const tz = c?.club.timezone ?? "Asia/Beirut";
-  const today = dayKey(new Date(), tz);
   const [court, setCourt] = useState<string | null>(params.court ?? null);
-  const [day, setDay] = useState(params.start ? dayKey(new Date(params.start), tz) : today);
+  const [day, setDay, today] = useFollowingDay(tz, params.start ? dayKey(new Date(params.start), tz) : null, false);   // date rollover (12 Dec)
   const [startMin, setStartMin] = useState<number | null>(params.start ? minuteOf(params.start, dayKey(new Date(params.start), tz), tz) : null);
   const [mins, setMins] = useState<number | null>(null);
   const [name, setName] = useState("");

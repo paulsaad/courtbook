@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useToday } from "../../lib/days";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireClub } from "../../components/desk/RequireClub";
@@ -30,7 +31,7 @@ function Hours() {
   const canEdit = offers(club.rank, "settings_edit");
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const tz = info.data?.kind === "ok" ? info.data.value.club.timezone : "Asia/Beirut";
-  const today = dayKey(new Date(), tz);
+  const today = useToday(tz);   // date rollover: midnight and the return to the foreground (12 Dec)
   const weekQ = useQuery({ queryKey: deskKey(d, "hours-week"), queryFn: () => d.source.hoursWeek(club.club_id) });
   const datesQ = useQuery({ queryKey: deskKey(d, "hours-dates"), queryFn: () => d.source.dateExceptions(club.club_id) });
   const outsideQ = useQuery({ queryKey: deskKey(d, "hours-outside"), queryFn: () => d.source.outsideHours(club.club_id) });

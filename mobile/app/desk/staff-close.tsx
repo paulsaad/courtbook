@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useFollowingDay } from "../../lib/days";
 import { ScrollView, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { requireClub } from "../../components/desk/RequireClub";
@@ -21,8 +22,7 @@ function StaffClose() {
   const club = d.club!;
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const tz = info.data?.kind === "ok" ? info.data.value.club.timezone : "Asia/Beirut";
-  const today = dayKey(new Date(), tz);
-  const [day, setDay] = useState(today);
+  const [day, setDay, today] = useFollowingDay(tz, null, true);   // date rollover: follows midnight (12 Dec)
   const rowsQ = useQuery({ queryKey: deskKey(d, "staff-close", day), queryFn: () => d.source.staffClose(club.club_id, day) });
   const checkQ = useQuery({ queryKey: deskKey(d, "staff-close-check", day), queryFn: () => d.source.staffCloseCheck(club.club_id, day) });
   const days = Array.from({ length: 8 }, (_, i) => addDays(today, -i));

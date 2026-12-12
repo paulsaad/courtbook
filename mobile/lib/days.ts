@@ -42,6 +42,24 @@ export function useOnNewDay(today: string, fn: () => void): void {
   useEffect(() => { if (today !== seen.current) { seen.current = today; fn(); } }, [today]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/**
+ * A screen's selected day that follows the date (date rollover, 12 Dec): when today changes (midnight while open, or the
+ * return to the foreground), a selection that was on the old today moves to the new today; on a screen that offers no
+ * past days, a selection that has become past moves to today too. Any other day the person chose stays.
+ */
+export function useFollowingDay(tz: string, initial: string | null, allowPast: boolean): [string, (d: string) => void, string] {
+  const today = useToday(tz);
+  const [day, setDay] = useState(initial ?? today);
+  const seen = useRef(today);
+  useEffect(() => {
+    const was = seen.current;
+    if (was === today) return;
+    seen.current = today;
+    setDay((d) => (d === was || (!allowPast && d < today) ? today : d));
+  }, [today, allowPast]);
+  return [day, setDay, today];
+}
+
 /** Whether a selected date is no longer offered: before today, or after the window's end once the club's own window
  *  is known (until then the strip uses a 14-day default, and a link's later date must not be thrown away). */
 export function dateLeftWindow(date: string, days: Day[], windowKnown: boolean): boolean {

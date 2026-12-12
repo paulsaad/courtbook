@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useToday } from "../../lib/days";
 import { requireClub } from "../../components/desk/RequireClub";
 import { RefreshControl, ScrollView, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -45,7 +46,7 @@ function Money() {
   const tz = club.timezone;
   const params = useLocalSearchParams<{ booking?: string; day?: string }>();
   const [selected, setSelected] = useState<string | null>(params.booking ?? null);
-  const today = dayKey(new Date(), tz);
+  const today = useToday(tz);   // date rollover: midnight and the return to the foreground (12 Dec)
   const day = params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : today;
   const rows = useQuery({ queryKey: deskKey(d, "money", day), queryFn: () => d.source.moneyDay(club.club_id, day), refetchInterval: 30_000 });
   const drawer = useQuery({ queryKey: deskKey(d, "drawer"), queryFn: () => d.source.cashSession(club.club_id) });

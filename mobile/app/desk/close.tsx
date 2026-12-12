@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useFollowingDay } from "../../lib/days";
 import { requireClub } from "../../components/desk/RequireClub";
 import { ScrollView, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -28,9 +29,8 @@ function CloseCourt() {
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const c = info.data?.kind === "ok" ? info.data.value : null;
   const tz = c?.club.timezone ?? "Asia/Beirut";
-  const today = dayKey(new Date(), tz);
+  const [day, setDay, today] = useFollowingDay(tz, null, false);   // date rollover: follows midnight; no past days (12 Dec)
   const [court, setCourt] = useState<string | null>(null);
-  const [day, setDay] = useState(today);
   const [start, setStart] = useState<number | null>(null);
   const [end, setEnd] = useState<number | null>(null);
   const [reason, setReason] = useState("Maintenance");

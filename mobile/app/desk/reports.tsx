@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useToday } from "../../lib/days";
 import { RefreshControl, ScrollView, TextInput, View } from "react-native";
 import { requireClub } from "../../components/desk/RequireClub";
 import { useQuery } from "@tanstack/react-query";
@@ -72,7 +73,7 @@ function Reports() {
   const club = d.club!;
   const tz = club.timezone;
   const sportName = useSportName();
-  const today = dayKey(new Date(), tz);
+  const today = useToday(tz);   // date rollover: midnight and the return to the foreground (12 Dec)
   const [range, setRange] = useState<Range>("this_week");
   const [custom, setCustom] = useState({ from: addDays(today, -13), to: today });
   const [draft, setDraft] = useState(custom);

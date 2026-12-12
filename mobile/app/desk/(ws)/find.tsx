@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useToday } from "../../../lib/days";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -31,7 +32,7 @@ export default function Find() {
   const [text, setText] = useState("");
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const tz = club.timezone;
-  const today = dayKey(new Date(), tz);
+  const today = useToday(tz);   // date rollover: midnight and the return to the foreground (12 Dec)
   // WS9: ask the server once typing pauses; clearing applies at once
   const [term, setTerm] = useState("");
   useEffect(() => {
