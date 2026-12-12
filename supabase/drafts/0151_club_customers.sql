@@ -37,8 +37,15 @@ grant execute on function phone_query(text) to authenticated;
 -- Does a stored number match what was typed? The typed digits must be the START of the stored number's digits (both
 -- normalised). Campaign III (WS4): matching anywhere inside the number let a full Lebanese number match an unrelated
 -- foreign one ("03 123 456" inside "+1 312 345 6789"); a number is searched from its beginning, as the desk reads it.
+-- 13 Dec (review of #441 at 84c9c0d6): the rule itself works on DIGITS, so that club_customers' grouped path, which
+-- normalises each distinct stored number once, applies the very same rule (phone_digits_match) and not a copy of it.
+create or replace function phone_digits_match(p_digits text, p_query_digits text) returns boolean language sql immutable as $$
+  select coalesce(length(p_query_digits) >= 3 and starts_with(coalesce(p_digits, ''), p_query_digits), false)
+$$;
+revoke all on function phone_digits_match(text, text) from public, anon;
+grant execute on function phone_digits_match(text, text) to authenticated;
 create or replace function phone_matches(p_stored text, p_query_digits text) returns boolean language sql immutable as $$
-  select coalesce(length(p_query_digits) >= 3 and starts_with(phone_digits(coalesce(p_stored, '')), p_query_digits), false)
+  select phone_digits_match(phone_digits(coalesce(p_stored, '')), p_query_digits)
 $$;
 revoke all on function phone_matches(text, text) from public, anon;
 grant execute on function phone_matches(text, text) to authenticated;
@@ -130,7 +137,7 @@ begin
     -- so the key's coalesce(phone_digits(guest_phone), '') is d; a player's ph is the account's phone or the booking's
     select x.*, coalesce(pd.d, '') d from x left join pd on pd.ph = x.ph
      where everyone                                                            -- no search: everyone
-        or (length(qd) >= 3 and starts_with(coalesce(pd.d, ''), qd))),         -- = phone_matches(ph, qd)
+        or phone_digits_match(pd.d, qd)),                                        -- = phone_matches(ph, qd): the same rule, on digits
   g as (
     -- stage 3: one row per customer
     select case when y.player_id is not null then 'player:' || y.player_id else 'guest:' || y.gname || '|' || y.d end k,

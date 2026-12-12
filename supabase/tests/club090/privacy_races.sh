@@ -11,6 +11,7 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_prv_races
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1; rm -f "$CNT"' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL |^DETAIL|^HINT' | tail -1; }
@@ -21,8 +22,9 @@ J() { python3 -c 'import sys,json; d=json.loads(sys.stdin.read()); f=lambda r: (
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
 if [ "${CONTROL:-}" = nolock ]; then
-  q "do \$\$ declare d text := pg_get_functiondef('club_remove_guest_details'::regproc); begin if position('if club_member_can(p_club, 2) then' in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, 'if club_member_can(p_club, 2) then', 'if club_member_rank_at_least(p_club, 2) then'); end \$\$" >/dev/null
+  mutate_fn $T club_remove_guest_details 'if club_member_can(p_club, 2) then' 'if club_member_rank_at_least(p_club, 2) then'
 fi
+mutation_required
 OWN=c9000000-0000-4000-8000-00000000a001; MAN=c9000000-0000-4000-8000-00000000a002; REC=c9000000-0000-4000-8000-00000000a003
 ADM2=c9000000-0000-4000-8000-00000000a0f2; MAN2=c9000000-0000-4000-8000-00000000a0e7
 CED=c9000000-0000-4000-8000-0000000c0001

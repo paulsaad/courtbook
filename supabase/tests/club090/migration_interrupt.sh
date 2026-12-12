@@ -16,6 +16,7 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; T=club090_mig; R=club090_mig_ref
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
 DRAFT_UNTIL=0139 FIXTURE=0 PSQL="$PSQL" bash supabase/tests/club090/build.sh $T >/dev/null || { echo "base build failed"; exit 2; }
@@ -51,6 +52,7 @@ k=136
 for f in $LIST; do
   if [ "${CONTROL:-}" = commit ] && [ "$(basename "$f")" = 0151_club_customers.sql ]; then
     { echo "begin;"; cat "$f"; echo; echo "commit;"; } > /tmp/club090_mig_control.sql; f=/tmp/club090_mig_control.sql; NAMEF=0151_club_customers.sql
+    mutate_note "commit: 0151 run with its own begin/commit inside the step's transaction" grep -qx 'commit;' /tmp/club090_mig_control.sql
   else NAMEF=$(basename "$f"); fi
   NEW=$(printf '%04d' $k)_$(echo "$NAMEF" | cut -c6-)
   B=$(fp $T); BD=$(data $T); parts $T > /tmp/club090_mig_before.txt
@@ -70,5 +72,6 @@ done
 [ "$(fp $T)" = "$(fp $R)" ] || { echo "     (Z1 differences:)"; diff <(parts $R) <(parts $T) | head -8 | cut -c1-200; }
 chk "Z1 after the 14 interrupted-then-applied files, the schema equals a build that was never interrupted" "$(fp $T)" "$(fp $R)"
 echo; echo "$n checks, $fails failed"
+mutation_required
 [ $fails = 0 ] && echo "MIGRATION INTERRUPTION: PASS" || echo "MIGRATION INTERRUPTION: FAIL"
 exit $([ $fails = 0 ] && echo 0 || echo 1)

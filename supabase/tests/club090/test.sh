@@ -6,6 +6,7 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_test
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement' | { o=$(cat); e=$(echo "$o" | grep -m1 '^ERR '); [ -n "$e" ] && echo "$e" || echo "$o" | tail -1; }; }
@@ -19,21 +20,26 @@ CED=c9000000-0000-4000-8000-0000000c0001; TRI=c9000000-0000-4000-8000-0000000c00
 
 case "${CONTROL:-}" in
   "") ;;
-  nogate)   q "create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as \$\$ select true \$\$" >/dev/null; echo "CONTROL nogate: every member passes every gate" ;;
+  nogate)   mutate_sql $T nogate "create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as \$\$ select true \$\$" \
+              "select prosrc ~ '^\s*select true\s*$' from pg_proc where oid = 'club_rank_at_least(uuid,int)'::regprocedure"; echo "CONTROL nogate: every member passes every gate" ;;
   blockfree|cancelcount)
     orig=$(sed -n '/^create or replace function club_court_days/,/^\$\$;/p' supabase/drafts/0142_club_portal_reads.sql)
     if [ "$CONTROL" = blockfree ]; then
-      mut=$(echo "$orig" | sed 's/coalesce((select sum(range_minutes(b.period \* d.open_r)) from bl b where b.court_id = k.id and b.period \&\& d.open_r), 0)/0::numeric/')
+      # review of #441 at 84c9c0d6: this pattern was stale since C6 (10 Dec, multiranges) and the control silently did
+      # nothing; lib/mutate.sh now refuses that. The current closure sum:
+      mut=$(echo "$orig" | sed 's/coalesce((select sum(mr_minutes(tstzmultirange(b.period) \* d.open_r)) from bl b where b.court_id = k.id and b.period \&\& d.open_r), 0)/0::numeric/')
       echo "CONTROL blockfree: closures not taken off the available time"
     else
       mut=$(echo "$orig" | sed "s/filter (where x.status in ('confirmed', 'no_show') and x.period \&\& d.open_r) as booked/filter (where x.status in ('confirmed', 'no_show', 'cancelled') and x.period \&\& d.open_r) as booked/")
       echo "CONTROL cancelcount: cancelled bookings counted as booked time"
     fi
-    [ "$mut" != "$orig" ] || { echo "CONTROL $CONTROL did not change the function (stale pattern)"; exit 2; }
-    q "$mut" >/dev/null ;;
-  utcday) q "$(sed -n '/^create or replace function club_period_report/,/^\$\$;/p' supabase/drafts/0141_club_money.sql | sed 's/p_from >= (now() at time zone tz)::date - (club_policy_int/p_from >= current_date - (club_policy_int/')" >/dev/null; echo "CONTROL utcday: the manager window counted in the server's UTC date" ;;
+    mutate_text $T $CONTROL "$orig" "$mut" ;;
+  # utcday (retired 13 Dec): the manager's money window moved from club_period_report into club_money_day_visible
+  # (0141, Campaign IV); its pattern matched nothing and the control silently did nothing. The same defect (the window
+  # counted in UTC) is planted deterministically, at exact instants, by money_window_time.sh CONTROL=utc.
   *) echo "unknown CONTROL"; exit 2 ;;
 esac
+mutation_required
 
 echo "== a small club whose figures are worked out by hand (2 courts, 08:00–12:00, 60-min grid, \$10 an hour)"
 X=c9000000-0000-4000-8000-0000000c00ee; XA=c9000000-0000-4000-8000-0000000d0ee1; XB=c9000000-0000-4000-8000-0000000d0ee2

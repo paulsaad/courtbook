@@ -11,16 +11,16 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_reconcile
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL |^DETAIL|^HINT' | tail -1; }
 case "${CONTROL:-}" in
-  swap) q "do \$\$ declare d text := pg_get_functiondef('club_period_report'::regproc); begin
-           if position('l.method = ''cash''' in d) = 0 then raise exception 'control text not found'; end if;
-           execute replace(d, 'l.method = ''cash''', 'l.method = ''card'''); end \$\$" >/dev/null ;;
-  waive) q "do \$\$ declare d text := pg_get_functiondef('booking_money'::regproc); begin execute replace(d, '''waiver''', '''zz_waiver'''); end \$\$" >/dev/null ;;
+  swap)  mutate_fn $T club_period_report "l.method = 'cash'" "l.method = 'card'" ;;
+  waive) mutate_fn $T booking_money "'waiver'" "'zz_waiver'" ;;   # before: no check at all (a stale pattern ran unmutated)
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
+mutation_required
 LOAD=${LOAD:-90}
 if [ "$LOAD" != 0 ]; then
   W=$(mktemp -d); chmod 755 "$W"; cp supabase/tests/club090/sustained.mjs "$W/"

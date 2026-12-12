@@ -22,12 +22,14 @@ as() { local r; r=$($PSQL -X -q -At -d $T -c "set role authenticated; set reques
   case "$r" in *ERROR:*) echo "$r" | sed 's/^.*ERROR:  //; s/[: ].*//';; *) echo "${r:-ok}";; esac; }
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
-redef() { q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, \$x\$$3\$x\$); end \$\$"; }
+. supabase/tests/lib/mutate.sh
+redef() { mutate_fn $T "$1" "$2" "$3"; }   # review of #441 at 84c9c0d6: a stale pattern stops the suite (lib/mutate.sh)
 case "${CONTROL:-}" in
   overview) redef club_overview "if v_rank >= 2 and not club_money_day_visible(p_club, v_day) then" "if false then" ;;
   ledger)   redef club_booking_ledger "if not club_money_day_visible(c," "if false and not club_money_day_visible(c," ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
+mutation_required
 OWN=c9000000-0000-4000-8000-00000000a001; MAN=c9000000-0000-4000-8000-00000000a002; REC=c9000000-0000-4000-8000-00000000a003
 ADM=c9000000-0000-4000-8000-00000000a005; PLY=c9000000-0000-4000-8000-00000000a006
 ADMX=c9000000-0000-4000-8000-00000000a0e1; FORM=c9000000-0000-4000-8000-00000000a0e2

@@ -10,12 +10,14 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_gates
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1; }
 n=0; f=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else f=$((f+1)); echo "FAIL $1: wanted [$3], got [$2]"; fi; }
-if [ "${CONTROL:-}" = reapply ]; then $PSQL -X -q -d $T -1 -f supabase/migrations/0105_fee_online_payments.sql >/dev/null 2>&1; echo "CONTROL reapply: 0105 applied again"; fi
+if [ "${CONTROL:-}" = reapply ]; then mutate_note "reapply: 0105 applied again" $PSQL -X -q -d $T -1 -v ON_ERROR_STOP=1 -f supabase/migrations/0105_fee_online_payments.sql; fi
+mutation_required
 GATED=$(python3 - <<'PYEND'
 import re
 s=open('supabase/drafts/0140_club_roles.sql').read()

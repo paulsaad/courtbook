@@ -6,6 +6,7 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=club090; T=club090_fin
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement' | tail -1; }
@@ -13,10 +14,13 @@ as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.s
 n=0; f=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else f=$((f+1)); echo "FAIL $1: wanted [$3], got [$2]"; fi; }
 if [ "${CONTROL:-}" = before ]; then
-  $PSQL -X -q -d $T -c "drop function club_period_report(uuid, date, date)" >/dev/null
-  git show ea6eaf35:supabase/drafts/0141_club_money.sql | awk '/^create or replace function club_period_report\(/,/^end \$\$;/' | $PSQL -X -q -d $T >/dev/null
+  was=$($PSQL -X -At -d $T -c "select md5(pg_get_functiondef('club_period_report(uuid,date,date)'::regprocedure))")
+  old=$(git show ea6eaf35:supabase/drafts/0141_club_money.sql | awk '/^create or replace function club_period_report\(/,/^end \$\$;/')
+  [ -n "$old" ] || mut_fail "before: the ea6eaf35 report is not readable"
+  mutate_sql $T before "drop function club_period_report(uuid, date, date); $old" "select md5(pg_get_functiondef('club_period_report(uuid,date,date)'::regprocedure)) <> '$was'"
   echo "CONTROL before: the report as at ea6eaf35"
 fi
+mutation_required
 OWN=c9000000-0000-4000-8000-00000000a001; REC=c9000000-0000-4000-8000-00000000a003; PLY=c9000000-0000-4000-8000-00000000a006
 Z=c9000000-0000-4000-8000-0000000c00f1; K=c9000000-0000-4000-8000-0000000d0f11
 # one court, open 07:00–23:00, $10 an hour, 6-hour cut-off; the owner of Cedars owns it

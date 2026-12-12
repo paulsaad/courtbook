@@ -7,10 +7,12 @@ PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_notes_t
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | tail -1; }
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 # CONTROL=nopurge (11 Dec): the closure trigger removed → N12 must fail (B7 not wired)
-[ "${CONTROL:-}" = nopurge ] && q "drop trigger booking_notes_purge_on_closure on bookings" >/dev/null
+[ "${CONTROL:-}" = nopurge ] && mutate_sql $T nopurge "drop trigger booking_notes_purge_on_closure on bookings" "select not exists (select 1 from pg_trigger where tgname = 'booking_notes_purge_on_closure')"
 # CONTROL=noremoved (WS2): add_booking_note without its customer_removed refusal → N13 and N15 must fail
-[ "${CONTROL:-}" = noremoved ] && q "do \$\$ declare d text := pg_get_functiondef('add_booking_note'::regproc); begin if position('if b.customer_removed_at is not null then' in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, 'if b.customer_removed_at is not null then', 'if false then'); end \$\$"
+[ "${CONTROL:-}" = noremoved ] && mutate_fn $T add_booking_note 'if b.customer_removed_at is not null then' 'if false then'
+mutation_required
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement' | { o=$(cat); e=$(echo "$o" | grep -m1 '^ERR '); [ -n "$e" ] && echo "$e" || echo "$o" | tail -1; }; }
 anon() { $PSQL -X -q -At -d $T -c "set role anon;" -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | tail -1; }
 n=0; fails=0

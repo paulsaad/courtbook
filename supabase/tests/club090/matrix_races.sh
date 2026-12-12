@@ -14,13 +14,11 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_matrix
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
-if [ "${CONTROL:-}" = nolock ]; then
-  $PSQL -X -q -d $T -c "do \$\$ declare d text := pg_get_functiondef('record_reception_payment(uuid,bigint,text,uuid,bigint,integer)'::regprocedure);
-    begin if position('perform 1 from bookings where id = p_booking for update;' in d) = 0 then raise exception 'control text not found'; end if;
-    execute replace(d, 'perform 1 from bookings where id = p_booking for update;', 'perform 1;'); end \$\$" >/dev/null || exit 2
-fi
+[ "${CONTROL:-}" = nolock ] && mutate_fn $T 'record_reception_payment(uuid,bigint,text,uuid,bigint,integer)' 'perform 1 from bookings where id = p_booking for update;' 'perform 1;'
+mutation_required
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL |^DETAIL|^HINT' | tail -1; }
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL |^DETAIL|^HINT' | head -1 | sed 's/^.*ERROR:  /ERR /' | cut -c1-80; }
 LS() { sudo -u postgres env PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} node supabase/tests/lib/lockstep.mjs $T "$@"; }
@@ -33,8 +31,18 @@ REC=c9000000-0000-4000-8000-00000000a003; ADM=c9000000-0000-4000-8000-00000000a0
 SQ=c9000000-0000-4000-8000-00000000d107; T2=c9000000-0000-4000-8000-00000000d106
 read -r P1 P2 <<< "$(q "select string_agg(id::text, ' ') from (select id from profiles where id::text like 'c9000000-%' and id not in (select profile_id from club_staff) order by id limit 2) x")"
 q "update profiles set rules_accepted_at = coalesce(rules_accepted_at, now()) where id in ('$P1', '$P2')" >/dev/null 2>&1
-at() { q "select (date '$1' + time '$2') at time zone 'Asia/Beirut'"; }
-day() { q "select ((now() at time zone 'Asia/Beirut')::date + $1)::text"; }
+TZC=Asia/Beirut   # the club's zone for at() and day(); see noon_zone
+at() { q "select (date '$1' + time '$2') at time zone '$TZC'"; }
+day() { q "select ((now() at time zone '$TZC')::date + $1)::text"; }
+# review of #441 at 84c9c0d6: a block that needs "a booking of today, still ahead" is never NOT RUN because of the hour.
+# Late in Beirut, Cedars is moved, in this scratch copy only and for that block only, to the whole-hour zone where it is
+# now about noon; every time in the block (at, day) and the club's own "today" then follow that zone.
+noon_zone() { q "select case when o = 0 then 'Etc/GMT' when o > 0 then 'Etc/GMT-' || o else 'Etc/GMT+' || (-o) end from (select round(12 - (extract(hour from now() at time zone 'UTC') + extract(minute from now() at time zone 'UTC') / 60.0))::int o) x"; }
+noon_move() { MOVED=""; [ "$LATE" = t ] && return 0
+  MOVED=$(q "select timezone from clubs where id = '$CED'"); TZC=$(noon_zone)
+  q "update clubs set timezone = '$TZC' where id = '$CED'" >/dev/null
+  if [ "$(q "select timezone from clubs where id = '$CED'")" = "$TZC" ]; then LATE=t; echo "     (late in Beirut: Cedars runs this block in $TZC, about noon there; scratch copy only)"; else TZC=Asia/Beirut; MOVED=""; fi; }
+noon_back() { [ -n "${MOVED:-}" ] && { q "update clubs set timezone = '$MOVED' where id = '$CED'" >/dev/null; TZC=Asia/Beirut; MOVED=""; }; return 0; }
 q "update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where court_id in ('$SQ', '$T2') and status in ('confirmed', 'pending')
      and start_at >= (now() at time zone 'Asia/Beirut')::date + 59 and start_at < (now() at time zone 'Asia/Beirut')::date + 92" >/dev/null
 clear() {  # court day from to: nothing live there before a pair (other suites' and the seed's rows on that slot cancelled)
@@ -96,6 +104,7 @@ chk "X4b the payment first; the cancellation waits, then cancels; the whole paym
 
 echo "== X5 cancel vs check-in (a booking of today)"
 LATE=$(q "select (now() at time zone 'Asia/Beirut')::time < time '20:30'")
+noon_move
 if [ "$LATE" = t ]; then
   D=$(day 0); B=$(walkin $SQ $D 22:00 23:00)
   chk "X5a the cancellation first; the check-in waits, then is refused (not_confirmed)" \
@@ -107,6 +116,7 @@ if [ "$LATE" = t ]; then
     "True ok $( [ "$(echo $R | cut -d' ' -f3)" = ok ] && echo cancelled || echo arrived) 0"
   echo "     (X5b's cancellation answered: $(echo $R | cut -d' ' -f3-))"
 else echo "NOT RUN X5 (the Beirut clock is past 20:30: no booking of today left ahead to check in; rerun before 20:30)"; fi
+noon_back
 
 echo "== X6 cancel vs reschedule acceptance"
 x6() {

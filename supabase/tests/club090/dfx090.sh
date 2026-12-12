@@ -15,13 +15,17 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_dfx; F=supabase/fixtures/dfx-090-club
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1; rm -f /tmp/dfx090_*' EXIT
 case "${CONTROL:-}" in
-  nogate)   $PSQL -X -q -d $T -c "create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as \$\$ select club_rank(p_club) >= p_min or is_admin() \$\$" >/dev/null ;;
-  nopolicy) $PSQL -X -q -d $T -c "drop policy \"clubs: read\" on clubs; create policy \"clubs: read\" on clubs for select using (club_readable_by_me(id, is_demo))" >/dev/null ;;
+  nogate)   mutate_sql $T nogate "create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as \$\$ select club_rank(p_club) >= p_min or is_admin() \$\$" \
+              "select position('or is_admin()' in pg_get_functiondef('club_rank_at_least(uuid,int)'::regprocedure)) > 0" ;;
+  nopolicy) mutate_sql $T nopolicy "drop policy \"clubs: read\" on clubs; create policy \"clubs: read\" on clubs for select using (club_readable_by_me(id, is_demo))" \
+              "select position('club_readable_by_me' in pg_get_expr(polqual, polrelid)) > 0 from pg_policy where polname = 'clubs: read'" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
+mutation_required
 MARK="set courtbook.fixture_target = 'local-disposable'"   # the loader's target mark, set in the loading session itself
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL |^DETAIL|^HINT|^NOTICE' | tail -1; }
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL |^DETAIL|^HINT' | head -1 | sed 's/^.*ERROR:  /ERR /' | cut -c1-60; }

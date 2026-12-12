@@ -32,8 +32,8 @@ q "update app_settings set value = 'refused' where key = 'club090.admin_club_cha
 #   od3       the members-only money reads admit the platform admin again                       → F1
 #   exempt    the insert reset without in_service_before_090 and is_demo (the review's finding)   → X1, X2
 #   demo      the update guard without the demo flag                                             → X3, X4
-redef() {  # <function> <old text> <new text>
-  q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, \$x\$$3\$x\$); end \$\$" ; }
+. supabase/tests/lib/mutate.sh
+redef() { mutate_fn $T "$1" "$2" "$3"; }   # review of #441 at 84c9c0d6: a stale pattern stops the suite (lib/mutate.sh)
 case "${CONTROL:-}" in
   generic)   redef club_can "if rank_of(r) >= p_min then return true; end if;" "if rank_of(r) >= p_min or club_setup_admin(p_club, 'identity') then return true; end if;" ;;
   selfowner) redef admin_set_club_owner "then raise exception 'self_assignment'" "then null" ;;
@@ -44,6 +44,7 @@ case "${CONTROL:-}" in
   od3)       redef club_member_rank_at_least "select auth.uid() is not null" "select club_rank_at_least(p_club, p_min) or auth.uid() is not null" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
+mutation_required
 LOG() { q "select count(*) from club_access_log where club_id = '$1' and actor = '$ADM' and action = 'admin_access' and reason = 'onboarding: $2'"; }
 OK() { local r; r=$(as "$1" "$2"); case "$r" in ERR*) echo "$r";; *) echo ok;; esac; }
 

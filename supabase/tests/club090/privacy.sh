@@ -20,7 +20,8 @@ q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE 
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL |^DETAIL|^HINT' | { o=$(cat); e=$(echo "$o" | grep -m1 '^ERR '); [ -n "$e" ] && echo "$e" | cut -c1-60 || echo "$o" | tail -1; }; }
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
-redef() { q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, \$x\$$3\$x\$); end \$\$"; }
+. supabase/tests/lib/mutate.sh
+redef() { mutate_fn $T "$1" "$2" "$3"; }   # review of #441 at 84c9c0d6: a stale pattern stops the suite (lib/mutate.sh)
 case "${CONTROL:-}" in
   noflag) redef club_ledger_immutable "if tg_op = 'UPDATE' and current_setting" "if false and current_setting" ;;
   wide)   redef club_ledger_immutable "and (to_jsonb(new) - 'reason') = (to_jsonb(old) - 'reason')" "and true" ;;
@@ -28,6 +29,7 @@ case "${CONTROL:-}" in
             "select array_agg(distinct b2.id order by b2.id) into ids from bookings b1 join bookings b2 on b2.club_id = b1.club_id and b2.player_id is null and lower(btrim(b2.guest_name)) = lower(btrim(b1.guest_name)) and coalesce(phone_digits(b2.guest_phone), '') = coalesce(phone_digits(b1.guest_phone), '') and b2.customer_removed_at is null where b1.id = any(p_bookings); p_bookings := ids;" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
+mutation_required
 OWN=c9000000-0000-4000-8000-00000000a001; MAN=c9000000-0000-4000-8000-00000000a002; REC=c9000000-0000-4000-8000-00000000a003
 OTH=c9000000-0000-4000-8000-00000000a004; ADM=c9000000-0000-4000-8000-00000000a005; PLY=c9000000-0000-4000-8000-00000000a006
 CED=c9000000-0000-4000-8000-0000000c0001; TRI=c9000000-0000-4000-8000-0000000c0002

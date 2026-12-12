@@ -6,7 +6,7 @@ import { memberOf } from "../memberOf";
 
 export type Found = { booking_id: string; court_id: string; court_name: string; start_at: string; end_at: string; status: string; source: string;
   name: string | null; phone: string | null; upcoming: boolean; total_matches: number };
-export type FindAnswer = { ok: true; rows: Found[]; total: number } | { ok: false; error: "not_member" | "too_short" | "failed" };
+export type FindAnswer = { ok: true; rows: Found[]; total: number; rank: number; viewer: string } | { ok: false; error: "not_member" | "too_short" | "failed" };
 const PAGE = 50;   // the same as BookingsView
 const ymd = (v: unknown) => { const s = String(v ?? ""); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; };
 
@@ -20,5 +20,5 @@ export async function findEveryDate(slug: string, q: string, from: string, to: s
     p_from: ymd(from), p_to: ymd(to) });
   if (error) return { ok: false, error: "failed" };
   const rows = (data ?? []) as Found[];
-  return { ok: true, rows, total: Number(rows[0]?.total_matches ?? 0) };
+  return { ok: true, rows, total: Number(rows[0]?.total_matches ?? 0), rank: m.club.rank, viewer: m.viewer };
 }

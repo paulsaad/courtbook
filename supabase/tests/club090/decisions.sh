@@ -25,22 +25,35 @@ LS() { sudo -u postgres env PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} nod
 J() { python3 -c 'import sys,json; d=json.loads(sys.stdin.read()); f=lambda r: "ok" if r["ok"] else "ERR " + r["error"].split(":")[0].split(" ")[0]; print(d["waited"], f(d["a"]), f(d["b"]))'; }
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
-redef() { q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, \$x\$$3\$x\$); end \$\$" >/dev/null || exit 2; }
+. supabase/tests/lib/mutate.sh
+redef() { mutate_fn $T "$1" "$2" "$3"; }   # review of #441 at 84c9c0d6: a stale pattern stops the suite (lib/mutate.sh)
 case "${CONTROL:-}" in
-  noguard) q "drop trigger bookings_arrived_cancel_guard on bookings" >/dev/null ;;
+  noguard) mutate_sql $T noguard "drop trigger bookings_arrived_cancel_guard on bookings" "select not exists (select 1 from pg_trigger where tgname = 'bookings_arrived_cancel_guard')" ;;
   replayfirst) redef club_cancel_after_arrival "if v_court is not null then perform 1 from courts where id = v_court for update; end if;" "if exists (select 1 from booking_desk_events where request_id = p_request) then return jsonb_build_object('booking', p_booking, 'replayed', true); end if; if v_court is not null then perform 1 from courts where id = v_court for update; end if;" ;;
   nodrawerlock) redef owner_close_cash_session "select * into s from cash_sessions where id = p_session for update;" "select * into s from cash_sessions where id = p_session;" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
+mutation_required
 CED=c9000000-0000-4000-8000-0000000c0001; OWN=c9000000-0000-4000-8000-00000000a001; MAN=c9000000-0000-4000-8000-00000000a002
 REC=c9000000-0000-4000-8000-00000000a003; SQ=c9000000-0000-4000-8000-00000000d107; T2=c9000000-0000-4000-8000-00000000d106
 REC2=c9000000-0000-4000-8000-00000000a0d1; REC3=c9000000-0000-4000-8000-00000000a0d2
 read -r P1 P2 <<< "$(q "select string_agg(id::text, ' ') from (select id from profiles where id::text like 'c9000000-%' and id not in (select profile_id from club_staff) and not ('admin' = any(roles)) order by id limit 2) x")"
 q "insert into auth.users (id, email) values ('$REC2', 'rec2.dec@club090.test'), ('$REC3', 'rec3.dec@club090.test');
    insert into club_staff (club_id, profile_id, role) values ('$CED', '$REC2', 'receptionist'), ('$CED', '$REC3', 'receptionist')" >/dev/null
-at() { q "select (date '$1' + time '$2') at time zone 'Asia/Beirut'"; }
-day() { q "select ((now() at time zone 'Asia/Beirut')::date + $1)::text"; }
-clear() { q "update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where court_id = '$1' and status in ('confirmed', 'pending') and period && tstzrange('$(at $2 $3)', '$(at $2 $4)')" >/dev/null; }
+TZC=Asia/Beirut   # the club's zone for at() and day(); see noon_zone
+at() { q "select (date '$1' + time '$2') at time zone '$TZC'"; }
+day() { q "select ((now() at time zone '$TZC')::date + $1)::text"; }
+# review of #441 at 84c9c0d6: a block that needs "a booking of today, still ahead" is never NOT RUN because of the hour.
+# Late in Beirut, Cedars is moved, in this scratch copy only and for that block only, to the whole-hour zone where it is
+# now about noon; every time in the block (at, day) and the club's own "today" then follow that zone.
+noon_zone() { q "select case when o = 0 then 'Etc/GMT' when o > 0 then 'Etc/GMT-' || o else 'Etc/GMT+' || (-o) end from (select round(12 - (extract(hour from now() at time zone 'UTC') + extract(minute from now() at time zone 'UTC') / 60.0))::int o) x"; }
+noon_move() { MOVED=""; [ "$LATE" = t ] && return 0
+  MOVED=$(q "select timezone from clubs where id = '$CED'"); TZC=$(noon_zone)
+  q "update clubs set timezone = '$TZC' where id = '$CED'" >/dev/null
+  if [ "$(q "select timezone from clubs where id = '$CED'")" = "$TZC" ]; then LATE=t; echo "     (late in Beirut: Cedars runs this block in $TZC, about noon there; scratch copy only)"; else TZC=Asia/Beirut; MOVED=""; fi; }
+noon_back() { [ -n "${MOVED:-}" ] && { q "update clubs set timezone = '$MOVED' where id = '$CED'" >/dev/null; TZC=Asia/Beirut; MOVED=""; }; return 0; }
+clear() { q "update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where court_id = '$1' and status in ('confirmed', 'pending') and period && tstzrange('$(at $2 $3)', '$(at $2 $4)');
+     delete from blocks where court_id = '$1' and period && tstzrange('$(at $2 $3)', '$(at $2 $4)')" >/dev/null; }   # as matrix_races: a fixture closure on that slot too (the noon zone can land on one)
 walkin() { clear $1 $2 $3 $4; as ${5:-$REC} "select staff_book('$CED', '$1', '$(at $2 $3)', '$(at $2 $4)', 'Decisions walk-in', null)"; }
 appb() { clear $2 $3 $4 $5; q "insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source, price_usd, fee_usd, created_by)
      values ('$CED', '$2', '$1', '$(at $3 $4)', '$(at $3 $5)', 'confirmed', 'app', quote_price('$2', '$(at $3 $4)', '$(at $3 $5)'), 0, '$1') returning id" | head -1; }
@@ -120,6 +133,7 @@ chk "E2 a refund owed back: the receptionist and the manager are refused (forbid
 
 echo "== E3 a checked-in booking"
 LATE=$(q "select (now() at time zone 'Asia/Beirut')::time < time '21:00'")
+noon_move
 if [ "$LATE" = t ]; then
   D=$(day 0); B=$(appb $P1 $T2 $D 22:00 23:00); as $REC "select mark_arrived('$B')" >/dev/null
   chk "E3a the player cannot cancel it (arrived_cancel_needs_reason), though it has not started; still confirmed" \
@@ -168,6 +182,7 @@ if [ "$LATE" = t ]; then
     "$(as $MAN "$C6->>'replayed'") $(as $MAN "$C6->>'refund_due_cents'") $(q "select count(*) from booking_desk_events where request_id = '$RQ6'") $([ "$(q "select to_jsonb(m)::text from booking_money('$B6') m")" = "$M1" ] && echo same || echo changed)" \
     "true $FIRST 1 same"
 else echo "NOT RUN E3 (the Beirut clock is past 21:00: no booking of today left ahead; rerun before 21:00)"; fi
+noon_back
 
 echo; echo "$n checks, $fails failed"
 [ $fails = 0 ] && echo "DECISIONS 12 DEC: PASS" || echo "DECISIONS 12 DEC: FAIL"

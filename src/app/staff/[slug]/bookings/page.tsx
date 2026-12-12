@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import PortalShell, { Problem } from "@/components/club/PortalShell";
 import { portalContext } from "@/lib/club/portal";
+import { viewerTag } from "@/lib/club/viewer";
 import { BookingsView, type Row } from "./BookingsView";
 import { dayBounds, nextDayStart, prettyDate, shiftDate, todayIn } from "@/lib/time";
 
@@ -19,7 +20,7 @@ export default async function BookingsPage({ params, searchParams }: { params: P
     const keep = new URLSearchParams(Object.entries({ date: sp.date, days: sp.days, status: sp.status, court: sp.court }).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
     redirect(`/staff/${slug}/bookings${keep.size ? `?${keep}` : ""}`);
   }
-  const { club, clubs, supabase } = await portalContext(slug);
+  const { club, clubs, supabase, userId } = await portalContext(slug);
   const from = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : todayIn(club.timezone);
   const days = [1, 7, 14].includes(Number(sp.days)) ? Number(sp.days) : 1;
   const to = shiftDate(from, days - 1);
@@ -67,7 +68,7 @@ export default async function BookingsPage({ params, searchParams }: { params: P
         <label className="text-sm">Court<select name="court" defaultValue={sp.court ?? ""} className="ml-2 h-10 max-w-[12rem] rounded-lg border border-grid bg-white px-2"><option value="">All courts</option>{[...courts].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
         <button className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">Apply</button>
       </form>
-      <BookingsView key={`${club.club_id}:${club.role}:${from}:${days}`} slug={slug} timezone={club.timezone} rows={rows} days={days} counts={counts} />
+      <BookingsView key={`${club.club_id}:${club.role}:${viewerTag(userId)}:${from}:${days}`} slug={slug} timezone={club.timezone} rank={club.rank} viewer={viewerTag(userId)} rows={rows} days={days} counts={counts} />
     </PortalShell>
   );
 }

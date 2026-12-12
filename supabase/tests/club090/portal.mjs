@@ -747,6 +747,87 @@ try {
        refusedFirst && outAfterRemoval && !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0, `${refusedFirst} ${outAfterRemoval}`);
     await ctx.close(); }
 
+  // ---- review of #441 at 84c9c0d6: an OPEN page — answers out of order, access changing during a request or with
+  // no click, another account in the same browser, back/forward. (useAccessGuard; the unit tests G1–G9, H1–H6.)
+  { const CED = "(select id from clubs where slug = 'cedars')";
+    const walkIns = async (page) => page.getByRole("region", { name: "Customers table" }).getByText("Walk-in").count();
+    const nudge = async (page) => { await page.evaluate(() => window.dispatchEvent(new Event("focus"))); await page.waitForTimeout(1500); };
+    const save = () => sql(`create table zz_saved_staff as select * from club_staff where profile_id = '${U.manager}' and club_id = ${CED}; delete from club_staff where profile_id = '${U.manager}' and club_id = ${CED}`);
+    const restore = () => sql(`insert into club_staff select * from zz_saved_staff; drop table zz_saved_staff`);
+    // R1 two customers opened in quick succession; the first one's answer is held back and arrives last (a search is
+    // not offered twice at once: its button waits for the answer; opening a customer is not held)
+    { const { ctx, page } = await as("manager", 1440, 900);
+      await customerSearch(page, "cedars", "walk");
+      const btns = page.getByRole("region", { name: "Customers table" }).getByRole("button");
+      const [a, b] = [await btns.nth(0).innerText(), await btns.nth(1).innerText()];
+      let held = false;
+      await page.route(`${WEB}/staff/cedars/customers*`, async (route) => {
+        const r = route.request();
+        if (!held && r.method() === "POST" && (r.postData() ?? "").toLowerCase().includes(a.toLowerCase())) { held = true; await new Promise((res) => setTimeout(res, 3000)); }
+        await route.continue();
+      });
+      await btns.nth(0).click(); await page.waitForTimeout(150); await btns.nth(1).click();
+      await page.waitForTimeout(4500); await page.waitForLoadState("networkidle");
+      const h2 = page.locator("h2"), shownA = await h2.filter({ hasText: a }).count(), shownB = await h2.filter({ hasText: b }).count();
+      ok("P2-R1 two customers opened quickly, the first answer arriving last: the page shows the second customer, not the first",
+         held && a !== b && shownB === 1 && shownA === 0, `held ${held}, opened [${a}] then [${b}], shown a=${shownA} b=${shownB}`);
+      await ctx.close(); }
+    // R2 the role is removed while an answer is on its way (obtained before the removal): shown, then wiped with no click
+    { const { ctx, page } = await as("manager", 1440, 900);
+      await page.route(`${WEB}/staff/cedars/customers*`, async (route) => {
+        const r = route.request();
+        if (r.method() === "POST" && (r.postData() ?? "").includes('"walk"')) { const resp = await route.fetch(); save(); await route.fulfill({ response: resp }); return; }
+        await route.continue();
+      });
+      await go(page, "/staff/cedars/customers");
+      const f = page.getByRole("search"); await f.locator('input[name="q"]').fill("walk"); await f.getByRole("button", { name: "Search" }).click();
+      await page.waitForTimeout(1500);
+      await nudge(page);
+      const wiped = (await page.getByText(/no longer have access/).count()) === 1 && (await page.getByRole("region", { name: "Customers table" }).count()) === 0;
+      restore();
+      ok("P2-R2 the role removed while a search was on its way: the page re-checks by itself (returning to the tab) and wipes what the late answer showed",
+         wiped && (await storedAnywhere(ctx, page, "walk")).length === 0, `${wiped}`);
+      await ctx.close(); }
+    // R3 back/forward: a search, then another page, the role removed, then Back
+    { const { ctx, page } = await as("manager", 1440, 900);
+      await customerSearch(page, "cedars", "walk");
+      const before = await walkIns(page);
+      await page.getByRole("link", { name: "Overview" }).first().click(); await page.waitForURL(/\/staff\/cedars\/overview/, { timeout: 15000 }).catch(() => {});
+      save();
+      await page.goBack({ waitUntil: "networkidle" }).catch(() => {}); await page.waitForTimeout(2000);
+      const back = { walk: await walkIns(page), names: await page.getByRole("region", { name: "Customers table" }).count() };
+      restore();
+      await page.goForward({ waitUntil: "networkidle" }).catch(() => {}); await page.goBack({ waitUntil: "networkidle" }).catch(() => {}); await page.waitForTimeout(1500);
+      ok("P2-R3 Back after the role was removed shows no customer and no search (the restored page re-checks); with the role back, Back/Forward bring no search back",
+         before > 0 && back.walk === 0 && back.names === 0 && !(await page.getByRole("search").getByRole("button", { name: "Clear" }).count()) && (await storedAnywhere(ctx, page, "walk")).length === 0,
+         `before ${before}, back ${JSON.stringify(back)}`);
+      await ctx.close(); }
+    // R4 another account signs in in the same browser while the page is open (no reload)
+    { const { ctx, page } = await as("manager", 1440, 900);
+      await customerSearch(page, "cedars", "walk");
+      const before = await walkIns(page);
+      await ctx.clearCookies(); await ctx.addCookies(await cookiesFor(U.reception));
+      await nudge(page);
+      ok("P2-R4 another account signed in while the page is open: the previous account's results are wiped and the page says so",
+         before > 0 && (await walkIns(page)) === 0 && (await page.getByText(/opened by another account/).count()) === 1, `before ${before}`);
+      await ctx.close(); }
+    // R5 a manager demoted to reception while a walk-in customer is open (the removal control is a manager's)
+    { const { ctx, page } = await as("manager", 1440, 900);
+      await customerSearch(page, "cedars", "walk");
+      const first = page.getByRole("region", { name: "Customers table" }).getByRole("button").filter({ hasText: /walk/i }).first();
+      if (await first.count()) { await first.click(); await page.waitForLoadState("networkidle"); }
+      await page.getByText("Remove this customer's details").waitFor({ timeout: 10000 }).catch(() => {});
+      const had = await page.getByText("Remove this customer's details").count();
+      if (!had) { await shot(page, "r5-debug"); console.log(`debug R5: buttons ${await first.count()}, url ${page.url()}`); }
+      sql(`update club_staff set role = 'receptionist' where profile_id = '${U.manager}' and club_id = ${CED}`);
+      await nudge(page); await page.waitForLoadState("networkidle"); await page.waitForTimeout(1500);
+      const now = { control: await page.getByText("Remove this customer's details").count(), clear: await page.getByRole("search").getByRole("button", { name: "Clear" }).count() };
+      sql(`update club_staff set role = 'manager' where profile_id = '${U.manager}' and club_id = ${CED}`);
+      ok("P2-R5 demoted while a customer is open: the manager's removal control and the results go by themselves (the page renders again for the new role)",
+         had === 1 && now.control === 0 && now.clear === 0, `had ${had}, now ${JSON.stringify(now)}`);
+      await ctx.close(); }
+  }
+
   // ---- Paul's P2 (12 Dec): an old address carrying a search or a customer opens the clean page; and no address the
   // browser asked the website for, in this whole run, carried a name, phone, search or customer
   { legacyVisit = true;
