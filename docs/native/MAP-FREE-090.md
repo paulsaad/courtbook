@@ -129,6 +129,19 @@ Full jest on this branch: 3581/3581.
 - **Directions** on the club page imports nothing from the map and is a plain Google Maps directions address
   (no key, no API): it works with the map removed or failing (`mapIndependence.test.tsx`).
 
+## 4c. Remaining risk, accepted for the pilot (12 Dec review of p7; no further map revision)
+
+1. **After first readiness, any drawn feature resets the failure count.** That includes water and land, and tiles
+   already cached for a neighbouring area. If the map service fails while some of the five sample boxes still show cached
+   features, the map can show blank patches without switching to the list. The person still has the List one tap away,
+   and the free times shown come from the server.
+2. **A failed feature query is inconclusive.** It counts neither for nor against.
+   - Before readiness this is safe: the 20 s limit then shows the list (MAP-11).
+   - After readiness, a map whose queries fail on a phone would never be judged "stopped". Only the device rows can show whether this happens.
+3. Neither is fixed here, by decision: a further revision is not justified before the device results. Rows MAP-13
+   (extended), MAP-15 and MAP-16 make both visible on the phones. If either shows a map left blank without the list
+   note, the remedy is the agreed one: remove the map from 0.9.0 (List and Directions stay).
+
 ## 5. Not verified here (device rows)
 
 | Row | Phone | Check |
@@ -139,6 +152,8 @@ Full jest on this branch: 3581/3581.
 | MAP-12 | iPhone | Slow link: Settings → Developer → Network Link Conditioner → "Very Bad Network" → Courts → Map. Streets within 20 s, or the List with "The map couldn't load…". Never a blank map |
 | MAP-13 | iPhone | Provider failure after success: map showing streets → Network Link Conditioner "100% Loss" → pan far away (another region) → within about 5 s the List with "The map stopped loading…" (or the offline note, if the phone itself reports no connection). Conditioner off → "Try the map again" (or wait, if it showed the offline note) → streets again |
 | MAP-14 | both | Map failed or off: open any club → Directions opens Google Maps with a route |
+| MAP-15 | iPhone | Risk 1: streets showing over Tripoli → Network Link Conditioner "100% Loss" → pan slowly so half the screen stays on the area already seen | Record: either the list with "The map stopped loading…", or a map with blank patches and **no** note. The second is the accepted risk; note how long it lasts and whether the List button works |
+| MAP-16 | both | Risk 2: use the map normally for 5 minutes (zoom in to street level, out to all of Lebanon, pan to the coast and to the mountains) | Never a map that stays blank or grey with no note for more than about 30 s. If it happens, record the place and zoom: it is the query-failure case |
 
 MAP-1 to MAP-8 still apply. MAP-6 (A17 without a key) no longer exists: there is no key.
 

@@ -1,4 +1,6 @@
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
+import { BeforeStart } from "../../components/BeforeStart";
+import { ERRORS } from "../../shared/types";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useScreenNotices } from "../../lib/activity";
@@ -153,6 +155,26 @@ export default function Booking() {
     : [];
   const { retry: payRetry, ...paid } = paymentRow(payRead, pay.data, { court: price, fee: Number(b.fee_usd ?? 0) }, clock(pay.dataUpdatedAt));
 
+  const cancelBox = (
+        <View style={styles.cancelBox}>
+      <Text variant="caption" style={{ textAlign: "center" }}>
+        {deskLike
+          ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`
+          : feeOnly
+            ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
+          : payUnknown ? `Free cancellation ends ${cutoffLabel}. We couldn't check this booking's payment.`
+          : freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start: no refund.`}
+      </Text>
+      {/* PR-9b: the notice asks the player to tell the club, so give them the way to */}
+      {atDesk && !freeCancel && b.club_id && <ClubContactAction clubId={b.club_id} clubName={b.club.name} />}
+      <Button
+        label={cancel.phase === "sending" ? "Cancelling…" : "Cancel booking"}
+        variant="danger"   // a destructive action (review, 4 Dec); it still asks first
+        busy={cancel.phase === "sending" || cancel.phase === "checking"}
+        onPress={confirmCancel}
+      />
+    </View>
+  );
   return (
     // The last line must clear the phone's navigation bar (Android draws the app behind it).
     <SeenProvider value={seen.ctx}>
@@ -246,25 +268,14 @@ export default function Booking() {
       {upcoming && cancel.phase === "uncertain" && (
         <Button label="Check now" variant="secondary" onPress={() => void cancel.check()} />
       )}
+      {/* 12 Dec: Cancel only until the start (the server refuses after it: booking_started); kept while a cancellation is
+          being sent or checked, so its outcome stays on screen */}
       {upcoming && cancel.phase !== "uncertain" && (
-        <View style={styles.cancelBox}>
-          <Text variant="caption" style={{ textAlign: "center" }}>
-            {deskLike
-              ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`
-              : feeOnly
-                ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
-              : payUnknown ? `Free cancellation ends ${cutoffLabel}. We couldn't check this booking's payment.`
-              : freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start: no refund.`}
-          </Text>
-          {/* PR-9b: the notice asks the player to tell the club, so give them the way to */}
-          {atDesk && !freeCancel && b.club_id && <ClubContactAction clubId={b.club_id} clubName={b.club.name} />}
-          <Button
-            label={cancel.phase === "sending" ? "Cancelling…" : "Cancel booking"}
-            variant="danger"   // a destructive action (review, 4 Dec); it still asks first
-            busy={cancel.phase === "sending" || cancel.phase === "checking"}
-            onPress={confirmCancel}
-          />
-        </View>
+        <BeforeStart startAt={b.start_at} after={cancel.phase === "sending" || cancel.phase === "checking" ? cancelBox : (
+          <Text variant="caption" style={{ textAlign: "center" }} testID="cancel-started">{ERRORS.booking_started}</Text>
+        )}>
+          {cancelBox}
+        </BeforeStart>
       )}
     </ScrollView>
     </SeenProvider>
