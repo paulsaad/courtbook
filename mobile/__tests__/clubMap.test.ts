@@ -88,8 +88,9 @@ describe("remembered presentation, never a position", () => {
 
 describe("13 Dec (Paul): the map costs nothing to run (MapLibre + OpenFreeMap; no key, no billing, no usage charge)", () => {
   it("iOS and Android draw the same MapLibre map with no key; web is a schematic preview", () => {
-    expect(mapAvailability("ios")).toEqual({ ok: true, provider: "maplibre" });
-    expect(mapAvailability("android")).toEqual({ ok: true, provider: "maplibre" });
+    // map switched off (update-only alternative): never mounted on phones; the web preview keeps its schematic
+    expect(mapAvailability("ios").ok).toBe(false);
+    expect(mapAvailability("android").ok).toBe(false);
     expect(mapAvailability("web")).toEqual({ ok: true, provider: "schematic" });
     expect(mapAvailability("windows").ok).toBe(false);
   });

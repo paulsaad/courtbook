@@ -3,6 +3,8 @@
  * filters); a marker opens the existing club page (no new booking route); stale answers, provider failure, missing
  * coordinates and players abroad are handled; panning sends nothing; the position is never sent or stored.
  */
+// switched-off branch: the map's own behaviour is still tested (its code ships, unused), so these tests turn it on
+jest.mock("../lib/mapAvailability", () => ({ mapAvailability: (os?: string) => (os === "windows" ? { ok: false, reason: "x" } : { ok: true, provider: "maplibre" }) }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/courts", useLocalSearchParams: () => ({}), useFocusEffect: jest.fn() }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}), notificationAsync: jest.fn(async () => {}), NotificationFeedbackType: { Success: "success" } }));

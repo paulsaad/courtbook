@@ -11,7 +11,9 @@ import { Platform } from "react-native";
  */
 export type MapAvailability = { ok: true; provider: "maplibre" | "schematic" } | { ok: false; reason: string };
 export function mapAvailability(os: string = Platform.OS): MapAvailability {
-  if (os === "ios" || os === "android") return { ok: true, provider: "maplibre" };
+  // Map switched off in JavaScript (the update-only alternative if MAP-1–16 fail after p8's builds): MapLibre stays in the
+  // build unused and is never mounted, so OpenFreeMap is never contacted; the list, the filters and Directions stay.
+  if (os === "ios" || os === "android") return { ok: false, reason: "The map isn't available in this version. Every club is in the list." };
   if (os === "web") return { ok: true, provider: "schematic" };
   return { ok: false, reason: "The map isn't available on this device. Every club is in the list." };
 }

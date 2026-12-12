@@ -4,7 +4,6 @@ jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(async () => ({ da
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/courts", useLocalSearchParams: () => ({}), useFocusEffect: jest.fn() }));
 jest.mock("expo-image", () => ({ Image: () => null }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-out" }) }));
-jest.mock("../lib/mapAvailability", () => ({ mapAvailability: () => ({ ok: false, reason: "no key" }) }));
 const mockStore = new Map<string, string>([["matchslot.courts.view.v1", "map"]]);
 jest.mock("expo-secure-store", () => ({ getItemAsync: async (k: string) => mockStore.get(k) ?? null, setItemAsync: async (k: string, v: string) => { mockStore.set(k, v); } }));
 import { act, render, screen } from "@testing-library/react-native";
