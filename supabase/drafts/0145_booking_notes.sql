@@ -148,6 +148,27 @@ begin
 end $$;
 revoke all on function booking_privacy_erase(uuid) from public, anon, authenticated;
 
+-- Campaign IV (WS3, WS4): once a booking's customer is removed, a new ledger row on it (a payment correction, a void,
+-- a refund, a waiver, an adjustment, a price change) may carry only a reason from this reviewed list: free text could
+-- put the name back. The booking row is read FOR SHARE, so a removal running at that moment is waited for and seen.
+create or replace function ledger_reason_codes() returns text[] language sql immutable as $$
+  select array['charged twice', 'wrong amount', 'wrong method', 'wrong booking', 'customer request', 'goodwill',
+               'price correction', 'refund at the club', 'no-show fee', 'other'] $$;
+create or replace function club_ledger_reason_after_removal() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare removed timestamptz;
+begin
+  if new.booking_id is null or new.reason is null then return new; end if;
+  select customer_removed_at into removed from bookings where id = new.booking_id for share;
+  if removed is not null and not (lower(btrim(new.reason)) = any (ledger_reason_codes())) then
+    raise exception 'reason_not_allowed_after_removal' using detail = array_to_string(ledger_reason_codes(), ', ');
+  end if;
+  return new;
+end $$;
+revoke all on function club_ledger_reason_after_removal() from public, anon, authenticated;
+drop trigger if exists club_ledger_reason_after_removal on club_ledger;
+create trigger club_ledger_reason_after_removal before insert on club_ledger for each row execute function club_ledger_reason_after_removal();
+
 -- B7: a booking whose player account is closed loses its notes' text at once (the anonymisation is the signal: nothing
 -- else sets a booking's player to nobody); WS2: and its ledger reasons' text
 create or replace function booking_notes_purge_on_closure() returns trigger

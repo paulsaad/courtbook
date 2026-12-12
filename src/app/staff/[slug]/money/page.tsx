@@ -36,7 +36,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
         <Link href={nav(todayIn(club.timezone))} className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3 text-sm font-semibold">Today</Link>
         <Link href={nav(shiftDate(day, 1))} className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3 text-sm" aria-label="Next day">›</Link>
       </div>}>
-      {error?.message?.startsWith("outside_money_window") ? <Empty title="Shown to the owner only">Money older than the last 93 club days is shown to the owner only.</Empty> : error ? <Problem what="the day's money" /> : (
+      {error?.message?.startsWith("outside_money_window") ? <Empty title="Shown to the owner only">Money older than the last 93 club days is shown to the owner only. Contact the club&apos;s owner for it.</Empty> : error ? <Problem what="the day's money" /> : (
         <div className="space-y-5">
           {r && (
             <section aria-label="Day totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">

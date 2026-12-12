@@ -404,6 +404,9 @@ end $$;
 --   waived_cents           waivers recorded that day (debt given up, not money)
 --   outstanding_cents      of that day's chargeable bookings, what is still owed now
 -- A future booking is never revenue and never debt; a waived booking keeps its earned price and shows the waiver.
+-- Campaign IV (WS17): the report finds a period's bookings by start OR by creation; with this index next to
+-- bookings_club_start_idx the planner combines both (a bitmap OR) instead of reading every booking of every club.
+create index if not exists bookings_club_created_idx on bookings (club_id, created_at);
 create or replace function club_period_report(p_club uuid, p_from date, p_to date)
 returns table (day date,
   bookings_made int, bookings_played int, bookings_upcoming int, no_shows int, cancelled int, late_cancellations int,
@@ -423,38 +426,53 @@ begin
   if r < 2 then raise exception 'forbidden'; end if;
   if not club_money_day_visible(p_club, p_from) then raise exception 'outside_money_window'; end if;
   if p_to < p_from or p_to - p_from > 92 then raise exception 'bad_range'; end if;
+  -- Campaign IV (WS17): set-based. Each booking, ledger row and payment is given its CLUB day once (local date in the
+  -- club's zone: t in [t0, t1) of a day exactly when (t at time zone tz)::date is that day), then grouped by day; the
+  -- first version scanned every booking once per day and column (93 days × ~20 columns), 2.1–2.6 s at 7,500 bookings.
+  -- Same answers, proved row for row against the first version (perf_scale.sh R-checks, finance_report.sh).
   return query
   with days as (select g::date as dy, (g::date::timestamp at time zone tz) t0, ((g::date + 1)::timestamp at time zone tz) t1 from generate_series(p_from, p_to, interval '1 day') g),
   span as (select min(t0) t0, max(t1) t1 from days),
-  bk as (select b.id, b.start_at, b.end_at, b.created_at, b.status, m.gross_cents, m.outstanding_cents ow, m.owes,
+  bk as (select b.id, b.status, m.gross_cents, m.outstanding_cents ow,
+                (b.start_at at time zone tz)::date sd, (b.created_at at time zone tz)::date cd,
                 (b.status = 'confirmed' and b.end_at <= now()) as played,
                 (b.status = 'confirmed' and b.end_at > now()) as upcoming,
                 (b.status = 'cancelled' and m.owes) as late_cancel
            from bookings b, span cross join lateral booking_money(b.id) m
           where b.club_id = p_club and ((b.start_at >= span.t0 and b.start_at < span.t1) or (b.created_at >= span.t0 and b.created_at < span.t1))),
-  lg as (select l.* from club_ledger l, span where l.club_id = p_club and l.recorded_at >= span.t0 and l.recorded_at < span.t1)
+  made as (select cd dy, count(*) filter (where status <> 'expired')::int n from bk group by cd),
+  st as (select sd dy,
+                count(*) filter (where played)::int played, count(*) filter (where upcoming)::int upcoming,
+                count(*) filter (where status = 'no_show')::int no_shows, count(*) filter (where status = 'cancelled')::int cancelled,
+                count(*) filter (where late_cancel)::int late_cancel,
+                coalesce(sum(gross_cents) filter (where upcoming), 0)::bigint reserved,
+                coalesce(sum(gross_cents) filter (where played or status = 'no_show' or late_cancel), 0)::bigint earned,
+                coalesce(sum(ow) filter (where played or status = 'no_show' or late_cancel), 0)::bigint outstanding
+           from bk group by sd),
+  lgd as (select (l.recorded_at at time zone tz)::date dy,
+                 coalesce(sum(l.amount_cents) filter (where l.kind in ('payment', 'void') and l.method = 'cash'), 0)::bigint cash,
+                 coalesce(sum(l.amount_cents) filter (where l.kind in ('payment', 'void') and l.method = 'card'), 0)::bigint card,
+                 coalesce(sum(l.amount_cents) filter (where l.kind = 'refund'), 0)::bigint refunds,
+                 coalesce(sum(l.amount_cents) filter (where l.kind = 'waiver'), 0)::bigint waived,
+                 coalesce(sum(l.amount_cents) filter (where l.kind = 'adjustment'), 0)::bigint adjusted
+            from club_ledger l, span where l.club_id = p_club and l.recorded_at >= span.t0 and l.recorded_at < span.t1 group by 1),
+  paid as (select (p.paid_at at time zone tz)::date dy,
+                  coalesce(sum(cents(p.amount_usd)) filter (where coalesce(p.kind, 'court_and_fee') = 'court_and_fee' and p.collected), 0)::bigint online,
+                  coalesce(sum(cents(p.fee_usd)) filter (where p.collected), 0)::bigint fee
+             from payments p, span where p.club_id = p_club and p.paid_at >= span.t0 and p.paid_at < span.t1 group by 1),
+  refd as (select (p.refunded_at at time zone tz)::date dy, coalesce(sum(cents(p.total_usd)), 0)::bigint refunded
+             from payments p, span where p.club_id = p_club and p.refunded_at >= span.t0 and p.refunded_at < span.t1 group by 1),
+  po as (select o.paid_at dy, coalesce(sum(cents(o.amount_usd)), 0)::bigint amount from club_payouts o
+          where o.club_id = p_club and o.paid_at between p_from and p_to group by 1)
   select d.dy,
-    (select count(*)::int from bk where bk.created_at >= d.t0 and bk.created_at < d.t1 and bk.status <> 'expired'),
-    (select count(*)::int from bk where bk.start_at >= d.t0 and bk.start_at < d.t1 and bk.played),
-    (select count(*)::int from bk where bk.start_at >= d.t0 and bk.start_at < d.t1 and bk.upcoming),
-    (select count(*)::int from bk where bk.start_at >= d.t0 and bk.start_at < d.t1 and bk.status = 'no_show'),
-    (select count(*)::int from bk where bk.start_at >= d.t0 and bk.start_at < d.t1 and bk.status = 'cancelled'),
-    (select count(*)::int from bk where bk.start_at >= d.t0 and bk.start_at < d.t1 and bk.late_cancel),
-    (select coalesce(sum(bk.gross_cents), 0)::bigint from bk where bk.start_at >= d.t0 and bk.start_at < d.t1 and bk.upcoming),
-    (select coalesce(sum(bk.gross_cents), 0)::bigint from bk where bk.start_at >= d.t0 and bk.start_at < d.t1
-       and (bk.played or bk.status = 'no_show' or bk.late_cancel)),
-    (select coalesce(sum(l.amount_cents), 0)::bigint from lg l where l.kind in ('payment', 'void') and l.method = 'cash' and l.recorded_at >= d.t0 and l.recorded_at < d.t1),
-    (select coalesce(sum(l.amount_cents), 0)::bigint from lg l where l.kind in ('payment', 'void') and l.method = 'card' and l.recorded_at >= d.t0 and l.recorded_at < d.t1),
-    (select coalesce(sum(cents(p.amount_usd)), 0)::bigint from payments p where p.club_id = p_club and coalesce(p.kind, 'court_and_fee') = 'court_and_fee' and p.paid_at >= d.t0 and p.paid_at < d.t1 and p.collected),
-    (select coalesce(sum(cents(p.fee_usd)), 0)::bigint from payments p where p.club_id = p_club and p.paid_at >= d.t0 and p.paid_at < d.t1 and p.collected),
-    (select coalesce(sum(l.amount_cents), 0)::bigint from lg l where l.kind = 'refund' and l.recorded_at >= d.t0 and l.recorded_at < d.t1),
-    (select coalesce(sum(cents(p.total_usd)), 0)::bigint from payments p where p.club_id = p_club and p.refunded_at >= d.t0 and p.refunded_at < d.t1),
-    (select coalesce(sum(l.amount_cents), 0)::bigint from lg l where l.kind = 'waiver' and l.recorded_at >= d.t0 and l.recorded_at < d.t1),
-    (select coalesce(sum(l.amount_cents), 0)::bigint from lg l where l.kind = 'adjustment' and l.recorded_at >= d.t0 and l.recorded_at < d.t1),
-    (select coalesce(sum(bk.ow), 0)::bigint from bk where bk.start_at >= d.t0 and bk.start_at < d.t1
-       and (bk.played or bk.status = 'no_show' or bk.late_cancel)),
-    (select coalesce(sum(cents(o.amount_usd)), 0)::bigint from club_payouts o where o.club_id = p_club and o.paid_at = d.dy)
-  from days d order by d.dy;
+    coalesce(made.n, 0), coalesce(st.played, 0), coalesce(st.upcoming, 0), coalesce(st.no_shows, 0), coalesce(st.cancelled, 0),
+    coalesce(st.late_cancel, 0), coalesce(st.reserved, 0), coalesce(st.earned, 0),
+    coalesce(lgd.cash, 0), coalesce(lgd.card, 0), coalesce(paid.online, 0), coalesce(paid.fee, 0),
+    coalesce(lgd.refunds, 0), coalesce(refd.refunded, 0), coalesce(lgd.waived, 0), coalesce(lgd.adjusted, 0),
+    coalesce(st.outstanding, 0), coalesce(po.amount, 0)
+  from days d left join made on made.dy = d.dy left join st on st.dy = d.dy left join lgd on lgd.dy = d.dy
+       left join paid on paid.dy = d.dy left join refd on refd.dy = d.dy left join po on po.dy = d.dy
+  order by d.dy;
 end $$;
 
 -- Aux (10 Dec): the period's totals from the database, so the website and the app never add rows up differently. The

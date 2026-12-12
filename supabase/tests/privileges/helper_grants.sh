@@ -18,7 +18,7 @@ COUNT=$(echo "$LIST" | grep -c .)
 GRANTS0=$(q "select md5(string_agg(p.oid::regprocedure::text || ':' || coalesce(array_to_string(p.proacl, ' '), '-'), ',' order by p.oid::regprocedure::text))
                from pg_proc p where p.pronamespace = 'public'::regnamespace and p.oid::regprocedure::text <> all (string_to_array('$(echo "$LIST" | paste -sd'#')', '#'))")
 if [ "${CONTROL:-}" != nodraft ]; then
-  $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -f supabase/drafts/0144_internal_helper_grants.sql >/dev/null 2>&1 || { echo "SETUP: the draft does not apply"; exit 2; }
+  $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f supabase/drafts/0144_internal_helper_grants.sql >/dev/null 2>&1 || { echo "SETUP: the draft does not apply"; exit 2; }
 fi
 CED=c9000000-0000-4000-8000-0000000c0001
 PLY=c9000000-0000-4000-8000-00000000a006; OTH=c9000000-0000-4000-8000-00000000a004; REC=c9000000-0000-4000-8000-00000000a003; OWN=c9000000-0000-4000-8000-00000000a001

@@ -566,13 +566,20 @@ try {
     await page.getByRole("link", { name: /Zz Privacy Guest/ }).first().click(); await page.waitForLoadState("networkidle");
     await page.getByText("Remove this customer's details").click();
     const f = page.getByRole("form", { name: "Remove this customer's details" });
-    await f.getByLabel("Request reference").fill("REQ-PORTAL-1"); await f.getByLabel("How it was made").fill("asked at the desk, identity checked");
+    // Campaign IV (WS1): nothing ticked → refused; then the booking ticked, a reason chosen, the identity check confirmed
     await f.getByRole("button", { name: "Remove their details" }).click();
+    await f.getByRole("alert").waitFor({ timeout: 10000 }).catch(() => {});   // the form's own alert (Next's route announcer is one too)
+    const refused = await f.getByRole("alert").innerText().catch(() => "");
+    const f2 = page.getByRole("form", { name: "Remove this customer's details" });
+    await f2.getByRole("checkbox").first().check(); await f2.getByLabel("How it was asked").selectOption("asked_at_desk");
+    await f2.getByLabel("I checked who is asking and these bookings are theirs").check();
+    await f2.getByRole("button", { name: "Remove their details" }).click();
     await page.getByRole("status").waitFor({ timeout: 10000 }).catch(() => {});
     const said = await page.getByRole("status").innerText().catch(() => "");
-    ok("G-UI a manager removes a walk-in guest's details from Customers: confirmed in words; the name and phone are gone; the request is recorded without them",
-      /^Removed: the name and phone are gone from 1 booking/.test(said) && sql("select count(*) from bookings where guest_name = 'Zz Privacy Guest'") === "0"
-      && sql("select count(*) from customer_removal_requests where reference = 'REQ-PORTAL-1' and bookings = 1") === "1", said);
+    const ref = (said.match(/RR-\d{8}-[0-9a-f]+/) ?? [""])[0];
+    ok("G-UI a manager removes a walk-in guest's details from Customers: nothing ticked is refused; the ticked booking, a listed reason and the identity check remove the name and phone; the request is recorded by reference, without them",
+      refused.length > 0 && /^Removed: the name and phone are gone from 1 booking/.test(said) && sql("select count(*) from bookings where guest_name = 'Zz Privacy Guest'") === "0"
+      && ref !== "" && sql(`select count(*) from customer_removal_requests where reference = '${ref}' and cardinality(booking_ids) = 1 and reason_code = 'asked_at_desk' and to_jsonb(customer_removal_requests)::text !~* 'privacy guest|7700'`) === "1", `${refused} | ${said}`);
     await shot(page, "phone-customer-removed"); await ctx.close(); }
   { const { ctx, page } = await as("reception", 390, 844); await go(page, "/staff/cedars/customers?q=walk");
     const link = page.getByRole("link").filter({ hasText: /walk/i }).first();
