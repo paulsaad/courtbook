@@ -169,7 +169,10 @@ def plan():
     for f in m["files"]:
         name = os.path.basename(f["migration"])
         num, slug = name[:4], name[5:-4].replace("_", " ")
-        out.append((num, prev, name, slug, os.path.join(ROOT, f["draft"])))
+        src = os.path.join(ROOT, f["draft"])
+        if not os.path.exists(src):   # a promoted tree: the same bytes under the migration name
+            src = os.path.join(ROOT, f["migration"])
+        out.append((num, prev, name, slug, src))
         prev = num
     return out
 
