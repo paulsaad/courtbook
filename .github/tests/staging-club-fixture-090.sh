@@ -12,7 +12,7 @@ cleanup() { [ -n "${MOCK:-}" ] && kill "$MOCK" 2>/dev/null; rm -rf "$TMP" "/tmp/
 trap cleanup EXIT
 ok() { n=$((n+1)); if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; FAILS=$((FAILS+1)); sed 's/^/        | /' "$TMP/last.out" 2>/dev/null | tail -6; fi; }
 q() { psql -X -At -d $S -c "$1" 2>&1; }
-DBL="postgresql://$PGUSER:$PGPASSWORD@127.0.0.1:5432/$S?sslmode=disable"
+DBL="postgresql://$PGUSER:$PGPASSWORD@127.0.0.1:${PGPORT:-5432}/$S?sslmode=disable"
 b64() { printf '%s' "$1" | base64 -w0 | tr '+/' '-_' | tr -d '='; }
 KEY_OK="$(b64 '{"alg":"HS256"}').$(b64 '{"ref":"pwznauyioqykdwodwpvx","role":"service_role"}').c2ln"
 API=https://pwznauyioqykdwodwpvx.supabase.co
@@ -49,6 +49,10 @@ ok "R5 an edited load.sql (not the reviewed sha256): refused" $([ $rc -ne 0 ] &&
 q "update auth.users set email = 'club.owner.g1@courtbook.test' where id = '11111111-2222-4333-8444-555555555555'" >/dev/null
 run load "$L" "g1 $T0"; ok "R6 a real account already uses a fixture e-mail: refused before any sign-in" $(grep -q "another account already uses" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df09%'")" = 0 ] && echo 0 || echo 1)
 q "update auth.users set email = 'real.person@example.test' where id = '11111111-2222-4333-8444-555555555555'" >/dev/null
+# WS5 (13 Dec): an 0.8.0 device fixture account (dfx-080) still on the database: the 0.9.0 load is refused before any sign-in
+q "insert into auth.users (id, email, email_confirmed_at) values ('de00000a-0000-4000-8000-0000000000da', 'device.alpha@courtbook.test', now())" >/dev/null
+run load "$L" "g1 $T0"; ok "R7 an 0.8.0 device fixture account still exists: refused before any sign-in (the two never coexist)" $(grep -q "0.8.0 device fixture" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df09%'")" = 0 ] && echo 0 || echo 1)
+q "delete from auth.users where id = 'de00000a-0000-4000-8000-0000000000da'" >/dev/null
 
 # ---- load, verify, check
 run load "$L" "g1 $T0"; ok "L1 load g1: nine sign-ins through the API, one transaction, verify 40 checks passed" $([ $? -eq 0 ] && grep -q "checks passed" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df090100-%' and email_confirmed_at is not null")" = 9 ] && echo 0 || echo 1)

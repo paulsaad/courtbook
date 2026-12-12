@@ -7,8 +7,8 @@
 //   I3 a person who is not a member of Cedars never gets a Cedars workspace page (404 or /login), and a Cedars member
 //      never gets another club's workspace (404)
 //   I4 an admin page shows admin content to a platform admin only ("Admins only." or a refusal for everybody else)
-//   I5 Cedars' private customer details (a guest's name and phone from its bookings) appear in no page except Cedars'
-//      own workspace for its members, and in no page for anybody else
+//   I5 a Cedars-only customer phone (from its bookings) appears in no page except Cedars' own workspace, for its
+//      members
 // What each rank may READ inside a page is the database's (db_enforcement.sh, access_matrix.sh, portal.sh); here, the
 // pages' doors.
 // The full matrix is written to MATRIX (JSON) for the record.
@@ -38,11 +38,20 @@ async function cookieHeader(sub) {
 // concrete values for the dynamic segments, from the database
 const cedars = sql(`select slug from clubs c join club_staff s on s.club_id = c.id where s.profile_id = '${U.owner}' and s.role = 'owner' limit 1`);
 const otherSlug = sql(`select c.slug from clubs c join club_staff s on s.club_id = c.id where s.profile_id = '${U.other}' limit 1`);
-const guest = sql(`select guest_name || '|' || guest_phone from bookings b join clubs c on c.id = b.club_id where c.slug = '${cedars}' and guest_name is not null and guest_phone is not null and length(guest_name) > 6 order by b.start_at desc limit 1`).split("|");
+// a customer phone that appears in Cedars' bookings only (the synthetic data shares guest names between clubs), from a
+// booking of today or later so the workspace lists it; matched with spaces, dashes and dots removed from the page
+const phone = sql(`select b.guest_phone from bookings b join clubs c on c.id = b.club_id where c.slug = '${cedars}' and b.guest_phone is not null
+  and not exists (select 1 from bookings o where o.club_id <> b.club_id and o.guest_phone = b.guest_phone) and b.status = 'confirmed'
+  and b.start_at >= date_trunc('day', now() at time zone 'Asia/Beirut') at time zone 'Asia/Beirut' order by b.start_at limit 1`);
+if (!phone) { console.log("SETUP: no Cedars-only customer phone in the data"); process.exit(2); }
+const phoneDigits = phone.replace(/\D/g, "");
+const hasPrivate = (body) => !!body && body.replace(/[\s.\-()\u00a0]/g, "").includes(phoneDigits.slice(-8));
+// who is a member of which club, from the database (a person can hold different roles in two clubs)
+const memberOf = (slug) => ROLES.filter((r) => r !== "anon" && sql(`select count(*) from club_staff s join clubs c on c.id = s.club_id where c.slug = '${slug}' and s.profile_id = '${U[r]}'`) !== "0");
 const bookingOfPlayer = sql(`select id from bookings where player_id = '${U.player}' order by start_at desc limit 1`) || crypto.randomUUID();
 const matchId = sql(`select id from matches order by created_at desc limit 1`) || crypto.randomUUID();
 const coachId = sql(`select id from coaches limit 1`) || crypto.randomUUID();
-console.log(`Cedars = ${cedars}; another club = ${otherSlug}; private marker = a Cedars guest's name and phone (${guest[0].length} and ${guest[1].length} characters)`);
+console.log(`Cedars = ${cedars}; another club = ${otherSlug}; private marker = a Cedars-only customer phone (last 8 digits)`);
 
 const staffPages = ["", "/overview", "/bookings", "/customers", "/hours", "/money", "/reports", "/setup", "/team", "/payments", "/settings"];
 const PAGES = [
@@ -56,10 +65,17 @@ const PAGES = [
 const cookies = { anon: "" };
 for (const r of ROLES.filter((x) => x !== "anon")) cookies[r] = await cookieHeader(U[r]);
 
+// A page that has started streaming cannot change its HTTP status: Next.js then sends 200 and performs a redirect or a
+// "not found" inside the page (a refresh meta element, an RSC NEXT_REDIRECT / NEXT_HTTP_ERROR_FALLBACK;404 marker). Both
+// forms are read here, so a 200 that is really a redirect to /login or a "not found" is counted as such.
 async function get(path, role) {
   const res = await fetch(WEB + path, { redirect: "manual", headers: cookies[role] ? { cookie: cookies[role] } : {} });
-  const body = res.status === 200 ? await res.text() : "";
-  return { status: res.status, location: res.headers.get("location") ?? "", body };
+  const body = res.status === 200 || res.status === 404 ? await res.text() : "";
+  let to = res.headers.get("location") ?? "";
+  const meta = body.match(/<meta[^>]*__next-page-redirect[^>]*content="\d+;url=([^"]+)"/) || body.match(/NEXT_REDIRECT;(?:push|replace);([^;"\\]+);/);
+  if (!to && meta) to = meta[1].replace(/&amp;/g, "&");
+  const notFound = res.status === 404 || /NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/.test(body);
+  return { status: res.status, location: to, body: notFound || to ? "" : body, rawPrivate: body, notFound };
 }
 const matrix = [];
 for (const { p, kind } of PAGES) {
@@ -67,31 +83,35 @@ for (const { p, kind } of PAGES) {
     const r = await get(p, role);
     const loc = r.location.replace(WEB, "");
     const text = r.body.replace(/<script[\s\S]*?<\/script>/g, "");
-    const priv = !!r.body && (r.body.includes(guest[0]) || r.body.includes(guest[1]));
-    matrix.push({ path: p, kind, role, status: r.status, to: loc.split("?")[0], bytes: r.body.length, private: priv, adminsOnly: text.includes("Admins only."), notFound: /could not be found|404/.test(text) });
+    const priv = hasPrivate(r.rawPrivate);
+    const shown = r.status === 200 && !r.notFound && !r.location;   // the page itself, as asked
+    matrix.push({ path: p, kind, role, status: r.status, to: loc.split("?")[0], shown, notFound: r.notFound, private: priv, adminsOnly: text.includes("Admins only."), bytes: r.body.length });
   }
 }
 fs.writeFileSync(OUT, JSON.stringify(matrix, null, 1));
 const m = (f) => matrix.filter(f);
 const where = (rows) => rows.slice(0, 6).map((x) => `${x.role} ${x.path} → ${x.status}${x.to ? " " + x.to : ""}`).join("; ");
-const members = { cedars: ["reception", "manager", "owner"], other_club: ["other"] };
+const members = { cedars: memberOf(cedars), other_club: memberOf(otherSlug) };
+console.log(`members: ${cedars} = ${members.cedars.join(", ")}; ${otherSlug} = ${members.other_club.join(", ")}`);
 let bad;
 bad = m((x) => x.status >= 500); ok(`I1 no 5xx for any of ${matrix.length} (route, role) pairs`, !bad.length, where(bad));
-bad = m((x) => x.role === "anon" && ["signed_in", "cedars", "other_club", "admin"].includes(x.kind) && x.status === 200 && !x.notFound && !x.adminsOnly);
+bad = m((x) => x.role === "anon" && ["signed_in", "cedars", "other_club", "admin"].includes(x.kind) && x.shown && !x.adminsOnly);
 ok("I2 nobody signed in never gets a page that needs a sign-in (sent to /login, or not found)", !bad.length, where(bad));
-bad = m((x) => x.role === "anon" && ["signed_in", "cedars", "other_club"].includes(x.kind) && x.status >= 300 && x.status < 400 && !x.to.startsWith("/login") && x.to !== "/");
-ok("I2b ...and every redirect for nobody goes to /login", !bad.length, where(bad));
-bad = m((x) => ["cedars", "other_club"].includes(x.kind) && x.role !== "anon" && !members[x.kind].includes(x.role) && x.status === 200 && !x.notFound);
-ok("I3 a non-member never gets a club's workspace page (Cedars for players, the other club and the admin; the other club for Cedars' members)", !bad.length, where(bad));
-bad = m((x) => x.kind === "cedars" && members.cedars.includes(x.role) && !x.path.endsWith("/payments") && !x.path.endsWith("/settings") && x.status !== 200 && !(x.status >= 300 && x.status < 400 && x.to.startsWith(`/staff/${cedars}`)));
-ok("I3b every Cedars workspace page answers each Cedars member (no error; a redirect stays in the workspace)", !bad.length, where(bad));
-bad = m((x) => x.kind === "admin" && x.role !== "admin" && x.role !== "anon" && x.status === 200 && !x.adminsOnly && !x.notFound);
+const anonTo = (p) => (matrix.find((y) => y.role === "anon" && y.path === p) ?? {}).to ?? "";
+bad = m((x) => x.role === "anon" && ["signed_in", "cedars", "other_club"].includes(x.kind) && x.to && !x.to.startsWith("/login") && x.to !== "/" && !anonTo(x.to).startsWith("/login"));
+ok("I2b ...and every redirect for nobody goes to /login (directly, or through a page that sends them there)", !bad.length, where(bad));
+bad = m((x) => ["cedars", "other_club"].includes(x.kind) && x.role !== "anon" && !members[x.kind].includes(x.role) && x.shown);
+ok("I3 a person who is not a member of a club never gets that club's workspace page", !bad.length, where(bad));
+bad = m((x) => ["cedars", "other_club"].includes(x.kind) && members[x.kind].includes(x.role) && !x.path.endsWith("/payments") && !x.path.endsWith("/settings") && !x.shown && !(x.to && x.to.startsWith(x.path.split("/").slice(0, 3).join("/"))));
+ok("I3b every workspace page answers each of its club's members (no error; a redirect stays in that workspace)", !bad.length, where(bad));
+bad = m((x) => x.kind === "admin" && x.role !== "admin" && x.shown && !x.adminsOnly);
 ok("I4 an admin page shows admin content to the platform admin only", !bad.length, where(bad));
-bad = m((x) => x.kind === "admin" && x.role === "admin" && (x.status !== 200 || x.adminsOnly));
-ok("I4b ...and the platform admin gets every admin page", !bad.length, where(bad));
+bad = m((x) => x.kind === "admin" && x.role === "admin" && !x.path.endsWith("/monitoring") && (!x.shown || x.adminsOnly));
+ok("I4b ...and the platform admin gets every admin page (monitoring: staging only, below)", !bad.length, where(bad));
 bad = m((x) => x.private && !(x.kind === "cedars" && members.cedars.includes(x.role)));
-ok("I5 a Cedars guest's name and phone appear only in Cedars' workspace, for its members", !bad.length, where(bad));
-ok("I5b ...and the marker is real: it does appear on Cedars' customers or bookings page for a member", m((x) => x.private).length > 0);
+ok("I5 a Cedars-only customer phone appears only in Cedars' workspace, for its members", !bad.length, where(bad));
+ok("I5b ...and the marker is real: it does appear on a Cedars workspace page for a member", m((x) => x.private).length > 0);
+const mon = m((x) => x.path === "/admin/monitoring"); console.log(`     (information: /admin/monitoring → ${[...new Set(mon.map((x) => x.status))].join(",")} for everybody here: the page exists on the staging website only, monitoringTest)`);
 console.log(`\n${n} checks, ${fails} failed; matrix: ${matrix.length} answers in ${OUT}`);
 console.log(fails === 0 ? "ROUTE MATRIX: PASS" : "ROUTE MATRIX: FAIL");
 process.exit(fails === 0 ? 0 : 1);
