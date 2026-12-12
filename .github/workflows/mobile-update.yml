@@ -223,6 +223,10 @@ jobs:
         if: (inputs.action == 'publish' || inputs.action == 'check')
         run: |
           platforms=$([ "$PLATFORM" = "all" ] && echo "ios android" || echo "$PLATFORM")
+          # 13 Dec: the Android Maps key is part of the native fingerprint; compute it as the EAS build does
+          k=$(bash ../.github/scripts/maps-key.sh "$EAS_ENV")
+          if [ -n "$k" ]; then echo "::add-mask::$k"; export MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY="$k"; echo "Android Maps key: present in $EAS_ENV (included in the fingerprint)"; else unset MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY; echo "Android Maps key: none in $EAS_ENV"; fi
+          unset k
           for p in $platforms; do
             hash=$(npx expo-updates fingerprint:generate --platform "$p" | jq -r .hash)
             found=$(eas build:list --channel "$CHANNEL" --platform "$p" --status finished \
@@ -254,6 +258,9 @@ jobs:
           APPROVED: ${{ inputs.approved_builds }}
         run: |
           platforms=$([ "$PLATFORM" = "all" ] && echo "ios android" || echo "$PLATFORM")
+          k=$(bash ../.github/scripts/maps-key.sh "$EAS_ENV")   # 13 Dec: the fingerprint includes the Android Maps key
+          if [ -n "$k" ]; then echo "::add-mask::$k"; export MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY="$k"; else unset MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY; fi
+          unset k
           bash ../.github/scripts/approved-build-gate.sh "$CHANNEL" "$platforms" "$APPROVED"
 
       - name: Keep the fingerprint comparison (when the gate refused)

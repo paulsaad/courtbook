@@ -61,6 +61,17 @@ Do these once per key, first **staging**, then **production**:
 6. **Check what you see.** The Environment variables page lists the name three times (development, preview,
    production), with the value hidden.
 
+## Checked against the repository (13 Dec, candidate p4)
+
+| Fact | Where | Consequence |
+|---|---|---|
+| The `staging` build profile uses EAS environment **development** with `APP_VARIANT=staging` | `mobile/eas.json` | The staging key goes in **development** |
+| The `development` profile (a live-package development client) **also** uses environment development | `mobile/eas.json` | It would receive the staging key, which is restricted to the staging package, so its map stays blank. That is harmless: such builds are not used for acceptance. Use the `staging` build for map rows |
+| `preview` uses environment **preview**; `production` and `pilot` use **production** | `mobile/eas.json` | The production key goes in both preview and production |
+| The key is part of the native fingerprint | `app.config.ts` `withMapsKey` | A keyed build and a keyless build have different fingerprints. Updates can never cross between them |
+| **Fixed in p4:** the Mobile update workflow's two fingerprint gates now read the key from the EAS environment (`.github/scripts/maps-key.sh`, masked, never printed) before computing the fingerprint | `mobile-update.yml`, test `maps-key.test.sh` (6 checks + a negative control) | Without this, every update to a keyed build would have been refused, because GitHub computed a keyless fingerprint |
+| `eas env:pull` writes plaintext and **sensitive** values, and leaves **secret** ones out | `eas-app-env.sh` (comment), Expo documentation | A **second reason for "Sensitive"**: with "Secret", the update gates could not see the key either |
+
 ## Afterwards (each needs its own authorization)
 
 - **A new native build is required** for each app. An update cannot add the key. Each build's fingerprint will differ

@@ -1,10 +1,21 @@
-# MatchSlot 0.9.0: physical-device acceptance and fixture plan (Aux, 11 Dec)
+# MatchSlot 0.9.0: physical-device acceptance and fixture plan (Aux, 11 Dec; updated 13 Dec for candidate p4)
 
 Items 4 and 11 of Paul's 11 Dec review. This supersedes §D of `PILOT-090-NATIVE.md`.
 
+**13 Dec update (candidate `cand/090-app-p4`).** Changes in this version:
+- Group M (map) and the map rows' Android key preconditions;
+- F9–F10 for the money window, with Main's #439 wording;
+- K10–K12 for the keyboard and filters;
+- O1–O3 for offline recovery;
+- the preconditions now name stage s8 (numbered 0136–0149) and candidate p4;
+- Phase A and Phase B recomposed.
+
+The 0.8.0 physical-device acceptance on the installed builds is Paul's separate session today. It is not repeated
+here.
+
 **Nothing in this plan has been run on a phone.** Every row below is open. It needs three things first:
-- a 0.9.0 binary;
-- staging at stage s7;
+- a 0.9.0 binary (from the candidate Paul chooses, proposed p4);
+- staging at stage s8: the 14 drafts promoted as 0136–0149, each file applied with `psql -1` and recorded;
 - the club fixture set described in §2.
 
 None of the three exists today, and each needs Paul's authorization. The installed 0.8.0 builds (Android #21, iOS #23)
@@ -125,9 +136,10 @@ lists what each lane changed. That listing is the session record.
 
 | # | Precondition | Owner | Status |
 |---|---|---|---|
-| D-1 | Staging promoted to s7 through Main's reviewed release order (#419 stage record first) | Main, then Paul | open |
-| D-2 | 0.9.0 staging binaries built from the frozen candidate (`cand/090-app-p1`, at the head reviewed for the freeze) | Aux prepares, Paul authorizes the EAS build | open |
-| D-3 | `dfx-090-club.1` written to §1, checked by Aux against §1.5 (V1–V6, R1 decided), rehearsed with negative controls as for c9.1, then loaded per generation | Main writes, Aux checks, Paul authorizes each load | open, not written |
+| D-1 | Staging promoted to s8 (0136–0149, the reviewed inventory in `mobile/release/requirements.json`) through Main's reviewed release order (#419 stage record first) | Main, then Paul | open |
+| D-2 | 0.9.0 staging binaries built from the frozen candidate (proposed `cand/090-app-p4`, at the head reviewed for the freeze) | Aux prepares, Paul authorizes the EAS build | open |
+| D-2m | **Map rows only:** the staging Android key exists in EAS (development environment) before the Android build (`MAPS-KEYS-090.md`). Without it, Android shows no Map switch: run MAP-6 instead of MAP-1–MAP-5 on the A17 | Paul | open |
+| D-3 | `dfx-090-club.1`: written by Main (#435, updated on #439: retirement compares the ledger without reasons, never un-retired), suite `dfx090` PASS on p4. Loading needs a reviewed staging workflow (Main's register C1, not written) and Paul's authorization per generation | Main, Paul | written; load open |
 | D-4 | `dfx-080-c9.1` loaded for the player regressions (after S1) | Main, Paul | open (#394 held) |
 | D-5 | Both phones on the staging build, signed out of any real account | Paul | — |
 
@@ -179,6 +191,42 @@ the amounts the website's club report shows afterwards; the phone never computes
 | K8 | R-A / R-I | Phone text size at maximum; calendar list and booking screen | Nothing cut off. Every button still reachable |
 | K9 | R-A / R-I | B8: cancel at the desk with a reason | Cancelled; the court time is free; the cancellation cause is shown; nothing in money changes for an unpaid booking |
 
+### Group F (added 13 Dec): money window (#439 WS14)
+
+| ID | Start | Steps | Expected |
+|---|---|---|---|
+| F9 | M (manager) | Reports → choose a range starting 100 days ago | Money only for the last 93 club days. Older days say: "Money older than the last 93 club days is shown to the owner only. Contact the club's owner for it." Nothing shows $0.00 in their place |
+| F10 | O (owner) | The same range | Money for every day. The totals match the website's report for the same range |
+
+### Group M: the interactive map (player, required if the map is in the release)
+
+| ID | Phone | Steps | Expected |
+|---|---|---|---|
+| MAP-1 | both | Courts → Map | Above the map: List/Map, Near me, and one line naming the day, sport and area, with **Filters**. Streets are drawn. Green markers have free times, grey ones have none |
+| MAP-2 | both | Filters → Tennis → Show the map | The summary says Tennis; only clubs with tennis appear. List → the same choice is still selected |
+| MAP-3 | both | Tap a marker → See times and book → book a court | The club page opens with the same day; the booking works exactly as from the list |
+| MAP-4 | both | Near me → Allow (then, on a second run, Don't allow) | Allowed: the open map recentres near you; the dot is approximate. Refused: the map stays on Lebanon and says why |
+| MAP-5 | both | Zoom in and out, pan, recentre; open a card | Nothing covers the map or its legal text; the card is below the map; the page scrolls to it on the iPhone |
+| MAP-6 | A17 without the staging key | Courts | No List/Map switch; the list is unchanged |
+| MAP-7 | both | Airplane mode with the map open; then back online | "You're offline, so the map can't load" with the list; the map comes back by itself |
+| MAP-8 | both | TalkBack / VoiceOver on the map | Markers read "Name, distance, free times from HH:MM" or "no free times on this day"; Filters reads its summary and whether it is open |
+
+### Group K (added 13 Dec): keyboard and text
+
+| ID | Start | Steps | Expected |
+|---|---|---|---|
+| K10 | any player | Courts → Filters (Map) or the search field (List) → type a town → Search on the keyboard | Results update; the keyboard closes on scrolling; the first tap on a club opens it |
+| K11 | R-A / R-I | Find → type a phone in Arabic-Indic digits with the Arabic keyboard | Same customer as K7 |
+| K12 | any | Text size at maximum: Courts Map, the club card, Filters | The bar wraps, nothing is cut off, every button stays reachable |
+
+### Group O: offline recovery (required)
+
+| ID | Start | Steps | Expected |
+|---|---|---|---|
+| O1 | R-A / R-I | Airplane mode on the calendar; pull to refresh; reconnect | "Offline" said once; after reconnecting the list refreshes by itself; no stale money shown as current |
+| O2 | R-A / R-I | Airplane mode during "Collect" (as F5) on another booking, then force-quit the app; reopen online | The payment is read from the server; never collected twice |
+| O3 | player | Airplane mode at "Book" on a court; reconnect | One booking or none, read from the server; the app never books twice |
+
 ### Group P: player regressions on 0.9.0 (required; fixture `dfx-080-c9.1`, accounts alpha, bravo and charlie)
 
 | ID | Start | Steps | Expected |
@@ -190,8 +238,10 @@ the amounts the website's club report shows afterwards; the phone never computes
 | P5 | charlie | The uncertain-payment scenario (`payment-uncertain.sql`) | Fail-closed message. No automatic retry |
 | P6 | alpha → bravo | Account switching | No data from alpha after the switch |
 
-**Phase A** (first session, about 45 min) runs F1, F3, F5, C1, C3, C7, K1, K5 and P1.
-**Phase B** runs every other row.
+**Phase A** (first session, about 60 min): F1, F3, F5, F9, C1, C3, C7, K1, K5, O2, P1, MAP-1, MAP-3 (or MAP-6 on an
+A17 without the key).
+**Phase B** runs every other row: F2, F4, F6–F8, F10, C2, C4–C6, C8, K2–K4, K6–K12, O1, O3, MAP-2, MAP-4, MAP-5, MAP-7,
+MAP-8, P2–P6.
 **Both Phase A and Phase B are mandatory, on both phones, before the commercial pilot.** Phase A alone is not sufficient, and
 no row may be waived. Each phase runs on its own fixture generation (§1.1).
 
@@ -202,4 +252,4 @@ Every image in the evidence package is labelled as one of:
 - **emulator**;
 - **physical device**.
 
-As of 11 Dec, club mode has **web previews only**. There are no emulator results and no physical-device results.
+As of 13 Dec, club mode and the map have **web previews only**. There are no emulator results and no physical-device results.

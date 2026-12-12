@@ -46,6 +46,8 @@ jobs:
         run: bash .github/tests/crash-reporting-env.test.sh
       - name: An update is checked against the named, approved builds only (fake eas, fake fingerprint)
         run: bash .github/tests/approved-build-gate.test.sh
+      - name: The update's fingerprint gates include the Android Maps key (13 Dec)
+        run: bash .github/tests/maps-key.test.sh
       - name: A mobile update's inputs are checked before anything runs
         run: bash .github/tests/update-inputs.test.sh
       - name: Rollback group is this channel's, one platform
