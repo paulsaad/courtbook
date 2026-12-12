@@ -331,3 +331,29 @@ describe("12 Dec review: layout, Near me, readiness, offline, grey markers, unpl
     expect(loc[1].locationWhenInUsePermission).toBe("Allow MatchSlot to use your approximate location to find nearby clubs. MatchSlot does not store your coordinates or send them to its servers. When using the map, the map provider receives information about the area displayed.");
   });
 });
+
+describe("12 Dec WS10: accessibility and localisation of the map", () => {
+  it("every control on and around the map is a named button (toolbar, markers, card, clubs under the map)", async () => {
+    rows.all = [...rows.all, slot("ar", "نادي طرابلس للتنس")];
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    await fireEvent.press(screen.getByLabelText(/^Beirut Club/));
+    await screen.findByTestId("map-preview");
+    const buttons = screen.getAllByRole("button");
+    const unnamed = buttons.filter((b) => !(b.props.accessibilityLabel || b.props["aria-label"]) && !within(b).queryAllByText(/\S/).length);
+    expect(unnamed).toHaveLength(0);
+    for (const id of ["map-zoom-in", "map-zoom-out", "map-recenter", "map-preview-open", "map-preview-close"]) expect(screen.getByTestId(id).props.accessibilityLabel).toMatch(/\S/);
+    // an Arabic club name is read as written, with the time in 24-hour digits the screen shows
+    expect(screen.getByLabelText("Open نادي طرابلس للتنس, free times from 18:00")).toBeTruthy();
+    expect(screen.getByTestId("map-legend").props.accessibilityLabel).toBe("Green markers: free times. Grey markers: no free times on this day.");
+  });
+  it("colour is never the only signal: the legend and every marker label say 'free times' or 'no free times' in words", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    const labels = screen.getAllByRole("button").map((b) => String(b.props.accessibilityLabel ?? "")).filter((l) => /Club/.test(l) && !/^Open /.test(l));
+    expect(labels.length).toBeGreaterThan(0);
+    for (const l of labels) expect(l).toMatch(/free times|clubs here/);
+  });
+});
