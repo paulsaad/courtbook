@@ -283,10 +283,10 @@ export default function Courts() {
           </>
         )
       ) : (<>
-      {mapOffline ? <Text variant="secondary" style={{ paddingHorizontal: 20, paddingTop: space.md }} testID="map-offline">You're offline, so the map can't load. It comes back when you're connected. Here is the list.</Text>
+      {mapOffline ? <Text variant="secondary" accessibilityRole="alert" style={{ paddingHorizontal: 20, paddingTop: space.md }} testID="map-offline">You're offline, so the map can't load. It comes back when you're connected. Here is the list.</Text>
         : mapFailed && view === "map" ? (
           <View style={[styles.pointsError, { paddingHorizontal: 20, paddingTop: space.md }]} testID="map-failed">
-            <Text variant="secondary" style={{ flexShrink: 1 }}>{failureWords(mapFailed)}</Text>
+            <Text variant="secondary" accessibilityRole="alert" style={{ flexShrink: 1 }}>{failureWords(mapFailed)}</Text>
             <Pressable accessibilityRole="button" onPress={() => setMapFailed(null)} style={styles.more} testID="map-retry"><Text style={styles.moreText}>Try the map again</Text></Pressable>
           </View>
         ) : null}
@@ -295,7 +295,7 @@ export default function Courts() {
         {q.isSuccess && sorted && <Text variant="secondary">Nearest first · straight-line distances</Text>}
         {nearOn && points.isError && !points.data && (
           <View style={styles.pointsError} testID="points-error">
-            <Text variant="secondary" style={{ flexShrink: 1 }}>Couldn't load club locations, so the list isn't sorted by distance.</Text>
+            <Text variant="secondary" accessibilityRole="alert" style={{ flexShrink: 1 }}>Couldn't load club locations, so the list isn't sorted by distance.</Text>
             <Pressable accessibilityRole="button" onPress={() => void points.refetch()} style={styles.more}><Text style={styles.moreText}>Try again</Text></Pressable>
           </View>
         )}
