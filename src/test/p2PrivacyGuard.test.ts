@@ -25,7 +25,7 @@ describe("P2: no customer data in addresses or routine logs", () => {
     expect(hits(/[?&](q|c)=\$\{|searchParams\.set\(\s*["'](q|c)["']|URLSearchParams\(\{[^}]*\bq\b\s*[:,}]/, /^app\/staff\//)).toEqual([]);
   });
   it("search state is never stored: no cookie, browser storage or IndexedDB in the customer and booking searches (review of #441, final)", () => {
-    const SEARCH = /^app\/staff\/\[slug\]\/(customers\/|bookings\/|everyDateHandoff|memberOf)/;
+    const SEARCH = /^app\/staff\/\[slug\]\/(customers\/|bookings\/|everyDateHandoff|memberOf|access|useAccessGuard)/;
     expect(hits(/localStorage|sessionStorage|indexedDB|document\.cookie|cookies\(\)|\.cookies\.(set|delete)/, SEARCH)).toEqual([]);
     // and no server code under the staff workspace writes a cookie at all
     expect(hits(/\.set\(\s*(cookieName|["'`]ms_)/, /^app\/staff\//)).toEqual([]);

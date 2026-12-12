@@ -35,7 +35,7 @@ export type Customer = { customer_key: string; kind: "player" | "walk_in"; name:
   cancelled: number; no_shows: number; last_visit: string | null; next_visit: string | null; booked_min: number; total_matches?: number };
 export type Visit = { booking_id: string; court: string; start_at: string; end_at: string; status: string; source: string; attendance: string;
   price_cents: number | null; paid_cents: number | null; outstanding_cents: number | null; refund_due_cents: number | null; upcoming: boolean; total_matches: number; money_hidden?: boolean };
-export type Answer<T> = { ok: true; rows: T[]; total: number; rank: number } | { ok: false; error: "not_member" | "failed" };
+export type Answer<T> = { ok: true; rows: T[]; total: number; rank: number; viewer: string } | { ok: false; error: "not_member" | "failed" };
 const PAGE = 50, VISITS = 30;   // the same numbers as CustomersView
 
 export async function searchCustomers(slug: string, q: string, page: number): Promise<Answer<Customer>> {
@@ -44,7 +44,7 @@ export async function searchCustomers(slug: string, q: string, page: number): Pr
   const { data, error } = await m.supabase.rpc("club_customers", { p_club: m.club.club_id, p_search: search || null, p_limit: PAGE, p_offset: (p - 1) * PAGE });
   if (error) return { ok: false, error: "failed" };
   const rows = (data ?? []) as Customer[];
-  return { ok: true, rows, total: Number(rows[0]?.total_matches ?? rows.length), rank: m.club.rank };
+  return { ok: true, rows, total: Number(rows[0]?.total_matches ?? rows.length), rank: m.club.rank, viewer: m.viewer };
 }
 
 export async function customerVisits(slug: string, key: string, page: number): Promise<Answer<Visit>> {
@@ -54,5 +54,5 @@ export async function customerVisits(slug: string, key: string, page: number): P
   const { data, error } = await m.supabase.rpc("club_customer_bookings", { p_club: m.club.club_id, p_customer: String(key).slice(0, 200), p_limit: VISITS, p_offset: (p - 1) * VISITS });
   if (error) return { ok: false, error: "failed" };
   const rows = (data ?? []) as Visit[];
-  return { ok: true, rows, total: Number(rows[0]?.total_matches ?? 0), rank: m.club.rank };
+  return { ok: true, rows, total: Number(rows[0]?.total_matches ?? 0), rank: m.club.rank, viewer: m.viewer };
 }

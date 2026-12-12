@@ -1,9 +1,12 @@
 "use client";
 /** Paul's P2 (12 Dec; review of #441, final): the name-or-phone filter of the day's list runs in the browser on the
  *  rows already on screen (the text never leaves the page); "Find on every date" asks the server by POST
- *  (findEveryDate). Both live only in this component's memory: nothing in the address, a cookie or browser storage. */
+ *  (findEveryDate). Both live only in this component's memory: nothing in the address, a cookie or browser storage.
+ *  Review of #441 at 84c9c0d6 (useAccessGuard): another account, a lost membership or a changed rank wipes what is
+ *  shown (the day's list too), also with no click; a late or overlapping answer is dropped. */
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { GuardNotice, useAccessGuard } from "../useAccessGuard";
 import { Card, Empty } from "@/components/club/Bits";
 import { money } from "@/lib/club/format";
 import { findSearchable } from "@/lib/club/findQuery";
@@ -18,24 +21,33 @@ const PAGE = 50;
 const badge = (s: string) => `rounded-full px-2 py-0.5 text-xs font-semibold ${s === "cancelled" ? "bg-cedar-soft text-cedar" : s === "pending" ? "bg-draft-soft text-draft" : s === "no_show" ? "bg-sand-soft text-sand-deep" : "bg-turf-soft text-turf"}`;
 type Every = { term: string; from: string; to: string; page: number; rows: Found[]; total: number };
 
-export function BookingsView({ slug, timezone, rows, days, counts }: { slug: string; timezone: string; rows: Row[]; days: number; counts: { all: number; confirmed: number } }) {
+export function BookingsView({ slug, timezone, rank, viewer, rows, days, counts }: { slug: string; timezone: string; rank: number; viewer: string; rows: Row[]; days: number; counts: { all: number; confirmed: number } }) {
   const [filter, setFilter] = useState("");
   const [every, setEvery] = useState<Every | null>(null);
-  const [problem, setProblem] = useState<"" | "failed" | "gone">("");
+  const [problem, setProblem] = useState<"" | "failed">("");
+  const [hidden, setHidden] = useState(false);
   const [busy, start] = useTransition();
+  const guard = useAccessGuard(slug, viewer, rank, (why) => { setEvery(null); setFilter(""); setProblem(""); if (why === "role") setHidden(true); });
   const f = filter.trim().toLowerCase();
   const shown = useMemo(() => (f ? rows.filter((r) => r.who.toLowerCase().includes(f) || phoneMatches(r.phone, f)) : rows), [rows, f]);
-  const find = (term: string, from = "", to = "", page = 1) => start(async () => {
-    let a: FindAnswer | undefined;
-    try { a = await findEveryDate(slug, term, from, to, page); } catch { a = undefined; }
-    if (a?.ok) { setProblem(""); setEvery({ term, from, to, page, rows: a.rows, total: a.total }); return; }
-    setEvery(null);                                                  // never leave older results on screen after a failure
-    setProblem(a?.error === "not_member" ? "gone" : "failed");
-  });
+  const find = (term: string, from = "", to = "", page = 1) => {
+    const n = guard.next();
+    start(async () => {
+      let a: FindAnswer | undefined;
+      try { a = await findEveryDate(slug, term, from, to, page); } catch { a = undefined; }
+      if (!guard.isLatest(n)) return;                               // a newer search, "Back to one day" or a wipe came first
+      if (a?.ok && guard.judge(a)) { setProblem(""); setEvery({ term, from, to, page, rows: a.rows, total: a.total }); return; }
+      if (a && !a.ok && a.error === "not_member") { guard.judge(a); return; }
+      if (!guard.isLatest(n)) return;
+      setEvery(null); setProblem("failed");                         // never leave older results on screen after a failure
+    });
+  };
   // the calendar's "Search every date" (a client-side navigation): taken once, from memory
   useEffect(() => { const q = takeHandOff(slug); if (q) find(q); }, [slug]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (problem === "gone") return <div role="alert" className="rounded-2xl border border-danger/30 bg-cedar-soft p-4 text-sm text-danger">You no longer have access to this club&apos;s bookings. Reload the page.</div>;
+  if (guard.state) return <GuardNotice state={guard.state} what="bookings" />;
+  if (hidden) return <p role="status" className="text-sm text-muted">Your role at this club changed. Updating the page…</p>;
+  if (!guard.verified) return <p role="status" className="text-sm text-muted">Checking your access…</p>;
   if (every) {
     const { term, rows: found, total, page } = every; const first = (page - 1) * PAGE + 1, last = (page - 1) * PAGE + found.length;
     const where = every.from || every.to ? `${every.from ? prettyDate(every.from) : "93 days ago"} to ${every.to ? prettyDate(every.to) : "everything ahead"}` : "the last 93 days and everything ahead";
@@ -66,7 +78,7 @@ export function BookingsView({ slug, timezone, rows, days, counts }: { slug: str
           <label className="text-sm"><span className="block text-xs text-muted">From (optional)</span><input type="date" name="from" defaultValue={every.from} className="h-10 rounded-lg border border-grid px-2" /></label>
           <label className="text-sm"><span className="block text-xs text-muted">To (optional)</span><input type="date" name="to" defaultValue={every.to} className="h-10 rounded-lg border border-grid px-2" /></label>
           <button disabled={busy} className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">{busy ? "Searching…" : "Search"}</button>
-          <button type="button" onClick={() => setEvery(null)} className="inline-flex h-10 items-center px-1 text-sm underline">Back to one day</button>
+          <button type="button" onClick={() => { guard.invalidate(); setEvery(null); }} className="inline-flex h-10 items-center px-1 text-sm underline">Back to one day</button>
           <span className="ml-auto text-sm text-muted" aria-live="polite" data-testid="find-count">{total === 0 ? "None found" : `${first}–${last} of ${total}`} · {where}</span>
         </form>
         {found.length === 0 ? <Empty title="No booking matches">Nothing for this name or phone in {where}.</Empty>
