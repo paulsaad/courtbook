@@ -12,15 +12,17 @@ import { panelText } from "@/lib/courtPrice";
 import { useDialog } from "@/components/useDialog";
 import { UNREADABLE, detailsPath, missingBeforeBooking } from "@/lib/playerDetails";
 
-export type SheetClub = { id: string; name: string; slug: string; slot_minutes: number; min_minutes: number; max_minutes: number; service_fee_usd: number; hold_minutes: number; cancel_cutoff_hours: number; timezone: string };
+export type SheetClub = { id: string; name: string; slug: string; slot_minutes: number; min_minutes: number; max_minutes: number; service_fee_usd: number; hold_minutes: number; cancel_cutoff_hours: number; timezone: string; is_demo?: boolean };
 
 /** The authoritative quote (0130): price, fee, how it is paid and the total, all from one database answer. How the club
  *  settles money comes from it too, so what is shown is what Reserve sends back; until it arrives, Reserve waits. */
 type Quote = { state: "loading" } | { state: "ok"; quote: BookingQuote } | { state: "error"; message: string };
 
 /** Booking panel: court, duration, price, Reserve. Nothing is held until Reserve (reserve_quoted, at the quote shown). */
-export default function BookSheet({ club, date, at, courts, initialCourtId, initialMinutes, signedIn, onClose }: {
+export default function BookSheet({ club, date, at, courts, initialCourtId, initialMinutes, signedIn, onClose, onlineOff = false }: {
   club: SheetClub; date: string; at: string; courts: { id: string; name: string; free: number }[]; initialCourtId: string; initialMinutes: number | null; signedIn: boolean; onClose: () => void;
+  /** WS5: online payment is off for this club (CourtsDay: a real club while no real provider is configured) */
+  onlineOff?: boolean;
 }) {
   const router = useRouter();
   const [courtId, setCourtId] = useState(initialCourtId);
@@ -109,7 +111,7 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
   }
 
   // the same words as reserveText (lib/fees.ts), with the website's no-"$0" rule (panelText)
-  const t = panelText({ mode: shown?.payment_mode ?? null, courtUsd: shown ? shown.court_price : null, serviceFeeUsd: shown ? shown.platform_fee : club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn: true, busy: false });
+  const t = panelText({ mode: shown?.payment_mode ?? null, courtUsd: shown ? shown.court_price : null, serviceFeeUsd: shown ? shown.platform_fee : club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn: true, busy: false, onlineOff });
   const text = { label: t.priceLine, amount: t.total, button: changeNotice ? "Accept the new price and reserve" : t.button, note: t.footnote };
   const pill = (on: boolean) => `flex-1 rounded-2xl px-3 py-3 text-center text-[15px] ${on ? "bg-ink font-bold text-white" : "border border-grid bg-white font-semibold"}`;
   return (
@@ -137,8 +139,8 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
             <span className="text-2xl font-extrabold tracking-tight">{text.amount}</span>
           </div>
         )}
-        <button disabled={busy || shown === null || !valid} onClick={reserve} className="btn btn-primary mt-4">
-          {busy ? "Reserving…" : !signedIn ? "Sign in to reserve" : text.button}
+        <button disabled={busy || !!t.blocked || shown === null || !valid} onClick={reserve} className="btn btn-primary mt-4">
+          {busy ? "Reserving…" : t.blocked ? text.button : !signedIn ? "Sign in to reserve" : text.button}
         </button>
         <p className="mt-2 text-center text-xs text-muted">
           {text.note}

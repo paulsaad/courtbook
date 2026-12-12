@@ -8,8 +8,9 @@ import { clubReturnPath, playerGatePath } from "@/lib/playerGate";
 import type { Club, Court } from "@/lib/types";
 import ClubHeader from "./ClubHeader";
 import PlayerGrid, { type Occ } from "./PlayerGrid";
+import { onlinePaymentOff } from "@/lib/payments/onlineReady";
 
-type ClubRow = Club & { booking_window_days: number; service_fee_usd: number; location_url: string | null; hold_minutes: number; town_id: string | null };
+type ClubRow = Club & { booking_window_days: number; service_fee_usd: number; location_url: string | null; hold_minutes: number; town_id: string | null; is_demo?: boolean | null };
 
 export default async function ClubPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ date?: string; at?: string; court?: string; dur?: string }> }) {
   const { slug } = await params;
@@ -54,7 +55,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
   return (
     <main className="mx-auto flex min-h-screen max-w-[1200px] flex-col lg:px-10">
       <ClubHeader club={head} tab="" signedIn={!!user} />
-      <PlayerGrid signedIn={!!user} club={club} courts={(courts ?? []) as Court[]} occ={(occ ?? []) as Occ[]} occError={!!occError} date={date} hold={hold} preselect={preselect} sportNames={sportNames} />
+      <PlayerGrid signedIn={!!user} club={club} courts={(courts ?? []) as Court[]} occ={(occ ?? []) as Occ[]} occError={!!occError} date={date} hold={hold} preselect={preselect} sportNames={sportNames} onlineOff={onlinePaymentOff(club.is_demo)} />
     </main>
   );
 }
