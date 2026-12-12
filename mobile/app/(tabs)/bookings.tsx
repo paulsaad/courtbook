@@ -1,4 +1,5 @@
 import { ProposalsBanner } from "../../components/ProposalsBanner";
+import { useMinuteTick } from "../../lib/days";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
@@ -41,6 +42,7 @@ export function weekGroups(rows: AgendaRow[], now = Date.now()) {
  * grouped by week; past most recent first.
  */
 export default function Bookings() {
+  useMinuteTick();   // WS6: upcoming/past grouping follows the clock while open
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const q = useAgenda(signedIn);

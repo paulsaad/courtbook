@@ -1,4 +1,5 @@
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
+import { useMinuteTick } from "../../lib/days";
 import { BeforeStart } from "../../components/BeforeStart";
 import { ERRORS } from "../../shared/types";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -43,6 +44,7 @@ import { bookingCancelRow } from "../../lib/cancellationText";
  * cancelling goes through cancel_booking, which decides any refund. Wording matches the website.
  */
 export default function Booking() {
+  useMinuteTick();   // WS6: free-cancellation cutoff, upcoming and game posting follow the clock while open
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const p = useLocalSearchParams<{ id: string; new?: string; seen?: string; unverified?: string }>();
   const session = useSession();

@@ -11,6 +11,7 @@ import { Chip } from "../../../components/Chip";
 import { Loading } from "../../../components/StateView";
 import { Card, SampleBanner, StatusChip, usd } from "../../../components/desk/ui";
 import { bookingState } from "../../../lib/desk/states";
+import { useMinuteTick } from "../../../lib/days";
 import { deskKey, useDesk } from "../../../lib/desk/context";
 import { offers } from "../../../lib/desk/access";
 import { courtDay, hm } from "../../../lib/desk/calendar";
@@ -43,6 +44,7 @@ function DeskBooking() {
   const { id, start } = useLocalSearchParams<{ id: string; start?: string }>();
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const tz = info.data?.kind === "ok" ? info.data.value.club.timezone : "Asia/Beirut";
+  useMinuteTick();   // WS6: started/ended, the state chip and the check-in actions follow the clock while open
   const day = dayKey(start ? new Date(start) : new Date(), tz);
   const q = useQuery({ queryKey: deskKey(d, "day", day), enabled: info.data?.kind === "ok", queryFn: () => d.source.day(club.club_id, midnightIn(day, tz).toISOString(), midnightIn(addDays(day, 1), tz).toISOString()) });
   const b = q.data?.kind === "ok" ? q.data.value.bookings.find((x) => x.id === id) : undefined;

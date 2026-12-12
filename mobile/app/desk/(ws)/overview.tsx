@@ -1,5 +1,5 @@
 import { ERRORS } from "@shared/types";
-import { useToday } from "../../../lib/days";
+import { useMinuteTick, useToday } from "../../../lib/days";
 import { useCallback, useEffect } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -30,6 +30,7 @@ export default function Overview() {
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const tz = club.timezone;
   const today = useToday(tz);   // date rollover: midnight and the return to the foreground (12 Dec)
+  useMinuteTick();   // WS6: the day's status lines (in progress, next, late) follow the clock while open
   const from = midnightIn(today, tz).toISOString(), to = midnightIn(addDays(today, 1), tz).toISOString();
   const now = useQuery({ queryKey: deskKey(d, "free-now"), queryFn: () => d.source.freeNow(club.club_id), refetchInterval: 60_000 });
   const day = useQuery({ queryKey: deskKey(d, "day", today), queryFn: () => d.source.day(club.club_id, from, to), refetchInterval: 60_000 });

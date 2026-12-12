@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFollowingDay } from "../../../lib/days";
+import { useFollowingDay, useMinuteTick } from "../../../lib/days";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { useRouter } from "expo-router";
@@ -43,6 +43,7 @@ export default function Calendar() {
   const c = info.data?.kind === "ok" ? info.data.value : null;
   const tz = c?.club.timezone ?? "Asia/Beirut";
   const [day, setDay, today] = useFollowingDay(tz, null, true);   // date rollover: follows midnight (12 Dec)
+  useMinuteTick();   // WS6: card states and "now" move on while the screen stays open
   const [sport, setSport] = useState<string | null>(null);
   const [courtId, setCourtId] = useState<string | null>(null);   // filters: changing the day keeps sport, court and view;
   // choosing a sport clears a single-court filter (the court may not be of that sport); "All sports" clears both
