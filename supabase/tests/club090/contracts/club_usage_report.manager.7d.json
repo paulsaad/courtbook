@@ -73,7 +73,7 @@
       "booked_min": 3120.0,
       "bookings": 40,
       "cancelled": 4,
-      "day": "2026-12-04",
+      "day": "2026-12-06",
       "occupancy": 0.4643
     },
     {
@@ -82,7 +82,7 @@
       "booked_min": 3810.0,
       "bookings": 47,
       "cancelled": 1,
-      "day": "2026-12-05",
+      "day": "2026-12-07",
       "occupancy": 0.567
     },
     {
@@ -91,7 +91,7 @@
       "booked_min": 4050.0,
       "bookings": 47,
       "cancelled": 1,
-      "day": "2026-12-06",
+      "day": "2026-12-08",
       "occupancy": 0.6027
     },
     {
@@ -100,7 +100,7 @@
       "booked_min": 3720.0,
       "bookings": 46,
       "cancelled": 1,
-      "day": "2026-12-07",
+      "day": "2026-12-09",
       "occupancy": 0.5536
     },
     {
@@ -109,7 +109,7 @@
       "booked_min": 3510.0,
       "bookings": 40,
       "cancelled": 1,
-      "day": "2026-12-08",
+      "day": "2026-12-10",
       "occupancy": 0.5223
     },
     {
@@ -118,7 +118,7 @@
       "booked_min": 3150.0,
       "bookings": 38,
       "cancelled": 2,
-      "day": "2026-12-09",
+      "day": "2026-12-11",
       "occupancy": 0.4688
     },
     {
@@ -127,11 +127,11 @@
       "booked_min": 3210.0,
       "bookings": 37,
       "cancelled": 4,
-      "day": "2026-12-10",
+      "day": "2026-12-12",
       "occupancy": 0.4864
     }
   ],
-  "from": "2026-12-04",
+  "from": "2026-12-06",
   "hours": [
     {
       "available_min": 2940.0,
@@ -254,8 +254,8 @@
       "sport": "tennis"
     }
   ],
-  "to": "2026-12-10",
-  "today": "2026-12-10",
+  "to": "2026-12-12",
+  "today": "2026-12-12",
   "totals": {
     "app": 161,
     "available_min": 46920.0,
