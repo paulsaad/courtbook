@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Review 10 Dec (R1, R2, R4, R5, R6): deterministic reproductions on a scratch copy of club090. LOCAL ONLY.
 #   PSQL="sudo -u postgres psql" PG_MODULE=/tmp/pgdeps/node_modules bash supabase/tests/club090/money_races.sh
-# CONTROL=before: the desk functions as they were at ea6eaf35 (before the review): R1b, R2b, R2e and R4 must FAIL.
+# CONTROL=before: the desk functions as they were at ea6eaf35 (before the review): R1a must FAIL (13 Dec: the old functions
+# fail at the first request-id checks, so the later R1b, R2b, R2e and R4 are not reached; controls/run.sh checks R1a).
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=club090; T=club090_races

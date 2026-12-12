@@ -25,15 +25,18 @@ case "${CONTROL:-}" in
   blockfree|cancelcount)
     orig=$(sed -n '/^create or replace function club_court_days/,/^\$\$;/p' supabase/drafts/0142_club_portal_reads.sql)
     if [ "$CONTROL" = blockfree ]; then
-      mut=$(echo "$orig" | sed 's/coalesce((select sum(range_minutes(b.period \* d.open_r)) from bl b where b.court_id = k.id and b.period \&\& d.open_r), 0)/0::numeric/')
+      # review of #441 at 84c9c0d6: this pattern was stale since C6 (10 Dec, multiranges) and the control silently did
+      # nothing; lib/mutate.sh now refuses that. The current closure sum:
+      mut=$(echo "$orig" | sed 's/coalesce((select sum(mr_minutes(tstzmultirange(b.period) \* d.open_r)) from bl b where b.court_id = k.id and b.period \&\& d.open_r), 0)/0::numeric/')
       echo "CONTROL blockfree: closures not taken off the available time"
     else
       mut=$(echo "$orig" | sed "s/filter (where x.status in ('confirmed', 'no_show') and x.period \&\& d.open_r) as booked/filter (where x.status in ('confirmed', 'no_show', 'cancelled') and x.period \&\& d.open_r) as booked/")
       echo "CONTROL cancelcount: cancelled bookings counted as booked time"
     fi
     mutate_text $T $CONTROL "$orig" "$mut" ;;
-  utcday) o=$(sed -n '/^create or replace function club_period_report/,/^\$\$;/p' supabase/drafts/0141_club_money.sql)
-          mutate_text $T utcday "$o" "$(printf '%s\n' "$o" | sed 's/p_from >= (now() at time zone tz)::date - (club_policy_int/p_from >= current_date - (club_policy_int/')"; echo "CONTROL utcday: the manager window counted in the server's UTC date" ;;
+  # utcday (retired 13 Dec): the manager's money window moved from club_period_report into club_money_day_visible
+  # (0141, Campaign IV); its pattern matched nothing and the control silently did nothing. The same defect (the window
+  # counted in UTC) is planted deterministically, at exact instants, by money_window_time.sh CONTROL=utc.
   *) echo "unknown CONTROL"; exit 2 ;;
 esac
 mutation_required

@@ -20,7 +20,7 @@ if [ "$CONTROL" = rawdigits ]; then
     "select phone_digits('+961 3 123 456') = '9613123456' and phone_query('+961 3 123 456') = '9613123456'"
 fi
 if [ "$CONTROL" = substring ]; then   # matching anywhere in the number (11 Dec behaviour): C0 and C23 must fail
-  mutate_sql $T substring "create or replace function phone_matches(p_stored text, p_query_digits text) returns boolean language sql immutable as \$\$ select coalesce(length(p_query_digits) >= 3 and phone_digits(coalesce(p_stored, '')) like '%' || p_query_digits || '%', false) \$\$" \
+  mutate_sql $T substring "create or replace function phone_digits_match(p_digits text, p_query_digits text) returns boolean language sql immutable as \$\$ select coalesce(length(p_query_digits) >= 3 and coalesce(p_digits, '') like '%' || p_query_digits || '%', false) \$\$" \
     "select phone_matches('70 999 888', '999')"
 fi
 mutation_required

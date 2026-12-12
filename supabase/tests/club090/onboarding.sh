@@ -2,7 +2,7 @@
 # WS5 + WS6 (11 Dec, campaign III): draft 0153 — onboarding a new club through every state, and what happens to the
 # clubs that already exist. Builds its own database: everything up to 0152 with the fixture clubs, fingerprints them,
 # applies 0153, fingerprints again. LOCAL ONLY.   PSQL="sudo -u postgres psql" bash supabase/tests/club090/onboarding.sh
-#   CONTROL=noapproval: the publish guard and the desk-booking trigger without the approval rule → N7, N8 must fail
+#   CONTROL=noapproval: the publish guard and the desk-booking trigger without the approval rule → N7b, N8 must fail
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; T=club090_onb

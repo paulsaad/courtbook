@@ -63,20 +63,19 @@ run first_owner nolock '*'
 run gate_audit reapply G1 G2
 run late_arrival rawrebook L11b
 run money_examples nowaiver S1e
-run money_races before R1b R2b R2e R4
+run money_races before R1a
 run money_visibility overview '*'
 run money_visibility ledger '*'
-run onboarding noapproval N7 N8
+run onboarding noapproval N7b N8
 run setup_races nolock R2
 run setup_races nolock2 R3 R4
 run setup_races forupdate R9
-run setup_stress nolock I3
+run setup_stress nolock '*'   # its report is JSON ("I3 round …"), then SETUP STRESS: FAIL
 run stress prelock S1
-E="DURATION=60" run sustained money I2
+E="DURATION=60" run sustained money invariants
 run test nogate '*'
 run test blockfree '*'
 run test cancelcount '*'
-run test utcday '*'
 for c in generic selfowner guard od3 exempt demo; do
   case $c in generic) ids=S9;; selfowner) ids=P1;; guard) ids=D3;; od3) ids=F1;; exempt) ids="X1 X2";; demo) ids="X3 X4";; esac
   run setup_boundaries $c $ids

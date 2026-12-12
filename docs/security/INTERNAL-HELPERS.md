@@ -12,9 +12,9 @@ Client code searched (any quoted function name in `src/` or `mobile/`, dynamic c
 - club/090-portal `this branch (HEAD)`: 262 function names
 - club/090-native `f3c0497a`: 265 function names
 
-Functions in `public` (not from an extension): 511. Executable today by anon or authenticated: 285.
+Functions in `public` (not from an extension): 512. Executable today by anon or authenticated: 286.
 **Needed by a client role: 268** (C client call, G top-level operation that checks its own caller, A 0.9.0 contract operation, P policy, V view/default/check, W trigger of a table a client role writes directly, I invoker caller that needs it).
-**Internal, to be revoked from public, anon and authenticated: 17** (service_role granted explicitly).
+**Internal, to be revoked from public, anon and authenticated: 18** (service_role granted explicitly).
 
 ## To revoke
 
@@ -31,6 +31,7 @@ Functions in `public` (not from an extension): 511. Executable today by anon or 
 | `next_free_slot(uuid,sport)` | definer, stable | anon+authenticated | club_discovery (definer) |
 | `payment_uncertainty_window()` | invoker, immutable | authenticated | payment_state_for (definer) |
 | `phone_digits(text)` | invoker, immutable | authenticated | club_customer_bookings (definer), club_customers (definer), phone_matches (invoker), phone_query (invoker) |
+| `phone_digits_match(text,text)` | invoker, immutable | authenticated | club_customers (definer), phone_matches (invoker) |
 | `phone_matches(text,text)` | invoker, immutable | authenticated | club_customers (definer), club_find_bookings (definer) |
 | `phone_query(text)` | invoker, immutable | authenticated | club_customers (definer), club_find_bookings (definer) |
 | `rank_of(text)` | invoker, immutable | authenticated | assert_club_editor_as (definer), club_can (definer), club_member_can (definer), club_member_rank_at_least (definer), club_money_day_visible (definer), club_rank (definer), … 1 more |

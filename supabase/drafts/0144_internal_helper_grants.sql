@@ -22,6 +22,7 @@ revoke execute on function lock_courts(uuid[]) from public, anon, authenticated;
 revoke execute on function next_free_slot(uuid,sport) from public, anon, authenticated; grant execute on function next_free_slot(uuid,sport) to service_role;
 revoke execute on function payment_uncertainty_window() from public, anon, authenticated; grant execute on function payment_uncertainty_window() to service_role;
 revoke execute on function phone_digits(text) from public, anon, authenticated; grant execute on function phone_digits(text) to service_role;
+revoke execute on function phone_digits_match(text,text) from public, anon, authenticated; grant execute on function phone_digits_match(text,text) to service_role;
 revoke execute on function phone_matches(text,text) from public, anon, authenticated; grant execute on function phone_matches(text,text) to service_role;
 revoke execute on function phone_query(text) from public, anon, authenticated; grant execute on function phone_query(text) to service_role;
 revoke execute on function rank_of(text) from public, anon, authenticated; grant execute on function rank_of(text) to service_role;
@@ -40,6 +41,7 @@ declare internal text[] := array['assert_valid_block(uuid,uuid,timestamp with ti
     'next_free_slot(uuid,sport)',
     'payment_uncertainty_window()',
     'phone_digits(text)',
+    'phone_digits_match(text,text)',
     'phone_matches(text,text)',
     'phone_query(text)',
     'rank_of(text)',
