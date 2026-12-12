@@ -3,6 +3,7 @@
  * credits open their sources.
  */
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({})) }));
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn() }, supabaseOrigin: "https://example.test" }));
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fireEvent, render, screen } from "@testing-library/react-native";
