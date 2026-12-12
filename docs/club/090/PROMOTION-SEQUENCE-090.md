@@ -104,7 +104,7 @@ After 0149 (nothing pending), the workflow's post-apply checks run with the bran
 
 `.github/tests/staging-promotion-090.sh`: staging's own apply step, read from the YAML of a promoted scratch tree. It runs on a database built like staging today: 0135 recorded, seed, S1 closed, push off, a `staff` member, bookings, a former player's guest booking. It uses a disposable cluster at 15:00 Beirut (libfaketime), so the clock-dependent checks run.
 
-**43 of 43 ok** with #430's post-S1 verify suites: smoke 58 and cancel 30 at every stage. **43 of 43** again with #431's suites: smoke 59 and cancel 31.
+**43 of 43 ok** with #430's post-S1 verify suites: smoke 58 and cancel 30 at every stage. **43 of 43** again with #431's suites: smoke 59 and cancel 31. **43 of 43 on the integration tree with int's own suites (#433): smoke 62 and cancel 34 at every stage.**
 
 | Case | Result |
 |---|---|
@@ -173,11 +173,17 @@ The verified backup taken before B4 (register B1) is the source for any lost val
 | 0.8.0 app with Aux's date-rollover OTA (#448) | `31002d48` | p0136–p0149 | 0 / 0 / 0 / 0 at every stage |
 | 0.9.0 app (Aux p7, #449) | `e79a6256` | p0149 | 0 / 0 / 0 / 0 (with p7's own reviewed `manual.json`; 104 newly allowed calls, expected) |
 
-**F-W1 (prerequisite of B4, blocker).** The workflow's `verify`, `smoke` and `cancel` on int (`e7209cba`) still book through the legacy doors, which S1 closed (run #349). They fail on staging today.
-- #430 (`80d9feb1`, base int) fixes this.
-- #431 (`f7c4f23a`, on #393) additionally removes the clock windows.
-- Both are open. One must be merged before B4, otherwise "the existing 0.8.0 checks pass after each file" cannot be shown on staging, and the post-apply checks after 0149 fail.
-- With #430 the S4 and L sections still need 11:00–21:30 and 08:00–20:00 Beirut.
+**F-W1 (corrected 13 Dec).** My first draft said the verify suites on int still booked through the closed doors. That was
+**wrong**:
+- #433 (merged into int on 11 Dec, `568006c0`) made `verify`, `smoke` and `cancel` book through `booking_quote` → `reserve_quoted`, with their own temporary club (clock-independent).
+- Only the #441 line lacked them. #441 is 15 commits behind int, which is why the integration (I-1, below) is needed.
+- On the integration tree the rehearsal ran with int's own suites: **43/43, smoke 62 and cancel 34 at every stage, S4 included**.
+
+**I-1 (integration).** The promotion PR is cut from `prep/090-readiness-int` (#441 + this branch + int `e7209cba`), not from #441 alone. Two conflicts were resolved:
+- `staging-db.yml` options: int's `device_fixtures_retire` plus the 0.9.0 club fixture actions;
+- `m1_0126_verify_cases.sh`: int's club-local 10:00.
+
+The drafts are byte for byte unchanged and no numbered migration changed. The full matrix there: RELEASE-REGISTER-090.md §3.
 
 ## 7. Production from 0093 (live; register D; none authorized)
 
