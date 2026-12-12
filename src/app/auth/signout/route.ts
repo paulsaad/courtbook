@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { ALL_PRIVATE_COOKIES } from "@/app/staff/[slug]/privateKeys";
 
 /**
  * Ordinary sign-out (F2, Paul 26 Nov): ends THIS browser's session only. The person's other devices stay signed in.
@@ -11,9 +12,21 @@ import { createClient } from "@/lib/supabase/server";
  * (Profile) or account closure ends it. Online, the session is revoked here; an access token already issued stays
  * usable until it expires (Supabase default 1 h), for every scope.
  * This route runs on the server: a browser with no connection cannot reach it at all, and stays signed in, as before.
+ * Review of #441 (12 Dec): the private search cookies of every club workspace this account can open are cleared here
+ * (each lives on its own /staff/<slug> path). Whatever is left anywhere is unreadable anyway: it is bound to this
+ * session, which ends now.
  */
 export async function POST(request: Request) {
   const supabase = await createClient();
+  let slugs: string[] = [];
+  try {
+    const { data } = await supabase.rpc("my_clubs");
+    slugs = ((data ?? []) as { slug: string }[]).map((c) => c.slug).filter((s) => /^[a-z0-9][a-z0-9-]{0,62}$/.test(s));
+  } catch { /* signed out already, or the database is unreachable: the session binding still applies */ }
   await supabase.auth.signOut({ scope: "local" });
-  return NextResponse.redirect(new URL("/", request.url), { status: 303 });
+  const res = NextResponse.redirect(new URL("/", request.url), { status: 303 });
+  // one Set-Cookie header per (name, path): res.cookies.set keeps one entry per NAME, so it would clear only the last club
+  for (const slug of slugs) for (const name of ALL_PRIVATE_COOKIES)
+    res.headers.append("Set-Cookie", `${name}=; Path=/staff/${slug}; Max-Age=0; HttpOnly; SameSite=Strict${process.env.VERCEL === "1" ? "; Secure" : ""}`);
+  return res;
 }
