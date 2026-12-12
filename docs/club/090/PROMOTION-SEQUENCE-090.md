@@ -39,7 +39,7 @@ Base: staging at `0135` (recorded), live at `0093` (recorded; §7). Each file is
 
 ## 2. Promotion (register A5; needs A4, the scope freeze)
 
-1. On a branch from the frozen head, run `bash supabase/tools/promotion/promote_090.sh promote`. It refuses unless:
+1. On a branch from the frozen head **integrated with int** (`prep/090-readiness-int`, I-1 in §6), run `bash supabase/tools/promotion/promote_090.sh promote`. It refuses unless:
    - the tree is clean;
    - the last migration is the manifest's base (0135);
    - every draft's sha256 equals the manifest's.
