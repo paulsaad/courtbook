@@ -1,13 +1,13 @@
 from PIL import Image, ImageDraw, ImageFont
 F='/usr/share/fonts/truetype/google-fonts/ofl/roboto/Roboto[wdth,wght].ttf'
 font=lambda s: ImageFont.truetype(F,s)
-icons={'A  #302 emblem (current proposal)':'A_302_96.png','B  flame silhouette':'B_flame_96.png','C  clock ring and time slot':'C_clock_96.png'}
+icons={'A  #302 emblem':'A_302_96.png','B  flame silhouette':'B_flame_96.png','C  clock ring and time slot\n    (RECOMMENDED)':'C_clock_96.png'}
 def icon(name,size,rgb):
     im=Image.open(name).convert('RGBA').resize((size,size),Image.LANCZOS); a=im.split()[3]
     return Image.merge('RGBA',[Image.new('L',im.size,c) for c in rgb]+[a])
 W=1500; rowh=210; H=150+rowh*3+60
 sheet=Image.new('RGB',(W,H),(246,246,244)); d=ImageDraw.Draw(sheet)
-d.text((24,18),"MatchSlot notification icon alternatives (notification-only assets; the app logo is unchanged). NOT APPROVED.",font=font(22),fill=(20,20,20))
+d.text((24,18),"MatchSlot notification icon alternatives (notification-only assets; the app logo is unchanged). Recommended: C. Not chosen yet: Paul decides.",font=font(22),fill=(20,20,20))
 cols=[("Status bar, dark",(22,22,24),(255,255,255)),("Status bar, light",(250,250,250),(70,72,76)),("Drawer, light",(255,255,255),(4,120,87)),("Drawer, dark",(32,33,36),(110,210,170))]
 x0=330; cw=290
 for i,(t,_,_) in enumerate(cols): d.text((x0+i*cw+8,70),t,font=font(18),fill=(40,40,40))
