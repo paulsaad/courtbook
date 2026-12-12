@@ -108,6 +108,7 @@ export default async function StaffClubPage({
       focusTime={time && /^\d{2}:\d{2}$/.test(time) ? time : null}
       staffId={user.id}
       inWorkspace={Boolean(member)}
+      memberRank={member?.rank ?? 0}
     />
   );
   if (member) {

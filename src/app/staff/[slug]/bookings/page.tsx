@@ -1,5 +1,8 @@
 import { phoneMatches } from "@/lib/club/phone";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { privateSearch } from "../privateSearch";
+import { readPrivate } from "../privateState";
 import PortalShell, { Card, Empty, Problem } from "@/components/club/PortalShell";
 import { findSearchable } from "@/lib/club/findQuery";
 import { money, portalContext } from "@/lib/club/portal";
@@ -13,6 +16,11 @@ const STATUS: Record<string, string> = { confirmed: "Confirmed", pending: "Being
 
 export default async function BookingsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ date?: string; days?: string; status?: string; court?: string; q?: string; all?: string; from?: string; to?: string; page?: string }> }) {
   const { slug } = await params; const sp = await searchParams;
+  // Paul's P2: the name-or-phone search never stays in the address; an old link carrying one opens the same page without it
+  if (sp.q !== undefined) {
+    const keep = new URLSearchParams(Object.entries({ date: sp.date, days: sp.days, status: sp.status, court: sp.court }).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
+    redirect(`/staff/${slug}/bookings${keep.size ? `?${keep}` : ""}`);
+  }
   const { club, clubs, supabase } = await portalContext(slug);
   const from = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : todayIn(club.timezone);
   const days = [1, 7, 14].includes(Number(sp.days)) ? Number(sp.days) : 1;
@@ -20,7 +28,7 @@ export default async function BookingsPage({ params, searchParams }: { params: P
   const { dayStart } = dayBounds(from, club.timezone);
   const end = nextDayStart(to, club.timezone).toISOString();
   const status = ["confirmed", "pending", "no_show", "cancelled"].includes(sp.status ?? "") ? sp.status! : "";
-  const q = (sp.q ?? "").trim().toLowerCase().slice(0, 60);
+  const q = (await readPrivate("bookings")).q.trim().toLowerCase().slice(0, 60);
   // R1: Find on every date (the last 93 days and everything ahead), from the database, this club only
   const searchable = findSearchable(q);
   if (sp.all === "1" && searchable) {
@@ -53,7 +61,7 @@ export default async function BookingsPage({ params, searchParams }: { params: P
   if (sp.court && courts.has(sp.court)) rows = rows.filter((r) => r.court === courts.get(sp.court!));
   if (q) rows = rows.filter((r) => r.who.toLowerCase().includes(q) || phoneMatches(r.phone, q));
   rows.sort((a, b) => a.start.localeCompare(b.start) || a.court.localeCompare(b.court));
-  const link = (o: Record<string, string | number | null>) => `/staff/${slug}/bookings?${new URLSearchParams(Object.entries({ date: from, days, status: status || null, court: sp.court ?? null, q: q || null, ...o }).filter(([, v]) => v !== null && v !== "").map(([k, v]) => [k, String(v)]))}`;
+  const link = (o: Record<string, string | number | null>) => `/staff/${slug}/bookings?${new URLSearchParams(Object.entries({ date: from, days, status: status || null, court: sp.court ?? null, ...o }).filter(([, v]) => v !== null && v !== "").map(([k, v]) => [k, String(v)]))}`;
   const counts = { all: desk.length + canc.length, confirmed: desk.filter((b) => b.status === "confirmed").length };
   return (
     <PortalShell club={club} clubs={clubs} active="bookings" title="Bookings" subtitle={days === 1 ? prettyDate(from) : `${prettyDate(from)} – ${prettyDate(to)}`}
@@ -63,14 +71,16 @@ export default async function BookingsPage({ params, searchParams }: { params: P
         <Link href={link({ date: shiftDate(from, days) })} aria-label="Later" className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3">›</Link>
         <Link href={`/staff/${slug}?date=${from}`} className="ml-2 inline-flex min-h-11 items-center rounded-xl bg-turf px-4 text-sm font-semibold text-white">Open in calendar</Link>
       </div>}>
-      <form className="mb-4 flex flex-wrap items-end gap-2" aria-label="Filters">
+      <form action={privateSearch} className="mb-4 flex flex-wrap items-end gap-2" aria-label="Filters">
+        <input type="hidden" name="slug" value={slug} /><input type="hidden" name="area" value="bookings" />
         <input type="hidden" name="date" value={from} />
         <label className="text-sm">Show<select name="days" defaultValue={String(days)} className="ml-2 h-10 rounded-lg border border-grid bg-white px-2"><option value="1">1 day</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
         <label className="text-sm">Status<select name="status" defaultValue={status} className="ml-2 h-10 rounded-lg border border-grid bg-white px-2"><option value="">All</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label className="text-sm">Court<select name="court" defaultValue={sp.court ?? ""} className="ml-2 h-10 max-w-[12rem] rounded-lg border border-grid bg-white px-2"><option value="">All courts</option>{[...courts].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
         <label className="text-sm"><span className="sr-only">Name or phone</span><input name="q" defaultValue={q} placeholder="Name or phone" className="h-10 w-44 rounded-lg border border-grid px-2" /></label>
-        <button className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">Apply</button>
-        {searchable && <Link href={`/staff/${slug}/bookings?${new URLSearchParams({ q, all: "1" })}`} className="inline-flex h-10 items-center text-sm font-semibold text-turf underline">Search every date</Link>}
+        <button name="op" value="search" className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">Apply</button>
+        {q && <button name="op" value="clear" className="inline-flex h-10 items-center px-1 text-sm underline">Clear search</button>}
+        {searchable && <button name="op" value="every" className="inline-flex h-10 items-center text-sm font-semibold text-turf underline">Search every date</button>}
         <span className="ml-auto text-sm text-muted">{rows.length} shown · {counts.confirmed} confirmed of {counts.all}</span>
       </form>
       {rows.length === 0 ? <Empty title="No bookings match">Change the days or filters, or add a walk-in from the calendar.</Empty> : (
@@ -109,7 +119,7 @@ async function FindEveryDate({ slug, q, from, club, clubs, supabase, range, page
   if (error) return <PortalShell club={club} clubs={clubs} active="bookings" title={title}><Problem what="the search" /></PortalShell>;
   const rows = (data ?? []) as Found[];
   const total = rows[0]?.total_matches ?? 0, first = (page - 1) * PAGE + 1, last = (page - 1) * PAGE + rows.length;
-  const href = (p: number) => `/staff/${slug}/bookings?${new URLSearchParams({ q, all: "1", ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}), ...(p > 1 ? { page: String(p) } : {}) })}`;
+  const href = (p: number) => `/staff/${slug}/bookings?${new URLSearchParams({ all: "1", ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}), ...(p > 1 ? { page: String(p) } : {}) })}`;
   const where = range.from || range.to ? `${range.from ? prettyDate(range.from) : "93 days ago"} to ${range.to ? prettyDate(range.to) : "everything ahead"}` : "the last 93 days and everything ahead";
   const ahead = rows.filter((r) => r.upcoming), past = rows.filter((r) => !r.upcoming);
   const list = (items: Found[], label: string) => items.length > 0 && (
@@ -137,9 +147,10 @@ async function FindEveryDate({ slug, q, from, club, clubs, supabase, range, page
   );
   return (
     <PortalShell club={club} clubs={clubs} active="bookings" title={title} subtitle={`Every date: "${q}"`}
-      actions={<Link href={`/staff/${slug}/bookings?${new URLSearchParams({ date: from, q })}`} className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3 text-sm font-semibold">Back to one day</Link>}>
-      <form className="mb-4 flex flex-wrap items-end gap-2" aria-label="Search every date">
-        <input type="hidden" name="all" value="1" />
+      actions={<Link href={`/staff/${slug}/bookings?${new URLSearchParams({ date: from })}`} className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3 text-sm font-semibold">Back to one day</Link>}>
+      <form action={privateSearch} className="mb-4 flex flex-wrap items-end gap-2" aria-label="Search every date">
+        <input type="hidden" name="slug" value={slug} /><input type="hidden" name="area" value="bookings" /><input type="hidden" name="op" value="every" />
+        <input type="hidden" name="date" value={from} />
         <label className="text-sm"><span className="sr-only">Name or phone</span><input name="q" defaultValue={q} placeholder="Name or phone" className="h-10 w-56 rounded-lg border border-grid px-2" /></label>
         <label className="text-sm"><span className="block text-xs text-muted">From (optional)</span><input type="date" name="from" defaultValue={range.from} className="h-10 rounded-lg border border-grid px-2" /></label>
         <label className="text-sm"><span className="block text-xs text-muted">To (optional)</span><input type="date" name="to" defaultValue={range.to} className="h-10 rounded-lg border border-grid px-2" /></label>

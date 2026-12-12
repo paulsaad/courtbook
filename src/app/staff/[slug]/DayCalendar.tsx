@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { bookingDate, clubLocalToUtc, dayBounds, hhmm, moveTarget, nextDayStart, nowMs, shiftDate, slotTimes, todayIn, toMin, weekStart } from "@/lib/time";
 import { explainBookingError } from "@/lib/report";
 import { deskBookingErrorText, deskMarkErrorText } from "@/lib/deskErrors";
+import { privateSearch } from "./privateSearch";
 import { blockErrorText, friendlyError, settlement, SETTLEMENT_TEXT, type Block, type Booking, type Club, type Court } from "@/lib/types";
 import { blockEndOptions, blockStartOptions, bookingSlotOptions, minToHhmm, pickSlots, type Busy } from "./durations";
 import { DESKTOP_QUERY, useDialog, useIsDesktop } from "@/components/useDialog";
@@ -32,7 +33,10 @@ type Props = { club: Club; courts: Court[]; bookings: Booking[]; blocks: Block[]
   staffId?: string;
   /** B4 (0.9.0): drawn inside the club workspace, which has the club's navigation: no back link, no duplicate links,
    *  and the full window height on desktop (no 4-rem staff bar above) */
-  inWorkspace?: boolean };
+  inWorkspace?: boolean;
+  /** Paul's E3 (12 Dec): the member's rank at this club (3 owner, 2 manager, 1 reception); a checked-in booking is
+   *  cancelled only by a manager or the owner, with a reason */
+  memberRank?: number };
 
 export type StaffView = "now" | "grid" | "week" | "list";
 /** One active court's state at this moment: busy by a booking, an unexpired hold or a block.
@@ -92,7 +96,7 @@ const CLOSED_BG = "bg-[repeating-linear-gradient(135deg,var(--color-grid)_0_2px,
 /** R4: a booking's desk marks (desk_marks, draft 0143) */
 export type Mark = { booking_id: string; arrived_at: string | null; no_show_at: string | null; no_show_undo_until: string | null };
 
-export default function DayCalendar({ club, courts: allCourts, bookings: initialBookings, blocks: initialBlocks, date, view, sport, court: courtParam, loadFailed, sportNames, explicit = false, focusTime = null, staffId = "", inWorkspace = false }: Props) {
+export default function DayCalendar({ club, courts: allCourts, bookings: initialBookings, blocks: initialBlocks, date, view, sport, court: courtParam, loadFailed, sportNames, explicit = false, focusTime = null, staffId = "", inWorkspace = false , memberRank}: Props) {
   // multi-sport clubs get a sport filter; single-sport clubs never see it
   const sports = [...new Set(allCourts.map((c) => c.sport))];
   const bySport = sport && sports.includes(sport) ? allCourts.filter((c) => c.sport === sport) : allCourts;
@@ -863,6 +867,9 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                   onArrived: () => run(() => createClient().rpc("mark_arrived", { p_booking: sheet.booking.id }), deskMarkErrorText),
                   onUndoArrived: () => run(() => createClient().rpc("undo_arrived", { p_booking: sheet.booking.id }), deskMarkErrorText),
                   onUndoNoShow: () => run(() => createClient().rpc("undo_no_show", { p_booking: sheet.booking.id }), deskMarkErrorText),
+                  canCancelArrived: (memberRank ?? 0) >= 2,
+                  onCancelArrived: (reason: string) => run(() => createClient().rpc("club_cancel_after_arrival", { p_booking: sheet.booking.id, p_reason: reason, p_request: crypto.randomUUID() }),
+                    deskBookingErrorText, { find: (db) => landed.status(db, sheet.booking.id, "cancelled"), shows: "this booking as cancelled" }),
                 } : undefined}
               />
             )}
@@ -946,7 +953,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             {(view === "grid" || view === "list") && (
               <FindBooking
                 inputRef={searchRef} value={find} onChange={setFind} results={found} courtName={courtName} tz={club.timezone}
-                everyDateHref={inWorkspace ? (q) => `/staff/${club.slug}/bookings?${new URLSearchParams({ q, all: "1" })}` : undefined}
+                everyDateSlug={inWorkspace ? club.slug : undefined}
                 onOpen={(b) => { if (openSheet({ kind: "booking", booking: b })) returnTo.current = { kind: "search" }; }}
               />
             )}
@@ -1404,12 +1411,13 @@ function closeMinutes(club: Club) {
 
 /** Find a booking on this day (desktop): name or phone, among the bookings already on screen. ↓ moves into the
  *  results, ↑/↓ between them, Enter or a click opens one, Esc clears. Enter in the box itself does nothing. */
-function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen, everyDateHref }: {
+function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen, everyDateSlug }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
   value: string; onChange: (v: string) => void; results: Booking[];
   courtName: (id: string | null) => string; tz: string; onOpen: (b: Booking) => void;
-  /** R1 (0.9.0 workspace): the same name or phone on every date, from the database */
-  everyDateHref?: (q: string) => string;
+  /** R1 (0.9.0 workspace): the same name or phone on every date, from the database. Paul's P2: the name or phone is
+   *  posted (privateSearch), never put in the address */
+  everyDateSlug?: string;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
   const items = () => Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
@@ -1445,8 +1453,12 @@ function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen
               </button>
             </li>
           ))}
-          {everyDateHref && findSearchable(value) && (
-            <li><Link href={everyDateHref(value.trim())} className="block px-3 py-2 font-semibold text-turf underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf">Search every date for “{value.trim()}”</Link></li>
+          {everyDateSlug && findSearchable(value) && (
+            <li><form action={privateSearch}>
+              <input type="hidden" name="slug" value={everyDateSlug} /><input type="hidden" name="area" value="bookings" />
+              <input type="hidden" name="op" value="every" /><input type="hidden" name="q" value={value.trim()} />
+              <button className="block w-full px-3 py-2 text-left font-semibold text-turf underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf">Search every date for “{value.trim()}”</button>
+            </form></li>
           )}
         </ul>
       )}
@@ -2017,7 +2029,7 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
     }}>
       <h2 className="text-lg font-semibold">{heading}</h2>
       {asBlock ? (
-        <input key="reason" className={input} placeholder="Reason (optional)" aria-label="Block reason" value={reason} autoFocus
+        <input key="reason" className={input} placeholder="Reason, optional (no customer names)" aria-label="Block reason" value={reason} autoFocus
                onChange={(e) => setReason(e.target.value)} />
       ) : (
         <input key="name" className={input} placeholder="Name" aria-label="Customer name" required value={name} autoFocus
@@ -2106,9 +2118,13 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
   onCancel: (clubCaused: boolean) => void;
   onNoShow: () => void;
   /** R4 (0.9.0 workspace): check-in and undoing a no-show */
-  desk?: { mark: Mark | null; onArrived: () => void; onUndoArrived: () => void; onUndoNoShow: () => void };
+  desk?: { mark: Mark | null; onArrived: () => void; onUndoArrived: () => void; onUndoNoShow: () => void;
+    /** E3: a checked-in booking's exceptional cancellation (manager or owner, a reason) */
+    canCancelArrived?: boolean; onCancelArrived?: (reason: string) => void };
 }) {
-  const [mode, setMode] = useState<"view" | "move" | "cancel">("view");
+  const [mode, setMode] = useState<"view" | "move" | "cancel" | "cancel_arrived">("view");
+  const [arrivedReason, setArrivedReason] = useState("");
+  const checkedIn = Boolean(desk?.mark?.arrived_at) && b.status === "confirmed";
   const [courtId, setCourtId] = useState(b.court_id!);
   const [time, setTime] = useState(hhmm(b.start_at, club.timezone));
   const curSlots = Math.round((new Date(b.end_at).getTime() - new Date(b.start_at).getTime()) / 60000 / club.slot_minutes);
@@ -2161,7 +2177,28 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
           )}
           <button disabled={busy} onClick={() => setMode("move")} className={secondary}>Move</button>
           {started && !(desk?.mark?.arrived_at) && <button disabled={busy} onClick={onNoShow} className={secondary}>Mark no-show</button>}
-          <button disabled={busy} onClick={() => setMode("cancel")} className={secondaryDanger}>Cancel booking</button>
+          {!checkedIn && <button disabled={busy} onClick={() => setMode("cancel")} className={secondaryDanger}>Cancel booking</button>}
+          {checkedIn && (desk?.canCancelArrived
+            ? <button disabled={busy} onClick={() => setMode("cancel_arrived")} className={secondaryDanger}>Cancel after check-in…</button>
+            : <p className="text-sm text-muted">Checked in: only a manager or the owner can cancel this booking, with a reason.</p>)}
+        </>
+      )}
+
+      {mode === "cancel_arrived" && (
+        <>
+          <p className="text-sm">The customer has checked in. Cancel only for a reason the club is responsible for: the customer then owes nothing, and anything they paid is owed back (the owner hands it back).</p>
+          <label className="flex items-center justify-between gap-2 text-sm">Reason
+            <select className={select} value={arrivedReason} onChange={(e) => setArrivedReason(e.target.value)}>
+              <option value="" disabled>Choose</option>
+              <option value="court_unusable">The court became unusable</option>
+              <option value="weather">Weather</option>
+              <option value="injury_or_emergency">Injury or emergency</option>
+              <option value="club_closed_unexpectedly">The club closed unexpectedly</option>
+              <option value="checked_in_in_error">Checked in by mistake</option>
+            </select>
+          </label>
+          <button disabled={busy || !arrivedReason} onClick={() => desk?.onCancelArrived?.(arrivedReason)} className="rounded-xl bg-danger py-3.5 font-medium text-white disabled:opacity-50">{busy ? "Cancelling…" : "Confirm cancellation"}</button>
+          <button disabled={busy} onClick={() => setMode("view")} className={backLink}>Back</button>
         </>
       )}
 
@@ -2288,7 +2325,7 @@ function CloseSheet({ club, times, busy, onClose }: { club: Club; times: string[
           <select className={select} value={toShown} onChange={(e) => setTo(e.target.value)}>{toOptions.map((t) => <option key={t}>{t}</option>)}</select>
         </label>
       </div>
-      <input className={input} placeholder="Reason (holiday, tournament…)" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <input className={input} placeholder="Reason (holiday, tournament…; no customer names)" value={reason} onChange={(e) => setReason(e.target.value)} />
       <button type="submit" disabled={busy} className="rounded-xl bg-danger py-3.5 font-medium text-white disabled:opacity-50">{busy ? "Closing…" : "Close courts"}</button>
     </form>
   );
