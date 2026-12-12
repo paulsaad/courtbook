@@ -110,6 +110,8 @@ function ClubPreview({ club: c, date, sport, sportName, onClose, maxHeight, onLa
       <Text testID="map-preview-free" style={c.free ? styles.freeText : styles.noneText}>
         {c.free ? `${c.courtCount} ${c.courtCount === 1 ? "court" : "courts"} with free times · first at ${hhmm(c.starts[0], c.timezone)}` : "No free times on this day"}
       </Text>
+      {/* the reading time is under the map (13 Dec); the card keeps the promise visible where the player decides */}
+      {c.free ? <Text variant="caption" testID="map-preview-checked">Free times are checked again when you book.</Text> : null}
       <Pressable accessibilityRole="button" accessibilityLabel={c.free ? `See times and book at ${c.name}` : `Open ${c.name}`} onPress={() => openClub(c, date, sport)} style={styles.cta} testID="map-preview-open">
         <Text style={styles.ctaText}>{c.free ? "See times and book" : "Open club"}</Text>
       </Pressable>
@@ -132,12 +134,12 @@ function CloseButton({ onClose }: { onClose: () => void }) {
  * by name, whether or not it has free times (the list alone would miss one with none), and opens its club page.
  */
 export const UNPLACED_SHOWN = 8;
-/** Above the map, kept short so the map stays high on the screen: the reading time, abroad, empty, and a pointer to
- *  the clubs listed under the map. */
-export function MapNotes({ placed, unplaced, freshness, outside }: { placed: number; unplaced: number; freshness: string; outside: boolean }) {
+/** Above the map, kept to what changes what the player sees (13 Dec: the reading time moved under the map, so the map
+ *  starts right under the folded filter bar): abroad, empty, and a one-line pointer to clubs listed under the map. */
+export function MapNotes({ placed, unplaced, outside }: { placed: number; unplaced: number; outside: boolean }) {
+  if (!outside && !(unplaced > 0 && placed > 0) && !(placed === 0 && unplaced === 0)) return null;
   return (
     <View style={styles.notes} testID="map-notes">
-      <Text variant="caption">{freshness}</Text>
       {outside ? <Text variant="caption" testID="map-outside">You seem to be outside Lebanon, so the map shows all of Lebanon.</Text> : null}
       {unplaced > 0 && placed > 0 ? <Text variant="caption" testID="map-unplaced-hint">{`${unplaced} ${unplaced === 1 ? "club isn't" : "clubs aren't"} on the map yet: listed under the map.`}</Text> : null}
       {placed === 0 && unplaced === 0 ? <Text testID="map-empty">No clubs match these choices. Try another day, sport or area.</Text> : null}
@@ -146,11 +148,12 @@ export function MapNotes({ placed, unplaced, freshness, outside }: { placed: num
 }
 
 /** Under the map: what grey means, and every club without a map point, by name (with or without free times). */
-export function MapBelow({ placed, unplaced, date, sport, timeOf }: { placed: number; unplaced: ClubDay[]; date: string; sport: string | null; timeOf: (c: ClubDay) => string }) {
+export function MapBelow({ placed, unplaced, date, sport, timeOf, freshness }: { placed: number; unplaced: ClubDay[]; date: string; sport: string | null; timeOf: (c: ClubDay) => string; freshness: string }) {
   const [all, setAll] = useState(false);
   const shown = all ? unplaced : unplaced.slice(0, UNPLACED_SHOWN);
   return (
     <View style={[styles.notes, { paddingBottom: space.lg }]} testID="map-below">
+      <Text variant="caption" testID="map-freshness">{freshness}</Text>
       {placed > 0 ? <Text variant="caption" testID="map-grey-note">Grey markers are clubs with no free times on this day. The list shows only clubs with free times.</Text> : null}
       {unplaced.length > 0 ? (
         <View testID="map-unplaced" style={{ gap: 2, paddingTop: 4 }}>

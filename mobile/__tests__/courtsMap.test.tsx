@@ -130,7 +130,9 @@ describe("stale answers, failures, privacy", () => {
     mockStore.set(VIEW_KEY, "map");
     delay = { all: 300 };
     await render(wrap(<Courts />));
+    await fireEvent.press(await screen.findByTestId("map-filters-toggle"));        // Map mode: sports are in the filter panel
     await fireEvent.press(await screen.findByText("Tennis"));
+    await fireEvent.press(screen.getByTestId("map-filters-done"));
     await layout();
     expect(await screen.findByLabelText("Tripoli Club, free times from 18:00")).toBeTruthy();
     await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
@@ -355,5 +357,72 @@ describe("12 Dec WS10: accessibility and localisation of the map", () => {
     const labels = screen.getAllByRole("button").map((b) => String(b.props.accessibilityLabel ?? "")).filter((l) => /Club/.test(l) && !/^Open /.test(l));
     expect(labels.length).toBeGreaterThan(0);
     for (const l of labels) expect(l).toMatch(/free times|clubs here/);
+  });
+});
+
+describe("13 Dec (Paul): Map mode folds the filters into one bar; the map is the main content", () => {
+  it("in Map mode only the List/Map switch, a one-line summary and Near me sit above the map; the full controls are folded", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    expect(screen.getByText("All sports")).toBeTruthy();                                // List mode: the full controls
+    await toMap();
+    expect(screen.getByTestId("map-filter-bar")).toBeTruthy();
+    expect(screen.queryByText("All sports")).toBeNull();
+    expect(screen.queryByTestId("courts-search")).toBeNull();
+    expect(screen.queryByTestId("area-chips")).toBeNull();
+    expect(screen.getByTestId("near-me")).toBeTruthy();
+    const summary = screen.getByTestId("map-filter-summary").props.children as string;
+    expect(summary).toMatch(/ · All sports · All Lebanon$/);
+    expect(screen.getByTestId("map-filters-toggle").props.accessibilityLabel).toBe(`Filters: ${summary}. Double tap to change them`);
+  });
+  it("Filters opens the same controls; a choice there is kept, named in the summary, and drives the map; List mode keeps it", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    await fireEvent.press(screen.getByTestId("map-filters-toggle"));
+    expect(screen.getByTestId("map-filters-panel")).toBeTruthy();
+    expect(screen.getByTestId("map-filters-toggle").props.accessibilityState).toEqual({ expanded: true });
+    for (const t of ["All sports", "Tennis"]) expect(screen.getByText(t)).toBeTruthy();
+    expect(screen.getByTestId("courts-search")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Tennis"));
+    await fireEvent.changeText(screen.getByTestId("courts-search-input"), "Trip");
+    await fireEvent(screen.getByTestId("courts-search-input"), "submitEditing");
+    await fireEvent.press(screen.getByTestId("map-filters-done"));
+    expect(screen.queryByTestId("map-filters-panel")).toBeNull();
+    expect(screen.getByTestId("map-filter-summary").props.children).toMatch(/ · Tennis · All Lebanon · “Trip”$/);
+    await layout();
+    expect(await screen.findByLabelText("Tripoli Club, free times from 18:00")).toBeTruthy();
+    expect(screen.queryByLabelText("Beirut Club, free times from 18:00")).toBeNull();
+    // back to the list: the same choices, all controls back
+    await fireEvent.press(screen.getByText("List"));
+    expect(screen.getByTestId("courts-search-note").props.children).toEqual(["Showing clubs matching “", "Trip", "”"]);
+    expect(screen.getByText("All sports")).toBeTruthy();
+  });
+  it("Near me from the folded bar: the summary says Near me and the open map recentres", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    __maps.animations.length = 0;
+    await fireEvent.press(screen.getByTestId("near-me"));
+    await waitFor(() => expect(screen.getByTestId("map-filter-summary").props.children).toMatch(/ · Near me$/));
+    await waitFor(() => expect(__maps.animations.at(-1)).toMatchObject({ latitudeDelta: 0.14 }));
+  });
+  it("nothing but exceptions above the map: the reading time is under the map, and the card says free times are checked again", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    expect(screen.getByTestId("map-freshness").props.children).toMatch(/^Free times as read at \d\d:\d\d\. They are checked again when you book\.$/);
+    expect(within(screen.getByTestId("map-below")).getByTestId("map-freshness")).toBeTruthy();
+    expect(screen.queryByTestId("map-notes") ? within(screen.getByTestId("map-notes")).queryByTestId("map-freshness") : null).toBeNull();
+    await fireEvent.press(screen.getByLabelText(/^Beirut Club/));
+    expect(await screen.findByTestId("map-preview-checked")).toBeTruthy();
+  });
+  it("the map starts higher: the map area's top is the folded bar's bottom, not below every filter row", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    // the folded bar renders 3 rows at most (switch, summary + Near me, an optional note): no sport, area, search or date rows
+    const bar = screen.getByTestId("map-filter-bar");
+    expect(within(bar).queryAllByRole("button").length).toBeLessThanOrEqual(4);
   });
 });
