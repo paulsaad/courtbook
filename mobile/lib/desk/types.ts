@@ -59,6 +59,8 @@ export type Figure<T = number> = { value: T } | { value: null; reason: string };
 /** club_overview (draft 0142, jsonb v1). Every count and ratio is the server's. */
 export type OverviewMoney =
   | { state: "not_permitted" }
+  // #435 round 2 (WS3): a day outside the manager/receptionist money window (last 93 club days; the owner sees any day)
+  | { state: "outside_money_window" }
   | { state: "not_recorded" }
   | { state: "recorded"; currency: "USD"; cash_cents: number; card_cents: number; outstanding_today_cents: number; refunded_cents: number };
 export type Overview = {
@@ -121,7 +123,10 @@ export type Customer = {
 export type CustomerPage = { rows: Customer[]; total: number };
 /** club_customer_bookings (draft 0151): one customer's bookings at this club, money from booking_money (integer cents). */
 export type CustomerBooking = { booking_id: string; court: string; start_at: string; end_at: string; status: string; source: string;
-  attendance: string | null; price_cents: number | null; paid_cents: number | null; outstanding_cents: number | null; refund_due_cents: number | null; upcoming: boolean };
+  attendance: string | null; price_cents: number | null; paid_cents: number | null; outstanding_cents: number | null; refund_due_cents: number | null; upcoming: boolean;
+  /** #435 round 2 (WS3): true when this booking's money is outside the reader's window; paid, outstanding and refund
+   *  are then null (the visit and the price stay). Absent on an older server: treated as false. */
+  money_hidden?: boolean };
 export type CustomerBookingPage = { rows: CustomerBooking[]; total: number };
 
 /** club_staff_list (0016) joined with the role from club_staff (as the website's team page reads it). */

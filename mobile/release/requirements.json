@@ -36,14 +36,113 @@
       "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
       "_why_s8": "s7 lacks 0144 (internal helper grants: permission hardening). The candidate is qualified at s8, the hardened stage.",
       "finalHardening": "internal_helper_grants",
-      "_finalHardening": "The stage's last migration must be the internal-helper grants hardening (draft 0144 today): a stage without the final permission hardening is refused (config/backendStage.js)."
+      "_finalHardening": "The stage's last migration must be the internal-helper grants hardening (draft 0144 today): a stage without the final permission hardening is refused (config/backendStage.js).",
+      "reviewed": {
+        "source": "#435 club/090-decisions 914ff1b5: docs/club/090/MIGRATION-PROMOTION-PROPOSAL-090.md §1 (drafts byte-identical since c8c493c2)",
+        "files": [
+          {
+            "draft": "supabase/drafts/0140_club_roles.sql",
+            "migration": "supabase/migrations/0136_club_roles.sql",
+            "sha256": "042a46c3d42ad1105f830a93b10e760b028165e87a9cfca73ca0221210624257"
+          },
+          {
+            "draft": "supabase/drafts/0141_club_money.sql",
+            "migration": "supabase/migrations/0137_club_money.sql",
+            "sha256": "fadfecd82c84a709fedb909dbff2fb66e77518b468e5a1880814e41140444993"
+          },
+          {
+            "draft": "supabase/drafts/0142_club_portal_reads.sql",
+            "migration": "supabase/migrations/0138_club_portal_reads.sql",
+            "sha256": "9270dd2cdad0b6200ec65fcb212ac23d69e94959f780daa4d081f6ab6e0706a3"
+          },
+          {
+            "draft": "supabase/drafts/0143_club_desk.sql",
+            "migration": "supabase/migrations/0139_club_desk.sql",
+            "sha256": "94ec49c1bea5a2933beed56399b63219a2ef1954410b376d7f40f6fc904802db"
+          },
+          {
+            "draft": "supabase/drafts/0150_first_owner.sql",
+            "migration": "supabase/migrations/0140_first_owner.sql",
+            "sha256": "341b88c2f42b5679a7bd0c2924ad0b31c208376e0f7b6b85f9f3e5a9023e8fbb"
+          },
+          {
+            "draft": "supabase/drafts/0145_booking_notes.sql",
+            "migration": "supabase/migrations/0141_booking_notes.sql",
+            "sha256": "294316632e3397a09112f1c8e7f86a1426e46739ebd509efb93f36fc1ffe6bb3"
+          },
+          {
+            "draft": "supabase/drafts/0146_late_arrival.sql",
+            "migration": "supabase/migrations/0142_late_arrival.sql",
+            "sha256": "9716d93e18109f72588812922a8244bff7027324d4721321d92dc86fb8d61189"
+          },
+          {
+            "draft": "supabase/drafts/0147_staff_close.sql",
+            "migration": "supabase/migrations/0143_staff_close.sql",
+            "sha256": "f072ba514603265c74cbb1fd57a54514fb9f0496be51136afab99b15536eb642"
+          },
+          {
+            "draft": "supabase/drafts/0148_shorten_booking.sql",
+            "migration": "supabase/migrations/0144_shorten_booking.sql",
+            "sha256": "ea2453cb5dd8a97e720fc908303acd36f605c5702323a4869a1b4d092eccb0e6"
+          },
+          {
+            "draft": "supabase/drafts/0149_reschedule_proposals.sql",
+            "migration": "supabase/migrations/0145_reschedule_proposals.sql",
+            "sha256": "2849b392b7d3ac689bbdf050c326104755866b0b4eecf6535acee91db036b801"
+          },
+          {
+            "draft": "supabase/drafts/0151_club_customers.sql",
+            "migration": "supabase/migrations/0146_club_customers.sql",
+            "sha256": "61a4474f6776dde3861cb10f971d2b722cf5514501a954d922737a7c89cf33f7"
+          },
+          {
+            "draft": "supabase/drafts/0152_desk_history.sql",
+            "migration": "supabase/migrations/0147_desk_history.sql",
+            "sha256": "6b5305202b3e99dfe050d76fdf1f8013485dd3d89a7964ffd56032f9f8cc2192"
+          },
+          {
+            "draft": "supabase/drafts/0153_club_onboarding.sql",
+            "migration": "supabase/migrations/0148_club_onboarding.sql",
+            "sha256": "ac6818bd945bc9506220f8c28b56dee75fb2a2bb76333c619b646145f6f70dc3"
+          },
+          {
+            "draft": "supabase/drafts/0144_internal_helper_grants.sql",
+            "migration": "supabase/migrations/0149_internal_helper_grants.sql",
+            "sha256": "e8ef4a01008853c71dd0388f9f73053f6d9174391cdc095da892d0939b2ec8b0"
+          }
+        ]
+      },
+      "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
+      "hardening": {
+        "migration": "supabase/migrations/0149_internal_helper_grants.sql",
+        "internal": [
+          "assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone)",
+          "club_can(uuid,integer)",
+          "club_member_can(uuid,integer)",
+          "club_member_rank_at_least(uuid,integer)",
+          "club_rank(uuid)",
+          "deletion_processing_active()",
+          "handle_new_user()",
+          "lock_courts(uuid[])",
+          "next_free_slot(uuid,sport)",
+          "payment_uncertainty_window()",
+          "phone_digits(text)",
+          "phone_matches(text,text)",
+          "phone_query(text)",
+          "rank_of(text)",
+          "require_club_member_rank(uuid,integer)",
+          "require_club_rank(uuid,integer)",
+          "unread_conversation_count()"
+        ]
+      },
+      "_hardening": "The final permission hardening (draft 0144 → 0149): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
       "pr": 435,
-      "sha": "27f50c4920beee26b5412bd6a45120adc5932c02",
+      "sha": "914ff1b5eae523a71560eef026e5ca2708f61d5b",
       "revision": "1.0.0",
-      "_note": "Main's 0.9.0 backend head the candidate is qualified on: #435 (decisions D-A1/D-R1/D-P1/D-M1/OD-2, OD-3, payouts off, B7 notes purge) on top of #423 4856164a. Replaces #374 2aaac88a (0.8.0). Updated by PR when Main's reviewed head changes."
+      "_note": "Main's final reviewed 0.9.0 backend head: #435 914ff1b5 (review round 2; drafts byte-identical since c8c493c2). Replaces 27f50c49. Updated by PR when Main's reviewed head changes."
     },
     "functions": [
       "accept_club_invitation",

@@ -69,9 +69,12 @@ export function CustomerResults({ term, tz }: { term: string; tz: string }) {
 const ATTEND: Record<string, string> = { arrived: "came", not_recorded: "arrival not recorded" };
 const STATUS: Record<string, string> = { confirmed: "", cancelled: "cancelled", no_show: "no-show", pending: "requested" };
 
-function moneyLine(b: CustomerBooking): string {
+export const MONEY_OWNER_ONLY = "money older than the last 93 club days is shown to the owner only";
+export function moneyLine(b: CustomerBooking): string {
   // the server's figures as they are; a figure the server did not give is "not read", never $0
   const f = (n: number | null) => (n === null || n === undefined ? "not read" : usd(Number(n)));
+  // #435 round 2: money outside the reader's window is the owner's; say so instead of "not read"
+  if (b.money_hidden === true) return `price ${f(b.price_cents)} · ${MONEY_OWNER_ONLY}`;
   const parts = [`price ${f(b.price_cents)}`, `paid ${f(b.paid_cents)}`];
   if (b.outstanding_cents !== null && Number(b.outstanding_cents) > 0) parts.push(`owes ${f(b.outstanding_cents)}`);
   if (b.refund_due_cents !== null && Number(b.refund_due_cents) > 0) parts.push(`refund due ${f(b.refund_due_cents)}`);

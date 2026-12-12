@@ -5,6 +5,7 @@
 jest.mock("@sentry/react-native", () => ({ init: jest.fn(), wrap: (c: unknown) => c, captureException: jest.fn(), captureMessage: jest.fn(), addBreadcrumb: jest.fn(), setExtra: jest.fn(), setContext: jest.fn(), setTag: jest.fn(), nativeCrash: jest.fn() }));
 jest.mock("expo-updates", () => ({ updateId: "upd-1" }));
 jest.mock("expo-application", () => ({ applicationId: "app.matchslot.mobile.staging", nativeApplicationVersion: "0.9.0", nativeBuildVersion: "1" }));
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { CUSTOMER_PAGE, serverSource, type RpcClient } from "../lib/desk/source";
@@ -59,5 +60,39 @@ describe("privacy", () => {
   it("an error report keeps neither a name nor phone digits from a key", () => {
     const e = scrubEvent({ message: "bad_customer guest:nadine haddad|71555012", extra: { key: "guest:nadine haddad|71555012" } } as never);
     expect(JSON.stringify(e)).not.toMatch(/nadine|71555012/);
+  });
+});
+
+describe("#435 round 2 (WS3): money outside the reader's 93-club-day window", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { moneyLine, MONEY_OWNER_ONLY } = require("../components/desk/CustomerResults");
+  const b = { booking_id: "b", court: "C1", start_at: "2026-01-01T10:00:00Z", end_at: "2026-01-01T11:00:00Z", status: "confirmed", source: "app", attendance: null, upcoming: false };
+  it("money_hidden: the price stays, paid/owes/refund are the owner's (never 'not read', never $0)", () => {
+    const line = moneyLine({ ...b, price_cents: 3600, paid_cents: null, outstanding_cents: null, refund_due_cents: null, money_hidden: true });
+    expect(line).toBe(`price $36.00 · ${MONEY_OWNER_ONLY}`);
+    expect(line).not.toMatch(/not read|\$0/);
+  });
+  it("money_hidden false or absent (older server): unchanged", () => {
+    expect(moneyLine({ ...b, price_cents: 3600, paid_cents: 3600, outstanding_cents: 0, refund_due_cents: 0, money_hidden: false })).toBe("price $36.00 · paid $36.00");
+    expect(moneyLine({ ...b, price_cents: 3600, paid_cents: 1800, outstanding_cents: 1800, refund_due_cents: 0 })).toBe("price $36.00 · paid $18.00 · owes $18.00");
+  });
+  it("the new refusals have the shared sentences (the same table as the website)", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { ERRORS } = require("@shared/types");
+    expect(ERRORS.outside_money_window).toBe("Money older than the last 93 club days is shown to the owner only.");
+    for (const k of ["customer_removed", "has_upcoming_bookings", "money_open", "use_account_deletion"]) expect(typeof ERRORS[k]).toBe("string");
+  });
+});
+
+describe("#435 round 2: every club_overview money state the server sends has its own words on the overview", () => {
+  it("the states in draft 0142 (club_overview) are each handled by name; outside_money_window is never called 'not recorded'", () => {
+    const sql = fs.readFileSync(path.join(__dirname, "../../supabase/drafts/0142_club_portal_reads.sql"), "utf8");
+    const states = [...new Set([...sql.matchAll(/'money', jsonb_build_object\('state', '([a-z_]+)'/g)].map((m) => m[1]))];
+    const more = [...sql.matchAll(/jsonb_build_object\('state', '([a-z_]+)'\)/g)].map((m) => m[1]);
+    const all = [...new Set([...states, ...more, "recorded"])];
+    expect(all).toEqual(expect.arrayContaining(["outside_money_window", "not_permitted", "not_recorded"]));
+    const screen = fs.readFileSync(path.join(__dirname, "../app/desk/(ws)/overview.tsx"), "utf8");
+    for (const s of all) expect(screen).toContain(`"${s}"`);
+    expect(screen).toMatch(/state === "outside_money_window" \? [\s\S]{0,120}93 club days/);
   });
 });

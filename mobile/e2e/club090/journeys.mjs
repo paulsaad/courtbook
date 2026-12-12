@@ -66,7 +66,8 @@ ok("R4 period 7 days (owner): 7 rows with the R3 columns", p7.kind === "ok" && p
   ok("R5 period 7 days (manager): allowed inside the 93-day window (D-M1), 7 rows", m7.kind === "ok" && m7.value.length === 7, errOf(m7)); }
 { const m93 = await manager.period(CEDARS, addDay(today, -92), addDay(today, -86));
   ok("R5b manager: the oldest days of the window (today − 92 …) are allowed", m93.kind === "ok", errOf(m93)); }
-ok("R5c manager: a period starting 93 days back (outside the window) → forbidden", errOf(await manager.period(CEDARS, addDay(today, -93), addDay(today, -87))).includes("forbidden"));
+// #435 round 2 (WS3): outside the manager's 93-club-day money window the refusal is outside_money_window (was forbidden)
+ok("R5c manager: a period starting 93 days back (outside the window) → outside_money_window", errOf(await manager.period(CEDARS, addDay(today, -93), addDay(today, -87))).includes("outside_money_window"));
 // R13 period totals are the server's (club_period_totals) and equal the sum of the same days' rows
 {
   const tot = await owner.periodTotals(CEDARS, addDay(today, -6), today);
@@ -74,7 +75,7 @@ ok("R5c manager: a period starting 93 days back (outside the window) → forbidd
   const sumCol = (k) => rowsP.kind === "ok" ? rowsP.value.reduce((n, r) => n + Number(r[k]), 0) : NaN;
   ok("R13 club_period_totals: 7 days, each column = the days' sum (computed here only to check the server)", tot.kind === "ok" && tot.value && tot.value.days === 7 &&
     ["earned_cents", "cash_received_cents", "card_received_cents", "outstanding_cents", "reserved_future_cents"].every((k) => Number(tot.value[k]) === sumCol(k)), tot);
-  ok("R14 club_period_totals: manager beyond the 93-day window → forbidden", errOf(await manager.periodTotals(CEDARS, addDay(today, -100), addDay(today, -94))).includes("forbidden"));
+  ok("R14 club_period_totals: manager beyond the 93-day window → outside_money_window", errOf(await manager.periodTotals(CEDARS, addDay(today, -100), addDay(today, -94))).includes("outside_money_window"));
   const mt = await manager.periodTotals(CEDARS, addDay(today, -6), today);
   ok("R14b club_period_totals: manager inside the window → the same totals as the owner's", mt.kind === "ok" && tot.kind === "ok" && JSON.stringify(mt.value) === JSON.stringify(tot.value), mt);
 }
@@ -757,7 +758,19 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   const pg = await reception.ledger(hb.id, 1);
   ok("HV10 paging: offset 1 starts at the second entry, same total", pg.kind === "ok" && lr.kind === "ok" && pg.value.total === after.value.total && pg.value.rows[0]?.entry_id === after.value.rows[1]?.entry_id);
   // attendance attribution
-  const [ab] = await q(`select id from bookings where club_id = $1 and status = 'confirmed' and start_at <= now() and end_at > now() and arrived_at is null limit 1`, [CEDARS]);
+  let [ab] = await q(`select id from bookings where club_id = $1 and status = 'confirmed' and start_at <= now() and end_at > now() and arrived_at is null limit 1`, [CEDARS]);
+  if (!ab) {
+    // clock independence (Main's M10 pattern, 12 Dec): at night no fixture booking is running, so one future booking on a
+    // court free around now is moved to now (test fixture only, triggers off; the exclusion constraint still applies)
+    await q(`set session_replication_role = replica`);
+    try {
+      [ab] = await q(`update bookings b set start_at = date_trunc('minute', now()) - interval '10 minutes', end_at = date_trunc('minute', now()) + interval '50 minutes'
+        where b.id = (select x.id from bookings x where x.club_id = $1 and x.status = 'confirmed' and x.start_at > now() + interval '1 day' and x.arrived_at is null
+          and not exists (select 1 from bookings y where y.court_id = x.court_id and y.status in ('confirmed','pending') and tstzrange(y.start_at, y.end_at) && tstzrange(now() - interval '15 minutes', now() + interval '55 minutes'))
+          and not exists (select 1 from blocks k where k.court_id = x.court_id and tstzrange(k.start_at, k.end_at) && tstzrange(now() - interval '15 minutes', now() + interval '55 minutes'))
+          order by x.start_at limit 1) returning b.id`, [CEDARS]);
+    } finally { await q(`set session_replication_role = origin`); }
+  }
   if (ab) {
     await reception.arrive(ab.id);
     const at = await manager.attendance(ab.id);
@@ -868,7 +881,12 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   ok("SC2 a receptionist sees only their own row today", rc.kind === "ok" && rc.value.every((r) => r.profile_id === RECEPTION), rc.kind === "ok" ? rc.value.map((r) => r.profile_id) : errOf(rc));
   ok("SC3 a receptionist can't read yesterday (forbidden)", /forbidden/.test(errOf(await reception.staffClose(CEDARS, addDay(today, -1)))));
   ok("SC4 a player is refused; another club's staff is refused", /forbidden/.test(errOf(await player.staffClose(CEDARS, today))) && /forbidden/.test(errOf(await reception.staffClose(TRIPOLI, today))));
-  ok("SC5 a future day or older than 93 days: bad_range", /bad_range/.test(errOf(await owner.staffClose(CEDARS, addDay(today, 1)))) && /bad_range/.test(errOf(await owner.staffClose(CEDARS, addDay(today, -100)))));
+  // #435 round 2: a future day is bad_range for everyone; 100 days back is outside_money_window for a manager, and
+  // inside the owner's window (any day), so the owner is not refused for the date
+  const sc100 = await owner.staffClose(CEDARS, addDay(today, -100));
+  ok("SC5 a future day: bad_range; 100 days back: manager outside_money_window, owner not refused for the date",
+    /bad_range/.test(errOf(await owner.staffClose(CEDARS, addDay(today, 1)))) && /outside_money_window/.test(errOf(await manager.staffClose(CEDARS, addDay(today, -100))))
+    && !/bad_range|outside_money_window/.test(errOf(sc100)), { owner100: errOf(sc100) });
 }
 
 // ---- BJ: multi-role business journeys (11 Dec campaign WS47), database invariants checked, not only answers

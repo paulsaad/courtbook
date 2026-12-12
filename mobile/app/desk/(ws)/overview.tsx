@@ -128,7 +128,9 @@ export default function Overview() {
                     <Stat label="Still owed today" figure={{ value: o.money.outstanding_today_cents }} format={usd} />
                     {o.money.refunded_cents ? <Stat label="Refunded" figure={{ value: o.money.refunded_cents }} format={usd} /> : null}
                   </View>
-                ) : <Card><Text variant="secondary">This club has not recorded any payment in MatchSlot yet. Money appears here once the desk records one.</Text></Card>}
+                ) : o.money.state === "not_recorded" ? <Card><Text variant="secondary">This club has not recorded any payment in MatchSlot yet. Money appears here once the desk records one.</Text></Card>
+                : o.money.state === "outside_money_window" ? <Card><Text variant="secondary" testID="overview-money-window">Money older than the last 93 club days is shown to the owner only.</Text></Card>
+                : <Card><Text variant="secondary">Money for this day isn't shown here.</Text></Card>}
               </>
             ) : null}
 

@@ -366,3 +366,34 @@ describe("12 Dec item 7: the exact reviewed migration inventory and the final-ha
     expect(() => checkHardeningText(ok, INTERNAL, [...APP, "club_overview"])).toThrow(/could no longer call club_overview/);
   });
 });
+
+describe("12 Dec item 7 on the real tree: Main's reviewed inventory (#435 914ff1b5) and the real final hardening", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const { sha256 } = require("../config/backendStage");
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, "../release/requirements.json"), "utf8"));
+  const repo = path.join(__dirname, "..", "..");
+  it("the drafts in this tree are the reviewed bytes, listed in the reviewed order (stage.drafts = reviewed drafts)", () => {
+    const st = real.backend.stage;
+    expect(st.reviewed.files.map((f: { draft: string }) => f.draft)).toEqual(st.drafts);
+    for (const f of st.reviewed.files) expect(sha256(fs.readFileSync(path.join(repo, f.draft)))).toBe(f.sha256);
+    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 14 }, (_, i) => String(136 + i).padStart(4, "0")));
+    expect(st.hardening.internal).toHaveLength(17);
+  });
+  it("promotion rehearsal: the drafts copied under their reviewed names, numbered: allowed by the real guard (repository required)", () => {
+    const root = tmpRoot();
+    fs.mkdirSync(path.join(root, "supabase", "migrations"), { recursive: true });
+    for (const f of fs.readdirSync(path.join(repo, "supabase", "migrations"))) fs.copyFileSync(path.join(repo, "supabase", "migrations", f), path.join(root, "supabase", "migrations", f));
+    for (const f of real.backend.stage.reviewed.files) fs.copyFileSync(path.join(repo, f.draft), path.join(root, f.migration));
+    const req = JSON.parse(JSON.stringify(real));
+    req.backend.stage.numbered = true;
+    req.backend.stage.drafts = req.backend.stage.reviewed.files.map((f: { migration: string }) => f.migration);
+    expect(cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0149" });
+    // the same with one byte changed in a middle file, or the drafts' own (unreviewed) numbering: refused
+    fs.appendFileSync(path.join(root, req.backend.stage.drafts[6]), "\n");
+    expect(() => cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toThrow(/is not the reviewed file/);
+    const own = JSON.parse(JSON.stringify(real)); own.backend.stage.numbered = true;
+    own.backend.stage.drafts = own.backend.stage.drafts.map((d: string) => d.replace("supabase/drafts/", "supabase/migrations/"));
+    expect(() => cbs13(own, { migrations: null })).toThrow(/not in order|is missing|not the reviewed inventory/);
+  });
+});
