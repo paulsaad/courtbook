@@ -34,13 +34,19 @@ AT=${AT:-2026-12-14 13:00:00}
 [ -r "$LIB" ] || { echo "SKIP: libfaketime not found ($LIB)"; exit 3; }
 PGBIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)
 D=$(mktemp -d /tmp/promo090.XXXX); sudo chown postgres "$D"; sudo chmod 777 "$D"; W=$D/tree; PORT=5433
+LOGS=${LOGS:-/tmp/promo090-logs}; rm -rf "$LOGS"; mkdir -p "$LOGS"
+# the 0.8.0 verification suites run at every stage: the workflow's smoke and cancel AFTER S1 (the doors closed), i.e. as
+# #430 makes them (book through booking_quote -> reserve_quoted; the doors checked explicitly). On int (e7209cba) they
+# still book through the closed doors (run #349's failure), so they are taken from VERIFY_REF.
+VERIFY_REF=${VERIFY_REF:-80d9feb140d1119f97a66bd283d272a8acb43d5b}
 ok() { N=$((N+1)); if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; FAILS=$((FAILS+1)); fi; }
 stop() { sudo -u postgres "$PGBIN/pg_ctl" -D $D/data -m fast -w stop >/dev/null 2>&1 || true; }
-cleanup() { [ -n "${PROXY:-}" ] && kill $PROXY 2>/dev/null; stop; git -C "$ROOT" worktree remove --force "$W" >/dev/null 2>&1; sudo rm -rf "$D"; }
+cleanup() { [ -n "${PROXY:-}" ] && kill $PROXY 2>/dev/null; stop; git -C "$ROOT" worktree remove --force "$W" >/dev/null 2>&1; git -C "$ROOT" worktree remove --force "$D/verify" >/dev/null 2>&1; sudo rm -rf "$D"; }
 trap cleanup EXIT
 
 # --- the promoted tree
 git worktree add -q --detach "$W" HEAD || exit 2
+git worktree add -q --detach "$D/verify" "$VERIFY_REF" || { echo "SETUP: $VERIFY_REF not available (git fetch)"; exit 2; }
 cd "$W"; bash supabase/tools/promotion/promote_090.sh promote >/dev/null || { echo "SETUP: promote failed"; exit 2; }
 out=$(bash supabase/tools/promotion/promote_090.sh verify 2>&1) && out2=$(bash supabase/tests/candidate/release_set.sh 2>&1)
 ok "P0 the promoted tree verifies (14 files byte for byte, 0136–0149, workflow steps, checks) and RELEASE SET passes" $?
@@ -94,11 +100,13 @@ phrase() { local f; f=$(ls supabase/migrations/${1}_*.sql); f=$(basename "$f" .s
 recorded() { psql -At -d $S -c "select count(*) from staging_meta.applied where name like '${1}\_%'"; }
 fp() { psql -At -d "$1" -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep -m1 '^schema ' | cut -d' ' -f2; }
 compat() {  # the 0.8.0 checks at this stage: the workflow's own smoke and cancel suites, in full
-  local o1 o2; o1=$(DB="$DB" bash supabase/tests/staging_smoke.sh 2>&1); o2=$(DB="$DB" bash supabase/tests/staging_cancel.sh 2>&1)
+  local o1 o2; o1=$(cd "$D/verify" && DB="$DB" bash supabase/tests/staging_smoke.sh 2>&1); o2=$(cd "$D/verify" && DB="$DB" bash supabase/tests/staging_cancel.sh 2>&1)
+  echo "$o1" > "$LOGS/smoke-$1.txt"; echo "$o2" > "$LOGS/cancel-$1.txt"
+  echo "     smoke $(echo "$o1" | sed -n 's/^checks: \([0-9]*\), failures: \([0-9]*\)/\1 checks, \2 failures/p' | tail -1); cancel $(echo "$o2" | sed -n 's/^checks: \([0-9]*\), failures: \([0-9]*\)/\1 checks, \2 failures/p' | tail -1)"
   echo "$o1" | grep -q "STAGING SMOKE OK" && ! echo "$o1" | grep -q "FAIL" && echo "$o2" | grep -q "STAGING CANCEL OK" && ! echo "$o2" | grep -q "FAIL" && return 0
   echo "$o1" | grep -E "FAIL" | head -5; echo "$o2" | grep -E "FAIL" | head -5; return 1
 }
-compat; ok "C0135 the 0.8.0 checks (smoke incl. S4, cancel) pass at 0135, before anything" $?
+compat 0135; ok "C0135 the 0.8.0 checks (smoke incl. S4, cancel) pass at 0135, before anything" $?
 
 # --- refusals before anything is applied
 out=$(run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "no 0.8.0 device fixture account.*STOP\|STOP.*no 0.8.0 device fixture" && [ "$(recorded 0136)" = 0 ]
@@ -141,20 +149,20 @@ for n in $(seq 136 149); do n=0$n
     ok "I2b re-running $n is refused (already applied) and changes nothing" $?
     # its postcheck was not run by the interrupted run: run it now, read only, as the recovery procedure says
     bash .github/scripts/run-check.sh "$DB" supabase/live/c090_${n}_postcheck.sql status >/dev/null; ok "A$n postcheck (run separately after the lost answer): every row OK" $?
-    compat; ok "C$n the 0.8.0 checks pass at this stage" $?
+    compat $n; ok "C$n the 0.8.0 checks pass at this stage" $?
     continue
   fi
   if [ $n = 0149 ]; then
     psql -q -d $S -c "create function public.zz_unreviewed_drift() returns int language sql as 'select 1'" >/dev/null
-    out=$(run_apply $n "$(phrase $n)"); [ $? != 0 ] && echo "$out" | grep -q "zz_unreviewed_drift" && [ "$(recorded $n)" = 0 ] && [ "$(recorded 0148)" = 1 ]
+    out=$(run_apply $n "$(phrase $n)"); rc=$?; echo "$out" > "$LOGS/I3-$n.txt"; [ $rc != 0 ] && echo "$out" | grep -q "zz_unreviewed_drift" && [ "$(recorded $n)" = 0 ] && [ "$(recorded 0148)" = 1 ]
     ok "I3 0149 with an unreviewed client function on the target: refused as a whole, it is named, stage stays 0148" $?
     psql -q -d $S -c "drop function public.zz_unreviewed_drift()" >/dev/null
   fi
-  out=$(run_apply $n "$(phrase $n)"); rc=$?
+  out=$(run_apply $n "$(phrase $n)"); rc=$?; echo "$out" > "$LOGS/apply-$n.txt"
   [ $rc = 0 ] && [ "$(echo "$out" | grep -c 'every required check ok')" -ge 2 ] && [ "$(recorded $n)" = 1 ]
   ok "A$n '$(phrase $n)': byte check, preflight ok, applied, postcheck ok, recorded" $?
   [ $rc = 0 ] || { echo "$out" | grep -E "STOP|FAIL|error|ERROR" | head -12; }
-  compat; ok "C$n the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage" $?
+  compat $n; ok "C$n the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage" $?
 done
 
 # --- the end state
