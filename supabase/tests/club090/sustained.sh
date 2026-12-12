@@ -12,4 +12,7 @@ if [ "${CONTROL:-}" = money ]; then   # a booking's money ignores waivers (a def
   $PSQL -X -q -d $T -c "do \$\$ declare d text := pg_get_functiondef('booking_money'::regproc); begin if position('''waiver''' in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, '''waiver''', '''zz_waiver'''); end \$\$" || exit 2
   echo "CONTROL money: booking_money ignores waivers"
 fi
-sudo -u postgres env SUS_DB=$T PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} DURATION=${DURATION:-120} CHECK=${CHECK:-15} node "$W/sustained.mjs"
+# Campaign IV (WS8): PROFILE=mixed|booking|financial|roles|config  SEED=<n>  METRICS=<json file>  FAILING_SEEDS=<file>
+[ -n "${METRICS:-}" ] && { touch "$METRICS"; chmod 666 "$METRICS"; }; [ -n "${FAILING_SEEDS:-}" ] && { touch "$FAILING_SEEDS"; chmod 666 "$FAILING_SEEDS"; }
+sudo -u postgres env SUS_DB=$T PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} DURATION=${DURATION:-120} CHECK=${CHECK:-15} PROFILE=${PROFILE:-mixed} SEED=${SEED:-1} \
+  METRICS=${METRICS:-} FAILING_SEEDS=${FAILING_SEEDS:-} ${PLAYERS:+PLAYERS=$PLAYERS} node "$W/sustained.mjs"

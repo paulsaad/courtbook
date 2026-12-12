@@ -5,7 +5,9 @@
 #   S  a session on lane A leaves lane I exactly as loaded; C7 (a role removed mid-session) closes that desk only
 #   R  retirement: no role, no account, hidden; every client-executable read path, the tables and the admin lists exclude
 #      it; a retired account's token reads nothing; ledger and access log unchanged; retiring again changes nothing
-#   G  the next generation: fresh ids, verified, retired      I  a load and a retirement killed half way: nothing
+#   G  the next generation: fresh ids, verified, USED with free-text reasons and a drawer note, retired (only the authorized
+#      redaction; two tamper controls refused whole; never un-retired, not even by server work)
+#                                                              I  a load and a retirement killed half way: nothing
 #      changed, the rerun finishes                             D  everything outside the fixtures identical at the end
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/dfx090.sh
 #   CONTROL=nogate    the platform read gate without the retired check   → R5 must FAIL (an admin reads the overview)
@@ -130,7 +132,52 @@ chk "G1 generation 2 loads and verifies after generation 1 is retired" "$(load 2
 chk "G2 fresh ids: no club, court, account or booking of generation 1 reused" \
   "$(q "select count(*) from (select id from clubs where fixture_generation like '%-g1' intersect select id from clubs where fixture_generation like '%-g2') x") $(q "select count(*) from courts k join clubs c on c.id = k.club_id where c.fixture_generation like '%-g2' and k.id in (select k2.id from courts k2 join clubs c2 on c2.id = k2.club_id where c2.fixture_generation like '%-g1')") $(q "select count(*) from auth.users where email like 'club.%.g2@courtbook.test' and id in ('$RA', '$RI', '$XA', '$XI', '$M1')")" \
   "0 0 0"
-chk "G3 generation 2 retires" "$(retire 2 | grep -oE 'retired: 2 clubs hidden, 9 accounts closed and deleted')" "retired: 2 clubs hidden, 9 accounts closed and deleted"
+# Campaign IV, WS6: generation 2 is USED before it retires, with free text everywhere it can be: a void (reversal link)
+# and an adjustment naming the player on each player account's booking, a reasoned void on a walk-in, a drawer closed
+# with a difference note. The account closures inside the retirement redact the reasons on the PLAYERS' bookings only
+# (the one authorized change); everything else must come through byte-identical.
+G2C=$(q "select id from clubs where fixture_generation = 'dfx-090-club.1-g2' and slug like 'fx-cedars%'"); O2=$(ACC club.owner 2)
+q "do \$\$ declare r record; s uuid; begin
+  insert into cash_sessions (club_id, opened_by, float_cents, closed_at, counted_cents, expected_cents, difference_note)
+    values ('$G2C', '$O2', 0, now(), 100, 0, 'G2 drawer: 1 USD over, Mrs Fixture paid extra') returning id into s;
+  for r in select l.id, l.booking_id, b.player_id is not null as player from club_ledger l join bookings b on b.id = l.booking_id where l.club_id = '$G2C' and l.kind = 'payment' order by l.id loop
+    if r.player then
+      insert into club_ledger (club_id, booking_id, kind, method, amount_cents, recorded_by, request_id, reason, voids_id, session_id)
+        select club_id, booking_id, 'void', method, -amount_cents, '$O2', gen_random_uuid(), 'G2 void: card declined for player fixture', id, s from club_ledger where id = r.id;
+      insert into club_ledger (club_id, booking_id, kind, method, amount_cents, recorded_by, request_id, reason)
+        values ('$G2C', r.booking_id, 'adjustment', null, 0, '$O2', gen_random_uuid(), 'G2 goodwill for the player, phone 03 111 222');
+    end if;
+  end loop;
+  insert into club_ledger (club_id, booking_id, kind, method, amount_cents, recorded_by, request_id, reason, voids_id, session_id)
+    select club_id, booking_id, 'void', method, -amount_cents, '$O2', gen_random_uuid(), 'G2 walk-in void: typed twice', id, s
+      from club_ledger where club_id = '$G2C' and kind = 'payment' and booking_id in (select id from bookings where player_id is null) order by id limit 1;
+end \$\$" >/dev/null
+RS2() { q "select string_agg(coalesce(l.reason, '-') || '@' || (b.player_id is not null or b.customer_removed_at is not null)::text, ';' order by l.id) from club_ledger l join bookings b on b.id = l.booking_id where l.club_id = '$G2C' and l.reason is not null"; }
+LG2() { q "select md5(string_agg((to_jsonb(l) - 'reason')::text, ',' order by l.id)) || ' ' || count(*) || ' ' || sum(amount_cents) || ' ' || count(voids_id) || ' ' || count(session_id) from club_ledger l where l.club_id = '$G2C'"; }
+DR2() { q "select md5(string_agg(to_jsonb(d)::text, ',' order by d.id)) from cash_sessions d where d.club_id = '$G2C'"; }
+LGB=$(LG2); DRB=$(DR2); ALB=$(LOG 2 $(q "select coalesce(max(id), 0) from club_access_log")); ALM=$(q "select coalesce(max(id), 0) from club_access_log")
+chk "G3a generation 2 in use: 5 free-text ledger reasons (4 on the players' bookings, 1 on a walk-in), a drawer note" \
+  "$(q "select count(*) from club_ledger where club_id = '$G2C' and reason is not null") $(q "select count(*) from cash_sessions where club_id = '$G2C' and difference_note is not null")" "5 1"
+# tamper controls, each inside the retirement's own transaction (a temporary trigger the closure path sets off): it must
+# refuse as a whole and leave every row of the generation as it was
+TAMPER() { q "create or replace function dfx_tamper() returns trigger language plpgsql as \$\$ begin $1; return null; end \$\$;
+  drop trigger if exists dfx_tamper on bookings; create trigger dfx_tamper after update of player_id on bookings for each row execute function dfx_tamper()" >/dev/null; }
+TAMPER "perform set_config('club090.privacy_redaction', 'on', true); update club_ledger set reason = '[removed on request]' where club_id = '$G2C' and reason like 'G2 walk-in%'"
+chk "G3b control: a closure that also redacts the WALK-IN's reason (customer still there) → refused; nothing changed" \
+  "$(retire 2 | grep -oE 'ledger reason\(s\) changed other than the authorized redaction') $(LG2) $(DR2) $(q "select count(*) from auth.users where email like 'club.%.g2@courtbook.test'")" \
+  "ledger reason(s) changed other than the authorized redaction $LGB $DRB 9"
+TAMPER "update cash_sessions set difference_note = null where club_id = '$G2C'"
+chk "G3c control: a closure that also clears the drawer note → refused (a closed drawer is immutable since 12 Dec; the comparison stands behind it); nothing changed" \
+  "$(retire 2 | grep -oE 'drawer_closed_immutable|a drawer changed') $(LG2) $(DR2)" "drawer_closed_immutable $LGB $DRB"
+q "drop trigger dfx_tamper on bookings; drop function dfx_tamper()" >/dev/null
+chk "G3 generation 2 retires; the 4 reasons on the closed accounts' bookings are the ones redacted" "$(retire 2 | grep -oE 'retired: 2 clubs hidden, 9 accounts closed and deleted, [0-9]+ walk-ins cancelled, 4 ledger reasons redacted' | sed 's/, [0-9]* walk-ins cancelled//')" "retired: 2 clubs hidden, 9 accounts closed and deleted, 4 ledger reasons redacted"
+chk "G3d every ledger row's id, kind, method, amount, currency, recorder, time, drawer, reversal link and request id identical (count, total, links); the drawer byte-identical; earlier access-log rows unchanged" \
+  "$(LG2) $(DR2) $(LOG 2 $ALM)" "$LGB $DRB $ALB"
+chk "G3e the reasons now: the players' four redacted, the walk-in's kept as written" "$(RS2)" \
+  "[removed on request]@true;[removed on request]@true;[removed on request]@true;[removed on request]@true;G2 walk-in void: typed twice@false"
+chk "G3f a retired fixture stays retired even for server work (no signed-in caller): un-retire and re-activate refused" \
+  "$(q "update clubs set fixture_retired_at = null where id = '$G2C'") $(q "update clubs set active = true where id = '$G2C'" | grep -o 'clubs_fixture_retired_needs_generation')" \
+  "ERR fixture_retired_permanently clubs_fixture_retired_needs_generation"
 
 echo "== I. interrupted half way"
 # a load blocked on its price rules (another session holds the table), then killed: nothing of generation 3 remains

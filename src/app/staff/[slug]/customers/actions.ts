@@ -6,19 +6,23 @@ import { ERRORS } from "@/lib/types";
 
 export type RemoveState = { ok?: string; error?: string } | null;
 
-/** WS2 (review of #435, round 2): a walk-in guest's removal request (club_remove_guest_details, 0151). The database
- *  decides everything: who may (owner, manager), when it is refused (a booking ahead, money open), what is erased. */
+/** A walk-in guest's removal request (club_remove_guest_details, 0151). The member selects the bookings one by one
+ *  (never by name: two people can share a name or a phone); the reason is a code; the database makes the reference.
+ *  Nothing typed here is stored or logged. The database decides who may and when it is refused. */
 export async function removeGuest(_p: RemoveState, form: FormData): Promise<RemoveState> {
-  const slug = String(form.get("slug")), club = String(form.get("club")), key = String(form.get("key"));
-  const reference = String(form.get("reference") ?? "").trim(), reason = String(form.get("reason") ?? "").trim();
-  if (!reference || !reason) return { error: "Write the request's reference and how it was made (for example: asked at the desk, identity checked)." };
+  const slug = String(form.get("slug")), club = String(form.get("club")), reason = String(form.get("reason") ?? ""), identity = String(form.get("identity") ?? "");
+  const bookings = form.getAll("booking").map(String).filter((b) => /^[0-9a-f-]{36}$/.test(b));
+  if (bookings.length === 0) return { error: "Tick the bookings that belong to the person asking. Only those are changed." };
+  if (!identity) return { error: "Choose how you checked that the person asking is the person on these bookings." };
+  if (form.get("confirm") !== "yes") return { error: "Confirm that you checked who is asking and that these bookings are theirs." };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("club_remove_guest_details", { p_club: club, p_customer: key, p_reference: reference.slice(0, 120), p_reason: reason.slice(0, 500), p_request: randomUUID() });
+  const { data, error } = await supabase.rpc("club_remove_guest_details", { p_club: club, p_bookings: bookings, p_reason: reason, p_identity: identity, p_request: randomUUID() });
   if (error) {
     const code = Object.keys(ERRORS).find((k) => error.message?.startsWith(k));
     return { error: code ? ERRORS[code] : error.message?.startsWith("forbidden") ? "Only the club's managers and owners can do this." : "Couldn't do that. Nothing was changed. Try again." };
   }
   revalidatePath(`/staff/${slug}/customers`);
-  const d = data as { bookings?: number } | null;
-  return { ok: `Removed: the name and phone are gone from ${d?.bookings ?? 0} booking(s). Amounts and dates stay in the club's records.` };
+  const d = data as { bookings?: number; reference?: string } | null;
+  const n = d?.bookings ?? 0;
+  return { ok: `Removed: the name and phone are gone from ${n} booking${n === 1 ? "" : "s"}. Reference ${d?.reference ?? ""}: keep it with the request. Amounts and dates stay in the club's records.` };
 }

@@ -26,7 +26,8 @@ create table if not exists club_access_log (
   subject    uuid,
   action     text not null check (action in ('invited', 'invitation_revoked', 'accepted', 'confirmed', 'role_changed', 'removed', 'left',
                                              'transfer_requested', 'transfer_accepted', 'transfer_approved', 'transfer_refused',
-                                             'transfer_cancelled', 'transfer_expired', 'admin_access', 'owner_assigned', 'closed_account')),
+                                             'transfer_cancelled', 'transfer_expired', 'admin_access', 'owner_assigned', 'closed_account',
+                                             'drawer_closed_by_owner')),
   role_before text, role_after text, ref uuid, reason text,
   request_id uuid,                                   -- the caller's x-request-id when it is a UUID (correlation), else null
   origin     text not null default 'app'             -- app (signed-in call) | admin (MatchSlot staff) | system (no user)
@@ -46,7 +47,18 @@ drop trigger if exists club_access_log_fill on club_access_log;
 create trigger club_access_log_fill before insert on club_access_log for each row execute function club_access_log_fill();
 alter table club_access_log enable row level security;
 revoke all on club_access_log from public, anon, authenticated;
-create or replace function club_access_log_immutable() returns trigger language plpgsql as $$ begin raise exception 'access_log_append_only'; end $$;
+-- Append-only. Campaign IV (WS3): the one change ever allowed is a privacy redaction of the free-text reason, by the
+-- privacy function of 0151 only (a transaction-local flag; no signed-in role has UPDATE here), to exactly
+-- '[removed on request]', every other column unchanged. No delete.
+create or replace function club_access_log_immutable() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and current_setting('club090.privacy_redaction', true) = 'on'
+     and old.reason is not null and new.reason = '[removed on request]'
+     and (to_jsonb(new) - 'reason') = (to_jsonb(old) - 'reason') then
+    return new;
+  end if;
+  raise exception 'access_log_append_only';
+end $$;
 drop trigger if exists club_access_log_immutable on club_access_log;
 create trigger club_access_log_immutable before update or delete on club_access_log for each row execute function club_access_log_immutable();
 

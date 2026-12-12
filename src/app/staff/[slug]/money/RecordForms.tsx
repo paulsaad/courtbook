@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useActionState, useContext, useState, type ReactNode } from "react";
-import { closeDrawer, openDrawer, ownerEntry, recordPayment, voidPayment, type RecordState } from "./actions";
+import { closeDrawer, ownerCloseDrawer, openDrawer, ownerEntry, recordPayment, voidPayment, type RecordState } from "./actions";
 
 /** The last confirmation stays visible above the list: a booking that is fully paid leaves the list (and its form
  * with it), so a message kept only inside the form would vanish with the row. */
@@ -82,7 +82,7 @@ export function CloseDrawer({ slug, session, expectedCents }: { slug: string; se
         <input name="counted" inputMode="decimal" defaultValue={(expectedCents / 100).toFixed(2)} className="ml-2 h-10 w-24 rounded-lg border border-grid px-2 text-right tabular-nums" />
       </label>
       <label className="text-sm">Note (needed if it differs)
-        <input name="note" maxLength={200} className="ml-2 h-10 w-48 rounded-lg border border-grid px-2" />
+        <input name="note" maxLength={200} placeholder="Why it differs (no customer names)" className="ml-2 h-10 w-48 rounded-lg border border-grid px-2" />
       </label>
       <button disabled={pending} className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">{pending ? "Closing…" : "Close my drawer"}</button>
       <Answer state={state} />
@@ -103,7 +103,7 @@ export function VoidEntry({ slug, entry, request, label }: { slug: string; entry
     <form action={action} className="flex flex-wrap items-center gap-2" aria-label={`Void ${label}`}>
       <input type="hidden" name="slug" value={slug} /><input type="hidden" name="entry" value={entry} /><input type="hidden" name="request" value={request} />
       <label className="sr-only" htmlFor={`vr-${entry}`}>Why void it</label>
-      <input id={`vr-${entry}`} name="reason" required maxLength={200} placeholder="Why (e.g. typed the wrong amount)" className="h-10 w-56 rounded-lg border border-grid px-2" />
+      <input id={`vr-${entry}`} name="reason" required maxLength={200} placeholder="Why (e.g. wrong amount; no customer names)" className="h-10 w-56 rounded-lg border border-grid px-2" />
       <button disabled={pending} className="h-10 rounded-lg border border-danger px-3 text-sm font-semibold text-danger">{pending ? "Voiding…" : "Void this payment"}</button>
       <Answer state={state} />
     </form>
@@ -130,9 +130,33 @@ export function OwnerEntry({ slug, booking, request, refundDueCents, outstanding
         <select name="method" defaultValue="cash" className="ml-2 h-10 rounded-lg border border-grid bg-white px-2"><option value="cash">Cash</option><option value="card">Card</option></select>
       </label>}
       <label className="text-sm">Reason
-        <input name="reason" required maxLength={200} className="ml-2 h-10 w-56 rounded-lg border border-grid px-2" />
+        <input name="reason" required maxLength={200} list="ledger-reasons" placeholder="e.g. customer request (no names)" className="ml-2 h-10 w-56 rounded-lg border border-grid px-2" />
+        <datalist id="ledger-reasons">{["charged twice", "wrong amount", "wrong method", "wrong booking", "customer request", "goodwill", "price correction", "refund at the club", "no-show fee", "other"].map((r) => <option key={r} value={r} />)}</datalist>
       </label>
       <button disabled={pending} className="h-10 rounded-lg bg-turf px-3 text-sm font-semibold text-white disabled:opacity-60">{pending ? "Recording…" : "Record"}</button>
+      <Answer state={state} />
+    </form>
+  );
+}
+
+const CLOSE_REASONS: [string, string][] = [["access_revoked", "Their access was removed"], ["cashier_unavailable", "The cashier is unavailable"],
+  ["left_open_at_end_of_day", "Left open at the end of the day"], ["other", "Other (explain below)"]];
+/** Paul's D1: the owner's emergency closure of a drawer someone else left open. */
+export function OwnerCloseDrawer({ slug, session, expectedCents, request, cashier }: { slug: string; session: string; expectedCents: number; request: string; cashier: string }) {
+  const [state, action, pending] = useActionState<RecordState, FormData>(ownerCloseDrawer, null);
+  if (state?.ok) return <p role="status" className="text-sm text-turf">{state.ok}</p>;
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-2" aria-label={`Close ${cashier}'s drawer`}>
+      <input type="hidden" name="slug" value={slug} /><input type="hidden" name="session" value={session} /><input type="hidden" name="request" value={request} />
+      <label className="text-sm">Cash counted ($)
+        <input name="counted" inputMode="decimal" defaultValue={(expectedCents / 100).toFixed(2)} className="ml-2 h-10 w-24 rounded-lg border border-grid px-2 text-right tabular-nums" />
+      </label>
+      <label className="text-sm">Why<select name="reason" required defaultValue="" className="ml-2 h-10 rounded-lg border border-grid bg-white px-2">
+        <option value="" disabled>Choose</option>{CLOSE_REASONS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+      <label className="text-sm">Explanation (needed if the count differs)
+        <input name="note" maxLength={200} placeholder="How much and why; no customer names" className="ml-2 h-10 w-56 rounded-lg border border-grid px-2" />
+      </label>
+      <button disabled={pending} className="h-10 rounded-lg border border-danger px-3 text-sm font-semibold text-danger">{pending ? "Closing…" : "Close this drawer"}</button>
       <Answer state={state} />
     </form>
   );

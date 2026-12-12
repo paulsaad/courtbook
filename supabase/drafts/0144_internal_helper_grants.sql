@@ -8,7 +8,9 @@
 -- it the last file name). It is STRICT: a helper that does not exist makes the revoke fail (no skip, no notice), and
 -- the closing check fails the whole file unless (1) every helper below exists with no client EXECUTE and (2) the
 -- functions a client role can execute are EXACTLY the reviewed list (any missing or unintended grant: named, refused).
-begin;
+-- Campaign IV (WS23): no BEGIN or COMMIT of its own. Every migration runs inside the applier's transaction together
+-- with its record (staging-db.yml: psql -1, the file and the staging_meta.applied insert); a COMMIT here ended that
+-- transaction early, so the record was written outside it. Apply with psql -1 (or the CLI's transaction).
 revoke execute on function assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone) from public, anon, authenticated; grant execute on function assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone) to service_role;
 revoke execute on function club_can(uuid,integer) from public, anon, authenticated; grant execute on function club_can(uuid,integer) to service_role;
 revoke execute on function club_member_can(uuid,integer) from public, anon, authenticated; grant execute on function club_member_can(uuid,integer) to service_role;
@@ -101,6 +103,7 @@ declare internal text[] := array['assert_valid_block(uuid,uuid,timestamp with ti
     'club_booking_contacts(uuid,uuid[])',
     'club_booking_ledger(uuid,integer,integer)',
     'club_bookings_outside_hours_list(uuid)',
+    'club_cancel_after_arrival(uuid,text,uuid)',
     'club_cancel_booking(uuid,boolean)',
     'club_coach_requests(uuid)',
     'club_common_duration(uuid)',
@@ -121,6 +124,7 @@ declare internal text[] := array['assert_valid_block(uuid,uuid,timestamp with ti
     'club_invitations_list(uuid)',
     'club_money_day(uuid,date)',
     'club_onboarding_status(uuid)',
+    'club_open_drawers(uuid)',
     'club_overview(uuid,date)',
     'club_owner_assignment_report()',
     'club_ownership_preflight()',
@@ -131,8 +135,9 @@ declare internal text[] := array['assert_valid_block(uuid,uuid,timestamp with ti
     'club_readable_by_me(uuid,boolean)',
     'club_readiness(uuid)',
     'club_recent_guests(uuid,text)',
+    'club_redact_text(uuid,text,text,uuid)',
     'club_removal_requests(uuid)',
-    'club_remove_guest_details(uuid,text,text,text,uuid)',
+    'club_remove_guest_details(uuid,uuid[],text,text,uuid)',
     'club_remove_member(uuid,uuid)',
     'club_retention_health()',
     'club_set_hours(uuid,jsonb,jsonb,boolean,integer)',
@@ -240,6 +245,7 @@ declare internal text[] := array['assert_valid_block(uuid,uuid,timestamp with ti
     'my_rules_accepted()',
     'open_cash_session(uuid,bigint)',
     'open_matches(sport,text,timestamp with time zone,timestamp with time zone,text,text,integer)',
+    'owner_close_cash_session(uuid,bigint,text,text,uuid)',
     'owner_money_entry(uuid,text,bigint,text,text,uuid,uuid)',
     'payments_list(uuid,date)',
     'payments_summary(date)',
@@ -325,4 +331,3 @@ begin
   if unexpected is not null then raise exception '0144: functions executable by a client role that the reviewed list does not have: %', unexpected; end if;
   if absent is not null then raise exception '0144: reviewed client functions missing: %', absent; end if;
 end $$;
-commit;

@@ -71,8 +71,14 @@ echo "== RX4 a no-show and an arrival at once"
 # deterministic at any hour: Cedars is put in a zone where it is mid-afternoon now (as late_arrival.sh), restored after
 Z=$(q "select 'Etc/GMT' || case when o >= 0 then '-' || o else '+' || (-o) end from (select (14 - extract(hour from now() at time zone 'UTC')::int + 36) % 24 - 12 as o) x")
 q "update clubs set timezone = '$Z' where id = '$CED'" >/dev/null
+# 12 Dec: a Cedars court free of bookings AND blocks for this hour (the fixture's blocks made the Squash court busy at
+# some hours of the day: the insert failed with slot_blocked, an hour-of-day dependence of the test, not of the code)
+K4=$(q "select k.id from courts k where k.club_id = '$CED' and k.active
+          and not exists (select 1 from bookings b where b.court_id = k.id and b.status in ('confirmed', 'pending') and tstzrange(b.start_at, b.end_at) && tstzrange(date_trunc('hour', now()) - interval '30 minutes', date_trunc('hour', now()) + interval '30 minutes'))
+          and not exists (select 1 from blocks x where x.court_id = k.id and tstzrange(x.start_at, x.end_at) && tstzrange(date_trunc('hour', now()) - interval '30 minutes', date_trunc('hour', now()) + interval '30 minutes'))
+        order by (k.id = '$SQ') desc, k.sort limit 1")
 B4=$(q "insert into bookings (club_id, court_id, start_at, end_at, status, source, guest_name, guest_phone, created_by, price_usd, cancel_cutoff_hours)
-        values ('$CED', '$SQ', date_trunc('hour', now()) - interval '30 minutes', date_trunc('hour', now()) + interval '30 minutes', 'confirmed', 'staff', 'Rx Four', '+44 7700 900914', '$REC', 30, 6) returning id")
+        values ('$CED', '$K4', date_trunc('hour', now()) - interval '30 minutes', date_trunc('hour', now()) + interval '30 minutes', 'confirmed', 'staff', 'Rx Four', '+44 7700 900914', '$REC', 30, 6) returning id")
 R=$(LS $REC "select mark_arrived('$B4') is not null" $REC2 "select mark_no_show('$B4') is not null" | J)
 chk "RX4 an arrival first, a no-show meanwhile: the no-show waits, then is refused (one outcome); the booking shows arrived" \
   "$(echo "$R" | awk '{print $1, $2}') $(echo "$R" | grep -c 'ERR') $(q "select (arrived_at is not null) || ' ' || status from bookings where id = '$B4'")" "True True 1 true confirmed"
