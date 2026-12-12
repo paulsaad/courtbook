@@ -14,7 +14,7 @@ cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_perfscale; DAYS=${DAYS:-730}
 OUT=${OUT:-/tmp/club090_perfscale}; mkdir -p $OUT/plans
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
-trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
+trap '[ "${KEEP_DB:-}" = 1 ] || $PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT   # KEEP_DB=1: keep the scaled database (customers_load.sh)
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | tail -1; }
 CED=c9000000-0000-4000-8000-0000000c0001; OWN=c9000000-0000-4000-8000-00000000a001; MAN=c9000000-0000-4000-8000-00000000a002
 REC=c9000000-0000-4000-8000-00000000a003

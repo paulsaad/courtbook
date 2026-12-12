@@ -54,6 +54,7 @@ q "insert into auth.users (id, email, email_confirmed_at) values ('de00000a-0000
 run load "$L" "g1 $T0"; ok "R7 an 0.8.0 device fixture account still exists: refused before any sign-in (the two never coexist)" $(grep -q "0.8.0 device fixture" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df09%'")" = 0 ] && echo 0 || echo 1)
 q "delete from auth.users where id = 'de00000a-0000-4000-8000-0000000000da'" >/dev/null
 
+psql -X -At -F'|' -d $S -f docs/release/device-fixtures/ws5-090/fixture_census_090.sql | cut -d'|' -f1,3,4 > "$TMP/census.before"
 # ---- load, verify, check
 run load "$L" "g1 $T0"; ok "L1 load g1: nine sign-ins through the API, one transaction, verify 40 checks passed" $([ $? -eq 0 ] && grep -q "checks passed" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df090100-%' and email_confirmed_at is not null")" = 9 ] && echo 0 || echo 1)
 run verify "" "g1 $T0"; ok "L2 verify alone (read only) passes" $([ $? -eq 0 ] && echo 0 || echo 1)
@@ -70,6 +71,11 @@ run revoke "$V" "g1"; ok "S1 revoke ends the nine sessions and their refresh tok
 q "insert into auth.sessions (user_id) select id from auth.users where id::text like 'df090100-%'" >/dev/null
 run retire "$R" "g1"; ok "T1 retire g1: no sign-in, no session left, clubs hidden" $([ $? -eq 0 ] && grep -q "retired (no sign-in, no session, clubs hidden)" "$TMP/last.out" && echo 0 || echo 1)
 ok "T2 everything outside the fixture identical after load and retire (bookings, ledger, clubs, accounts)" $([ "$(outside)" = "$OUT0" ] && echo 0 || echo 1)
+# WS5 (13 Dec): the read-only census Paul runs on staging (docs/release/device-fixtures/ws5-090/fixture_census_090.sql):
+# every public table's non-fixture rows (count and content hash) identical before the load and after the retirement
+CEN=docs/release/device-fixtures/ws5-090/fixture_census_090.sql
+psql -X -At -F'|' -d $S -f $CEN | cut -d'|' -f1,3,4 > "$TMP/census.after"
+ok "T2b census: every public table's other rows identical before load and after retire ($(wc -l < "$TMP/census.after") tables)" $(diff -q "$TMP/census.before" "$TMP/census.after" >/dev/null && echo 0 || { diff "$TMP/census.before" "$TMP/census.after" | head -4 > "$TMP/last.out"; echo 1; })
 run retire "$R" "g1"; ok "T3 retiring again: nothing to do" $([ $? -eq 0 ] && echo 0 || echo 1)
 
 # ---- recovery: a load that fails after its sign-ins (here: the transaction refused by a planted conflict)
