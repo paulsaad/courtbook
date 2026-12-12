@@ -14,7 +14,7 @@ Every row in §6 needs Paul's own authorization.
 
 ## 1. Final backend
 
-- **Branch and head:** #441 `club/090-c5`, head `__HEAD__` (drafts as at `b65541aa`; the commits after it change only tests and docs).
+- **Branch and head:** #441 `club/090-c5`, the head that contains this document (the drafts are as at `b65541aafe87295d3a78b0aa1b50a84205836721`; the last code commit is `2bb79359`; every later commit changes tests or docs only).
 - **Manifest:** `docs/club/090/backend-manifest-090.json`. `attest.py verify` PASS: 14 files, base 0135, stage s8, 0144 last.
 - **Schema `local_build`:** `bf891d4ddf74de03feca33454adcbdbd`.
 
@@ -57,12 +57,48 @@ Every row in §6 needs Paul's own authorization.
 
 ## 3. Qualification
 
-__QUAL__
+All runs are local unless marked CI. Nothing ran on staging.
+
+- **Full matrix at `b65541aa`** (the final drafts):
+  - **52 of 52** club090 suites pass, including:
+    - `customers_equivalence`;
+    - `db_enforcement`;
+    - `mutate_selftest` (15);
+    - `perf_scale` (full customer list 236 ms; budget 300);
+    - `portal` **143/143**.
+  - Core `run.sh` with all 14 drafts in reviewed order: **407/0**.
+  - Helper grants, strict and inventory: PASS.
+  - Two blocks did not run in that matrix because of the hour (they need a booking of today): `decisions` E3 and `matrix_races` X5.
+- **After the hour fix (`446447fa`):** `decisions` **30/30** and `matrix_races` **21/21**, run at 22:00 Beirut (a scratch-only noon zone for those blocks).
+- **Controls** (`controls/run.sh` at `b65541aa`): **58 of 60 CAUGHT**, each with proof that it applied.
+  - The other 2 (`decisions` noguard, replayfirst) were not exercised because of the hour. After the hour fix both are caught: noguard → E3a, E3b, E3d; replayfirst → E3h, E3i, E3j, E3k.
+  - `matrix_races` nolock is caught (X1, X2b, X4a).
+  - Also: `db_enforcement` nogate and openrls; `badge_ws7` nosession; WS6 audit 20 of 20.
+- **Website** (at the last code commit):
+  - vitest **199 files, 2410 passed**, 1 skipped (the existing `skipIf`);
+  - tsc clean;
+  - eslint 0 errors (10 warnings, all from before).
+- **Open private pages:**
+  - unit G1–G9 and H1–H6: 14 of 15 fail on `84c9c0d6`'s views, as they should; G9 is the no-change case;
+  - portal P2-R2, R4 and R5 fail on `84c9c0d6`'s website.
+- **Push and badge (server half):**
+  - `push.sh` 124/124;
+  - `push_off.sh` 30/30;
+  - `p801.sh` 21/21;
+  - `push_controls`: all caught;
+  - `badge_ws7.sh` 9/9, with `CONTROL=nosession` caught.
+- **0.8.0 line PRs:**
+  - #450: tests 18/18;
+  - #451: vitest 189 files, 2300 passed.
+- **#446:**
+  - CI green;
+  - `backup-tls` PASS, `backup-compare` PASS, `credential-environments` OK, `backup-restore-precheck` all pass.
+- **CI on #441:** see the PR comment for the head that contains this document.
 
 ## 4. Intentional compatibility failures
 
 - **CI `stage-compat` (website) fails by design.** The CI database is at 0135, the recorded staging stage, while the #441 website calls the 0.9.0 functions. The report says, for example, `MISSING at this stage: 60`, and `REGRESSION … 0`. No call that works at 0135 is refused. It turns green only when staging is at the 0.9.0 stage (register B5/B6).
-- **`matrix_races` X5a and X5b:** NOT RUN in the final matrix. They need a booking of today before 20:30 Beirut, and the run was later. They passed at `3086e1b7`. This is not counted as passed.
+- **The hour:** `decisions` E3 and `matrix_races` X5 used to say NOT RUN late in the Beirut day. They no longer depend on the hour (`446447fa`); see §3.
 
 ## 5. Outstanding blockers
 
@@ -114,7 +150,7 @@ The rows run in order; stop at the first difference.
   - If `LIVE_DB_URL` is missing, follow the one-time setup in the live backup doc (Session pooler string, password manager first).
 
 **0.9.0** (`STAGING-AUTHORIZATION-REGISTER-090.md` A–C, with these heads):
-- A3/A4: #441 `__HEAD__` and Aux's p7 after its re-attestation (bf891d4d). Scope freeze.
+- A3/A4: #441 at the head that contains this document and Aux's p7 after its re-attestation (bf891d4d). Scope freeze.
 - A5: promotion PR exactly as the manifest says.
 - B: staging to s8, one file per run.
 - C: `dfx-090-club.1` fixtures.
