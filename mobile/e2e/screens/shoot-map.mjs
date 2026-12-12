@@ -47,6 +47,9 @@ const scenes = [
   // 12 Dec item 2: Near me turned on with the map ALREADY open recentres the open map
   { id: "11-near-me-on-open-map", geo: true, run: async (p) => { await toMap(p); await tap(p, '[data-testid="near-me"]'); } },
   { id: "12-offline", run: async (p) => { await toMap(p); await p.context().setOffline(true); await p.evaluate(() => window.dispatchEvent(new Event("offline"))); await settle(p); } },
+  // 13 Dec: Map mode folds the filters; "Filters" opens the same controls
+  { id: "13-filters-open", run: async (p) => { await toMap(p); await tap(p, '[data-testid="map-filters-toggle"]'); } },
+  { id: "14-filters-changed-in-map", run: async (p) => { await toMap(p); await tap(p, '[data-testid="map-filters-toggle"]'); await tap(p, 'text="Tennis"'); await tap(p, '[data-testid="map-filters-done"]'); } },
   { id: "10-empty", run: async (p) => { await p.fill('[data-testid="courts-search-input"]', "zzzz"); await p.press('[data-testid="courts-search-input"]', "Enter"); await settle(p); await toMap(p); } },
 ];
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? undefined });
