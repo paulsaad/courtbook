@@ -123,7 +123,7 @@ Both keep List mode, the filters and every club page's Directions. Tests: 3713/3
 | `config/backendStage.js` | a backend other than the exact reviewed inventory (14 drafts, hashes, schema `bf891d4d`), unhardened helpers (exactly 18) | `releaseRequirements090.test.ts` |
 | `config/releaseRuntime.js` | runtime/version disagreement; any OTA path between 0.8.0 and 0.9.0 | `runtimeSeparation090.test.ts`, `runtimeVersion.test.ts` |
 | `scripts/ota-guard.mjs` + update workflow | an update whose EAS environment would fail the build guard, or hides a switch's value; a branch without the guard | `otaGuard.test.ts` |
-| **New (13 Dec)** update workflow Publish step | `EXPO_PUBLIC_PUSH` / `FEE_PAYMENTS` / `PAYMENT_PAGE_HOSTS` set in the runner's own environment (the bundle inlines those too) | `e5b7043c` |
+| **New (13 Dec)** update workflow Publish step | `EXPO_PUBLIC_PUSH` / `FEE_PAYMENTS` / `PAYMENT_PAGE_HOSTS` / `E2E` / `PAYMENT_DEV_SERVER` set in the runner's own environment (the bundle inlines those too) | `e5b7043c` |
 | `secret-guard.sh eas-target` | live/pilot targets from any branch but `main` | workflow target job |
 | approved-build gate | an update whose per-platform fingerprint matches no finished build on the channel | runs #67/#68 output |
 | OTA order check | older code over a newer published update for the same runtime | `ota-order-check.mjs` |
