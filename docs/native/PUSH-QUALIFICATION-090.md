@@ -81,3 +81,51 @@ registrations for each row (read-only).
 
 - Real APNs/FCM delivery timing under load: the pilot's volume is small, and Main's outbox suites cover ordering and retries.
 - Android launchers other than One UI: the pilot phones are the A17 and the iPhone 11.
+
+## 6. Revision 13 Dec (WS7): accounts, missing rows, permission context
+
+**Accounts.** The names Alpha, Bravo, Charlie and Delta above were the 0.8.0 fixture accounts, **retired and removed on 12 Dec**
+(#355–#359). Do not sign in to them. The sitting uses the 0.9.0 test players from Main's `dfx-090` fixture set once its
+loading is authorized (P1 on the A17, P2 on the iPhone, P3 and P4 as the second accounts), plus one staff account for the
+booking rows. Read the rows above with P1–P4 in place of Alpha–Delta.
+
+**Rows added** (Paul's list; the server's notification kinds are `booking_confirmed`, `booking_cancelled`, `join_request`,
+`join_accepted`, chat `message`):
+
+| Row | Start | Do | Pass when | Badge row |
+|---|---|---|---|---|
+| PQ-18 | A17 background | Staff makes a walk-in for P1 from the desk (new booking) | A "booking confirmed" notification; tap opens that booking | yes |
+| PQ-19 | iPhone closed | P1 accepts P2's join request (game approval) | Banner "you're in"; tap opens the game; badge +1 | yes |
+| PQ-20 | A17 closed | P2, P3 and P4 each send P1 a message (3 conversations at once) | Badge **3** (unread conversations, not messages); reading one conversation → **2** | yes |
+| PQ-21 | A17 closed | P2 sends 5 messages in one conversation | Badge stays at **1** for that conversation; tray may group them | yes |
+| PQ-22 | Both phones P1 | Read the Bell on the iPhone, then quickly open the A17 | The A17 never shows a higher number after a lower one for the same state (old answers are ignored: generation `g`); within about a minute it matches | yes |
+| PQ-23 | Permission granted earlier | iPhone Settings → Notifications → MatchSlot Staging off (revoked), then on again | Off: nothing arrives, the in-app counts still work; on: the next message arrives without signing in again | yes |
+
+**Automated evidence for the rows a person cannot time:**
+- out-of-order and stale badge answers: generation `g` in `pushTray` and `pushLifecycleSequences` tests;
+- a revoked or transferred device token: `pushTokenProof`, database 0135 token possession;
+- logout and account switch: `pushRegisterNow`, `pushLifecycleSequences`.
+
+**Samsung:** native One UI behaviour only. The icon shows a number only while notifications are in the tray (PQ-15 records
+it). No launcher-specific badge library and no paid service.
+
+**Permission context (review).** The question is asked only at a meaningful moment:
+- right after the first booking;
+- after posting or joining a game;
+- from Profile → Notifications;
+- never at launch, and only once.
+
+Today the system dialog appears with **no sentence from MatchSlot first**. Nothing says that the icon number depends on it, and
+iOS never asks again after "Don't Allow". **Proposal, for Paul's decision (not built; push is off):** on the booking-confirmed
+screen, one card in the existing style, shown only while the phone has not answered:
+
+> **Know when something changes**
+> Get a notification, and a number on the MatchSlot icon, when a booking changes, someone wants to join your game, or you get a message.
+> [Turn on notifications] [Not now]
+
+"Turn on" opens the system question. "Not now" asks again only from Profile → Notifications. The same sentence would
+replace "Get a notification when something needs you." on Profile → Notifications.
+
+**Android notification icon:** see `docs/native/img/notification-icon-options/notification-icon-alternatives-ABC.png`
+(A: the 302 mark, B: flame, C: clock; **C recommended**). Paul has not chosen. The choice goes into the push build
+(native asset), not into an update.
