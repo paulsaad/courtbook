@@ -46,7 +46,18 @@ drop trigger if exists club_access_log_fill on club_access_log;
 create trigger club_access_log_fill before insert on club_access_log for each row execute function club_access_log_fill();
 alter table club_access_log enable row level security;
 revoke all on club_access_log from public, anon, authenticated;
-create or replace function club_access_log_immutable() returns trigger language plpgsql as $$ begin raise exception 'access_log_append_only'; end $$;
+-- Append-only. Campaign IV (WS3): the one change ever allowed is a privacy redaction of the free-text reason, by the
+-- privacy function of 0151 only (a transaction-local flag; no signed-in role has UPDATE here), to exactly
+-- '[removed on request]', every other column unchanged. No delete.
+create or replace function club_access_log_immutable() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and current_setting('club090.privacy_redaction', true) = 'on'
+     and old.reason is not null and new.reason = '[removed on request]'
+     and (to_jsonb(new) - 'reason') = (to_jsonb(old) - 'reason') then
+    return new;
+  end if;
+  raise exception 'access_log_append_only';
+end $$;
 drop trigger if exists club_access_log_immutable on club_access_log;
 create trigger club_access_log_immutable before update or delete on club_access_log for each row execute function club_access_log_immutable();
 

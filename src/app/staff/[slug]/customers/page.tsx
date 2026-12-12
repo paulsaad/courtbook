@@ -62,7 +62,8 @@ export default async function CustomersPage({ params, searchParams }: { params: 
             </div>
           )}
           {key.startsWith("guest:") && club.rank >= 2 && !picked?.error && (
-            <RemoveGuest slug={slug} club={club.club_id} customerKey={key} />
+            <RemoveGuest slug={slug} club={club.club_id}
+              visits={visits.filter((v) => !v.upcoming && v.status !== "pending").map((v) => ({ booking_id: v.booking_id, label: `${day(v.start_at)} · ${v.court} · ${ATTENDANCE[v.attendance] ?? v.attendance}` }))} />
           )}
           {visitTotal > VISITS && (
             <nav className="mt-2 flex items-center gap-3 text-sm" aria-label="This customer's bookings pages">
