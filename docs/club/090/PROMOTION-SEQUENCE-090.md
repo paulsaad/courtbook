@@ -169,9 +169,9 @@ The verified backup taken before B4 (register B1) is the source for any lost val
 |---|---|---|---|
 | website on int (deployed staging line) | `e7209cba` | p0136–p0149 | 0 / 0 / 0 / 0 at every stage |
 | 0.8.0 release website (candidate 9) | `56e79127` | p0136–p0149 | 0 / 0 / 0 / 0 at every stage |
-| 0.8.0 app (Android #21 build) | `b4a7498d` | p0136–p0149 | __MOBILE_B4__ |
-| 0.8.0 app with Aux's date-rollover OTA (#448) | `31002d48` | p0136–p0149 | __MOBILE_31__ |
-| 0.9.0 app (Aux p7, #449) | `e79a6256` | p0149 | __MOBILE_P7__ |
+| 0.8.0 app (Android #21 build) | `b4a7498d` | p0136–p0149 | 0 / 0 / 0 / 0 at every stage |
+| 0.8.0 app with Aux's date-rollover OTA (#448) | `31002d48` | p0136–p0149 | 0 / 0 / 0 / 0 at every stage |
+| 0.9.0 app (Aux p7, #449) | `e79a6256` | p0149 | 0 / 0 / 0 / 0 (with p7's own reviewed `manual.json`; 104 newly allowed calls, expected) |
 
 **F-W1 (prerequisite of B4, blocker).** The workflow's `verify`, `smoke` and `cancel` on int (`e7209cba`) still book through the legacy doors, which S1 closed (run #349). They fail on staging today.
 - #430 (`80d9feb1`, base int) fixes this.
@@ -184,7 +184,7 @@ The verified backup taken before B4 (register B1) is the source for any lost val
 - `supabase/tests/live/live_sequence_090.sh` at this head: 0093 → 34 numbered files → the 14 files, one transaction each, `LIVE SEQUENCE 090: PASS`.
   - at 0135: `f0eef8cd610598d938bb738f6dc5f11b`, the same as a straight build;
   - at the end: `bf891d4ddf74de03feca33454adcbdbd`, the same as a straight build and the manifest.
-- `supabase/tests/live/live_interrupt_090.sh`: every one of the 48 steps is killed before COMMIT on a 0093 database with seed and live-like data, which then stays exactly as before; the step is then applied: __LIVE_INT__.
+- `supabase/tests/live/live_interrupt_090.sh`: every one of the 48 steps is killed before COMMIT on a 0093 database with seed and live-like data, which then stays exactly as before; the step is then applied: **97 of 97 ok, `LIVE INTERRUPTION 090: PASS`** (Z1: the end schema equals a straight build).
 - Open before any live step:
   - decision L1 (0105–0110 and 0114, inert payment schema);
   - `live-db.yml` brought to `main` and extended past 0112 with these steps (its own phrases, preflights and postchecks; the c090 checks can be reused with the live identity checks);
@@ -193,7 +193,7 @@ The verified backup taken before B4 (register B1) is the source for any lost val
 
 ## 8. Re-runs at this head (evidence)
 
-- `migration_interrupt.sh`: __MIGINT__
+- `migration_interrupt.sh`: 30 checks, 0 failed, `MIGRATION INTERRUPTION: PASS` (each of the 14 killed before COMMIT leaves the database exactly as before, then applies; Z1, Z2)
 - `live_sequence_090.sh`: PASS (above).
 - `promote_090.sh verify` on a promoted tree: VERIFIED; release set: PASS.
 - `gen_c090_checks.py --check`: up to date.
