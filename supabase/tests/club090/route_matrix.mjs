@@ -1,0 +1,97 @@
+// WS4 (13 Dec): every website route, as every kind of person, over HTTP against the real build (route_matrix.sh: next
+// build + next start on a copy of club090 behind the local API). LOCAL ONLY. Roles: nobody signed in, a player, a
+// receptionist, a manager and the owner of Cedars, another club's receptionist, a platform admin. For each (route, role)
+// the answer is recorded (status, where a redirect goes, the size) and these invariants are checked:
+//   I1 no route answers 5xx to anybody
+//   I2 nobody signed in never gets a page that needs a sign-in (it is sent to /login, or the page does not exist)
+//   I3 a person who is not a member of Cedars never gets a Cedars workspace page (404 or /login), and a Cedars member
+//      never gets another club's workspace (404)
+//   I4 an admin page shows admin content to a platform admin only ("Admins only." or a refusal for everybody else)
+//   I5 Cedars' private customer details (a guest's name and phone from its bookings) appear in no page except Cedars'
+//      own workspace for its members, and in no page for anybody else
+// What each rank may READ inside a page is the database's (db_enforcement.sh, access_matrix.sh, portal.sh); here, the
+// pages' doors.
+// The full matrix is written to MATRIX (JSON) for the record.
+import fs from "node:fs";
+import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { jwt, API_URL } from "../api/lib.mjs";
+import { createServerClient } from "@supabase/ssr";
+
+const WEB = process.env.WEB_URL, DB = process.env.API_DB, OUT = process.env.MATRIX ?? "/tmp/route-matrix.json";
+const U = { owner: "c9000000-0000-4000-8000-00000000a001", manager: "c9000000-0000-4000-8000-00000000a002", reception: "c9000000-0000-4000-8000-00000000a003",
+  other: "c9000000-0000-4000-8000-00000000a004", admin: "c9000000-0000-4000-8000-00000000a005", player: "c9000000-0000-4000-8000-00000000a006" };
+const ROLES = ["anon", "player", "reception", "manager", "owner", "other", "admin"];
+const sql = (q) => execFileSync("sudo", ["-u", "postgres", "psql", "-X", "-At", "-d", DB, "-c", q]).toString().trim();
+let n = 0, fails = 0;
+const ok = (name, pass, detail = "") => { n++; if (!pass) fails++; console.log(`${pass ? "ok  " : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`); };
+
+async function cookieHeader(sub) {
+  const token = jwt({ sub, role: "authenticated", email: `${sub.slice(-4)}@club090.test`, amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }], session_id: crypto.randomUUID() });
+  const jar = [];
+  const sb = createServerClient(API_URL, jwt({ role: "anon" }), { cookies: { getAll: () => jar, setAll: (cs) => { for (const c of cs) { const i = jar.findIndex((x) => x.name === c.name); if (i >= 0) jar.splice(i, 1); if (c.value) jar.push({ name: c.name, value: c.value }); } } } });
+  const { error } = await sb.auth.setSession({ access_token: token, refresh_token: "route-matrix-no-refresh" });
+  if (error) throw new Error(error.message);
+  return jar.map((c) => `${c.name}=${c.value}`).join("; ");
+}
+
+// concrete values for the dynamic segments, from the database
+const cedars = sql(`select slug from clubs c join club_staff s on s.club_id = c.id where s.profile_id = '${U.owner}' and s.role = 'owner' limit 1`);
+const otherSlug = sql(`select c.slug from clubs c join club_staff s on s.club_id = c.id where s.profile_id = '${U.other}' limit 1`);
+const guest = sql(`select guest_name || '|' || guest_phone from bookings b join clubs c on c.id = b.club_id where c.slug = '${cedars}' and guest_name is not null and guest_phone is not null and length(guest_name) > 6 order by b.start_at desc limit 1`).split("|");
+const bookingOfPlayer = sql(`select id from bookings where player_id = '${U.player}' order by start_at desc limit 1`) || crypto.randomUUID();
+const matchId = sql(`select id from matches order by created_at desc limit 1`) || crypto.randomUUID();
+const coachId = sql(`select id from coaches limit 1`) || crypto.randomUUID();
+console.log(`Cedars = ${cedars}; another club = ${otherSlug}; private marker = a Cedars guest's name and phone (${guest[0].length} and ${guest[1].length} characters)`);
+
+const staffPages = ["", "/overview", "/bookings", "/customers", "/hours", "/money", "/reports", "/setup", "/team", "/payments", "/settings"];
+const PAGES = [
+  ...["/", "/privacy", "/terms", "/support", "/delete-account", "/levels", "/courts", "/age", "/login", "/account-closed", "/club-invite", "/pay/app-return"].map((p) => ({ p, kind: "public" })),
+  ...[`/club/${cedars}`, `/club/${cedars}/info`, `/club/${cedars}/matches`, `/club/${cedars}/coaches`].map((p) => ({ p, kind: "public" })),
+  ...["/me", "/messages", "/notifications", "/play", "/coach", "/coaches", "/profile", "/profile/blocked", "/details", "/bookings", `/bookings/${bookingOfPlayer}`, `/matches/${matchId}`, `/coaches/${coachId}`, `/pay/${bookingOfPlayer}`, "/staff"].map((p) => ({ p, kind: "signed_in" })),
+  ...staffPages.map((s) => ({ p: `/staff/${cedars}${s}`, kind: "cedars" })),
+  ...staffPages.map((s) => ({ p: `/staff/${otherSlug}${s}`, kind: "other_club" })),
+  ...["/admin", "/admin/clubs", `/admin/clubs/${cedars}`, "/admin/deletions", "/admin/notices", "/admin/payments", "/admin/photos", "/admin/reports", "/admin/sports", "/admin/monitoring"].map((p) => ({ p, kind: "admin" })),
+];
+const cookies = { anon: "" };
+for (const r of ROLES.filter((x) => x !== "anon")) cookies[r] = await cookieHeader(U[r]);
+
+async function get(path, role) {
+  const res = await fetch(WEB + path, { redirect: "manual", headers: cookies[role] ? { cookie: cookies[role] } : {} });
+  const body = res.status === 200 ? await res.text() : "";
+  return { status: res.status, location: res.headers.get("location") ?? "", body };
+}
+const matrix = [];
+for (const { p, kind } of PAGES) {
+  for (const role of ROLES) {
+    const r = await get(p, role);
+    const loc = r.location.replace(WEB, "");
+    const text = r.body.replace(/<script[\s\S]*?<\/script>/g, "");
+    const priv = !!r.body && (r.body.includes(guest[0]) || r.body.includes(guest[1]));
+    matrix.push({ path: p, kind, role, status: r.status, to: loc.split("?")[0], bytes: r.body.length, private: priv, adminsOnly: text.includes("Admins only."), notFound: /could not be found|404/.test(text) });
+  }
+}
+fs.writeFileSync(OUT, JSON.stringify(matrix, null, 1));
+const m = (f) => matrix.filter(f);
+const where = (rows) => rows.slice(0, 6).map((x) => `${x.role} ${x.path} → ${x.status}${x.to ? " " + x.to : ""}`).join("; ");
+const members = { cedars: ["reception", "manager", "owner"], other_club: ["other"] };
+let bad;
+bad = m((x) => x.status >= 500); ok(`I1 no 5xx for any of ${matrix.length} (route, role) pairs`, !bad.length, where(bad));
+bad = m((x) => x.role === "anon" && ["signed_in", "cedars", "other_club", "admin"].includes(x.kind) && x.status === 200 && !x.notFound && !x.adminsOnly);
+ok("I2 nobody signed in never gets a page that needs a sign-in (sent to /login, or not found)", !bad.length, where(bad));
+bad = m((x) => x.role === "anon" && ["signed_in", "cedars", "other_club"].includes(x.kind) && x.status >= 300 && x.status < 400 && !x.to.startsWith("/login") && x.to !== "/");
+ok("I2b ...and every redirect for nobody goes to /login", !bad.length, where(bad));
+bad = m((x) => ["cedars", "other_club"].includes(x.kind) && x.role !== "anon" && !members[x.kind].includes(x.role) && x.status === 200 && !x.notFound);
+ok("I3 a non-member never gets a club's workspace page (Cedars for players, the other club and the admin; the other club for Cedars' members)", !bad.length, where(bad));
+bad = m((x) => x.kind === "cedars" && members.cedars.includes(x.role) && !x.path.endsWith("/payments") && !x.path.endsWith("/settings") && x.status !== 200 && !(x.status >= 300 && x.status < 400 && x.to.startsWith(`/staff/${cedars}`)));
+ok("I3b every Cedars workspace page answers each Cedars member (no error; a redirect stays in the workspace)", !bad.length, where(bad));
+bad = m((x) => x.kind === "admin" && x.role !== "admin" && x.role !== "anon" && x.status === 200 && !x.adminsOnly && !x.notFound);
+ok("I4 an admin page shows admin content to the platform admin only", !bad.length, where(bad));
+bad = m((x) => x.kind === "admin" && x.role === "admin" && (x.status !== 200 || x.adminsOnly));
+ok("I4b ...and the platform admin gets every admin page", !bad.length, where(bad));
+bad = m((x) => x.private && !(x.kind === "cedars" && members.cedars.includes(x.role)));
+ok("I5 a Cedars guest's name and phone appear only in Cedars' workspace, for its members", !bad.length, where(bad));
+ok("I5b ...and the marker is real: it does appear on Cedars' customers or bookings page for a member", m((x) => x.private).length > 0);
+console.log(`\n${n} checks, ${fails} failed; matrix: ${matrix.length} answers in ${OUT}`);
+console.log(fails === 0 ? "ROUTE MATRIX: PASS" : "ROUTE MATRIX: FAIL");
+process.exit(fails === 0 ? 0 : 1);
