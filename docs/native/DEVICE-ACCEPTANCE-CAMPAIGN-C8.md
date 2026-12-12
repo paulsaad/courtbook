@@ -1,5 +1,10 @@
 # MatchSlot 0.8.0 candidate 8: physical-device acceptance campaign (Aux, 9 Dec)
 
+> **13 Dec: the 0.8.0 fixture accounts and clubs no longer exist.** They were removed by Staging database runs
+> #355, #356, #358 and #359: 5 accounts, 2 clubs, 16 bookings and 8 games. Do not sign in to any of them. Any step
+> below that needs a fixture account is historical. The current 0.8.0 status is in `DEVICE-ACCEPTANCE-REGISTER-080-12-DEC.md` (§ 13 Dec status).
+
+
 **Devices:** Galaxy A17 (**A17**) and iPhone 11 (**iP**). **Tester:** Paul.
 
 This document replaces `DEVICE-SESSIONS-CORE-080.md` for candidate 8. The rows are the same, and the accounts are now

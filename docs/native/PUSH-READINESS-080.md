@@ -1,5 +1,10 @@
 # 0.8.0 push readiness: Firebase, APNs, token lifecycle, acceptance (Aux, 7 Dec; WS3–WS7)
 
+> **13 Dec: the 0.8.0 fixture accounts and clubs no longer exist.** They were removed by Staging database runs
+> #355, #356, #358 and #359: 5 accounts, 2 clubs, 16 bookings and 8 games. Do not sign in to any of them. Any step
+> below that needs a fixture account is historical. The current 0.8.0 status is in `DEVICE-ACCEPTANCE-REGISTER-080-12-DEC.md` (§ 13 Dec status).
+
+
 Everything below was verified locally or reported by Paul, as marked. Nothing was built, sent, uploaded or associated by Aux. No credential contents were read.
 
 ## 1. Firebase (WS3)

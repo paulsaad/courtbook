@@ -1,10 +1,28 @@
 # MatchSlot 0.8.0: physical-device acceptance register, 12 Dec (Aux)
 
+
+## 13 Dec status (supersedes the build line and open items below where they differ)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Correction #448 | **Published** to staging | `31002d48` = `build/080-c9` (fast-forward from `b4a7498d`, 3 commits, `mobile/` only). OTA preflight #67, publication #68 (see `OTA-080-CORRECTION-PROCEDURE.md`) |
+| EAS restrictions, push/payment variables | Preserved / absent | Paul's checks before publication; GitHub `eas` environment unchanged |
+| Phones running the correction | **Yes**, both | Android 0.8.0 build 3 and iPhone 0.8.0 build 4, About screen **Code: Update** |
+| D1 date rollover (real devices) | **OPEN, awaiting Paul's retest** | The correction is installed; the defect is not closed until Paul confirms D1–D4 (overnight background resume = D2, checked in the morning) |
+| 0.8.0 fixtures | **Cleanup completed** | Staging database #355 retire, #356 verify, #358 remove, #359 zero-row verify (all success, workflow ref `e7209cba`). Removed: 5 accounts, 2 clubs, 16 bookings, 8 games |
+| Unrelated data preserved | **PENDING Main's review** | The final census has 2 outstanding discrepancies under Main's investigation |
+| 1.5 price change | BLOCKED for 0.8.0 → carried to 0.9.0 | Option (a) used the retired fixture club, so it is withdrawn. 0.9.0 sitting 2 covers it |
+| 8.1–8.2 recovery | INCONCLUSIVE for 0.8.0 → carried to 0.9.0 | Deterministic DB-level suite plus a simple device procedure in 0.9.0 sitting 1 |
+| DB PENDING rows | **Cannot be checked any more** | The bookings were removed with the fixtures. They remain screen-only evidence; nothing is upgraded to a database PASS |
+
+**Do not sign in to any 0.8.0 fixture account: they no longer exist.**
+
+
 Builds under test:
 - Android #21, EAS `0455223e`;
 - iOS #23 (run 48631115206).
 
-Both are from `build/080-c9` `b4a7498d`, channel staging, built-in code (no OTA published since).
+Both are from `build/080-c9` `b4a7498d`, channel staging. On 12 Dec they ran the built-in code. Since 13 Dec they run the #448 OTA update (see the status above).
 
 Phones: Galaxy A17 and iPhone 11. Guide: `DEVICE-ACCEPTANCE-CAMPAIGN-C8.md`, Stage 5, with the corrections below. Source:
 Paul's report of 12 Dec.

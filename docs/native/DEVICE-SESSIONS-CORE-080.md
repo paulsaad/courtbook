@@ -1,5 +1,10 @@
 # 0.8.0 core device acceptance: one sitting, Galaxy A17 and iPhone 11 (Aux, final 8 Dec afternoon)
 
+> **13 Dec: the 0.8.0 fixture accounts and clubs no longer exist.** They were removed by Staging database runs
+> #355, #356, #358 and #359: 5 accounts, 2 clubs, 16 bookings and 8 games. Do not sign in to any of them. Any step
+> below that needs a fixture account is historical. The current 0.8.0 status is in `DEVICE-ACCEPTANCE-REGISTER-080-12-DEC.md` (§ 13 Dec status).
+
+
 > **Superseded for candidate 8 by `DEVICE-ACCEPTANCE-CAMPAIGN-C8.md` (9 Dec):** fixture email accounts instead of phones, the 13-step authorization sequence, Stage 3 B1–B7 with the doors open, and new sessions (concurrent booking, notifications/messages, matchmaking full/private/last place/linked, payments disabled, profile and security). Kept for the record.
 
 **Scope:** push OFF, in-app payment OFF, photos paused. Push, real-payment and photo tests are separate sessions and are not part of this sitting. Rows are only those where a physical phone adds assurance. Everything else is already proven by automated tests (listed at the end), so Paul is not asked to repeat it.

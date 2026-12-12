@@ -1,4 +1,11 @@
-# 0.8.0 staging update from #448: exact procedure (Aux, 12 Dec; prepared, NOT published)
+# 0.8.0 staging update from #448: exact procedure (Aux, 12 Dec) — **PUBLISHED 12 Dec, 20:55 UTC**
+
+> **Outcome (13 Dec record).** Preflight run #67 ([49024288194](https://github.com/paulsaad/courtbook/actions/runs/49024288194)) and
+> publication run #68 ([49024764595](https://github.com/paulsaad/courtbook/actions/runs/49024764595)) both succeeded, from `build/080-c9` `31002d48`, channel staging,
+> EAS environment development, runtime 0.8.0. iOS update `01a26c09-fb5e-75c4-8f67-1791a262eabc` (group `58c96d89`); Android update
+> `01a26c0a-e0d8-705b-b6ef-716d94f20f3e` (group `53e289d5`). Fingerprint gate: iOS `5065f50d` and Android `376eae5b` each matched 1
+> staging build. Pre-checks: Paul confirmed that the EAS restrictions were preserved and that the push and online-payment variables were absent; the Expo builds were verified.
+> Both phones show **Code: Update**: Android 0.8.0 build 3, iPhone 0.8.0 build 4. Rollback (§ below) was not needed.
 
 **What it sends:** `fix/080-ota-corrections` at **`31002d48`** (#448): the date rollover fix (`c187d389`) and the
 payment-disabled wording (`3028d912`). JavaScript only.

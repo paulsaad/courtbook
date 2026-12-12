@@ -1,5 +1,10 @@
 # 0.8.0 device acceptance: sessions A–E (Aux; revised overnight 7→8 Dec, WS19)
 
+> **13 Dec: the 0.8.0 fixture accounts and clubs no longer exist.** They were removed by Staging database runs
+> #355, #356, #358 and #359: 5 accounts, 2 clubs, 16 bookings and 8 games. Do not sign in to any of them. Any step
+> below that needs a fixture account is historical. The current 0.8.0 status is in `DEVICE-ACCEPTANCE-REGISTER-080-12-DEC.md` (§ 13 Dec status).
+
+
 This file says **when** each session can run, **from which state**, **which build**, and **what stops it**. Check IDs from `DEVICE-ACCEPTANCE-080-FINAL.md` keep their steps there; new checks are written out here in full.
 
 **Phones and accounts:**

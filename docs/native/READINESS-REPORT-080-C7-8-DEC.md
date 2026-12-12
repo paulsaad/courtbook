@@ -1,5 +1,10 @@
 # MatchSlot 0.8.0 candidate 7: final release-gate readiness report (Aux, 8 Dec, evening)
 
+> **13 Dec: the 0.8.0 fixture accounts and clubs no longer exist.** They were removed by Staging database runs
+> #355, #356, #358 and #359: 5 accounts, 2 clubs, 16 bookings and 8 games. Do not sign in to any of them. Any step
+> below that needs a fixture account is historical. The current 0.8.0 status is in `DEVICE-ACCEPTANCE-REGISTER-080-12-DEC.md` (§ 13 Dec status).
+
+
 Not authorized and not done: candidate cut, build, OTA, deployment, migration, activation. Push, profile photos and real
 online payments stay OFF. Freshness #367 (`5fb0ab9c`) and #373 stay separate; the notification icon alternatives A/B/C
 are kept for later approval (`docs/native/img/notification-icon-options/`).
