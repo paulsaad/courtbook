@@ -254,7 +254,7 @@ after success) stay as they are.
 | O2 | R-A / R-I | Airplane mode during "Collect" (as F5) on another booking, then force-quit the app; reopen online | The payment is read from the server; never collected twice |
 | O3 | player | Airplane mode at "Book" on a court; reconnect | One booking or none, read from the server; the app never books twice |
 
-### Group P: player regressions on 0.9.0 (required; fixture `dfx-080-c9.1`, accounts alpha, bravo and charlie)
+### Group P: player regressions on 0.9.0 (required; 0.9.0 player accounts P1–P3 from Main's `dfx-090` set once authorized; the 0.8.0 accounts alpha, bravo and charlie were removed on 12 Dec and must not be used)
 
 | ID | Start | Steps | Expected |
 |---|---|---|---|
@@ -270,6 +270,34 @@ after success) stay as they are.
 MAP-8, MAP-9, MAP-11–MAP-16, P2–P6.
 **Both Phase A and Phase B are mandatory, on both phones, before the commercial pilot.** Phase A alone is not sufficient, and
 no row may be waived. Each phase runs on its own fixture generation (§1.1).
+
+### Group R (added 13 Dec, WS10): one journey per role
+
+Each journey runs through existing rows where they exist, then adds what was missing. Accounts are from the 0.9.0 club
+fixture set (`dfx-090-club.1`, §1.2) once its loading is authorized. The 0.8.0 accounts are retired: never use them.
+
+| Role | Journey (in order) | New rows |
+|---|---|---|
+| **Receptionist** (R-A / R-I) | Calendar → walk-in (K1) → cancel with a reason (K9) → mark arrived late (K4) → collect cash and card (F1, F2) → find a customer three ways (K7) → own daily close (F6) | — |
+| **Manager** (M) | Bookings: shorten, move (K2, K3) → Hours & closures (R-M1) → Close a court (R-M2) → attendance in Reports (R-M3) → money window (F9) → switch club (C3) | R-M1–R-M4 |
+| **Owner** (O) | Team (R-O1) → Reports and money totals (F7, F10) → cash drawer status (R-O2) → payments and voids (F3, F4) → prices and hours (R-O3) → club settings (C2) | R-O1–R-O3 |
+| **Platform administrator** | Website only. On the phone it is an ordinary account: no club workspace unless it holds a real club role (R-P1) | R-P1, R-P2 |
+| **Player** (P-A / P-I) | No desk entry (C5); after a staff sign-out, nothing of the desk (C8) | R-X1 |
+
+| ID | Start | Steps | Expected |
+|---|---|---|---|
+| R-M1 | M | More → Hours & closures → add a closure on a day that has a booking | The closure is saved; the booking on that day is **listed as kept** (not cancelled); the calendar shows the closed period hatched |
+| R-M2 | M | Close a court for one hour (maintenance) on a free hour | The hour shows "▨ Closed" with the reason; a player on the club page cannot book it |
+| R-M3 | M | Reports → this week → Court use | Usage by court and busiest hours; arrivals and no-shows agree with what was marked in K4 |
+| R-M4 | M | Ask for a customer's removal | Not on the phone. Expected: no such action on mobile; the request goes through the website or MatchSlot (record what the manager would do) |
+| R-O1 | O | More → Team → invite a receptionist (copy the link, do not send it), then change a member's role, then remove the invitation | The link is shown once; the role change appears for that member; removing an invitation makes its link unusable |
+| R-O2 | O | Today's money / cash drawer status after F6 | The drawer's state and the server's difference are shown; the owner sees the totals the receptionist could not |
+| R-O3 | O | More → Courts and prices; Hours & closures | Prices: "on the website for now" (opens the staging site). Hours: editable; a change appears on the club page for players |
+| R-P1 | Platform admin account on a phone | Open the app; open the club workspace entry if offered | Player mode, and in the workspace "You don't work at a club on MatchSlot" unless that account holds a real club role. No impersonation entry, no customer list |
+| R-P2 | Platform admin on the website | Open a club's customers | Only what the admin role allows (Main's privacy rule). Private details never through the phone app |
+| R-X1 | P-A / P-I | Type a desk link (e.g. `matchslot-staging://desk`) in a note and tap it | "You don't work at a club on MatchSlot" (with "I have an invitation from a club"). No club data, no flash of the desk |
+| R-L1 | R-A | Airplane mode just after tapping "Mark arrived"; reconnect | One arrival mark (not two); if the answer was lost, the app re-reads and shows the mark |
+| R-L2 | M | Remove R-A's role (Main's fixture step, C7) while R-A has a booking screen open, then R-A taps an action | Refused with a clear message; the desk closes; nothing cached stays readable |
 
 ## 4. Evidence labels
 
