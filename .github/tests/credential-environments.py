@@ -19,6 +19,7 @@ STAGING_DB = {"STAGING_DB_URL", "STAGING_SERVICE_ROLE_KEY", "STAGING_TESTER_PASS
 ALLOWED = {name: {EAS_EXPR} for name in EAS}
 ALLOWED.update({name: {"staging-db"} for name in STAGING_DB})
 ALLOWED["STAGING_DB_URL"].add("BACKUP")          # db-backup: staging-backup (its own copy)
+ALLOWED["STAGING_BACKUP_PASSPHRASE"] = {"BACKUP"}  # db-backup: a kept staging backup (staging-backup environment, 4 Dec; as on int)
 for name in ("LIVE_DB_URL", "BACKUP_PASSPHRASE"):
     ALLOWED[name] = {"BACKUP"}
 for name in ("CRON_SECRET", "CRON_SECRET_STAGING", "VERCEL_BYPASS_STAGING", "DELETION_RETRY_URL_STAGING"):
