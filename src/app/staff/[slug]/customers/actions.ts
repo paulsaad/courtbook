@@ -22,5 +22,6 @@ export async function removeGuest(_p: RemoveState, form: FormData): Promise<Remo
   }
   revalidatePath(`/staff/${slug}/customers`);
   const d = data as { bookings?: number; reference?: string } | null;
-  return { ok: `Removed from ${d?.bookings ?? 0} booking(s). Reference ${d?.reference ?? ""}: keep it with the request. Amounts and dates stay in the club's records.` };
+  const n = d?.bookings ?? 0;
+  return { ok: `Removed: the name and phone are gone from ${n} booking${n === 1 ? "" : "s"}. Reference ${d?.reference ?? ""}: keep it with the request. Amounts and dates stay in the club's records.` };
 }
