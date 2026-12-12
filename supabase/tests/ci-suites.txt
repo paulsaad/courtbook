@@ -7,6 +7,7 @@ races/closed_account_booking.sh
 races/game_court_cancel_race.sh
 staff_day/realistic_day.sh
 web_accept_finish.sh
+accept_cleanup_local.sh
 rebrand/matchslot_texts.sh
 photo/player_photos.sh
 photo/player_photos_rollback.sh
