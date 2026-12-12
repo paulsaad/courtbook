@@ -52,13 +52,13 @@ export default async function CustomersPage({ params, searchParams }: { params: 
                       <td className="pr-3">{v.court}</td>
                       <td className="pr-3">{ATTENDANCE[v.attendance] ?? v.attendance}</td>
                       <td className="pr-3 text-right tabular-nums">{money(v.price_cents)}</td>
-                      <td className="pr-3 text-right tabular-nums">{money(v.paid_cents)}</td>
-                      <td className={`text-right tabular-nums ${v.outstanding_cents ? "font-semibold text-sand-deep" : ""}`}>{money(v.outstanding_cents)}</td>
+                      <td className="pr-3 text-right tabular-nums">{v.money_hidden ? <span className="text-xs text-muted">Owner only</span> : money(v.paid_cents)}</td>
+                      <td className={`text-right tabular-nums ${v.outstanding_cents ? "font-semibold text-sand-deep" : ""}`}>{v.money_hidden ? <span className="text-xs text-muted">Owner only</span> : money(v.outstanding_cents)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {visits.some((v) => v.money_hidden) && <p className="mt-2 text-xs text-muted">Paid and still owed are shown for the last 93 club days. The owner sees older ones.</p>}
+              {visits.some((v) => v.money_hidden) && <p className="mt-2 text-xs text-muted">Paid and still owed are shown for the last 93 club days. For older ones, contact the club&apos;s owner.</p>}
             </div>
           )}
           {key.startsWith("guest:") && club.rank >= 2 && !picked?.error && (

@@ -86,7 +86,7 @@ export type Block = { id: string; court_id: string; start_at: string; end_at: st
 export const ERRORS: Record<string, string> = {
   exceeds_balance: "That is more than this club is owed. Check the balance above. Money that was never collected does not count.",
   payouts_disabled: "Recording payouts is switched off for the pilot (online payments are off). Nothing was recorded.",
-  outside_money_window: "Money older than the last 93 club days is shown to the owner only.",
+  outside_money_window: "Money older than the last 93 club days is shown to the owner only. Contact the club's owner for it.",
   customer_removed: "This customer's details were removed at their request or when they closed their account. No note can be added.",
   has_upcoming_bookings: "This customer still has an upcoming booking. Cancel it first, then remove their details.",
   money_open: "This customer still owes money or is owed money back. Settle it with the owner first, then remove their details.",
