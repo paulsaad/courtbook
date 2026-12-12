@@ -211,8 +211,11 @@ the amounts the website's club report shows afterwards; the phone never computes
 | MAP-7 | both | Airplane mode with the map open; then back online | "You're offline, so the map can't load" with the list; the map comes back by itself |
 | MAP-8 | both | TalkBack / VoiceOver on the map | Markers read "Name, distance, free times from HH:MM" or "no free times on this day"; Filters reads its summary and whether it is open |
 | MAP-9 | both | Zoom to street level over Tripoli and over the club you know best | Main roads and the club's street are drawn and labelled well enough to recognise the place. **Write down** any area that is blank or wrong (Lebanon OSM detail is uneven) |
-| MAP-10 | both | Look under the map | The line "© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap" is visible without tapping; the (i) opens the same credits |
-| MAP-11 | both | Force-close the app, open Courts → Map on mobile data | Streets appear within about 5 s. If the map never appears, the list is shown with a short message (no blank screen) |
+| MAP-10 | both | Look under the map; tap each credit | The line "© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap" is visible without tapping; each part opens its page (OpenStreetMap opens its copyright page); the (i) opens the same credits |
+| MAP-11 | both | Force-close the app, open Courts → Map on mobile data | Streets appear within about 5 s. If streets never appear, the list is shown with a short message within 20 s (never a blank map) |
+| MAP-12 | iPhone | Settings → Developer → Network Link Conditioner → **Very Bad Network**, on; then Courts → Map | Streets within 20 s, or the list with "The map couldn't load…". Never a blank map. Turn the conditioner off afterwards |
+| MAP-13 | iPhone | Map showing streets → Network Link Conditioner **100% Loss**, on → drag the map far (another region) | Within about 5 s: the list with "The map stopped loading…" (or the offline note, if the phone reports no connection). Conditioner off → "Try the map again" (or just wait, after the offline note) → streets again |
+| MAP-14 | both | With the map failed (MAP-13) or the List chosen: open a club → **Directions** | Google Maps opens with a route to the club |
 
 ### Group K (added 13 Dec): keyboard and text
 
@@ -243,7 +246,7 @@ the amounts the website's club report shows afterwards; the phone never computes
 
 **Phase A** (first session, about 60 min): F1, F3, F5, F9, C1, C3, C7, K1, K5, O2, P1, MAP-1, MAP-3, MAP-10.
 **Phase B** runs every other row: F2, F4, F6–F8, F10, C2, C4–C6, C8, K2–K4, K6–K12, O1, O3, MAP-2, MAP-4, MAP-5, MAP-7,
-MAP-8, MAP-9, MAP-11, P2–P6.
+MAP-8, MAP-9, MAP-11–MAP-14, P2–P6.
 **Both Phase A and Phase B are mandatory, on both phones, before the commercial pilot.** Phase A alone is not sufficient, and
 no row may be waived. Each phase runs on its own fixture generation (§1.1).
 

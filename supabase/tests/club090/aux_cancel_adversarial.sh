@@ -8,6 +8,14 @@
 #   X7 the money after an exceptional cancellation, to the owner's refund, checked independently
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/aux_cancel_adversarial.sh
 #   CONTROL=noreplaylock   the replay check disabled → X1, X2a, X2b, X3 must FAIL (verified 13 Dec)
+#   CONTROL=norolecheck    club_cancel_after_arrival without its role check under the lock → X6a, X6b must FAIL
+#   CONTROL=nostatuscheck  club_cancel_after_arrival without its "still confirmed" check → X2c must FAIL
+#   CONTROL=nodesklock     club_cancel_booking without its court, booking and payment locks → X4 must FAIL (no wait).
+#                          Removing the booking lock alone changes nothing: the court lock taken first serialises it
+#   CONTROL=norefundsum    booking_money ignores refunds → X7a, X7c must FAIL (desk cash owed back comes from the
+#                          booking's status and the ledger; settle_payment_on_cancel is for in-app payments only)
+#   CONTROL=norefundreplay owner_money_entry skips its replay lookup → X7b must FAIL (not answered as the first; the
+#                          ledger's unique request id still refuses a second entry)
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_auxcancel
@@ -19,9 +27,13 @@ LS() { sudo -u postgres env PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} nod
 J() { python3 -c 'import sys,json; d=json.loads(sys.stdin.read()); f=lambda r: "ok" if r["ok"] else "ERR " + r["error"].split(":")[0].split(" ")[0]; print(d["waited"], f(d["a"]), f(d["b"]))'; }
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
-redef() { q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, \$x\$$3\$x\$); end \$\$" >/dev/null || exit 2; }
+redef() { local out r; if [ -z "$3" ]; then r="''"; else r="\$x\$$3\$x\$"; fi   # \$x\$\$x\$ would contain \$\$ and end the DO block
+  out=$(q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, $r); end \$\$")
+  # q() pipes psql through sed/grep/tail, so its exit status says nothing: a control that did not apply must stop the run
+  [ -z "$out" ] || { echo "CONTROL NOT APPLIED ($1): $out"; exit 2; }
+  [ "$(q "select position(\$x\$$2\$x\$ in pg_get_functiondef('$1'::regproc)) = 0")" = t ] || { echo "CONTROL NOT APPLIED ($1): text still present"; exit 2; }; }
 case "${CONTROL:-}" in
-  noreplaylock) ;;   # see X1: the control is applied after the setup below
+  noreplaylock|norolecheck|nostatuscheck|nodesklock|norefundreplay|norefundsum) ;;   # applied after the setup below
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
 CED=c9000000-0000-4000-8000-0000000c0001; OWN=c9000000-0000-4000-8000-00000000a001; MAN=c9000000-0000-4000-8000-00000000a002
@@ -56,6 +68,15 @@ if [ "${CONTROL:-}" = noreplaylock ]; then
   # control: the replay check is skipped entirely → a repeated request is no longer answered as the first (X3 must FAIL)
   redef club_cancel_after_arrival "if found then" "if false then"
 fi
+case "${CONTROL:-}" in
+  norolecheck) redef club_cancel_after_arrival "if not club_member_can(b.club_id, 2) then raise exception 'forbidden'; end if;" "" ;;
+  nostatuscheck) redef club_cancel_after_arrival "if b.status <> 'confirmed' then raise exception 'not_confirmed'; end if;" "" ;;
+  nodesklock) redef club_cancel_booking "if v_court is not null then perform 1 from courts where id = v_court for update; end if;" ""
+              redef club_cancel_booking "select * into b from bookings where id = p_booking for update;" "select * into b from bookings where id = p_booking;"
+              redef club_cancel_booking "perform 1 from payments where booking_id = p_booking for update;" "" ;;
+  norefundsum) redef booking_money "coalesce(sum(amount_cents) filter (where kind = 'refund'), 0) refunded" "0::bigint refunded" ;;
+  norefundreplay) redef owner_money_entry "select * into x from club_ledger where club_id = b.club_id and request_id = p_request;" "select * into x from club_ledger where false;" ;;
+esac
 
 echo "== X1 two identical exceptional cancellations at once (same request id, a lost response retried while the first is still running)"
 B=$(appb $P1 $T2 $D 10:00 11:00); arrived $B; OW=$(owed $B); as $REC "$(CASH $B $OW)" >/dev/null; RQ=$(q "select gen_random_uuid()")
