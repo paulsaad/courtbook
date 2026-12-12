@@ -38,7 +38,7 @@
       "finalHardening": "internal_helper_grants",
       "_finalHardening": "The stage's last migration must be the internal-helper grants hardening (draft 0144 today): a stage without the final permission hardening is refused (config/backendStage.js).",
       "reviewed": {
-        "source": "#441 club/090-c5 eb3f7d2f (successor of #439: Paul's decisions of 12 Dec). Aux's own attestation, 13 Dec: sha256 of each draft in this tree, equal to docs/club/090/backend-manifest-090.json; 0001–0135 + these 14 files applied one by one with psql -1 give schema fingerprint c2eb1ca8ee0dd7729ba029fd99eddb72, equal to the manifest's local_build. Pending independent review of #441.",
+        "source": "#441 club/090-c5 8b09761a (drafts identical to eb3f7d2f, re-hashed 13 Dec) (successor of #439: Paul's decisions of 12 Dec). Aux's own attestation, 13 Dec: sha256 of each draft in this tree, equal to docs/club/090/backend-manifest-090.json; 0001–0135 + these 14 files applied one by one with psql -1 give schema fingerprint c2eb1ca8ee0dd7729ba029fd99eddb72, equal to the manifest's local_build. Pending independent review of #441.",
         "files": [
           {
             "draft": "supabase/drafts/0140_club_roles.sql",
@@ -141,9 +141,9 @@
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
       "pr": 441,
-      "sha": "eb3f7d2f48634b4eba3e2dd1762f76cecd161863",
+      "sha": "8b09761a87b13d3a8e54def0d69b4b2883837c9c",
       "revision": "1.1.0",
-      "_note": "Main's backend with Paul's decisions of 12 Dec: #441 eb3f7d2f (successor of #439 e0382a1f, which succeeded #435 914ff1b5). Native contract 1.1.0 (operations added, none removed or renamed). Not yet independently reviewed: p4 stays a proposal until it is; numbered stays false."
+      "_note": "Main's backend with Paul's decisions of 12 Dec: #441 8b09761a (successor of #439 e0382a1f, which succeeded #435 914ff1b5). Native contract 1.1.0 (operations added, none removed or renamed). Not yet independently reviewed: p4 stays a proposal until it is; numbered stays false."
     },
     "functions": [
       "accept_club_invitation",

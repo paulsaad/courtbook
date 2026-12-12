@@ -235,7 +235,8 @@
           "enableBackgroundRemoteNotifications": false
         }
       ],
-      "./plugins/withoutIosBackgroundFetch"
+      "./plugins/withoutIosBackgroundFetch",
+      "@maplibre/maplibre-react-native"
     ],
     "extra": {
       "eas": {

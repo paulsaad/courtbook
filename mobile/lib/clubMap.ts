@@ -132,14 +132,20 @@ export function freshnessWords(readAt: number | null, timeOf: (ms: number) => st
 }
 
 /**
- * WS3 (12 Dec): which native event means the map really drew something. Google Maps (Android) reports
- * onMapLoaded when every tile on screen is rendered; onMapReady only means the view exists, and fires offline too.
- * Apple Maps (react-native-maps 1.29) has no tile event: onMapReady (MapKit "will start rendering") is all there is,
- * so on iOS a failed tile load cannot be told apart from a slow one. The screen therefore also refuses the map while
- * the phone is offline (courts.tsx), and the List stays one tap away above the map.
+ * Readiness (13 Dec, MapLibre): onDidFinishLoadingMap (style and the tiles on screen loaded) on iOS and Android alike
+ * counts as success; onDidFailLoadingMap (style or tiles could not be fetched: OpenFreeMap down, offline) is a failure
+ * at once; neither within MAP_LOAD_TIMEOUT_MS is a failure too. A failure shows the list with a note. The screen also
+ * refuses the map while the phone is offline (courts.tsx), and the List stays one tap away above the map.
  */
-export type MapProvider = "google" | "apple";
-export const mapLoadedEvent = (p: MapProvider): "onMapLoaded" | "onMapReady" => (p === "google" ? "onMapLoaded" : "onMapReady");
+export const MAP_LOADED_EVENT = "onDidFinishLoadingMap" as const;
+export const MAP_FAILED_EVENT = "onDidFailLoadingMap" as const;
+
+/** MapLibre speaks in bounds [west, south, east, north]; the app's clustering speaks in regions. */
+export type Bounds = [number, number, number, number];
+export const regionToBounds = (r: MapRegion): Bounds =>
+  [r.longitude - r.longitudeDelta / 2, r.latitude - r.latitudeDelta / 2, r.longitude + r.longitudeDelta / 2, r.latitude + r.latitudeDelta / 2];
+export const boundsToRegion = ([w, s, e, n]: Bounds): MapRegion =>
+  ({ latitude: (s + n) / 2, longitude: (w + e) / 2, latitudeDelta: Math.abs(n - s), longitudeDelta: Math.abs(e - w) });
 export const MAP_LOAD_TIMEOUT_MS = 15_000;
 
 /** The map keeps at least this much height (dp) when the preview card opens under it. */

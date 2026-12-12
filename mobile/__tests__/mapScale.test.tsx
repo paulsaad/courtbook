@@ -1,7 +1,7 @@
 /**
  * WS4: map scaling on synthetic datasets of 10, 50, 100, 500 and 2,000 clubs spread over Lebanon.
  * What this measures (in Jest on this machine, NOT on a phone): the number of markers drawn (clusters) at country and
- * city zoom, the clustering time, and the time to render the map component with the react-native-maps stand-in.
+ * city zoom, the clustering time, and the time to render the map component with the MapLibre stand-in.
  * Native marker drawing, tiles and memory on a Galaxy A17 are NOT measured here (no emulator or device).
  * Results are printed as one JSON line (MAPSCALE …) and asserted against generous bounds.
  */
@@ -37,7 +37,7 @@ it.each([10, 50, 100, 500, 2000])("%i clubs: markers stay bounded; clustering an
   const country = clusterClubs(placed, LEBANON, 390, 480), city = clusterClubs(placed, CITY, 390, 480);
   const clusterMs = performance.now() - t;
   t = performance.now();
-  const r = await render(<ClubMap clubs={placed} origin={null} date="2026-12-12" sport={null} availability={{ ok: true, provider: "apple" }} onLoadError={() => {}} height={480} />);
+  const r = await render(<ClubMap clubs={placed} origin={null} date="2026-12-12" sport={null} availability={{ ok: true, provider: "maplibre" }} onLoadError={() => {}} height={480} />);
   const renderMs = performance.now() - t;
   const markers = r.getAllByRole("button").filter((b) => String(b.props.testID ?? "").startsWith("map-marker-")).length;
   results.push({ clubs: n, markersCountryZoom: country.length, markersCityZoom: city.length, markersRendered: markers, clusterMs: +clusterMs.toFixed(1), renderMs: +renderMs.toFixed(0) });
