@@ -10,7 +10,7 @@
 import { forwardRef, useEffect, useImperativeHandle, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
-export const __maps = { mounts: 0, animations: [] as unknown[], readyNever: false, loadedNever: false, failNow: false, tileFeatures: 3, queryFails: false, queries: 0,
+export const __maps = { mounts: 0, animations: [] as unknown[], readyNever: false, loadedNever: false, failNow: false, tileFeatures: 3, featureClass: "primary", queryFails: false, queries: 0,
   emit: (name: string) => { (__maps.lastProps?.[name] as (() => void) | undefined)?.(); }, lastProps: null as Record<string, unknown> | null, cameraProps: null as Record<string, unknown> | null };
 const toRegion = ([w, s, e, n]: number[]) => ({ latitude: (s + n) / 2, longitude: (w + e) / 2, latitudeDelta: Math.abs(n - s), longitudeDelta: Math.abs(e - w) });
 
@@ -20,7 +20,7 @@ export const Map = forwardRef<unknown, MapProps>(function Map(props, ref) {
     queryRenderedFeatures: async () => {
       __maps.queries++;
       if (__maps.queryFails) throw new Error("query failed");
-      return Array.from({ length: __maps.tileFeatures }, (_, i) => ({ type: "Feature", id: i, properties: {}, geometry: null }));
+      return Array.from({ length: __maps.tileFeatures }, (_, i) => ({ type: "Feature", id: i, properties: { class: __maps.featureClass }, geometry: null }));
     },
   }));
   useEffect(() => {

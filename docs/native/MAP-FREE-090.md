@@ -114,6 +114,12 @@ Full jest on this branch: 3581/3581.
   judged. MapLibre's own failure event after ready also counts as stopped.
 - **Offline**: the map is not mounted, and the list has a note. Back online: mounted afresh, with a fresh check. A failure
   that happened while the link was bad clears by itself once the phone is back online.
+- **12 Dec review of p6.**
+  - *Useful streets*: readiness needs a road or a place name (OpenMapTiles `class`: motorway…path, city…neighbourhood) in the sample boxes, not any feature: water or land alone is not ready. It is keyed on the tile schema, not on the style's layer ids. A schema change would leave the map not ready, so the list shows (fail closed).
+  - *Not dependent on render events*: a check runs 2 s after every map move, and every 30 s while the map is shown (backstop).
+  - *Bounded*: five 96 px boxes per check, at most one re-check pending; a quiet map costs at most about 2 checks a minute.
+  - After ready, a sea-only view is not a failure: any drawn feature counts there, because a failed tile draws nothing at all.
+  - Tests H8–H12. Each improvement removed in turn makes exactly its test fail (H8, H9, H10).
 - **Unmount** cancels every pending sample and timer. Nothing is reported late.
 - Tests: `courtsMap` H1–H7 (style then no tiles; slow tiles at 18 s; stop after success; single empty screen refilled;
   failure event after ready; close-up and query errors; reconnect recovery; offline→online remount; unmount). Negative
