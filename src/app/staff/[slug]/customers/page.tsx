@@ -18,8 +18,8 @@ export default async function CustomersPage({ params, searchParams }: { params: 
   const { slug } = await params; const { q: legacyQ, page: pageRaw, c: legacyC, vp: vpRaw } = await searchParams;
   // Paul's P2: a name, phone or customer never stays in the address; an old link carrying one opens the clean page
   if (legacyQ !== undefined || legacyC !== undefined) redirect(`/staff/${slug}/customers`);
-  const { club, clubs, supabase } = await portalContext(slug);
-  const { q: search, c } = await readPrivate("customers");
+  const { club, clubs, supabase, userId } = await portalContext(slug);
+  const { q: search, c } = await readPrivate("customers", { supabase, userId, club });
   const page = Math.min(Math.max(Number.parseInt(pageRaw ?? "1", 10) || 1, 1), 1000);
   const vp = Math.min(Math.max(Number.parseInt(vpRaw ?? "1", 10) || 1, 1), 1000);
   const { data, error } = await supabase.rpc("club_customers", { p_club: club.club_id, p_search: search || null, p_limit: PAGE, p_offset: (page - 1) * PAGE });

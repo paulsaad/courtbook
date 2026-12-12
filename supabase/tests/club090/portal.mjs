@@ -652,6 +652,30 @@ try {
     if (await link.count()) { await link.click(); await page.waitForLoadState("networkidle"); }
     ok("G-UI2 a receptionist is not offered the removal", (await page.getByText("Remove this customer's details").count()) === 0);
     await ctx.close(); }
+  // ---- review of #441 (12 Dec): a stored search belongs to the session, account, club and role that made it
+  { const searched = async (page) => { await go(page, "/staff/cedars/customers"); return (await page.getByRole("search").getByRole("button", { name: "Clear" }).count()) === 1; };
+    const { ctx, page } = await as("manager", 1440, 900);
+    await customerSearch(page, "cedars", "walk"); const kept = await searched(page);
+    sql(`update club_staff set role = 'receptionist' where profile_id = '${U.manager}' and club_id = (select id from clubs where slug = 'cedars')`);
+    const afterRole = await searched(page);
+    sql(`update club_staff set role = 'manager' where profile_id = '${U.manager}' and club_id = (select id from clubs where slug = 'cedars')`);
+    const backRole = await searched(page);
+    ok("P2-B1 the search stays for the same session; ignored once the role at the club changes (and stays ignored when it comes back: it was bound to the old role)",
+       kept && !afterRole && !backRole, `${kept} ${afterRole} ${backRole}`);
+    await customerSearch(page, "cedars", "walk");
+    const privateOnes = (await ctx.cookies()).filter((c) => c.name.startsWith("ms_"));   // the search cookies stay; the sign-in changes
+    await ctx.clearCookies(); await ctx.addCookies(privateOnes);
+    await ctx.addCookies(await cookiesFor(U.reception));
+    const otherAccount = await searched(page);
+    ok("P2-B2 another account signed in in the same browser does not see the previous person's search", !otherAccount);
+    await ctx.clearCookies(); await ctx.addCookies(await cookiesFor(U.manager));
+    await customerSearch(page, "cedars", "walk");
+    const before = (await ctx.cookies()).filter((c) => c.name.startsWith("ms_")).length;
+    await page.request.post(WEB + "/auth/signout", { maxRedirects: 0 }).catch(() => {});
+    const after = (await ctx.cookies()).filter((c) => c.name.startsWith("ms_")).length;
+    ok("P2-B3 signing out clears the club workspace's search cookies", before >= 1 && after === 0, `${before} → ${after}`);
+    await ctx.close(); }
+
   // ---- Paul's P2 (12 Dec): an old address carrying a search or a customer opens the clean page; and no address the
   // browser asked the website for, in this whole run, carried a name, phone, search or customer
   { legacyVisit = true;

@@ -12,6 +12,8 @@
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/decisions.sh
 #   CONTROL=noguard   the checked-in cancellation trigger removed → E3a, E3b must FAIL
 #   CONTROL=nodrawerlock owner_close_cash_session without FOR UPDATE on the drawer → D1r1 must FAIL (a payment lost from the count)
+#   CONTROL=replayfirst  club_cancel_after_arrival answers a replay before its locks and role check (the defect found in
+#                        the review of #441) → E3i and E3j must FAIL (a receptionist or a demoted manager gets the replay)
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_decisions
@@ -26,6 +28,7 @@ chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1:
 redef() { q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, \$x\$$3\$x\$); end \$\$" >/dev/null || exit 2; }
 case "${CONTROL:-}" in
   noguard) q "drop trigger bookings_arrived_cancel_guard on bookings" >/dev/null ;;
+  replayfirst) redef club_cancel_after_arrival "if v_court is not null then perform 1 from courts where id = v_court for update; end if;" "if exists (select 1 from booking_desk_events where request_id = p_request) then return jsonb_build_object('booking', p_booking, 'replayed', true); end if; if v_court is not null then perform 1 from courts where id = v_court for update; end if;" ;;
   nodrawerlock) redef owner_close_cash_session "select * into s from cash_sessions where id = p_session for update;" "select * into s from cash_sessions where id = p_session;" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
@@ -142,6 +145,28 @@ if [ "$LATE" = t ]; then
   B4=$(appb $P2 $T2 $D 21:00 22:00); as $REC "select mark_arrived('$B4')" >/dev/null; P=$(CASH $B4 $(owed $B4))
   chk "E3r2 the exceptional cancellation first; the payment waits, then is refused; nothing paid, nothing owed" \
     "$(LS $MAN "select club_cancel_after_arrival('$B4', 'weather', gen_random_uuid())::text" $REC "$P" | J | cut -d' ' -f1,2,3) $(q "select paid_cents || '/' || outstanding_cents from booking_money('$B4')")" "True ok ERR 0/0"
+  # review of #441 (12 Dec): replay only after the locks and the CURRENT role; the same request id only for the same act
+  MAN2=c9000000-0000-4000-8000-00000000a0d3
+  q "insert into auth.users (id, email) values ('$MAN2', 'man2.dec@club090.test'); insert into club_staff (club_id, profile_id, role) values ('$CED', '$MAN2', 'manager')" >/dev/null
+  P3=$(q "select id from profiles where id::text like 'c9000000-%' and id not in (select profile_id from club_staff) and not ('admin' = any(roles)) and id not in ('$P1', '$P2') order by id limit 1")
+  B5=$(appb $P3 c9000000-0000-4000-8000-00000000d103 $D 22:00 23:00); as $REC "select mark_arrived('$B5')" >/dev/null
+  B6=$(appb $P3 c9000000-0000-4000-8000-00000000d104 $D 22:00 23:00); as $REC "select mark_arrived('$B6')" >/dev/null
+  RQ5=$(q "select gen_random_uuid()"); C5="select club_cancel_after_arrival('$B5', 'weather', '$RQ5')->>'replayed'"
+  chk "E3g two identical requests at once (same manager, same request id): the second waits on the booking, then replays; one event, cancelled once" \
+    "$(LS $MAN2 "$C5" $MAN2 "$C5" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d["waited"], d["a"].get("value"), d["b"].get("value"))') $(q "select count(*) from booking_desk_events where request_id = '$RQ5'") $(q "select status from bookings where id = '$B5'")" \
+    "True false true 1 cancelled"
+  chk "E3h the request id reused for another act: by the owner, with another reason, or on another booking → request_conflict; the other booking untouched" \
+    "$(as $OWN "select club_cancel_after_arrival('$B5', 'weather', '$RQ5')") $(as $MAN2 "select club_cancel_after_arrival('$B5', 'court_unusable', '$RQ5')") $(as $MAN2 "select club_cancel_after_arrival('$B6', 'weather', '$RQ5')") $(q "select status from bookings where id = '$B6'")" \
+    "ERR request_conflict ERR request_conflict ERR request_conflict confirmed"
+  chk "E3i a receptionist replaying the manager's request id gets forbidden, never the replay" "$(as $REC "$C5")" "ERR forbidden"
+  q "update club_staff set role = 'receptionist' where club_id = '$CED' and profile_id = '$MAN2'" >/dev/null; DEMOTED=$(as $MAN2 "$C5")
+  q "delete from club_staff where club_id = '$CED' and profile_id = '$MAN2'" >/dev/null; REMOVED=$(as $MAN2 "$C5")
+  chk "E3j the same manager after losing the role: demoted → forbidden; removed from the club → not_found (no replay either way)" "$DEMOTED $REMOVED" "ERR forbidden ERR not_found"
+  RQ6=$(q "select gen_random_uuid()"); C6="select club_cancel_after_arrival('$B6', 'court_unusable', '$RQ6')"
+  FIRST=$(as $MAN "$C6->>'refund_due_cents'"); M1=$(q "select to_jsonb(m)::text from booking_money('$B6') m")
+  chk "E3k a lost response retried with the same request id: replayed, the same refund due, one event, money unchanged by the retry" \
+    "$(as $MAN "$C6->>'replayed'") $(as $MAN "$C6->>'refund_due_cents'") $(q "select count(*) from booking_desk_events where request_id = '$RQ6'") $([ "$(q "select to_jsonb(m)::text from booking_money('$B6') m")" = "$M1" ] && echo same || echo changed)" \
+    "true $FIRST 1 same"
 else echo "NOT RUN E3 (the Beirut clock is past 21:00: no booking of today left ahead; rerun before 21:00)"; fi
 
 echo; echo "$n checks, $fails failed"

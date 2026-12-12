@@ -21,14 +21,14 @@ export default async function BookingsPage({ params, searchParams }: { params: P
     const keep = new URLSearchParams(Object.entries({ date: sp.date, days: sp.days, status: sp.status, court: sp.court }).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
     redirect(`/staff/${slug}/bookings${keep.size ? `?${keep}` : ""}`);
   }
-  const { club, clubs, supabase } = await portalContext(slug);
+  const { club, clubs, supabase, userId } = await portalContext(slug);
   const from = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : todayIn(club.timezone);
   const days = [1, 7, 14].includes(Number(sp.days)) ? Number(sp.days) : 1;
   const to = shiftDate(from, days - 1);
   const { dayStart } = dayBounds(from, club.timezone);
   const end = nextDayStart(to, club.timezone).toISOString();
   const status = ["confirmed", "pending", "no_show", "cancelled"].includes(sp.status ?? "") ? sp.status! : "";
-  const q = (await readPrivate("bookings")).q.trim().toLowerCase().slice(0, 60);
+  const q = (await readPrivate("bookings", { supabase, userId, club })).q.trim().toLowerCase().slice(0, 60);
   // R1: Find on every date (the last 93 days and everything ahead), from the database, this club only
   const searchable = findSearchable(q);
   if (sp.all === "1" && searchable) {

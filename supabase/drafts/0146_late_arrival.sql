@@ -116,15 +116,22 @@ begin
   if p_request is null then raise exception 'request_required'; end if;
   select court_id, club_id into v_court, v_club from bookings where id = p_booking;
   if not found or not club_member_rank_at_least(v_club, 1) then raise exception 'not_found'; end if;
-  select * into prev from booking_desk_events where request_id = p_request;
-  if found then
-    if prev.booking_id <> p_booking or prev.kind <> 'cancelled_after_arrival' or prev.reason is distinct from p_reason then raise exception 'request_conflict'; end if;
-    return jsonb_build_object('booking', p_booking, 'reason', prev.reason, 'replayed', true);
-  end if;
+  -- review of #441 (12 Dec): locks first (court → booking → payments), then the caller's CURRENT role, and only then
+  -- the replay check. A replay never answers someone who is not, at this moment, a manager or the owner of the club
+  -- (a receptionist, a manager whose role was lowered or removed); and two identical requests serialize on the
+  -- booking lock, so the second sees the first's committed event and replays it.
   if v_court is not null then perform 1 from courts where id = v_court for update; end if;
   select * into b from bookings where id = p_booking for update;
   perform 1 from payments where booking_id = p_booking for update;
   if not club_member_can(b.club_id, 2) then raise exception 'forbidden'; end if;            -- manager or owner, held to commit
+  select * into prev from booking_desk_events where request_id = p_request;
+  if found then
+    -- the same request id may only replay the same act by the same person
+    if prev.booking_id <> p_booking or prev.kind <> 'cancelled_after_arrival' or prev.reason is distinct from p_reason
+       or prev.by_profile <> auth.uid() then raise exception 'request_conflict'; end if;
+    return jsonb_build_object('booking', p_booking, 'reason', prev.reason, 'replayed', true,
+                              'refund_due_cents', (select refund_due_cents from booking_money(p_booking)));
+  end if;
   if p_reason is null or not (p_reason = any (cancel_after_arrival_reason_codes())) then raise exception 'bad_cancel_reason'; end if;
   if b.status <> 'confirmed' then raise exception 'not_confirmed'; end if;
   if b.arrived_at is null then raise exception 'not_arrived'; end if;                      -- the ordinary cancellation applies
