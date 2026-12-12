@@ -114,11 +114,48 @@ const PROBLEM_ROWS = (r) => `
         where x.match_id in ${r("games")} and x.profile_id not in ${r("accounts")}
     union all select 'a pending notice to a real person about a test booking or game' from notice_outbox x
         where (x.booking_id in ${r("bookings")} or x.match_id in ${r("games")}) and x.profile_id is not null and x.profile_id not in ${r("accounts")}
+    -- final review (12 Dec): a desk request (cascades from the test club and booking) made by a real person
+    union all select 'a desk request at the test club was made by a real person' from staff_book_requests x
+        where (x.club_id in ${r("clubs")} or x.booking_id in ${r("bookings")}) and x.created_by not in ${r("accounts")}
     union all select 'deletion record ' || x.id || ' is a real account''s' from account_deletions x where x.id in ${r("deletion_records")}
         and x.subject_id not in ${r("accounts")} and not ${TEST_EMAIL_IN("x.summary")}`;
 const PROBLEMS = (r) => `select coalesce(string_agg(p, '; '), '') from (${PROBLEM_ROWS(r)}) z`;
 /** Every reason the selection is not provably this test's own ("" = none). The same check runs again inside removeIds. */
 function ownershipProblems(S) { return sql(PROBLEMS((n) => ids(S[n]))); }
+/** Final review (12 Dec): EVERY table the clean-up deletes from that the database cascades from is locked first, so no
+ *  row can be added under a selected parent between the check and the deletion (a child insert takes a key-share lock
+ *  on its parent and waits; after the commit its parent is gone and the insert fails). Before, bookings, courts,
+ *  payments, reports and messages were not locked: a real person's notice about a test booking (notifications,
+ *  notice_outbox and staff_book_requests cascade from bookings) could be added after the check and silently deleted.
+ *  Order: the app's court → booking → payment order (0134), then accounts, games, messages, reports. */
+function lockParents(S) {
+  return [["clubs", "clubs"], ["courts", "courts"], ["bookings", "bookings"], ["payments", "payments"], ["profiles", "accounts"],
+    ["auth.users", "accounts"], ["matches", "games"], ["match_messages", "messages"], ["reports", "reports"]]
+    .map(([t, n]) => `select 1 from ${t} where id in ${ids(S[n])} order by id for update;`).join("\n    ");
+}
+/** Final review (12 Dec): records WITHOUT foreign-key protection. Columns that hold an account, club, booking, game or
+ *  court id with no foreign key (audit trails, outboxes, tokens, storage owners) are not cleaned by the cascade; after
+ *  the clean-up this lists every such row still naming a removed id, read from the catalogue (not a hand-kept list).
+ *  Read-only; reported, never deleted here (deleting audit and outbox rows is a separate decision). */
+function orphans(S) {
+  const removed = [...S.accounts, ...S.clubs, ...S.bookings, ...S.games, ...S.courts, ...S.payments];
+  if (!removed.length) return "";
+  const arr = `array[${removed.map((x) => `'${x}'`).join(",")}]::uuid[]`;
+  return sql(`do $o$ declare r record; k bigint; out text := ''; begin
+      for r in select n.nspname, c.relname, a.attname, a.atttypid = 'uuid[]'::regtype as many
+          from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname in ('public', 'auth', 'storage') and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
+           and a.atttypid in ('uuid'::regtype, 'uuid[]'::regtype)
+           and not exists (select 1 from pg_constraint f where f.conrelid = c.oid and f.contype = 'f' and a.attnum = any(f.conkey))
+           and not exists (select 1 from pg_constraint f where f.conrelid = c.oid and f.contype = 'p' and f.conkey = array[a.attnum])
+         order by 1, 2, 3 loop
+        execute format(case when r.many then 'select count(*) from %I.%I where %I && $1' else 'select count(*) from %I.%I where %I = any($1)' end,
+                       r.nspname, r.relname, r.attname) into k using ${arr};
+        if k > 0 then out := out || r.nspname || '.' || r.relname || '.' || r.attname || ' ' || k || '; '; end if;
+      end loop;
+      perform set_config('wa.orphans', out, false);
+    end $o$; select current_setting('wa.orphans');`).split("\n").pop();
+}
 /** Check and delete in ONE transaction (all or nothing): lock, select again, check again, delete exactly those ids, prove. */
 function removeIds(S) {
   const T = (n) => `(select x from wa_sel_${n})`;
@@ -126,10 +163,7 @@ function removeIds(S) {
   const lit = (a) => `array[${a.map(q).join(",")}]::text[]`;
   const pair = (n, x, y) => `(${x}::text || ':' || ${y}::text) in ${T(n)}`;
   const UUIDS = new Set(["staff", "players"]);   // the two pair categories are text; every other is an id
-  const parents = `select 1 from clubs where id in ${ids(S.clubs)} order by id for update;
-    select 1 from profiles where id in ${ids(S.accounts)} order by id for update;
-    select 1 from auth.users where id in ${ids(S.accounts)} order by id for update;
-    select 1 from matches where id in ${ids(S.games)} order by id for update;`;
+  const parents = lockParents(S);
   const reselect = SELECT.map(([n, f]) => `create temp table wa_sel_${n} on commit drop as select distinct x${UUIDS.has(n) ? "" : "::uuid"} as x from (${f(T)}) z(x);`).join("\n    ");
   const compare = SELECT.map(([n]) => `if (select coalesce(string_agg(x::text, ',' order by x::text), '') from wa_sel_${n})
           is distinct from (select coalesce(string_agg(v, ',' order by v), '') from unnest(${lit(S[n])}) v) then
@@ -177,6 +211,9 @@ function cleanup() {
   const S = selection(); const problems = ownershipProblems(S);
   if (problems) throw new Error(`clean-up withheld (positive ownership): ${problems}`);
   removeIds(S); LAST_SELECTION = S;
+  const left = orphans(S);
+  if (left) console.log(`clean-up: rows left in place without a foreign key (reported, not deleted): ${left}`);
+  return left;
 }
 const retain = () => selection();
 /** How many of this run's records exist: the kept ids OR this run's accounts (by id, deleted account included). */

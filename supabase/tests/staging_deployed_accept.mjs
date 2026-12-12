@@ -137,8 +137,15 @@ function cleanup() {
     set local lock_timeout = '20s';
     select 1 from clubs where id in ${ids(MADE.clubs)} order by id for update;
     select 1 from courts where id in ${ids(MADE.courts)} order by id for update;
+    -- final review (12 Dec): every table deleted from that the database cascades from is locked before the check, so no
+    -- real person's row (a notice about the run's booking or game) can be added under it and then deleted by cascade.
+    -- The clubs, courts and accounts above are locked first: no new booking or game can reference them meanwhile.
+    select 1 from bookings where court_id in ${ids(MADE.courts)} or player_id in ${ids(MADE.accounts)} or created_by in ${ids(MADE.accounts)} order by id for update;
+    select 1 from payments where booking_id in (select id from bookings where court_id in ${ids(MADE.courts)} or player_id in ${ids(MADE.accounts)} or created_by in ${ids(MADE.accounts)}) order by id for update;
     select 1 from profiles where id in ${ids(MADE.accounts)} order by id for update;
     select 1 from auth.users where id in ${ids(MADE.accounts)} order by id for update;
+    select 1 from matches where organizer_id in ${ids(MADE.accounts)} order by id for update;
+    select 1 from match_messages where profile_id in ${ids(MADE.accounts)} or match_id in (select id from matches where organizer_id in ${ids(MADE.accounts)}) order by id for update;
     do $do$ declare why text; begin
       if ${diff(`select id from clubs where slug in ('${CLUB_SLUG}', '${JSLUG}')`, MADE.clubs)} + ${diff(`select id from courts where name = '${COURT_NAME}' or club_id in ${ids(MADE.clubs)}`, MADE.courts)}
          + ${diff(`select id from auth.users where email like 'dep-%-${STAMP}@courtbook.test'`, MADE.accounts)} <> 0 then

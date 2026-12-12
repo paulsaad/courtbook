@@ -34,7 +34,7 @@ try {
   const grab = (re) => { const m = src.match(re); if (!m) throw new Error(`not found in the script: ${re}`); return m[0]; };
   // the script's fixture block, from OWNED_CLUB to the UNRELATED fingerprint, run with this scratch database
   const block = grab(/const OWNED_CLUB = [\s\S]*?\n\/\/ The first clean-up removes what earlier runs left/).replace(/\n\/\/ The first clean-up removes what earlier runs left$/, "");
-  const F = new Function("sql", `${block}\nreturn { selection, ownershipProblems, removeIds, cleanup, UNRELATED, IDS, count };`)(sql);
+  const F = new Function("sql", `${block}\nreturn { selection, ownershipProblems, removeIds, cleanup, UNRELATED, IDS, count, lockParents, orphans };`)(sql);
   const STAMP = "rehearse1";
   const ACC = `zz-web-acc-${STAMP}`; let CLUB = null;
   const fns = () => sql("select md5(string_agg(p.oid::regprocedure::text || md5(p.prosrc), '|' order by 1)) from pg_proc p where pronamespace = 'public'::regnamespace");
@@ -158,6 +158,28 @@ try {
       /killed at courts/.test(err) && /terminat|server closed|connection/i.test(thrown) && all() === nb && sql(`select count(*) from clubs where id = '${L.c}'`) === "1", `${err.slice(0, 80)} | ${thrown.slice(0, 120)}`);
     F.cleanup();
     chk("F10b the retry removes it", sql(`select (select count(*) from clubs where id = '${L.c}') + (select count(*) from auth.users where id = '${L.a}')`) === "0"); }
+  // F11 (final review, 12 Dec): cascade parents locked; rows without a foreign key reported
+  { const L = leftovers("old11"); const S = F.selection(); const B = S.bookings[0];
+    const holder = spawn(P[0], [...P.slice(1), "-X", "-q", "-At", "-d", SCRATCH, "-c", `begin; ${F.lockParents(S)} select pg_sleep(4); rollback;`], { stdio: ["ignore", "pipe", "pipe"] });
+    for (let i = 0; i < 100 && sql(`select count(*) from pg_locks l join pg_class c on c.oid = l.relation where c.relname = 'bookings' and l.mode = 'RowShareLock' and l.granted and l.pid <> pg_backend_pid()`) === "0"; i++) await new Promise((r) => setTimeout(r, 50));
+    let late = ""; try { sql(`set lock_timeout = '1s'; insert into notifications (profile_id, kind, booking_id, body) values ('${REAL}', 'booking', '${B}', 'x')`); } catch (e) { late = String(e.stderr ?? e.message); }
+    await new Promise((r) => holder.on("close", r));
+    chk("F11a with the clean-up's locks held, a real person's notice about the test booking cannot be added (it waits on the booking: lock timeout here)",
+      /lock timeout/i.test(late) && sql(`select count(*) from notifications where profile_id = '${REAL}'`) === "0", late.slice(0, 160));
+    const before = sql(`select count(*) from bookings where id = '${B}'`);
+    const holder2 = spawn(P[0], [...P.slice(1), "-X", "-q", "-At", "-d", SCRATCH, "-c", `begin; ${F.lockParents(S).replace(/select 1 from bookings[^;]*;/, "")} select pg_sleep(3); rollback;`], { stdio: ["ignore", "pipe", "pipe"] });
+    await new Promise((r) => setTimeout(r, 700));
+    let late2 = "ok"; try { sql(`set lock_timeout = '1s'; begin; insert into notifications (profile_id, kind, booking_id, body) values ('${REAL}', 'booking', '${B}', 'x'); rollback;`); } catch (e) { late2 = String(e.stderr ?? e.message); }
+    await new Promise((r) => holder2.on("close", r));
+    chk("F11b control: without the booking lock (the earlier lock list), the same notice is added at once — the row a cascade would then have deleted", late2 === "ok" && before === "1", late2.slice(0, 160));
+    sql(`insert into apple_tokens (profile_id, apple_sub, ciphertext, nonce, key_id) values ('${L.a}', 'zz', decode(repeat('00', 17), 'hex'), decode(repeat('00', 12), 'hex'), 'k')`);
+    let left = ""; const log = console.log; console.log = () => {}; try { left = F.cleanup(); } finally { console.log = log; }
+    chk("F11c rows without a foreign key that still name a removed account are listed after the clean-up (catalogue-driven), not deleted",
+      /public\.apple_tokens\.profile_id 1/.test(left) && sql(`select count(*) from apple_tokens where profile_id = '${L.a}'`) === "1", left);
+    sql(`delete from apple_tokens where profile_id = '${L.a}'`);
+    chk("F11d a desk request at a test club made by a real person stops the clean-up, named",
+      (() => { const M = leftovers("old11d"); sql(`insert into staff_book_requests (club_id, request_id, created_by, payload_sha256, requested_start) values ('${M.c}', gen_random_uuid(), '${REAL}', decode(repeat('00', 32), 'hex'), now())`);
+               const p = F.ownershipProblems(F.selection()); sql(`delete from staff_book_requests where created_by = '${REAL}'`); F.cleanup(); return p.includes("desk request at the test club was made by a real person"); })()); }
   // F3 the run's own club, as the script makes it
   const f0 = fns(); const base = F.UNRELATED(F.selection());
   eval(grab(/  sql\(`insert into clubs \(name, slug, timezone[\s\S]*?const COURT = [^\n]+/).replace("const COURT", "globalThis.COURT"));
