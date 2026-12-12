@@ -55,6 +55,8 @@ export const SAFE_MESSAGES = {
   noticesWaiting: "booking: notices waiting more than 30 minutes",
   pushRunFailed: "push: sender run failed",
   pushRetentionFailed: "push: retention of push data and read provenance failed (15-minute worker)",
+  clubRetentionFailed: "club: 400-day retention of booking notes failed (15-minute worker)",
+  clubRetentionOverdue: "club: booking notes past 400 days still hold text",
   pushSendFailed: "push: Expo refused a notification",
   pushDeviceDisabled: "push: device token no longer registered",
   confirmationRecoveryFailed: "booking: confirmation recovery run failed",
@@ -65,7 +67,7 @@ export const SAFE_MESSAGES = {
   testBrowser: "CourtBook monitoring test (browser)",
 } as const;
 export type SafeMessageKey = keyof typeof SAFE_MESSAGES;
-export type Area = "booking" | "auth" | "media" | "payment" | "page" | "test" | "account" | "push";
+export type Area = "booking" | "auth" | "media" | "payment" | "page" | "test" | "account" | "push" | "club";
 
 /** Fake personal data for the staging test: none of it may ever appear in a Sentry event. */
 export const PRIVACY_PROBE = "privacy probe: Jana Probe, probe@example.invalid, +961 70 123 456, code 482913";
@@ -109,7 +111,8 @@ export const ROUTES = [
   "/club/[slug]/info", "/club/[slug]/matches", "/coach", "/coaches", "/coaches/[id]", "/courts", "/delete-account",
   "/details", "/levels", "/login", "/matches/[id]", "/me", "/messages", "/notifications", "/pay/[id]", "/pay/app-return",
   "/pay/return", "/play", "/privacy", "/profile", "/profile/blocked", "/staff", "/staff/[slug]",
-  "/staff/[slug]/payments", "/staff/[slug]/settings", "/support", "/terms",
+  "/staff/[slug]/bookings", "/staff/[slug]/customers", "/staff/[slug]/hours", "/staff/[slug]/money", "/staff/[slug]/overview", "/staff/[slug]/payments",
+  "/staff/[slug]/reports", "/staff/[slug]/reports/csv", "/staff/[slug]/settings", "/staff/[slug]/setup", "/staff/[slug]/team", "/club-invite", "/support", "/terms",
   // files served by the app itself
   "/favicon.ico", "/icon.png", "/manifest.webmanifest",
 ] as const;

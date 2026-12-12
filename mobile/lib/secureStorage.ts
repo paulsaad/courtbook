@@ -22,6 +22,11 @@ async function clearChunks(key: string, upTo: number) {
   await SecureStore.deleteItemAsync(`${key}__n`);
 }
 
+/** A stored value that is present but incomplete (a chunk or its count is missing or invalid). */
+export class DamagedValue extends Error {
+  constructor(public key: string, public why: string) { super(`stored value damaged: ${why}`); this.name = "DamagedValue"; }
+}
+
 export const ChunkedSecureStore = {
   async getItem(rawKey: string): Promise<string | null> {
     const key = stripKey(rawKey);
@@ -33,6 +38,33 @@ export const ChunkedSecureStore = {
       // A missing chunk means the stored value is torn; treat it as absent
       // rather than returning a truncated string that will not parse.
       if (part === null) return null;
+      parts.push(part);
+    }
+    return parts.join("");
+  },
+
+  /**
+   * For recovery records that must never be mistaken for "nothing stored" (a booking that may already exist): the same
+   * format as getItem, read strictly. null ONLY when neither the count nor the first chunk exists; a count without all
+   * its chunks, or chunks without a valid count, throws DamagedValue; a storage exception propagates. getItem (the
+   * sign-in session) is unchanged.
+   */
+  async getItemChecked(rawKey: string): Promise<string | null> {
+    const key = stripKey(rawKey);
+    const head = await SecureStore.getItemAsync(`${key}__n`);
+    const first = await SecureStore.getItemAsync(`${key}__0`);
+    if (head == null) {                                                  // null on a device (undefined where the module is stubbed)
+      if (first != null) throw new DamagedValue(rawKey, "chunks without a count");
+      return null;
+    }
+    const n = Number(head);
+    if (n === 0 && first == null) return null;                       // an empty value, as getItem reads it
+    if (!Number.isInteger(n) || n < 1) throw new DamagedValue(rawKey, "invalid count");
+    if (first == null) throw new DamagedValue(rawKey, "chunk 1 missing");
+    const parts = [first];
+    for (let i = 1; i < n; i++) {
+      const part = await SecureStore.getItemAsync(`${key}__${i}`);
+      if (part == null) throw new DamagedValue(rawKey, `chunk ${i + 1} of ${n} missing`);
       parts.push(part);
     }
     return parts.join("");
@@ -52,6 +84,9 @@ export const ChunkedSecureStore = {
 
   async removeItem(rawKey: string): Promise<void> {
     const key = stripKey(rawKey);
-    await clearChunks(key, await readCount(key));
+    const n = await readCount(key);
+    await clearChunks(key, n);
+    // chunks left without a count (an interrupted write or removal) go too, so a removed value reads as absent
+    for (let i = n; (await SecureStore.getItemAsync(`${key}__${i}`)) != null; i++) await SecureStore.deleteItemAsync(`${key}__${i}`);
   },
 };

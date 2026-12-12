@@ -1,7 +1,9 @@
 /**
  * Nearby discovery — pure logic, no native module (docs/favourites/README.md §B).
  *
- * Privacy rule: the player's position never leaves the phone. Distances are computed here, against
+ * Privacy rule: the player's position is never sent to MatchSlot's servers. (12 Dec: with the 0.9.0 map, the map
+ * provider receives the area displayed, which after Near me is roughly where the player is; the permission text says
+ * so, docs/native/MAP-090.md §3.) Distances are computed here, against
  * club coordinates that are already public (clubs.lat / clubs.lng). The position is rounded to about
  * a kilometre as soon as it is read, kept in memory only, and never written to storage, logs or the
  * server. The only thing remembered between launches is the player's CHOICE to use location.

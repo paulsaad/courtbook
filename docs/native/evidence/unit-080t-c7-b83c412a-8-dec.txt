@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "/home/claude/w-int20/mobile/e2e/photos/prepare.py", line 5, in <module>
+    im = Image.open(src); im.seek(0); im = im.convert("RGB")
+  File "/usr/local/lib/python3.13/site-packages/PIL/Image.py", line 3746, in open
+    raise UnidentifiedImageError(msg)
+PIL.UnidentifiedImageError: cannot identify image file '/tmp/matchslot-photo-fixtures/corrupt.jpg'
+
+Test Suites: 206 passed, 206 total
+Tests:       2650 passed, 2650 total
+Snapshots:   2 passed, 2 total
+Time:        143.841 s, estimated 175 s
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?
+EXIT 0

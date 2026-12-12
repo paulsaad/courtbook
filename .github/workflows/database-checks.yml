@@ -92,7 +92,20 @@ jobs:
           /usr/bin/google-chrome --version
       - name: Scratch database (supabase/tests/run.sh)
         env: { PSQL: "sudo -u postgres psql" }
-        run: bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
+        # A release branch that carries database drafts (supabase/drafts, e.g. 0.9.0's 0140-0143) is checked at the stage
+        # its website needs: the drafts are applied after the migrations. Branches without drafts (int) are unchanged.
+        run: |
+          # Review of #435 round 2 (WS5): in the REVIEWED stage order (the last stage of stage_plan.txt: 0150 before 0145,
+          # 0144 last), never in number order; every draft must be in that stage (a draft left out fails here)
+          EXTRA_MIGRATIONS=""
+          if ls supabase/drafts/*.sql >/dev/null 2>&1; then
+            PLAN=supabase/tests/club090/stage_plan.txt
+            [ -f "$PLAN" ] || { echo "drafts without a stage plan"; exit 1; }
+            EXTRA_MIGRATIONS="$(grep -v '^#' "$PLAN" | tail -1 | cut -d' ' -f2-)"
+            for f in supabase/drafts/*.sql; do case " $EXTRA_MIGRATIONS " in *" $f "*) ;; *) echo "draft not in the final stage: $f"; exit 1;; esac; done
+          fi
+          [ -n "$EXTRA_MIGRATIONS" ] && echo "drafts applied for the journeys (final stage, reviewed order): $EXTRA_MIGRATIONS"
+          EXTRA_MIGRATIONS="$EXTRA_MIGRATIONS" bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
       - name: Browser journeys in Chrome (staff calendar, player first booking), with their controls
         env: { PSQL: "sudo -u postgres psql", PW_MODULE: /tmp/pwdeps/node_modules, WITH_CONTROL: "1", E2E_SHOT: /tmp/e2e-failure.png }
         run: bash supabase/tests/web_e2e/run.sh

@@ -6,7 +6,8 @@ name: Mobile update (Expo)
 # database). "production" is first used in M5, only by republishing an update tested on preview.
 #
 #   publish                 checks, then publishes the current code as a new update
-#   rollback-to-previous    re-publishes an earlier update (paste its group ID from the run summary)
+#   rollback-to-previous    re-publishes an earlier update for ONE platform (paste that platform's group ID from the run summary;
+#                           every update is one group per platform, so a full rollback is two runs: ios, then android)
 #   rollback-to-built-in    tells phones to run the code that was inside their installed build
 #
 # After any of these, the phone needs two launches: the first downloads, the second runs it.
@@ -34,8 +35,12 @@ on:
         type: choice
         options: ["ios", "android", "all"]
         default: "ios"
+      approved_builds:
+        description: "publish/check: the installed, approved build IDs this update must match (one per platform, comma-separated). The update is refused unless each is finished, on this channel, at this version and runtime, with the same native fingerprint."
+        type: string
+        required: false
       group:
-        description: "rollback-to-previous only: the update group ID to bring back"
+        description: "rollback-to-previous only: the update group ID to bring back, for ONE platform (each published update is one group per platform; run once per platform)"
         type: string
         required: false
       message:
@@ -54,9 +59,59 @@ jobs:
   # G1/G2: the Expo token is account-wide (it can also publish to the live app). It exists only in
   # the GitHub environments eas (staging app) and eas-live (live app, main only), both of which wait
   # for Paul's approval. This job holds no secret: it refuses a wrong target before anyone is asked.
+  # WS7 (11 Dec): the same database-stage check as a build. An update carries new JavaScript that may call functions
+  # the target database does not have yet; a database-only change is never shipped as an update before its migration.
+  database-stage:
+    name: Database stage check (no secret)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read   # WS2: read the Staging database workflow's run history (titles only); no secret
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The recorded staging stage is not stale (Staging database run history; no secret)
+        if: inputs.app == 'staging' && (inputs.action == 'publish' || inputs.action == 'check')
+        env:
+          CHECKS_ONLY: ${{ inputs.action == 'check' && 'true' || 'false' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/workflows/staging-db.yml/runs?per_page=100" --jq '.workflow_runs' > "$RUNNER_TEMP/staging-runs.json"
+          rc=0; node .github/scripts/stage-record-check.mjs .github/tests/website-stage-compat/deployed-stages.txt "$RUNNER_TEMP/staging-runs.json" || rc=$?
+          # 11 Dec policy (docs/native/RELEASE-WORKFLOW-HARDENING-090.md §3): 0 consistent → go on; 1 stale → stop;
+          # 3 unknown → a checks_only run warns and goes on (it builds nothing); a real build STOPS. Uncertainty is never
+          # turned into a pass. Run history is evidence only: when Main's stage attestation (#412) is merged, the
+          # attestation (staging_meta.applied) is required instead, and the history check stays as an early warning.
+          if [ "$rc" = 0 ]; then exit 0; fi
+          if [ "$rc" = 3 ] && [ "$CHECKS_ONLY" = true ]; then echo "::warning::Stage record UNKNOWN from run history; checks_only builds nothing, so it goes on."; exit 0; fi
+          [ "$rc" = 3 ] && echo "::error::Stage record UNKNOWN from run history: a real build stops. Prove the stage first (staging-db stage attestation), then run again. Nothing was built."
+          exit 1
+      - if: inputs.action == 'publish' || inputs.action == 'check'
+        uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - if: inputs.action == 'publish' || inputs.action == 'check'
+        run: npm ci --no-audit --no-fund
+      - name: Start the runner's local PostgreSQL
+        if: inputs.action == 'publish' || inputs.action == 'check'
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: Every app call works at the target database's recorded stage
+        if: inputs.action == 'publish' || inputs.action == 'check'
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          db=$([ "$APP" = staging ] && echo staging || echo live)
+          s=$(sed -n "s/^$db=//p" .github/tests/website-stage-compat/deployed-stages.txt)
+          latest=$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | cut -c1-4)
+          echo "The $APP app talks to the $db database, recorded at migration $s"
+          REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:$s:$latest" \
+            || { echo "::error::This app makes calls the $db database (at $s) does not have. Apply the migrations it needs first. Nothing was published."; exit 1; }
+
   target:
     name: Target check (no secret)
     runs-on: ubuntu-latest
+    needs: database-stage
     permissions:
       contents: read
     steps:
@@ -64,6 +119,15 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
+      # review 5 Dec (run #63): every required input is checked first, here, with no secret and before approval, so a
+      # wrong run never reaches the step that writes the app's EAS settings
+      - name: Inputs are complete and well-formed
+        env:
+          ACTION: ${{ inputs.action }}
+          PLATFORM: ${{ inputs.platform }}
+          APPROVED: ${{ inputs.approved_builds }}
+          GROUP: ${{ inputs.group }}
+        run: bash .github/scripts/update-inputs.sh "$ACTION" "$PLATFORM" "$APPROVED" "$GROUP"
       - name: App, branch and secret placement
         env:
           APP: ${{ inputs.app }}
@@ -83,6 +147,8 @@ jobs:
       PLATFORM: ${{ inputs.platform }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # WS7: the order check needs the history to compare with the published update's commit
 
       - name: Refuse on a branch whose app is not set up for updates
         run: |
@@ -121,6 +187,9 @@ jobs:
           STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          LIVE_CRASH_REPORTING: ${{ vars.LIVE_CRASH_REPORTING }}   # live/pilot crash reporting: only "on" turns it on
+          # check: compare EAS with what it should hold, change nothing (review 5 Dec); publish/rollbacks: apply as before
+          EAS_APP_ENV_MODE: ${{ inputs.action == 'check' && 'verify' || 'apply' }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: bash ../.github/scripts/eas-app-env.sh "${{ inputs.app }}"
 
@@ -154,6 +223,10 @@ jobs:
         if: (inputs.action == 'publish' || inputs.action == 'check')
         run: |
           platforms=$([ "$PLATFORM" = "all" ] && echo "ios android" || echo "$PLATFORM")
+          # 13 Dec: the Android Maps key is part of the native fingerprint; compute it as the EAS build does
+          k=$(bash ../.github/scripts/maps-key.sh "$EAS_ENV")
+          if [ -n "$k" ]; then echo "::add-mask::$k"; export MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY="$k"; echo "Android Maps key: present in $EAS_ENV (included in the fingerprint)"; else unset MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY; echo "Android Maps key: none in $EAS_ENV"; fi
+          unset k
           for p in $platforms; do
             hash=$(npx expo-updates fingerprint:generate --platform "$p" | jq -r .hash)
             found=$(eas build:list --channel "$CHANNEL" --platform "$p" --status finished \
@@ -178,6 +251,18 @@ jobs:
             fi
           done
 
+      # Review 5 Dec: "a matching build exists" is not enough; the update must match the builds Paul approved and installed.
+      - name: The update matches the approved, installed builds named in this run (publish and check)
+        if: (inputs.action == 'publish' || inputs.action == 'check')
+        env:
+          APPROVED: ${{ inputs.approved_builds }}
+        run: |
+          platforms=$([ "$PLATFORM" = "all" ] && echo "ios android" || echo "$PLATFORM")
+          k=$(bash ../.github/scripts/maps-key.sh "$EAS_ENV")   # 13 Dec: the fingerprint includes the Android Maps key
+          if [ -n "$k" ]; then echo "::add-mask::$k"; export MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY="$k"; else unset MATCHSLOT_GOOGLE_MAPS_ANDROID_KEY; fi
+          unset k
+          bash ../.github/scripts/approved-build-gate.sh "$CHANNEL" "$platforms" "$APPROVED"
+
       - name: Keep the fingerprint comparison (when the gate refused)
         if: failure() && (inputs.action == 'publish' || inputs.action == 'check')
         uses: actions/upload-artifact@v4
@@ -189,9 +274,31 @@ jobs:
       # One platform at a time: "eas update --platform all" also exports a web bundle, which this
       # app does not have. Each platform's source maps go to Sentry right after its export (staging
       # only, while crash reporting is staging only; skipped without the token).
+      # WS7 (11 Dec): an update passes the build guard (push/payment switches, database, profile), as a binary does.
+      - name: The update's environment passes the build guard (publish and check)
+        if: inputs.action == 'publish' || inputs.action == 'check'
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          [ -f scripts/ota-guard.mjs ] || { echo "::error::scripts/ota-guard.mjs (#408) is not on this branch: the update cannot be checked against the build guard. Nothing was published."; exit 1; }
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          eas env:pull "$EAS_ENV" --path "$d/app.env" --non-interactive >/dev/null
+          for s in project account; do NO_COLOR=1 eas env:list "$EAS_ENV" --scope "$s" --format short 2>/dev/null | sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p'; done > "$d/names"
+          node scripts/ota-guard.mjs "$APP" "$d/app.env" "$d/names"
+      # WS7: never older code over newer: this commit must contain the latest update's commit for this runtime.
+      - name: Not older than the published update (publish and check)
+        if: inputs.action == 'publish' || inputs.action == 'check'
+        run: |
+          set -euo pipefail
+          rv=$(npx expo-updates runtimeversion:resolve --platform ios | jq -r .runtimeVersion)
+          eas update:list --branch "$CHANNEL" --limit 50 --json --non-interactive > "$RUNNER_TEMP/updates.json"
+          node ../.github/scripts/ota-order-check.mjs "$RUNNER_TEMP/updates.json" "$rv"
       - name: Publish
         if: inputs.action == 'publish'
         env:
+          # shown in Profile → About as "Commit" while this update runs (lib/buildInfo.ts); not secret, not native
+          EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.sha }}
           MESSAGE: ${{ inputs.message }}
           APP: ${{ inputs.app }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -222,9 +329,9 @@ jobs:
           if [ -z "$GROUP" ]; then echo "::error::Paste the group ID of the update to bring back."; exit 1; fi
           # Only one of this app's own updates: republish otherwise keeps the group's own branch,
           # so a live group ID pasted into a staging run would land on the live app.
+          # and only the platform this run rolls back: every update is one group per platform (OTA 1: two groups)
           eas update:view "$GROUP" --json > /tmp/group.json
-          branches=$(jq -r '[.[].branch] | unique | join(",")' /tmp/group.json)
-          if [ "$branches" != "$CHANNEL" ]; then echo "::error::Group $GROUP is on '${branches:-unknown}', not on this app's channel $CHANNEL. Nothing done."; exit 1; fi
+          bash ../.github/scripts/rollback-group-check.sh "$CHANNEL" "$PLATFORM" /tmp/group.json
           eas update:republish --group "$GROUP" --destination-branch "$CHANNEL" --platform "$PLATFORM" \
             --message "${MESSAGE:-Rollback to $GROUP}" --non-interactive --json > /tmp/update.json
           echo "## Rolled $CHANNEL back to group $GROUP" >> "$GITHUB_STEP_SUMMARY"
@@ -246,4 +353,7 @@ jobs:
         run: |
           echo "## Recent $CHANNEL updates (group IDs for rollback)" >> "$GITHUB_STEP_SUMMARY"
           eas update:list --branch "$CHANNEL" --limit 10 --json --non-interactive \
-            | jq -r '.currentPage[]? | "- \(.createdAt) · group \(.group) · \(.message)"' >> "$GITHUB_STEP_SUMMARY" || true
+            | jq -r '.currentPage[]? | "- group \(.group) · runtime \(.runtimeVersion) · \(.platforms)\(if .isRollBackToEmbedded then " · rollback to built-in" else "" end) · \(.message)"' >> "$GITHUB_STEP_SUMMARY" || true
+          # eas-cli 28.1.1 update:list --json: currentPage[] = { branch?, message ("… (2 hours ago by …)"), runtimeVersion,
+          # isRollBackToEmbedded, group, platforms, … } — no createdAt (the time is inside message). Tested in
+          # .github/tests/eas-json-shapes.test.sh.

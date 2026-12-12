@@ -1,0 +1,428 @@
+/**
+ * WS1/WS3/WS4/WS7: the Courts map on the screen. The map is another view of the SAME Courts list (same query, same
+ * filters); a marker opens the existing club page (no new booking route); stale answers, provider failure, missing
+ * coordinates and players abroad are handled; panning sends nothing; the position is never sent or stored.
+ */
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/courts", useLocalSearchParams: () => ({}), useFocusEffect: jest.fn() }));
+jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}), notificationAsync: jest.fn(async () => {}), NotificationFeedbackType: { Success: "success" } }));
+jest.mock("expo-image", () => ({ Image: () => null }));
+jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-out" }) }));
+const mockLoc = { point: { latitude: 33.8886, longitude: 35.4955 } };
+jest.mock("expo-location", () => ({
+  Accuracy: { Low: 2 },
+  getForegroundPermissionsAsync: async () => ({ status: "granted", canAskAgain: true }),
+  requestForegroundPermissionsAsync: async () => ({ status: "granted", canAskAgain: true }),
+  getCurrentPositionAsync: async () => ({ coords: mockLoc.point }),
+  hasServicesEnabledAsync: async () => true,
+}));
+const mockStore = new Map<string, string>();
+jest.mock("expo-secure-store", () => ({ getItemAsync: async (k: string) => mockStore.get(k) ?? null, setItemAsync: async (k: string, v: string) => { mockStore.set(k, v); } }));
+
+import type { ReactNode } from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { router } from "expo-router";
+import { supabase } from "../lib/supabase";
+import Courts from "../app/(tabs)/courts";
+import { __setSummaryFn } from "../lib/courtsList";
+import { VIEW_KEY } from "../lib/clubMap";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { __maps } = require("react-native-maps");
+
+const rpc = supabase.rpc as jest.Mock, from = supabase.from as jest.Mock;
+const slot = (id: string, name: string, sport = "padel", free = 120) => ({ club_id: id, club_name: name, slug: id, town: "Town", district: null, price_from: 40, sports: [sport], slot_minutes: 30, min_minutes: 60, max_minutes: 120,
+  service_fee_usd: 1, hold_minutes: 10, cancel_cutoff_hours: 6, timezone: "Asia/Beirut", court_id: `${id}-c`, court_name: "Court 1", court_sport: sport, start_at: "2099-11-24T16:00:00Z", free_minutes: free, is_demo: false });
+let rows: Record<string, unknown[]> = {};
+let delay: Record<string, number> = {};
+let pointsFail = false;
+const sent: unknown[] = [];
+const POINTS = [{ id: "bey", lat: 33.8938, lng: 35.5018 }, { id: "tri", lat: 34.4367, lng: 35.8497 }, { id: "full", lat: 34.12, lng: 35.65 }];
+function wrap(children: ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+beforeEach(() => {
+  __setSummaryFn(false);
+  sent.length = 0; mockStore.clear(); pointsFail = false; delay = {};
+  __maps.mounts = 0; __maps.readyNever = false; __maps.loadedNever = false; __maps.animations.length = 0; onlineManager.setOnline(true);
+  (router.push as jest.Mock).mockReset();
+  rows = {
+    all: [slot("bey", "Beirut Club"), slot("tri", "Tripoli Club", "tennis"), slot("full", "Full Club", "padel", 30), slot("nopoint", "Hill Club")],
+    padel: [slot("bey", "Beirut Club"), slot("full", "Full Club", "padel", 30)],
+    tennis: [slot("tri", "Tripoli Club", "tennis")],
+  };
+  rpc.mockReset().mockImplementation(async (fn: string, args?: { p_sport?: string | null }) => {
+    sent.push([fn, args]);
+    if (fn === "club_day_slots") {
+      const k = args?.p_sport ?? "all";
+      if (delay[k]) await new Promise((r) => setTimeout(r, delay[k]));
+      return { data: rows[k] ?? [], error: null };
+    }
+    if (fn === "sports_catalogue" || fn === "active_sports") return { data: [{ code: "padel", name_en: "Padel" }, { code: "tennis", name_en: "Tennis" }], error: null };
+    return { data: null, error: null };
+  });
+  from.mockReset().mockImplementation((t: string) => ({
+    select: (cols: string) => ({
+      eq: async (c: string, v: unknown) => { sent.push(["from", t, cols, c, v]); if (pointsFail) return { data: null, error: { message: "offline" } }; return { data: POINTS, error: null }; },
+      in: async () => ({ data: [], error: null }),
+      order: async () => ({ data: [{ code: "padel", name_en: "Padel", active: true }, { code: "tennis", name_en: "Tennis", active: true }], error: null }),
+    }),
+  }));
+});
+// the map takes the height the filters leave (onLayout); Jest has no layout, so the test gives it one
+const layout = async () => { await fireEvent(await screen.findByTestId("map-area"), "layout", { nativeEvent: { layout: { width: 390, height: 520, x: 0, y: 0 } } }); return screen.findByTestId("rn-map"); };
+const toMap = async () => { await fireEvent.press(await screen.findByRole("tab", { name: "Map" })); await layout(); };
+
+describe("List/Map toggle", () => {
+  it("the map shows the same clubs as the list query: free (Beirut, Tripoli) and without free times (Full); the choice is remembered, never a position", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    expect(screen.getByLabelText("Beirut Club, free times from 18:00")).toBeTruthy();
+    expect(screen.getByLabelText("Full Club, no free times on this day")).toBeTruthy();
+    expect(mockStore.get(VIEW_KEY)).toBe("map");
+    expect([...mockStore.values()].join(" ")).not.toMatch(/\d{2}\.\d{2,}/);       // no coordinates stored anywhere
+    expect(screen.getByTestId("map-unplaced")).toBeTruthy();                          // Hill Club has no map point
+    await fireEvent.press(screen.getByTestId("map-unplaced-nopoint"));                // listed by name, opens its club page
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/club/[id]", params: { id: "nopoint", name: "Hill Club", date: expect.any(String) } });
+  });
+  it("opening the tab with Map remembered opens the map", async () => {
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    expect(await layout()).toBeTruthy();
+  });
+  it("rapid List/Map switching reads the list once and the club points once", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    for (let i = 0; i < 3; i++) { await toMap(); await fireEvent.press(screen.getByRole("tab", { name: "List" })); await screen.findByText("Beirut Club"); }
+    expect(sent.filter((x) => (x as unknown[])[0] === "club_day_slots")).toHaveLength(1);
+    expect(sent.filter((x) => (x as unknown[])[0] === "from")).toHaveLength(1);
+  });
+});
+
+describe("preview and booking route", () => {
+  it("a marker opens the preview; 'See times and book' opens the EXISTING club page with the same parameters as a list card; nothing is booked from the map", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    await fireEvent.press(screen.getByLabelText("Beirut Club, free times from 18:00"));
+    expect(await screen.findByTestId("map-preview")).toBeTruthy();
+    expect(screen.getByTestId("map-preview-free").props.children).toMatch(/court with free times · first at 18:00/);
+    await fireEvent.press(screen.getByTestId("map-preview-open"));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/club/[id]", params: { id: "bey", name: "Beirut Club", date: expect.any(String) } });
+    expect(sent.map((x) => (x as unknown[])[0])).not.toEqual(expect.arrayContaining(["booking_quote", "reserve_quoted", "quote_price", "hold_slot"]));
+    await fireEvent.press(screen.getByTestId("map-preview-close"));
+    await waitFor(() => expect(screen.queryByTestId("map-preview")).toBeNull());
+  });
+  it("a club without free times says so and only offers to open the club", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    await fireEvent.press(screen.getByLabelText("Full Club, no free times on this day"));
+    expect((await screen.findByTestId("map-preview-free")).props.children).toBe("No free times on this day");
+    expect(screen.getByText("Open club")).toBeTruthy();
+  });
+});
+
+describe("stale answers, failures, privacy", () => {
+  it("switching sport while the first answer is still coming: the late answer never draws markers", async () => {
+    mockStore.set(VIEW_KEY, "map");
+    delay = { all: 300 };
+    await render(wrap(<Courts />));
+    await fireEvent.press(await screen.findByTestId("map-filters-toggle"));        // Map mode: sports are in the filter panel
+    await fireEvent.press(await screen.findByText("Tennis"));
+    await fireEvent.press(screen.getByTestId("map-filters-done"));
+    await layout();
+    expect(await screen.findByLabelText("Tripoli Club, free times from 18:00")).toBeTruthy();
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+    expect(screen.queryByLabelText("Beirut Club, free times from 18:00")).toBeNull();
+    expect(screen.queryByLabelText("Full Club, no free times on this day")).toBeNull();
+  });
+  it("club locations fail to load: the map says so and offers the list", async () => {
+    pointsFail = true;
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await fireEvent.press(await screen.findByText("Show the list"));
+    expect(await screen.findByText("Beirut Club")).toBeTruthy();
+  });
+  it("the map provider never becomes ready (no tiles, no connection): after 15 s the list is shown with a note", async () => {
+    jest.useFakeTimers();
+    try {
+      __maps.readyNever = true;
+      mockStore.set(VIEW_KEY, "map");
+      await render(wrap(<Courts />));
+      await layout();
+      await act(async () => { jest.advanceTimersByTime(15_100); });
+      expect(await screen.findByTestId("map-failed")).toBeTruthy();
+      expect(screen.queryByTestId("rn-map")).toBeNull();
+    } finally { jest.useRealTimers(); }
+  });
+  it("panning and zooming send nothing to MatchSlot", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    const before = sent.length;
+    await act(async () => { (__maps.lastProps.onRegionChangeComplete as (r: unknown) => void)({ latitude: 34, longitude: 35.7, latitudeDelta: 0.2, longitudeDelta: 0.2 }); });
+    await fireEvent.press(screen.getByTestId("map-zoom-in"));
+    await fireEvent.press(screen.getByTestId("map-zoom-out"));
+    await fireEvent.press(screen.getByTestId("map-recenter"));
+    expect(sent.length).toBe(before);
+    expect(__maps.lastProps.showsUserLocation).toBe(false);                     // the provider never gets the position from the app
+  });
+  it("Near me on the map: the approximate point is drawn by the app, never sent; a player abroad sees all of Lebanon", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await fireEvent.press(screen.getByTestId("near-me"));
+    await screen.findByText("Nearest first · straight-line distances");
+    await toMap();
+    expect(screen.getByLabelText("Your approximate location")).toBeTruthy();
+    expect(JSON.stringify(sent)).not.toMatch(/33\.88|35\.49/);
+    mockLoc.point = { latitude: 48.85, longitude: 2.35 };
+  });
+  it("abroad: no 'you are here', and the map says it shows all of Lebanon", async () => {
+    mockLoc.point = { latitude: 48.85, longitude: 2.35 };
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await fireEvent.press(screen.getByTestId("near-me"));
+    await act(async () => {});
+    await toMap();
+    expect(await screen.findByTestId("map-outside")).toBeTruthy();
+    expect(screen.queryByLabelText("Your approximate location")).toBeNull();
+    mockLoc.point = { latitude: 33.8886, longitude: 35.4955 };
+  });
+});
+
+describe("12 Dec review: layout, Near me, readiness, offline, grey markers, unplaced clubs, permission text", () => {
+  const h = (id: string) => (screen.getByTestId(id).props.style as { height?: number }[] | { height?: number }) ;
+  const heightOf = (id: string) => { const st = h(id); return (Array.isArray(st) ? Object.assign({}, ...st) : st).height as number; };
+  const inside = (outer: string, inner: string) => { try { return !!within(screen.getByTestId(outer)).queryByTestId(inner); } catch { return false; } };
+  it("nothing is drawn over the map: toolbar (legend, + − recentre) above it, the preview card below it; the map shrinks for the card but keeps at least 160 dp", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    await fireEvent(screen.getByTestId("map-toolbar"), "layout", { nativeEvent: { layout: { width: 390, height: 56 } } });
+    for (const id of ["map-zoom-in", "map-zoom-out", "map-recenter", "map-legend"]) expect(inside("club-map-view", id)).toBe(false);
+    const before = heightOf("club-map-view");
+    expect(before).toBeGreaterThanOrEqual(224);                                      // MAP_MIN_H 280 − toolbar 56
+    await fireEvent.press(screen.getByLabelText("Beirut Club, free times from 18:00"));
+    const card = await screen.findByTestId("map-preview");
+    expect(inside("club-map-view", "map-preview")).toBe(false);
+    await fireEvent(card, "layout", { nativeEvent: { layout: { width: 390, height: 600 } } });   // a huge card (large text)
+    expect(heightOf("club-map-view")).toBe(160);
+    expect(before).toBeGreaterThanOrEqual(160);
+    // the selected marker is brought into view once the map is shorter
+    expect(__maps.animations.at(-1)).toMatchObject({ latitude: 33.8938, longitude: 35.5018 });
+  });
+  it("a cluster's card stays open when the map gets shorter and regroups (regression: blank space, no card, 12 Dec preview)", async () => {
+    POINTS.push({ id: "bey2", lat: 33.8939, lng: 35.5019 });
+    rows.all = [...rows.all, slot("bey2", "Beirut Two")];
+    try {
+      await render(wrap(<Courts />));
+      await screen.findByText("Beirut Club");
+      await toMap();
+      await fireEvent.press(screen.getByLabelText(/^2 clubs here/));
+      const card = await screen.findByTestId("map-preview-cluster");
+      await fireEvent(card, "layout", { nativeEvent: { layout: { width: 390, height: 300 } } });
+      await act(async () => { (__maps.lastProps.onRegionChangeComplete as (r: unknown) => void)({ latitude: 33.8938, longitude: 35.5018, latitudeDelta: 0.001, longitudeDelta: 0.001 }); });
+      expect(screen.getByTestId("map-preview-cluster")).toBeTruthy();
+      expect(screen.getByText("2 clubs here")).toBeTruthy();
+    } finally { POINTS.pop(); }
+  });
+  it("large text: the toolbar wraps, the marker count and + − are capped, nothing in the toolbar or card is positioned over the map", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { styles } = require("../components/ClubMapParts");
+    expect(styles.toolbar.flexWrap).toBe("wrap");
+    expect(styles.legend.flexWrap).toBe("wrap");
+    for (const k of ["toolbar", "controls", "card", "legend"]) expect(styles[k].position).toBeUndefined();
+  });
+  it("Near me turned on while the map is already open recentres the open map on the approximate point (no remount)", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    const mounts = __maps.mounts;
+    __maps.animations.length = 0;
+    await fireEvent.press(screen.getByTestId("near-me"));
+    await waitFor(() => expect(__maps.animations.at(-1)).toMatchObject({ latitudeDelta: 0.14, longitudeDelta: 0.14 }));
+    const r = __maps.animations.at(-1) as { latitude: number; longitude: number };
+    expect(Math.abs(r.latitude - 33.8886)).toBeLessThan(0.01);                       // the rounded (≈1 km) point
+    expect(Math.abs(r.longitude - 35.4955)).toBeLessThan(0.01);
+    expect(__maps.mounts).toBe(mounts);
+    // turned off: back to every club
+    __maps.animations.length = 0;
+    await fireEvent.press(screen.getByTestId("near-me"));
+    await waitFor(() => expect((__maps.animations.at(-1) as { latitudeDelta: number }).latitudeDelta).toBeGreaterThan(0.14));
+  });
+  it("Google (Android): onMapReady without onMapLoaded (no tiles) is NOT success: after 15 s the list is shown; with onMapLoaded it stays", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { mapLoadedEvent } = require("../lib/clubMap");
+    expect(mapLoadedEvent("google")).toBe("onMapLoaded");
+    expect(mapLoadedEvent("apple")).toBe("onMapReady");
+  });
+  it.each([[true, true], [false, false]])("ClubMap on Google with tiles loaded=%s: load error raised=%s after 15 s", async (loadedNever, errors) => {
+    jest.useFakeTimers();
+    try {
+      __maps.loadedNever = loadedNever;
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { ClubMap } = require("../components/ClubMap");
+      const onLoadError = jest.fn();
+      const club = { id: "bey", name: "Beirut Club", point: { lat: 33.89, lng: 35.5 }, km: null, free: true, starts: ["2099-11-24T16:00:00Z"], timezone: "Asia/Beirut", sports: ["padel"], courtCount: 1, priceFrom: 40, town: "Town", isDemo: false };
+      await render(wrap(<ClubMap clubs={[club]} origin={null} date="2099-11-24" sport={null} availability={{ ok: true, provider: "google" }} onLoadError={onLoadError} height={400} />));
+      expect(__maps.lastProps.onMapLoaded).toBeDefined();
+      expect(__maps.lastProps.onMapReady).toBeUndefined();                         // "ready" is not counted on Google
+      await act(async () => { jest.advanceTimersByTime(15_100); });
+      expect(onLoadError).toHaveBeenCalledTimes(errors ? 1 : 0);
+    } finally { jest.useRealTimers(); }
+  });
+  it("offline: the map is not mounted, the list is shown with a note, and the map comes back when the phone is online", async () => {
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    await act(async () => { onlineManager.setOnline(false); });
+    expect(await screen.findByTestId("map-offline")).toBeTruthy();
+    expect(screen.queryByTestId("rn-map")).toBeNull();
+    await act(async () => { onlineManager.setOnline(true); });
+    await waitFor(() => expect(screen.queryByTestId("map-offline")).toBeNull());
+    expect(await layout()).toBeTruthy();
+  });
+  it("a failed map offers 'Try the map again', which mounts it again", async () => {
+    jest.useFakeTimers();
+    try {
+      __maps.readyNever = true;
+      mockStore.set(VIEW_KEY, "map");
+      await render(wrap(<Courts />));
+      await layout();
+      await act(async () => { jest.advanceTimersByTime(15_100); });
+      __maps.readyNever = false;
+      await fireEvent.press(await screen.findByTestId("map-retry"));
+      expect(await layout()).toBeTruthy();
+    } finally { jest.useRealTimers(); }
+  });
+  it("grey markers explained on the map; the list says how many clubs have no free times and that the map shows them", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    expect(screen.queryByText("Full Club")).toBeNull();                                // not in the list (nothing free)
+    expect(screen.getByTestId("courts-none-free").props.children).toBe("1 more club has no free times this day. The map shows them in grey.");
+    await toMap();
+    expect(screen.getByTestId("map-grey-note")).toBeTruthy();
+    expect(screen.getByTestId("map-legend")).toBeTruthy();
+  });
+  it("a club with NO map point and NO free times is still discoverable (listed under the map; the list would not show it)", async () => {
+    rows.all = [...rows.all, slot("nopoint2", "Ridge Club", "padel", 30)];            // no point, nothing free (like Full Club)
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    expect(screen.queryByText("Ridge Club")).toBeNull();                               // not in the list
+    await toMap();
+    expect(screen.getByLabelText("Open Ridge Club, no free times on this day")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("map-unplaced-nopoint2"));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/club/[id]", params: { id: "nopoint2", name: "Ridge Club", date: expect.any(String) } });
+  });
+  it("more than 8 clubs without a map point: 8 shown, then 'Show all N'", async () => {
+    rows.all = [...rows.all, ...Array.from({ length: 10 }, (_, i) => slot(`np${i}`, `Nowhere ${i}`))];
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    expect(screen.queryByTestId("map-unplaced-np8")).toBeNull();
+    await fireEvent.press(screen.getByTestId("map-unplaced-more"));
+    expect(screen.getByTestId("map-unplaced-np9")).toBeTruthy();
+  });
+  it("the location permission text is exactly the approved wording (12 Dec)", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const plugins = require("../app.json").expo.plugins as unknown[];
+    const loc = plugins.find((p) => Array.isArray(p) && p[0] === "expo-location") as [string, Record<string, unknown>];
+    expect(loc[1].locationWhenInUsePermission).toBe("Allow MatchSlot to use your approximate location to find nearby clubs. MatchSlot does not store your coordinates or send them to its servers. When using the map, the map provider receives information about the area displayed.");
+  });
+});
+
+describe("12 Dec WS10: accessibility and localisation of the map", () => {
+  it("every control on and around the map is a named button (toolbar, markers, card, clubs under the map)", async () => {
+    rows.all = [...rows.all, slot("ar", "نادي طرابلس للتنس")];
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    await fireEvent.press(screen.getByLabelText(/^Beirut Club/));
+    await screen.findByTestId("map-preview");
+    const buttons = screen.getAllByRole("button");
+    const unnamed = buttons.filter((b) => !(b.props.accessibilityLabel || b.props["aria-label"]) && !within(b).queryAllByText(/\S/).length);
+    expect(unnamed).toHaveLength(0);
+    for (const id of ["map-zoom-in", "map-zoom-out", "map-recenter", "map-preview-open", "map-preview-close"]) expect(screen.getByTestId(id).props.accessibilityLabel).toMatch(/\S/);
+    // an Arabic club name is read as written, with the time in 24-hour digits the screen shows
+    expect(screen.getByLabelText("Open نادي طرابلس للتنس, free times from 18:00")).toBeTruthy();
+    expect(screen.getByTestId("map-legend").props.accessibilityLabel).toBe("Green markers: free times. Grey markers: no free times on this day.");
+  });
+  it("colour is never the only signal: the legend and every marker label say 'free times' or 'no free times' in words", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    const labels = screen.getAllByRole("button").map((b) => String(b.props.accessibilityLabel ?? "")).filter((l) => /Club/.test(l) && !/^Open /.test(l));
+    expect(labels.length).toBeGreaterThan(0);
+    for (const l of labels) expect(l).toMatch(/free times|clubs here/);
+  });
+});
+
+describe("13 Dec (Paul): Map mode folds the filters into one bar; the map is the main content", () => {
+  it("in Map mode only the List/Map switch, a one-line summary and Near me sit above the map; the full controls are folded", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    expect(screen.getByText("All sports")).toBeTruthy();                                // List mode: the full controls
+    await toMap();
+    expect(screen.getByTestId("map-filter-bar")).toBeTruthy();
+    expect(screen.queryByText("All sports")).toBeNull();
+    expect(screen.queryByTestId("courts-search")).toBeNull();
+    expect(screen.queryByTestId("area-chips")).toBeNull();
+    expect(screen.getByTestId("near-me")).toBeTruthy();
+    const summary = screen.getByTestId("map-filter-summary").props.children as string;
+    expect(summary).toMatch(/ · All sports · All Lebanon$/);
+    expect(screen.getByTestId("map-filters-toggle").props.accessibilityLabel).toBe(`Filters: ${summary}. Double tap to change them`);
+  });
+  it("Filters opens the same controls; a choice there is kept, named in the summary, and drives the map; List mode keeps it", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    await fireEvent.press(screen.getByTestId("map-filters-toggle"));
+    expect(screen.getByTestId("map-filters-panel")).toBeTruthy();
+    expect(screen.getByTestId("map-filters-toggle").props.accessibilityState).toEqual({ expanded: true });
+    for (const t of ["All sports", "Tennis"]) expect(screen.getByText(t)).toBeTruthy();
+    expect(screen.getByTestId("courts-search")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Tennis"));
+    await fireEvent.changeText(screen.getByTestId("courts-search-input"), "Trip");
+    await fireEvent(screen.getByTestId("courts-search-input"), "submitEditing");
+    await fireEvent.press(screen.getByTestId("map-filters-done"));
+    expect(screen.queryByTestId("map-filters-panel")).toBeNull();
+    expect(screen.getByTestId("map-filter-summary").props.children).toMatch(/ · Tennis · All Lebanon · “Trip”$/);
+    await layout();
+    expect(await screen.findByLabelText("Tripoli Club, free times from 18:00")).toBeTruthy();
+    expect(screen.queryByLabelText("Beirut Club, free times from 18:00")).toBeNull();
+    // back to the list: the same choices, all controls back
+    await fireEvent.press(screen.getByText("List"));
+    expect(screen.getByTestId("courts-search-note").props.children).toEqual(["Showing clubs matching “", "Trip", "”"]);
+    expect(screen.getByText("All sports")).toBeTruthy();
+  });
+  it("Near me from the folded bar: the summary says Near me and the open map recentres", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    __maps.animations.length = 0;
+    await fireEvent.press(screen.getByTestId("near-me"));
+    await waitFor(() => expect(screen.getByTestId("map-filter-summary").props.children).toMatch(/ · Near me$/));
+    await waitFor(() => expect(__maps.animations.at(-1)).toMatchObject({ latitudeDelta: 0.14 }));
+  });
+  it("nothing but exceptions above the map: the reading time is under the map, and the card says free times are checked again", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    expect(screen.getByTestId("map-freshness").props.children).toMatch(/^Free times as read at \d\d:\d\d\. They are checked again when you book\.$/);
+    expect(within(screen.getByTestId("map-below")).getByTestId("map-freshness")).toBeTruthy();
+    expect(screen.queryByTestId("map-notes") ? within(screen.getByTestId("map-notes")).queryByTestId("map-freshness") : null).toBeNull();
+    await fireEvent.press(screen.getByLabelText(/^Beirut Club/));
+    expect(await screen.findByTestId("map-preview-checked")).toBeTruthy();
+  });
+  it("the map starts higher: the map area's top is the folded bar's bottom, not below every filter row", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    // the folded bar renders 3 rows at most (switch, summary + Near me, an optional note): no sport, area, search or date rows
+    const bar = screen.getByTestId("map-filter-bar");
+    expect(within(bar).queryAllByRole("button").length).toBeLessThanOrEqual(4);
+  });
+});

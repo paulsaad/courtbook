@@ -1,0 +1,83 @@
+{
+ "version": "0.9.0",
+ "base": "0135",
+ "stage": "s8",
+ "finalHardening": "internal_helper_grants",
+ "files": [
+  {
+   "draft": "supabase/drafts/0140_club_roles.sql",
+   "migration": "supabase/migrations/0136_club_roles.sql",
+   "sha256": "27630f6a6e13f8b465f0ac571922988f2ef973f783c7d7deaebf90aa5a0ff3c3"
+  },
+  {
+   "draft": "supabase/drafts/0141_club_money.sql",
+   "migration": "supabase/migrations/0137_club_money.sql",
+   "sha256": "4832cba1c7265f6a0c9129d80ae2a8fc31c3fec81288165769c5cefd98675b38"
+  },
+  {
+   "draft": "supabase/drafts/0142_club_portal_reads.sql",
+   "migration": "supabase/migrations/0138_club_portal_reads.sql",
+   "sha256": "35aed70fd3c79af654615b24a50112b10ca8eb5d99136a9a1ebc672d65fba6bd"
+  },
+  {
+   "draft": "supabase/drafts/0143_club_desk.sql",
+   "migration": "supabase/migrations/0139_club_desk.sql",
+   "sha256": "94ec49c1bea5a2933beed56399b63219a2ef1954410b376d7f40f6fc904802db"
+  },
+  {
+   "draft": "supabase/drafts/0150_first_owner.sql",
+   "migration": "supabase/migrations/0140_first_owner.sql",
+   "sha256": "341b88c2f42b5679a7bd0c2924ad0b31c208376e0f7b6b85f9f3e5a9023e8fbb"
+  },
+  {
+   "draft": "supabase/drafts/0145_booking_notes.sql",
+   "migration": "supabase/migrations/0141_booking_notes.sql",
+   "sha256": "f83a1fb9762ea30a27ab811f98390ce607738b9e17f6493c7315592c8a7469fb"
+  },
+  {
+   "draft": "supabase/drafts/0146_late_arrival.sql",
+   "migration": "supabase/migrations/0142_late_arrival.sql",
+   "sha256": "4b2b602a61e47956376428d05e57ab3b4da88c7e4af9a509c66403c9ff34c7cb"
+  },
+  {
+   "draft": "supabase/drafts/0147_staff_close.sql",
+   "migration": "supabase/migrations/0143_staff_close.sql",
+   "sha256": "f072ba514603265c74cbb1fd57a54514fb9f0496be51136afab99b15536eb642"
+  },
+  {
+   "draft": "supabase/drafts/0148_shorten_booking.sql",
+   "migration": "supabase/migrations/0144_shorten_booking.sql",
+   "sha256": "ea2453cb5dd8a97e720fc908303acd36f605c5702323a4869a1b4d092eccb0e6"
+  },
+  {
+   "draft": "supabase/drafts/0149_reschedule_proposals.sql",
+   "migration": "supabase/migrations/0145_reschedule_proposals.sql",
+   "sha256": "2849b392b7d3ac689bbdf050c326104755866b0b4eecf6535acee91db036b801"
+  },
+  {
+   "draft": "supabase/drafts/0151_club_customers.sql",
+   "migration": "supabase/migrations/0146_club_customers.sql",
+   "sha256": "d7531c059462b2fdbd0d596e37148646f3a063999fac86d9e04dda28b7b46f4b"
+  },
+  {
+   "draft": "supabase/drafts/0152_desk_history.sql",
+   "migration": "supabase/migrations/0147_desk_history.sql",
+   "sha256": "6b5305202b3e99dfe050d76fdf1f8013485dd3d89a7964ffd56032f9f8cc2192"
+  },
+  {
+   "draft": "supabase/drafts/0153_club_onboarding.sql",
+   "migration": "supabase/migrations/0148_club_onboarding.sql",
+   "sha256": "be6ded94124af2529a1b78e3679b7b360adf5f40b948dfa8214268cf2f107a69"
+  },
+  {
+   "draft": "supabase/drafts/0144_internal_helper_grants.sql",
+   "migration": "supabase/migrations/0149_internal_helper_grants.sql",
+   "sha256": "de5d941a5060653c24e45ae5ac300b2a272279cd7d60a22a44c843934a88b08b"
+  }
+ ],
+ "schema": {
+  "method": "supabase/tools/attest/schema_fingerprint.sql",
+  "local_build": "c2eb1ca8ee0dd7729ba029fd99eddb72",
+  "note": "local PostgreSQL 16 build of 0001-0135 + these files, no fixture; calibrate before comparing with a hosted database"
+ }
+}
