@@ -27,11 +27,8 @@ LS() { sudo -u postgres env PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} nod
 J() { python3 -c 'import sys,json; d=json.loads(sys.stdin.read()); f=lambda r: "ok" if r["ok"] else "ERR " + r["error"].split(":")[0].split(" ")[0]; print(d["waited"], f(d["a"]), f(d["b"]))'; }
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
-redef() { local out r; if [ -z "$3" ]; then r="''"; else r="\$x\$$3\$x\$"; fi   # \$x\$\$x\$ would contain \$\$ and end the DO block
-  out=$(q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, $r); end \$\$")
-  # q() pipes psql through sed/grep/tail, so its exit status says nothing: a control that did not apply must stop the run
-  [ -z "$out" ] || { echo "CONTROL NOT APPLIED ($1): $out"; exit 2; }
-  [ "$(q "select position(\$x\$$2\$x\$ in pg_get_functiondef('$1'::regproc)) = 0")" = t ] || { echo "CONTROL NOT APPLIED ($1): text still present"; exit 2; }; }
+. supabase/tests/lib/mutate.sh
+redef() { mutate_fn $T "$1" "$2" "$3"; }   # 12 Dec: Main's shared helper (lib/mutate.sh): a control that does not apply stops the suite (exit 3)
 case "${CONTROL:-}" in
   noreplaylock|norolecheck|nostatuscheck|nodesklock|norefundreplay|norefundsum) ;;   # applied after the setup below
   '') ;; *) echo "unknown control"; exit 2 ;;
@@ -77,6 +74,7 @@ case "${CONTROL:-}" in
   norefundsum) redef booking_money "coalesce(sum(amount_cents) filter (where kind = 'refund'), 0) refunded" "0::bigint refunded" ;;
   norefundreplay) redef owner_money_entry "select * into x from club_ledger where club_id = b.club_id and request_id = p_request;" "select * into x from club_ledger where false;" ;;
 esac
+mutation_required
 
 echo "== X1 two identical exceptional cancellations at once (same request id, a lost response retried while the first is still running)"
 B=$(appb $P1 $T2 $D 10:00 11:00); arrived $B; OW=$(owed $B); as $REC "$(CASH $B $OW)" >/dev/null; RQ=$(q "select gen_random_uuid()")
