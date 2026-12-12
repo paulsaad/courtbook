@@ -139,6 +139,6 @@ check. A 0.8.0 update dispatched again from `build/080-c9` would still lack it. 
 | Bad JavaScript update | Update workflow, action `rollback-to-previous` with the previous group id (staging channel), or republish the previous commit; the order check refuses older code unless rolled back through that action | Paul |
 | Partial publication (one platform published) | Do not republish the other platform from a different commit. Either publish the missing platform from the **same** commit, or roll the published one back. Groups are per platform (#68: iOS `58c96d89`, Android `53e289d5`) | Paul |
 | Native map failure | `aux/090-p8-map-off` as an OTA (same fingerprint), or `aux/090-p8-nomap` as new builds (§6) | Paul |
-| Push malfunction | Main sets `push_delivery` off (server stops sending), then the update removes the switch; the badge and tray are cleared at the next app start | Paul + Main |
+| Push malfunction | Main sets `push_delivery` off (the server stops sending at once); then an update removes the switch. Already-delivered notifications stay in the tray until read or cleared | Paul + Main |
 | Wrong database compatibility | The app refuses a variant/project mismatch at start; the build guard refuses the build. If an update reached the wrong runtime it would not load (runtime pinned). Roll back the update; the database is not touched | Paul + Main |
 | Failed store submission | Nothing on staging changes; fix metadata or binary and resubmit a new build number. Never reuse a build number | Paul |
