@@ -298,6 +298,11 @@ jobs:
           SENTRY_ORG: courtbook
           SENTRY_PROJECT: react-native
         run: |
+          # WS13 (13 Dec): the bundle inlines EXPO_PUBLIC_* from this process as well as from the EAS environment checked
+          # above. No feature switch may come from the runner: activation is only ever through the reviewed EAS variables.
+          for v in EXPO_PUBLIC_PUSH EXPO_PUBLIC_FEE_PAYMENTS EXPO_PUBLIC_PAYMENT_PAGE_HOSTS; do
+            if [ -n "${!v+x}" ]; then echo "::error::$v is set in the publishing step's own environment. Nothing was published."; exit 1; fi
+          done
           msg="${MESSAGE:-$(git log -1 --pretty=%s)} [${GITHUB_REF_NAME}@${GITHUB_SHA::7}]"
           platforms=$( [ "$PLATFORM" = all ] && echo "ios android" || echo "$PLATFORM" )
           echo "## Published to $CHANNEL" >> "$GITHUB_STEP_SUMMARY"
