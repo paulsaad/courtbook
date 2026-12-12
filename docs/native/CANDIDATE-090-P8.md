@@ -38,7 +38,8 @@ p8 commits: `76672a11` merge #452 · `efbad92f` merge #441 · `1260b623` require
 | Main controls runner | 59 caught, 0 not caught / not applied |
 | Aux controls | 9 caught: noreplaylock, norolecheck, nostatuscheck, nodesklock, norefundreplay, norefundsum, replayfirst, nodrawerlock, noguard |
 
-CI: stage-compat red by design (staging at 0135); other checks reported on #454.
+CI on `77e74a5e` (#454): checks, layout, web, credentials green; stage-compat red by design (staging at 0135); database-regression still running at writing.
+browser-journeys red: 1 failure, `price_acceptance` Q1, every other journey passed. **This is a test defect, not a product defect.** The journey books 6 days ahead in Beirut time. The CI run started at 00:00 Beirut on 13 Dec, so that date was Saturday 19 Dec. `supabase/tests/run.sh` line 348 leaves a Saturday 10:00–12:00 $25 rule on Padel 1 at Batroun, and the journey picked Padel 1 at 10:00. The website correctly showed $25 where the journey expected $20. Main's run on the same website code (`6c1b7da5`) landed on a Friday and passed. Fix belongs to Main (journey owner): skip slots covered by court-specific rules, or set the price on every rule matching the chosen slot. The test fails whenever the target date is a Saturday.
 
 ## 4. Native fingerprints
 
