@@ -33,13 +33,13 @@
     "cancelled": 3,
     "customer_key": "player:c9000000-0000-4000-8000-0000000b0031",
     "kind": "player",
-    "last_visit": "2026-12-11T17:00:00+00:00",
+    "last_visit": "2026-12-12T16:30:00+00:00",
     "name": "Samir Fares",
-    "next_visit": "2026-12-12T16:30:00+00:00",
+    "next_visit": "2026-12-13T09:30:00+00:00",
     "no_shows": 0,
     "phone": "+96171300031",
     "total_matches": 4,
-    "upcoming": 4
+    "upcoming": 3
   },
   {
     "booked_min": 1290.0,
