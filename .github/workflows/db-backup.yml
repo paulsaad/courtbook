@@ -31,6 +31,14 @@ name: Database backup (verified)
 on:
   push:
     branches: [db-backup-staging]   # staging rehearsal only
+  # DAILY STAGING BACKUP (prepared 13 Dec, NOT ACTIVE; docs/ops/BACKUP-OPERATIONS-090.md). Activation is two separate
+  # acts by Paul: (1) a reviewed PR on main that removes the '#' of the two lines below; (2) the repository variable
+  # DAILY_STAGING_BACKUP set to 'on' (Settings -> Secrets and variables -> Actions -> Variables). Either alone does
+  # nothing: without (1) there is no schedule; without (2) a scheduled run stops at the gate below. A scheduled run
+  # backs up STAGING only, keeps it encrypted with STAGING_BACKUP_PASSPHRASE for 30 days, and opens an issue if it
+  # fails. Live is never scheduled: a live backup stays a hand-started, approved run on main.
+  # schedule:
+  #   - cron: '23 0 * * *'   # 02:23 Beirut (winter), daily
   workflow_dispatch:
     inputs:
       source:
@@ -55,13 +63,16 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # a scheduled run does nothing unless Paul has set the repository variable DAILY_STAGING_BACKUP to 'on'
+    if: github.event_name != 'schedule' || vars.DAILY_STAGING_BACKUP == 'on'
     # live only: secrets live in this environment, which requires Paul's approval for every run
     environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && 'live-backup' || 'staging-backup' }}
     env:
       SOURCE: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && 'live' || 'staging' }}
-      # staging only, started by hand with keep_staging ticked (4 Dec): keep the backup, encrypted with the staging
-      # passphrase. A push, a live run or an unticked run never keeps a staging backup.
-      KEEP_STAGING: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && 'yes' || 'no' }}
+      # staging only, started by hand with keep_staging ticked (4 Dec), or the daily scheduled staging run (prepared
+      # 13 Dec, inactive): keep the backup, encrypted with the staging passphrase. A push, a live run or an unticked
+      # run never keeps a staging backup.
+      KEEP_STAGING: ${{ ((github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) || github.event_name == 'schedule') && 'yes' || 'no' }}
       LIVE_REF: lgujfbwunokobjxlvpuf
       STAGING_REF: pwznauyioqykdwodwpvx
     steps:
@@ -74,7 +85,7 @@ jobs:
           # only checked for presence on a live run; a staging rehearsal never receives it
           PASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}
           # only checked for presence on a kept staging run; never given to a live run, a push or an unticked run
-          SPASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && secrets.STAGING_BACKUP_PASSPHRASE || '' }}
+          SPASS: ${{ ((github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) || github.event_name == 'schedule') && secrets.STAGING_BACKUP_PASSPHRASE || '' }}
         run: |
           if [ "$KEEP_STAGING" = yes ]; then
             [ "$SOURCE" = staging ] || { echo "::error::keep_staging applies to staging only. Nothing done."; exit 1; }
@@ -211,7 +222,7 @@ jobs:
           # the passphrase reaches this step only for a live backup: a staging rehearsal never receives it
           PASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}
           # the staging passphrase reaches this step only for a kept staging backup (keep_staging ticked by hand)
-          SPASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && secrets.STAGING_BACKUP_PASSPHRASE || '' }}
+          SPASS: ${{ ((github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) || github.event_name == 'schedule') && secrets.STAGING_BACKUP_PASSPHRASE || '' }}
         run: |
           if [ "$SOURCE" = live ]; then
             [ -n "$PASS" ] || { echo "::error::BACKUP_PASSPHRASE is not set: a live backup is never kept unencrypted."; exit 1; }
@@ -258,3 +269,23 @@ jobs:
       - name: Remove everything unencrypted from the runner
         if: always()
         run: rm -rf /tmp/backup /tmp/source.txt /tmp/source-versions.txt /tmp/restored.txt /tmp/compare.txt /tmp/restore.log /tmp/source-security.txt /tmp/restored-security.txt
+
+  # A scheduled (daily) backup that fails opens or updates ONE issue, so a silent failure cannot go unnoticed for
+  # days; GitHub also emails the failure. Names and run links only: no data, no secret.
+  alert:
+    needs: backup
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the backup-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Daily staging backup failed"
+          n=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          body="The scheduled staging backup failed: $RUN ($(date -u '+%Y-%m-%d %H:%M UTC')). No backup was kept by this run. Read the log; the last kept backup is the newest artifact of a successful run. Procedure: docs/ops/BACKUP-OPERATIONS-090.md §4."
+          if [ -n "$n" ]; then gh issue comment "$n" -R "$GITHUB_REPOSITORY" --body "$body"
+          else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi

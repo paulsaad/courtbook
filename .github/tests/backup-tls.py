@@ -112,9 +112,21 @@ check("the passphrase reaches the encrypt step only for a live run",
       enc["env"]["PASS"] == "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}")
 check("the upload runs only for a kept live backup or a kept staging backup (keep_staging)",
       str(up.get("if")) == "env.KEEP == 'yes' && (env.SOURCE == 'live' || env.KEEP_STAGING == 'yes')")
-STAGING_KEEP = "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && secrets.STAGING_BACKUP_PASSPHRASE || '' }}"
-check("KEEP_STAGING is yes only for a hand-started staging run with keep_staging ticked",
-      W["jobs"]["backup"]["env"]["KEEP_STAGING"] == "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && 'yes' || 'no' }}")
+# 13 Dec (prepared, inactive): the daily scheduled STAGING backup is kept too (encrypted with the staging passphrase);
+# a scheduled run is staging by construction (SOURCE is live only for a hand-started run with source live) and runs
+# only when the repository variable DAILY_STAGING_BACKUP is 'on' (job gate, checked below)
+STAGING_KEEP = "${{ ((github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) || github.event_name == 'schedule') && secrets.STAGING_BACKUP_PASSPHRASE || '' }}"
+check("KEEP_STAGING is yes only for a hand-started staging run with keep_staging ticked, or the gated daily staging run",
+      W["jobs"]["backup"]["env"]["KEEP_STAGING"] == "${{ ((github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) || github.event_name == 'schedule') && 'yes' || 'no' }}")
+check("SOURCE is live only for a hand-started run with source live (a scheduled run is staging)",
+      W["jobs"]["backup"]["env"]["SOURCE"] == "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && 'live' || 'staging' }}")
+check("a scheduled run passes the gate only with the repository variable DAILY_STAGING_BACKUP = 'on'",
+      W["jobs"]["backup"].get("if") == "github.event_name != 'schedule' || vars.DAILY_STAGING_BACKUP == 'on'")
+check("no schedule is active in this file (the daily backup is prepared, not active)",
+      "schedule" not in (W.get(True) or W.get("on")))
+check("the failure alert runs only for a failed scheduled run, with issues: write and no secret",
+      W["jobs"].get("alert", {}).get("if") == "failure() && github.event_name == 'schedule'"
+      and W["jobs"]["alert"].get("permissions") == {"issues": "write"} and "secrets." not in yaml.safe_dump(W["jobs"]["alert"]))
 check("keep_staging is a boolean input, off by default",
       (W.get(True) or W.get("on"))["workflow_dispatch"]["inputs"]["keep_staging"] == {**(W.get(True) or W.get("on"))["workflow_dispatch"]["inputs"]["keep_staging"], "type": "boolean", "default": False})
 check("STAGING_BACKUP_PASSPHRASE: read by exactly the target check and the encrypt step, both through the staging-keep expression",
