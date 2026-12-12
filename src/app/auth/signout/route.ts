@@ -27,6 +27,6 @@ export async function POST(request: Request) {
   const res = NextResponse.redirect(new URL("/", request.url), { status: 303 });
   // one Set-Cookie header per (name, path): res.cookies.set keeps one entry per NAME, so it would clear only the last club
   for (const slug of slugs) for (const name of ALL_PRIVATE_COOKIES)
-    res.headers.append("Set-Cookie", `${name}=; Path=/staff/${slug}; Max-Age=0; HttpOnly; SameSite=Strict${process.env.VERCEL === "1" ? "; Secure" : ""}`);
+    res.headers.append("Set-Cookie", `${name}=; Path=/staff/${slug}; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Strict${process.env.VERCEL === "1" ? "; Secure" : ""}`);
   return res;
 }

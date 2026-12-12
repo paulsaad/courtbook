@@ -6,7 +6,7 @@ changes without this file. The draft `supabase/drafts/0144_internal_helper_grant
 
 Client code searched (any quoted function name in `src/` or `mobile/`, dynamic calls included):
 
-- int/pilot-26nov-staging `568006c0`: 215 function names
+- int/pilot-26nov-staging `e7209cba`: 215 function names
 - staging website `62c3fefb`: 215 function names
 - candidate 9 `56e79127`: 215 function names
 - club/090-portal `this branch (HEAD)`: 262 function names
