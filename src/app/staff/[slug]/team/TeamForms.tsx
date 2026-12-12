@@ -14,7 +14,7 @@ export function InviteForm({ slug, club, roles }: { slug: string; club: string; 
       <input type="hidden" name="slug" value={slug} /><input type="hidden" name="club" value={club} />
       <div className="flex flex-wrap gap-2">
         <label className="flex min-w-[12rem] flex-1 flex-col text-sm">Who is it for
-          <input name="note" maxLength={80} placeholder="e.g. Sami, evening reception" className="mt-1 h-11 rounded-lg border border-grid px-3" />
+          <input name="note" maxLength={80} placeholder="e.g. evening reception (who it is for; no customer details)" className="mt-1 h-11 rounded-lg border border-grid px-3" />
         </label>
         <label className="flex flex-col text-sm">Responsibility
           <select name="role" className="mt-1 h-11 rounded-lg border border-grid bg-white px-3">{roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select>

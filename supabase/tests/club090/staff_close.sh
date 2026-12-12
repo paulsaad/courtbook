@@ -4,6 +4,7 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_close_t
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL' | tail -1; }
@@ -71,7 +72,8 @@ chk "F2 one second either side of the club's midnight: yesterday's row and today
 
 echo "== negative control: a close that drops the people who left must be caught by the check"
 as $OWN "select club_remove_member('$CED', '$MAN')" >/dev/null
-$PSQL -X -q -d $T -c "$(sudo -u postgres psql -X -At -d $T -c "select replace(pg_get_functiondef('club_staff_close(uuid,date)'::regprocedure), 'where r >= 2 or w.pid = auth.uid()', 'where (r >= 2 or w.pid = auth.uid()) and cs.role is not null')")" >/dev/null 2>&1
+CONTROL=builtin-N1 mutate_fn $T 'club_staff_close(uuid,date)' 'where r >= 2 or w.pid = auth.uid()' 'where (r >= 2 or w.pid = auth.uid()) and cs.role is not null'
+mutation_required   # (no CONTROL here: the N1 defect is always planted; mutate_fn stops the suite if it cannot be)
 chk "N1 CONTROL (former staff dropped from the rows): the check says not reconciled" "$(as $OWN "select club_staff_close_check('$CED', '$TODAY')->>'reconciled'")" "false"
 
 echo

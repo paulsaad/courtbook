@@ -1265,19 +1265,30 @@ describe("Phase I-2b: find a booking on this day", () => {
     expect((box as HTMLInputElement).value).toBe("");
   });
 
-  it("R1 (0.9.0 workspace): offers the same name or phone on every date, only in the workspace and only for a usable search", async () => {
+  it("R1 (0.9.0 workspace): offers the same name or phone on every date, only in the workspace and only for a usable search; P2: handed over in memory, never in an address", async () => {
+    const { takeHandOff } = await import("./everyDateHandoff");
     view({ date: DAY, bookings: rows, inWorkspace: true });
     const box = screen.getByRole("searchbox", { name: /Find a booking/ });
-    fireEvent.change(box, { target: { value: "r" } });                      // too short: no link
-    expect(screen.queryByRole("link", { name: /Search every date/ })).toBeNull();
+    fireEvent.change(box, { target: { value: "r" } });                      // too short: nothing offered
+    expect(screen.queryByRole("button", { name: /Search every date/ })).toBeNull();
     fireEvent.change(box, { target: { value: " zz nobody " } });
-    const link = screen.getByRole("link", { name: /Search every date for “zz nobody”/ });
-    expect(link.getAttribute("href")).toBe(`/staff/${club.slug}/bookings?q=zz+nobody&all=1`);
+    const button = screen.getByRole("button", { name: /Search every date for “zz nobody”/ });
+    // Paul's P2 (12 Dec): no link, no form, nothing in the page that carries the text to the server
+    expect(screen.queryByRole("link", { name: /Search every date/ })).toBeNull();
+    expect(button.closest("form")).toBeNull();
+    expect(document.querySelector('a[href*="zz"]')).toBeNull();
+    nav.push.mockClear();
+    fireEvent.click(button);
+    expect(nav.push).toHaveBeenCalledWith(`/staff/${club.slug}/bookings`);   // the address carries nothing
+    expect(takeHandOff("another-club")).toBeNull();                          // another club never receives it
+    fireEvent.click(button);
+    expect(takeHandOff(club.slug)).toBe("zz nobody");                        // this club's Bookings page, once
+    expect(takeHandOff(club.slug)).toBeNull();
     expect(screen.getByText("No booking on this day matches.")).toBeDefined();
     cleanup();
-    view({ date: DAY, bookings: rows });                                    // the 0.8.0 calendar: no link
+    view({ date: DAY, bookings: rows });                                    // the 0.8.0 calendar: nothing offered
     fireEvent.change(screen.getByRole("searchbox", { name: /Find a booking/ }), { target: { value: "zz nobody" } });
-    expect(screen.queryByRole("link", { name: /Search every date/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Search every date/ })).toBeNull();
   });
 
   it("is not offered on phones, in Now or in Week", async () => {

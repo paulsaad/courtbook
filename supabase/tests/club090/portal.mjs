@@ -33,7 +33,44 @@ async function as(who, width = 1440, height = 900) {
   const ctx = await browser.newContext({ viewport: { width, height }, locale: "en-GB", timezoneId: "Asia/Beirut" });
   if (who) await ctx.addCookies(await cookiesFor(U[who]));
   const page = await ctx.newPage();
+  // Paul's P2 (12 Dec): every address the browser asks the website for is recorded, and checked at the end (P2-URL)
+  ctx.on("request", (r) => { if (r.url().startsWith(WEB) && !legacyVisit) seenUrls.push(r.url()); });
   return { ctx, page };
+}
+const seenUrls = []; let legacyVisit = false;
+/** R1 + P2: search a club's bookings by posting the name or phone (never in the address); then every date if offered */
+async function findEvery(page, slug, q, { every = true } = {}) {
+  // review of #441 (final): the day list's name-or-phone filter runs in the page; "Search every date" posts it
+  await go(page, `/staff/${slug}/bookings`);
+  const f = page.getByRole("search", { name: "Find in this list" });
+  await f.getByLabel("Name or phone").fill(q);
+  const btn = f.getByRole("button", { name: "Search every date" });
+  if (every && await btn.count()) { await btn.click(); await page.getByTestId("find-count").waitFor({ timeout: 15000 }).catch(() => {}); await page.waitForLoadState("networkidle"); }
+}
+async function customerSearch(page, slug, q) {
+  await go(page, `/staff/${slug}/customers`);
+  const f = page.getByRole("search"); await f.locator('input[name="q"]').fill(q);
+  await f.getByRole("button", { name: "Search" }).click();
+  await f.getByRole("button", { name: "Clear" }).waitFor({ timeout: 15000 }).catch(() => {}); await page.waitForLoadState("networkidle");
+}
+/** Review of #441 (final): every place a browser can keep something — the address, cookies (decoded), localStorage,
+ *  sessionStorage, IndexedDB and the history entry — searched for the term; [] when it is nowhere. */
+async function storedAnywhere(ctx, page, term) {
+  const t = term.toLowerCase(), has = (x) => { const v = String(x ?? "").toLowerCase(); let d = v; try { d = decodeURIComponent(v); } catch {} let b = ""; try { b = Buffer.from(v, "base64").toString("utf8").toLowerCase(); } catch {} return v.includes(t) || d.includes(t) || b.includes(t); };
+  const where = [];
+  if (has(page.url())) where.push("address");
+  for (const c of await ctx.cookies()) if (has(c.value)) where.push(`cookie ${c.name}`);
+  const inPage = await page.evaluate(async () => {
+    const dump = (st) => { const o = {}; try { for (let i = 0; i < st.length; i++) { const k = st.key(i); o[k] = st.getItem(k); } } catch {} return o; };
+    let idb = [];
+    try { idb = (await indexedDB.databases()).map((d) => d.name); } catch {}
+    return { local: dump(localStorage), session: dump(sessionStorage), idb, history: JSON.stringify(history.state ?? null) };
+  }).catch(() => ({ local: {}, session: {}, idb: [], history: "" }));
+  for (const [k, v] of Object.entries(inPage.local)) if (has(k) || has(v)) where.push(`localStorage ${k}`);
+  for (const [k, v] of Object.entries(inPage.session)) if (has(k) || has(v)) where.push(`sessionStorage ${k}`);
+  for (const n of inPage.idb) if (has(n)) where.push(`indexedDB ${n}`);
+  if (has(inPage.history)) where.push("history state");
+  return where;
 }
 async function shot(page, name) { await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true }); }
 async function go(page, p) { const r = await page.goto(WEB + p, { waitUntil: "networkidle" }); return r?.status() ?? 0; }
@@ -189,9 +226,12 @@ try {
                         ('f1d00000-0000-4000-8000-000000000002', (((now() at time zone 'Asia/Beirut')::date - 40) + time '07:00') at time zone 'Asia/Beirut')) v(id, st)`);
     const { ctx, page } = await as("reception", 1440, 900); await go(page, "/staff/cedars");
     await page.getByRole("searchbox", { name: /Find a booking/ }).fill("findme");
-    const link = page.getByRole("link", { name: /Search every date for “findme”/ });
-    ok("F1 the day's Find offers every date when nothing on this day matches", (await link.count()) === 1 && (await page.locator("text=No booking on this day matches.").count()) === 1);
-    await link.click(); await page.waitForURL(/all=1/); await page.waitForLoadState("networkidle");
+    const link = page.getByRole("button", { name: /Search every date for “findme”/ });
+    ok("F1 the day's Find offers every date when nothing on this day matches (a posted button, P2)", (await link.count()) === 1 && (await page.locator("text=No booking on this day matches.").count()) === 1);
+    await link.click(); await page.waitForURL(/\/staff\/cedars\/bookings$/, { timeout: 15000 }).catch(() => {});
+    await page.getByTestId("find-count").waitFor({ timeout: 15000 }).catch(() => {}); await page.waitForLoadState("networkidle");
+    ok("F1b P2: the every-date results come with an address that carries no name or search, and nothing stored anywhere",
+       /\/staff\/cedars\/bookings$/.test(page.url()) && (await storedAnywhere(ctx, page, "findme")).length === 0, `${page.url()} ${(await storedAnywhere(ctx, page, "findme")).join(", ")}`);
     const up = await page.getByRole("region", { name: "Upcoming" }).innerText().catch(() => "");
     const past = await page.getByRole("region", { name: "Earlier" }).innerText().catch(() => "");
     ok("F2 every date: the booking 9 days ahead under Upcoming and the one 40 days back under Earlier, with name and phone",
@@ -202,28 +242,31 @@ try {
     await page.waitForURL(new RegExp(`/staff/cedars\\?date=${want}`), { timeout: 15000 }).catch(() => {});
     ok("F3 Open day goes to that day's calendar", page.url().includes(`date=${want}`), page.url());
     // 0151 (campaign III, WS4): a number is searched from its start; the middle digits "444909" no longer match
-    await go(page, "/staff/cedars/bookings?q=71%20444%209&all=1");
+    await findEvery(page, "cedars", "71 444 9");
     ok("F4 the start of the phone finds the same two", (await page.locator("text=Zz Findme Karam").count()) === 2);
-    await go(page, "/staff/cedars/bookings?q=44&all=1");
-    ok("F5 two digits are not a search: the one-day list, no error", page.url().includes("all=1") && !(await page.locator("text=Couldn't load").count()) && (await page.getByRole("form", { name: "Filters" }).count()) === 1);
+    await findEvery(page, "cedars", "44");
+    ok("F5 two digits are not a search: the one-day list, no every-date offer, no error", !(await page.locator("text=Couldn't").count()) && (await page.getByRole("search", { name: "Find in this list" }).count()) === 1
+       && (await page.getByRole("button", { name: "Search every date" }).count()) === 0);
     await ctx.close();
-    const t = await as("reception", 1440, 900); await go(t.page, "/staff/tripoli-tennis/bookings?q=findme&all=1");
-    ok("F6 another club's desk finds nothing of Cedars' (the member of Tripoli is not Cedars' receptionist)", (await t.page.locator("text=Zz Findme Karam").count()) === 0);
+    const t = await as("other", 1440, 900); await findEvery(t.page, "tripoli-tennis", "findme");
+    ok("F6 another club's desk (Tripoli's receptionist) searches every date and finds nothing of Cedars'", (await t.page.getByTestId("find-count").count()) === 1 && (await t.page.locator("text=Zz Findme Karam").count()) === 0);
     await t.ctx.close();
     // F7: never silently partial. 55 matches: page 1 says 1–50 of 55 and links the next 5; page 2 shows them
     sql(`insert into bookings (club_id, court_id, guest_name, start_at, end_at, status, source, created_by, price_usd, fee_usd)
          select k.club_id, k.id, 'Zz Pager ' || n, st, st + interval '1 hour', 'confirmed', 'staff', '${U.reception}', 30, 0
            from (select id, club_id from courts where club_id = (select id from clubs where slug = 'cedars') order by sort limit 1) k,
                 generate_series(1, 55) n, lateral (select (((now() at time zone 'Asia/Beirut')::date + 20 + n) + time '07:00') at time zone 'Asia/Beirut' st) s`);
-    const pg = await as("reception", 1440, 900); await go(pg.page, "/staff/cedars/bookings?q=zz+pager&all=1");
+    const pg = await as("reception", 1440, 900); await findEvery(pg.page, "cedars", "zz pager");
     const c1 = await pg.page.getByTestId("find-count").innerText();
-    const next = pg.page.getByRole("navigation", { name: "Pages of results" }).getByRole("link", { name: "Next 5" });
+    const next = pg.page.getByRole("navigation", { name: "Pages of results" }).getByRole("button", { name: "Next 5" });
     ok("F7 55 matches: page 1 says 1–50 of 55 and offers the next 5 (nothing hidden)", /1–50 of 55/.test(c1) && (await next.count()) === 1 && (await pg.page.locator("section[aria-label] li").count()) === 50, c1);
-    await next.click(); await pg.page.waitForURL(/page=2/, { timeout: 15000 }).catch(() => {}); await pg.page.waitForLoadState("networkidle");
+    await next.click(); await pg.page.getByText(/51–55 of 55/).waitFor({ timeout: 15000 }).catch(() => {}); await pg.page.waitForLoadState("networkidle");
     const c2 = await pg.page.getByTestId("find-count").innerText();
     ok("F8 page 2: 51–55 of 55, the last five, and Previous", /51–55 of 55/.test(c2) && (await pg.page.locator("section[aria-label] li").count()) === 5
-       && (await pg.page.getByRole("link", { name: "Previous 50" }).count()) === 1, c2);
-    await go(pg.page, `/staff/cedars/bookings?q=zz+pager&all=1&from=${sql(`select ((now() at time zone 'Asia/Beirut')::date + 21)::text`)}&to=${sql(`select ((now() at time zone 'Asia/Beirut')::date + 23)::text`)}`);
+       && (await pg.page.getByRole("button", { name: "Previous 50" }).count()) === 1, c2);
+    { const ef = pg.page.getByRole("form", { name: "Search every date" });
+      await ef.locator('input[name="from"]').fill(DAY(21)); await ef.locator('input[name="to"]').fill(DAY(23));
+      await ef.getByRole("button", { name: "Search" }).click(); await pg.page.getByText(/1–3 of 3/).waitFor({ timeout: 15000 }).catch(() => {}); await pg.page.waitForLoadState("networkidle"); }
     ok("F9 a date range narrows it: 1–3 of 3", /1–3 of 3/.test(await pg.page.getByTestId("find-count").innerText()));
     await pg.ctx.close();
     sql(`delete from bookings where guest_name like 'Zz Pager %'`);
@@ -258,7 +301,23 @@ try {
     ok("A3 reopened: the panel shows the arrival time with Undo; Mark no-show is no longer offered",
        (await page.getByText(/✓ Arrived \d\d:\d\d/).count()) >= 1 && (await page.getByRole("button", { name: "Undo" }).count()) === 1 && (await page.getByRole("button", { name: "Mark no-show" }).count()) === 0);
     await shot(page, "desktop-arrived");
+    // Paul's E3 (12 Dec): a checked-in booking is not cancelled the ordinary way; reception is told who can
+    ok("E3-UI1 reception, checked in: no ordinary cancellation, told a manager or the owner cancels with a reason",
+       (await page.getByRole("button", { name: "Cancel booking" }).count()) === 0 && (await page.getByText(/only a manager or the owner can cancel this booking, with a reason/).count()) === 1);
     await ctx.close();
+    { const m = await as("manager", 1440, 900); await go(m.page, "/staff/cedars"); await m.page.waitForTimeout(1500);
+      await m.page.getByRole("button", { name: /^Zz Live Arrival,/ }).first().click();
+      await m.page.getByRole("button", { name: /Cancel after check-in/ }).click();
+      const confirm = m.page.getByRole("button", { name: "Confirm cancellation" });
+      const offAtFirst = await confirm.isDisabled();
+      await m.page.getByLabel("Reason").selectOption("court_unusable");
+      await shot(m.page, "desktop-cancel-after-checkin");
+      await confirm.click(); await m.page.waitForTimeout(2500);
+      ok("E3-UI2 a manager cancels it after check-in only with a reason: cancelled (club-caused), the reason recorded as a desk event by the manager",
+         offAtFirst && sql(`select status || '|' || coalesce(cancelled_cause, '-') from bookings where id = 'f1d00000-0000-4000-8000-0000000000a1'`) === "cancelled|club"
+         && sql(`select count(*) from booking_desk_events where booking_id = 'f1d00000-0000-4000-8000-0000000000a1' and kind = 'cancelled_after_arrival' and reason = 'court_unusable' and by_profile = '${U.manager}'`) === "1",
+         sql(`select status || '|' || coalesce(cancelled_cause, '-') from bookings where id = 'f1d00000-0000-4000-8000-0000000000a1'`));
+      await m.ctx.close(); }
     sql(`delete from bookings where id = 'f1d00000-0000-4000-8000-0000000000a1'`);
     sql(`update clubs set open_time = '07:00', close_time = '23:00' where slug = 'cedars'`);
   }
@@ -324,8 +383,10 @@ try {
   // ---- accessibility of the pages changed on 10 Dec (axe, WCAG 2.1 A/AA; critical and serious fail, as web_e2e WS11)
   { const AXE = fs.readFileSync(`${process.env.PW_MODULE}/axe-core/axe.min.js`, "utf8");
     for (const [who, w, h, p, open] of [[null, 390, 844, "/club/cedars"], [null, 834, 1112, "/club/cedars"], [null, 1440, 900, "/club/cedars"], [null, 390, 844, `/club/cedars?date=${DAY(-1)}`], [null, 1440, 900, `/club/cedars?date=${DAY(-1)}`],
-                                        ["reception", 390, 844, "/staff/cedars", true], ["reception", 1440, 900, "/staff/cedars"], ["owner", 390, 844, "/staff/cedars/money"], ["reception", 390, 844, "/staff/cedars/bookings?q=walk&all=1"], ["manager", 390, 844, "/staff/cedars/hours"], ["manager", 1440, 900, "/staff/cedars/hours"]]) {
-      const { ctx, page } = await as(who, w, h); await go(page, p); await page.waitForTimeout(300);
+                                        ["reception", 390, 844, "/staff/cedars", true], ["reception", 1440, 900, "/staff/cedars"], ["owner", 390, 844, "/staff/cedars/money"], ["reception", 390, 844, "every-date search for walk (posted, P2)"], ["manager", 390, 844, "/staff/cedars/hours"], ["manager", 1440, 900, "/staff/cedars/hours"]]) {
+      const { ctx, page } = await as(who, w, h);
+      if (p.startsWith("every-date")) await findEvery(page, "cedars", "walk"); else await go(page, p);
+      await page.waitForTimeout(300);
       if (open) await page.locator('header nav[aria-label="Club sections"] summary').click();
       await page.addScriptTag({ content: AXE });
       const v = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] }, resultTypes: ["violations"] }))
@@ -475,6 +536,27 @@ try {
        && (await page.locator("text=The count matches").count()) >= 1,
        `${sql(`select coalesce(string_agg(coalesce(closed_at::text, 'open') || ' ' || coalesce(counted_cents::text, '-') || '/' || coalesce(expected_cents::text, '-'), '; '), 'none') from cash_sessions where opened_by = '${U.reception}'`)}; ${(await page.locator('[role=status], [role=alert]').allInnerTexts()).join(" | ").slice(0, 200)}`);
     await ctx.close(); }
+  // Paul's D1 (12 Dec): the owner closes another person's open drawer (e.g. when removing their access); the cashier
+  // stays recorded as the one who opened it, the owner as the one who closed it, with the count and the reason
+  { const r = await as("reception", 1440, 900); await go(r.page, `/staff/cedars/money`);
+    await r.page.locator('form').filter({ has: r.page.getByRole("button", { name: "Open my drawer" }) }).getByRole("button", { name: "Open my drawer" }).click();
+    await r.page.waitForTimeout(1500); await r.ctx.close();
+    const sess = sql(`select id from cash_sessions where opened_by = '${U.reception}' and closed_at is null`);
+    const mg = await as("manager", 1440, 900); await go(mg.page, `/staff/cedars/money`);
+    ok("D1-UI1 a manager is not offered other people's drawers", (await mg.page.getByText(/Other drawers still open/).count()) === 0);
+    await mg.ctx.close();
+    const o = await as("owner", 1440, 900); await go(o.page, `/staff/cedars/money`);
+    const card = o.page.getByText(/Other drawers still open \(1\)/);
+    const form = o.page.locator('form[aria-label^="Close "][aria-label$="\'s drawer"]');
+    const shown = (await card.count()) === 1 && (await form.count()) === 1;
+    await form.locator('select[name="reason"]').selectOption("access_revoked");
+    await shot(o.page, "desktop-owner-close-drawer");
+    await form.getByRole("button", { name: "Close this drawer" }).click(); await o.page.waitForTimeout(2000);
+    ok("D1-UI2 the owner sees the receptionist's open drawer and closes it (count as expected, reason access removed): opened by her, closed by the owner, recorded in the access log",
+       shown && sess !== "" && sql(`select opened_by || '|' || closed_by || '|' || close_kind || '|' || close_reason || '|' || (counted_cents = expected_cents) from cash_sessions where id = '${sess || "00000000-0000-0000-0000-000000000000"}'`) === `${U.reception}|${U.owner}|owner|access_revoked|true`
+       && sql(`select count(*) from club_access_log where action = 'drawer_closed_by_owner' and ref::text = '${sess || "-"}'`) === "1",
+       sql(`select coalesce(string_agg(coalesce(closed_by::text, 'open') || ' ' || coalesce(close_kind, '-'), '; '), 'none') from cash_sessions where opened_by = '${U.reception}' and opened_at > now() - interval '5 minutes'`));
+    await o.ctx.close(); }
   { const { ctx, page } = await as("owner", 1440, 900);
     const day = sql("select to_char((b.start_at at time zone 'Asia/Beirut')::date, 'YYYY-MM-DD') from bookings b cross join lateral booking_money(b.id) m where b.club_id = 'c9000000-0000-4000-8000-0000000c0001' and m.outstanding_cents > 100 and b.status = 'confirmed' and b.end_at < now() order by b.start_at desc limit 1");
     const bk = sql(`select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = 'c9000000-0000-4000-8000-0000000c0001' and m.outstanding_cents > 100 and b.status = 'confirmed' and (b.start_at at time zone 'Asia/Beirut')::date = '${day}' order by b.start_at desc limit 1`);
@@ -562,23 +644,215 @@ try {
   { sql(`set session_replication_role = replica; insert into bookings (club_id, court_id, start_at, end_at, status, source, guest_name, guest_phone, price_usd, cancel_cutoff_hours)
          select c.id, k.id, ((now() at time zone 'Asia/Beirut')::date - 50 + time '07:00') at time zone 'Asia/Beirut', ((now() at time zone 'Asia/Beirut')::date - 50 + time '08:00') at time zone 'Asia/Beirut',
                 'confirmed', 'staff', 'Zz Privacy Guest', '+44 7700 900555', 0, 6 from clubs c join courts k on k.club_id = c.id where c.slug = 'cedars' order by k.sort limit 1`);
-    const { ctx, page } = await as("manager", 390, 844); await go(page, "/staff/cedars/customers?q=privacy");
-    await page.getByRole("link", { name: /Zz Privacy Guest/ }).first().click(); await page.waitForLoadState("networkidle");
+    const { ctx, page } = await as("manager", 390, 844); await customerSearch(page, "cedars", "privacy");
+    await page.getByRole("button", { name: /Zz Privacy Guest/ }).first().click(); await page.waitForLoadState("networkidle"); await page.waitForTimeout(500);
+    ok("P2-C the chosen customer is not in the address", !/privacy|guest|[?&]c=|[?&]q=/i.test(page.url()), page.url());
     await page.getByText("Remove this customer's details").click();
     const f = page.getByRole("form", { name: "Remove this customer's details" });
-    await f.getByLabel("Request reference").fill("REQ-PORTAL-1"); await f.getByLabel("How it was made").fill("asked at the desk, identity checked");
+    // Campaign IV (WS1): nothing ticked → refused; then the booking ticked, a reason chosen, the identity check confirmed.
+    // P4 (12 Dec): the identity-check select is required, so the browser stops an empty one; it is chosen first here so
+    // that the database's own refusal of "nothing ticked" is what is tested
+    await f.getByLabel("How you checked who is asking").selectOption("seen_in_person");
     await f.getByRole("button", { name: "Remove their details" }).click();
+    await f.getByRole("alert").waitFor({ timeout: 10000 }).catch(() => {});   // the form's own alert (Next's route announcer is one too)
+    const refused = await f.getByRole("alert").innerText().catch(() => "");
+    const f2 = page.getByRole("form", { name: "Remove this customer's details" });
+    await f2.getByRole("checkbox").first().check(); await f2.getByLabel("How it was asked").selectOption("asked_at_desk");
+    await f2.getByLabel("How you checked who is asking").selectOption("seen_in_person");
+    await f2.getByLabel("I checked who is asking and these bookings are theirs").check();
+    await f2.getByRole("button", { name: "Remove their details" }).click();
     await page.getByRole("status").waitFor({ timeout: 10000 }).catch(() => {});
     const said = await page.getByRole("status").innerText().catch(() => "");
-    ok("G-UI a manager removes a walk-in guest's details from Customers: confirmed in words; the name and phone are gone; the request is recorded without them",
-      /^Removed: the name and phone are gone from 1 booking/.test(said) && sql("select count(*) from bookings where guest_name = 'Zz Privacy Guest'") === "0"
-      && sql("select count(*) from customer_removal_requests where reference = 'REQ-PORTAL-1' and bookings = 1") === "1", said);
+    const ref = (said.match(/RR-\d{8}-[0-9a-f]+/) ?? [""])[0];
+    ok("G-UI a manager removes a walk-in guest's details from Customers: nothing ticked is refused; the ticked booking, a listed reason and the identity check remove the name and phone; the request is recorded by reference, without them",
+      refused.length > 0 && /^Removed: the name and phone are gone from 1 booking/.test(said) && sql("select count(*) from bookings where guest_name = 'Zz Privacy Guest'") === "0"
+      && ref !== "" && sql(`select count(*) from customer_removal_requests where reference = '${ref}' and cardinality(booking_ids) = 1 and reason_code = 'asked_at_desk' and identity_check = 'seen_in_person' and to_jsonb(customer_removal_requests)::text !~* 'privacy guest|7700'`) === "1", `${refused} | ${said}`);
     await shot(page, "phone-customer-removed"); await ctx.close(); }
-  { const { ctx, page } = await as("reception", 390, 844); await go(page, "/staff/cedars/customers?q=walk");
-    const link = page.getByRole("link").filter({ hasText: /walk/i }).first();
+  { const { ctx, page } = await as("reception", 390, 844); await customerSearch(page, "cedars", "walk");
+    const link = page.getByRole("button").filter({ hasText: /walk/i }).first();
     if (await link.count()) { await link.click(); await page.waitForLoadState("networkidle"); }
     ok("G-UI2 a receptionist is not offered the removal", (await page.getByText("Remove this customer's details").count()) === 0);
     await ctx.close(); }
+  // ---- review of #441 (final): a customer search is NEVER stored. It lives in the page's memory only; every request
+  // re-checks the member's current role. So: nothing in the address, cookies, storage or history; nothing revived by a
+  // restored role, another account, another club, a sign-out or a failed request.
+  { const CED = "(select id from clubs where slug = 'cedars')", TRI = "(select id from clubs where slug = 'tripoli-tennis')";
+    const shownSearch = async (page) => (await page.getByRole("search").getByRole("button", { name: "Clear" }).count()) === 1
+      || (await page.getByRole("search").locator('input[name="q"]').inputValue().catch(() => "")) !== "";
+    const { ctx, page } = await as("manager", 1440, 900);
+    await customerSearch(page, "cedars", "walk");
+    const during = await storedAnywhere(ctx, page, "walk");
+    ok("P2-B0 while a search's results are on screen, the term is nowhere in the address, cookies, storage, IndexedDB or history",
+       (await shownSearch(page)) && during.length === 0, during.join(", "));
+    // B1: the role revoked, then restored: nothing comes back
+    sql(`create table zz_saved_staff as select * from club_staff where profile_id = '${U.manager}' and club_id = ${CED}; delete from club_staff where profile_id = '${U.manager}' and club_id = ${CED}`);
+    await page.getByRole("search").getByRole("button", { name: "Search" }).click();
+    await page.getByText(/no longer have access/).waitFor({ timeout: 10000 }).catch(() => {});
+    const goneShown = (await page.getByText(/no longer have access/).count()) === 1 && (await page.getByRole("region", { name: "Customers table" }).count()) === 0;
+    sql(`insert into club_staff select * from zz_saved_staff; drop table zz_saved_staff`);
+    const stillGone = (await page.getByText(/no longer have access/).count()) === 1;
+    await go(page, "/staff/cedars/customers");
+    ok("P2-B1 the role removed: the next request is refused and everything shown goes; restored: nothing revives (the page and a reload start empty, nothing stored)",
+       goneShown && stillGone && !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0, `${goneShown} ${stillGone}`);
+    // B2: another account in the same browser
+    await customerSearch(page, "cedars", "walk");
+    await ctx.clearCookies(); await ctx.addCookies(await cookiesFor(U.reception));
+    await go(page, "/staff/cedars/customers");
+    ok("P2-B2 another account signed in in the same browser sees no search of the previous person, and none is stored",
+       !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0);
+    // B3: sign-out (the browser posts the form, as the app's Sign out button does), then signing in again
+    await ctx.clearCookies(); await ctx.addCookies(await cookiesFor(U.manager));
+    await customerSearch(page, "cedars", "walk");
+    await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/staff"), { timeout: 15000 }).catch(() => {}),
+      page.evaluate(() => { const f = document.createElement("form"); f.method = "POST"; f.action = "/auth/signout"; document.body.appendChild(f); f.submit(); })]);
+    await page.waitForLoadState("networkidle");
+    const afterOut = await storedAnywhere(ctx, page, "walk");
+    await ctx.addCookies(await cookiesFor(U.manager)); await go(page, "/staff/cedars/customers");
+    ok("P2-B3 after sign-out nothing of the search is left anywhere, and signing in again starts empty",
+       afterOut.length === 0 && !(await shownSearch(page)), afterOut.join(", "));
+    // B4: two club workspaces of the same person
+    const added = sql(`insert into club_staff (club_id, profile_id, role) values (${TRI}, '${U.manager}', 'receptionist') on conflict do nothing returning 1`) === "1";
+    await customerSearch(page, "cedars", "walk");
+    await go(page, "/staff/tripoli-tennis/customers");
+    const otherClub = !(await shownSearch(page)) && (await page.getByText(/Customers/).count()) > 0;
+    await go(page, "/staff/cedars/customers");
+    ok("P2-B4 a member of two clubs: a search in one club's workspace is not in the other's, nor back in the first after moving away",
+       otherClub && !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0);
+    if (added) sql(`delete from club_staff where club_id = ${TRI} and profile_id = '${U.manager}'`);   // only what this check added
+    // B5: failed network requests
+    await customerSearch(page, "cedars", "walk");
+    await ctx.setOffline(true);
+    const f = page.getByRole("search"); await f.locator('input[name="q"]').fill("zz offline"); await f.getByRole("button", { name: "Search" }).click();
+    await page.getByText(/Couldn.t search/).waitFor({ timeout: 15000 }).catch(() => {});
+    const failedShown = (await page.getByText(/Couldn.t search/).count()) === 1 && (await page.getByRole("search").getByRole("button", { name: "Clear" }).count()) === 0;
+    await page.evaluate(() => { const fm = document.createElement("form"); fm.method = "POST"; fm.action = "/auth/signout"; document.body.appendChild(fm); fm.submit(); }).catch(() => {});
+    await page.waitForTimeout(1500);
+    await ctx.setOffline(false);
+    await go(page, "/staff/cedars/customers");
+    ok("P2-B5 offline: a failed search says so and clears the earlier results; a sign-out that cannot reach the server leaves this browser signed in (as documented), but no search is left or comes back",
+       failedShown && !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0 && (await storedAnywhere(ctx, page, "zz offline")).length === 0, `${failedShown}`);
+    // B6: sign-out AFTER the role was removed (the refused page is still open), then the role restored and signing in again
+    await customerSearch(page, "cedars", "walk");
+    sql(`create table zz_saved_staff as select * from club_staff where profile_id = '${U.manager}' and club_id = ${CED}; delete from club_staff where profile_id = '${U.manager}' and club_id = ${CED}`);
+    await page.getByRole("search").getByRole("button", { name: "Search" }).click();
+    await page.getByText(/no longer have access/).waitFor({ timeout: 10000 }).catch(() => {});
+    const refusedFirst = (await page.getByText(/no longer have access/).count()) === 1;
+    await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/staff"), { timeout: 15000 }).catch(() => {}),
+      page.evaluate(() => { const fm = document.createElement("form"); fm.method = "POST"; fm.action = "/auth/signout"; document.body.appendChild(fm); fm.submit(); })]);
+    await page.waitForLoadState("networkidle");
+    const outAfterRemoval = !new URL(page.url()).pathname.startsWith("/staff") && (await storedAnywhere(ctx, page, "walk")).length === 0;
+    sql(`insert into club_staff select * from zz_saved_staff; drop table zz_saved_staff`);
+    await ctx.addCookies(await cookiesFor(U.manager)); await go(page, "/staff/cedars/customers");
+    ok("P2-B6 signing out after the role was removed leaves nothing; with the role restored and signed in again the page starts empty",
+       refusedFirst && outAfterRemoval && !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0, `${refusedFirst} ${outAfterRemoval}`);
+    await ctx.close(); }
+
+  // ---- review of #441 at 84c9c0d6: an OPEN page — answers out of order, access changing during a request or with
+  // no click, another account in the same browser, back/forward. (useAccessGuard; the unit tests G1–G9, H1–H6.)
+  { const CED = "(select id from clubs where slug = 'cedars')";
+    const walkIns = async (page) => page.getByRole("region", { name: "Customers table" }).getByText("Walk-in").count();
+    const nudge = async (page) => { await page.evaluate(() => window.dispatchEvent(new Event("focus"))); await page.waitForTimeout(1500); };
+    const save = () => sql(`create table zz_saved_staff as select * from club_staff where profile_id = '${U.manager}' and club_id = ${CED}; delete from club_staff where profile_id = '${U.manager}' and club_id = ${CED}`);
+    const restore = () => sql(`insert into club_staff select * from zz_saved_staff; drop table zz_saved_staff`);
+    // R1 two customers opened in quick succession; the first one's answer is held back and arrives last (a search is
+    // not offered twice at once: its button waits for the answer; opening a customer is not held)
+    { const { ctx, page } = await as("manager", 1440, 900);
+      await customerSearch(page, "cedars", "walk");
+      const btns = page.getByRole("region", { name: "Customers table" }).getByRole("button");
+      const [a, b] = [await btns.nth(0).innerText(), await btns.nth(1).innerText()];
+      let held = false;
+      await page.route(`${WEB}/staff/cedars/customers*`, async (route) => {
+        const r = route.request();
+        if (!held && r.method() === "POST" && (r.postData() ?? "").toLowerCase().includes(a.toLowerCase())) { held = true; await new Promise((res) => setTimeout(res, 3000)); }
+        await route.continue();
+      });
+      await btns.nth(0).click(); await page.waitForTimeout(150); await btns.nth(1).click();
+      await page.waitForTimeout(4500); await page.waitForLoadState("networkidle");
+      const h2 = page.locator("h2"), shownA = await h2.filter({ hasText: a }).count(), shownB = await h2.filter({ hasText: b }).count();
+      ok("P2-R1 two customers opened quickly, the first answer arriving last: the page shows the second customer, not the first",
+         held && a !== b && shownB === 1 && shownA === 0, `held ${held}, opened [${a}] then [${b}], shown a=${shownA} b=${shownB}`);
+      await ctx.close(); }
+    // R2 the role is removed while an answer is on its way (obtained before the removal): shown, then wiped with no click
+    { const { ctx, page } = await as("manager", 1440, 900);
+      await page.route(`${WEB}/staff/cedars/customers*`, async (route) => {
+        const r = route.request();
+        if (r.method() === "POST" && (r.postData() ?? "").includes('"walk"')) { const resp = await route.fetch(); save(); await route.fulfill({ response: resp }); return; }
+        await route.continue();
+      });
+      await go(page, "/staff/cedars/customers");
+      const f = page.getByRole("search"); await f.locator('input[name="q"]').fill("walk"); await f.getByRole("button", { name: "Search" }).click();
+      await page.waitForTimeout(1500);
+      await nudge(page);
+      const wiped = (await page.getByText(/no longer have access/).count()) === 1 && (await page.getByRole("region", { name: "Customers table" }).count()) === 0;
+      restore();
+      ok("P2-R2 the role removed while a search was on its way: the page re-checks by itself (returning to the tab) and wipes what the late answer showed",
+         wiped && (await storedAnywhere(ctx, page, "walk")).length === 0, `${wiped}`);
+      await ctx.close(); }
+    // R3 back/forward: a search, then another page, the role removed, then Back
+    { const { ctx, page } = await as("manager", 1440, 900);
+      await customerSearch(page, "cedars", "walk");
+      const before = await walkIns(page);
+      await page.getByRole("link", { name: "Overview" }).first().click(); await page.waitForURL(/\/staff\/cedars\/overview/, { timeout: 15000 }).catch(() => {});
+      save();
+      await page.goBack({ waitUntil: "networkidle" }).catch(() => {}); await page.waitForTimeout(2000);
+      const back = { walk: await walkIns(page), names: await page.getByRole("region", { name: "Customers table" }).count() };
+      restore();
+      await page.goForward({ waitUntil: "networkidle" }).catch(() => {}); await page.goBack({ waitUntil: "networkidle" }).catch(() => {}); await page.waitForTimeout(1500);
+      ok("P2-R3 Back after the role was removed shows no customer and no search (the restored page re-checks); with the role back, Back/Forward bring no search back",
+         before > 0 && back.walk === 0 && back.names === 0 && !(await page.getByRole("search").getByRole("button", { name: "Clear" }).count()) && (await storedAnywhere(ctx, page, "walk")).length === 0,
+         `before ${before}, back ${JSON.stringify(back)}`);
+      await ctx.close(); }
+    // R4 another account signs in in the same browser while the page is open (no reload)
+    { const { ctx, page } = await as("manager", 1440, 900);
+      await customerSearch(page, "cedars", "walk");
+      const before = await walkIns(page);
+      await ctx.clearCookies(); await ctx.addCookies(await cookiesFor(U.reception));
+      await nudge(page);
+      ok("P2-R4 another account signed in while the page is open: the previous account's results are wiped and the page says so",
+         before > 0 && (await walkIns(page)) === 0 && (await page.getByText(/opened by another account/).count()) === 1, `before ${before}`);
+      await ctx.close(); }
+    // R5 a manager demoted to reception while a walk-in customer is open (the removal control is a manager's)
+    { const { ctx, page } = await as("manager", 1440, 900);
+      await customerSearch(page, "cedars", "walk");
+      const first = page.getByRole("region", { name: "Customers table" }).getByRole("button").filter({ hasText: /walk/i }).first();
+      if (await first.count()) { await first.click(); await page.waitForLoadState("networkidle"); }
+      await page.getByText("Remove this customer's details").waitFor({ timeout: 10000 }).catch(() => {});
+      const had = await page.getByText("Remove this customer's details").count();
+      if (!had) { await shot(page, "r5-debug"); console.log(`debug R5: buttons ${await first.count()}, url ${page.url()}`); }
+      sql(`update club_staff set role = 'receptionist' where profile_id = '${U.manager}' and club_id = ${CED}`);
+      await nudge(page); await page.waitForLoadState("networkidle"); await page.waitForTimeout(1500);
+      const now = { control: await page.getByText("Remove this customer's details").count(), clear: await page.getByRole("search").getByRole("button", { name: "Clear" }).count() };
+      sql(`update club_staff set role = 'manager' where profile_id = '${U.manager}' and club_id = ${CED}`);
+      ok("P2-R5 demoted while a customer is open: the manager's removal control and the results go by themselves (the page renders again for the new role)",
+         had === 1 && now.control === 0 && now.clear === 0, `had ${had}, now ${JSON.stringify(now)}`);
+      await ctx.close(); }
+  }
+
+  // ---- Paul's P2 (12 Dec): an old address carrying a search or a customer opens the clean page; and no address the
+  // browser asked the website for, in this whole run, carried a name, phone, search or customer
+  { legacyVisit = true;
+    const { ctx, page } = await as("manager", 1440, 900);
+    await go(page, "/staff/cedars/customers?q=privacy&c=guest:zz"); const u1 = page.url();
+    await go(page, "/staff/cedars/bookings?q=findme&all=1&date=" + DAY(0)); const u2 = page.url();
+    ok("P2-L an old link with a search or a customer opens the same page without it", !/[?&](q|c)=/.test(u1) && !/[?&]q=|findme/.test(u2) && u2.includes("date="), `${u1} | ${u2}`);
+    await ctx.close(); legacyVisit = false; }
+  // (Next's own image addresses carry "q=75", the image quality: that parameter is removed before the check)
+  // review of #441 (final): P2-URL failed intermittently. Its pattern matched "444", "7700" and "walk" ANYWHERE in an
+  // address. Measured on this run's 4,274 addresses with the old pattern, by re-drawing the random parts 2,000 times:
+  // the ids of records created during the run (a booking's id in ?b=…, random hex) make it fail in 5.0% of runs, Next's
+  // router tokens (?_rsc=…, 16 random characters) in 0.8% — no customer data involved either way. Now: router tokens,
+  // Next's own files and record ids (UUIDs; a customer key keeps its "player:"/"guest:" prefix, which is still caught)
+  // are removed first, and every pattern is a search or customer value this run actually typed (the phone fragments as
+  // typed or URL-encoded). All addresses are kept in SHOTS/requested-addresses.txt for audit.
+  { const bare = (u) => u.replace(/[?&]_rsc=[^&#]*/g, "").replace(/\/_next\/[^#]*/, "/_next/")
+                         .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<id>");
+    const TYPED = /[?&](q|c|key|search)=|findme|pager|privacy(%20|\+| )guest|zz(%20|\+| )|[=/]walk\b|71(%20|\+| )?444|444(%20|\+| )?9|7700(%20|\+| )?900|player(%3A|:)|guest(%3A|:)/i;
+    fs.writeFileSync(path.join(SHOTS, "requested-addresses.txt"), seenUrls.join("\n"));
+    const looseHits = seenUrls.filter((u) => /444|7700/.test(u) && !TYPED.test(bare(u)));
+    if (looseHits.length) console.log(`note P2-URL: ${looseHits.length} address(es) contain 444 or 7700 only inside Next's tokens or files or record ids, e.g. ${looseHits[0].slice(0, 120)}`);
+    const bad = seenUrls.filter((u) => TYPED.test(bare(u)));
+    ok("P2-URL no address requested from the website in this run carries a customer's name, phone, search or customer key", seenUrls.length > 100 && bad.length === 0,
+       `${seenUrls.length} addresses; ${bad.slice(0, 3).join(" ; ")}`); }
 } finally { await browser.close(); }
 console.log(`\n${n} checks, ${fails} failed\nshots: ${SHOTS}`);
 console.log(fails ? "CLUB PORTAL JOURNEYS: FAIL" : "CLUB PORTAL JOURNEYS: PASS");

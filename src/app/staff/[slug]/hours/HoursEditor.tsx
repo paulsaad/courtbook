@@ -190,7 +190,7 @@ function SpecialDays({ today, times, exceptions, busy, onSave, onRemove }: {
           <label className="text-sm"><span className="block text-xs text-muted">Opens</span><select className={sel} value={iv.open} onChange={(e) => setIv({ ...iv, open: +e.target.value })}>{times.filter((t) => t < 1440).map((t) => <option key={t} value={t}>{hhmm(t)}</option>)}</select></label>
           <label className="text-sm"><span className="block text-xs text-muted">Closes</span><select className={sel} value={iv.close} onChange={(e) => setIv({ ...iv, close: +e.target.value })}>{times.filter((t) => t > 0).map((t) => <option key={t} value={t}>{hhmm(t)}</option>)}</select></label>
         </>}
-        <label className="text-sm"><span className="block text-xs text-muted">Note (optional)</span><input value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Christmas" className={`${sel} w-44`} /></label>
+        <label className="text-sm"><span className="block text-xs text-muted">Note (optional)</span><input value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Christmas (no customer names)" className={`${sel} w-44`} /></label>
         <button disabled={busy || !date || (!closed && iv.open >= iv.close)} className={`${btn} bg-turf text-white`}>Save this day</button>
       </form>
     </section>

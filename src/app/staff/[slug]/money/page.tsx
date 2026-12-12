@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import PortalShell, { Card, Empty, Problem, Stat } from "@/components/club/PortalShell";
 import { can, money, portalContext } from "@/lib/club/portal";
-import { hhmm, prettyDate, shiftDate, todayIn } from "@/lib/time";
-import { CloseDrawer, OpenDrawer, OwnerEntry, RecordedNotice, RecordPayment, VoidEntry } from "./RecordForms";
+import { bookingDate, hhmm, prettyDate, shiftDate, todayIn } from "@/lib/time";
+import { CloseDrawer, OpenDrawer, OwnerCloseDrawer, OwnerEntry, RecordedNotice, RecordPayment, VoidEntry } from "./RecordForms";
 
 type Row = { booking_id: string; court: string; start_at: string; end_at: string; status: string; source: string; customer: string | null;
   phone: string | null; price_cents: number; due_cents: number; paid_cents: number; refunded_cents: number; outstanding_cents: number; ledger_rev: number;
@@ -13,11 +13,16 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
   const { slug } = await params; const { date: qd, b: qb } = await searchParams;
   const { club, clubs, supabase } = await portalContext(slug);
   const day = qd && /^\d{4}-\d{2}-\d{2}$/.test(qd) ? qd : todayIn(club.timezone);
-  const [{ data, error }, { data: sess }, { data: rep }] = await Promise.all([
+  const [{ data, error }, { data: sess }, { data: rep }, { data: od }] = await Promise.all([
     supabase.rpc("club_money_day", { p_club: club.club_id, p_day: day }),
     supabase.rpc("my_cash_session", { p_club: club.club_id }),
     can(club.rank, "money_totals") ? supabase.rpc("club_period_report", { p_club: club.club_id, p_from: day, p_to: day }) : Promise.resolve({ data: null }),
+    club.rank >= 3 ? supabase.rpc("club_open_drawers", { p_club: club.club_id }) : Promise.resolve({ data: null }),   // D1: the owner's view
   ]);
+  const openDrawers = ((od ?? []) as { session_id: string; opened_by: string; name: string | null; current_member: boolean; opened_at: string; float_cents: number; cash_in_cents: number; expected_cents: number }[])
+    .filter((x) => x.session_id !== (((sess ?? []) as { session_id: string }[])[0]?.session_id));
+  // D2: a drawer may stay open across midnight; the reminder says so when it was opened before today (club day)
+  const openedBeforeToday = (t: string) => bookingDate(t, club.timezone) < todayIn(club.timezone);
   const rows = (data ?? []) as Row[];
   const session = ((sess ?? []) as { session_id: string; opened_at: string; float_cents: number; cash_in_cents: number }[])[0];
   const r = ((rep ?? []) as { cash_received_cents: number; card_received_cents: number; outstanding_cents: number; earned_cents: number; reserved_future_cents: number; waived_cents: number; refunds_at_club_cents: number }[])[0];
@@ -36,7 +41,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
         <Link href={nav(todayIn(club.timezone))} className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3 text-sm font-semibold">Today</Link>
         <Link href={nav(shiftDate(day, 1))} className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3 text-sm" aria-label="Next day">›</Link>
       </div>}>
-      {error?.message?.startsWith("outside_money_window") ? <Empty title="Shown to the owner only">Money older than the last 93 club days is shown to the owner only.</Empty> : error ? <Problem what="the day's money" /> : (
+      {error?.message?.startsWith("outside_money_window") ? <Empty title="Shown to the owner only">Money older than the last 93 club days is shown to the owner only. Contact the club&apos;s owner for it.</Empty> : error ? <Problem what="the day's money" /> : (
         <div className="space-y-5">
           {r && (
             <section aria-label="Day totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -51,11 +56,23 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
           <Card title="Your cash drawer">
             <RecordedNotice>
             {session
-              ? <div className="space-y-2"><p className="text-sm">Open since {hhmm(session.opened_at, club.timezone)} · started with {money(session.float_cents)} · cash recorded since: <b>{money(session.cash_in_cents)}</b></p>
+              ? <div className="space-y-2"><p className="text-sm">Open since {openedBeforeToday(session.opened_at) ? `${prettyDate(bookingDate(session.opened_at, club.timezone))}, ` : ""}{hhmm(session.opened_at, club.timezone)} · started with {money(session.float_cents)} · cash recorded since: <b>{money(session.cash_in_cents)}</b></p>
+                  <p role="note" className={`text-sm ${openedBeforeToday(session.opened_at) ? "font-semibold text-sand-deep" : "text-muted"}`}>{openedBeforeToday(session.opened_at) ? "This drawer has been open since an earlier day. Count it and close it at the end of your shift." : "Count and close your drawer at the end of your shift."}</p>
                   <CloseDrawer slug={slug} session={session.session_id} expectedCents={session.float_cents + session.cash_in_cents} /></div>
               : <div className="space-y-2"><p className="text-sm text-muted">Cash payments are recorded into your open drawer. Card payments don&apos;t need one.</p><OpenDrawer slug={slug} club={club.club_id} /></div>}
             </RecordedNotice>
           </Card>
+
+          {openDrawers.length > 0 && (
+            <Card title={`Other drawers still open (${openDrawers.length})`} aside={<span className="text-muted">owner only</span>}>
+              <p className="mb-2 text-sm text-muted">Close a drawer for someone who can&apos;t: count the cash, choose why, and explain any difference. They stay recorded as its cashier. Record only payments, voids and refunds here; cash taken out for change or expenses is a difference to explain, not a payment.</p>
+              <ul className="space-y-3">{openDrawers.map((x) => (
+                <li key={x.session_id} className="rounded-xl border border-grid p-3">
+                  <p className="mb-2 text-sm"><b>{x.name ?? "A former member"}</b>{!x.current_member && " (no longer on the team)"} · open since {prettyDate(bookingDate(x.opened_at, club.timezone))} {hhmm(x.opened_at, club.timezone)} · should hold <b>{money(x.expected_cents)}</b></p>
+                  <OwnerCloseDrawer slug={slug} session={x.session_id} expectedCents={x.expected_cents} request={randomUUID()} cashier={x.name ?? "a former member"} />
+                </li>))}</ul>
+            </Card>
+          )}
 
           <Card title={`Still owed (${owing.length})`} aside={<span className="text-muted">record what the customer pays</span>}>
             <RecordedNotice>

@@ -8,22 +8,22 @@ $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T t
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 CONTROL=${CONTROL:-}   # rawdigits: phone matching on plain digits only (0142's behaviour), must FAIL C1–C5; substring: C0, C23
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement' | tail -1; }
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^SET$|^CONTEXT|^PL/pgSQL|^SQL statement' | tail -1; }
 n=0; f=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else f=$((f+1)); echo "FAIL $1: wanted [$3], got [$2]"; fi; }
 CED=c9000000-0000-4000-8000-0000000c0001; TRI=c9000000-0000-4000-8000-0000000c0002
 REC=c9000000-0000-4000-8000-00000000a003; OTH=c9000000-0000-4000-8000-00000000a004; PLY=c9000000-0000-4000-8000-00000000a006
 if [ "$CONTROL" = rawdigits ]; then
-  $PSQL -X -q -d $T -c "create or replace function phone_digits(p text) returns text language sql immutable strict as \$\$ select regexp_replace(p, '\D', '', 'g') \$\$" \
-        -c "create or replace function phone_query(p text) returns text language sql immutable strict as \$\$ select regexp_replace(p, '\D', '', 'g') \$\$" >/dev/null
-  echo "CONTROL rawdigits installed: $(q "select phone_digits('+961 3 123 456')")"
-  [ "$(q "select phone_digits('+961 3 123 456')")" = 9613123456 ] || { echo "control not installed"; exit 2; }
+  mutate_sql $T rawdigits "create or replace function phone_digits(p text) returns text language sql immutable strict as \$\$ select regexp_replace(p, '\D', '', 'g') \$\$;
+    create or replace function phone_query(p text) returns text language sql immutable strict as \$\$ select regexp_replace(p, '\D', '', 'g') \$\$" \
+    "select phone_digits('+961 3 123 456') = '9613123456' and phone_query('+961 3 123 456') = '9613123456'"
 fi
 if [ "$CONTROL" = substring ]; then   # matching anywhere in the number (11 Dec behaviour): C0 and C23 must fail
-  $PSQL -X -q -d $T -c "create or replace function phone_matches(p_stored text, p_query_digits text) returns boolean language sql immutable as \$\$ select coalesce(length(p_query_digits) >= 3 and phone_digits(coalesce(p_stored, '')) like '%' || p_query_digits || '%', false) \$\$" >/dev/null
-  [ "$(q "select phone_matches('70 999 888', '999')")" = t ] || { echo "control not installed"; exit 2; }
-  echo "CONTROL substring installed"
+  mutate_sql $T substring "create or replace function phone_digits_match(p_digits text, p_query_digits text) returns boolean language sql immutable as \$\$ select coalesce(length(p_query_digits) >= 3 and coalesce(p_digits, '') like '%' || p_query_digits || '%', false) \$\$" \
+    "select phone_matches('70 999 888', '999')"
 fi
+mutation_required
 CC=$(q "select id from courts where club_id = '$CED' order by sort limit 1"); TC=$(q "select id from courts where club_id = '$TRI' order by sort limit 1")
 # synthetic bookings written straight in (as the desk and the app leave them), on days 50–60 so nothing else is in the way
 mk() {  # club court day hour name phone [player]

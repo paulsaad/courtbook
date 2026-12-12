@@ -31,10 +31,10 @@ const club = (payment_mode: string) => ({
 }) as never;
 const COURTS = [{ id: "k1", club_id: "c1", name: "Court 1", sport: "padel", active: true, sort: 1 }] as never;
 
-async function panel(mode: string) {
+async function panel(mode: string, onlineOff = false) {
   MODE = mode;
   render(<PlayerGrid signedIn club={club(mode)} courts={COURTS} occ={[]} occError={false} date={tomorrow} hold={null}
-    preselect={{ date: tomorrow, time: "10:00", courtId: "k1", minutes: 60 }} sportNames={{ padel: "Padel" }} />);
+    preselect={{ date: tomorrow, time: "10:00", courtId: "k1", minutes: 60 }} sportNames={{ padel: "Padel" }} onlineOff={onlineOff} />);
   const dialog = screen.getByRole("dialog");
   await waitFor(() => expect(within(dialog).getByText("$20.00", { exact: false })).toBeTruthy());
   return dialog.textContent ?? "";
@@ -59,5 +59,12 @@ describe("club page booking panel and the club's payment mode (W1)", () => {
     expect(text).toContain("Reserve and pay $21.00");
     expect(text).toContain("Slot held 10 minutes while you pay");
     expect(text).toContain("Demo club: no real money is charged");
+  });
+  it("WS5 (device test 12 Dec): a real fee club while online payment is off: no offer to pay online, the app's words, Reserve disabled", async () => {
+    const text = await panel("fee_online", true);
+    expect(text).toContain("Online payment for this club isn't available at the moment. Book at the club's desk or contact the club.");
+    expect(text).not.toMatch(/booking fee now|Reserve and pay|while you pay|website/);
+    const btn = screen.getByRole("button", { name: "Online payment not available" }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
   });
 });

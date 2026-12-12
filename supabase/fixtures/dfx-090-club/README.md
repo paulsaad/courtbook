@@ -2,8 +2,25 @@
 
 Implements Aux's corrected plan (`docs/native/DEVICE-ACCEPTANCE-090.md` §1 on `cand/090-app-p1`, 11 Dec night) for
 the Galaxy A17 (lane **A**) and the iPhone 11 (lane **I**). **Nothing here has been loaded anywhere but a local scratch
-copy of `club090`.** Loading on staging needs a separate reviewed workflow (not written) and Paul's authorization for
-each load, as for `dfx-080-c9.1`.
+copy of `club090`.** On staging it runs only through the reviewed workflow (12 Dec, below) with Paul's phrase for each
+write, after the 0.9.0 drafts are applied there.
+
+**Staging workflow (12 Dec, Paul's priority 2; not run):** `staging-db.yml` actions `club_fixture_090_check | _load |
+_verify | _retire | _revoke | _recover` → `.github/scripts/club-fixture-090.sh`. Identity: the 0.8.0 fixture's proof
+(database, API, service key, same project) and the staging marker. The three files must match
+`.github/scripts/club-fixture-090/files.sha256`. Sign-ins: nine per generation through Supabase Auth, fixed ids
+`df09GG00-0000-4000-8000-0000000000KK`, confirmed e-mail, password from `STAGING_DEVICE_PASSWORD`. Phrases:
+
+| Action | Phrase (authorize) | Evidence |
+|---|---|---|
+| load (then verify) | `load club fixture dfx-090-club.1 on staging` | `g<N> <YYYY-MM-DD HH:00>` |
+| verify (rolled back) | — | `g<N> <YYYY-MM-DD HH:00>` |
+| retire (then: no sign-in, no session, clubs hidden) | `retire club fixture dfx-090-club.1 on staging` | `g<N>` |
+| revoke sessions (without retiring) | `revoke club fixture sessions on staging` | `g<N>` |
+| recover (a load that failed after its sign-ins) | `recover club fixture dfx-090-club.1 on staging` | `g<N>` |
+
+Local rehearsal: `.github/tests/staging-club-fixture-090.sh` (20 checks: refusals, load and verify, revoke, retire,
+recovery, everything outside the fixture identical).
 
 | File | What it does |
 |---|---|

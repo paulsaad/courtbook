@@ -30,13 +30,15 @@ ADM=c9000000-0000-4000-8000-00000000a005; ADM2=c9000000-0000-4000-8000-00000000a
 REC=c9000000-0000-4000-8000-00000000a003
 q "insert into auth.users (id, email) values ('$ADM2', 'admin2@club090.test'), ('$NEWO', 'newowner@club090.test')" >/dev/null
 q "update profiles set roles = '{player,admin}' where id = '$ADM2'" >/dev/null
-redef() { q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, \$x\$$3\$x\$); end \$\$"; }
+. supabase/tests/lib/mutate.sh
+redef() { mutate_fn $T "$1" "$2" "$3"; }   # review of #441 at 84c9c0d6: a stale pattern stops the suite (lib/mutate.sh)
 case "${CONTROL:-}" in
   nolock)  redef club_setup_admin_as "perform 1 from clubs where id = p_club and approved_at is null for share;" "perform 1 from clubs where id = p_club and approved_at is null;" ;;
   nolock2) redef club_publish_blockers "perform 1 from courts where club_id = p_club for share;" "null;" ;;
   forupdate) redef admin_set_club_published "from clubs where id = p_club for no key update;" "from clubs where id = p_club for update;" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
+mutation_required
 TOWN=$(q "select id from towns limit 1")
 newclub() {  # <slug>: a club set up by the admin, owner assigned by the admin, a receptionist; no court yet
   local c; c=$(as $ADM "insert into clubs (name, slug, is_demo) values ('Race $1', '$1', false) returning id")

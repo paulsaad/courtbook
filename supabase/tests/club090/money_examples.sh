@@ -8,6 +8,7 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_money_ex
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement' | tail -1; }
@@ -17,8 +18,9 @@ chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else f=$((f+1)); ec
 # CONTROL=nowaiver: booking_money forgets waivers in the balance → S1e and later fail
 if [ "${CONTROL:-}" = nowaiver ]; then
   def=$($PSQL -X -At -d $T -c "select pg_get_functiondef('booking_money'::regproc)"); mut=${def//" - n.waived - n.adjusted"/" - n.adjusted"}
-  [ "$mut" != "$def" ] || { echo "control not installed"; exit 2; }; printf '%s\n' "$mut" | $PSQL -X -q -d $T -v ON_ERROR_STOP=1 >/dev/null && echo "CONTROL nowaiver installed"
+  mutate_text $T nowaiver "$def" "$mut"
 fi
+mutation_required
 OWN=c9000000-0000-4000-8000-00000000a001; REC=c9000000-0000-4000-8000-00000000a003; PLY=c9000000-0000-4000-8000-00000000a006
 # the temporary club: whole-hour zone where now is 11:30–12:30 local; 08:00–23:00; 30-minute grid; cut-off 6 h
 TZ_=$(q "select case when o = 0 then 'Etc/GMT' when o > 0 then 'Etc/GMT-' || o else 'Etc/GMT+' || (-o) end from (select round(12 - (extract(hour from now() at time zone 'UTC') + extract(minute from now() at time zone 'UTC') / 60.0))::int o) x")

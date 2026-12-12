@@ -6,6 +6,7 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_owner
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement' | tail -1; }
@@ -24,10 +25,11 @@ q "insert into auth.users (id, email) select ('c9000000-0000-4000-8000-0000000f'
 fdef() { $PSQL -X -At -d $T -c "select pg_get_functiondef('admin_set_club_owner(uuid,uuid,text)'::regprocedure)"; }
 case "${CONTROL:-}" in
   "") ;;
-  oldassign) fdef | grep -v "raise exception 'owner_exists'" | $PSQL -X -q -d $T -v ON_ERROR_STOP=1 >/dev/null && echo "CONTROL oldassign";;
-  nolock)    fdef | grep -v "perform lock_club_members" | $PSQL -X -q -d $T -v ON_ERROR_STOP=1 >/dev/null && echo "CONTROL nolock";;
+  oldassign) o=$(fdef); mutate_text $T oldassign "$o" "$(printf '%s\n' "$o" | grep -v "raise exception 'owner_exists'")";;
+  nolock)    o=$(fdef); mutate_text $T nolock "$o" "$(printf '%s\n' "$o" | grep -v "perform lock_club_members")";;
   *) echo "unknown CONTROL"; exit 2;;
 esac
+mutation_required
 club() {  # slug active contact members(role:n ...) → club id
   local slug=$1 active=$2 contact=$3; shift 3
   q "insert into clubs (name, slug, active, is_demo, payment_mode, contact_phone, open_time, close_time) values ('Club $slug', '$slug', $active, false, 'at_desk', $contact, '07:00', '23:00')" >/dev/null

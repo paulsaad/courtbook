@@ -5,6 +5,7 @@
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_late_t
+. supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^DETAIL' | tail -1; }
@@ -75,7 +76,7 @@ chk "L10 the audit table is unreadable to the desk directly (definer functions o
 
 # WS11 (11 Dec, campaign III): the no-show freed the court and someone booked it since. Was: Postgres' raw exclusion
 # error ("conflicting key value violates exclusion constraint"). Now a precise code, and nothing kept.
-[ "${CONTROL:-}" = rawrebook ] && { q "create or replace function assert_no_rebooking(p_booking uuid) returns void language sql as 'select'" >/dev/null; echo "CONTROL rawrebook: no rebooking check (L11b must fail)"; }
+[ "${CONTROL:-}" = rawrebook ] && { mutate_sql $T rawrebook "create or replace function assert_no_rebooking(p_booking uuid) returns void language sql as 'select'" "select prosrc = 'select' from pg_proc where proname = 'assert_no_rebooking'"; echo "CONTROL rawrebook: no rebooking check (L11b must fail)"; }
 B5=$(mk 13 0); as $REC "select mark_no_show('$B5')" >/dev/null 2>&1 || true
 TOOK=$(q "insert into bookings (club_id, court_id, start_at, end_at, status, source, guest_name, price_usd, fee_usd, created_by)
           select club_id, court_id, start_at, end_at, 'confirmed', 'staff', 'Took the freed court', 30, 0, '$REC' from bookings where id = '$B5' returning id" | head -1)
@@ -87,5 +88,6 @@ chk "L11c ...and nothing was kept: B5 still a no-show, not arrived, no audit row
 
 echo
 echo "$n checks, $fails failed"
+mutation_required
 [ $fails = 0 ] && echo "LATE ARRIVAL: PASS" || echo "LATE ARRIVAL: FAIL"
 [ $fails = 0 ]

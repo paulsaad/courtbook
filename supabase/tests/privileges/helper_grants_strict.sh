@@ -11,7 +11,7 @@ PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; F=supabase/drafts/0144_internal_helper_
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
 fresh() { $PSQL -X -q -d postgres -c "drop database if exists $1" -c "create database $1 template $2" >/dev/null 2>&1; }
-apply() { $PSQL -X -q -v ON_ERROR_STOP=1 -d $1 -f $F 2>&1 | grep -E 'ERROR' | sed 's/^.*ERROR:  //' | cut -c1-140; }
+apply() { $PSQL -X -q -v ON_ERROR_STOP=1 -d $1 -1 -f $F 2>&1 | grep -E 'ERROR' | sed 's/^.*ERROR:  //' | cut -c1-140; }
 granted() { $PSQL -X -At -d $1 -c "select has_function_privilege('authenticated', 'unread_conversation_count()', 'execute')"; }
 trap 'for d in hs_final hs_mid hs_grant hs_missing hs_kept; do $PSQL -X -q -d postgres -c "drop database if exists $d" >/dev/null 2>&1; done' EXIT
 [ "$($PSQL -X -At -d $SRC -c "select has_function_privilege('authenticated', 'unread_conversation_count()', 'execute')")" = t ] || { echo "needs $SRC built without 0144"; exit 2; }

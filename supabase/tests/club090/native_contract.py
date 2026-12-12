@@ -16,7 +16,7 @@ import json, os, re, subprocess, sys
 
 DB = os.environ.get("CONTRACT_DB", "club090")
 DOC = os.path.join(os.path.dirname(__file__), "../../../docs/club/090/08-NATIVE-CONTRACT.md")
-VERSION = "1.0.0"
+VERSION = "1.1.0"   # 12 Dec: Paul's decisions D1, E3, P4 (operations added; nothing removed or renamed)
 
 # the operations the club workspace uses: Aux's native calls (club/090-native 1ace3640, mobile/) and the website's
 # /staff pages, restricted to club work; plus every 0.9.0 draft operation an authenticated user may execute
@@ -32,11 +32,13 @@ OPS = {
     "Calendar reads": ["desk_bookings", "desk_cancelled_bookings", "desk_occupancy", "desk_booking", "desk_marks", "desk_day_version",
                        "desk_payment_states", "club_booking_ledger", "club_booking_attendance", "club_courts_free_now", "club_recent_guests", "club_booking_contacts", "club_find_bookings",
                        "club_day_slots", "club_hours_on", "club_hours_week", "club_date_exceptions", "club_bookings_outside_hours_list"],
-    "Booking lifecycle (desk)": ["staff_book_req", "desk_request_outcome", "desk_withdraw_request", "staff_book", "quote_move", "move_booking_priced", "club_cancel_booking", "mark_arrived", "undo_arrived", "mark_no_show", "undo_no_show", "register_late_arrival", "shorten_booking", "propose_reschedule", "withdraw_reschedule", "desk_reschedule_proposals"],
+    "Booking lifecycle (desk)": ["staff_book_req", "desk_request_outcome", "desk_withdraw_request", "staff_book", "quote_move", "move_booking_priced", "club_cancel_booking", "mark_arrived", "undo_arrived", "mark_no_show", "undo_no_show", "club_cancel_after_arrival", "cancel_after_arrival_reason_codes", "register_late_arrival", "shorten_booking", "propose_reschedule", "withdraw_reschedule", "desk_reschedule_proposals"],
     "Court time": ["staff_block", "staff_block_series", "staff_end_block_series", "club_set_hours"],
     "Booking notes (draft 0145)": ["add_booking_note", "booking_notes_list", "withdraw_booking_note"],
     "Money": ["my_cash_session", "open_cash_session", "close_cash_session", "record_reception_payment", "void_reception_payment",
-              "owner_money_entry", "club_money_day", "club_staff_close", "club_staff_close_check"],
+              "owner_money_entry", "club_money_day", "club_staff_close", "club_staff_close_check",
+              "club_open_drawers", "owner_close_cash_session", "drawer_close_reason_codes"],
+    "Customer privacy (draft 0151)": ["club_remove_guest_details", "removal_identity_codes", "club_removal_requests"],
 }
 
 # what the database cannot say. Keys: idem (idempotency), page (paging/limits), time (clock and dates), money, note.
@@ -99,7 +101,20 @@ NOTES = {
     "void_reception_payment": {"idem": "Idempotent by p_request: the same void again returns the original void.", "time": "Within 24 h and while its drawer is open; later: too_late_ask_owner / session_closed_ask_owner."},
     "owner_money_entry": {"idem": "Idempotent by p_request (kind, amount, method and reason must match: else request_conflict).", "money": "Integer cents."},
     "open_cash_session": {"money": "Float in integer cents."},
-    "close_cash_session": {"money": "Integer cents; returns the difference counted − expected (a non-zero difference needs p_note)."},
+    "close_cash_session": {"money": "Integer cents; returns the difference counted − expected (a non-zero difference needs p_note).",
+                           "note": "D2 (12 Dec): a drawer may stay open across midnight; the app reminds the cashier to close it at the end of the shift. D3: cash taken out or put in for anything but a booking is a difference to explain in p_note, never a payment or a refund."},
+    "club_cancel_booking": {"note": "E3 (12 Dec): a checked-in booking is refused with arrived_cancel_needs_reason (a database trigger, so it is not in the list read from the body); offer club_cancel_after_arrival to a manager or the owner instead."},
+    "club_open_drawers": {"note": "D1 (12 Dec): owner only. Every open drawer of the club with its cashier, opening time and expected cash. The owner's own drawer is in the list too (close it with close_cash_session)."},
+    "owner_close_cash_session": {"idem": "p_request is unique per closing: the same request answers the first result with replayed=true.",
+                                 "money": "Integer cents. The cashier stays opened_by; the owner is recorded as closed_by, close_kind 'owner', with the reason code and the time; an access-log entry names the cashier. A difference, or the reason 'other', needs p_note.",
+                                 "note": "D1 (12 Dec): owner only (forbidden otherwise), never the owner's own drawer (use_own_close). Removing a member's access is never blocked by an open drawer; this is how the owner closes it. A closed drawer cannot change (drawer_closed_immutable)."},
+    "drawer_close_reason_codes": {"note": "The reason codes owner_close_cash_session accepts, in display order."},
+    "club_cancel_after_arrival": {"idem": "p_request is unique: a replay answers the first result.",
+                                  "money": "Club-caused: the court price is no longer owed; what was paid is owed back (refund_due_cents; the owner refunds, E2), an app credit is refunded. Money figures before the cancellation are recorded with the event.",
+                                  "note": "E3 (12 Dec): manager or owner only. The booking must be confirmed and checked in (not_arrived, not_confirmed). The reason code is required and recorded. The ordinary cancellations (club_cancel_booking, the player's own) answer arrived_cancel_needs_reason for a checked-in booking."},
+    "cancel_after_arrival_reason_codes": {"note": "The reason codes club_cancel_after_arrival accepts, in display order."},
+    "club_remove_guest_details": {"note": "P4 (12 Dec): explicit booking selection (p_bookings) and an identity check code (p_identity, removal_identity_codes); without one: identity_not_verified. Manager or owner. Breaking change from the 11 Dec signature (p_identity added); the website is the only caller."},
+    "removal_identity_codes": {"note": "How the staff member checked who is asking; recorded as a code, never a document number."},
     "club_money_day": {"time": "p_day is the club's local date.", "money": "Integer cents."},
 }
 

@@ -138,7 +138,7 @@ begin
                 'cancelled', count(*) filter (where x.status = 'cancelled'),
                 'no_shows', count(*) filter (where x.status = 'no_show'),
                 'still_to_come', count(*) filter (where x.status = 'confirmed' and x.start_at > v_now))
-              from bookings x where x.club_id = p_club and x.start_at <@ day_r),
+              from bookings x where x.club_id = p_club and x.start_at >= lower(day_r) and x.start_at < upper(day_r)),   -- WS17: index-bounded
     'closures_today', (select count(*) from blocks b join courts k on k.id = b.court_id
                         where k.club_id = p_club and b.period && open_r),
     'upcoming_7d', (select count(*) from bookings x where x.club_id = p_club and x.status = 'confirmed'
@@ -175,10 +175,10 @@ begin
                'card_cents', coalesce(sum(case when l.method = 'card' then l.amount_cents end) filter (where l.kind in ('payment', 'void')), 0),
                'refunded_cents', coalesce(sum(l.amount_cents) filter (where l.kind = 'refund'), 0))
         into m from club_ledger l
-       where l.club_id = p_club and l.recorded_at <@ tstzrange(v_day::timestamp at time zone c.timezone, (v_day + 1)::timestamp at time zone c.timezone);
+       where l.club_id = p_club and l.recorded_at >= v_day::timestamp at time zone c.timezone and l.recorded_at < (v_day + 1)::timestamp at time zone c.timezone;   -- WS17
       m := m || jsonb_build_object('outstanding_today_cents',
              (select coalesce(sum(bm.outstanding_cents), 0) from bookings x cross join lateral booking_money(x.id) bm
-               where x.club_id = p_club and x.start_at <@ day_r and x.end_at <= v_now and x.status in ('confirmed', 'no_show')));
+               where x.club_id = p_club and x.start_at >= lower(day_r) and x.start_at < upper(day_r) and x.end_at <= v_now and x.status in ('confirmed', 'no_show')));
     end if;
     r := r || jsonb_build_object('money', m);
   else
@@ -326,7 +326,9 @@ begin
          (select count(*)::int from club_ledger l where l.booking_id = b.id)
     from bookings b join courts k on k.id = b.court_id left join profiles p on p.id = b.player_id
     cross join lateral booking_money(b.id) m
-   where b.club_id = p_club and b.start_at <@ r and b.status in ('confirmed', 'no_show', 'cancelled')
+   -- Campaign IV (WS17): the bounds written out so bookings_club_start_idx bounds the scan (a range containment alone
+   -- read every booking of the club: 260 ms at 63,000 bookings); the same rows
+   where b.club_id = p_club and b.start_at >= lower(r) and b.start_at < upper(r) and b.status in ('confirmed', 'no_show', 'cancelled')
    order by b.start_at, k.sort, k.name;
 end $$;
 revoke all on function club_money_day(uuid, date) from public, anon;
