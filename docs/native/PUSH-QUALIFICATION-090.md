@@ -95,7 +95,7 @@ booking rows. Read the rows above with P1–P4 in place of Alpha–Delta.
 | Row | Start | Do | Pass when | Badge row |
 |---|---|---|---|---|
 | PQ-18 | A17 background | Staff makes a walk-in for P1 from the desk (new booking) | A "booking confirmed" notification; tap opens that booking | yes |
-| PQ-19 | iPhone closed | P1 accepts P2's join request (game approval) | Banner "you're in"; tap opens the game; badge +1 | yes |
+| PQ-19 | iPhone closed | P1 accepts P2's join request (game approval) | A banner saying the request was accepted; tap opens the game; badge +1 | yes |
 | PQ-20 | A17 closed | P2, P3 and P4 each send P1 a message (3 conversations at once) | Badge **3** (unread conversations, not messages); reading one conversation → **2** | yes |
 | PQ-21 | A17 closed | P2 sends 5 messages in one conversation | Badge stays at **1** for that conversation; tray may group them | yes |
 | PQ-22 | Both phones P1 | Read the Bell on the iPhone, then quickly open the A17 | The A17 never shows a higher number after a lower one for the same state (old answers are ignored: generation `g`); within about a minute it matches | yes |
