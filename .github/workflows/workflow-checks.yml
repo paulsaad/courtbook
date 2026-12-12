@@ -40,6 +40,13 @@ jobs:
         run: python3 .github/tests/staging-verify-steps.py
       - name: Staging backup proof over HTTP (redirected log downloads never carry the token; auth failures one line)
         run: python3 .github/tests/staging-backup-proof-http.py
+      - name: Live backup proof over HTTP (F-LB1; the same safe download as the staging proof)
+        run: python3 .github/tests/live-backup-proof-http.py
+      - name: Read-only database sessions (F-RO1; one read-only transaction, not PGOPTIONS; throwaway local server)
+        run: |
+          sudo apt-get update -qq >/dev/null   # the runner image's package index can be stale (404 on libevent, 10 Dec)
+          sudo apt-get install -y -qq pgbouncer >/dev/null   # P: a real transaction pooler in front of the throwaway server
+          bash .github/tests/readonly-sessions.sh
       - name: Which EAS environment, database and switches each app gets; nothing changed when refused
         run: bash .github/scripts/eas-app-env.test.sh
       - name: An iOS pilot build needs valid App Store signing credentials (mocked answers)

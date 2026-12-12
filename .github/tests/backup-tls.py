@@ -151,7 +151,7 @@ check("the local Auth is pinned to the hosted version before the local start",
       and start.index("gotrue-version") < start.index("supabase start") and start.index("supabase init") < start.index("gotrue-version"))
 counts = str(BY[SOURCE_STEPS[1]]["run"])
 check("the source versions are read in the counts step (verified TLS, read only) and never fail the backup",
-      "/tmp/source-versions.txt" in counts and "default_transaction_read_only=on" in counts.split("ver()")[1].split("\n")[0]
+      "/tmp/source-versions.txt" in counts and ".github/scripts/ro-psql" in counts.split("ver()")[1].split("\n")[0]
       and "|| echo unreadable" in counts)
 check("the source versions file is removed at the end",
       "/tmp/source-versions.txt" in str(BY["Remove everything unencrypted from the runner"]["run"]))

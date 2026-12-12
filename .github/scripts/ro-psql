@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# psql, read only for the whole session (F-RO1): same arguments as psql. Every session is ONE read-only,
+# repeatable-read transaction (readonly.psqlrc), never committed. -X is dropped (it would skip that start-up file);
+# no other start-up file is read (PGSYSCONFDIR points nowhere, PSQLRC is ours).
+# The files and statements run through it must not end the transaction themselves (BEGIN/COMMIT/ROLLBACK/END/ABORT):
+# .github/tests/readonly-sessions.sh checks every file the workflows give it.
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+args=()
+for a in "$@"; do [ "$a" = -X ] || [ "$a" = --no-psqlrc ] || args+=("$a"); done
+export PSQLRC="$here/readonly.psqlrc" PGSYSCONFDIR=/nonexistent/courtbook-ro
+exec psql "${args[@]}"

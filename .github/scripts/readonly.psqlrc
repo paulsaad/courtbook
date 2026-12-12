@@ -1,0 +1,13 @@
+-- F-RO1: start-up file for .github/scripts/ro-psql. The WHOLE psql session runs as ONE transaction that is read only
+-- and sees one snapshot (repeatable read). It does not rely on PGOPTIONS or on a session SET, which the Supabase
+-- pooler (Supavisor) ignores or (in transaction mode) does not keep from one statement to the next: an explicit
+-- transaction is held on one database connection until it ends. Nothing is ever committed: psql ends the session and
+-- the transaction is rolled back. If the guard below fails, the transaction is aborted and every later statement of
+-- the session is refused ("current transaction is aborted"): it fails closed.
+\set QUIET on
+start transaction isolation level repeatable read, read only;
+-- second belt: if a file ends the transaction after all (it must not: the test S2 refuses such files), the session's
+-- default stays read only on a direct or session-mode connection (committed with that transaction)
+set default_transaction_read_only = on;
+do $ro$ begin if current_setting('transaction_read_only') <> 'on' then raise exception 'F-RO1: this session is not read only'; end if; end $ro$;
+\set QUIET off

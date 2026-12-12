@@ -7,7 +7,8 @@
 # The whole result is printed either way. No rows, or a psql error, is a failure too.
 set -uo pipefail
 db=$1; file=$2; required=$3
-out=$(psql "$db" -X -v ON_ERROR_STOP=1 -At -F '|' -c "set default_transaction_read_only = on" -f "$file" 2>&1) \
+# F-RO1: one read-only transaction for the whole file (a session SET is not kept by a transaction pooler)
+out=$("$(dirname "${BASH_SOURCE[0]}")/ro-psql" "$db" -v ON_ERROR_STOP=1 -At -F '|' -f "$file" 2>&1) \
   || { echo "$out"; echo "::error::$file could not run"; exit 1; }
 rows=$(echo "$out" | grep '|' || true)
 [ -n "$rows" ] || { echo "$out"; echo "::error::$file returned no rows"; exit 1; }

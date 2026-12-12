@@ -8,7 +8,7 @@
 #                  printing its roles before and after. Needs Paul's approval. Nothing else changes.
 set -euo pipefail
 : "${DB:?DB missing}"
-q() { psql "$DB" -X -q -v ON_ERROR_STOP=1 -At -F ' | ' "$@"; }
+q() { ${PSQL_CMD:-psql} "$DB" -X -q -v ON_ERROR_STOP=1 -At -F ' | ' "$@"; }
 q -c "do \$\$ begin if to_regclass('staging_meta.applied') is null then raise exception 'not the staging database (no staging marker)'; end if; end \$\$;"
 
 case "${1:-}" in
