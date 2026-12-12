@@ -152,10 +152,9 @@ export default function PrivacyPage() {
             <Pending kind="legal">Confirm the list, where each provider processes data, and the wording on transfers
             outside Lebanon.</Pending></li>
           <li><b>OpenFreeMap</b> (openfreemap.org) supplies the app’s map images. It is not our service provider: your
-            phone asks it for the images directly. Its own privacy notice says that its access logs do not keep IP
-            addresses, its error logs may keep the IP address and the address requested, and its logs are deleted after 7
-            days (up to 30 days for records kept during a security incident); it uses no cookies, and may deliver the
-            images through Cloudflare. The list of clubs and the club page work without the map.{" "}
+            phone asks it for the images directly. Its own privacy notice (openfreemap.org/privacy) says that its access
+            logs do not keep IP addresses, that its error logs may keep the IP address and the address requested, how
+            long it keeps its logs, that it uses no cookies, and that it may deliver the images through Cloudflare. The list of clubs and the club page work without the map.{" "}
             <Pending kind="legal">Confirm how to describe an independent service the phone contacts directly.</Pending></li>
           <li><Pending kind="legal">When the law requires us to share information, for example with a court or the
             police.</Pending></li>
