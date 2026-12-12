@@ -125,3 +125,20 @@ describe("WS7: the map adds no route around booking_quote / reserve_quoted", () 
     expect(src("components/ClubMapParts.tsx")).toMatch(/pathname: "\/club\/\[id\]"/);
   });
 });
+
+describe("selectionCluster (12 Dec): the card follows the tapped clubs, not a grid key", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { selectionCluster } = require("../lib/clubMap");
+  const mk = (id: string, lat: number, free = true) => ({ id, name: id.toUpperCase(), point: { lat, lng: 35.5 }, free, starts: free ? ["x"] : [] });
+  const clubs = [mk("a", 33.9), mk("b", 33.91, false), mk("c", 34.4)];
+  it("keeps the tapped clubs together whatever the current grid, free first", () => {
+    const cl = selectionCluster(clubs, ["b", "a"]);
+    expect(cl.clubs.map((c: { id: string }) => c.id)).toEqual(["a", "b"]);
+    expect(cl.point.lat).toBeCloseTo(33.905);
+  });
+  it("a club that left (filters) drops out; none left → no card", () => {
+    expect(selectionCluster(clubs, ["a", "gone"]).clubs).toHaveLength(1);
+    expect(selectionCluster(clubs, ["gone"])).toBeNull();
+    expect(selectionCluster(clubs, null)).toBeNull();
+  });
+});

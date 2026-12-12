@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -9,12 +10,15 @@ import { CourtLines } from "./CourtLines";
 import { useClubCovers } from "../lib/clubInfo";
 import { useSportName } from "../lib/sportNames";
 import { clusterLabel, markerLabel, type Cluster, type MapClub } from "../lib/clubMap";
+import type { ClubDay } from "../lib/courts";
 import { color, font, radius, space, TOUCH } from "../lib/theme";
 
 /**
  * WS1/WS5: what the map shows around the map itself, shared by the native map (ClubMap.tsx) and the web preview
- * (ClubMap.web.tsx). The preview card sits at the bottom; the zoom and recentre controls sit at the top right, so the
- * card never covers them.
+ * (ClubMap.web.tsx). Layout (12 Dec): NOTHING is drawn over the map. The legend and the zoom and recentre controls are a
+ * toolbar above it; the preview card opens below it and the map gets shorter (never under MAP_MIN_VISIBLE). So no
+ * marker is ever hidden under a control or the card, the provider's logo and legal link (Google bottom left, Apple
+ * bottom) are never covered, and large text grows the toolbar and the card instead of overlapping the map.
  */
 
 /** Opens the existing club page, exactly as a list card does: the booking journey is unchanged (booking_quote,
@@ -23,8 +27,8 @@ export function openClub(c: MapClub, date: string, sport: string | null) {
   router.push({ pathname: "/club/[id]", params: { id: c.id, name: c.name, date, ...(sport ? { sport } : {}) } });
 }
 
-/** The preview may use the map's height minus the controls row: it never covers + − and recentre. */
-export const previewMax = (mapHeight: number) => Math.max(120, mapHeight - 64);
+/** The card never takes more than this share of the window; past it, the card scrolls. */
+export const previewMax = (windowHeight: number) => Math.max(200, Math.round(windowHeight * 0.55));
 
 /** The marker's look: emerald with free times, grey without; a count when several clubs share the spot. */
 export function MarkerBody({ cluster, selected }: { cluster: Cluster; selected: boolean }) {
@@ -38,22 +42,29 @@ export function MarkerBody({ cluster, selected }: { cluster: Cluster; selected: 
 }
 export const markerA11y = (cl: Cluster, timeOf: (iso: string) => string) => (cl.clubs.length > 1 ? clusterLabel(cl) : markerLabel(cl.clubs[0], timeOf));
 
-export function MapControls({ onZoomIn, onZoomOut, onRecenter, recenterLabel }: { onZoomIn: () => void; onZoomOut: () => void; onRecenter: () => void; recenterLabel: string }) {
+/** Above the map: the legend (left, wraps with large text) and the controls (right). Never over the map. */
+export function MapControls({ onZoomIn, onZoomOut, onRecenter, recenterLabel, onLayout }: { onZoomIn: () => void; onZoomOut: () => void; onRecenter: () => void; recenterLabel: string; onLayout?: (h: number) => void }) {
   return (
-    <View style={styles.controls} pointerEvents="box-none">
-      <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" onPress={onZoomIn} style={styles.ctrl} testID="map-zoom-in"><Text style={styles.ctrlText}>+</Text></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={onZoomOut} style={styles.ctrl} testID="map-zoom-out"><Text style={styles.ctrlText}>−</Text></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={recenterLabel} onPress={onRecenter} style={styles.ctrl} testID="map-recenter"><Icon name="compass" size={20} color={color.cedar} /></Pressable>
+    <View style={styles.toolbar} testID="map-toolbar" onLayout={(e) => onLayout?.(Math.round(e.nativeEvent.layout.height))}>
+      <View style={styles.legend} testID="map-legend" accessible accessibilityLabel="Green markers: free times. Grey markers: no free times on this day.">
+        <View style={styles.legendItem}><View style={[styles.dot, styles.pinFree]} /><Text variant="caption">Free times</Text></View>
+        <View style={styles.legendItem}><View style={[styles.dot, styles.pinNone]} /><Text variant="caption">None this day</Text></View>
+      </View>
+      <View style={styles.controls}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" onPress={onZoomIn} style={styles.ctrl} testID="map-zoom-in"><Text style={styles.ctrlText} maxFontSizeMultiplier={1.3}>+</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={onZoomOut} style={styles.ctrl} testID="map-zoom-out"><Text style={styles.ctrlText} maxFontSizeMultiplier={1.3}>−</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={recenterLabel} onPress={onRecenter} style={styles.ctrl} testID="map-recenter"><Icon name="compass" size={20} color={color.cedar} /></Pressable>
+      </View>
     </View>
   );
 }
 
 /** The card for one club (or the short list for a cluster). The free times are a reading, not a reservation. */
-export function MapPreview({ cluster, date, sport, onClose, onPick, maxHeight }: { cluster: Cluster; date: string; sport: string | null; onClose: () => void; onPick: (c: MapClub) => void; maxHeight: number }) {
+export function MapPreview({ cluster, date, sport, onClose, onPick, maxHeight, onLayout }: { cluster: Cluster; date: string; sport: string | null; onClose: () => void; onPick: (c: MapClub) => void; maxHeight: number; onLayout?: (h: number) => void }) {
   const sportName = useSportName();
   if (cluster.clubs.length > 1) {
     return (
-      <View style={[styles.card, { maxHeight }]} testID="map-preview-cluster">
+      <View style={[styles.card, { maxHeight }]} testID="map-preview-cluster" onLayout={(e) => onLayout?.(Math.round(e.nativeEvent.layout.height))}>
         <View style={styles.cardHead}>
           <Text variant="strong" style={{ flex: 1 }}>{`${cluster.clubs.length} clubs here`}</Text>
           <CloseButton onClose={onClose} />
@@ -72,10 +83,10 @@ export function MapPreview({ cluster, date, sport, onClose, onPick, maxHeight }:
     );
   }
   const c = cluster.clubs[0];
-  return <ClubPreview club={c} date={date} sport={sport} sportName={sportName} onClose={onClose} maxHeight={maxHeight} />;
+  return <ClubPreview club={c} date={date} sport={sport} sportName={sportName} onClose={onClose} maxHeight={maxHeight} onLayout={onLayout} />;
 }
 
-function ClubPreview({ club: c, date, sport, sportName, onClose, maxHeight }: { club: MapClub; date: string; sport: string | null; sportName: (s: string) => string; onClose: () => void; maxHeight: number }) {
+function ClubPreview({ club: c, date, sport, sportName, onClose, maxHeight, onLayout }: { club: MapClub; date: string; sport: string | null; sportName: (s: string) => string; onClose: () => void; maxHeight: number; onLayout?: (h: number) => void }) {
   // only the selected club's picture is fetched (WS4: never every marker's)
   const covers = useClubCovers([c.id]);
   const cover = covers.data?.get(c.id) ?? null;
@@ -83,7 +94,7 @@ function ClubPreview({ club: c, date, sport, sportName, onClose, maxHeight }: { 
   const sports = c.sports.map(sportName).join(", ");
   const from = sport ? null : c.priceFrom;
   return (
-    <ScrollView style={[styles.card, { maxHeight }]} contentContainerStyle={{ gap: 8 }} testID="map-preview" nestedScrollEnabled>
+    <ScrollView style={[styles.card, { maxHeight }]} contentContainerStyle={{ gap: 8 }} testID="map-preview" nestedScrollEnabled onLayout={(e) => onLayout?.(Math.round(e.nativeEvent.layout.height))}>
       <View style={styles.cardHead}>
         <View style={styles.thumb}>
           {cover ? <Image source={{ uri: cover }} style={styles.thumbImg} contentFit="cover" accessible={false} /> : <CourtLines opacity={0.3} width={56} height={56} right={0} top={0} />}
@@ -114,18 +125,51 @@ function CloseButton({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Above the map: what is drawn, what is not, and that free times are a reading. */
-export function MapNotes({ placed, unplaced, freshness, outside, onShowList }: { placed: number; unplaced: number; freshness: string; outside: boolean; onShowList: () => void }) {
+/**
+ * Above the map: what is drawn, what is not, and that free times are a reading.
+ * 12 Dec (item 4): the list shows only clubs WITH free times; the map also shows clubs without any on this day (grey),
+ * so a player sees every club near them. A club without a map point is never guessed onto the map: it is listed here,
+ * by name, whether or not it has free times (the list alone would miss one with none), and opens its club page.
+ */
+export const UNPLACED_SHOWN = 8;
+/** Above the map, kept short so the map stays high on the screen: the reading time, abroad, empty, and a pointer to
+ *  the clubs listed under the map. */
+export function MapNotes({ placed, unplaced, freshness, outside }: { placed: number; unplaced: number; freshness: string; outside: boolean }) {
   return (
     <View style={styles.notes} testID="map-notes">
       <Text variant="caption">{freshness}</Text>
       {outside ? <Text variant="caption" testID="map-outside">You seem to be outside Lebanon, so the map shows all of Lebanon.</Text> : null}
-      {unplaced > 0 ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${unplaced} ${unplaced === 1 ? "club has" : "clubs have"} no map point. Show the list`} onPress={onShowList} testID="map-unplaced">
-          <Text variant="caption" style={{ color: color.cedar, textDecorationLine: "underline" }}>{`${unplaced} ${unplaced === 1 ? "club isn't" : "clubs aren't"} on the map (no map point yet): see the list`}</Text>
-        </Pressable>
-      ) : null}
+      {unplaced > 0 && placed > 0 ? <Text variant="caption" testID="map-unplaced-hint">{`${unplaced} ${unplaced === 1 ? "club isn't" : "clubs aren't"} on the map yet: listed under the map.`}</Text> : null}
       {placed === 0 && unplaced === 0 ? <Text testID="map-empty">No clubs match these choices. Try another day, sport or area.</Text> : null}
+    </View>
+  );
+}
+
+/** Under the map: what grey means, and every club without a map point, by name (with or without free times). */
+export function MapBelow({ placed, unplaced, date, sport, timeOf }: { placed: number; unplaced: ClubDay[]; date: string; sport: string | null; timeOf: (c: ClubDay) => string }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? unplaced : unplaced.slice(0, UNPLACED_SHOWN);
+  return (
+    <View style={[styles.notes, { paddingBottom: space.lg }]} testID="map-below">
+      {placed > 0 ? <Text variant="caption" testID="map-grey-note">Grey markers are clubs with no free times on this day. The list shows only clubs with free times.</Text> : null}
+      {unplaced.length > 0 ? (
+        <View testID="map-unplaced" style={{ gap: 2, paddingTop: 4 }}>
+          <Text variant="caption">{`${unplaced.length} ${unplaced.length === 1 ? "club isn't" : "clubs aren't"} on the map yet (no map point):`}</Text>
+          {shown.map((c) => (
+            <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Open ${c.name}, ${c.starts.length ? `free times from ${timeOf(c)}` : "no free times on this day"}`}
+              onPress={() => openClub({ id: c.id, name: c.name } as MapClub, date, sport)} style={styles.unplacedRow} testID={`map-unplaced-${c.id}`}>
+              <View style={[styles.dot, c.starts.length ? styles.pinFree : styles.pinNone]} />
+              <Text style={{ flex: 1, color: color.cedar }}>{c.name}</Text>
+              <Text variant="secondary">{c.starts.length ? `from ${timeOf(c)}` : "nothing free"}</Text>
+            </Pressable>
+          ))}
+          {unplaced.length > UNPLACED_SHOWN ? (
+            <Pressable accessibilityRole="button" onPress={() => setAll((v) => !v)} style={styles.unplacedRow} testID="map-unplaced-more">
+              <Text style={{ color: color.cedar, textDecorationLine: "underline" }}>{all ? "Show fewer" : `Show all ${unplaced.length}`}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -137,11 +181,14 @@ export const styles = StyleSheet.create({
   pinSelected: { transform: [{ scale: 1.2 }], borderColor: color.red ?? color.cedarDeep },
   pinText: { fontFamily: font.semibold, fontSize: 14, color: color.onDark },
   pinTextNone: { color: color.muted },
-  // one row at the top right: the preview card (bottom) never reaches it, even on a 280 dp map (A17 with every filter)
-  controls: { position: "absolute", top: space.sm, right: space.sm, gap: 8, flexDirection: "row" },
+  toolbar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: space.sm, paddingVertical: 6, backgroundColor: color.card, borderTopWidth: 1, borderColor: color.line },
+  legend: { flexDirection: "row", flexWrap: "wrap", gap: 12, flexShrink: 1 },
+  legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
+  controls: { gap: 8, flexDirection: "row", marginLeft: "auto" },
+  unplacedRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TOUCH },
   ctrl: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, alignItems: "center", justifyContent: "center" },
   ctrlText: { fontFamily: font.semibold, fontSize: 22, color: color.cedar },
-  card: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14, gap: 8 },
+  card: { margin: space.sm, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14, gap: 8 },
   cardHead: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   thumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: color.cedarDeep, overflow: "hidden" },
   thumbImg: { width: 56, height: 56 },
