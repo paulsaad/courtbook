@@ -10,7 +10,8 @@ import { CourtLines } from "./CourtLines";
 import { useClubCovers } from "../lib/clubInfo";
 import { useSportName } from "../lib/sportNames";
 import { clusterLabel, markerLabel, type Cluster, type MapClub } from "../lib/clubMap";
-import { MAP_CREDITS } from "../lib/mapStyle";
+import { MAP_CREDIT_LINKS } from "../lib/mapStyle";
+import { openLegalPage } from "../lib/legal";
 import type { ClubDay } from "../lib/courts";
 import { color, font, radius, space, TOUCH } from "../lib/theme";
 
@@ -46,8 +47,13 @@ export const markerA11y = (cl: Cluster, timeOf: (iso: string) => string) => (cl.
 /** Directly under the map, always visible: the map data credits (OpenStreetMap's attribution guideline). */
 export function MapCredits() {
   return (
-    <View style={styles.credits} testID="map-credits" accessible accessibilityLabel={`Map data: ${MAP_CREDITS.replace(/·/g, ",")}`}>
-      <Text variant="caption" style={{ color: color.muted }} maxFontSizeMultiplier={1.4}>{MAP_CREDITS}</Text>
+    <View style={styles.credits} testID="map-credits">
+      {MAP_CREDIT_LINKS.map((l, i) => (
+        <Pressable key={l.url} accessibilityRole="link" accessibilityLabel={`Map data: ${l.label.replace("©", "copyright")}. Opens ${new URL(l.url).host}`}
+          hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} onPress={() => void openLegalPage(l.url)} testID={`map-credit-${i}`}>
+          <Text variant="caption" style={{ color: color.muted, textDecorationLine: "underline" }} maxFontSizeMultiplier={1.4}>{l.label}</Text>
+        </Pressable>
+      )).flatMap((el, i) => i === 0 ? [el] : [<Text key={`sep${i}`} variant="caption" style={{ color: color.muted }} maxFontSizeMultiplier={1.4} importantForAccessibility="no"> · </Text>, el])}
     </View>
   );
 }
@@ -194,7 +200,7 @@ export const styles = StyleSheet.create({
   pinSelected: { transform: [{ scale: 1.2 }], borderColor: color.red ?? color.cedarDeep },
   pinText: { fontFamily: font.semibold, fontSize: 14, color: color.onDark },
   pinTextNone: { color: color.muted },
-  credits: { paddingHorizontal: space.sm, paddingVertical: 2, backgroundColor: color.card },
+  credits: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", paddingHorizontal: space.sm, paddingVertical: 2, backgroundColor: color.card },
   toolbar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: space.sm, paddingVertical: 6, backgroundColor: color.card, borderTopWidth: 1, borderColor: color.line },
   legend: { flexDirection: "row", flexWrap: "wrap", gap: 12, flexShrink: 1 },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },

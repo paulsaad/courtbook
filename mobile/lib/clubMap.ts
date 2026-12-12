@@ -132,12 +132,11 @@ export function freshnessWords(readAt: number | null, timeOf: (ms: number) => st
 }
 
 /**
- * Readiness (13 Dec, MapLibre): onDidFinishLoadingMap (style and the tiles on screen loaded) on iOS and Android alike
- * counts as success; onDidFailLoadingMap (style or tiles could not be fetched: OpenFreeMap down, offline) is a failure
- * at once; neither within MAP_LOAD_TIMEOUT_MS is a failure too. A failure shows the list with a note. The screen also
- * refuses the map while the phone is offline (courts.tsx), and the List stays one tap away above the map.
+ * Readiness: see lib/mapHealth.ts (13 Dec, review of p5). A loaded style is NOT readiness; the map is ready only when
+ * features drawn from tiles are on screen. onDidFailLoadingMap is a failure at once.
  */
-export const MAP_LOADED_EVENT = "onDidFinishLoadingMap" as const;
+export const MAP_STYLE_EVENT = "onDidFinishLoadingStyle" as const;
+export const MAP_RENDERED_EVENT = "onDidFinishRenderingMapFully" as const;
 export const MAP_FAILED_EVENT = "onDidFailLoadingMap" as const;
 
 /** MapLibre speaks in bounds [west, south, east, north]; the app's clustering speaks in regions. */
@@ -146,7 +145,6 @@ export const regionToBounds = (r: MapRegion): Bounds =>
   [r.longitude - r.longitudeDelta / 2, r.latitude - r.latitudeDelta / 2, r.longitude + r.longitudeDelta / 2, r.latitude + r.latitudeDelta / 2];
 export const boundsToRegion = ([w, s, e, n]: Bounds): MapRegion =>
   ({ latitude: (s + n) / 2, longitude: (w + e) / 2, latitudeDelta: Math.abs(n - s), longitudeDelta: Math.abs(e - w) });
-export const MAP_LOAD_TIMEOUT_MS = 15_000;
 
 /** The map keeps at least this much height (dp) when the preview card opens under it. */
 export const MAP_MIN_VISIBLE = 160;

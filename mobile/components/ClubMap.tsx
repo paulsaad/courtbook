@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent } from "react-native";
-import { Camera, Map, Marker, type CameraRef, type ViewStateChangeEvent } from "@maplibre/maplibre-react-native";
+import { Camera, Map, Marker, type CameraRef, type MapRef, type ViewStateChangeEvent } from "@maplibre/maplibre-react-native";
 import { hhmm } from "@shared/time";
 import type { LatLng } from "@shared/places";
 import { MapControls, MapCredits, MapPreview, MarkerBody, markerA11y, previewMax } from "./ClubMapParts";
 import {
-  MAP_LOAD_TIMEOUT_MS, MAP_MIN_VISIBLE, boundsToRegion, clusterClubs, selectionCluster, clampRegion, regionAround, regionNear,
+  MAP_MIN_VISIBLE, boundsToRegion, clusterClubs, selectionCluster, clampRegion, regionAround, regionNear,
   regionToBounds, samePoint, zoom, type Bounds, type Cluster, type MapClub, type MapRegion,
 } from "../lib/clubMap";
 import type { MapAvailability } from "../lib/mapAvailability";
+import { MAP_LOAD_TIMEOUT_MS, MAP_REPROBE_MS, initialHealth, probeBoxes, stepHealth, type MapFailure, type MapHealth, type MapHealthEvent } from "../lib/mapHealth";
 import { MAP_STYLE_URL } from "../lib/mapStyle";
 import { color } from "../lib/theme";
 
@@ -25,7 +26,8 @@ import { color } from "../lib/theme";
  */
 export type ClubMapProps = {
   clubs: MapClub[]; origin: LatLng | null; date: string; sport: string | null; availability: Extract<MapAvailability, { ok: true }>;
-  onLoadError: () => void; height: number;
+  /** the map is not showing streets (style failed, tiles never drawn, or the provider stopped later): courts.tsx shows the list */
+  onLoadError: (why: MapFailure) => void; height: number;
   /** the card opened or closed: how far below the top of the map area the card ends (dp), so the page can scroll to it */
   onReveal?: (bottom: number) => void;
   /** a finger is on the map itself (not the toolbar or the card): the page stops scrolling so the map gets the gesture */
@@ -66,14 +68,37 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
     onReveal?.(toolbarH + mapH + CREDITS_H + cardH);
   }, [currentKey, cardH]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Loaded = MapLibre's onDidFinishLoadingMap (style and on-screen tiles); onDidFailLoadingMap = failure at once;
-  // neither in 15 s = failure. A failure shows the list with a note (courts.tsx).
-  const loaded = useRef(false), failed = useRef(false);
-  const fail = () => { if (!loaded.current && !failed.current) { failed.current = true; onLoadError(); } };
+  // Health (lib/mapHealth.ts): ready only once features drawn from tiles are on screen, NOT when the style has loaded;
+  // the timeout runs until then. After ready, an empty wide screen twice in a row = the provider stopped. Any failure
+  // shows the list (courts.tsx). Probes run when MapLibre says the map is fully rendered, and every MAP_REPROBE_MS
+  // while loading or after one empty screen.
+  const mapRef = useRef<MapRef>(null);
+  const health = useRef<MapHealth>(initialHealth);
+  const live = useRef(true);
+  const reprobe = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const regionRef = useRef(region); regionRef.current = region;
+  const size = useRef({ w: width, h: mapH }); size.current = { w: width, h: mapH };
+  const feed = (e: MapHealthEvent) => {
+    if (!live.current) return;
+    const before = health.current, after = stepHealth(before, e);
+    health.current = after;
+    if (after.phase === "failed" && before.phase !== "failed") { if (reprobe.current) clearTimeout(reprobe.current); onLoadError(after.why); return; }
+    const again = after.phase === "loading" || (after.phase === "ready" && after.strikes > 0);
+    if (again && !reprobe.current) reprobe.current = setTimeout(() => { reprobe.current = null; void probe(); }, MAP_REPROBE_MS);
+  };
+  const probe = async () => {
+    const m = mapRef.current;
+    if (!m || !live.current || health.current.phase === "failed") return;
+    try {
+      const found = await Promise.all(probeBoxes(size.current.w, size.current.h).map((b) => m.queryRenderedFeatures(b)));
+      feed({ type: "probe", features: found.reduce((n, f) => n + (f?.length ?? 0), 0), span: regionRef.current.latitudeDelta });
+    } catch { feed({ type: "probeError" }); }
+  };
   useEffect(() => {
-    const t = setTimeout(fail, MAP_LOAD_TIMEOUT_MS);
-    return () => clearTimeout(t);
-  }, [onLoadError]);   // eslint-disable-line react-hooks/exhaustive-deps
+    live.current = true;
+    const t = setTimeout(() => feed({ type: "timeout" }), MAP_LOAD_TIMEOUT_MS);
+    return () => { live.current = false; clearTimeout(t); if (reprobe.current) clearTimeout(reprobe.current); };
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={{ minHeight: height }} testID="club-map">
@@ -83,10 +108,12 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
       <View style={{ height: mapH }} testID="club-map-view"
         onTouchStart={() => onMapTouch?.(true)} onTouchEnd={() => onMapTouch?.(false)} onTouchCancel={() => onMapTouch?.(false)}>
         <Map
+          ref={mapRef}
           style={StyleSheet.absoluteFill}
           mapStyle={MAP_STYLE_URL}
-          onDidFinishLoadingMap={() => { loaded.current = true; }}
-          onDidFailLoadingMap={fail}
+          onDidFinishLoadingStyle={() => { void probe(); }}
+          onDidFinishRenderingMapFully={() => { void probe(); }}
+          onDidFailLoadingMap={() => feed({ type: "failEvent" })}
           // the clusters are recomputed when the map settles, never per frame; nothing is requested from MatchSlot
           onRegionDidChange={(e: NativeSyntheticEvent<ViewStateChangeEvent>) => setRegion(clampRegion(boundsToRegion(e.nativeEvent.bounds as Bounds)))}
           touchRotate={false}
