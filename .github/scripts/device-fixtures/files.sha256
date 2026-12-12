@@ -1,2 +1,15 @@
-# sha256  file — Aux's reviewed device-state files WITH the reviewed staging mode (none yet: loading refuses).
-# Filled from Aux's commit after review: sha256sum mobile/e2e/device-states/{00-common,verify,booking,cancellation,account-switching,game-creation,join-requests,chat}.sql
+# sha256  file — Aux's reviewed device-state files (mobile/e2e/device-states) WITH the reviewed staging mode.
+# Proposed for review (10 Dec): fx/080-device-fixtures-c9, version dfx-080-c9.1 (= Aux's #392 2df7be08 + the whish provider
+# on the disposable local database only + is_demo written for both clubs; candidate 9). Loading also requires
+# 'evidence' to be exactly this commit:
+# ref 2af15931f593f79720d3358810aa8d707ce14002
+48d5d725dbf4cf77aa2f80feb3febf939cefe68fb13cd22e9a8d023956780475  00-common.sql
+69308a2b58ab6590e43518fac7ba1900b952ac4967ad0f440ee0331102f1c227  verify.sql
+4b89537bc89ad6e40e718040271b813c522161cad43a086cc8fa41aafc8738fa  booking.sql
+38681071a85be373ef4c304738fb5b0d7d3a494b8944abb783993736bab41f16  cancellation.sql
+8e93690ad17e1e69b7ede95db044f0346f053448af58ceff718096f6e3fc57a1  account-switching.sql
+b93c4486d7143b5af09fc0f0152476078287592be916215ad72b0a729e450517  game-creation.sql
+04a83804b1f1eb8b3cd420b78696600cddff4f7dfabc099aee5a0c4903936645  join-requests.sql
+abfb8c65e1ae5159be2fd9a80e25a39f65b9659ce05ba00aefbd5f1940a50508  chat.sql
+f5d643c4f594dcddb3ffd22e112c1b5fd396d60286244acbc02180902705b46e  notifications.sql
+2652d6fb73e765fef98fee7a38f4d2c967d88459dc4dda4ffc6da70ee4aca90a  matchmaking.sql
