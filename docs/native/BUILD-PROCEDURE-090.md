@@ -92,3 +92,53 @@ Both keep List mode, the filters and every club page's Directions. Tests: 3713/3
 - **A bad 0.9.0 build:** reinstall the 0.8.0 builds from their build pages (#21 Android APK; iOS #23 install page).
   - On Android, a higher versionCode is already installed, so installing an older APK first needs an uninstall. The app's data on the phone goes, and the account and server data stay.
   - The staging database at s8 still serves 0.8.0: Main's stage-compat shows the 0.8.0 app's calls at s8 with 0 regressions.
+
+## 8. Final build sheet and guard audit (13 Dec, WS4/WS13)
+
+### 8.1 Exact values
+
+| Item | Android staging | iOS staging |
+|---|---|---|
+| Source | the final candidate head (see the morning handover; p8 `6dfc206d` unless p9 is cut) | same |
+| Version / runtime | 0.9.0 / 0.9.0 (`appVersion` policy) | 0.9.0 / 0.9.0 |
+| Build number | **next = versionCode 4** (EAS remote counter; installed 0.8.0 is build 3) | **next = build 5** (installed 0.8.0 is build 4) |
+| Identifier | `app.matchslot.mobile.staging` | `app.matchslot.mobile.staging` |
+| Profile / channel / EAS environment | `staging` / `staging` / `development` | same |
+| GitHub environment | `eas` (staging only; live/pilot only from `main`, `eas-live`) | same |
+| Database | staging project `pwznauyioqykdwodwpvx` (build guard `PROJECT_REF`; app refuses a mismatch at run time, `lib/variant.ts`) | same |
+| Native fingerprint (local `@expo/fingerprint`) | staging `ec72cce4` (live `3b4eb563`) | same |
+| Workflow fingerprint gate | per platform (`expo-updates fingerprint:generate`); Android's depends on the CI-only Firebase file, so the build's own record is the reference | per platform |
+| Map | MapLibre RN 11.5.2 (SDK 13.6.1, minSdk 24, FINE location blocked) | MapLibre Native 6.31.0; check `PrivacyInfo.xcprivacy` (§5) |
+| Firebase | client file only from EAS file variable `MATCHSLOT_FIREBASE_ANDROID_STAGING`, project must be `matchslot-staging` (`config/firebase-projects.json`); a service-account key is refused | none (APNs) |
+| Capabilities | — | Push Notifications, Sign in with Apple (already on the profile used by #23); nothing new |
+| Signing | EAS-managed keystore (unchanged since #21) | EAS-managed ad hoc profile (unchanged since #23); register no new device unless Paul adds one |
+| Switches | `EXPO_PUBLIC_PUSH`, `EXPO_PUBLIC_FEE_PAYMENTS` **absent**; `approvedFeatures` absent in `release/requirements.json` → push and online payment OFF | same |
+| Crash reports / source maps | Sentry, staging only; events scrubbed (`lib/crash.ts`, `crash.test.ts`); source maps uploaded for staging only | same |
+
+### 8.2 Guards reviewed (all present in the 0.9.0 tree)
+
+| Guard | What it refuses | Evidence |
+|---|---|---|
+| `config/buildGuard.js` | profile/variant/channel/EAS-environment combinations outside the DISTRIBUTED table; a staging build pointing at the live project or the reverse; push/payment switches without `approvedFeatures`; unnumbered backend | `buildGuard.test.ts`, `firebaseEnvMatrix.test.ts` |
+| `config/backendStage.js` | a backend other than the exact reviewed inventory (14 drafts, hashes, schema `bf891d4d`), unhardened helpers (exactly 18) | `releaseRequirements090.test.ts` |
+| `config/releaseRuntime.js` | runtime/version disagreement; any OTA path between 0.8.0 and 0.9.0 | `runtimeSeparation090.test.ts`, `runtimeVersion.test.ts` |
+| `scripts/ota-guard.mjs` + update workflow | an update whose EAS environment would fail the build guard, or hides a switch's value; a branch without the guard | `otaGuard.test.ts` |
+| **New (13 Dec)** update workflow Publish step | `EXPO_PUBLIC_PUSH` / `FEE_PAYMENTS` / `PAYMENT_PAGE_HOSTS` set in the runner's own environment (the bundle inlines those too) | `e5b7043c` |
+| `secret-guard.sh eas-target` | live/pilot targets from any branch but `main` | workflow target job |
+| approved-build gate | an update whose per-platform fingerprint matches no finished build on the channel | runs #67/#68 output |
+| OTA order check | older code over a newer published update for the same runtime | `ota-order-check.mjs` |
+
+**The 0.8.0 gap is closed in 0.9.0.** The 0.8.0 workflow (run from `build/080-c9`) had no switch gate; Paul's manual
+pre-check 0a covered it. Every 0.9.0 update runs `ota-guard.mjs` on the pulled EAS environment and the new runner-environment
+check. A 0.8.0 update dispatched again from `build/080-c9` would still lack it. Any further 0.8.0 update keeps the manual 0a.
+
+### 8.3 Rollback procedures (prepared; none executed)
+
+| Situation | Action | Who authorizes |
+|---|---|---|
+| Bad JavaScript update | Update workflow, action `rollback-to-previous` with the previous group id (staging channel), or republish the previous commit; the order check refuses older code unless rolled back through that action | Paul |
+| Partial publication (one platform published) | Do not republish the other platform from a different commit. Either publish the missing platform from the **same** commit, or roll the published one back. Groups are per platform (#68: iOS `58c96d89`, Android `53e289d5`) | Paul |
+| Native map failure | `aux/090-p8-map-off` as an OTA (same fingerprint), or `aux/090-p8-nomap` as new builds (§6) | Paul |
+| Push malfunction | Main sets `push_delivery` off (server stops sending), then the update removes the switch; the badge and tray are cleared at the next app start | Paul + Main |
+| Wrong database compatibility | The app refuses a variant/project mismatch at start; the build guard refuses the build. If an update reached the wrong runtime it would not load (runtime pinned). Roll back the update; the database is not touched | Paul + Main |
+| Failed store submission | Nothing on staging changes; fix metadata or binary and resubmit a new build number. Never reuse a build number | Paul |
