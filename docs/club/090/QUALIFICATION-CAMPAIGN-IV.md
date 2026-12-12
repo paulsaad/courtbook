@@ -41,10 +41,21 @@ Each run is a fresh copy of club090. Workers are real sessions. The invariants (
 | Profile | Seed | Duration | Operations | Per s | Unexpected | Deadlocks | Invariant failures | p50 / p95 / p99 / max ms |
 |---|---|---|---|---|---|---|---|---|
 | mixed | 101 | 3,631 s | 100,989 (82,747 succeeded) | 27.8 | 0 | 0 | 0 of 54 checks | 5 / 20 / 34 / 1,283 |
-| booking (high contention) | 202 | 900 s | see §6 table | | | | | |
-| financial (high contention) | 303 | 900 s | | | | | | |
-| roles (churn) | 404 | 900 s | | | | | | |
-| config (hours, publication) | 505 | 900 s | | | | | | |
+| booking (high contention: 3 courts × 3 days × 10:00–14:00, 12 players + desk) | 202 | 924 s | 370,749 (185,271) | 401.3 | 0 | 0 | 0 of 17 | 7 / 31 / 46 / 114 |
+| financial (12 owed walk-ins, every member on them) | 303 | 929 s | 20,930 (15,689) | 22.5 | 0 | 0 | 0 of 17 | 3 / 9 / 11 / 40 |
+| roles (a receptionist removed every 0.5–2 s while working) | 404 | 938 s | 52,015 (37,800) | 55.4 | 0 | 0 | 0 of 17 | 4 / 11 / 15 / 42 |
+| config (hours narrowed and restored, club hidden and republished) | 505 | 954 s | 110,238 (67,946) | 115.5 | 0 | 0 | 0 of 17 | 5 / 311 / 516 / 2,612 |
+
+The profiles ran at code `a85c40ba`; the drafts, website and app code are byte-identical at the final head.
+
+Per profile:
+- **booking:** `slot_taken` 183,129 against 1,049 reservations and 60 walk-ins: contention by design.
+- **roles:** 4,261 writes refused `forbidden` during the removals; 547 removals. No write was half done (the invariants hold).
+- **config:** 207 narrowings, 118 refused (`bookings_outside_new_hours`); 203 unpublications and 203 republications;
+  10,563 reservations refused while hidden (`club_not_found`). The p95 of 311 ms is reservations waiting for a schedule
+  change: `club_set_hours` locks the club row. The last minutes overlapped the start of the final matrix.
+- **financial:** the owner's waivers and adjustments settle balances quickly, so desk collection here is light (56
+  payments). Collect against collect is proved deterministically instead (matrix_races X1).
 
 Notes on the mixed run:
 - Business refusals: `too_many_upcoming` 11,220; `slot_taken` 6,204; `session_closed_ask_owner` 772;
@@ -74,12 +85,13 @@ Notes on the mixed run:
 
 | Read or write | Before Campaign IV | After |
 |---|---|---|
-| 93-day report | 2,348 ms (first version) | 1,195 ms idle (rows identical: 6 R-checks); dominated by `booking_money` per booking |
-| Day's money | 214 ms | ~27 ms (index-bounded day) |
-| Overview | 52 ms | ≤ 52 ms |
-| Customer search by phone | 286 ms idle | unchanged: **R-P1**, near its 300 ms budget at 2 years of 75 % occupancy |
+| 93-day report | 2,348–2,404 ms (first version) | 1,168 ms in the final matrix (rows identical: 6 R-checks); dominated by `booking_money` per booking |
+| 93-day totals | — | 1,209 ms |
+| Day's money | 214 ms | 23 ms (index-bounded day) |
+| Overview | 52 ms | 30 ms |
+| Customer search by phone | 286 ms | 279 ms: **R-P1**, near its 300 ms budget at 2 years of 75 % occupancy |
 | Walk-in write | 12 ms | 12 ms |
-| desk_bookings | — | 10–24 ms |
+| desk_bookings | — | 10 ms |
 
 **R-P1, what to do if a club grows that large:** a stored normalized phone column, or a trigram index. Pilot clubs are
 far below this size.
@@ -103,4 +115,26 @@ The legacy door is unaffected:
 
 ## 6. WS29 — final qualification at the exact head
 
-The table for the final head is the comment on #439. It lists each suite, its checks, its controls and its time.
+Head `2c3d1866` (code identical to `a85c40ba`), club090 built with 0144 (stage s8).
+- **Suites:** 48 of 48 club090 suites passed.
+- **Core:** core `run.sh` with the 14 drafts in the reviewed order: 407 checks, 0 failures.
+- **Privileges:** `helper_grants` 4/4, `helper_grants_strict` 5/5, inventory PASS.
+
+Controls at the same head (each must fail exactly where named):
+
+| Control | Fails |
+|---|---|
+| privacy `noflag` | F1–F4, G2, G4–G6, G8, I1–I6, I8, L2, X1 |
+| privacy `wide` | L2 |
+| privacy `byname` | G8, I1, I8, I10 |
+| privacy_races `nolock` | W1a, W1b, W2a, W2b, W3a, W3b |
+| matrix_races `nolock` | X1, X2b, X4a |
+| reconcile `swap` | R1, R2, R8 |
+| reconcile `waive` | R3, R5, R7 |
+| dfx090 `nogate` | R5 |
+| dfx090 `nopolicy` | R6, R8 |
+| money_window_time `utc` | 20 of 60: the after-midnight and DST instants |
+| migration_interrupt `commit` | M146a |
+| deployed_accept_cleanup `nocheck` (#438) | D1 |
+
+The per-suite table is on #439.
