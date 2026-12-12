@@ -124,16 +124,21 @@ The OTA guard was run on hand-written environment files (no secret, no EAS call)
 - The key is never in the public runtime configuration (Expo strips `android.config`); only `extra.androidMap: true` is.
 - The final merged Android manifest needs a Gradle build. Not run.
 
-## WS12 — 0.8.0 device campaign (status, nothing re-run)
+## WS12 — 0.8.0 device campaign (status corrected 12 Dec, from Paul)
 
-- **Candidate 9:**
-  - Android build #21 BUILT (`0455223e`).
-  - iOS build #22 FAILED: the provisioning profile lacks the Push capability. Paul's Apple steps are in the 10 Dec evening
-    report.
-- **Automated:** run #350 passed 156/156. It is not repeated.
-- **Remaining:** the phone sessions in `DEVICE-ACCEPTANCE-080-FINAL.md` on the Android build. Fixture `dfx-080-c9.1` is
-  needed for session U (payment uncertainty). It needs Paul's authorization and Main's load. **No new 0.8.0 build
-  requested.**
+The overnight text was out of date. The correct status:
+
+| Item | Status |
+|---|---|
+| Android build #21 (`0455223e`, ref `build/080-c9`) | **installed** |
+| iOS build #23 | **installed** (the #22 failure was resolved by #23) |
+| Initial acceptance | **passed** |
+| B1–B7 | **passed** |
+| Post-S1 manual acceptance | **passed** |
+| Automated verification run #350 | **passed** (156/156) |
+
+No 0.8.0 build is requested, and no completed test is repeated. What remains on 0.8.0 is only what Paul schedules
+separately; nothing is pending from Aux.
 
 ## WS10 — Declarations (map only; the rest unchanged from the 11 Dec privacy review)
 
