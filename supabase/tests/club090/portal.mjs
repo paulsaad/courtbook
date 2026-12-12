@@ -731,6 +731,20 @@ try {
     await go(page, "/staff/cedars/customers");
     ok("P2-B5 offline: a failed search says so and clears the earlier results; a sign-out that cannot reach the server leaves this browser signed in (as documented), but no search is left or comes back",
        failedShown && !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0 && (await storedAnywhere(ctx, page, "zz offline")).length === 0, `${failedShown}`);
+    // B6: sign-out AFTER the role was removed (the refused page is still open), then the role restored and signing in again
+    await customerSearch(page, "cedars", "walk");
+    sql(`create table zz_saved_staff as select * from club_staff where profile_id = '${U.manager}' and club_id = ${CED}; delete from club_staff where profile_id = '${U.manager}' and club_id = ${CED}`);
+    await page.getByRole("search").getByRole("button", { name: "Search" }).click();
+    await page.getByText(/no longer have access/).waitFor({ timeout: 10000 }).catch(() => {});
+    const refusedFirst = (await page.getByText(/no longer have access/).count()) === 1;
+    await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/staff"), { timeout: 15000 }).catch(() => {}),
+      page.evaluate(() => { const fm = document.createElement("form"); fm.method = "POST"; fm.action = "/auth/signout"; document.body.appendChild(fm); fm.submit(); })]);
+    await page.waitForLoadState("networkidle");
+    const outAfterRemoval = !new URL(page.url()).pathname.startsWith("/staff") && (await storedAnywhere(ctx, page, "walk")).length === 0;
+    sql(`insert into club_staff select * from zz_saved_staff; drop table zz_saved_staff`);
+    await ctx.addCookies(await cookiesFor(U.manager)); await go(page, "/staff/cedars/customers");
+    ok("P2-B6 signing out after the role was removed leaves nothing; with the role restored and signed in again the page starts empty",
+       refusedFirst && outAfterRemoval && !(await shownSearch(page)) && (await storedAnywhere(ctx, page, "walk")).length === 0, `${refusedFirst} ${outAfterRemoval}`);
     await ctx.close(); }
 
   // ---- Paul's P2 (12 Dec): an old address carrying a search or a customer opens the clean page; and no address the
