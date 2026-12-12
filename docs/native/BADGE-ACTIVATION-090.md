@@ -109,8 +109,9 @@ syncs of BG-2–BG-12 (read-only).
 **B. Gates that keep push off until it is authorized (0.9.0):**
 1. `config/buildGuard.js` refuses a build with `EXPO_PUBLIC_PUSH=1` unless `release/requirements.json` has
    `"approvedFeatures": { "push": true }`. That file changes only by a reviewed PR.
-2. `scripts/ota-guard.mjs` refuses an **update** carrying `EXPO_PUBLIC_PUSH` or `EXPO_PUBLIC_FEE_PAYMENTS`. Push cannot
-   arrive by update. (The 0.8.0 tree has no such guard; see `OTA-080-CORRECTION-PROCEDURE.md` step 0a.)
+2. `scripts/ota-guard.mjs` runs the same build guard on the EAS environment an **update** would use. An update carrying
+   `EXPO_PUBLIC_PUSH` or `EXPO_PUBLIC_FEE_PAYMENTS` is refused unless `requirements.json` approves that feature,
+   exactly as for a build. A switch whose value is hidden from the check is refused too. (The 0.8.0 tree has no such guard; see `OTA-080-CORRECTION-PROCEDURE.md` step 0a.)
 3. Server: `push_delivery` off. While it is off, device registration is refused and nothing is sent.
 
 **C. Prerequisites still open (from `release/requirements.json` and §4):**
