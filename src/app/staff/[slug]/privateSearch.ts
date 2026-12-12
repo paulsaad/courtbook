@@ -19,7 +19,7 @@ async function put(slug: string, area: Area, k: "q" | "c", v: string | null, b: 
   const jar = await cookies();
   // Secure on the hosted site (always https); a local test server runs on plain http
   const opts = { path: `/staff/${slug}`, httpOnly: true, sameSite: "strict" as const, secure: process.env.VERCEL === "1", maxAge: PRIVATE_MAX_AGE };
-  if (v) jar.set(cookieName(area, k), seal(b, v), opts); else jar.set(cookieName(area, k), "", { ...opts, maxAge: 0 });
+  if (v) jar.set(cookieName(slug, area, k), seal(b, v), opts); else jar.set(cookieName(slug, area, k), "", { ...opts, maxAge: 0 });
 }
 
 const ymd = (v: FormDataEntryValue | null) => { const s = String(v ?? ""); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ""; };

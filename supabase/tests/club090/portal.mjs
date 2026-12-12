@@ -674,7 +674,11 @@ try {
     await ctx.clearCookies(); await ctx.addCookies(await cookiesFor(U.manager));
     await customerSearch(page, "cedars", "walk");
     const before = (await ctx.cookies()).filter((c) => c.name.startsWith("ms_")).length;
-    await page.request.post(WEB + "/auth/signout", { maxRedirects: 0 }).catch(() => {});
+    // the browser itself posts the sign-out form (as the app's Sign out button does), so it applies the Set-Cookie headers
+    await go(page, "/staff/cedars/customers");
+    await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/staff"), { timeout: 15000 }).catch(() => {}),
+      page.evaluate(() => { const f = document.createElement("form"); f.method = "POST"; f.action = "/auth/signout"; document.body.appendChild(f); f.submit(); })]);
+    await page.waitForLoadState("networkidle");
     const left = (await ctx.cookies()).filter((c) => c.name.startsWith("ms_") && c.value !== ""), after = left.length;
     ok("P2-B3 signing out clears the club workspace's search cookies (none with a value left)", before >= 1 && after === 0,
        `${before} → ${after}: ${(await ctx.cookies()).filter((c) => c.name.startsWith("ms_")).map((c) => `${c.name}@${c.path}=${c.value.slice(0, 6)} exp ${c.expires}`).join(", ")}`);

@@ -14,7 +14,7 @@ export async function bindingOf(ctx: Pick<PortalContext, "supabase" | "userId" |
 export async function readPrivate(area: Area, ctx: Pick<PortalContext, "supabase" | "userId" | "club">): Promise<{ q: string; c: string | null }> {
   const jar = await cookies(); const b = await bindingOf(ctx);
   if (!b.s) return { q: "", c: null };
-  const q = (unseal(jar.get(cookieName(area, "q"))?.value, b) ?? "").slice(0, 60);
-  const c = area === "customers" ? unseal(jar.get(cookieName(area, "c"))?.value, b) : null;
+  const q = (unseal(jar.get(cookieName(ctx.club.slug, area, "q"))?.value, b) ?? "").slice(0, 60);
+  const c = area === "customers" ? unseal(jar.get(cookieName(ctx.club.slug, area, "c"))?.value, b) : null;
   return { q, c: c && /^(player|guest):/.test(c) ? c.slice(0, 200) : null };
 }
