@@ -1,6 +1,6 @@
 {
   "name": "courtbook-mobile",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -13,6 +13,7 @@
     "check:bundle": "bash scripts/check-bundle.sh"
   },
   "dependencies": {
+    "@maplibre/maplibre-react-native": "11.5.2",
     "@react-native-community/netinfo": "^12.0.1",
     "@sentry/react-native": "~8.28.0",
     "@supabase/supabase-js": "^2.119.0",

@@ -1,0 +1,271 @@
+{
+  "club_id": "c9000000-0000-4000-8000-0000000c0001",
+  "court": null,
+  "courts": [
+    {
+      "available_min": 6720.0,
+      "booked_min": 3450.0,
+      "bookings": 40,
+      "court_id": "c9000000-0000-4000-8000-00000000d101",
+      "name": "Padel 1",
+      "occupancy": 0.5134,
+      "sport": "padel"
+    },
+    {
+      "available_min": 6720.0,
+      "booked_min": 3420.0,
+      "bookings": 40,
+      "court_id": "c9000000-0000-4000-8000-00000000d102",
+      "name": "Padel 2",
+      "occupancy": 0.5089,
+      "sport": "padel"
+    },
+    {
+      "available_min": 6720.0,
+      "booked_min": 3180.0,
+      "bookings": 40,
+      "court_id": "c9000000-0000-4000-8000-00000000d103",
+      "name": "Padel 3 (panoramic)",
+      "occupancy": 0.4732,
+      "sport": "padel"
+    },
+    {
+      "available_min": 6720.0,
+      "booked_min": 3630.0,
+      "bookings": 43,
+      "court_id": "c9000000-0000-4000-8000-00000000d104",
+      "name": "Padel 4",
+      "occupancy": 0.5402,
+      "sport": "padel"
+    },
+    {
+      "available_min": 6720.0,
+      "booked_min": 3450.0,
+      "bookings": 41,
+      "court_id": "c9000000-0000-4000-8000-00000000d105",
+      "name": "Tennis Centre Court",
+      "occupancy": 0.5134,
+      "sport": "tennis"
+    },
+    {
+      "available_min": 6720.0,
+      "booked_min": 3840.0,
+      "bookings": 45,
+      "court_id": "c9000000-0000-4000-8000-00000000d106",
+      "name": "Tennis 2",
+      "occupancy": 0.5714,
+      "sport": "tennis"
+    },
+    {
+      "available_min": 6600.0,
+      "booked_min": 3600.0,
+      "bookings": 46,
+      "court_id": "c9000000-0000-4000-8000-00000000d107",
+      "name": "Squash",
+      "occupancy": 0.5455,
+      "sport": "squash"
+    }
+  ],
+  "days": [
+    {
+      "ahead": false,
+      "available_min": 6720.0,
+      "booked_min": 3120.0,
+      "bookings": 40,
+      "cancelled": 4,
+      "day": "2026-12-06",
+      "occupancy": 0.4643
+    },
+    {
+      "ahead": false,
+      "available_min": 6720.0,
+      "booked_min": 3810.0,
+      "bookings": 47,
+      "cancelled": 1,
+      "day": "2026-12-07",
+      "occupancy": 0.567
+    },
+    {
+      "ahead": false,
+      "available_min": 6720.0,
+      "booked_min": 4050.0,
+      "bookings": 47,
+      "cancelled": 1,
+      "day": "2026-12-08",
+      "occupancy": 0.6027
+    },
+    {
+      "ahead": false,
+      "available_min": 6720.0,
+      "booked_min": 3720.0,
+      "bookings": 46,
+      "cancelled": 1,
+      "day": "2026-12-09",
+      "occupancy": 0.5536
+    },
+    {
+      "ahead": false,
+      "available_min": 6720.0,
+      "booked_min": 3510.0,
+      "bookings": 40,
+      "cancelled": 1,
+      "day": "2026-12-10",
+      "occupancy": 0.5223
+    },
+    {
+      "ahead": false,
+      "available_min": 6720.0,
+      "booked_min": 3150.0,
+      "bookings": 38,
+      "cancelled": 2,
+      "day": "2026-12-11",
+      "occupancy": 0.4688
+    },
+    {
+      "ahead": false,
+      "available_min": 6600.0,
+      "booked_min": 3210.0,
+      "bookings": 37,
+      "cancelled": 4,
+      "day": "2026-12-12",
+      "occupancy": 0.4864
+    }
+  ],
+  "from": "2026-12-06",
+  "hours": [
+    {
+      "available_min": 2940.0,
+      "booked_min": 600.0,
+      "hour": 7,
+      "occupancy": 0.2041
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 750.0,
+      "hour": 8,
+      "occupancy": 0.2551
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 1110.0,
+      "hour": 9,
+      "occupancy": 0.3776
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 570.0,
+      "hour": 10,
+      "occupancy": 0.1939
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 870.0,
+      "hour": 11,
+      "occupancy": 0.2959
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 1650.0,
+      "hour": 12,
+      "occupancy": 0.5612
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 1260.0,
+      "hour": 13,
+      "occupancy": 0.4286
+    },
+    {
+      "available_min": 2880.0,
+      "booked_min": 1620.0,
+      "hour": 14,
+      "occupancy": 0.5625
+    },
+    {
+      "available_min": 2880.0,
+      "booked_min": 1380.0,
+      "hour": 15,
+      "occupancy": 0.4792
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 1440.0,
+      "hour": 16,
+      "occupancy": 0.4898
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 2160.0,
+      "hour": 17,
+      "occupancy": 0.7347
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 2460.0,
+      "hour": 18,
+      "occupancy": 0.8367
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 2400.0,
+      "hour": 19,
+      "occupancy": 0.8163
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 2490.0,
+      "hour": 20,
+      "occupancy": 0.8469
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 2370.0,
+      "hour": 21,
+      "occupancy": 0.8061
+    },
+    {
+      "available_min": 2940.0,
+      "booked_min": 1440.0,
+      "hour": 22,
+      "occupancy": 0.4898
+    }
+  ],
+  "sport": null,
+  "sports": [
+    {
+      "available_min": 26880.0,
+      "booked_min": 13680.0,
+      "bookings": 163,
+      "occupancy": 0.5089,
+      "sport": "padel"
+    },
+    {
+      "available_min": 6600.0,
+      "booked_min": 3600.0,
+      "bookings": 46,
+      "occupancy": 0.5455,
+      "sport": "squash"
+    },
+    {
+      "available_min": 13440.0,
+      "booked_min": 7290.0,
+      "bookings": 86,
+      "occupancy": 0.5424,
+      "sport": "tennis"
+    }
+  ],
+  "to": "2026-12-12",
+  "today": "2026-12-12",
+  "totals": {
+    "app": 161,
+    "available_min": 46920.0,
+    "booked_min": 24570.0,
+    "bookings": 295,
+    "cancelled": 14,
+    "closed_min": 120.0,
+    "no_shows": 5,
+    "occupancy": 0.5237,
+    "walk_ins": 134
+  },
+  "v": 1
+}

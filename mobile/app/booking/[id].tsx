@@ -11,6 +11,7 @@ import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
+import { RescheduleProposal } from "../../components/RescheduleProposal";
 import { Ticket, TicketRow } from "../../components/Ticket";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
@@ -213,6 +214,7 @@ export default function Booking() {
         />
       </Ticket>
       </SeenRegion>
+      {b.status === "confirmed" ? <RescheduleProposal bookingId={b.id} tz={tz} /> : null}
 
       {!atDesk && payRetry && (
         <Button label="Try again" variant="quiet" onPress={() => void pay.refetch()} testID="payment-retry" />

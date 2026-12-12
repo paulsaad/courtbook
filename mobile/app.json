@@ -3,7 +3,7 @@
     "name": "MatchSlot",
     "slug": "courtbook",
     "owner": "paulsaad",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "matchslot",
@@ -189,7 +189,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "MatchSlot uses your approximate location only while you use the app, to show the nearest clubs. Your location stays on your phone.",
+          "locationWhenInUsePermission": "Allow MatchSlot to use your approximate location to find nearby clubs. MatchSlot does not store your coordinates or send them to its servers. When using the map, the map provider receives information about the area displayed.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false,
@@ -235,7 +235,8 @@
           "enableBackgroundRemoteNotifications": false
         }
       ],
-      "./plugins/withoutIosBackgroundFetch"
+      "./plugins/withoutIosBackgroundFetch",
+      "@maplibre/maplibre-react-native"
     ],
     "extra": {
       "eas": {

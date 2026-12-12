@@ -1,83 +1,338 @@
 {
   "_about": "What this native release needs from the backend, and what is known to block it. Changed by PR only. The release doctor and the release manifest read this file; nothing here is a secret.",
-  "version": "0.8.0",
+  "version": "0.9.0",
+  "_history": "Earlier releases' requirements are kept unchanged in release/history/ (0.8.0: requirements-0.8.0.json, as at build/080-c9 b4a7498d). Nothing in history is read by a release check.",
+  "forbiddenBuildEnv": [
+    "EXPO_PUBLIC_PUSH",
+    "EXPO_PUBLIC_FEE_PAYMENTS",
+    "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS",
+    "EXPO_PUBLIC_E2E",
+    "EXPO_PUBLIC_PAYMENT_DEV_SERVER"
+  ],
+  "_forbiddenBuildEnv": "0.9.0 (Paul, 11 Dec): push OFF, in-app payment OFF, no payment page, no emulator-test or local payment switch in staging/pilot/production EAS builds (config/buildGuard.js and scripts/ota-guard.mjs refuse). EXPO_PUBLIC_APPLE_* are not listed (Paul's earlier decision, unchanged).",
   "backend": {
-    "minMigration": "0132",
+    "minMigration": "0135",
+    "_minMigration": "The last NUMBERED migration this release sits on (staging is recorded at 0135). It is not sufficient on its own: club mode also needs every draft in 'stage' below.",
+    "stage": {
+      "name": "s8",
+      "plan": "supabase/tests/club090/stage_plan.txt",
+      "drafts": [
+        "supabase/drafts/0140_club_roles.sql",
+        "supabase/drafts/0141_club_money.sql",
+        "supabase/drafts/0142_club_portal_reads.sql",
+        "supabase/drafts/0143_club_desk.sql",
+        "supabase/drafts/0150_first_owner.sql",
+        "supabase/drafts/0145_booking_notes.sql",
+        "supabase/drafts/0146_late_arrival.sql",
+        "supabase/drafts/0147_staff_close.sql",
+        "supabase/drafts/0148_shorten_booking.sql",
+        "supabase/drafts/0149_reschedule_proposals.sql",
+        "supabase/drafts/0151_club_customers.sql",
+        "supabase/drafts/0152_desk_history.sql",
+        "supabase/drafts/0153_club_onboarding.sql",
+        "supabase/drafts/0144_internal_helper_grants.sql"
+      ],
+      "numbered": false,
+      "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
+      "_why_s8": "s7 lacks 0144 (internal helper grants: permission hardening). The candidate is qualified at s8, the hardened stage.",
+      "finalHardening": "internal_helper_grants",
+      "_finalHardening": "The stage's last migration must be the internal-helper grants hardening (draft 0144 today): a stage without the final permission hardening is refused (config/backendStage.js).",
+      "reviewed": {
+        "source": "#441 club/090-c5 539bbe90 (corrected successor after the independent review: 0146 replay after locks and current role) (successor of #439: Paul's decisions of 12 Dec). Aux's own attestation, 13 Dec: sha256 of each draft in this tree, equal to docs/club/090/backend-manifest-090.json; 0001–0135 + these 14 files applied one by one with psql -1 give schema fingerprint d74d4d9352923a62da8ee19c7f7a5c91, equal to the manifest's local_build. Review findings of 12 Dec corrected by Main in a35f0743/539bbe90; re-attested from scratch by Aux.",
+        "files": [
+          {
+            "draft": "supabase/drafts/0140_club_roles.sql",
+            "migration": "supabase/migrations/0136_club_roles.sql",
+            "sha256": "27630f6a6e13f8b465f0ac571922988f2ef973f783c7d7deaebf90aa5a0ff3c3"
+          },
+          {
+            "draft": "supabase/drafts/0141_club_money.sql",
+            "migration": "supabase/migrations/0137_club_money.sql",
+            "sha256": "4832cba1c7265f6a0c9129d80ae2a8fc31c3fec81288165769c5cefd98675b38"
+          },
+          {
+            "draft": "supabase/drafts/0142_club_portal_reads.sql",
+            "migration": "supabase/migrations/0138_club_portal_reads.sql",
+            "sha256": "35aed70fd3c79af654615b24a50112b10ca8eb5d99136a9a1ebc672d65fba6bd"
+          },
+          {
+            "draft": "supabase/drafts/0143_club_desk.sql",
+            "migration": "supabase/migrations/0139_club_desk.sql",
+            "sha256": "94ec49c1bea5a2933beed56399b63219a2ef1954410b376d7f40f6fc904802db"
+          },
+          {
+            "draft": "supabase/drafts/0150_first_owner.sql",
+            "migration": "supabase/migrations/0140_first_owner.sql",
+            "sha256": "341b88c2f42b5679a7bd0c2924ad0b31c208376e0f7b6b85f9f3e5a9023e8fbb"
+          },
+          {
+            "draft": "supabase/drafts/0145_booking_notes.sql",
+            "migration": "supabase/migrations/0141_booking_notes.sql",
+            "sha256": "f83a1fb9762ea30a27ab811f98390ce607738b9e17f6493c7315592c8a7469fb"
+          },
+          {
+            "draft": "supabase/drafts/0146_late_arrival.sql",
+            "migration": "supabase/migrations/0142_late_arrival.sql",
+            "sha256": "213f1795b0efa98d3cf9077d6d50fe9624eb9b9dd0e990e55a66b8e08d4b60c5"
+          },
+          {
+            "draft": "supabase/drafts/0147_staff_close.sql",
+            "migration": "supabase/migrations/0143_staff_close.sql",
+            "sha256": "f072ba514603265c74cbb1fd57a54514fb9f0496be51136afab99b15536eb642"
+          },
+          {
+            "draft": "supabase/drafts/0148_shorten_booking.sql",
+            "migration": "supabase/migrations/0144_shorten_booking.sql",
+            "sha256": "ea2453cb5dd8a97e720fc908303acd36f605c5702323a4869a1b4d092eccb0e6"
+          },
+          {
+            "draft": "supabase/drafts/0149_reschedule_proposals.sql",
+            "migration": "supabase/migrations/0145_reschedule_proposals.sql",
+            "sha256": "2849b392b7d3ac689bbdf050c326104755866b0b4eecf6535acee91db036b801"
+          },
+          {
+            "draft": "supabase/drafts/0151_club_customers.sql",
+            "migration": "supabase/migrations/0146_club_customers.sql",
+            "sha256": "d7531c059462b2fdbd0d596e37148646f3a063999fac86d9e04dda28b7b46f4b"
+          },
+          {
+            "draft": "supabase/drafts/0152_desk_history.sql",
+            "migration": "supabase/migrations/0147_desk_history.sql",
+            "sha256": "6b5305202b3e99dfe050d76fdf1f8013485dd3d89a7964ffd56032f9f8cc2192"
+          },
+          {
+            "draft": "supabase/drafts/0153_club_onboarding.sql",
+            "migration": "supabase/migrations/0148_club_onboarding.sql",
+            "sha256": "be6ded94124af2529a1b78e3679b7b360adf5f40b948dfa8214268cf2f107a69"
+          },
+          {
+            "draft": "supabase/drafts/0144_internal_helper_grants.sql",
+            "migration": "supabase/migrations/0149_internal_helper_grants.sql",
+            "sha256": "de5d941a5060653c24e45ae5ac300b2a272279cd7d60a22a44c843934a88b08b"
+          }
+        ],
+        "schema": "d74d4d9352923a62da8ee19c7f7a5c91"
+      },
+      "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
+      "hardening": {
+        "migration": "supabase/migrations/0149_internal_helper_grants.sql",
+        "internal": [
+          "assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone)",
+          "club_can(uuid,integer)",
+          "club_member_can(uuid,integer)",
+          "club_member_rank_at_least(uuid,integer)",
+          "club_rank(uuid)",
+          "deletion_processing_active()",
+          "handle_new_user()",
+          "lock_courts(uuid[])",
+          "next_free_slot(uuid,sport)",
+          "payment_uncertainty_window()",
+          "phone_digits(text)",
+          "phone_matches(text,text)",
+          "phone_query(text)",
+          "rank_of(text)",
+          "require_club_member_rank(uuid,integer)",
+          "require_club_rank(uuid,integer)",
+          "unread_conversation_count()"
+        ]
+      },
+      "_hardening": "The final permission hardening (draft 0144 → 0149): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable."
+    },
     "contract": {
-      "doc": "docs/notifications/CONTRACT-080.md (rev 2) + #374 A1/A2",
-      "pr": 374,
-      "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd",
-      "revision": 2,
-      "_note": "the exact backend commit this native release is qualified on (Main's #374 head); the release manifest's --backend-contract check compares the stage pin with this sha. Replaced 0da9bf08 (PR 292), which no stage pins."
+      "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
+      "pr": 441,
+      "sha": "539bbe90ee57358778f2a4d2a61bb60b5f599547",
+      "revision": "1.1.0",
+      "_note": "Main's backend with Paul's decisions of 12 Dec: #441 539bbe90 (review corrections a35f0743; successor of #439 e0382a1f, which succeeded #435 914ff1b5). Native contract 1.1.0 (operations added, none removed or renamed). Independent review findings corrected; p5 stays a proposal; numbered stays false."
     },
     "functions": [
+      "accept_club_invitation",
+      "accept_community_rules",
+      "accept_photo_rules",
+      "accept_reschedule",
+      "add_booking_note",
+      "areas",
+      "block_player",
+      "booking_match",
+      "booking_notes_list",
+      "booking_quote",
+      "cancel_account_deletion",
+      "cancel_booking",
+      "close_cash_session",
+      "close_my_account",
+      "club_booking_attendance",
+      "club_booking_contacts",
+      "club_booking_ledger",
+      "club_bookings_outside_hours_list",
+      "club_cancel_booking",
+      "club_courts_free_now",
+      "club_customer_bookings",
+      "club_customers",
+      "club_date_exceptions",
+      "club_day_order",
+      "club_day_slots",
+      "club_day_summary",
+      "club_day_summary_for",
+      "club_discovery",
+      "club_find_bookings",
+      "club_hours_on",
+      "club_hours_week",
+      "club_invitations_list",
+      "club_money_day",
+      "club_onboarding_status",
+      "club_overview",
+      "club_period_report",
+      "club_period_totals",
+      "club_readiness",
+      "club_recent_guests",
+      "club_remove_member",
+      "club_set_hours",
+      "club_set_role",
+      "club_slots",
+      "club_staff_close",
+      "club_staff_close_check",
+      "club_staff_list",
+      "club_usage_report",
+      "coach_availability",
+      "coach_card",
+      "coaches_directory",
+      "confirm_age",
+      "confirm_club_invitation",
+      "confirm_push_token",
+      "conversation_messages",
+      "create_club_invitation",
+      "decline_reschedule",
+      "delete_match_message",
+      "desk_bookings",
+      "desk_day_version",
+      "desk_marks",
+      "desk_payment_states",
+      "desk_request_outcome",
+      "desk_reschedule_proposals",
+      "desk_withdraw_request",
+      "dismiss_areas_question",
+      "forget_push_device",
+      "mark_arrived",
+      "mark_conversation_read",
+      "mark_no_show",
+      "mark_notices_read_v",
+      "match_board",
+      "match_detail",
+      "match_participants",
+      "match_photo_versions",
+      "move_booking_priced",
+      "my_account_deletion",
+      "my_account_status",
+      "my_active_hold",
+      "my_age_status",
+      "my_agenda",
+      "my_blocked_players",
       "my_booking",
+      "my_booking_by_token",
+      "my_booking_money",
       "my_booking_payment",
       "my_bookings_money",
+      "my_cash_session",
+      "my_clubs",
+      "my_coach_id",
+      "my_conversations",
+      "my_favourite_clubs",
+      "my_levels",
+      "my_payment_state",
+      "my_pending_photo",
+      "my_photo",
+      "my_photo_version",
+      "my_playing_prefs",
       "my_postable_bookings",
-      "my_booking_by_token",
-      "register_push_device",
-      "forget_push_device",
+      "my_recent_players",
+      "my_reschedule_proposals",
+      "my_rules_accepted",
+      "open_cash_session",
+      "open_matches",
+      "player_photo",
+      "post_match",
+      "propose_reschedule",
       "push_preferences",
-      "set_push_preferences",
-      "mark_notices_read_v",
-      "booking_quote",
+      "quote_move",
+      "quote_price",
+      "quote_prices",
+      "record_reception_payment",
+      "register_late_arrival",
+      "register_push_device",
+      "release_hold",
+      "report_content",
       "reserve_quoted",
-      "my_payment_state"
+      "revoke_club_invitation",
+      "send_feedback",
+      "set_club_favourite",
+      "set_last_area",
+      "set_player_level",
+      "set_playing_areas",
+      "set_push_preferences",
+      "shorten_booking",
+      "staff_block",
+      "staff_block_series",
+      "staff_book_req",
+      "staff_end_block_series",
+      "unblock_player",
+      "undo_arrived",
+      "undo_no_show",
+      "unread_notice_counts",
+      "void_reception_payment",
+      "withdraw_booking_note",
+      "withdraw_reschedule"
     ],
-    "optional": {
-      "_about": "Server changes the app uses when present and falls back without (verified on local stages; mobile/e2e/db/pins.json)",
-      "0127": {
-        "what": "per-booking cancellation cutoff (least of booked and current), read through my_booking / my_bookings_money",
-        "pr": 323
-      },
-      "0128": {
-        "what": "desk walk-in request ids (website only; no app change)",
-        "pr": 325
-      },
-      "0129": {
-        "what": "availability: club_day_order + club_day_summary_for (frozen listing, first three times), keyset club_day_summary before it; club_day_slots only on a server without any summary",
-        "pr": 339,
-        "sha": "d12d4d31"
-      }
-    },
-    "required_note": "0130 (price acceptance), 0132 (payment state), 0133 (legacy door), 0134 (lock order) and 0135 (push possession proof; registration refused while push_delivery is off) from Main's #374 (local stage 080r/080s): the app books only through reserve_quoted and starts online payments only after my_payment_state says clear (in-app payment is OFF in 0.8.0 builds); without 0132 it fails closed."
+    "_functions": "Every database function the app calls (generated from the source: __tests__/releaseRequirements090.test.ts fails on any difference). Each must exist and be executable by 'authenticated' at the stage above (supabase/tests/club090/app_functions.sh)."
   },
   "blockers": [
     {
-      "id": "candidate-cut",
+      "id": "candidate-freeze",
       "category": "release-configuration",
-      "what": "candidate 7 (native app/080-p0i + backend #374) is qualified locally but NOT cut: the release manifest is generated and committed only on Paul's written authorization",
+      "what": "0.9.0 candidate cand/090-app-p1 (#432) is under independent review and NOT frozen; the release manifest is generated only after Paul authorizes the freeze",
       "owner": "Paul (authorization), Aux (cut)",
-      "pr": 376
+      "pr": 432
+    },
+    {
+      "id": "backend-numbering",
+      "category": "implementation",
+      "what": "the 0.9.0 backend changes are drafts (supabase/drafts, stage s8); Main numbers and orders them, and the stage record moves only after they are applied",
+      "owner": "Main",
+      "pr": 423
     },
     {
       "id": "backend-on-staging",
       "category": "release-configuration",
-      "what": "#374's 0123-0135 are applied to no remote database; the staging database must reach 0135 with push_delivery 'off' (its default) before the staging build is tested",
+      "what": "staging is at 0135; it must reach the hardened stage s8 through Main's reviewed release order before a 0.9.0 staging build is tested",
       "owner": "Main, after Paul's authorization",
-      "pr": 374
+      "pr": 423
+    },
+    {
+      "id": "account-closure-notes",
+      "category": "implementation",
+      "what": "B7: booking notes and other staff-written personal text removed or detached at account closure (deletion pipeline)",
+      "owner": "Main",
+      "pr": 423
     },
     {
       "id": "device-id-privacy",
       "category": "release-configuration",
-      "what": "Device ID: collected, NOT linked, purposes App Functionality + Analytics for the push-OFF build (Paul, 8 Dec). app.json says so; docs/m5/store-package.md §2 (Main) must say the same in the integrated tree (privacyManifest.test.ts), and App Store Connect / Play Data safety are entered by Paul to match",
-      "owner": "Main (doc), Paul (store forms)",
-      "pr": 374
+      "what": "Device ID: collected, NOT linked, purposes App Functionality + Analytics (Paul, 8 Dec). 0.9.0 adds staff-entered customer names and phones, booking notes and payment records, stored on MatchSlot's servers (docs/native/PRIVACY-090.md); App Store Connect and Play Data safety are entered by Paul to match",
+      "owner": "Paul (store forms), Aux (declaration text)",
+      "pr": 432
     },
     {
-      "id": "app-review",
-      "category": "independent-review",
-      "what": "independent source review of the 0.8.0 native changes since #368: act-scope guard and awaited events (e2e), signOutIfClosed/session cleanup, db.retry false, payment page rule, credential scanner, privacy manifest (#371, #376)",
-      "owner": "reviewer",
-      "pr": 376
+      "id": "club-fixtures",
+      "category": "release-configuration",
+      "what": "dfx-090-club.1 (synthetic club fixtures) written and rehearsed by Main, checked by Aux, loaded only on Paul's authorization",
+      "owner": "Main, Aux, Paul",
+      "pr": 432
     },
     {
       "id": "device-acceptance",
       "category": "physical-device",
-      "what": "core device sitting on Galaxy A17 and iPhone 11 (docs/native/DEVICE-SESSIONS-CORE-080.md): booking, recovery, cancellation, account isolation, push genuinely off, games, chat, slow network, accessibility. Push delivery, profile photos and real payments are separate, gated sessions",
+      "what": "Phase A AND Phase B of docs/native/DEVICE-ACCEPTANCE-090.md on Galaxy A17 and iPhone 11, both mandatory before the commercial pilot",
       "owner": "Paul",
-      "pr": 376
+      "pr": 432
     },
     {
       "id": "push-confirm-concurrency",
@@ -95,7 +350,7 @@
     }
   ],
   "external": {
-    "_about": "PUSH ACTIVATION ONLY (push is OFF in every 0.8.0 build; none of these gates the core release). External push and signing requirements, each with WHERE its status comes from. verified-local: checked by this repository's scripts; verified-remote: read from Expo/Apple/Google by a script (none: no credentials in this environment); reported-by-paul: Paul's account, not verified by a script; unverified: required, nothing reported yet; blocked: known not done. A file variable existing is never taken as proof that its content is right: the build validates the content.",
+    "_about": "PUSH ACTIVATION ONLY (push is OFF in every 0.8.0 and 0.9.0 build; none of these gates the core release). External push and signing requirements, each with WHERE its status comes from. verified-local: checked by this repository's scripts; verified-remote: read from Expo/Apple/Google by a script (none: no credentials in this environment); reported-by-paul: Paul's account, not verified by a script; unverified: required, nothing reported yet; blocked: known not done. A file variable existing is never taken as proof that its content is right: the build validates the content.",
     "items": [
       {
         "id": "firebase-projects",
@@ -189,5 +444,10 @@
         "what": "server-side push sending is not activated (Main's push worker, staging: after release A); no push can be delivered until then"
       }
     ]
-  }
+  },
+  "supersedes": [
+    "0.7.0",
+    "0.8.0"
+  ],
+  "_supersedes": "Versions of installed, earlier releases. An update never carries one of them (config/releaseRuntime.js): 0.9.0 reaches 0.8.0 installs only as a new binary."
 }

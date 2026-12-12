@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { color, font, radius, space, TOUCH } from "../lib/theme";
@@ -18,9 +18,14 @@ export function DateStrip({ days, selected, onSelect, disabled = false, more = f
 }) {
   const [open, setOpen] = useState(false);
   const pick = (k: string) => { haptic.select(); onSelect(k); };
+  // the selected day is always brought into view (a strip that starts in the past, or a day chosen in the sheet)
+  const strip = useRef<ScrollViewInstance>(null);
+  const xs = useRef(new Map<string, number>());
+  const [laidOut, setLaidOut] = useState(0);
+  useEffect(() => { const x = xs.current.get(selected); if (x !== undefined) strip.current?.scrollTo({ x: Math.max(0, x - 72), animated: false }); }, [selected, laidOut]);
   return (
     <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityRole="tablist">
+      <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityRole="tablist">
         {more && (
           <Pressable accessibilityRole="button" accessibilityLabel={`More dates${windowNote ? `. ${windowNote}` : ""}`} testID="more-dates"
                      disabled={disabled} onPress={() => setOpen(true)} style={[styles.day, styles.more, disabled && { opacity: 0.5 }]}>
@@ -39,6 +44,7 @@ export function DateStrip({ days, selected, onSelect, disabled = false, more = f
               accessibilityState={{ selected: on, disabled }}
               disabled={disabled}
               onPress={() => pick(d.key)}
+              onLayout={(e) => { xs.current.set(d.key, e.nativeEvent.layout.x); if (d.key === selected) setLaidOut((n) => n + 1); }}
               style={[styles.day, on ? styles.dayOn : styles.dayOff, disabled && !on && { opacity: 0.5 }]}
             >
               <Text numberOfLines={1} style={[styles.weekday, on && styles.onText]}>{d.weekday}</Text>

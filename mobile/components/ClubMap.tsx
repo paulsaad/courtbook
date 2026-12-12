@@ -1,0 +1,125 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent } from "react-native";
+import { Camera, Map, Marker, type CameraRef, type ViewStateChangeEvent } from "@maplibre/maplibre-react-native";
+import { hhmm } from "@shared/time";
+import type { LatLng } from "@shared/places";
+import { MapControls, MapCredits, MapPreview, MarkerBody, markerA11y, previewMax } from "./ClubMapParts";
+import {
+  MAP_LOAD_TIMEOUT_MS, MAP_MIN_VISIBLE, boundsToRegion, clusterClubs, selectionCluster, clampRegion, regionAround, regionNear,
+  regionToBounds, samePoint, zoom, type Bounds, type Cluster, type MapClub, type MapRegion,
+} from "../lib/clubMap";
+import type { MapAvailability } from "../lib/mapAvailability";
+import { MAP_STYLE_URL } from "../lib/mapStyle";
+import { color } from "../lib/theme";
+
+/**
+ * The native Courts map (13 Dec: free implementation). MapLibre Native (MIT, no key, no telemetry) on iOS and Android,
+ * vector tiles from OpenFreeMap's public instance (lib/mapStyle.ts): no billing account, no card, no usage charge.
+ * What the tile server receives: requests for the tiles of the area on screen, from the phone's network address. The
+ * app does NOT pass the player's position to the map: no user-location layer; the "you are here" dot is drawn by the
+ * app from the rounded point Near me already holds in memory. When Near me centres the map, the area requested reveals
+ * roughly where the player is; the permission text says so.
+ *
+ * Layout (12–13 Dec): toolbar above, map, credits directly under it, preview card below. Nothing is drawn over the map
+ * except MapLibre's own (i) attribution button.
+ */
+export type ClubMapProps = {
+  clubs: MapClub[]; origin: LatLng | null; date: string; sport: string | null; availability: Extract<MapAvailability, { ok: true }>;
+  onLoadError: () => void; height: number;
+  /** the card opened or closed: how far below the top of the map area the card ends (dp), so the page can scroll to it */
+  onReveal?: (bottom: number) => void;
+  /** a finger is on the map itself (not the toolbar or the card): the page stops scrolling so the map gets the gesture */
+  onMapTouch?: (on: boolean) => void;
+};
+
+export const CREDITS_H = 22;
+
+export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onReveal, onMapTouch }: ClubMapProps) {
+  const { width, height: windowH } = useWindowDimensions();
+  const start = useMemo<MapRegion>(() => clampRegion(origin ? regionNear(origin) : regionAround(clubs.map((c) => c.point))), []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [region, setRegion] = useState<MapRegion>(start);
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [toolbarH, setToolbarH] = useState(56);
+  const [cardH, setCardH] = useState(0);
+  const camera = useRef<CameraRef>(null);
+  const mapH = Math.max(MAP_MIN_VISIBLE, height - toolbarH - CREDITS_H - (selected ? cardH : 0));
+  const clusters = useMemo(() => clusterClubs(clubs, region, width, mapH), [clubs, region, width, mapH]);
+  // the card follows the tapped clubs (not a grid key); none of them left (filters changed) closes it
+  const current: Cluster | null = useMemo(() => selectionCluster(clubs, selected), [clubs, selected]);
+  useEffect(() => { if (selected && !current) setSelected(null); }, [selected, current]);
+  const go = (r: MapRegion) => { const c = clampRegion(r); setRegion(c); camera.current?.fitBounds(regionToBounds(c), { duration: 250 }); };
+
+  // Near me turned on (or a new approximate point) while the map is open recentres it; turned off, back to every club.
+  const lastOrigin = useRef<LatLng | null>(origin);
+  useEffect(() => {
+    if (samePoint(lastOrigin.current, origin)) return;
+    lastOrigin.current = origin;
+    setSelected(null);
+    go(origin ? regionNear(origin) : regionAround(clubs.map((c) => c.point)));
+  }, [origin?.lat, origin?.lng]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The selected marker stays in view once the map gets shorter for the card (the card is below, never over it).
+  const currentKey = current?.key ?? null;
+  useEffect(() => {
+    if (!current) { onReveal?.(toolbarH + mapH + CREDITS_H); return; }
+    go({ ...region, latitude: current.point.lat, longitude: current.point.lng });
+    onReveal?.(toolbarH + mapH + CREDITS_H + cardH);
+  }, [currentKey, cardH]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Loaded = MapLibre's onDidFinishLoadingMap (style and on-screen tiles); onDidFailLoadingMap = failure at once;
+  // neither in 15 s = failure. A failure shows the list with a note (courts.tsx).
+  const loaded = useRef(false), failed = useRef(false);
+  const fail = () => { if (!loaded.current && !failed.current) { failed.current = true; onLoadError(); } };
+  useEffect(() => {
+    const t = setTimeout(fail, MAP_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [onLoadError]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <View style={{ minHeight: height }} testID="club-map">
+      <MapControls onLayout={setToolbarH} onZoomIn={() => go(zoom(region, 0.5))} onZoomOut={() => go(zoom(region, 2))}
+        onRecenter={() => go(origin ? regionNear(origin) : regionAround(clubs.map((c) => c.point)))}
+        recenterLabel={origin ? "Back to my approximate location" : "Show every club on the map"} />
+      <View style={{ height: mapH }} testID="club-map-view"
+        onTouchStart={() => onMapTouch?.(true)} onTouchEnd={() => onMapTouch?.(false)} onTouchCancel={() => onMapTouch?.(false)}>
+        <Map
+          style={StyleSheet.absoluteFill}
+          mapStyle={MAP_STYLE_URL}
+          onDidFinishLoadingMap={() => { loaded.current = true; }}
+          onDidFailLoadingMap={fail}
+          // the clusters are recomputed when the map settles, never per frame; nothing is requested from MatchSlot
+          onRegionDidChange={(e: NativeSyntheticEvent<ViewStateChangeEvent>) => setRegion(clampRegion(boundsToRegion(e.nativeEvent.bounds as Bounds)))}
+          touchRotate={false}
+          touchPitch={false}
+          compass={false}
+          logo={false}
+          attribution
+          accessibilityLabel={`Map of ${clubs.length} clubs. Clubs with free times are also in the list.`}
+        >
+          <Camera ref={camera} initialViewState={{ bounds: regionToBounds(start) }} minZoom={6} maxZoom={18} />
+          {clusters.map((cl) => (
+            <Marker key={cl.key} id={cl.key} lngLat={[cl.point.lng, cl.point.lat]} anchor="center"
+              onPress={() => setSelected(cl.clubs.map((x) => x.id))}>
+              <View accessible accessibilityRole="button" accessibilityLabel={markerA11y(cl, (iso) => hhmm(iso, cl.clubs[0].timezone))} testID={`map-marker-${cl.key}`}>
+                <MarkerBody cluster={cl} selected={!!current && cl.clubs.some((x) => current.clubs.some((y) => y.id === x.id))} />
+              </View>
+            </Marker>
+          ))}
+          {origin ? (
+            <Marker id="me" lngLat={[origin.lng, origin.lat]} anchor="center">
+              <View style={s.me} accessible accessibilityLabel="Your approximate location" />
+            </Marker>
+          ) : null}
+        </Map>
+      </View>
+      <MapCredits />
+      {current ? <MapPreview cluster={current} date={date} sport={sport} maxHeight={previewMax(windowH)} onLayout={setCardH}
+        onClose={() => setSelected(null)}
+        onPick={(c) => { setSelected([c.id]); go({ latitude: c.point.lat, longitude: c.point.lng, latitudeDelta: Math.min(region.latitudeDelta, 0.02), longitudeDelta: Math.min(region.longitudeDelta, 0.02) }); }} /> : null}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  me: { width: 16, height: 16, borderRadius: 8, backgroundColor: "#1A73E8", borderWidth: 3, borderColor: color.card },
+});
