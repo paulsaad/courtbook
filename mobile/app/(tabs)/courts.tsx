@@ -32,6 +32,7 @@ import { Segmented } from "../../components/Segmented";
 import { ClubMap } from "../../components/ClubMap";
 import { MapBelow, MapNotes } from "../../components/ClubMapParts";
 import { freshnessWords, inLebanon, loadView, placeClubs, saveView, type CourtsView } from "../../lib/clubMap";
+import { failureWords, type MapFailure } from "../../lib/mapHealth";
 import { mapAvailability } from "../../lib/mapAvailability";
 import { useOnline } from "../../lib/online";
 import { useAreaList, useClubPoints } from "../../lib/clubDirectory";
@@ -80,13 +81,17 @@ export default function Courts() {
   const [view, setView] = useState<CourtsView>("list");
   useEffect(() => { let on = true; void loadView(secureKeyValue).then((v) => { if (on && maps.ok) setView(v); }); return () => { on = false; }; }, [maps.ok]);
   const pickView = (v: CourtsView) => { setView(v); void saveView(secureKeyValue, v); };
-  const [mapFailed, setMapFailed] = useState(false);
+  const [mapFailed, setMapFailed] = useState<MapFailure | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Item 3 (12 Dec): offline, the map provider cannot load tiles (and Apple Maps would not say so): the list is shown
   // with a note instead, and the map comes back by itself when the phone is online again.
   const online = useOnline();
   const mapOffline = maps.ok && view === "map" && !online;
   const showMap = maps.ok && view === "map" && !mapFailed && online;
+  // 13 Dec: a failure while the connection dropped is retried by itself once the phone is back online (the map is
+  // mounted afresh, so its load check starts again). A failure while online waits for "Try the map again".
+  const wasOnline = useRef(online);
+  useEffect(() => { if (online && !wasOnline.current) setMapFailed(null); wasOnline.current = online; }, [online]);
   const points = useClubPoints(nearOn || showMap);
   // Visitors (no account, nothing saved): the governorates as one-tap chips, so refusing location still leaves a
   // way to narrow the list (spec addendum R2). Not remembered anywhere.
@@ -179,7 +184,7 @@ export default function Courts() {
     <>
       {maps.ok ? (
           <View style={{ paddingHorizontal: 20 }} testID="courts-view">
-            <Segmented options={[{ key: "list", label: "List" }, { key: "map", label: "Map" }]} value={view} onChange={(v) => { setMapFailed(false); setFiltersOpen(false); pickView(v); }} />
+            <Segmented options={[{ key: "list", label: "List" }, { key: "map", label: "Map" }]} value={view} onChange={(v) => { setMapFailed(null); setFiltersOpen(false); pickView(v); }} />
           </View>
         ) : null}
     </>
@@ -215,7 +220,7 @@ export default function Courts() {
           {/* row 1: List/Map and Near me; row 2: what is chosen, full width, and "Filters" */}
           <View style={styles.compactRow}>
             <View style={{ flex: 1 }} testID="courts-view">
-              <Segmented options={[{ key: "list", label: "List" }, { key: "map", label: "Map" }]} value={view} onChange={(v) => { setMapFailed(false); setFiltersOpen(false); pickView(v); }} />
+              <Segmented options={[{ key: "list", label: "List" }, { key: "map", label: "Map" }]} value={view} onChange={(v) => { setMapFailed(null); setFiltersOpen(false); pickView(v); }} />
             </View>
             {!filtersOpen ? (
               <Chip label={near.busy ? "Finding you…" : "Near me"} selected={nearOn} disabled={near.busy} testID="near-me"
@@ -264,7 +269,7 @@ export default function Courts() {
                 {mapH > 0 ? (
                   <ClubMap key={[date, sport, search, browseArea ? areaKey(browseArea) : ""].join("|")} clubs={mapped.placed} origin={origin && inLebanon(origin) ? origin : null}
                     date={date} sport={sport} availability={maps as Extract<typeof maps, { ok: true }>} height={mapH}
-                    onLoadError={() => setMapFailed(true)} onReveal={reveal} onMapTouch={setMapTouch} />
+                    onLoadError={setMapFailed} onReveal={reveal} onMapTouch={setMapTouch} />
                 ) : null}
               </View>
             ) : null}
@@ -276,8 +281,8 @@ export default function Courts() {
       {mapOffline ? <Text variant="secondary" style={{ paddingHorizontal: 20, paddingTop: space.md }} testID="map-offline">You're offline, so the map can't load. It comes back when you're connected. Here is the list.</Text>
         : mapFailed && view === "map" ? (
           <View style={[styles.pointsError, { paddingHorizontal: 20, paddingTop: space.md }]} testID="map-failed">
-            <Text variant="secondary" style={{ flexShrink: 1 }}>The map couldn't load (no connection to the map service?). Here is the list.</Text>
-            <Pressable accessibilityRole="button" onPress={() => setMapFailed(false)} style={styles.more} testID="map-retry"><Text style={styles.moreText}>Try the map again</Text></Pressable>
+            <Text variant="secondary" style={{ flexShrink: 1 }}>{failureWords(mapFailed)}</Text>
+            <Pressable accessibilityRole="button" onPress={() => setMapFailed(null)} style={styles.more} testID="map-retry"><Text style={styles.moreText}>Try the map again</Text></Pressable>
           </View>
         ) : null}
 
@@ -340,7 +345,7 @@ export const PRICE_BESIDE_NAME_MAX_SCALE = 1.3;
 
 /** The map area's smallest height (dp): the toolbar above and at least MAP_MIN_VISIBLE of map. The preview card opens
  *  below the map and the page scrolls to it on a short phone. */
-export const MAP_MIN_H = 280;
+export const MAP_MIN_H = 302;   // 13 Dec: + the map-data credits line under the map (22 dp), so the map itself keeps 224 dp
 
 /** Club cards drawn at a time on the Courts list (perf, 7 Dec: 500 clubs). */
 export const CARD_PAGE = 50;

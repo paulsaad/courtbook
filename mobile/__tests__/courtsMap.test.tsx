@@ -28,7 +28,7 @@ import Courts from "../app/(tabs)/courts";
 import { __setSummaryFn } from "../lib/courtsList";
 import { VIEW_KEY } from "../lib/clubMap";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { __maps } = require("react-native-maps");
+const { __maps } = require("@maplibre/maplibre-react-native");
 
 const rpc = supabase.rpc as jest.Mock, from = supabase.from as jest.Mock;
 const slot = (id: string, name: string, sport = "padel", free = 120) => ({ club_id: id, club_name: name, slug: id, town: "Town", district: null, price_from: 40, sports: [sport], slot_minutes: 30, min_minutes: 60, max_minutes: 120,
@@ -45,7 +45,7 @@ function wrap(children: ReactNode) {
 beforeEach(() => {
   __setSummaryFn(false);
   sent.length = 0; mockStore.clear(); pointsFail = false; delay = {};
-  __maps.mounts = 0; __maps.readyNever = false; __maps.loadedNever = false; __maps.animations.length = 0; onlineManager.setOnline(true);
+  __maps.mounts = 0; __maps.readyNever = false; __maps.loadedNever = false; __maps.failNow = false; __maps.tileFeatures = 3; __maps.featureClass = "primary"; __maps.queryFails = false; __maps.queries = 0; __maps.animations.length = 0; onlineManager.setOnline(true);
   (router.push as jest.Mock).mockReset();
   rows = {
     all: [slot("bey", "Beirut Club"), slot("tri", "Tripoli Club", "tennis"), slot("full", "Full Club", "padel", 30), slot("nopoint", "Hill Club")],
@@ -146,14 +146,14 @@ describe("stale answers, failures, privacy", () => {
     await fireEvent.press(await screen.findByText("Show the list"));
     expect(await screen.findByText("Beirut Club")).toBeTruthy();
   });
-  it("the map provider never becomes ready (no tiles, no connection): after 15 s the list is shown with a note", async () => {
+  it("the map provider never becomes ready (no tiles, no connection): after 20 s the list is shown with a note", async () => {
     jest.useFakeTimers();
     try {
       __maps.readyNever = true;
       mockStore.set(VIEW_KEY, "map");
       await render(wrap(<Courts />));
       await layout();
-      await act(async () => { jest.advanceTimersByTime(15_100); });
+      await act(async () => { jest.advanceTimersByTime(20_100); });
       expect(await screen.findByTestId("map-failed")).toBeTruthy();
       expect(screen.queryByTestId("rn-map")).toBeNull();
     } finally { jest.useRealTimers(); }
@@ -163,12 +163,11 @@ describe("stale answers, failures, privacy", () => {
     await screen.findByText("Beirut Club");
     await toMap();
     const before = sent.length;
-    await act(async () => { (__maps.lastProps.onRegionChangeComplete as (r: unknown) => void)({ latitude: 34, longitude: 35.7, latitudeDelta: 0.2, longitudeDelta: 0.2 }); });
+    await act(async () => { (__maps.lastProps.onRegionDidChange as (e: unknown) => void)({ nativeEvent: { bounds: [35.6, 33.9, 35.8, 34.1], zoom: 0, center: [0, 0], bearing: 0, pitch: 0, animated: false, userInteraction: true } }); });
     await fireEvent.press(screen.getByTestId("map-zoom-in"));
     await fireEvent.press(screen.getByTestId("map-zoom-out"));
     await fireEvent.press(screen.getByTestId("map-recenter"));
     expect(sent.length).toBe(before);
-    expect(__maps.lastProps.showsUserLocation).toBe(false);                     // the provider never gets the position from the app
   });
   it("Near me on the map: the approximate point is drawn by the app, never sent; a player abroad sees all of Lebanon", async () => {
     await render(wrap(<Courts />));
@@ -212,7 +211,7 @@ describe("12 Dec review: layout, Near me, readiness, offline, grey markers, unpl
     expect(heightOf("club-map-view")).toBe(160);
     expect(before).toBeGreaterThanOrEqual(160);
     // the selected marker is brought into view once the map is shorter
-    expect(__maps.animations.at(-1)).toMatchObject({ latitude: 33.8938, longitude: 35.5018 });
+    expect(__maps.animations.at(-1)).toMatchObject({ latitude: expect.closeTo(33.8938, 6), longitude: expect.closeTo(35.5018, 6) });
   });
   it("a cluster's card stays open when the map gets shorter and regroups (regression: blank space, no card, 12 Dec preview)", async () => {
     POINTS.push({ id: "bey2", lat: 33.8939, lng: 35.5019 });
@@ -224,7 +223,7 @@ describe("12 Dec review: layout, Near me, readiness, offline, grey markers, unpl
       await fireEvent.press(screen.getByLabelText(/^2 clubs here/));
       const card = await screen.findByTestId("map-preview-cluster");
       await fireEvent(card, "layout", { nativeEvent: { layout: { width: 390, height: 300 } } });
-      await act(async () => { (__maps.lastProps.onRegionChangeComplete as (r: unknown) => void)({ latitude: 33.8938, longitude: 35.5018, latitudeDelta: 0.001, longitudeDelta: 0.001 }); });
+      await act(async () => { (__maps.lastProps.onRegionDidChange as (e: unknown) => void)({ nativeEvent: { bounds: [35.5013, 33.8933, 35.5023, 33.8943], zoom: 0, center: [0, 0], bearing: 0, pitch: 0, animated: false, userInteraction: true } }); });
       expect(screen.getByTestId("map-preview-cluster")).toBeTruthy();
       expect(screen.getByText("2 clubs here")).toBeTruthy();
     } finally { POINTS.pop(); }
@@ -243,7 +242,7 @@ describe("12 Dec review: layout, Near me, readiness, offline, grey markers, unpl
     const mounts = __maps.mounts;
     __maps.animations.length = 0;
     await fireEvent.press(screen.getByTestId("near-me"));
-    await waitFor(() => expect(__maps.animations.at(-1)).toMatchObject({ latitudeDelta: 0.14, longitudeDelta: 0.14 }));
+    await waitFor(() => expect(__maps.animations.at(-1)).toMatchObject({ latitudeDelta: expect.closeTo(0.14, 6), longitudeDelta: expect.closeTo(0.14, 6) }));
     const r = __maps.animations.at(-1) as { latitude: number; longitude: number };
     expect(Math.abs(r.latitude - 33.8886)).toBeLessThan(0.01);                       // the rounded (≈1 km) point
     expect(Math.abs(r.longitude - 35.4955)).toBeLessThan(0.01);
@@ -253,26 +252,46 @@ describe("12 Dec review: layout, Near me, readiness, offline, grey markers, unpl
     await fireEvent.press(screen.getByTestId("near-me"));
     await waitFor(() => expect((__maps.animations.at(-1) as { latitudeDelta: number }).latitudeDelta).toBeGreaterThan(0.14));
   });
-  it("Google (Android): onMapReady without onMapLoaded (no tiles) is NOT success: after 15 s the list is shown; with onMapLoaded it stays", () => {
+  it("MapLibre readiness (13 Dec, review of p5): probes on style loaded and fully rendered; onDidFailLoadingMap = failure at once", () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { mapLoadedEvent } = require("../lib/clubMap");
-    expect(mapLoadedEvent("google")).toBe("onMapLoaded");
-    expect(mapLoadedEvent("apple")).toBe("onMapReady");
+    const { MAP_STYLE_EVENT, MAP_RENDERED_EVENT, MAP_FAILED_EVENT } = require("../lib/clubMap");
+    expect([MAP_STYLE_EVENT, MAP_RENDERED_EVENT, MAP_FAILED_EVENT]).toEqual(["onDidFinishLoadingStyle", "onDidFinishRenderingMapFully", "onDidFailLoadingMap"]);
   });
-  it.each([[true, true], [false, false]])("ClubMap on Google with tiles loaded=%s: load error raised=%s after 15 s", async (loadedNever, errors) => {
+  const club1 = { id: "bey", name: "Beirut Club", point: { lat: 33.89, lng: 35.5 }, km: null, free: true, starts: ["2099-11-24T16:00:00Z"], timezone: "Asia/Beirut", sports: ["padel"], courtCount: 1, priceFrom: 40, town: "Town", isDemo: false };
+  it.each([[true, true], [false, false]])("ClubMap: never loaded=%s → load error after 20 s=%s (loaded in time: none)", async (loadedNever, errors) => {
     jest.useFakeTimers();
     try {
       __maps.loadedNever = loadedNever;
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { ClubMap } = require("../components/ClubMap");
       const onLoadError = jest.fn();
-      const club = { id: "bey", name: "Beirut Club", point: { lat: 33.89, lng: 35.5 }, km: null, free: true, starts: ["2099-11-24T16:00:00Z"], timezone: "Asia/Beirut", sports: ["padel"], courtCount: 1, priceFrom: 40, town: "Town", isDemo: false };
-      await render(wrap(<ClubMap clubs={[club]} origin={null} date="2099-11-24" sport={null} availability={{ ok: true, provider: "google" }} onLoadError={onLoadError} height={400} />));
-      expect(__maps.lastProps.onMapLoaded).toBeDefined();
-      expect(__maps.lastProps.onMapReady).toBeUndefined();                         // "ready" is not counted on Google
-      await act(async () => { jest.advanceTimersByTime(15_100); });
+      await render(wrap(<ClubMap clubs={[club1]} origin={null} date="2099-11-24" sport={null} availability={{ ok: true, provider: "maplibre" }} onLoadError={onLoadError} height={400} />));
+      expect(__maps.lastProps.onDidFinishRenderingMapFully).toBeDefined();
+      expect(__maps.lastProps.onDidFailLoadingMap).toBeDefined();
+      await act(async () => { jest.advanceTimersByTime(20_100); });
       expect(onLoadError).toHaveBeenCalledTimes(errors ? 1 : 0);
     } finally { jest.useRealTimers(); }
+  });
+  it("tiles unreachable (OpenFreeMap down, blocked): onDidFailLoadingMap shows the list at once, once", async () => {
+    __maps.failNow = true;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { ClubMap } = require("../components/ClubMap");
+      const onLoadError = jest.fn();
+      await render(wrap(<ClubMap clubs={[club1]} origin={null} date="2099-11-24" sport={null} availability={{ ok: true, provider: "maplibre" }} onLoadError={onLoadError} height={400} />));
+      expect(onLoadError).toHaveBeenCalledTimes(1);
+    } finally { __maps.failNow = false; }
+  });
+  it("the map draws OpenFreeMap's style, no user-location layer, credits always visible under the map, no rotation or tilt", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { ClubMap } = require("../components/ClubMap");
+    await render(wrap(<ClubMap clubs={[club1]} origin={{ lat: 33.9, lng: 35.5 }} date="2099-11-24" sport={null} availability={{ ok: true, provider: "maplibre" }} onLoadError={jest.fn()} height={400} />));
+    expect(__maps.lastProps.mapStyle).toBe("https://tiles.openfreemap.org/styles/liberty");
+    expect(__maps.lastProps).toMatchObject({ touchRotate: false, touchPitch: false, attribution: true });
+    expect(screen.getByTestId("map-credits")).toBeTruthy();
+    expect(within(screen.getByTestId("club-map-view")).queryByTestId("map-credits")).toBeNull();   // adjacent, not over the map
+    const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../components/ClubMap.tsx"), "utf8");
+    expect(src).not.toMatch(/UserLocation|NativeUserLocation|useCurrentPosition|trackUserLocation/);   // the SDK never reads the position
   });
   it("offline: the map is not mounted, the list is shown with a note, and the map comes back when the phone is online", async () => {
     mockStore.set(VIEW_KEY, "map");
@@ -292,7 +311,7 @@ describe("12 Dec review: layout, Near me, readiness, offline, grey markers, unpl
       mockStore.set(VIEW_KEY, "map");
       await render(wrap(<Courts />));
       await layout();
-      await act(async () => { jest.advanceTimersByTime(15_100); });
+      await act(async () => { jest.advanceTimersByTime(20_100); });
       __maps.readyNever = false;
       await fireEvent.press(await screen.findByTestId("map-retry"));
       expect(await layout()).toBeTruthy();
@@ -379,7 +398,7 @@ describe("13 Dec (Paul): Map mode folds the filters into one bar; the map is the
     __maps.animations.length = 0;
     await fireEvent.press(screen.getByTestId("near-me"));
     await waitFor(() => expect(screen.getByTestId("map-filter-summary").props.children).toMatch(/ · Near me$/));
-    await waitFor(() => expect(__maps.animations.at(-1)).toMatchObject({ latitudeDelta: 0.14 }));
+    await waitFor(() => expect(__maps.animations.at(-1)).toMatchObject({ latitudeDelta: expect.closeTo(0.14, 6) }));
   });
   it("nothing but exceptions above the map: the reading time is under the map, and the card says free times are checked again", async () => {
     await render(wrap(<Courts />));
@@ -398,5 +417,215 @@ describe("13 Dec (Paul): Map mode folds the filters into one bar; the map is the
     // the folded bar renders 3 rows at most (switch, summary + Near me, an optional note): no sport, area, search or date rows
     const bar = screen.getByTestId("map-filter-bar");
     expect(within(bar).queryAllByRole("button").length).toBeLessThanOrEqual(4);
+  });
+
+  // ---- 13 Dec, review of p5: style loaded is not a visible map; failure after success; recovery; slow links ----
+  const hClub = { id: "bey", name: "Beirut Club", point: { lat: 33.89, lng: 35.5 }, km: null, free: true, starts: ["2099-11-24T16:00:00Z"], timezone: "Asia/Beirut", sports: ["padel"], courtCount: 1, priceFrom: 40, town: "Town", isDemo: false };
+  const mountMap = async (onLoadError = jest.fn()) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { ClubMap } = require("../components/ClubMap");
+    await render(wrap(<ClubMap clubs={[hClub]} origin={null} date="2099-11-24" sport={null} availability={{ ok: true, provider: "maplibre" }} onLoadError={onLoadError} height={400} />));
+    return onLoadError;
+  };
+  it("H1 the style loads but no tile is drawn (tile server failing): still not ready; the list is shown at 20 s with the load note", async () => {
+    jest.useFakeTimers();
+    try {
+      __maps.tileFeatures = 0;
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(19_000); });
+      expect(onLoadError).not.toHaveBeenCalled();
+      expect(__maps.queries).toBeGreaterThan(5);                       // sampled again and again while waiting
+      await act(async () => { jest.advanceTimersByTime(1_200); });
+      expect(onLoadError).toHaveBeenCalledTimes(1);
+      expect(onLoadError).toHaveBeenCalledWith("timeout");
+    } finally { jest.useRealTimers(); }
+  });
+  it("H1b the same through the screen: style loaded, tiles never drawn → the list with 'couldn't load' and Try again", async () => {
+    jest.useFakeTimers();
+    try {
+      __maps.tileFeatures = 0;
+      mockStore.set(VIEW_KEY, "map");
+      await render(wrap(<Courts />));
+      await layout();
+      await act(async () => { jest.advanceTimersByTime(20_100); });
+      expect(await screen.findByTestId("map-failed")).toBeTruthy();
+      expect(screen.getByText("The map couldn't load (no connection to the map service?). Here is the list.")).toBeTruthy();
+      expect(screen.queryByTestId("rn-map")).toBeNull();
+      expect(screen.getByText("Beirut Club")).toBeTruthy();
+    } finally { jest.useRealTimers(); }
+  });
+  it("H2 slow link: tiles drawn only after 18 s → ready, no fallback, and the timeout never fires later", async () => {
+    jest.useFakeTimers();
+    try {
+      __maps.tileFeatures = 0;
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(18_000); });
+      __maps.tileFeatures = 2;                                          // the first tiles arrive; MapLibre re-renders
+      await act(async () => { __maps.emit("onDidFinishRenderingMapFully"); });
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(onLoadError).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
+  });
+  it("H3 the provider fails AFTER the map was showing streets: two empty wide screens → 'stopped', the list", async () => {
+    jest.useFakeTimers();
+    try {
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      __maps.tileFeatures = 0;                                          // OpenFreeMap down; the user pans to new ground
+      await act(async () => { __maps.emit("onDidFinishRenderingMapFully"); });
+      expect(onLoadError).not.toHaveBeenCalled();                      // one empty screen: not yet
+      await act(async () => { jest.advanceTimersByTime(2_100); });     // the re-sample, still empty
+      expect(onLoadError).toHaveBeenCalledWith("stopped");
+      expect(onLoadError).toHaveBeenCalledTimes(1);
+    } finally { jest.useRealTimers(); }
+  });
+  it("H3b one empty screen that fills in on the re-sample (tiles just slow) is NOT a failure", async () => {
+    jest.useFakeTimers();
+    try {
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      __maps.tileFeatures = 0;
+      await act(async () => { __maps.emit("onDidFinishRenderingMapFully"); });
+      __maps.tileFeatures = 4;
+      await act(async () => { jest.advanceTimersByTime(2_100); });
+      __maps.tileFeatures = 0;                                          // a later single empty screen starts counting afresh
+      await act(async () => { __maps.emit("onDidFinishRenderingMapFully"); });
+      expect(onLoadError).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
+  });
+  it("H3c after ready, MapLibre's own failure event (style reload failed) → 'stopped' at once", async () => {
+    const onLoadError = await mountMap();
+    await waitFor(() => expect(__maps.queries).toBeGreaterThan(0));
+    await act(async () => { __maps.emit("onDidFailLoadingMap"); });
+    expect(onLoadError).toHaveBeenCalledWith("stopped");
+  });
+  it("H3d through the screen: a provider stop shows 'The map stopped loading…', and Try the map again mounts a fresh map", async () => {
+    jest.useFakeTimers();
+    try {
+      mockStore.set(VIEW_KEY, "map");
+      await render(wrap(<Courts />));
+      await layout();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      __maps.tileFeatures = 0;
+      await act(async () => { __maps.emit("onDidFinishRenderingMapFully"); });
+      await act(async () => { jest.advanceTimersByTime(2_100); });
+      expect(await screen.findByText("The map stopped loading (the map service can't be reached right now). Here is the list.")).toBeTruthy();
+      const mounts = __maps.mounts;
+      __maps.tileFeatures = 3;                                          // the service is back
+      await fireEvent.press(screen.getByTestId("map-retry"));
+      expect(await layout()).toBeTruthy();
+      expect(__maps.mounts).toBe(mounts + 1);
+    } finally { jest.useRealTimers(); }
+  });
+  it("H4 a close-up of an empty place (span under about 2 km) is not judged; a failing query is not judged either", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { stepHealth } = require("../lib/mapHealth");
+    const ready = { phase: "ready", strikes: 0 };
+    expect(stepHealth(ready, { type: "probe", features: 0, span: 0.01 })).toEqual(ready);
+    expect(stepHealth(stepHealth(ready, { type: "probe", features: 0, span: 0.01 }), { type: "probe", features: 0, span: 0.01 })).toEqual(ready);
+    expect(stepHealth(ready, { type: "probeError" })).toEqual(ready);
+    expect(stepHealth({ phase: "loading" }, { type: "probeError" })).toEqual({ phase: "loading" });
+  });
+  it("H5 a failure caused by losing the connection comes back by itself once online (fresh map, fresh load check)", async () => {
+    jest.useFakeTimers();
+    try {
+      __maps.tileFeatures = 0;
+      mockStore.set(VIEW_KEY, "map");
+      await render(wrap(<Courts />));
+      await layout();
+      await act(async () => { jest.advanceTimersByTime(20_100); });    // failed while the link was bad
+      expect(await screen.findByTestId("map-failed")).toBeTruthy();
+      await act(async () => { onlineManager.setOnline(false); });
+      expect(await screen.findByTestId("map-offline")).toBeTruthy();
+      __maps.tileFeatures = 3;
+      await act(async () => { onlineManager.setOnline(true); });
+      expect(await layout()).toBeTruthy();
+      expect(screen.queryByTestId("map-failed")).toBeNull();
+    } finally { jest.useRealTimers(); }
+  });
+  it("H6 online → offline → online while the map is showing: hidden offline, then mounted afresh with its own load check", async () => {
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    const mounts = __maps.mounts;
+    await act(async () => { onlineManager.setOnline(false); });
+    expect(screen.queryByTestId("rn-map")).toBeNull();
+    await act(async () => { onlineManager.setOnline(true); });
+    expect(await layout()).toBeTruthy();
+    expect(__maps.mounts).toBe(mounts + 1);
+    await waitFor(() => expect(__maps.lastProps.onDidFinishRenderingMapFully).toBeDefined());
+  });
+  it("H7 unmounted while a sample is pending: no late failure is reported", async () => {
+    jest.useFakeTimers();
+    try {
+      __maps.tileFeatures = 0;
+      const onLoadError = jest.fn();
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { ClubMap } = require("../components/ClubMap");
+      const r = await render(wrap(<ClubMap clubs={[hClub]} origin={null} date="2099-11-24" sport={null} availability={{ ok: true, provider: "maplibre" }} onLoadError={onLoadError} height={400} />));
+      await act(async () => { jest.advanceTimersByTime(5_000); });
+      await act(async () => { await r.unmount(); });
+      await act(async () => { jest.advanceTimersByTime(30_000); });
+      expect(onLoadError).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
+  });
+
+  // ---- 12 Dec review of p6: useful streets, and checks that do not depend on render events ----
+  it("H8 only water or land drawn (no road, no place name): not ready; the list after 20 s", async () => {
+    jest.useFakeTimers();
+    try {
+      __maps.featureClass = "ocean";
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(20_100); });
+      expect(onLoadError).toHaveBeenCalledWith("timeout");
+    } finally { jest.useRealTimers(); }
+  });
+  it("H9 a move to an area whose tiles never come, with NO render event at all: noticed from the move alone", async () => {
+    jest.useFakeTimers();
+    try {
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      __maps.tileFeatures = 0;
+      await act(async () => { (__maps.lastProps.onRegionDidChange as (e: unknown) => void)({ nativeEvent: { bounds: [35.0, 33.0, 36.5, 34.6] } }); });
+      await act(async () => { jest.advanceTimersByTime(2_100); });    // probe after the move: empty (strike 1)
+      expect(onLoadError).not.toHaveBeenCalled();
+      await act(async () => { jest.advanceTimersByTime(2_100); });    // re-probe: empty (strike 2)
+      expect(onLoadError).toHaveBeenCalledWith("stopped");
+    } finally { jest.useRealTimers(); }
+  });
+  it("H10 backstop: the map goes blank with no event and no move; noticed within about 32 s", async () => {
+    jest.useFakeTimers();
+    try {
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      __maps.tileFeatures = 0;
+      await act(async () => { jest.advanceTimersByTime(30_000); });   // the 30 s check: strike 1
+      await act(async () => { jest.advanceTimersByTime(2_100); });    // re-probe: strike 2
+      expect(onLoadError).toHaveBeenCalledWith("stopped");
+    } finally { jest.useRealTimers(); }
+  });
+  it("H11 after ready, a sea-only view (water drawn, no road) is a working map, not a failure", async () => {
+    jest.useFakeTimers();
+    try {
+      const onLoadError = await mountMap();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      __maps.featureClass = "ocean";
+      await act(async () => { jest.advanceTimersByTime(65_000); });
+      expect(onLoadError).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
+  });
+  it("H12 the checks are bounded: 5 small boxes per check, and a quiet map is checked about twice a minute at most", async () => {
+    jest.useFakeTimers();
+    try {
+      await mountMap();
+      await act(async () => { jest.advanceTimersByTime(100); });
+      const q0 = __maps.queries;
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(__maps.queries - q0).toBeLessThanOrEqual(2 * 5);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { probeBoxes, usefulCount } = require("../lib/mapHealth");
+      expect(probeBoxes(390, 400)).toHaveLength(5);
+      expect(usefulCount([{ properties: { class: "primary" } }, { properties: { class: "ocean" } }, { properties: { class: "town" } }, { properties: null }])).toBe(2);
+    } finally { jest.useRealTimers(); }
   });
 });

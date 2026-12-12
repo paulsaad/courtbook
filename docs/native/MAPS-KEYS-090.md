@@ -1,3 +1,5 @@
+> **Superseded on 13 Dec** by the free map (`MAP-FREE-090.md`): no Google Cloud project, billing account, key or EAS variable is needed. This file only documents the preserved Google/Apple implementation (#436/#443).
+
 # MatchSlot 0.9.0: Android Google Maps keys (staging and production), instructions for Paul
 
 Aux, 12 Dec. **Nothing here has been done.** Paul creates the keys. This file contains no key and no signing secret.

@@ -22,17 +22,6 @@ const STAGING_ASSETS = {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { resolveAndroidFirebase } = require("./config/firebase") as typeof import("./config/firebase");
 
-// WS2: the Android map key, from the EAS environment only (config/mapsKey.js); none means list only on Android
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { resolveAndroidMapsKey } = require("./config/mapsKey") as typeof import("./config/mapsKey");
-function withMapsKey(cfg: ExpoConfig): ExpoConfig {
-  const apiKey = resolveAndroidMapsKey(process.env);
-  if (!apiKey) return cfg;
-  // Expo strips android.config from the configuration the app can read at runtime, so the app is told by a flag
-  // (never the key itself) that this binary carries one (lib/mapAvailability.ts)
-  return { ...cfg, android: { ...cfg.android, config: { ...cfg.android?.config, googleMaps: { apiKey } } }, extra: { ...cfg.extra, androidMap: true } };
-}
-
 function withFirebase(cfg: ExpoConfig): ExpoConfig {
   const { googleServicesFile } = resolveAndroidFirebase(process.env);
   if (!googleServicesFile) return cfg;
@@ -70,8 +59,8 @@ function resolve(config: ConfigContext["config"]): ExpoConfig {
   const base = (process.env.E2E_BUILD === "1"
     ? { ...config, updates: { ...config.updates, enabled: false } }
     : config) as ExpoConfig;
-  if (process.env.APP_VARIANT !== "staging") return withMapsKey(withFirebase(base));
-  return withMapsKey(withFirebase({
+  if (process.env.APP_VARIANT !== "staging") return withFirebase(base);
+  return withFirebase({
     ...base,
     name: "MatchSlot Staging",
     scheme: "matchslot-staging",
@@ -83,5 +72,5 @@ function resolve(config: ConfigContext["config"]): ExpoConfig {
       adaptiveIcon: { ...STAGING_ASSETS.adaptiveIcon },
     },
     plugins: stagingSplash(base.plugins),
-  }));
+  });
 }
