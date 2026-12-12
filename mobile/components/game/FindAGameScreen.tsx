@@ -1,3 +1,5 @@
+import { useOnNewDay, useToday } from "../../lib/days";
+import { BEIRUT } from "../../lib/queries";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
@@ -48,6 +50,10 @@ export default function FindAGame() {
   const boardSports = useSports();   // active sports, alphabetical (admin-managed catalogue)
   const [areaOpen, setAreaOpen] = useState(false);
   const board = useFindGames(filters, { signedIn });
+  // Date rollover (12 Dec): "Today" means the Beirut day; at midnight (or on return to the foreground) the board is read
+  // again and its day labels are redrawn, so yesterday's "Today" is never left on screen.
+  const today = useToday(BEIRUT);
+  useOnNewDay(today, () => { void board.refetch(); });
   const pull = usePullRefresh(() => board.refetch());   // spinner for a pull only (lib/pullRefresh.ts)
   const levels = useMyLevels({ signedIn });
   const areas = useAreas({ signedIn });

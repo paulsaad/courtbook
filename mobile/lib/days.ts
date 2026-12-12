@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { shiftDate, todayIn } from "@shared/time";
 import type { Day } from "../components/DateStrip";
@@ -33,6 +33,13 @@ export function useToday(tz: string): string {
     return () => { sub.remove(); clearInterval(tick); };
   }, [tz]);
   return today;
+}
+
+/** Runs `fn` each time `today` changes after the first read (date rollover, 12 Dec): e.g. re-read figures that are
+ *  "for today", so yesterday's answer is never shown as today's. */
+export function useOnNewDay(today: string, fn: () => void): void {
+  const seen = useRef(today);
+  useEffect(() => { if (today !== seen.current) { seen.current = today; fn(); } }, [today]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** Whether a selected date is no longer offered: before today, or after the window's end once the club's own window
