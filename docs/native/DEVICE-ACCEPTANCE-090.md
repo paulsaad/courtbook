@@ -216,6 +216,8 @@ the amounts the website's club report shows afterwards; the phone never computes
 | MAP-12 | iPhone | Settings → Developer → Network Link Conditioner → **Very Bad Network**, on; then Courts → Map | Streets within 20 s, or the list with "The map couldn't load…". Never a blank map. Turn the conditioner off afterwards |
 | MAP-13 | iPhone | Map showing streets → Network Link Conditioner **100% Loss**, on → drag the map far (another region) | Within about 5 s: the list with "The map stopped loading…" (or the offline note, if the phone reports no connection). Conditioner off → "Try the map again" (or just wait, after the offline note) → streets again |
 | MAP-14 | both | With the map failed (MAP-13) or the List chosen: open a club → **Directions** | Google Maps opens with a route to the club |
+| MAP-15 | iPhone | Streets showing over Tripoli → Network Link Conditioner **100% Loss** → pan slowly so half the screen stays on the area already seen | Record which happens: the list with "The map stopped loading…", **or** a map with blank patches and no note (the accepted risk: note how long, and check the List button works) |
+| MAP-16 | both | Use the map for 5 minutes: street level, all of Lebanon, the coast, the mountains | Never blank or grey with no note for more than about 30 s. If it happens, write down the place and zoom |
 
 ### Group K (added 13 Dec): keyboard and text
 
@@ -246,7 +248,7 @@ the amounts the website's club report shows afterwards; the phone never computes
 
 **Phase A** (first session, about 60 min): F1, F3, F5, F9, C1, C3, C7, K1, K5, O2, P1, MAP-1, MAP-3, MAP-10.
 **Phase B** runs every other row: F2, F4, F6–F8, F10, C2, C4–C6, C8, K2–K4, K6–K12, O1, O3, MAP-2, MAP-4, MAP-5, MAP-7,
-MAP-8, MAP-9, MAP-11–MAP-14, P2–P6.
+MAP-8, MAP-9, MAP-11–MAP-16, P2–P6.
 **Both Phase A and Phase B are mandatory, on both phones, before the commercial pilot.** Phase A alone is not sufficient, and
 no row may be waived. Each phase runs on its own fixture generation (§1.1).
 
