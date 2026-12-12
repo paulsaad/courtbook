@@ -52,9 +52,13 @@ begin
   end loop;
   delete from auth.users where id = any(coalesce(accounts, '{}'));
   -- 3. walk-ins still ahead: cancelled by the club
+  -- (12 Dec, E3: a checked-in booking is cancelled only by an exceptional path; this retirement of SYNTHETIC records is
+  -- MatchSlot's own server work, so it passes the guard explicitly, for this one statement)
+  perform set_config('club090.cancel_after_arrival', 'on', true);
   update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club'
    where club_id = any(clubs_) and status in ('confirmed', 'pending') and start_at > now();
   get diagnostics n_cancel = row_count;
+  perform set_config('club090.cancel_after_arrival', 'off', true);
   -- 4. hidden and retired, for good
   update clubs set active = false, unpublished_at = coalesce(unpublished_at, now()), unpublished_reason = 'dfx-090-club.1 retired',
                    fixture_retired_at = now() where id = any(clubs_);

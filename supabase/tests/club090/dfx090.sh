@@ -167,8 +167,8 @@ chk "G3b control: a closure that also redacts the WALK-IN's reason (customer sti
   "$(retire 2 | grep -oE 'ledger reason\(s\) changed other than the authorized redaction') $(LG2) $(DR2) $(q "select count(*) from auth.users where email like 'club.%.g2@courtbook.test'")" \
   "ledger reason(s) changed other than the authorized redaction $LGB $DRB 9"
 TAMPER "update cash_sessions set difference_note = null where club_id = '$G2C'"
-chk "G3c control: a closure that also clears the drawer note → refused; nothing changed" \
-  "$(retire 2 | grep -oE 'a drawer changed') $(LG2) $(DR2)" "a drawer changed $LGB $DRB"
+chk "G3c control: a closure that also clears the drawer note → refused (a closed drawer is immutable since 12 Dec; the comparison stands behind it); nothing changed" \
+  "$(retire 2 | grep -oE 'drawer_closed_immutable|a drawer changed') $(LG2) $(DR2)" "drawer_closed_immutable $LGB $DRB"
 q "drop trigger dfx_tamper on bookings; drop function dfx_tamper()" >/dev/null
 chk "G3 generation 2 retires; the 4 reasons on the closed accounts' bookings are the ones redacted" "$(retire 2 | grep -oE 'retired: 2 clubs hidden, 9 accounts closed and deleted, [0-9]+ walk-ins cancelled, 4 ledger reasons redacted' | sed 's/, [0-9]* walk-ins cancelled//')" "retired: 2 clubs hidden, 9 accounts closed and deleted, 4 ledger reasons redacted"
 chk "G3d every ledger row's id, kind, method, amount, currency, recorder, time, drawer, reversal link and request id identical (count, total, links); the drawer byte-identical; earlier access-log rows unchanged" \

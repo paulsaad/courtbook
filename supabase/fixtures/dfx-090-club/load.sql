@@ -25,7 +25,7 @@ begin
   if not (coalesce(current_setting('courtbook.fixture_target', true), '') = 'local-disposable' and current_database() like 'club090%') then   -- coalesce: an unset mark is NULL, and "if not NULL" would not refuse
     raise exception 'refusing: dfx-090-club.1 loads only into a marked local scratch copy of club090 (staging: a separate reviewed workflow, Paul''s authorization)';
   end if;
-  if to_regprocedure('club_money_day_visible(uuid,date)') is null or to_regprocedure('club_remove_guest_details(uuid,uuid[],text,uuid)') is null
+  if to_regprocedure('club_money_day_visible(uuid,date)') is null or to_regprocedure('club_remove_guest_details(uuid,uuid[],text,text,uuid)') is null
      or not exists (select 1 from information_schema.columns where table_name = 'clubs' and column_name = 'fixture_generation') then
     raise exception 'refusing: the database lacks the 0.9.0 drafts this fixture needs (0141, 0151, 0153)';
   end if;

@@ -39,7 +39,7 @@ mk() {  # <name> [days ahead, default: a past day] [price]: a walk-in on Squash 
       'id', gen_random_uuid(), 'court_id', '$SQ', 'player_id', null, 'guest_name', '$1', 'guest_phone', '03 777 0$((10 + D))', 'source', 'staff', 'status', 'confirmed',
       'cancelled_at', null, 'price_usd', ${3:-0}, 'start_at', ((current_date + $day) + time '$h') at time zone 'Asia/Beirut',
       'end_at', ((current_date + $day) + time '$h' + interval '1 hour') at time zone 'Asia/Beirut'))).* from bookings b where b.id = '$SRCB') x returning id"; }
-RMSQL() { echo "select club_remove_guest_details('$CED', array['$1']::uuid[], 'asked_at_desk', '${2:-$(q "select gen_random_uuid()")}')::text"; }
+RMSQL() { echo "select club_remove_guest_details('$CED', array['$1']::uuid[], 'asked_at_desk', 'seen_in_person', '${2:-$(q "select gen_random_uuid()")}')::text"; }
 NAME() { q "select guest_name from bookings where id = '$1'"; }
 reset_man() { q "update club_staff set role = 'manager' where club_id = '$CED' and profile_id = '$MAN2'; insert into club_staff (club_id, profile_id, role) values ('$CED', '$MAN2', 'manager') on conflict do nothing" >/dev/null; }
 

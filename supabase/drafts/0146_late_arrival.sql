@@ -23,12 +23,15 @@ create table if not exists booking_desk_events (
   id          bigint generated always as identity primary key,
   booking_id  uuid not null references bookings(id) on delete cascade,
   club_id     uuid not null references clubs(id),
-  kind        text not null check (kind in ('late_arrival', 'arrival_after_no_show')),
+  kind        text not null check (kind in ('late_arrival', 'arrival_after_no_show', 'cancelled_after_arrival')),
   at          timestamptz not null default clock_timestamp(),
   by_profile  uuid not null,
   late_minutes int not null check (late_minutes >= 0),
   money       jsonb not null,                    -- booking_money's figures, identical before and after
-  request_id  uuid not null unique
+  request_id  uuid not null unique,
+  -- Paul's E3 (12 Dec): the reason of an exceptional cancellation after check-in (a code; never free text)
+  reason      text check (reason is null or reason in ('court_unusable', 'weather', 'injury_or_emergency', 'club_closed_unexpectedly', 'checked_in_in_error')),
+  check ((kind = 'cancelled_after_arrival') = (reason is not null))
 );
 alter table booking_desk_events enable row level security;              -- no policy: definer functions only
 revoke all on booking_desk_events from public, anon, authenticated;
@@ -78,3 +81,65 @@ begin
 end $$;
 revoke all on function register_late_arrival(uuid, uuid) from public, anon, authenticated;
 grant execute on function register_late_arrival(uuid, uuid) to authenticated;
+
+-- Paul's E3 (12 Dec): a booking whose customer has CHECKED IN is cancelled by nobody's ordinary path: not the player
+-- (cancel_booking, before the start), not the desk (club_cancel_booking). One exception path: a manager or the owner,
+-- with a reason code (club_cancel_after_arrival below). An account closure is its own authority and stays allowed.
+-- A trigger, so every path that cancels (now or later) is covered, not only the ones written today.
+create or replace function bookings_arrived_cancel_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.arrived_at is not null and new.status = 'cancelled' and old.status is distinct from 'cancelled'
+     and coalesce(new.cancelled_cause, '') <> 'account_deleted'
+     and current_setting('club090.cancel_after_arrival', true) is distinct from 'on' then
+    raise exception 'arrived_cancel_needs_reason';
+  end if;
+  return new;
+end $$;
+revoke all on function bookings_arrived_cancel_guard() from public, anon, authenticated;
+drop trigger if exists bookings_arrived_cancel_guard on bookings;
+create trigger bookings_arrived_cancel_guard before update of status on bookings for each row execute function bookings_arrived_cancel_guard();
+
+-- The exceptional cancellation: manager or owner; a reason code; the club's cause, so the customer owes nothing and
+-- anything paid is owed back (refunds stay the owner's, E2: owner_money_entry); a credit used is returned; an online
+-- payment is settled as for any club cancellation. Recorded in booking_desk_events with who, when, the reason and the
+-- money as it was before. The same request again answers the first. Lock order: court → booking → payment, as
+-- club_cancel_booking.
+create or replace function cancel_after_arrival_reason_codes() returns text[] language sql immutable as $$
+  select array['court_unusable', 'weather', 'injury_or_emergency', 'club_closed_unexpectedly', 'checked_in_in_error'] $$;
+revoke all on function cancel_after_arrival_reason_codes() from public, anon, authenticated;
+create or replace function club_cancel_after_arrival(p_booking uuid, p_reason text, p_request uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_court uuid; v_club uuid; b bookings%rowtype; before jsonb; prev booking_desk_events%rowtype;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if p_request is null then raise exception 'request_required'; end if;
+  select court_id, club_id into v_court, v_club from bookings where id = p_booking;
+  if not found or not club_member_rank_at_least(v_club, 1) then raise exception 'not_found'; end if;
+  select * into prev from booking_desk_events where request_id = p_request;
+  if found then
+    if prev.booking_id <> p_booking or prev.kind <> 'cancelled_after_arrival' or prev.reason is distinct from p_reason then raise exception 'request_conflict'; end if;
+    return jsonb_build_object('booking', p_booking, 'reason', prev.reason, 'replayed', true);
+  end if;
+  if v_court is not null then perform 1 from courts where id = v_court for update; end if;
+  select * into b from bookings where id = p_booking for update;
+  perform 1 from payments where booking_id = p_booking for update;
+  if not club_member_can(b.club_id, 2) then raise exception 'forbidden'; end if;            -- manager or owner, held to commit
+  if p_reason is null or not (p_reason = any (cancel_after_arrival_reason_codes())) then raise exception 'bad_cancel_reason'; end if;
+  if b.status <> 'confirmed' then raise exception 'not_confirmed'; end if;
+  if b.arrived_at is null then raise exception 'not_arrived'; end if;                      -- the ordinary cancellation applies
+  before := booking_money_figures(p_booking);
+  perform settle_payment_on_cancel(p_booking, 'club');
+  perform set_config('club090.cancel_after_arrival', 'on', true);
+  update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where id = p_booking;
+  perform set_config('club090.cancel_after_arrival', 'off', true);
+  if b.credit_tx_id is not null then
+    insert into credit_transactions (profile_id, delta, kind, booking_id, created_by) values (b.player_id, +1, 'refund', b.id, auth.uid());
+  end if;
+  insert into booking_desk_events (booking_id, club_id, kind, by_profile, late_minutes, money, request_id, reason)
+  values (p_booking, b.club_id, 'cancelled_after_arrival', auth.uid(), 0, before, p_request, p_reason);
+  return jsonb_build_object('booking', p_booking, 'reason', p_reason, 'replayed', false,
+                            'refund_due_cents', (select refund_due_cents from booking_money(p_booking)));
+end $$;
+revoke all on function club_cancel_after_arrival(uuid, text, uuid) from public, anon;
+grant execute on function club_cancel_after_arrival(uuid, text, uuid) to authenticated;

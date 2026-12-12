@@ -26,7 +26,8 @@ create table if not exists club_access_log (
   subject    uuid,
   action     text not null check (action in ('invited', 'invitation_revoked', 'accepted', 'confirmed', 'role_changed', 'removed', 'left',
                                              'transfer_requested', 'transfer_accepted', 'transfer_approved', 'transfer_refused',
-                                             'transfer_cancelled', 'transfer_expired', 'admin_access', 'owner_assigned', 'closed_account')),
+                                             'transfer_cancelled', 'transfer_expired', 'admin_access', 'owner_assigned', 'closed_account',
+                                             'drawer_closed_by_owner')),
   role_before text, role_after text, ref uuid, reason text,
   request_id uuid,                                   -- the caller's x-request-id when it is a UUID (correlation), else null
   origin     text not null default 'app'             -- app (signed-in call) | admin (MatchSlot staff) | system (no user)
