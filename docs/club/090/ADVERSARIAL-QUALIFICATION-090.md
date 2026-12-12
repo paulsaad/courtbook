@@ -14,7 +14,7 @@ The drafts there are byte for byte the reviewed ones. Nothing ran on staging.
 | **Cross-club data isolation** | `access_matrix.sh` (590 calls × callers); `db_enforcement.sh` (127 functions × anon, a player and another club's staff; 18 tables); `privacy.sh`; `privacy_races.sh` (19); `route_matrix.sh` (441 page answers, I3 and I5) | all pass |
 | **Customer search under concurrent load** | `supabase/tests/perf/customers_load.sh` (new). See §3. | pilot size: pass; scaled data on 2 cores: latency above budget (F-P1) |
 | **Hostile input** | `adversarial_inputs.sh` (30) | pass |
-| **Deliberate-breakage controls** | `controls/run.sh` (every planted defect must be proven applied and caught) | __CONTROLS__ |
+| **Deliberate-breakage controls** | `controls/run.sh` (every planted defect must be proven applied and caught) | **59 of 59 caught** |
 
 **Full club090 matrix on the integration head `e3f4a28d`: 53 of 53 suites pass.**
 - Core `run.sh` with the 14 drafts in the reviewed order: 407/0.
