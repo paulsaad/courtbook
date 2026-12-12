@@ -1,7 +1,7 @@
 [
   {
     "attendance": "upcoming",
-    "booking_id": "a7989867-d848-4101-955e-f8c1185f4ef6",
+    "booking_id": "f7c9a285-4e73-4f93-b9c5-d1fc7ee61037",
     "court": "Padel 1",
     "end_at": "2026-12-19T19:30:00+00:00",
     "money_hidden": false,
@@ -17,7 +17,7 @@
   },
   {
     "attendance": "cancelled",
-    "booking_id": "e440be8c-023f-4765-bf97-7c64a589b0d4",
+    "booking_id": "07dc36b6-17af-4784-a6f5-8e96ff20a779",
     "court": "Padel 3 (panoramic)",
     "end_at": "2026-12-21T15:30:00+00:00",
     "money_hidden": false,
@@ -33,7 +33,7 @@
   },
   {
     "attendance": "upcoming",
-    "booking_id": "069d6338-5c10-4771-9451-23c2b85f8884",
+    "booking_id": "3a46f44b-ce71-4b99-a24a-56720a1b841c",
     "court": "Padel 4",
     "end_at": "2026-12-25T18:00:00+00:00",
     "money_hidden": false,
@@ -49,7 +49,7 @@
   },
   {
     "attendance": "cancelled",
-    "booking_id": "f2cac421-8fd4-4177-af2e-b6e53b208baa",
+    "booking_id": "b1eb665d-c4c1-4302-8082-460c550f3275",
     "court": "Padel 4",
     "end_at": "2026-12-11T18:30:00+00:00",
     "money_hidden": false,
@@ -65,7 +65,7 @@
   },
   {
     "attendance": "not_recorded",
-    "booking_id": "75ce7466-93dc-40c5-b56e-3688a0c20528",
+    "booking_id": "3b43ac89-8b4e-4b40-8369-9804f22fd232",
     "court": "Padel 3 (panoramic)",
     "end_at": "2026-12-11T18:00:00+00:00",
     "money_hidden": false,
