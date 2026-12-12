@@ -12,7 +12,7 @@
   {
    "draft": "supabase/drafts/0141_club_money.sql",
    "migration": "supabase/migrations/0137_club_money.sql",
-   "sha256": "fadfecd82c84a709fedb909dbff2fb66e77518b468e5a1880814e41140444993"
+   "sha256": "4866b6d6536f735bd00eccda49ef5ffdc0ec3803443acedd393993bb72c7b4aa"
   },
   {
    "draft": "supabase/drafts/0142_club_portal_reads.sql",
@@ -77,7 +77,7 @@
  ],
  "schema": {
   "method": "supabase/tools/attest/schema_fingerprint.sql",
-  "local_build": "ca63fcba77d513b312cd95b35ca92de7",
+  "local_build": "b73d40a703888df0e22716df2c0d45a1",
   "note": "local PostgreSQL 16 build of 0001-0135 + these files, no fixture; calibrate before comparing with a hosted database"
  }
 }
