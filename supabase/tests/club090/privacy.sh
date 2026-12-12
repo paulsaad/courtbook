@@ -155,6 +155,14 @@ chk "X1 the owner redacts a drawer note, an access-log reason and a ledger reaso
 chk "X2 a manager cannot redact; an unknown kind: bad_kind; another club: forbidden" \
   "$(as $MAN "select club_redact_text('$CED', 'drawer_note', '$S', gen_random_uuid())") $(as $OWN "select club_redact_text('$CED', 'booking', '$S', gen_random_uuid())") $(as $OWN "select club_redact_text('$TRI', 'drawer_note', '$S', gen_random_uuid())" | cut -c1-14)" \
   "ERR forbidden ERR bad_kind ERR forbidden"
+# Campaign IV (WS12): another club's rows named under the owner's OWN club id: not found, untouched
+TB=$(q "set session_replication_role = replica; insert into bookings (club_id, court_id, guest_name, start_at, end_at, status, source, price_usd)
+        select '$TRI', id, 'Tripoli guest', now() - interval '20 days', now() - interval '20 days' + interval '1 hour', 'confirmed', 'staff', 10 from courts where club_id = '$TRI' limit 1 returning id" | head -1)
+TL=$(q "insert into club_ledger (club_id, booking_id, kind, method, amount_cents, recorded_by, request_id, reason) values ('$TRI', '$TB', 'adjustment', null, 0, '$OWN', gen_random_uuid(), 'Tripoli text') returning id" | head -1)
+TS=$(q "insert into cash_sessions (club_id, opened_by, float_cents, closed_at, counted_cents, expected_cents, difference_note) values ('$TRI', '$OWN', 0, now(), 0, 0, 'Tripoli note') returning id" | head -1)
+chk "X4 the owner names another club's ledger row and drawer under her own club: not_found; their text untouched" \
+  "$(as $OWN "select club_redact_text('$CED', 'ledger_reason', '$TL', gen_random_uuid())") $(as $OWN "select club_redact_text('$CED', 'drawer_note', '$TS', gen_random_uuid())") $(q "select reason from club_ledger where id = $TL") $(q "select difference_note from cash_sessions where id = '$TS'")" \
+  "ERR not_found ERR not_found Tripoli text Tripoli note"
 chk "X3 the access log stays append-only: without the flag no change at all; with it only the reason → the fixed text" \
   "$(q "update club_access_log set reason = '[removed on request]' where id = (select max(id) from club_access_log)") $(q "begin; set local club090.privacy_redaction = 'on'; update club_access_log set actor_rank = 'admin' where id = $LOGID; commit;") $(q "delete from club_access_log where id = $LOGID")" \
   "ERR access_log_append_only ERR access_log_append_only ERR access_log_append_only"
