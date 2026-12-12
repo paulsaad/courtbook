@@ -91,10 +91,41 @@ On the server, Main's 0124/0135 suites (push token possession, outbox, generatio
 Evidence per row: a screenshot of the home screen icon and of the in-app counters. Main checks `push_outbox` for the
 syncs of BG-2–BG-12 (read-only).
 
-## 6. Decision needed from Paul before activation
+## 6. Decisions (12 Dec)
 
-- Accept the Samsung tray-based count (§2/§3.2) for the pilot, or ask Main for `setNumber` in Android alerts first.
-- The moment of the permission question (BG-1). Today the app asks after the first booking, after posting or joining a
-  game, or from Profile → Notifications; never at launch (`lib/push/prompt.ts`). It shows the **system** question
-  directly, with no MatchSlot explanation screen first. Adding one would be a change, so it is not proposed in this
-  correction-only round.
+- **Samsung: native behaviour, decided by Paul (recommended).** The A17 shows what One UI shows for MatchSlot's tray
+  notifications. No `setNumber` change, no launcher-specific code, no extra dependency. BG-A4 therefore records
+  rather than blocks.
+- **The permission moment** stays as it is (after the first booking, after posting or joining a game, or from
+  Profile → Notifications; the system question directly). No change in this round.
+
+## 7. 0.9.0 push and icon-badge qualification (prepared; nothing activated)
+
+**A. Automated, on the 0.9.0 code (run 12 Dec on `aux/090-p7-followups`, from p7 `e79a6256`):** 15 suites, **306 tests, all pass**:
+- the push suites: device, payload, token proof, taps, tray/badge, lifecycle, register, screens, off, off-screens, diagnostics;
+- `readRules`;
+- `buildGuard` and `otaGuard`.
+
+**B. Gates that keep push off until it is authorized (0.9.0):**
+1. `config/buildGuard.js` refuses a build with `EXPO_PUBLIC_PUSH=1` unless `release/requirements.json` has
+   `"approvedFeatures": { "push": true }`. That file changes only by a reviewed PR.
+2. `scripts/ota-guard.mjs` refuses an **update** carrying `EXPO_PUBLIC_PUSH` or `EXPO_PUBLIC_FEE_PAYMENTS`. Push cannot
+   arrive by update. (The 0.8.0 tree has no such guard; see `OTA-080-CORRECTION-PROCEDURE.md` step 0a.)
+3. Server: `push_delivery` off. While it is off, device registration is refused and nothing is sent.
+
+**C. Prerequisites still open (from `release/requirements.json` and §4):**
+- **Android notification small icon:** not configured. Options A/B/C are in `docs/native/img/notification-icon-options`
+  for Paul's choice.
+- **Server push sender** (Main's push worker on staging): not activated.
+- **Credentials, unverified here:** the APNs key in EAS (iOS) and the Firebase file in EAS (Android).
+
+**D. Activation order** (each step authorized separately; none done):
+1. Paul chooses the notification icon (C).
+2. A reviewed PR sets `approvedFeatures.push` to true and adds the icon.
+3. Paul confirms the credentials (C).
+4. Main turns on staging `push_delivery` and the sender.
+5. A staging build with `EXPO_PUBLIC_PUSH=1` (a new native build).
+6. Device rows BG-1–BG-12 (§5) on both phones.
+7. Rollback: server `push_delivery` off (immediate), then a build without the switch.
+
+**E. Device rows:** §5, unchanged. BG-A4 (Samsung after swiping notifications away) records the native behaviour; it does not block.
