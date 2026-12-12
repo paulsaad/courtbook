@@ -84,7 +84,8 @@ for (const { p, kind } of PAGES) {
     const loc = r.location.replace(WEB, "");
     const text = r.body.replace(/<script[\s\S]*?<\/script>/g, "");
     const priv = hasPrivate(r.rawPrivate);
-    const shown = r.status === 200 && !r.notFound && !r.location;   // the page itself, as asked
+    const refused = text.includes("You are not staff at");   // the 0.8.0 desk pages' refusal (no data)
+    const shown = r.status === 200 && !r.notFound && !r.location && !refused;   // the page itself, as asked
     matrix.push({ path: p, kind, role, status: r.status, to: loc.split("?")[0], shown, notFound: r.notFound, private: priv, adminsOnly: text.includes("Admins only."), bytes: r.body.length });
   }
 }
@@ -100,17 +101,25 @@ ok("I2 nobody signed in never gets a page that needs a sign-in (sent to /login, 
 const anonTo = (p) => (matrix.find((y) => y.role === "anon" && y.path === p) ?? {}).to ?? "";
 bad = m((x) => x.role === "anon" && ["signed_in", "cedars", "other_club"].includes(x.kind) && x.to && !x.to.startsWith("/login") && x.to !== "/" && !anonTo(x.to).startsWith("/login"));
 ok("I2b ...and every redirect for nobody goes to /login (directly, or through a page that sends them there)", !bad.length, where(bad));
-bad = m((x) => ["cedars", "other_club"].includes(x.kind) && x.role !== "anon" && !members[x.kind].includes(x.role) && x.shown);
-ok("I3 a person who is not a member of a club never gets that club's workspace page", !bad.length, where(bad));
+// D-A1 (SPEC-AND-ACCEPTANCE-DECISIONS-090.md): a platform admin has read-only access to club operational records. On the
+// website that is the 0.8.0 desk pages (calendar, payments, settings), each read recorded in admin_support_access (0125);
+// the 0.9.0 workspace pages (portalContext) are for the club's members only.
+const deskPage = (p) => /^\/staff\/[^/]+(\/payments|\/settings)?$/.test(p);
+bad = m((x) => ["cedars", "other_club"].includes(x.kind) && x.role !== "anon" && !members[x.kind].includes(x.role) && x.shown && !(x.role === "admin" && deskPage(x.path)));
+ok("I3 a person who is not a member of a club never gets that club's workspace page (the platform admin: the 0.8.0 desk pages only, D-A1)", !bad.length, where(bad));
 bad = m((x) => ["cedars", "other_club"].includes(x.kind) && members[x.kind].includes(x.role) && !x.path.endsWith("/payments") && !x.path.endsWith("/settings") && !x.shown && !(x.to && x.to.startsWith(x.path.split("/").slice(0, 3).join("/"))));
 ok("I3b every workspace page answers each of its club's members (no error; a redirect stays in that workspace)", !bad.length, where(bad));
 bad = m((x) => x.kind === "admin" && x.role !== "admin" && x.shown && !x.adminsOnly);
 ok("I4 an admin page shows admin content to the platform admin only", !bad.length, where(bad));
 bad = m((x) => x.kind === "admin" && x.role === "admin" && !x.path.endsWith("/monitoring") && (!x.shown || x.adminsOnly));
 ok("I4b ...and the platform admin gets every admin page (monitoring: staging only, below)", !bad.length, where(bad));
-bad = m((x) => x.private && !(x.kind === "cedars" && members.cedars.includes(x.role)));
-ok("I5 a Cedars-only customer phone appears only in Cedars' workspace, for its members", !bad.length, where(bad));
+bad = m((x) => x.private && !(x.kind === "cedars" && (members.cedars.includes(x.role) || (x.role === "admin" && deskPage(x.path)))));
+ok("I5 a Cedars-only customer phone appears only in Cedars' pages, for its members (and the platform admin's recorded desk read, D-A1)", !bad.length, where(bad));
 ok("I5b ...and the marker is real: it does appear on a Cedars workspace page for a member", m((x) => x.private).length > 0);
+const before = Number(sql(`select count(*) from admin_support_access where admin_id = '${U.admin}'`));
+await get(`/staff/${cedars}`, "admin");
+const after = Number(sql(`select count(*) from admin_support_access where admin_id = '${U.admin}'`));
+ok(`I5c the platform admin's read of Cedars' desk calendar is recorded (admin_support_access: ${before} → ${after})`, after > before);
 const mon = m((x) => x.path === "/admin/monitoring"); console.log(`     (information: /admin/monitoring → ${[...new Set(mon.map((x) => x.status))].join(",")} for everybody here: the page exists on the staging website only, monitoringTest)`);
 console.log(`\n${n} checks, ${fails} failed; matrix: ${matrix.length} answers in ${OUT}`);
 console.log(fails === 0 ? "ROUTE MATRIX: PASS" : "ROUTE MATRIX: FAIL");
