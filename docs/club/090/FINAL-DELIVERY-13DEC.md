@@ -70,7 +70,7 @@ All runs are local unless marked CI. Nothing ran on staging.
   - Helper grants, strict and inventory: PASS.
   - Two blocks did not run in that matrix because of the hour (they need a booking of today): `decisions` E3 and `matrix_races` X5.
 - **After the hour fix (`446447fa`):** `decisions` **30/30** and `matrix_races` **21/21**, run at 22:00 Beirut (a scratch-only noon zone for those blocks).
-- **Controls** (`controls/run.sh` at `b65541aa`): **58 of 60 CAUGHT**, each with proof that it applied.
+- **Controls** (`controls/run.sh` at `b65541aa`): **57 of 59 CAUGHT**, each with proof that it applied.
   - The other 2 (`decisions` noguard, replayfirst) were not exercised because of the hour. After the hour fix both are caught: noguard → E3a, E3b, E3d; replayfirst → E3h, E3i, E3j, E3k.
   - `matrix_races` nolock is caught (X1, X2b, X4a).
   - Also: `db_enforcement` nogate and openrls; `badge_ws7` nosession; WS6 audit 20 of 20.
