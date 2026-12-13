@@ -1,4 +1,6 @@
 import { ERRORS } from "@shared/types";
+import { ClubLogo } from "../../../components/ClubLogo";
+import { useClubLogos } from "../../../lib/clubInfo";
 import { useMinuteTick, useToday } from "../../../lib/days";
 import { useCallback, useEffect } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
@@ -27,6 +29,7 @@ export default function Overview() {
   const d = useDesk();
   const router = useRouter();
   const club = d.club!;
+  const logos = useClubLogos([club.club_id]);
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const tz = club.timezone;
   const today = useToday(tz);   // date rollover: midnight and the return to the foreground (12 Dec)
@@ -66,7 +69,11 @@ export default function Overview() {
       {d.useSample ? <SampleBanner /> : null}
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text variant="secondary">{RANK_LABEL[club.rank]} · today {today.slice(8)}/{today.slice(5, 7)}</Text>
+          {/* 14 Dec (WS6): the club's logo beside the role, so the club being run is recognisable at a glance (the name is in the header) */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexShrink: 1 }}>
+            <ClubLogo name={club.name} uri={logos.data?.get(club.club_id) ?? null} size={36} testID="desk-club-logo" />
+            <Text variant="secondary" style={{ flexShrink: 1 }}>{RANK_LABEL[club.rank]} · today {today.slice(8)}/{today.slice(5, 7)}</Text>
+          </View>
           {(d.memberships?.length ?? 0) > 1 ? <Text variant="label" style={{ color: color.cedarDeep }} onPress={() => { d.selectClub(null); router.replace("/desk"); }} accessibilityRole="button">Switch club</Text> : null}
         </View>
 

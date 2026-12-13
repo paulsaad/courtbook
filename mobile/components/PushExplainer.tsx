@@ -17,12 +17,17 @@ export function PushExplainer({ when }: { when: boolean }) {
     return () => { live = false; };
   }, [when]);
   if (!when || !due) return null;
+  return <PushExplainerCard onEnable={() => { setDue(false); void askForPushAtMoment(); }} onLater={() => { setDue(false); void dismissPushExplainer(); }} />;
+}
+
+/** The card itself, with no conditions and no effects: shown by PushExplainer, and by the test-build component preview. */
+export function PushExplainerCard({ onEnable, onLater }: { onEnable: () => void; onLater: () => void }) {
   return (
     <View style={styles.card} testID="push-explainer" accessibilityRole="summary">
       <Text variant="strong">{PUSH_EXPLAIN_TITLE}</Text>
       <Text variant="body">{PUSH_EXPLAIN_BODY}</Text>
-      <Button label={PUSH_ENABLE_LABEL} onPress={() => { setDue(false); void askForPushAtMoment(); }} />
-      <Button label={PUSH_LATER_LABEL} variant="secondary" onPress={() => { setDue(false); void dismissPushExplainer(); }} />
+      <Button label={PUSH_ENABLE_LABEL} onPress={onEnable} />
+      <Button label={PUSH_LATER_LABEL} variant="secondary" onPress={onLater} />
     </View>
   );
 }

@@ -10,6 +10,7 @@ import { API_URL, API_DB, asUser } from "../../../supabase/tests/api/lib.mjs";
 import { serverSource } from "../../lib/desk/source.ts";
 import { hoursFor, courtDay } from "../../lib/desk/calendar.ts";
 import { offers } from "../../lib/desk/access.ts";
+import { midnightIn } from "../../lib/desk/format.ts";
 
 const require = createRequire(import.meta.url);
 if (!/^http:\/\/127\.0\.0\.1:\d+/.test(API_URL) || API_DB !== "courtbook_api") { console.error(`refusing: ${API_URL} / ${API_DB} is not the local test API`); process.exit(2); }
@@ -28,7 +29,7 @@ const playerDb = asUser(PLAYER);
 const errOf = (r) => (r.kind === "error" ? r.message : r.kind);
 const [{ today }] = await q(`select (now() at time zone 'Asia/Beirut')::date::text as today`);
 const addDay = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-const dayFrom = (d) => new Date(`${d}T00:00:00+02:00`).toISOString();
+const dayFrom = (d) => midnightIn(d, "Asia/Beirut").toISOString();   // the club day in Beirut, DST-safe (not a fixed +02:00)
 const iso = (ms) => new Date(ms).toISOString();
 
 // a free 2-hour stretch on one Cedars court, three days ahead, as the calendar computes it (inside the opening hours)

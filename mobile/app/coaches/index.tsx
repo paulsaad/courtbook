@@ -1,4 +1,5 @@
 import { type ReactNode } from "react";
+import { initials } from "../../lib/profile";
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -61,7 +62,7 @@ export function CoachListRow({ c, sportsText }: { c: CoachRow; sportsText: strin
                accessibilityHint="Opens the coach"
                onPress={() => router.push({ pathname: "/coaches/[id]", params: { id: c.coach_id, club: c.club_id } })}
                style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]} testID={`coach-${c.coach_id}-${c.club_id}`}>
-      <View style={styles.avatar}><Text style={styles.initial}>{name.slice(0, 1).toUpperCase()}</Text></View>
+      <View style={styles.avatar}><Text style={styles.initial}>{initials(name)}</Text></View>
       <View style={styles.middle}>
         <Text style={styles.name}>{name}</Text>
         {sportsText ? <Text variant="secondary">{sportsText}</Text> : null}
