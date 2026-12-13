@@ -22,7 +22,7 @@ export type { DaySlot } from "./availability";
 type Resume = { at: string; court: string; dur: number | null; club?: SheetClub | null } | null;
 type Sheet = { club: SheetClub; at: string; courts: CourtAt[]; courtId: string; minutes: number | null };
 const sheetClub = (c: ClubDay): SheetClub => ({ id: c.club_id, name: c.club_name, slug: c.slug, slot_minutes: c.slot_minutes, min_minutes: c.min_minutes, max_minutes: c.max_minutes,
-  service_fee_usd: Number(c.service_fee_usd), hold_minutes: c.hold_minutes, cancel_cutoff_hours: c.cancel_cutoff_hours, timezone: c.timezone });
+  service_fee_usd: Number(c.service_fee_usd), hold_minutes: c.hold_minutes, cancel_cutoff_hours: c.cancel_cutoff_hours, timezone: c.timezone, is_demo: c.is_demo === true });
 
 const TZ = "Asia/Beirut";
 const reqKey = (d: string, q: string, p: Prefs) => `${d}|${q}|${p.gov ?? ""}|${p.district ?? ""}|${p.sport ?? ""}`;   // a town narrows the district's answer on the page
@@ -47,10 +47,12 @@ function locate(): Promise<LatLng | "denied" | "unavailable"> {
   });
 }
 
-export default function CourtsDay({ areas, sports, today, date: initialDate, query: initialQuery, initial, initialError, signedIn, resume }: {
+export default function CourtsDay({ areas, sports, today, date: initialDate, query: initialQuery, initial, initialError, signedIn, resume, realOnline = false }: {
   areas: Governorate[]; sports: Sport[]; today: string; date: string; query: string;
   /** the server's first answer: a page of the new list, or the old call's rows (a database before 0129) */
   initial: DayPage | DaySlot[]; initialError: boolean; signedIn: boolean; resume: Resume;
+  /** WS5: a real club can take money online on this deployment (a real provider configured); false today */
+  realOnline?: boolean;
 }) {
   // remembered sport/area are read synchronously on the client so the chips never flash back to the default
   const [prefs, setPrefs] = useState<Prefs>(() => (typeof window === "undefined" ? EMPTY : readPrefs()));
@@ -358,7 +360,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
         {more === "failed" && <p className="flex items-center justify-between rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">Could not load more clubs. <button onClick={() => (needAll ? setMore("idle") : loadMore())} className="font-semibold underline">Retry</button></p>}
       </div>
 
-      {sheet && !loading && <BookSheet club={sheet.club} date={date} at={sheet.at} courts={sheet.courts} initialCourtId={sheet.courtId} initialMinutes={sheet.minutes} signedIn={signedIn} onClose={() => setSheet(null)} />}
+      {sheet && !loading && <BookSheet club={sheet.club} date={date} at={sheet.at} courts={sheet.courts} initialCourtId={sheet.courtId} initialMinutes={sheet.minutes} signedIn={signedIn} onlineOff={!sheet.club.is_demo && !realOnline} onClose={() => setSheet(null)} />}
     </main>
   );
 }

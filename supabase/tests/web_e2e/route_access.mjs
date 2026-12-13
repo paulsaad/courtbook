@@ -62,6 +62,10 @@ const COACH = q("select id from coaches order by created_at limit 1") || "000000
 const SECRET = ["Rana Player", "+96170000002", "70 000 002"];
 
 const PEOPLE = { anon: null, player: P, other: O, desk: S, desk2: S2, admin: A };
+// 0.9.0 club roles (0140): the existing desk member becomes a manager, and the online payments page (payouts, refunds,
+// monthly money) is the owner's (docs/club/ROLES-AND-EMERGENCY-9DEC.md). Before 0140 every staff member sees it.
+const ROLES_090 = q("select to_regclass('public.club_access_log') is not null") === "t";
+const DESK_PAYMENTS = ROLES_090 ? "denied" : "ok";
 // route → expected outcome per person (anon, player, other, desk, desk2, admin)
 const R = (path, anon, player, other, desk, desk2, admin, opts = {}) => ({ path, exp: { anon, player, other, desk, desk2, admin }, ...opts });
 const ROUTES = [
@@ -91,7 +95,7 @@ const ROUTES = [
   R("/delete-account", "ok", "ok", "ok", "ok", "ok", "ok"),
   R("/staff", "login", "denied", "denied", "gone", "gone", "gone"),
   R("/staff/batroun", "login", "denied", "denied", "ok", "denied", "ok", { private: true }),
-  R("/staff/batroun/payments", "login", "denied", "denied", "ok", "denied", "ok", { private: true }),
+  R("/staff/batroun/payments", "login", "denied", "denied", DESK_PAYMENTS, "denied", "ok", { private: true }),
   R("/staff/batroun/settings", "login", "denied", "denied", "ok", "denied", "ok", { private: true }),
   R("/admin", "login", "denied", "denied", "denied", "denied", "ok", { private: true }),
   R("/admin/clubs", "login", "denied", "denied", "denied", "denied", "ok", { private: true }),
