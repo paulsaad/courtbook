@@ -25,7 +25,9 @@ call() { local who=$1 sql=$2 role
   elif [ "$who" = anon ]; then role="set local role anon;"; else role="set local role authenticated; set local request.jwt.claim.sub = '${WHO[$who]}';"; fi
   $PSQL -X -q -At -d $T -c "begin; $role" -c "$sql" -c "rollback;" 2>&1 | grep -E 'ERROR' | head -1 | sed 's/^.*ERROR:  //'
 }
-gate() { case "$1" in forbidden*|outside_money_window*|not_authenticated*|"permission denied"*|not_your_entry*|"new row violates row-level security"*) return 0;; *) return 1;; esac; }   # refusals of the caller
+gate() { case "$1" in forbidden*|outside_money_window*|not_authenticated*|"permission denied"*|not_your_entry*|"new row violates row-level security"*) return 0;;
+  account_closed*) [ "${REVOKED:-}" = 1 ] && return 0 || return 1;;   # WS10: the 0086 lockout refusing a closing account
+  *) return 1;; esac; }   # refusals of the caller
 B=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.outstanding_cents > 0 and m.paid_cents = 0 limit 1")
 BO=$(q "select outstanding_cents from booking_money('$B')")   # what a desk screen showed as owed
 BR=$(q "select count(*) from club_ledger where booking_id = '$B'")   # ...and the booking's ledger revision
@@ -108,6 +110,25 @@ PATHS=(
   "duty: set_club_payment_mode|99|duty|select set_club_payment_mode('$CED', 'desk')"
   "duty: admin_set_club_owner|99|duty|select admin_set_club_owner('$CED', 'c9000000-0000-4000-8000-00000000a001', 'matrix')"
 )
+# WS10 (13 Dec night), REVOKED=1: four more callers, made on the scratch copy from Cedars' own staff states:
+#   removed  = a receptionist whose membership row was deleted          -> expected as a player (rank 0)
+#   demoted  = a manager made receptionist                               -> expected as a receptionist (rank 1)
+#   closing  = a manager whose account closure has started (still a member, token still valid) -> expected: refused
+#   suspended= a manager suspended by the platform (account_suspensions) -> expected: refused
+CALLERS=(anon player other_club_staff receptionist manager owner admin)
+if [ "${REVOKED:-}" = 1 ]; then
+  for x in removed:e1 demoted:e2 closing:e3 suspended:e4; do
+    k=${x%%:*}; u=c9000000-0000-4000-8000-0000000000${x##*:}
+    q "insert into auth.users (id, email) values ('$u', '$k@revoked.test'); update profiles set name = 'Revoked $k', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = '$u';
+       insert into club_staff (club_id, profile_id, role) values ('$CED', '$u', '$([ $k = removed ] && echo receptionist || echo manager)')" >/dev/null
+    WHO[$k]=$u; CALLERS+=("$k")
+  done
+  q "delete from club_staff where profile_id = '${WHO[removed]}'; update club_staff set role = 'receptionist' where profile_id = '${WHO[demoted]}';
+     insert into account_deletions (subject_id, requested_via, status, closing_at) values ('${WHO[closing]}', 'app', 'closing', now());
+     insert into account_suspensions (profile_id, reason, suspended_by) values ('${WHO[suspended]}', 'matrix', '${WHO[admin]}')" >/dev/null
+  RANK[removed]=0; RANK[demoted]=1; RANK[closing]=-1; RANK[suspended]=-1
+  for k in removed demoted closing suspended; do echo "caller $k: membership $(q "select coalesce((select role from club_staff where club_id = '$CED' and profile_id = '${WHO[$k]}'), 'none')"), closing $(q "select deletion_requested('${WHO[$k]}')"), suspended $(q "select exists (select 1 from account_suspensions where profile_id = '${WHO[$k]}')")"; done
+fi
 n=0; f=0; rows=()
 # S3 (review 10 Dec): a missing or misspelt setting must behave as 'refused' (fail closed)
 for admin_mode in refused allowed missing Allowed; do   # refused first: D-A1 as decided (11 Dec), every caller
@@ -115,7 +136,7 @@ for admin_mode in refused allowed missing Allowed; do   # refused first: D-A1 as
   else q "insert into app_settings (key, value) values ('club090.admin_club_changes', '$admin_mode') on conflict (key) do update set value = excluded.value" >/dev/null; fi
   for p in "${PATHS[@]}"; do
     IFS='|' read -r label min kind sql mode <<< "$p"
-    for who in anon player other_club_staff receptionist manager owner admin; do
+    for who in "${CALLERS[@]}"; do
       [ "$admin_mode" != refused ] && [ "$who" != admin ] && continue     # the later passes re-check the admin only
       err=$(call "$who" "$sql" "$([ "${mode:-}" = svc ] && echo svc || echo user)")
       if gate "$err" || { [ "${mode:-}" = nf ] && [[ "$err" == not_found* ]]; }; then got=refused; else got=through; fi

@@ -23,6 +23,9 @@
 #       (already applied) and changes nothing
 #   I3  0149 against an unreviewed client function (drift planted on the target): the file refuses as a whole, stage
 #       stays 0148, nothing recorded; with the drift removed it applies
+#   X1–X12 (WS5, 13 Dec night): wrong start stage, an unreviewed number, a duplicate, a rename, a missing file, an
+#       inexact phrase, another environment's phrase, a consistently edited file+manifest (documented limit), the first
+#       gate (live / no ref), a replayed phrase, two simultaneous runs; X13 observation: drift the per-step checks miss
 #   Z1  the end schema equals a straight build of the promoted tree (read-only fingerprint)
 #   Z2  the money already on staging (bookings and payments) is unchanged by the 14 files, apart from the two
 #       documented backfills (0137 cancelled_cause, 0141 customer_removed_at), which are checked to be exactly those
@@ -120,6 +123,60 @@ cp supabase/migrations/0136_club_roles.sql $D/keep136; echo "-- one extra byte" 
 out=$(run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "differs from the reviewed manifest" && [ "$(recorded 0136)" = 0 ]
 ok "G5 a file that is not byte for byte the manifest's: refused before its preflight" $?
 cp $D/keep136 supabase/migrations/0136_club_roles.sql
+# --- WS5 (13 Dec night): second adversarial campaign against the mechanism (each: refused, nothing recorded, schema
+# unchanged; or, where it is not refused, what does catch it is stated)
+fp0=$(fp $S)
+unchanged() { [ "$(recorded "$1")" = 0 ] && [ "$(fp $S)" = "$fp0" ]; }
+psql -q -d $S -c "delete from staging_meta.applied where name = '0135_push_token_possession.sql'" >/dev/null
+out=$(run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "needs 0135 applied first" && unchanged 0136
+ok "X1 wrong start stage (0135 not recorded): 0136 refused, nothing recorded, schema unchanged" $?
+psql -q -d $S -c "insert into staging_meta.applied (name) values ('0135_push_token_possession.sql')" >/dev/null
+printf 'create table public.zz_x2 (id int);\n' > supabase/migrations/0150_zz_unreviewed.sql
+out=$(run_apply 0150 "apply 0150 zz unreviewed on staging"); [ $? != 0 ] && echo "$out" | grep -q "no reviewed step" && unchanged 0150
+ok "X2 a number beyond the reviewed set (0150, planted in the folder): refused, nothing recorded" $?
+rm supabase/migrations/0150_zz_unreviewed.sql
+cp supabase/migrations/0136_club_roles.sql supabase/migrations/0136_club_roles_copy.sql
+out=$(run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "more than one file with this number" && unchanged 0136
+ok "X3 two files numbered 0136 (a duplicate): refused, nothing recorded" $?
+rm supabase/migrations/0136_club_roles_copy.sql
+git mv -q supabase/migrations/0136_club_roles.sql supabase/migrations/0136_club_roles_renamed.sql 2>/dev/null || mv supabase/migrations/0136_club_roles.sql supabase/migrations/0136_club_roles_renamed.sql
+out=$(run_apply 0136 "apply 0136 club roles renamed on staging"); [ $? != 0 ] && echo "$out" | grep -q "is not in docs/club/090/backend-manifest-090.json" && unchanged 0136
+ok "X4 the right bytes under another name: refused (not the manifest's file), nothing recorded" $?
+mv supabase/migrations/0136_club_roles_renamed.sql supabase/migrations/0136_club_roles.sql
+mv supabase/migrations/0137_club_money.sql $D/keep137
+out=$(run_apply 0137 "apply 0137 club money on staging"); [ $? != 0 ] && echo "$out" | grep -q "no such file" && unchanged 0137
+ok "X5 a missing file (0137 absent from the folder): refused, nothing recorded" $?
+mv $D/keep137 supabase/migrations/0137_club_money.sql
+out=$(run_apply 0136 "$(phrase 0136) "); [ $? != 0 ] && echo "$out" | grep -q "needs its own authorization" && unchanged 0136
+ok "X6 the right phrase with a trailing space: refused (exact match only)" $?
+out=$(run_apply 0136 "$(phrase 0136 | sed 's/staging/live/')"); [ $? != 0 ] && echo "$out" | grep -q "needs its own authorization" && unchanged 0136
+ok "X7 the phrase naming another environment ('… on live'): refused" $?
+# X8: a consistently edited pair (file AND manifest changed together on a branch): the byte check cannot tell; what
+# stops it is the run's commit (the environment approval shows it; only the reviewed final commit may be approved)
+# and the environment's branch policy. Demonstrated on a throwaway copy, never on the rehearsal database.
+psql -q -d postgres -c "create database ${S}_x8 template $S" >/dev/null 2>&1
+cp supabase/migrations/0136_club_roles.sql $D/keep136b; cp docs/club/090/backend-manifest-090.json $D/keepman
+printf '\ncreate table public.zz_x8_rogue (id int);\n' >> supabase/migrations/0136_club_roles.sql
+python3 - "$(sha256sum supabase/migrations/0136_club_roles.sql | cut -d' ' -f1)" <<'PY'
+import json, sys
+p = 'docs/club/090/backend-manifest-090.json'; m = json.load(open(p))
+for f in m['files']:
+    if f['migration'].endswith('/0136_club_roles.sql'): f['sha256'] = sys.argv[1]
+json.dump(m, open(p, 'w'), indent=2)
+PY
+out=$(DB="postgresql://postgres@127.0.0.1:$PORT/${S}_x8?sslmode=disable" run_apply 0136 "$(phrase 0136)"); rc=$?
+x8=$(psql -At -d ${S}_x8 -c "select to_regclass('public.zz_x8_rogue') is not null")
+[ $rc = 0 ] && [ "$x8" = t ]; ok "X8 (documented limit) file and manifest edited together pass the byte check: the defence is the approved commit and the branch policy, not the file" $?
+cp $D/keep136b supabase/migrations/0136_club_roles.sql; cp $D/keepman docs/club/090/backend-manifest-090.json
+psql -q -d postgres -c "drop database ${S}_x8" >/dev/null 2>&1
+[ "$(fp $S)" = "$fp0" ] && bash supabase/tools/promotion/promote_090.sh verify >/dev/null 2>&1
+ok "X9 after X1–X8 the rehearsal database and the promoted tree are exactly as before (fingerprint, verify)" $?
+# X10: the workflow's first gate, read from the YAML: a live address, or no project ref, is refused before any query
+gate=$(python3 -c "import yaml; w=yaml.safe_load(open('.github/workflows/staging-db.yml')); print([s['run'] for s in w['jobs']['staging']['steps'] if s.get('name')=='Refuse anything but staging'][0])")
+o1=$(DB="postgresql://postgres.lgujfbwunokobjxlvpuf:x@aws-0-eu-central-1.pooler.supabase.com:5432/postgres" LIVE_REF=lgujfbwunokobjxlvpuf GITHUB_ENV=/dev/null bash -c "$gate" 2>&1); r1=$?
+o2=$(DB="postgresql://postgres:x@db.example.test:5432/postgres" LIVE_REF=lgujfbwunokobjxlvpuf GITHUB_ENV=/dev/null bash -c "$gate" 2>&1); r2=$?
+[ $r1 != 0 ] && echo "$o1" | grep -q "LIVE project" && [ $r2 != 0 ] && echo "$o2" | grep -q "Could not read a project ref"
+ok "X10 the first gate: the live project's address refused, an address without a project ref refused" $?
 
 PROXY=
 proxy() {  # <mode>: a fresh cut proxy in front of the cluster; sets PPORT
@@ -129,6 +186,27 @@ proxy() {  # <mode>: a fresh cut proxy in front of the cluster; sets PPORT
 }
 
 for n in $(seq 136 149); do n=0$n
+  if [ $n = 0137 ]; then
+    fpb=$(fp $S); out=$(run_apply 0137 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "needs its own authorization" && [ "$(recorded 0137)" = 0 ] && [ "$(fp $S)" = "$fpb" ]
+    ok "X11 0136's phrase replayed for 0137: refused, nothing recorded" $?
+    # X12: two approved runs of 0137 at the same moment (the workflow's concurrency group queues them; here they race on
+    # the database itself): exactly one applies and records, the other fails and is settled as rolled back
+    ( run_apply 0137 "$(phrase 0137)" > $D/x12a.txt 2>&1; echo $? > $D/x12a.rc ) & ( run_apply 0137 "$(phrase 0137)" > $D/x12b.txt 2>&1; echo $? > $D/x12b.rc ) & wait
+    ra=$(cat $D/x12a.rc); rb=$(cat $D/x12b.rc)
+    [ "$(recorded 0137)" = 1 ] && [ $((ra + rb)) -ge 1 ] && { [ $ra = 0 ] || [ $rb = 0 ]; } && ! grep -q "IS APPLIED" $D/x12a.txt $D/x12b.txt
+    ok "X12 two simultaneous runs of 0137: one applied and recorded, the other refused or rolled back (rc $ra/$rb)" $?
+    grep -hE "rolled back|already applied|could not be determined|ERROR" $D/x12a.txt $D/x12b.txt | head -3 | sed 's/^/        | /'
+    bash .github/scripts/run-check.sh "$DB" supabase/live/c090_0137_postcheck.sql status >/dev/null; ok "A0137 postcheck after the race: every row OK" $?
+    compat 0137; ok "C0137 the 0.8.0 checks pass at this stage" $?
+    continue
+  fi
+  if [ $n = 0140 ]; then
+    # X13/X14 (observation): drift planted before a step that its own checks do not cover; recorded as findings
+    psql -q -d $S -c "grant insert on table public.bookings to authenticated" >/dev/null
+    o13=$(bash .github/scripts/run-check.sh "$DB" supabase/live/c090_0140_preflight.sql status 2>&1); r13=$?
+    echo "     X13 observation: an extra client grant (INSERT on bookings to authenticated) before 0140: preflight rc $r13 ($( [ $r13 = 0 ] && echo 'not detected by the per-step checks' || echo detected))"
+    psql -q -d $S -c "revoke insert on table public.bookings from authenticated" >/dev/null
+  fi
   if [ $n = 0138 ]; then
     out=$(run_apply 0139 "$(phrase 0139)"); [ $? != 0 ] && echo "$out" | grep -q "needs 0138 applied first" && [ "$(recorded 0139)" = 0 ]
     ok "G3 a skipped number (0139 before 0138): refused, nothing applied" $?
