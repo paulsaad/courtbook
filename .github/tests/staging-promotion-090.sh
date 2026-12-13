@@ -189,7 +189,10 @@ json.dump(m, open(p, 'w'), indent=2)
 PY
 out=$(DB="postgresql://postgres@127.0.0.1:$PORT/${S}_x8?sslmode=disable" run_apply 0136 "$(phrase 0136)"); rc=$?
 x8=$(psql -At -d ${S}_x8 -c "select to_regclass('public.zz_x8_rogue') is not null")
-[ $rc = 0 ] && [ "$x8" = t ]; ok "X8 (documented limit) file and manifest edited together pass the byte check: the defence is the approved commit and the branch policy, not the file" $?
+# 13 Dec (review of #458/#459): the limit X8 documented is closed by the pin to the reviewed commit (G6–G8): the
+# edited pair in the working tree differs from its commit and from the reviewed one, so the apply refuses before its
+# preflight and nothing is written. (Before the pin this run applied the rogue table: rc 0 and x8 = t.)
+[ $rc != 0 ] && echo "$out" | grep -q "differ from" && [ "$x8" = f ]; ok "X8 file and manifest edited together (the byte check alone passes): refused by the pin to the reviewed commit, nothing written" $?
 cp $D/keep136b supabase/migrations/0136_club_roles.sql; cp $D/keepman docs/club/090/backend-manifest-090.json
 psql -q -d postgres -c "drop database ${S}_x8" >/dev/null 2>&1
 [ "$(fp $S)" = "$fp0" ] && bash supabase/tools/promotion/promote_090.sh verify >/dev/null 2>&1
