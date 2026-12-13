@@ -236,6 +236,7 @@
         }
       ],
       "./plugins/withoutIosBackgroundFetch",
+      "./plugins/withLtrLayout",
       "@maplibre/maplibre-react-native"
     ],
     "extra": {
