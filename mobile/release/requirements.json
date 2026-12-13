@@ -39,7 +39,7 @@
       "finalHardening": "internal_helper_grants",
       "_finalHardening": "The stage's last migration must be the internal-helper grants hardening (draft 0144 today): a stage without the final permission hardening is refused (config/backendStage.js).",
       "reviewed": {
-        "source": "#461 club/090-c7 a8a690c7 (review of #458: my_clubs bars suspended/closing staff (0142 e669c8b3), coach listing C-1 C-2 C-3 (0153 ec9e1296), hardening inventory +admin_block_coach +admin_unblock_coach +coach_visible_to_me (0144 6fdf089f); on #458 983b821b: 0140 02815d76, 0151 a6620ccc; drafts as at b65541aa: 0151 da3156a5 one phone rule, 0144 1be5a2ea revokes phone_digits_match) (successor of #439: Paul's decisions of 12 Dec). Aux's own attestation, 13 Dec: sha256 of each draft in this tree, equal to docs/club/090/backend-manifest-090.json; 0001–0135 + these 14 files applied one by one with psql -1 give schema fingerprint bf891d4ddf74de03feca33454adcbdbd, equal to the manifest's local_build. Review findings of 12 Dec corrected by Main in a35f0743/539bbe90; re-attested from scratch by Aux on 6c1b7da5 (0001–0135 rebuilt, 14 drafts psql -1, schema bf891d4d).",
+        "source": "#467 club/090-c9 852f69d3 (successor of #463 c8 and #461 c7 a8a690c7): the only draft changed since #461 is 0153 (retired clubs: coach and club paths, fa807147); 0001–0135 unchanged. Aux's own attestation, 13 Dec (A+ successor): sha256 of each draft in this tree equal to docs/club/090/backend-manifest-090.json (attest.py verify PASS); 0001–0135 rebuilt from scratch and these 14 files applied one by one with psql -1 give schema fingerprint ae0d9b0491245be5e59a8613edd449c6, equal to Main's local_build for #463/#467. Earlier: #461 a8a690c7 attested 7fe3137f.",
         "files": [
           {
             "draft": "supabase/drafts/0140_club_roles.sql",
@@ -104,7 +104,7 @@
           {
             "draft": "supabase/drafts/0153_club_onboarding.sql",
             "migration": "supabase/migrations/0148_club_onboarding.sql",
-            "sha256": "ec9e12963d2dbbf7517616013b3ac1e29eef900784a3b64a07d39c23b3caf962"
+            "sha256": "fa80714706c8fa111ff591420ec1504286353cd534e46e850ac275bb80a7ced6"
           },
           {
             "draft": "supabase/drafts/0144_internal_helper_grants.sql",
@@ -112,7 +112,7 @@
             "sha256": "6fdf089f1b0ddb3ba9c7e07ad590b55f64745c4dc242fb7a397e9ab0d2493664"
           }
         ],
-        "schema": "7fe3137f099901f0b74a3273b12c8dff"
+        "schema": "ae0d9b0491245be5e59a8613edd449c6"
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
@@ -142,10 +142,10 @@
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
-      "pr": 441,
-      "sha": "a8a690c72a792ef637a18d94075e53f335f9029c",
+      "pr": 467,
+      "sha": "852f69d32b025003bf696f17248fbe9030c7e428",
       "revision": "1.1.0",
-      "_note": "Main's backend with Paul's decisions of 12 Dec and the 13 Dec security correction: #461 a8a690c7 (my_clubs bar, coach C-1 C-2 C-3) on #458 983b821b on #441 6c1b7da5 (review corrections a35f0743; P2, 0151 and 0144 corrections to 6c1b7da5; successor of #439 e0382a1f, which succeeded #435 914ff1b5). Native contract 1.1.0 (operations added, none removed or renamed). Independent review findings corrected; p5 stays a proposal; numbered stays false."
+      "_note": "13 Dec (A+ successor): Main's #467 club/090-c9 852f69d3 = #463 (retired clubs) + push channel mapping + keyless screening; database unchanged since #463 (schema ae0d9b04); native contract check PASS against it (82 operations, 83 signatures), no operation added, removed or renamed. Before: #461 a8a690c7 (my_clubs bar, coach C-1 C-2 C-3) on #458 983b821b on #441 6c1b7da5 (review corrections a35f0743; P2, 0151 and 0144 corrections to 6c1b7da5; successor of #439 e0382a1f, which succeeded #435 914ff1b5). Native contract 1.1.0 (operations added, none removed or renamed). Independent review findings corrected; p5 stays a proposal; numbered stays false."
     },
     "functions": [
       "accept_club_invitation",
