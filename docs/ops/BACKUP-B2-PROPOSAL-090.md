@@ -218,3 +218,26 @@ session can pass, not on sessions checking each other.
 
 **Kept unchanged:** the repository-secret metadata screenshot instructions (`docs/ops/REPO-SECRETS-SCREENSHOT-090.md`):
 names and dates only, never a value. I will never ask for a secret value.
+
+---
+
+## 9. For the independent reviewer (Paul approved B2 in principle, 13 Dec; nothing set up)
+
+This document is the complete package: architecture §3, threat review §4 and §8.3, costs §5 and §8, Paul's steps §6
+(commands) and §8.4 (plain words). Please verify these claims against Backblaze's current documentation, and these
+design choices, before any account is created:
+
+| # | Claim or choice | Where | What would change the design |
+|---|---|---|---|
+| R1 | A key restricted to one bucket and a name prefix with capability `writeFiles` only cannot list, read, delete or replace existing files | §3.2 | if `writeFiles` allowed deletion or overwrite of a locked version |
+| R2 | `writeFiles` can **hide** a file; a hidden locked version stays retrievable by version with a `listFiles`+`readFiles` key | §4 | if hiding could not be undone or hid the versions from the recovery key |
+| R3 | Object Lock in **compliance** mode cannot be shortened or removed, even by the account owner, until the retention ends | §3.1 | if compliance could be bypassed by account deletion or support |
+| R4 | Lifecycle hide 36 days + delete 1 day never removes a version still under its 35-day lock | §3.1 | if a lifecycle rule could delete a locked version |
+| R5 | Encryption to an offline gpg public key inside the runner means GitHub, B2 or both together cannot decrypt | §3.4 | any place the plaintext or private key could reach GitHub |
+| R6 | Two Claude sessions on Paul's GitHub account are not independent approvers; only Paul is | §8.1 | — (a principle; check the workflow gives sessions no approval path) |
+| R7 | Expected cost $0/month (10 GB free; class A/B/C free; egress 3× free) | §5, §8 | if Object Lock or key features need a paid tier |
+| R8 | The staging approval gate stays; daily staging = one tap a day in GitHub mobile | §3.7 | if Paul prefers weekly |
+| R9 | Monthly independent restore on Paul's computer, outside GitHub, is the bucket-side integrity check | §3.8, §8.4 E | if an automated read-only check is wanted (it would put a read key somewhere) |
+
+Reviewer's result: accepted / accepted with changes / rejected, with the R-numbers concerned. After acceptance, the next
+step is still Paul's separate authorization for step A.
