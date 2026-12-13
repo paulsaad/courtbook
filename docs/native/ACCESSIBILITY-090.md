@@ -65,3 +65,27 @@ For every screen:
 
 **Evidence:** for each row, note pass or fail and the item that failed (what was read, what was expected). Screenshots
 only for layout rows (TX, SS, KB).
+
+## 5. Overnight audit, 13 Dec (WS9)
+
+Max-text passed on both phones on 12 Dec. That is **not** complete accessibility acceptance: the screen-reader rows above are
+still to run.
+
+**Fixed (small, separate commits):**
+
+| Finding | Platform | Fix | Test |
+|---|---|---|---|
+| The age gate and the welcome step cover the app with a full-screen view. `accessibilityViewIsModal` hides what is behind only on iOS, so TalkBack could focus, and activate, the screens underneath (the age gate included) | Android | While a cover is up, the root layout marks the screens `no-hide-descendants` (`lib/a11yCover.ts`, `app/_layout.tsx`) | `a11yCover.test.tsx` C1–C4 |
+| Courts: "You're offline, so the map can't load", "The map couldn't load…" and "Couldn't load club locations…" appear while the screen is open, but were not announced | both | `accessibilityRole="alert"` (announced by the shared `useAnnounce`, as elsewhere) | `courtsAnnounce.test.ts` |
+| Desk calendar, overview and booking detail, the Bookings tab and the booking page kept "now" states from their last render (WS6); a screen reader read stale states | both | `useMinuteTick` | `minuteTick.test.tsx` |
+
+**Checked, no change needed:**
+- `Modal` sheets (7) are native windows, so focus stays inside on both platforms.
+- Error and loading states are announced: `ErrorState`, `Loading`, the pending-reservation banner, the booking sheet's problems and the money screens' results.
+- Touch targets come from the theme (48 dp); the Courts text links are 44 pt.
+- Reduced motion is respected (`lib/motion.ts`).
+- No screen-only colour meaning: states carry a word and a mark.
+
+**Only a person with the phone can judge:** focus order, focus restoration after a sheet closes, modal navigation as read, and
+whether announcements interrupt sensibly. Those are rows AX-1–13 (both phones, sessions 11–12 of the morning handover). Two
+checks are added to AX-10 and AX-1: with TalkBack, nothing behind the age gate or the welcome step can be reached.
