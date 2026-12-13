@@ -1,4 +1,4 @@
-# MatchSlot master feature register (13 Dec 2026, Main; first complete version)
+# MatchSlot master feature register (13 Dec 2026, Main; updated 13 Dec afternoon: coach C-1–C-3, my_clubs, W-1, push/badges as pilot requirements)
 
 **Purpose.** No feature counts as done because its code exists. Each row says how far it has actually got, layer by
 layer, and the exact next action. Main owns the database and website; Aux owns Android and iOS. Aux is asked to confirm or
@@ -62,10 +62,10 @@ Layer columns:
 | P16 | Find players: post, join requests, accept, leave, cancel | OP | OP | OP | OP | yes | yes | yes | yes† | partly (live older) | OP on staging | live path | pilot |
 | P17 | Game chat, Messages inbox, read state (0121) | OP | OP | OP | OP | yes | yes | yes | yes (0.7.0)† | no | PA→Prod | live path | pilot |
 | P18 | Bell, Activity, realtime (0122) | OP | OP | OP | OP | yes | yes | yes | yes† | no | PA→Prod | live path | pilot |
-| P19 | **Push notifications** (0124, 0135) | DD | n/a | DD | DD | yes (P-801 qualified, push-off proven) | yes | yes, off | not done (push off) | no | **DD**: deliberately off | Paul's activation decision; Firebase/APNs configured; device session | after pilot (recommended) |
-| P20 | **App icon badges** | n/a | n/a | DV/DD | DV/DD | partly | partly | with push only | no | no | **DD** (depends on push) | decide with push | after pilot |
+| P19 | **Push notifications** (0124, 0135) | DD | n/a | DD | DD | yes (P-801 qualified, push-off proven) | yes | yes, off | not done (push off) | no | **DD**: deliberately off | qualification on staging devices (badge counts included), then Paul's separate activation approval | **pilot requirement** (Paul, 13 Dec) |
+| P20 | **App icon badges** | n/a | n/a | DV/DD | DV/DD | partly | partly | with push only | no | no | **DD** (depends on push) | qualify with push; activation separately approved | **pilot requirement** (Paul, 13 Dec) |
 | P21 | **Single profile picture** (0101, 0111, 0117; route; screening) | DD (staging; uploads paused) | DD | DD | DD | yes (45 + 20 + route mutants) | yes | yes, paused | no | no (live 0093) | **CP**: Google Cloud federation, quotas, cut-off; then calibration and acceptance | see `PROFILE-PHOTO-ACTIVATION-090.md` | decision: pilot or 0.9.1 |
-| P22 | Coach discovery and WhatsApp contact | OP | OP | OP | OP | yes | yes | yes | not done end to end | no | **PA**, with three gaps (`COACH-AUDIT-090.md`) | fix C-1/C-3 (suspended coach still listed; coach can undo an admin block); acceptance scenario | pilot (if gaps fixed) |
+| P22 | Coach discovery and WhatsApp contact | OP | OP | OP | OP | yes | yes | yes | not done end to end | no | **DV**: C-1, C-2, C-3 fixed in 0153 (#461 `879f8ae5`; coach_visibility 56/56 + 4 controls); W-1 WhatsApp button above the tab bar (#460, journey 187/187) | staging promotion; acceptance scenario on phones; Aux: native coach screen check | pilot |
 | P23 | Report content, block, moderation (R3) | OP | OP | OP | OP | yes | yes | yes | partly† | no | PA→Prod | live path | pilot |
 | P24 | Message filter (R3 draft, `store/moderation-filter-draft`) | **DV** (draft, 30 Nov) | — | — | — | local check | no | no | no | no | **DV, inactive branch** | decide: revive for store submission or reject | store launch |
 | P25 | Account deletion, one confirmation (0079, 0086) + worker | OP | OP | OP | OP | yes | yes | yes (worker active since 24 Nov) | yes† | 0086–0092 live | OP | — | done |
@@ -110,7 +110,7 @@ Layer columns:
 | A6 | Support access to club data: recorded, masked (F-A1) | DV (#458) | freeze |
 | A7 | Admin reads players' account phones (`profiles: read … or is_admin()`) | OP (0.8.0) | **decision**: keep as account administration, or record and mask like F-A1 (not in 0.9.0 without approval) |
 | A8 | Demo club hide switch | OP staging | — |
-| A9 | Coach block that holds (today the coach can reverse `active=false`) | **NS** (gap C-3) | small fix proposed (coach audit) |
+| A9 | Coach block that holds (separate from the coach's own pause) | **DV** (0153: admin_block_coach / admin_unblock_coach, guard; Reports page buttons) | staging promotion, acceptance |
 
 ## E. Operations and commercial
 
