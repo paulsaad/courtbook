@@ -231,6 +231,7 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/notification-icon.png",
           "defaultChannel": "games",
           "enableBackgroundRemoteNotifications": false
         }

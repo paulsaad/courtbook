@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Button } from "./Button";
-import { PUSH_EXPLAIN_BODY, PUSH_EXPLAIN_TITLE, askForPushAtMoment, dismissPushExplainer, pushExplainerDue } from "../lib/push/prompt";
+import { PUSH_ENABLE_LABEL, PUSH_EXPLAIN_BODY, PUSH_EXPLAIN_TITLE, PUSH_LATER_LABEL, askForPushAtMoment, dismissPushExplainer, pushExplainerDue } from "../lib/push/prompt";
 import { color, radius, space } from "../lib/theme";
 
 /**
@@ -21,8 +21,8 @@ export function PushExplainer({ when }: { when: boolean }) {
     <View style={styles.card} testID="push-explainer" accessibilityRole="summary">
       <Text variant="strong">{PUSH_EXPLAIN_TITLE}</Text>
       <Text variant="body">{PUSH_EXPLAIN_BODY}</Text>
-      <Button label="Turn on notifications" onPress={() => { setDue(false); void askForPushAtMoment(); }} />
-      <Button label="Not now" variant="secondary" onPress={() => { setDue(false); void dismissPushExplainer(); }} />
+      <Button label={PUSH_ENABLE_LABEL} onPress={() => { setDue(false); void askForPushAtMoment(); }} />
+      <Button label={PUSH_LATER_LABEL} variant="secondary" onPress={() => { setDue(false); void dismissPushExplainer(); }} />
     </View>
   );
 }
