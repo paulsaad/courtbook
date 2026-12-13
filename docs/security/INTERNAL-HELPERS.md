@@ -103,7 +103,7 @@ Functions in `public` (not from an extension): 515. Executable today by anon or 
 | `club_cancel_after_arrival(uuid,text,uuid)` | CAG | authenticated |
 | `club_cancel_booking(uuid,boolean)` | CAG | authenticated |
 | `club_coach_requests(uuid)` | C | authenticated |
-| `club_common_duration(uuid)` | CG | authenticated |
+| `club_common_duration(uuid)` | C | authenticated |
 | `club_courts_free_now(uuid)` | CAG | authenticated |
 | `club_customer_bookings(uuid,text,integer,integer)` | CAG | authenticated |
 | `club_customers(uuid,text,integer,integer)` | CAG | authenticated |

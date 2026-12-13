@@ -539,6 +539,11 @@ begin
     -- a change function's own "or is_admin()" alternative follows D-A1 like club_can (review 10 Dec: set_club_contact,
     -- set_club_base_prices, staff_book, staff_book_req, desk_withdraw_request let an admin through whatever the setting)
     if r.kind = 'change' then def := replace(def, 'is_admin()', 'admin_may_change_club()'); end if;
+    -- a read's own "or is_admin()" alternative after its gate is redundant (club_rank_at_least admits an admin) and
+    -- would let an admin past the gate's other conditions (0153: a retired device-test fixture). Review of #458, 13 Dec.
+    if r.kind = 'read' then
+      def := regexp_replace(def, '\(club_rank_at_least\(([a-z_.]+), ([0-9]+)\) or is_admin\(\)\) then raise', 'club_rank_at_least(\1, \2) then raise', 'g');
+    end if;
     if def ~ 'is_staff_of\(' then raise exception 'unrewritten gate left in %', r.fn; end if;
     execute def; done := done + 1;
     update rank_map set min_rank = -min_rank where fn = r.fn and min_rank > 0;   -- mark as rewritten at least once
