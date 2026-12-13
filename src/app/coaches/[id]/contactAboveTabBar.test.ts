@@ -17,4 +17,7 @@ describe("coach page contact button", () => {
     expect(tab).toMatch(/fixed inset-x-0 bottom-0 z-20 border-t[^"]*lg:hidden/);
     expect(tab).toContain('paddingBottom: "env(safe-area-inset-bottom)"');
   });
+  it("the name and the price wrap instead of touching (320 px with the largest text, browser journey coach_contact C7)", () => {
+    expect(src).toContain('flex flex-wrap items-baseline justify-between gap-x-3"><h1');
+  });
 });
