@@ -20,7 +20,7 @@ run() { bash e2e/journeys/run.sh "$stage" e2e/journeys/lost-response.journey.tsx
 failed() { echo "$1" | grep -oE '● .* › [LF][0-9]+ ' | grep -oE '[LF][0-9]+' | sort -u | tr '\n' ' '; }
 
 out=$(run); echo "$out" | grep -E "Tests:"
-echo "$out" | grep -q "Tests:       14 passed, 14 total" || { echo "LOST-RESPONSE: FAIL (baseline)"; exit 1; }
+echo "$out" | grep -q "Tests:       15 passed, 15 total" || { echo "LOST-RESPONSE: FAIL (baseline)"; exit 1; }
 
 rc=0
 control() {  # name, perl substitution, cases that must fail [, file]
@@ -38,5 +38,5 @@ control C3 's/if \(this\.busy \|\| this\.mine\(\)\) return "blocked";/if (this.b
 #    C4 (13 Dec) the fixture gate lets every account and club through  -> F1 and F2 must fail
 control C4 's/const realGate: Gate = async \(clubId\) => \{/const realGate: Gate = async (clubId) => { if (clubId) return { ok: true };/' "F1 F2" "$G"
 restore
-[ $rc = 0 ] && echo "LOST-RESPONSE: PASS (14 of 14 incl. the fixture gate, 4 controls caught)" || echo "LOST-RESPONSE: FAIL"
+[ $rc = 0 ] && echo "LOST-RESPONSE: PASS (15 of 15 incl. the fixture gate, 4 controls caught)" || echo "LOST-RESPONSE: FAIL"
 exit $rc

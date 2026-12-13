@@ -4,7 +4,8 @@
  * through the app's own reservation store and its real gate: the session's email and the club's server-set
  * fixture_generation (a signed-in caller can never set it: 0153's guard).
  *
- *  F1 a real account (no @courtbook.test email) at a fixture club, fault on → NOT applied: booked normally, answer kept
+ *  F1 a real account (ordinary id, no @courtbook.test email) at a fixture club → NOT applied: booked normally, answer kept
+ *  F1b @courtbook.test email but not a dfx-090 account id, or a fixture id without that email → NOT applied
  *  F2 a synthetic account at a real club, fault on                     → NOT applied: booked normally
  *  F3 a synthetic account at a fixture club, answer lost               → applied: booked once in the database, the app
  *                                                                         says "not confirmed yet"; fault off → found
@@ -29,7 +30,8 @@ import { dbRows } from "./fixtures";
 
 const FIXTURE_CLUB = "c8600000-0000-4000-8000-0000000000c8", FIXTURE_COURT = "c8700000-0000-4000-8000-0000000000c8";
 const REAL_CLUB = "c8000000-0000-4000-8000-0000000000c8", REAL_COURT = "c8200000-0000-4000-8000-0000000000c8";
-const P = (n: number) => `d8${n.toString(16).padStart(2, "0")}0000-0000-4000-8000-0000000000d8`;   // seed-lostresp.sql
+const P = (n: number) => `d8${n.toString(16).padStart(2, "0")}0000-0000-4000-8000-0000000000d8`;   // seed-lostresp.sql: ordinary
+const FX = (n: number) => `df090900-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;     // dfx-090-shaped fixture ids
 const tokens = new Map<string, string>();
 const tok = (id: string) => {
   if (!tokens.has(id)) tokens.set(id, jwt({ sub: id, role: "authenticated", session_id: randomUUID(), amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] }));
@@ -78,8 +80,21 @@ describe("connection faults act only for synthetic accounts at fixture clubs (re
     expect(await mine(u)).toHaveLength(1);
   });
 
+  test("F1b the email alone, or the id alone, is not enough", async () => {
+    for (const [u, email, hh] of [[P(14), "lost.s14@courtbook.test", 13], [FX(4), "someone@example.com", 14]] as const) {
+      signIn(u, email);
+      const A = await selection(FIXTURE_CLUB, FIXTURE_COURT, hh, tok(u));
+      const st = store(u); await st.setUser(u);
+      setFault("request-lost");
+      expect(await st.submit(A, u)).toBe("sent"); await idle(st);
+      expect(st.getState().outcome?.kind).toBe("booked");
+      expect(faultRefusal()).toBe(REFUSAL_WORDS.account);
+      setFault("off");
+    }
+  });
+
   test("F2 a synthetic account at a real club: the fault does not act; booked normally", async () => {
-    const u = P(14); signIn(u, "lost.s14@courtbook.test");
+    const u = FX(1); signIn(u, "club.player.a.g09@courtbook.test");
     const A = await selection(REAL_CLUB, REAL_COURT, 10, tok(u));
     const st = store(u); await st.setUser(u);
     setFault("request-lost");
@@ -90,7 +105,7 @@ describe("connection faults act only for synthetic accounts at fixture clubs (re
   });
 
   test("F3 a synthetic account at a fixture club, answer lost: booked once, shown 'not confirmed', then found", async () => {
-    const u = P(15); signIn(u, "lost.s15@courtbook.test");
+    const u = FX(2); signIn(u, "club.player.i.g09@courtbook.test");
     const A = await selection(FIXTURE_CLUB, FIXTURE_COURT, 11, tok(u));
     const st = store(u); await st.setUser(u);
     setFault("answer-lost");
@@ -109,7 +124,7 @@ describe("connection faults act only for synthetic accounts at fixture clubs (re
   });
 
   test("F4 a synthetic account at a fixture club, request lost: nothing booked; Reserve again after → exactly one", async () => {
-    const u = P(16); signIn(u, "lost.s16@courtbook.test");
+    const u = FX(3); signIn(u, "club.reception2.g09@courtbook.test");
     const A = await selection(FIXTURE_CLUB, FIXTURE_COURT, 12, tok(u));
     const st = store(u); await st.setUser(u);
     setFault("request-lost");

@@ -19,8 +19,9 @@ import type { supabase as Client } from "./supabase";
  *
  * 13 Dec (Paul: fixture-only, excluded from production, explicitly gated, synthetic accounts and clubs only):
  *  - offered only in the STAGING app (installed variant), no longer in the live app's preview channel;
- *  - a fault acts only for a synthetic account (sign-in email @courtbook.test, a reserved test domain that cannot
- *    receive mail) at a fixture club (clubs.fixture_generation, set by the server's fixture workflow only), both read
+ *  - a fault acts only for a dfx-090 fixture account (id df09…, sign-in email @courtbook.test, a reserved test domain
+ *    that cannot receive mail) at a dfx-090 fixture club (clubs.fixture_generation dfx-090-…, set by the server's fixture
+ *    workflow only), both read
  *    fresh at the moment of the reservation. Anywhere else the reservation is sent normally and its answer kept;
  *  - lookups are held back only for the attempts the fault actually acted on.
  */
@@ -39,19 +40,24 @@ let fault: Fault = "off";
 let refusal: string | null = null;
 const acted = new Set<string>();   // tokens of the attempts a fault acted on
 
+/** The dfx-090 club fixture's account ids (.github/scripts/club-fixture-090/accounts.mjs accountsOf). */
+export const FIXTURE_ACCOUNT_ID = /^df09\d{2}00-0000-4000-8000-0000000000\d{2}$/;
 export type Gate = (clubId: string) => Promise<{ ok: true } | { ok: false; why: "account" | "club" }>;
 const realGate: Gate = async (clubId) => {
   // loaded only when a fault is on and a reservation is made (keeps this module free of the database settings)
   const { supabase } = require("./supabase") as { supabase: typeof Client };
   const { data } = await supabase.auth.getSession();
-  if (!/@courtbook\.test$/i.test(data.session?.user?.email ?? "")) return { ok: false, why: "account" };
+  const user = data.session?.user;
+  // Main 13 Dec: a dfx-090 fixture account (id df09<gen>00-0000-4000-8000-0000000000<n>, email @courtbook.test) ...
+  if (!FIXTURE_ACCOUNT_ID.test(user?.id ?? "") || !/@courtbook\.test$/i.test(user?.email ?? "")) return { ok: false, why: "account" };
+  // ... at a dfx-090 fixture club (fixture_generation dfx-090-…, set by the server's fixture workflow only)
   const { data: club, error } = await supabase.from("clubs").select("fixture_generation").eq("id", clubId).maybeSingle();
-  if (error || !club?.fixture_generation) return { ok: false, why: "club" };
+  if (error || !/^dfx-090-/.test(club?.fixture_generation ?? "")) return { ok: false, why: "club" };
   return { ok: true };
 };
 let gate: Gate = realGate;
 export const REFUSAL_WORDS = {
-  account: "Not applied: this account is not a synthetic test account (@courtbook.test). The reservation was sent normally.",
+  account: "Not applied: this account is not a test fixture account. The reservation was sent normally.",
   club: "Not applied: this club is not a test fixture club. The reservation was sent normally.",
 } as const;
 export const faultRefusal = () => refusal;

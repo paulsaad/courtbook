@@ -3,7 +3,7 @@ jest.mock("../lib/supabase", () => ({ supabase: {} }));
 jest.mock("../lib/secureStorage", () => ({ ChunkedSecureStore: {} }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "unused" }));
 import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
-import { REFUSAL_WORDS, __setFaultsAvailableForTests, __setGateForTests, currentFault, faultRefusal, faultsAvailable, setFault, withLookupFault, withReserveFault } from "../lib/testFaults";
+import { FIXTURE_ACCOUNT_ID, REFUSAL_WORDS, __setFaultsAvailableForTests, __setGateForTests, currentFault, faultRefusal, faultsAvailable, setFault, withLookupFault, withReserveFault } from "../lib/testFaults";
 import { PendingReservations, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
 
 const a: Attempt = { token: "tok-1", mode: "at_desk", clubId: "club", courtId: "c0000000-0000-4000-8000-00000000c0c0", start: new Date("2026-11-15T14:30:00Z"), end: new Date("2026-11-15T16:00:00Z"), quote: null };
@@ -125,9 +125,16 @@ describe("fixture-only gate (13 Dec): synthetic accounts at fixture clubs, stagi
   });
   test("G6 the real gate: the session email and the club's server-set fixture mark, read at reservation time", () => {
     const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../lib/testFaults.ts"), "utf8") as string;
-    expect(src).toContain('/@courtbook\\.test$/i.test(data.session?.user?.email ?? "")');
+    expect(src).toContain('if (!FIXTURE_ACCOUNT_ID.test(user?.id ?? "") || !/@courtbook\\.test$/i.test(user?.email ?? "")) return { ok: false, why: "account" };');
     expect(src).toContain('.from("clubs").select("fixture_generation").eq("id", clubId)');
+    expect(src).toContain('!/^dfx-090-/.test(club?.fixture_generation ?? "")');
     expect(src).toContain('let available = installedVariant === "staging";');
     expect(src).not.toMatch(/TEST_BUILD/);
   });
+});
+
+it("G7 the fixture account id pattern: dfx-090 club fixture ids only", () => {
+  expect(FIXTURE_ACCOUNT_ID.test("df090100-0000-4000-8000-000000000001")).toBe(true);
+  expect(FIXTURE_ACCOUNT_ID.test("df091200-0000-4000-8000-000000000009")).toBe(true);
+  for (const x of ["d80f0000-0000-4000-8000-0000000000d8", "de00000a-0000-4000-8000-0000000000da", "df090100-0000-4000-8000-0000000000ab", "DF090100-0000-4000-8000-000000000001", ""]) expect(FIXTURE_ACCOUNT_ID.test(x)).toBe(false);
 });

@@ -273,7 +273,7 @@ export default function Profile() {
                 <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>
                   Answer lost: the booking is really made, then the app acts as if the answer never arrived.{"\n"}
                   Request lost: nothing is sent; the app acts as if the request never left.{"\n"}
-                  Only for synthetic test accounts (@courtbook.test) at test fixture clubs; anywhere else the reservation is sent normally.{"\n"}
+                  Only for test fixture accounts at test fixture clubs; anywhere else the reservation is sent normally.{"\n"}
                   While on, the app cannot check that reservation either. Closing the app turns this off.
                 </Text>
                 {refusal ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} accessibilityRole="alert" style={styles.label} testID="fault-refusal">{refusal}</Text> : null}
