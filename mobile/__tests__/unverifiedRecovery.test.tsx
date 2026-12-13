@@ -12,7 +12,8 @@ const mockParams: { current: Record<string, string> } = { current: { id: "b1" } 
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams.current, useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
 // WS2 (8 Dec): the per-account record of unverified recoveries, as the screen reads it
 const mockMark: { current: unknown } = { current: { kind: "read", mark: null } };
-jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
+// useQuery: the A+ ticket's club logo read (initials while it has no answer)
+jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }), useQuery: () => ({ data: undefined, isPending: true }) }));
 const mockClear = jest.fn();
 jest.mock("../lib/useUnverifiedMark", () => ({ useUnverifiedMark: () => ({ read: mockMark.current, clear: mockClear }) }));
 // the booking screen marks its notices read (useMarkGameRead): not what this test is about

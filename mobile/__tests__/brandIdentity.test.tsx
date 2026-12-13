@@ -138,11 +138,14 @@ describe("typography: Inter only", () => {
     expect(readFileSync(join(ROOT, "components/Button.tsx"), "utf8")).toMatch(/text: \{ fontFamily: font\.medium/);
     expect(readFileSync(join(ROOT, "components/Text.tsx"), "utf8")).toMatch(/label: \{ fontFamily: font\.medium/);
   });
-  it("font scaling is not disabled anywhere", () => {
+  it("font scaling is not disabled anywhere; only the brand lockup keeps a fixed size (shared spec §2: it is artwork)", () => {
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(join(d, e.name)) : /\.tsx?$/.test(e.name) ? [join(d, e.name)] : []);
     for (const f of ["app", "components"].flatMap((d) => walk(join(ROOT, d)))) {
-      expect([f, /allowFontScaling=\{false\}|allowFontScaling: false/.test(readFileSync(f, "utf8"))]).toEqual([f, false]);
+      const code = readFileSync(f, "utf8");
+      expect([f, /allowFontScaling=\{false\}|allowFontScaling: false/.test(code)]).toEqual([f, false]);
+      // a multiplier of 1 is the same as no scaling: allowed only for the lockup (components/Brand.tsx LOCKUP_FONT_SCALE)
+      if (!f.endsWith("components/Brand.tsx")) expect([f, /maxFontSizeMultiplier=\{1\}|LOCKUP_FONT_SCALE/.test(code)]).toEqual([f, false]);
     }
   });
 });
