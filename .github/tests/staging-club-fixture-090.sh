@@ -55,6 +55,7 @@ run load "$L" "g1 $T0"; ok "R7 an 0.8.0 device fixture account still exists: ref
 q "delete from auth.users where id = 'de00000a-0000-4000-8000-0000000000da'" >/dev/null
 
 psql -X -At -F'|' -d $S -f docs/release/device-fixtures/ws5-090/fixture_census_090.sql | cut -d'|' -f1,3,4 > "$TMP/census.before"
+psql -X -q --csv -d $S -f docs/release/device-fixtures/census-v2/fixture_census_v2_090.sql > "$TMP/census2.before"
 # ---- load, verify, check
 run load "$L" "g1 $T0"; ok "L1 load g1: nine sign-ins through the API, one transaction, verify 40 checks passed" $([ $? -eq 0 ] && grep -q "checks passed" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df090100-%' and email_confirmed_at is not null")" = 9 ] && echo 0 || echo 1)
 run verify "" "g1 $T0"; ok "L2 verify alone (read only) passes" $([ $? -eq 0 ] && echo 0 || echo 1)
@@ -76,6 +77,11 @@ ok "T2 everything outside the fixture identical after load and retire (bookings,
 CEN=docs/release/device-fixtures/ws5-090/fixture_census_090.sql
 psql -X -At -F'|' -d $S -f $CEN | cut -d'|' -f1,3,4 > "$TMP/census.after"
 ok "T2b census: every public table's other rows identical before load and after retire ($(wc -l < "$TMP/census.after") tables)" $(diff -q "$TMP/census.before" "$TMP/census.after" >/dev/null && echo 0 || { diff "$TMP/census.before" "$TMP/census.after" | head -4 > "$TMP/last.out"; echo 1; })
+# WS1 (13 Dec): census v2 (transitive ownership, schedule-aware) agrees: every difference explained
+psql -X -q --csv -d $S -f docs/release/device-fixtures/census-v2/fixture_census_v2_090.sql > "$TMP/census2.after"
+python3 -I docs/release/device-fixtures/census-v2/compare_census_v2.py "$TMP/census2.before" "$TMP/census2.after" > "$TMP/last.out" 2>&1; rc2=$?
+ok "T2c census v2: PASS before load / after retire, and the retired fixture is still counted (direct $(awk -F, '$1=="T"&&$2=="clubs"{print $3}' "$TMP/census2.after") clubs)" \
+  $([ $rc2 -eq 0 ] && [ "$(awk -F, '$1=="T"&&$2=="clubs"{print $3}' "$TMP/census2.after")" -ge 1 ] && echo 0 || echo 1)
 run retire "$R" "g1"; ok "T3 retiring again: nothing to do" $([ $? -eq 0 ] && echo 0 || echo 1)
 
 # ---- recovery: a load that fails after its sign-ins (here: the transaction refused by a planted conflict)
