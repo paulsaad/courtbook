@@ -71,4 +71,8 @@ done
 if grep -RIl --exclude-dir=node_modules -E 'EXPO_PUBLIC_PUSH' eas.json .env* ../.github/workflows 2>/dev/null | grep -q .; then
   echo "FAIL  EXPO_PUBLIC_PUSH is set by a build profile, env file or workflow (push must stay OFF for 0.8.0 core)"; fails=$((fails+1))
 else echo "ok    push OFF: no build profile, env file or workflow sets EXPO_PUBLIC_PUSH"; fi
+# 0.9.0 (Paul, 13 Dec): profile photo uploads OFF until staging qualification and his activation (lib/photoSwitch)
+if grep -RIl --exclude-dir=node_modules -E 'EXPO_PUBLIC_PHOTO_UPLOADS' eas.json .env* ../.github/workflows 2>/dev/null | grep -q .; then
+  echo "FAIL  EXPO_PUBLIC_PHOTO_UPLOADS is set by a build profile, env file or workflow (photo uploads stay OFF until activation)"; fails=$((fails+1))
+else echo "ok    photo uploads OFF: no build profile, env file or workflow sets EXPO_PUBLIC_PHOTO_UPLOADS"; fi
 [ $fails = 0 ] && echo "RESULT: PASS" || { echo "RESULT: FAIL ($fails)"; exit 1; }
