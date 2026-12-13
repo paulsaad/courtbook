@@ -65,11 +65,20 @@ create trigger club_access_log_immutable before update or delete on club_access_
 -- 3. helpers. Rank: owner 3, manager 2, receptionist 1, none 0. Admin is NOT a rank: a separate, audited path.
 create or replace function rank_of(p_role text) returns int language sql immutable as $$
   select case p_role when 'owner' then 3 when 'manager' then 2 when 'receptionist' then 1 else 0 end $$;
+-- F-R1 / R-2 (13 Dec): an account whose closure has started (deletion_requested: requested, closing, closed, held,
+-- data removed) or that MatchSlot has suspended (account_suspensions) holds NO club power, member or admin, from its
+-- next call on, whatever token it still holds: every helper below and is_staff_of ask this first. Before, such a member
+-- kept every club power until the access token expired (closure) or for the whole suspension. Membership itself is
+-- untouched (the owner removes people; an unsuspended account gets its powers back).
+create or replace function club_powers_barred(p uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select p is not null and (deletion_requested(p) or exists (select 1 from account_suspensions s where s.profile_id = p)) $$;
+revoke all on function club_powers_barred(uuid) from public, anon, authenticated;
 create or replace function club_rank(p_club uuid) returns int language sql stable security definer set search_path = public as $$
-  select coalesce((select rank_of(role) from club_staff where club_id = p_club and profile_id = auth.uid()), 0) $$;
+  select case when club_powers_barred(auth.uid()) then 0
+              else coalesce((select rank_of(role) from club_staff where club_id = p_club and profile_id = auth.uid()), 0) end $$;
 -- reads, RLS, stable functions: no lock, no write
 create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as $$
-  select club_rank(p_club) >= p_min or is_admin() $$;
+  select not club_powers_barred(auth.uid()) and (club_rank(p_club) >= p_min or is_admin()) $$;
 -- changes: the caller's membership row is held FOR SHARE until the transaction ends, so a removal or demotion (which
 -- updates or deletes that row) waits for operations already running and every later operation sees the new role.
 -- Admins pass, and each use is written to the access log in the same transaction.
@@ -77,6 +86,7 @@ create or replace function club_can(p_club uuid, p_min int) returns boolean lang
 declare r text;
 begin
   if auth.uid() is null or p_club is null then return false; end if;
+  if club_powers_barred(auth.uid()) then return false; end if;   -- F-R1 / R-2
   select role into r from club_staff where club_id = p_club and profile_id = auth.uid() for share;
   if rank_of(r) >= p_min then return true; end if;
   -- D-A1 (decided 11 Dec: read-only): app_settings club090.admin_club_changes = 'refused', recorded below, so this
@@ -96,6 +106,7 @@ create or replace function club_member_can(p_club uuid, p_min int) returns boole
 declare r text;
 begin
   if auth.uid() is null or p_club is null then return false; end if;
+  if club_powers_barred(auth.uid()) then return false; end if;   -- F-R1 / R-2
   select role into r from club_staff where club_id = p_club and profile_id = auth.uid() for share;
   return rank_of(r) >= p_min;
 end $$;
@@ -108,7 +119,7 @@ end $$;
 -- activity, the club's daily money reports) is read by the club's members only, never by admin status alone. Reads of
 -- platform money (online payments and fees, refunds due online, settlements and payouts) keep club_rank_at_least.
 create or replace function club_member_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as $$
-  select auth.uid() is not null and p_club is not null
+  select auth.uid() is not null and p_club is not null and not club_powers_barred(auth.uid())
      and rank_of((select role from club_staff where club_id = p_club and profile_id = auth.uid())) >= p_min $$;
 revoke all on function club_member_rank_at_least(uuid, int) from public, anon;
 grant execute on function club_member_rank_at_least(uuid, int) to authenticated;
@@ -127,7 +138,7 @@ revoke all on function admin_club_changes_allowed() from public, anon, authentic
 insert into app_settings (key, value) values ('club090.admin_club_changes', 'refused')
   on conflict (key) do update set value = excluded.value;   -- D-A1 decided 11 Dec: read-only
 create or replace function admin_may_change_club() returns boolean language sql stable security definer set search_path = public as $$
-  select is_admin() and admin_club_changes_allowed() $$;
+  select is_admin() and admin_club_changes_allowed() and not club_powers_barred(auth.uid()) $$;
 revoke all on function admin_may_change_club() from public, anon;
 grant execute on function admin_may_change_club() to authenticated;   -- used inside write policies; answers only about the caller
 -- write policies (direct table changes): rank, or an admin while D-A1 allows it. Reads keep club_rank_at_least.
@@ -135,6 +146,14 @@ create or replace function club_rank_may_change(p_club uuid, p_min int) returns 
   select club_rank(p_club) >= p_min or admin_may_change_club() $$;
 revoke all on function club_rank_may_change(uuid, int) from public, anon;
 grant execute on function club_rank_may_change(uuid, int) to authenticated;
+
+-- the 0.8.0 staff gate (0001: desk functions and row policies) answers the same way (F-R1 / R-2)
+create or replace function is_staff_of(p_club uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select not club_powers_barred(auth.uid()) and (is_admin() or exists (
+    select 1 from club_staff where club_id = p_club and profile_id = auth.uid()
+  ));
+$$;
 
 create or replace function require_club_rank(p_club uuid, p_min int) returns void language plpgsql volatile security definer set search_path = public as $$
 begin
@@ -150,6 +169,7 @@ grant execute on function club_rank(uuid), club_rank_at_least(uuid, int), club_c
 create or replace function assert_club_editor_as(p_actor uuid, p_club uuid) returns void language plpgsql volatile security definer set search_path = public as $$
 begin
   if p_actor is null then raise exception 'not_authenticated'; end if;
+  if club_powers_barred(p_actor) then raise exception 'forbidden'; end if;   -- F-R1 / R-2
   if exists (select 1 from club_staff where club_id = p_club and profile_id = p_actor and rank_of(role) >= 2 for share) then return; end if;
   if exists (select 1 from profiles where id = p_actor and 'admin' = any(roles))
      and admin_club_changes_allowed() then   -- S3: fail closed, as admin_may_change_club
