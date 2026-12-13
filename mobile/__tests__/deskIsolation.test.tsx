@@ -209,6 +209,71 @@ describe("club mode isolation (WS6)", () => {
     qc.clear();
   });
 
+  // 13 Dec (Paul item 1): closing or suspended staff, as the server's club list now reports them (Main's club-list fix)
+  it("I15 after revocation, going BACK to a club screen (still in the navigation stack) renders nothing of the club", async () => {
+    mockAuto = { owner: [row("club-a", "receptionist", 1)] };
+    const Customers = requireClub(() => <Text>customer phones</Text>);
+    const qc = client();
+    const r = await render(tree(qc, <Customers />));
+    await waitFor(() => expect(seen!.club?.club_id).toBe("club-a"));
+    expect(screen.getByText("customer phones")).toBeTruthy();
+    qc.setQueryData(deskKey(seen!, "customers", ""), ["+961 70 000 001"]);
+    mockAuto = { owner: [] };                                                // barred: no longer listed
+    await act(async () => { seen!.onRefusal({ message: "forbidden" }); });
+    await waitFor(() => expect(seen!.club).toBeNull());
+    expect(screen.queryByText("customer phones")).toBeNull();
+    r.rerender(tree(qc, <Customers />));                                     // the screen shown again by "back"
+    expect(screen.queryByText("customer phones")).toBeNull();
+    expect(qc.getQueryCache().findAll({ queryKey: ["desk", "owner", "server", "club", "club-a"] })).toHaveLength(0);
+  });
+
+  it("I16 access restored on the server: the club opens normally again, with fresh reads only", async () => {
+    mockAuto = { owner: [row("club-a", "receptionist", 1)] };
+    const qc = client();
+    await render(tree(qc));
+    await waitFor(() => expect(seen!.club?.club_id).toBe("club-a"));
+    mockAuto = { owner: [] };
+    await act(async () => { seen!.onRefusal({ message: "forbidden" }); });
+    await waitFor(() => expect(seen!.club).toBeNull());
+    mockAuto = { owner: [row("club-a", "receptionist", 1)] };                // suspension lifted / closure cancelled
+    await act(async () => { await qc.invalidateQueries({ queryKey: ["desk"] }); });
+    await waitFor(() => expect(seen!.club?.club_id).toBe("club-a"));
+    expect(seen!.club?.rank).toBe("receptionist");
+  });
+
+  it("I17 back from the background: memberships re-read at once, and a club barred meanwhile closes", async () => {
+    const { AppState } = jest.requireActual("react-native");
+    const listeners: ((s: string) => void)[] = [];
+    const prev = AppState.addEventListener;                                  // swapped, then put back as it was
+    AppState.addEventListener = ((_e: string, cb: (s: string) => void) => { listeners.push(cb); return { remove: () => {} }; }) as never;
+    let r: Awaited<ReturnType<typeof render>> | null = null;
+    try {
+      mockAuto = { owner: [row("club-a", "manager", 2)] };
+      const qc = client();
+      r = await render(tree(qc));
+      await waitFor(() => expect(seen!.club?.club_id).toBe("club-a"));
+      qc.setQueryData(deskKey(seen!, "money", "today"), "today's money");
+      mockAuto = { owner: [] };                                              // barred while the phone was locked
+      await act(async () => { listeners.forEach((l) => l("background")); });
+      await act(async () => { listeners.forEach((l) => l("active")); });
+      await waitFor(() => expect(seen!.club).toBeNull());
+      expect(qc.getQueryCache().findAll({ queryKey: ["desk", "owner", "server", "club", "club-a"] })).toHaveLength(0);
+    } finally { if (r) await r.unmount(); AppState.addEventListener = prev; }
+  });
+
+  it("I18 offline: the open club is not closed by a failed read (no verdict from silence); back online, the barred club closes", async () => {
+    mockAuto = { owner: [row("club-a", "receptionist", 1)] };
+    const qc = client();
+    await render(tree(qc));
+    await waitFor(() => expect(seen!.club?.club_id).toBe("club-a"));
+    mockOffline = true;
+    await act(async () => { seen!.onRefusal({ message: "forbidden" }); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    mockAuto = { owner: [] }; mockOffline = false;                           // barred meanwhile; the network returns
+    await act(async () => { await qc.invalidateQueries({ queryKey: ["desk"] }); });   // React Query refetches on reconnect
+    await waitFor(() => expect(seen!.club).toBeNull());
+  });
+
   it("I9 app restart with club mode open: a new provider shows no club until the server answers again", async () => {
     mockAuto = null;
     const qc = client();
