@@ -139,6 +139,34 @@ describe("stale answers, failures, privacy", () => {
     expect(screen.queryByLabelText("Beirut Club, free times from 18:00")).toBeNull();
     expect(screen.queryByLabelText("Full Club, no free times on this day")).toBeNull();
   });
+  it("WS4 no club matches the chosen sport: no marker, the map says so in words, and List shows the same empty answer", async () => {
+    mockStore.set(VIEW_KEY, "map");
+    rows.tennis = [];
+    await render(wrap(<Courts />));
+    await fireEvent.press(await screen.findByTestId("map-filters-toggle"));
+    await fireEvent.press(await screen.findByText("Tennis"));
+    await fireEvent.press(screen.getByTestId("map-filters-done"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(screen.queryByLabelText(/free times/)).toBeNull();
+    expect(screen.getByText("No clubs match these choices. Try another day, sport or area.")).toBeTruthy();
+    expect(screen.queryByTestId("map-area")).toBeNull();                         // nothing empty is drawn as a map
+    await fireEvent.press(screen.getByRole("tab", { name: "List" }));
+    expect(await screen.findByText(/No clubs|Nothing free/)).toBeTruthy();       // the list gives the same empty answer
+  });
+  it("WS4 a club chosen on the map, then back to the List: the list is whole and the choice is not carried; Map again opens without a stale card", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    await toMap();
+    await fireEvent.press(screen.getByLabelText("Beirut Club, free times from 18:00"));
+    expect(await screen.findByTestId("map-preview")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("tab", { name: "List" }));
+    expect(await screen.findByText("Tripoli Club")).toBeTruthy();
+    expect(screen.getByText("Beirut Club")).toBeTruthy();
+    expect(screen.queryByTestId("map-preview")).toBeNull();
+    await toMap();
+    expect(screen.queryByTestId("map-preview")).toBeNull();
+    expect(screen.getByLabelText("Tripoli Club, free times from 18:00")).toBeTruthy();
+  });
   it("club locations fail to load: the map says so and offers the list", async () => {
     pointsFail = true;
     mockStore.set(VIEW_KEY, "map");
