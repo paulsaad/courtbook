@@ -6,7 +6,7 @@ Status: proposal only. Nothing frozen, built, published, migrated, deployed or a
 
 | Item | Commit |
 |---|---|
-| **p9 head** | **`7ed75dc0`** (code) + this record. Matrix run on `ba760eff`; the only code since is the CI guard fix `6526787f` (below), re-qualified |
+| **p9 code head** | **`0d33730dbb79aba92bd1ba829d1efe68f4205c0c`** (adds the test typing fix `c524991e` to `7ed75dc0`); documents after it only. Matrix run on `ba760eff`; the only code since is the CI guard fix `6526787f` (below), re-qualified |
 | Matrix head | `ba760eff84b6b749caa824d38f1b8ddb84559499` |
 | p8 code head (base) | `6dfc206d` (#454 at `6855d76c` with its record) |
 | Overnight corrections | `aux/090-overnight-qual` up to `b2111d7f` (code); later commits there are documents only |
@@ -66,7 +66,7 @@ Every other step of CI's `checks` job, run locally on the fixed tree:
 **Correction:** on `ba760eff` I reported "bundles PASS" from `check:bundle` alone. That script does not include the
 release-excludes check, which failed there. The step-by-step run above closes that gap.
 
-CI on #456: recorded in the morning handover (the fixed head was pushed at the end of the matrix).
+CI on #456 at `0d33730d`: every check green except stage-compat (by design: app 51 and website 60 calls missing at 0135, 0 regressions); browser-journeys passed on a Saturday target. Details: `MORNING-HANDOVER-090-13DEC.md` §2.
 
 ## 4. Native fingerprints
 
