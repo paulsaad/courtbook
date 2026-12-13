@@ -32,6 +32,8 @@ INTENDED = {
   "club_recent_guests":      ("0151", "0047", "F-A1: an admin's read is recorded and phones masked unless a member (13 Dec)", "admin_customer_read"),
   "desk_bookings":           ("0151", "0125", "F-A1 (review of #458): an admin's calendar read masks walk-in phones unless a member", "admin_customer_read"),
   "desk_booking":            ("0151", "0125", "F-A1 (review of #458): the same for one booking", "admin_customer_read"),
+  "club_visible_to_me":      ("0153", "0085", "Paul 13 Dec: a retired test club is in no list or selection, for any caller (admin included)", "fixture_retired_at"),
+  "my_clubs":                ("0153", "0142", "Paul 13 Dec: no retired test club in the staff picker (the barred-account line kept)", "fixture_retired_at"),
   "coach_listed_at":         ("0153", "0022", "coach audit C-1/C-2: listed = not blocked, account not barred, club readable by the viewer", "coach_profile_listable"),
   "coaches_at_club":         ("0153", "0078", "coach audit C-1/C-2: the same rule (coach_listed_at)", "coach_listed_at"),
   "coach_card":              ("0153", "0078", "coach audit C-1/C-2: the same rule (coach_visible_to_me)", "coach_visible_to_me"),
