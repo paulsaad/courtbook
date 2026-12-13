@@ -5,8 +5,8 @@ import { runPushSender, type PushDb } from "@/lib/push/sender";
 import type { Post } from "@/lib/push/expo";
 
 /**
- * 0124: the push sender (plan §3.6). GET with Authorization: Bearer CRON_SECRET, by a schedule that is NOT in
- * vercel.json yet: adding the one-minute schedule is part of push activation (docs/notifications/PUSH-SENDER.md).
+ * 0124: the push sender (plan §3.6). GET with Authorization: Bearer CRON_SECRET, by the one-minute `push-send`
+ * schedule in vercel.json (added at push activation step 3, docs/notifications/PUSH-SENDER.md).
  * Inert unless ALL of: PUSH_ENABLED = "1", EXPO_ACCESS_TOKEN, and the push_sender database credential are set. Answers
  * counts only; never a token, an id or a payload.
  */

@@ -1,9 +1,16 @@
 {
-  "regions": ["fra1"],
+  "regions": [
+    "fra1"
+  ],
   "schedules": {
     "deletion-retry": {
       "schedule": "7,22,37,52 * * * *",
       "path": "/api/internal/deletions/retry",
+      "requestMethod": "GET"
+    },
+    "push-send": {
+      "schedule": "* * * * *",
+      "path": "/api/internal/push/send",
       "requestMethod": "GET"
     }
   }

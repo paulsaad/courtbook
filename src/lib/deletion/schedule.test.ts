@@ -20,10 +20,11 @@ function gaps(expr: string): number[] {
 }
 
 describe("vercel.json schedule", () => {
-  it("declares exactly one schedule, deletion-retry, and nothing else new", () => {
+  it("declares exactly two schedules, deletion-retry and push-send, and nothing else new", () => {
     expect(Object.keys(config).sort()).toEqual(["regions", "schedules"]);
     expect(config.regions).toEqual(["fra1"]);
-    expect(Object.keys(config.schedules)).toEqual(["deletion-retry"]);
+    // push-send: added only by the push activation step (ops/push-schedule-090; docs/notifications/PUSH-SENDER.md §4.3)
+    expect(Object.keys(config.schedules).sort()).toEqual(["deletion-retry", "push-send"]);
     expect(config.crons).toBeUndefined();   // not the legacy Cron Jobs (production-only, daily on Hobby)
   });
   it("calls the retry route with GET, on the monitored schedule", () => {
