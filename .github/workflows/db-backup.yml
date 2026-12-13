@@ -55,6 +55,10 @@ on:
         type: boolean
         default: false
 
+# WS8 (13 Dec): the job's token reads the repository and nothing else (the repository default could be write);
+# the failure alert below asks for issues: write itself
+permissions: { contents: read }
+
 concurrency:
   group: db-backup-${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && 'live' || 'staging' }}
   cancel-in-progress: false

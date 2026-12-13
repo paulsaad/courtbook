@@ -124,6 +124,9 @@ check("a scheduled run passes the gate only with the repository variable DAILY_S
       W["jobs"]["backup"].get("if") == "github.event_name != 'schedule' || vars.DAILY_STAGING_BACKUP == 'on'")
 check("no schedule is active in this file (the daily backup is prepared, not active)",
       "schedule" not in (W.get(True) or W.get("on")))
+check("the workflow token is read-only by default (permissions: contents: read at the top; only the alert job widens it, to issues: write)",
+      W.get("permissions") == {"contents": "read"} and all(j.get("permissions") in (None, {"issues": "write"}) for j in W["jobs"].values())
+      and W["jobs"]["backup"].get("permissions") is None)
 check("the failure alert runs only for a failed scheduled run, with issues: write and no secret",
       W["jobs"].get("alert", {}).get("if") == "failure() && github.event_name == 'schedule'"
       and W["jobs"]["alert"].get("permissions") == {"issues": "write"} and "secrets." not in yaml.safe_dump(W["jobs"]["alert"]))
