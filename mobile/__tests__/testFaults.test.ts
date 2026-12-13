@@ -3,13 +3,15 @@ jest.mock("../lib/supabase", () => ({ supabase: {} }));
 jest.mock("../lib/secureStorage", () => ({ ChunkedSecureStore: {} }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "unused" }));
 import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
-import { __setFaultsAvailableForTests, currentFault, faultsAvailable, setFault, withLookupFault, withReserveFault } from "../lib/testFaults";
+import { REFUSAL_WORDS, __setFaultsAvailableForTests, __setGateForTests, currentFault, faultRefusal, faultsAvailable, setFault, withLookupFault, withReserveFault } from "../lib/testFaults";
 import { PendingReservations, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
 
 const a: Attempt = { token: "tok-1", mode: "at_desk", clubId: "club", courtId: "c0000000-0000-4000-8000-00000000c0c0", start: new Date("2026-11-15T14:30:00Z"), end: new Date("2026-11-15T16:00:00Z"), quote: null };
 const booked: ReserveResult = { kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } };
 
-afterEach(() => { __setFaultsAvailableForTests(true); setFault("off"); });
+const allow = async () => ({ ok: true as const });
+beforeEach(() => { __setGateForTests(allow); });
+afterEach(() => { __setFaultsAvailableForTests(true); setFault("off"); __setGateForTests(null); });
 
 describe("test faults", () => {
   test("on the production channel: not offered, cannot be turned on, everything passes straight through", async () => {
@@ -79,5 +81,53 @@ describe("test faults", () => {
     expect(sent).toEqual(["tok-1"]);
     expect(db.size).toBe(1);
     s.dispose();
+  });
+});
+
+describe("fixture-only gate (13 Dec): synthetic accounts at fixture clubs, staging app only", () => {
+  const real = () => jest.fn(async () => booked);
+  test("G1 a real account (not @courtbook.test): the fault does not act; the reservation and its answer go through", async () => {
+    __setGateForTests(async () => ({ ok: false, why: "account" }));
+    setFault("answer-lost");
+    const r = real();
+    expect(await withReserveFault(r, a)).toBe(booked);
+    expect(r).toHaveBeenCalledTimes(1);
+    expect(faultRefusal()).toBe(REFUSAL_WORDS.account);
+  });
+  test("G2 a real club (no fixture generation): request-lost does not drop the request", async () => {
+    __setGateForTests(async () => ({ ok: false, why: "club" }));
+    setFault("request-lost");
+    const r = real();
+    expect(await withReserveFault(r, a)).toBe(booked);
+    expect(r).toHaveBeenCalledTimes(1);
+    expect(faultRefusal()).toBe(REFUSAL_WORDS.club);
+  });
+  test("G3 the gate itself fails (offline, error): treated as not synthetic; sent normally", async () => {
+    __setGateForTests(async () => { throw new Error("network"); });
+    setFault("answer-lost");
+    expect(await withReserveFault(real(), a)).toBe(booked);
+  });
+  test("G4 lookups are held back only for an attempt the fault acted on", async () => {
+    setFault("answer-lost");
+    await withReserveFault(real(), a);                                     // acted on tok-1
+    const look = jest.fn(async (): Promise<Lookup> => ({ kind: "absent" }));
+    expect(await withLookupFault(look, "tok-1")).toEqual({ kind: "unreachable" });
+    expect(await withLookupFault(look, "other-token")).toEqual({ kind: "absent" });   // not faulted: checked normally
+    setFault("off");
+    expect(await withLookupFault(look, "tok-1")).toEqual({ kind: "absent" });
+  });
+  test("G5 an attempt refused by the gate is never held back afterwards", async () => {
+    __setGateForTests(async () => ({ ok: false, why: "account" }));
+    setFault("answer-lost");
+    await withReserveFault(real(), a);
+    const look = jest.fn(async (): Promise<Lookup> => ({ kind: "absent" }));
+    expect(await withLookupFault(look, "tok-1")).toEqual({ kind: "absent" });
+  });
+  test("G6 the real gate: the session email and the club's server-set fixture mark, read at reservation time", () => {
+    const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../lib/testFaults.ts"), "utf8") as string;
+    expect(src).toContain('/@courtbook\\.test$/i.test(data.session?.user?.email ?? "")');
+    expect(src).toContain('.from("clubs").select("fixture_generation").eq("id", clubId)');
+    expect(src).toContain('let available = installedVariant === "staging";');
+    expect(src).not.toMatch(/TEST_BUILD/);
   });
 });

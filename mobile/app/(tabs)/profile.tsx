@@ -21,7 +21,7 @@ import { Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { Segmented } from "../../components/Segmented";
 import { Icon } from "../../components/Icon";
-import { FAULT_LABEL, currentFault, faultsAvailable, setFault, subscribeFault, type Fault } from "../../lib/testFaults";
+import { FAULT_LABEL, currentFault, faultRefusal, faultsAvailable, setFault, subscribeFault, type Fault } from "../../lib/testFaults";
 import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../../lib/crash";
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
@@ -72,6 +72,7 @@ export default function Profile() {
     ...currentBuild(),
   ];
   const fault = useSyncExternalStore(subscribeFault, currentFault);
+  const refusal = useSyncExternalStore(subscribeFault, faultRefusal);
   const [reportSent, setReportSent] = useState(false);
   const [probeSent, setProbeSent] = useState(false);
   const name = useProfileName(session.status === "signed-in" ? session.session.user.id : null);
@@ -257,21 +258,27 @@ export default function Profile() {
           ),
         )}
       </View>
-      {faultsAvailable() && (
+      {TEST_BUILD && (
         <>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>Test tools (test builds only)</Text>
           <View style={styles.card} testID="test-tools">
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.value}>Lose the connection when reserving</Text>
-            <Segmented
-              options={(["off", "answer-lost", "request-lost"] as Fault[]).map((k) => ({ key: k, label: FAULT_LABEL[k] }))}
-              value={fault}
-              onChange={(k) => { setFault(k); }}
-            />
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>
-              Answer lost: the booking is really made, then the app acts as if the answer never arrived.{"\n"}
-              Request lost: nothing is sent; the app acts as if the request never left.{"\n"}
-              While on, the app cannot check bookings either. Closing the app turns this off.
-            </Text>
+            {faultsAvailable() && (
+              <>
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.value}>Lose the connection when reserving</Text>
+                <Segmented
+                  options={(["off", "answer-lost", "request-lost"] as Fault[]).map((k) => ({ key: k, label: FAULT_LABEL[k] }))}
+                  value={fault}
+                  onChange={(k) => { setFault(k); }}
+                />
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>
+                  Answer lost: the booking is really made, then the app acts as if the answer never arrived.{"\n"}
+                  Request lost: nothing is sent; the app acts as if the request never left.{"\n"}
+                  Only for synthetic test accounts (@courtbook.test) at test fixture clubs; anywhere else the reservation is sent normally.{"\n"}
+                  While on, the app cannot check that reservation either. Closing the app turns this off.
+                </Text>
+                {refusal ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} accessibilityRole="alert" style={styles.label} testID="fault-refusal">{refusal}</Text> : null}
+              </>
+            )}
             <ConnectionLog />
             <Button
               label={reportSent ? "Test report sent" : "Send a test crash report"}

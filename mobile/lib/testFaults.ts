@@ -1,5 +1,6 @@
 import type { Attempt, Lookup, ReserveResult } from "./reserve";
-import { TEST_BUILD } from "./testBuild";
+import { installedVariant } from "./appIdentity";
+import type { supabase as Client } from "./supabase";
 
 /**
  * Test builds only: make the next reservations lose their connection on purpose, so the
@@ -15,6 +16,13 @@ import { TEST_BUILD } from "./testBuild";
  * answer-lost. Turning the fault off lets lookups through, which settles the reservation the usual
  * way. Never in a store build (unavailable, and setFault refuses); kept in memory only, so
  * closing the app always turns it off.
+ *
+ * 13 Dec (Paul: fixture-only, excluded from production, explicitly gated, synthetic accounts and clubs only):
+ *  - offered only in the STAGING app (installed variant), no longer in the live app's preview channel;
+ *  - a fault acts only for a synthetic account (sign-in email @courtbook.test, a reserved test domain that cannot
+ *    receive mail) at a fixture club (clubs.fixture_generation, set by the server's fixture workflow only), both read
+ *    fresh at the moment of the reservation. Anywhere else the reservation is sent normally and its answer kept;
+ *  - lookups are held back only for the attempts the fault actually acted on.
  */
 export type Fault = "off" | "answer-lost" | "request-lost";
 
@@ -24,9 +32,29 @@ export const FAULT_LABEL: Record<Fault, string> = {
   "request-lost": "Request lost",
 };
 
-// Test builds: the live app's preview channel, the CourtBook Staging app, development builds.
-let available = TEST_BUILD;
+// The staging app only (never the live app, whatever its update channel; never a store build).
+let available = installedVariant === "staging";
 let fault: Fault = "off";
+/** Why the last fault did not act (shown under the switch), or null. */
+let refusal: string | null = null;
+const acted = new Set<string>();   // tokens of the attempts a fault acted on
+
+export type Gate = (clubId: string) => Promise<{ ok: true } | { ok: false; why: "account" | "club" }>;
+const realGate: Gate = async (clubId) => {
+  // loaded only when a fault is on and a reservation is made (keeps this module free of the database settings)
+  const { supabase } = require("./supabase") as { supabase: typeof Client };
+  const { data } = await supabase.auth.getSession();
+  if (!/@courtbook\.test$/i.test(data.session?.user?.email ?? "")) return { ok: false, why: "account" };
+  const { data: club, error } = await supabase.from("clubs").select("fixture_generation").eq("id", clubId).maybeSingle();
+  if (error || !club?.fixture_generation) return { ok: false, why: "club" };
+  return { ok: true };
+};
+let gate: Gate = realGate;
+export const REFUSAL_WORDS = {
+  account: "Not applied: this account is not a synthetic test account (@courtbook.test). The reservation was sent normally.",
+  club: "Not applied: this club is not a test fixture club. The reservation was sent normally.",
+} as const;
+export const faultRefusal = () => refusal;
 const listeners = new Set<() => void>();
 
 export const faultsAvailable = () => available;
@@ -36,6 +64,8 @@ export function subscribeFault(fn: () => void) { listeners.add(fn); return () =>
 export function setFault(f: Fault): boolean {
   if (!available && f !== "off") return false;
   fault = f;
+  refusal = null;
+  if (f === "off") acted.clear();
   listeners.forEach((l) => l());
   return true;
 }
@@ -43,6 +73,11 @@ export function setFault(f: Fault): boolean {
 const noAnswer = (message: string): ReserveResult => ({ kind: "uncertain", failure: { kind: "network", message } });
 
 export async function withReserveFault(real: (a: Attempt) => Promise<ReserveResult>, a: Attempt): Promise<ReserveResult> {
+  if (fault === "off" || !available) return real(a);
+  let g: Awaited<ReturnType<Gate>>;
+  try { g = await gate(a.clubId); } catch { g = { ok: false, why: "club" }; }
+  if (!g.ok) { refusal = REFUSAL_WORDS[g.why]; listeners.forEach((l) => l()); return real(a); }
+  acted.add(a.token);
   if (fault === "request-lost") return noAnswer("Test: request lost before it was sent");
   if (fault === "answer-lost") {
     await real(a); // really sent, really handled by the database; the answer is then dropped
@@ -52,9 +87,11 @@ export async function withReserveFault(real: (a: Attempt) => Promise<ReserveResu
 }
 
 export async function withLookupFault(real: (token: string) => Promise<Lookup>, token: string): Promise<Lookup> {
-  if (fault !== "off") return { kind: "unreachable" };
+  if (fault !== "off" && acted.has(token)) return { kind: "unreachable" };
   return real(token);
 }
 
 /** Tests only. */
-export function __setFaultsAvailableForTests(v: boolean) { available = v; if (!v) fault = "off"; }
+export function __setFaultsAvailableForTests(v: boolean) { available = v; if (!v) { fault = "off"; acted.clear(); } }
+/** Tests only. */
+export function __setGateForTests(g: Gate | null) { gate = g ?? realGate; }

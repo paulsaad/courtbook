@@ -59,3 +59,16 @@ describe("Profile screen source", () => {
     expect(src).not.toMatch(/Updates\.channel\s*!==?\s*"production"/);
   });
 });
+
+describe("connection faults (13 Dec): the staging app only", () => {
+  it("the live app on its internal preview channel: test tools yes, connection faults NO", () => {
+    withBuild("preview", "live");
+    expect(require("../lib/testBuild").TEST_BUILD).toBe(true);
+    expect(require("../lib/testFaults").faultsAvailable()).toBe(false);
+    expect(require("../lib/testFaults").setFault("answer-lost")).toBe(false);
+  });
+  it("the staging app: connection faults available", () => {
+    withBuild("staging", "staging");
+    expect(require("../lib/testFaults").faultsAvailable()).toBe(true);
+  });
+});
