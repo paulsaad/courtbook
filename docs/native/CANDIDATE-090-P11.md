@@ -35,6 +35,35 @@ Status: proposal only. Nothing is frozen, merged, built, published, submitted, m
 
 So 0.9.0 **needs new native builds**; an update cannot carry it. Direction A, logos and the fault gate are JavaScript only.
 
+### Preservation record (13 Dec night)
+
+**Tested code:** `8ed86be5` (tree `0a310a6f`). Commits after it on `cand/090-app-p11` touch only `docs/`; each can be checked with `git diff --name-only 8ed86be5 <commit>`:
+- `4bf4f1c6`: the package (this file), the register, the push sequence and the release sequence;
+- the 13 Dec night commit: the preservation record, the map verification, the phone tests, the visual inventory and the corrected notification icon sheet.
+
+**Preserved, not to be changed:**
+- PR #462 and `cand/090-app-p11`;
+- `aux/090-p11-wip` `2881a8ee`, the version without visual changes;
+- `aux/090-direction-a` `fcae7f57` and `aux/090-club-logos` `de59f3d7`;
+- `aux/090-visual-lab`;
+- Main's #461 `a8a690c7`, schema `7fe3137f`.
+
+**Not part of p11:**
+- the Arabic left-to-right correction, on its own branch `aux/090-arabic-ltr` (`385a649a`, based on `2881a8ee`);
+- A+, which comes after Paul approves.
+
+**The six skipped player journeys, one by one:**
+
+| # | Journey | Why it is skipped in the 090m run | Is the behaviour still covered? |
+|---|---|---|---|
+| 1 | PA-0: a server without 0130 books nothing, with no unquoted fallback | It runs only on a database **without** `reserve_quoted` (0130). 0130 is a numbered migration in this tree, so every stage built from it has it: staging (0135) and the pilot target. Run at 0126 and 080c4 on 13 Dec: still skipped, for the same reason | Yes. The client rule is unit-tested ("a server without 0130: refused every time, no unquoted fallback, no remembered downgrade"). The situation cannot arise against staging or the pilot database |
+| 2–5 | Recovery from a damaged reservation record (`recovery-damaged`): missing chunk, malformed JSON, missing chunk-count header, a failed server read unlocks nothing | These need the database owner to set the legacy-door switch first, so the generic runner skips them. Their own runner, `recovery-run.sh`, sets it | **Run on 13 Dec at 090m with Main's drafts: 5/5 with the door allowed and 5/5 with it refused.** Unit tests `recoveryFailClosed` (12) cover the same rules |
+| 6 | Records saved by candidate 8 are read after the upgrade | Same runner as 2–5 | Included in the 10/10 above; also unit-tested ("records written by candidate 8 itself still read") |
+
+**Regression coverage:** no current function loses meaningful coverage.
+- Five of the six skips are now run, on the exact backend, by their dedicated runner.
+- The sixth tests a server that can no longer exist for this app, and its client rule is unit-tested.
+
 ## 2. Backend attestation (Aux, from an empty database)
 
 - 14/14 draft sha256 equal `docs/club/090/backend-manifest-090.json`; `attest.py verify` PASS.

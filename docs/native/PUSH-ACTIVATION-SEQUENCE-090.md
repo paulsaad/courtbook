@@ -118,6 +118,21 @@ So steps 1–7 above must be done **before the 0.9.0 freeze and build**. Otherwi
 
 **Production push stays off:** no `EXPO_PUBLIC_PUSH` in the production environment, `PUSH_ENABLED` unset on production, and no production credentials.
 
+## 4c. Behaviour review (13 Dec night): logout, account switch, suspension, permission changes, restart
+
+All of these are local tests that need no outside configuration. All pass in the p11 run (jest 3786/3786).
+
+| Situation | What the app does | Tests |
+|---|---|---|
+| Logout | The tray is emptied and the badge set to 0 at once. The "forget this phone" request is stored first and sent in the background: sign-out never waits for the network. Offline, it is retried after 2, 8 and 30 s, then at the next launch | pushTray "sign-out"; pushDevice "sign-out stores the forget…", "offline: retries…" |
+| Account switch | The new account binds with proof from the previous secret. A late answer for the previous account is dropped. That account's notifications are removed on return to the app; an old one tapped after the switch opens Home | pushLifecycleSequences (A→B, A→B→C), pushRegisterNow §19, pushTaps |
+| Suspension | Nothing on the phone: the server skips the suspended account's jobs at claim time. A closing account's devices are forgotten by the server | 0124/0135; phone row PQ-25 |
+| Permission refused, then allowed later | Refused: the binding is forgotten and the in-app counters keep working. Allowed later in Settings: the phone binds on its next return to the app, with no reinstall | pushRegisterNow "permission turned off", **PQ-24** |
+| Restart | The last written badge generation is remembered, so an old sync cannot overwrite a newer number. A forget that was pending when the app was closed is sent at the next launch. The same account heartbeats without rotating its secret | pushTray "after a restart…", pushDevice "app terminated with a pending forget", "heartbeat without rotation" |
+| Push off (today) | No token is fetched and nothing is registered; the card is never shown | pushOff, pushOffScreens, pushExplainer |
+
+No gap needing a new local test was found. Only delivery itself (APNs and FCM), the Samsung launcher and the lock screen need the phones (sitting 5).
+
 ## 5. What stays off
 
 No notification is sent by any step before 6. No real users receive push in 0.9.0 without step 10. Nothing in this

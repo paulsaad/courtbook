@@ -27,6 +27,5 @@ for r,(label,f) in enumerate(icons.items()):
             sm=icon(f,20,fg); sheet.paste(sm,(bx+14,y+16),sm)
             d.text((bx+42,y+16),"MatchSlot · now",font=font(15),fill=sub); d.text((bx+14,y+48),"MatchSlot",font=font(18),fill=txt)
             d.text((bx+14,y+76),"You have a booking update.",font=font(16),fill=sub)
-            lg=icon(f,40,fg); sheet.paste(lg,(bx+cw-16-56,y+90),lg)
-d.text((24,H-40),"Rendering follows Android: the small icon's alpha only, tinted by the system (white or grey in the status bar; the app's accent in the drawer).",font=font(15),fill=(80,80,80))
+d.text((24,H-40),"Rendering follows Android: the small icon's alpha only, tinted by the system (white or grey in the status bar; the accent colour in the drawer header). No large icon is set, so none appears on the right.",font=font(15),fill=(80,80,80))
 sheet.save('notification-icon-alternatives-ABC.png')
