@@ -210,14 +210,13 @@ export default function Booking() {
         stub={{ weekday: formatInTimeZone(new Date(b.start_at), tz, "EEE").toUpperCase(), day: formatInTimeZone(new Date(b.start_at), tz, "d"), month: formatInTimeZone(new Date(b.start_at), tz, "MMM").toUpperCase() }}
         start={hhmm(b.start_at, tz)}
         end={hhmm(b.end_at, tz)}
-        place={[b.court?.name, b.club.name].filter(Boolean).join(" · ")}
+        place={b.club.name}
         logo={<ClubLogo name={b.club.name} uri={b.club_id ? logos.data?.get(b.club_id) : null} size={36} testID="ticket-club-logo" />}
         sport={b.court ? { key: b.court.sport, label: sportLabel(b.court.sport) } : undefined}
-        pills={b.status === "confirmed"
-          ? <TicketPill label="Confirmed" tone="ok" icon={<Icon name="checkCircle" size={14} color={color.ok} />} />
-          : statusLine ? <TicketPill label={statusLine} tone={b.status === "cancelled" || b.status === "expired" ? "danger" : "neutral"} /> : null}
+        // Confirmed as a pill; any other status is said once, in the Status row below (with its danger style when cancelled)
+        pills={b.status === "confirmed" ? <TicketPill label="Confirmed" tone="ok" icon={<Icon name="checkCircle" size={14} color={color.ok} />} /> : null}
       >
-        <TicketRow label="Club" value={b.club.name} />
+        {/* A+: the club is named in the ticket's summary (with its logo), so it is not repeated as a row */}
         <TicketRow label="Court" value={[b.court?.name, durationLabel(minutes)].filter(Boolean).join(" · ")} />
         {deskLike ? (
           // N5 (as the website's H9, #93): only a confirmed booking is paid at the club; a cancelled, no-show or expired
