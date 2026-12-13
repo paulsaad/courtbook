@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
   inactive: { opacity: 0.5 },
   disabled: { backgroundColor: color.line },
   pressed: { opacity: 0.85 },
-  text: { fontFamily: font.semibold, fontSize: 17 },   // buttons: Inter SemiBold (brand)
+  text: { fontFamily: font.medium, fontSize: 17 },   // buttons: Inter Medium (Direction A, Paul 13 Dec; was SemiBold)
   textOnPrimary: { color: color.onDark },
   textPlain: { color: color.ink },
   textDanger: { color: color.danger },

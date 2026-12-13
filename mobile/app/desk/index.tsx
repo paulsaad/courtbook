@@ -8,6 +8,8 @@ import { useDesk } from "../../lib/desk/context";
 import { RANK_LABEL } from "../../lib/desk/access";
 import { sampleText } from "../../lib/desk/sampleBundle";
 import { space } from "../../lib/theme";
+import { useClubLogos } from "../../lib/clubInfo";
+import { ClubLogo } from "../../components/ClubLogo";
 
 /**
  * Entry to club mode: which clubs this account works at, from the server, read now. One club opens directly; several
@@ -16,6 +18,7 @@ import { space } from "../../lib/theme";
 export default function DeskEntry() {
   const d = useDesk();
   const router = useRouter();
+  const logos = useClubLogos(d.useSample ? [] : (d.memberships ?? []).map((m) => m.club_id));   // WS3: the clubs' logos (sample clubs: none)
   if (d.account === null && !d.useSample) {
     return <View style={{ padding: space.lg, gap: space.md }}><Text variant="heading">Sign in first</Text><Text variant="secondary">The club workspace is for club staff, after signing in.</Text></View>;
   }
@@ -36,7 +39,7 @@ export default function DeskEntry() {
             <Text variant="heading" accessibilityRole="header">Choose a club</Text>
             <Card style={{ padding: 0 }}>
               {d.memberships!.map((m, i) => (
-                <Row key={m.club_id} label={m.name} detail={RANK_LABEL[m.rank]} icon="court" testID={`club-${m.slug}`} last={i === d.memberships!.length - 1}
+                <Row key={m.club_id} label={m.name} detail={RANK_LABEL[m.rank]} leading={<ClubLogo name={m.name} uri={logos.data?.get(m.club_id)} size={36} />} testID={`club-${m.slug}`} last={i === d.memberships!.length - 1}
                   onPress={() => { d.selectClub(m.club_id); router.push("/desk/overview"); }} />
               ))}
             </Card>

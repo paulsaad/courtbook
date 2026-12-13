@@ -245,7 +245,7 @@ const st = StyleSheet.create({
   cardTime: { fontFamily: "Inter_700Bold", fontSize: 13, lineHeight: 17 },
   cardWho: { fontFamily: "Inter_600SemiBold", fontSize: 13, lineHeight: 17 },
   cardState: { fontFamily: "Inter_600SemiBold", fontSize: 12, lineHeight: 16 },
-  closed: { borderRadius: radius.sm, backgroundColor: "#ECE8DF", borderLeftWidth: 6, borderLeftColor: color.ink, padding: 6 },
+  closed: { borderRadius: radius.sm, backgroundColor: color.track, borderLeftWidth: 6, borderLeftColor: color.ink, padding: 6 },
   closedTitle: { color: color.ink, fontFamily: "Inter_700Bold", fontSize: 13, lineHeight: 17 },
   past: { opacity: 0.5 },
   courtRow: { flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, padding: space.md, minHeight: 64 },

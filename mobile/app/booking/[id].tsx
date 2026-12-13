@@ -257,7 +257,8 @@ export default function Booking() {
         {feeOnly && b.status === "pending" && payOffered && (
           <Button label="Pay booking fee" testID="booking-pay" onPress={() => router.push({ pathname: "/pay/[id]", params: { id: b.id } })} />
         )}
-        {isNew && <Button label="See it in Bookings" onPress={() => router.dismissTo("/bookings")} />}
+        {/* one primary action per area (Direction A): when the fee can be paid, that is it */}
+        {isNew && <Button label="See it in Bookings" variant={feeOnly && b.status === "pending" && payOffered ? "secondary" : "primary"} onPress={() => router.dismissTo("/bookings")} />}
         {upcoming && directions && (
           <Button label="Directions" variant="secondary" onPress={() => void Linking.openURL(directions)} />
         )}

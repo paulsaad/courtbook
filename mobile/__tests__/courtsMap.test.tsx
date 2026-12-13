@@ -64,7 +64,11 @@ beforeEach(() => {
   });
   from.mockReset().mockImplementation((t: string) => ({
     select: (cols: string) => ({
-      eq: async (c: string, v: unknown) => { sent.push(["from", t, cols, c, v]); if (pointsFail) return { data: null, error: { message: "offline" } }; return { data: POINTS, error: null }; },
+      // awaited directly: the club points read; chained with .in(): the list's logos read (WS3), counted apart
+      eq: (c: string, v: unknown) => ({
+        then: (res: (x: unknown) => unknown, rej?: (e: unknown) => unknown) => { sent.push(["from", t, cols, c, v]); return Promise.resolve(pointsFail ? { data: null, error: { message: "offline" } } : { data: POINTS, error: null }).then(res, rej); },
+        in: async () => { sent.push(["logos", t]); return { data: [], error: null }; },
+      }),
       in: async () => ({ data: [], error: null }),
       order: async () => ({ data: [{ code: "padel", name_en: "Padel", active: true }, { code: "tennis", name_en: "Tennis", active: true }], error: null }),
     }),
@@ -98,6 +102,7 @@ describe("List/Map toggle", () => {
     for (let i = 0; i < 3; i++) { await toMap(); await fireEvent.press(screen.getByRole("tab", { name: "List" })); await screen.findByText("Beirut Club"); }
     expect(sent.filter((x) => (x as unknown[])[0] === "club_day_slots")).toHaveLength(1);
     expect(sent.filter((x) => (x as unknown[])[0] === "from")).toHaveLength(1);
+    expect(sent.filter((x) => (x as unknown[])[0] === "logos")).toHaveLength(1);   // the list's logos: one read, kept while switching
   });
 });
 

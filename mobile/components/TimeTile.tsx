@@ -83,7 +83,7 @@ function Hatch() {
     <Svg style={StyleSheet.absoluteFill} accessible={false}>
       <Defs>
         <Pattern id="hatch" width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <Line x1={0} y1={0} x2={0} y2={8} stroke="#E2DCCF" strokeWidth={4} />
+          <Line x1={0} y1={0} x2={0} y2={8} stroke={color.line} strokeWidth={4} />
         </Pattern>
       </Defs>
       <Rect width="100%" height="100%" fill="url(#hatch)" />

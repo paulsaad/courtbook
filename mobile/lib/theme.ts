@@ -27,7 +27,7 @@ export const color = {
   cedarDeep: "#063D30", // green text on light surfaces (11.5:1 on ground)
   cedarSoft: "#DCEBE4", // emerald tint (cedarDeep on it 9.6:1)
   ground: "#F7F8F5", // page background: MatchSlot off-white (Paul, 3 Dec; was limestone #F3EFE7). Same value as the website.
-  line: "#E2DCCF", // hairlines and borders; card edges (white cards are 1.07:1 on ground, so the edge is this line: 1.37:1 to white, 1.28:1 to ground)
+  line: "#DCDFDB", // hairlines and card edges, neutral (Direction A, 13 Dec; was the warm limestone #E2DCCF). Kept as strong as before (1.26:1 to the page, 1.34:1 to white) so cards keep a visible edge
   card: "#FFFFFF",
   ink: "#0F1512",
   muted: "#4A5450", // 7.4:1 on ground, 7.9:1 on white
@@ -39,18 +39,23 @@ export const color = {
   warnSoft: "#FCEFD2", // limited availability, pending states
   warnInk: "#7A4E00", // 6.3:1 on warnSoft
   // Status pills shared with the website (design standards v1, Main, 4 Dec): Requested and Cancelled.
-  requestedSoft: "#F4EFE3",
-  requestedInk: "#6B5214", // 6.6:1 on requestedSoft
+  requestedSoft: "#EEF0EE", // neutral (Direction A; was sand #F4EFE3)
+  requestedInk: "#4A5450", // 6.9:1 on requestedSoft
   cancelledSoft: "#FBE7EA", // with redInk text: 5.1:1
-  booked: "#6B6455", // unavailable slots, 5.5:1 on ground
-  emptySlot: "#7D7565", // dashed open-spot circles, 4.6:1 on white
+  booked: "#5E6662", // unavailable slots, neutral grey (Direction A; was warm #6B6455), 5.6:1 on ground
+  emptySlot: "#737B77", // dashed open-spot circles, 4.4:1 on white (neutral; was #7D7565)
   onDark: "#FFFFFF",
   onDarkMuted: "#CFE6D8",
+  // Direction A (13 Dec): surfaces that were hard-coded warm values in 12 components now come from here, neutral
+  panel: "#F3F5F3", // inner panels (game card, club info "not available", sheets' pressed rows); was #F7F4ED / #F7F3EB
+  pressed: "#F6F7F5", // a pressed card; was #FBF9F4
+  rule: "#ECEEEB", // inner dividers (ticket rows, game requests); was #EEEAE1
+  track: "#ECEEEB", // segmented control track; was #E8E3D8
 } as const;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 } as const;
 
-export const radius = { sm: 10, md: 14, lg: 18, xl: 22, pill: 999 } as const;
+export const radius = { sm: 12, md: 12, lg: 16, xl: 20, pill: 999 } as const;   // Direction A: controls 12, cards 16, sheets 20
 
 /**
  * Typefaces (SIL Open Font License, files in assets/fonts). Custom fonts carry their weight in the
@@ -61,11 +66,11 @@ export const font = {
   medium: "Inter_500Medium",
   semibold: "Inter_600SemiBold",
   bold: "Inter_700Bold",
-  // MatchSlot (3 Dec): Inter throughout — headings Bold, body Regular, buttons SemiBold, labels Medium. The token
+  // MatchSlot (3 Dec): Inter throughout — screen titles Bold, headings SemiBold, body Regular, buttons and labels Medium (Direction A, Paul 13 Dec). The token
   // names below stay (35 call sites), all now Inter.
-  display: "Inter_700Bold",
-  displayHeavy: "Inter_700Bold",
-  score: "Inter_700Bold", // times, prices, counts
+  display: "Inter_600SemiBold", // headings (Direction A, 13 Dec: lighter; was Bold)
+  displayHeavy: "Inter_700Bold", // screen titles only
+  score: "Inter_600SemiBold", // times, prices, counts (Direction A: the only weight in a row; was Bold)
   scoreSemi: "Inter_600SemiBold",
 } as const;
 

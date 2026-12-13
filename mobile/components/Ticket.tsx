@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   end: { fontFamily: font.scoreSemi, fontSize: 26, lineHeight: 30, color: color.onDarkMuted },
   body: { paddingHorizontal: 20, paddingVertical: 4 },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, paddingVertical: 12 },
-  rowRule: { borderBottomWidth: 1, borderBottomColor: "#EEEAE1" },
+  rowRule: { borderBottomWidth: 1, borderBottomColor: color.rule },
   rowValue: { flexShrink: 1, alignItems: "flex-end" },
   badge: { backgroundColor: color.dangerSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { fontFamily: font.semibold, fontSize: 13, letterSpacing: 0.6, color: color.danger },

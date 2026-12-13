@@ -15,7 +15,7 @@ export const variants = {
   secondary: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: color.muted },
   label: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.ink },   // labels: Inter Medium (brand)
   caption: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.muted },
-  eyebrow: { fontFamily: font.bold, fontSize: 14, lineHeight: 18, letterSpacing: 0.8, textTransform: "uppercase", color: color.muted },
+  eyebrow: { fontFamily: font.medium, fontSize: 14, lineHeight: 18, color: color.muted },   // section labels: sentence case, Medium (Direction A; was Bold capitals)
   score: { fontFamily: font.score, fontSize: 32, lineHeight: 34, color: color.ink },
 } satisfies Record<string, TextStyle>;
 

@@ -29,13 +29,13 @@ export function Emblem({ width, dark = false }: { width: number; dark?: boolean 
 }
 
 /**
- * Home header (approved 4 Dec, reference for the website): the standalone emblem at 120 dp, then MatchSlot (Inter Bold,
+ * Home header (approved 4 Dec; Direction A, Paul 13 Dec: smaller): the standalone emblem at 72 dp, then MatchSlot (Inter Bold,
  * emerald) above the official slogan FIND • BOOK • PLAY (SemiBold capitals, red separators). Keep these proportions.
  */
 /** The slogan grows with the phone's text size only this far; above 1.3 the brand is stacked anyway. */
 export const SLOGAN_MAX_SCALE = 1.3;
 
-export function HomeBrand({ size = 120, actions }: { size?: number; actions?: ReactNode }) {
+export function HomeBrand({ size = 72, actions }: { size?: number; actions?: ReactNode }) {   // Direction A (Paul, 13 Dec): 72 dp, was 120
   // Narrow screens and large text stack the name under the emblem; the emblem itself keeps its size (review, 4 Dec).
   const { width, fontScale } = useWindowDimensions();
   const stacked = width < 360 || fontScale >= 1.3;
@@ -108,14 +108,14 @@ const styles = StyleSheet.create({
   actionsCorner: { position: "absolute", top: 0, right: 0, zIndex: 1 },
   actionsRow: { flexDirection: "row", justifyContent: "flex-end", marginBottom: 4 },
   homeRowUnderActions: { alignItems: "flex-end" },
-  textUnderActions: { paddingTop: 52 },
+  textUnderActions: { paddingTop: 0, paddingRight: 104 },   // Direction A: beside the smaller emblem; the column stops short of the two 44 pt icons (96 + 8)
   homeStacked: { flexDirection: "column", alignItems: "center", alignSelf: "stretch", gap: 12 },
   homeStackedText: { alignItems: "center" },
-  name: { fontFamily: font.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: color.cedar },
+  name: { fontFamily: font.bold, fontSize: 24, lineHeight: 28, letterSpacing: -0.3, color: color.cedar },   // Direction A: 24 (was 30)
   // One line, always (iPhone test, 5 Dec): a wrapping row let iOS shrink the text column to the name's width and break
   // FIND / BOOK / PLAY onto separate lines. Narrow screens and large text use the stacked layout, which has the room.
-  sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "nowrap", columnGap: 10 },
-  slogan: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 2.9, marginRight: -2.9, color: color.cedar },
+  sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "nowrap", columnGap: 8 },
+  slogan: { fontFamily: font.semibold, fontSize: 11, lineHeight: 15, letterSpacing: 2.2, marginRight: -2.2, color: color.cedar },   // Direction A: 11 pt (was 12, spacing 2.9), to sit beside the 72 dp emblem
   dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: color.red },
   staging: { backgroundColor: color.warnSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
   stagingText: { fontFamily: font.bold, fontSize: 12, letterSpacing: 0.8, color: color.warnInk },

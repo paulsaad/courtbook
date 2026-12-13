@@ -10,14 +10,14 @@ import { useSession } from "../../lib/session";
  * Five tabs, as on the website (approved 4 Dec): Home, Courts, Games, Bookings, Profile. Signed out: Home, Courts,
  * Games, Sign in (no Bookings). 64 pt bar; active label in cedar SemiBold, inactive Medium in muted, and a 28 × 3 pt
  * red indicator on the bar's top edge. The active tab is marked three ways, not by colour alone: heavier label,
- * heavier icon, and the red indicator (the one red element of the bar). Profile always opens Profile.
+ * a filled icon (Direction A, 13 Dec), and the red indicator (the one red element of the bar). Profile always opens Profile.
  */
 const BAR_TOP_PADDING = 8;
 function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
   return (
     <View style={{ alignItems: "center" }}>
       <View style={{ position: "absolute", top: -8 - BAR_TOP_PADDING, width: 28, height: 3, borderRadius: 2, backgroundColor: focused ? color.red : "transparent" }} />
-      <Icon name={name} color={focused ? color.cedar : color.muted} strokeWidth={focused ? 2.1 : 1.8} />
+      <Icon name={focused ? (`${name}Fill` as IconName) : name} color={focused ? color.cedar : color.muted} strokeWidth={1.75} />
     </View>
   );
 }
