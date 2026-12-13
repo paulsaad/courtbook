@@ -1,4 +1,4 @@
-# Backups: final readiness after the three environment screenshots (13 Dec, Main)
+# Backups: final readiness after the three environment screenshots (13 Dec, Main; revised 13 Dec afternoon)
 
 **Nothing here has been changed or run.** No setting, credential, schedule or backup. Each numbered step is a
 separate act for Paul. This document supersedes the "read only" part of `BACKUP-FINAL-VERIFICATION-090.md`; the
@@ -27,7 +27,7 @@ protection before** the workflow reaches `main`: step 6.
 
 ## 2. Steps (each separate; none authorized by this document)
 
-0. **Read (one screenshot, names only):** Settings → Secrets and variables → Actions → *Repository secrets*.
+0. **Read (one screenshot, names only):** exact instructions in `REPO-SECRETS-SCREENSHOT-090.md` (separate document).
    Expected for the target state: no `*_DB_URL`, no `*SERVICE_ROLE*`, no live name. If `STAGING_DB_URL` or
    `STAGING_SERVICE_ROLE_KEY` is listed there, send it to me before step 7.
 1. **Protect the backup branch.** Settings → Rules → Rulesets → New ruleset → New branch ruleset.
@@ -37,18 +37,22 @@ protection before** the workflow reaches `main`: step 6.
    - Bypass list → Add bypass → **Repository admin** → Create.
 
    You will see it under Rulesets as Active. Effect: only you can push to the branch; no session can.
-2. **Restrict force pushes and deletion everywhere that matters.** Open the existing ruleset "Protect staging and
-   releases" (it already covers `int/pilot-26nov-staging`, `staging-web`, `build/080-c9`: no deletion, no force push).
-   Add **Restrict updates**, Bypass = Repository admin → Save changes. Effect: code that applies staging migrations
-   or deploys staging reaches those branches only through you (today any session can push directly). "Protect main"
-   already blocks deletion, force pushes and direct pushes, with no bypass: leave it.
+2. **Restrict force pushes and deletion everywhere that matters.** The existing ruleset "Protect staging and releases"
+   (read 13 Dec through the API: targets `int/pilot-26nov-staging`, `staging-web`, `build/080-c9`; rules *deletion* and
+   *non_fast_forward*; **no bypass**) already blocks deletion and force pushes. **Correction to the earlier proposal:** do
+   **not** add *Restrict updates* with *Repository admin* as bypass. Sessions act through your GitHub access, which is a
+   repository admin (`paulsaad`, `admin: true`, read 13 Dec), so an admin bypass lets every session through and adds
+   nothing. Without a bypass, *Restrict updates* blocks merges into int as well. Keep the ruleset as it is. "Protect main"
+   (deletion, force push, pull request, required checks, no bypass) stays as it is.
 3. **Protect the sensitive workflow files.** GitHub Free has no per-file push rule, so the protection is that
    **secrets follow branches, not files**:
    - every secret lives in an environment, never at repository level (step 7);
    - every environment allows only protected branches (steps 4–6);
-   - those branches accept changes only through you (steps 1, 2).
+   - those branches change only through a pull request with green checks (`main`), not at all (`db-backup-staging`,
+     step 1), or without force push or deletion (int, step 2).
 
-   A workflow edited on any other branch then reaches no secret. Optional, for review visibility only (it enforces
+   A workflow edited on any other branch then reaches no secret. What this does **not** stop: a deliberate pull request
+   merged through your access (§3). Optional, for review visibility only (it enforces
    nothing on a one-person repository): a `CODEOWNERS` line `/.github/ @paulsaad`.
 4. **`staging-backup` branches.** Settings → Environments → `staging-backup` → Deployment branches and tags → remove
    the third rule (keep exactly `main` and `db-backup-staging`) → Save protection rules.
@@ -67,21 +71,43 @@ protection before** the workflow reaches `main`: step 6.
 8. **Workflow token default.** Settings → Actions → General → Workflow permissions → *Read repository contents and
    packages permissions* → Save (the backup job already asks for read only itself).
 
-## 3. Unattended staging backups (decision for Paul)
+## 3. Unattended staging backups: keep the approval gate until the replacement controls are in place and shown
 
-A scheduled run cannot be approved by anyone in the middle of the night. Two safe configurations:
+**Recommendation now: keep the required reviewer on `staging-backup`.** Removing it is proposed only after steps 0, 1, 4
+and (if needed) 7 are done and the checks in the table below have been shown, item by item. Until then the daily staging
+backup stays off (it would wait for an approval each night).
 
-| | A (recommended) | B |
+**Who the controls must stop.** (a) another GitHub user: has no write access; fork pull requests get no secrets. (b) a
+session acting through your GitHub access: is `paulsaad`, a repository admin. (c) a leaked token of yours: same as (b).
+Every GitHub control below is something `paulsaad` can satisfy or change, so for (b) and (c) none of them is a hard wall;
+the walls are the session proxy, the short life of the live secret, and the rules sessions follow.
+
+| Control | Holds against (a) | Holds against (b)/(c) | Shown how (13 Dec) | Limitation |
+|---|---|---|---|---|
+| Required reviewer on the environment (today) | yes | **not by itself**: the reviewer is `paulsaad`, self-review is allowed, so an approval through your access is possible in principle | screenshots 13 Dec | sessions never approve (standing rule); the approval endpoint was **not** tested and will not be |
+| Session proxy refuses the environment, secret and variable settings | n/a | **yes for sessions** (not for a leaked token used elsewhere) | `GET …/environments/staging-backup` → *"Access to this GitHub API path is not permitted through this proxy"* (403); secrets and variables APIs 403 since 22 Nov | a proxy rule, not a repository setting; it can change |
+| Environment branch rule (`main`, `db-backup-staging` only; step 4) | yes | partly: `main` needs a pull request with green checks; a session can open and, through your access, merge one | after step 4: your screenshot of the environment page | merging to `main` is possible through your access; protects against stray branches, not against a deliberate merge |
+| No staging credential at repository level (step 0, 7) | yes | yes against "any branch" workflows | after step 0: your screenshot | — |
+| `db-backup-staging` ruleset without bypass (step 1) | yes | yes until someone edits the ruleset (admin) | after step 1: `GET …/rulesets` lists it with `bypass: []` (I can read rulesets) | editable by an admin |
+| What staging holds | — | — | fixtures removed; synthetic and test data only | the staging password still opens a database you depend on for testing |
+| Live: `LIVE_DB_URL` exists only during a backup session (R8) | yes | **yes outside that session** | screenshot: `live-backup` holds `BACKUP_PASSPHRASE` only | during the session, the gate and you are the control |
+
+**Evidence package before removal** (each a read or a screenshot; no setting changed by me): the repository-secrets
+screenshot (step 0) without staging credentials; the `staging-backup` page with exactly two branches; `GET …/rulesets`
+showing the `db-backup-staging` ruleset active with no bypass; a static check, on the commit that activates the schedule,
+that no workflow outside `db-backup.yml` names `staging-backup`, and that `db-backup.yml` on `main` uploads only the
+encrypted file.
+
+**Then the decision (Paul):**
+
+| | A: remove the staging reviewer (after the evidence) | B: keep it |
 |---|---|---|
-| `staging-backup` reviewer | **none** | you |
-| Who can reach `STAGING_DB_URL` | only workflows on `main` and `db-backup-staging`, both changeable only by you (steps 1, 4) | the same, plus your approval per run |
-| Daily schedule | runs unattended; a failure opens one issue | each run waits for you; unapproved runs expire |
-| Risk | staging holds synthetic and test data only (no real customer; the fixtures are removed) | none extra, but the backup is no longer unattended |
+| Daily schedule | runs unattended; a failure opens one issue | each run waits for you; unapproved runs expire after 30 days |
+| Residual risk | a merged change on `main` could misuse `STAGING_DB_URL` (synthetic data) | the same, plus your click per run |
+| Live | unchanged: never scheduled, reviewer kept (`live-backup`, `live-db`) | unchanged |
 
-**Recommendation A**, after steps 1 and 4: the branch rule plus ruleset is the protection, and the reviewer adds nothing
-for a staging copy. Activation stays two separate acts of yours: (1) a reviewed PR on `main` that uncomments the schedule
-in `db-backup.yml` (#453); (2) the repository variable `DAILY_STAGING_BACKUP=on`. **Live is never scheduled** and keeps its
-reviewer (manual approval preserved for every production operation: `live-backup`, `live-db`).
+Activation stays two separate acts of yours either way: (1) a reviewed PR on `main` that uncomments the schedule in
+`db-backup.yml` (#453); (2) the repository variable `DAILY_STAGING_BACKUP=on`.
 
 ## 4. Authorized backups and their verification
 
@@ -116,31 +142,35 @@ Rehearsed locally (`restore_rehearsal_090.sh` V1–V5; `backup-recovery-gaps.sh`
 Supabase project and any non-empty target. A restore into a **new hosted** project has never been rehearsed: the Free plan
 allows two projects, both in use. Stated, not hidden.
 
-## 5. Is an encrypted backup in a public GitHub repository acceptable?
+## 5. Where the encrypted backup is kept (the approval gate stays on the operational repository in every option)
 
-| Criterion | Public repo artifact (today) | Private repo artifact | Private object storage (e.g. Cloudflare R2, Backblaze B2) | Paul's own two copies (PC + Google Drive) |
+The workflow, its environments and their reviewers stay in this public repository (`paulsaad/courtbook`): on GitHub
+Free, required reviewers work on public repositories only, so **moving the operational workflow to a private repository
+would remove the gate**. Only the **destination** of the encrypted file changes in options 2–4.
+
+| Criterion | 1. Artifact on this public repo (today) | 2. Separate private repo, pushed by the workflow | 3. Private object storage, write-only key (e.g. Backblaze B2) | 4. Your two copies (PC + Google Drive) |
 |---|---|---|---|---|
-| Who can download the ciphertext | any signed-in GitHub user, for the retention period | collaborators only | holders of the bucket credential | Paul |
-| Encryption | gpg symmetric AES-256, passphrase-derived key (iterated, salted S2K) | same | same (plus provider-side at rest) | same |
-| What protects the data | the passphrase alone, **permanently**: a copied ciphertext can be attacked offline forever ("harvest now, crack later") | access control + passphrase | access control + passphrase | access control + passphrase |
-| Passphrase requirement | strong is mandatory: 6+ random words (~77 bits) or 32+ random characters. Staging ≥ 32 is enforced by the workflow; **live length is not checked** (proposal: same check) | strong is advisable | strong is advisable | strong is advisable |
-| Approval gate (required reviewers) | **works** (public repos on GitHub Free) | **lost on GitHub Free** (environments with reviewers need a paid plan for private repos) | n/a | n/a |
-| Credential separation | no extra credential | none | **one more secret** (bucket write key) to store and protect | none |
-| GitHub unavailable | no access to artifacts | same | available | available |
-| Cost | free | free (Actions minutes limited) | free at this size (KB–MB) | free |
-| Simplicity | already built and verified | a repository change that loses the gate | new setup and a new secret | already practiced (backup #12, 22 Nov) |
+| Who can download the ciphertext | any signed-in GitHub user, for the retention period | collaborators of that repo — **and anything acting through your GitHub access**, sessions included | only a key with read rights, which lives outside GitHub (with you) | you |
+| Approval gate on the run | kept | kept (the run stays here) | kept | kept (download after an approved run) |
+| New credential | none | a fine-grained token with *Contents: write* on that one repo, as a `live-backup` / `staging-backup` secret | a bucket-scoped **write-only** application key as an environment secret; B2 keys can be limited to one bucket and to `writeFiles` (upload without reading) | none |
+| If the workflow or its secret leaks | nothing more than today | the token can read and overwrite every kept backup | the key can add files but not read, list or delete earlier backups | n/a |
+| Retention and deletion | 1–90 days, set per run; delete by hand | git history keeps every file until history is rewritten (deletion is awkward) | lifecycle rule; optional Object Lock (immutable for N days, set at bucket creation) | by hand |
+| Restoration | download from the run, then `restore-kept-backup.sh` | clone/download, then the same script | download with your read key, then the same script | the same script |
+| Independent verification | sha256 in the run log; you check two copies | same; git also records the file hash | sha256 in the run log; you check the downloaded file; provider checksum on upload | same |
+| Cost | free | free | free at this size (first 10 GB free) | free |
+| Setup | built and rehearsed | a new repo, a token, a workflow step (not built) | an account, a bucket, a key, a workflow step (not built) | practised (backup #12, 22 Nov) |
+| Simplicity | highest | medium | medium | high |
 
-**Recommendation (simplest defensible):**
-- keep the verified workflow on the public repository;
-- **live**: `keep_days 1`, two verified local copies, then delete the artifact the same day (R8). The window of public
-  ciphertext is hours, not 30 days;
-- add the ≥ 32-character check for `BACKUP_PASSPHRASE`, as for staging (a one-line workflow change, proposed on #453
-  when authorized);
-- **staging**: keep encrypted artifacts 7 days (synthetic data; strong passphrase enforced);
-- no object storage now. Revisit when real customer volume grows, or if the repository ever becomes private, which
-  removes the approval gate on Free.
-
-Private repository storage is **not** recommended: on GitHub Free it removes the approval gate that protects live.
+**Recommendation (simplest defensible): option 1 with 4 for live, unchanged; no new destination before the pilot.**
+- **live:** `keep_days 1`; two verified local copies (option 4); delete the artifact the same day (R8). Public ciphertext
+  exists for hours. Add the ≥ 32-character check for `BACKUP_PASSPHRASE` (one workflow line, proposed on #453 when
+  authorized).
+- **staging:** encrypted artifacts 7 days (synthetic data; ≥ 32-character passphrase enforced).
+- **If no public ciphertext at all is wanted, take option 3, not option 2.** A private repository is readable through the
+  same GitHub access that sessions use, and its token could also overwrite or read every earlier backup; a write-only
+  object-storage key keeps earlier backups out of reach of anything running in GitHub. Option 3 needs: a B2 account, a
+  bucket (Object Lock on, chosen at creation), one write-only key stored as an environment secret, one workflow step —
+  each a separate act for you, and a paid-plan decision only above 10 GB.
 
 **Pre-pilot gate (unchanged):** a fresh, verified, approved live backup (none since 20 Nov), under 12 hours old before the
 first live migration step.
