@@ -6,6 +6,29 @@
 > restrict stays in `supabase/staged/` under its current name, outside every promotion set and never applied, and is
 > given a new number (the next free one at that time) only if Paul later decides to apply it.**
 
+## Final 0136–0149 sequence on the proposed final backend (#458 `club/090-c6`, successor 13 Dec)
+
+| # | Migration (proposed name) | Draft | sha256 (first 16) |
+|---|---|---|---|
+| 1 | 0136_club_roles | `0140_club_roles` | `dfadd9e1d1b83d0a` (security correction) |
+| 2 | 0137_club_money | `0141_club_money` | `4832cba1c7265f6a` |
+| 3 | 0138_club_portal_reads | `0142_club_portal_reads` | `35aed70fd3c79af6` |
+| 4 | 0139_club_desk | `0143_club_desk` | `94ec49c1bea5a293` |
+| 5 | 0140_first_owner | `0150_first_owner` | `341b88c2f42b5679` |
+| 6 | 0141_booking_notes | `0145_booking_notes` | `f83a1fb9762ea30a` |
+| 7 | 0142_late_arrival | `0146_late_arrival` | `213f1795b0efa98d` |
+| 8 | 0143_staff_close | `0147_staff_close` | `f072ba514603265c` |
+| 9 | 0144_shorten_booking | `0148_shorten_booking` | `ea2453cb5dd8a97e` |
+| 10 | 0145_reschedule_proposals | `0149_reschedule_proposals` | `2849b392b7d3ac68` |
+| 11 | 0146_club_customers | `0151_club_customers` | `5c71969cd420bf33` (security correction) |
+| 12 | 0147_desk_history | `0152_desk_history` | `6b5305202b3e99df` |
+| 13 | 0148_club_onboarding | `0153_club_onboarding` | `45392c8ed48d57fc` (security correction) |
+| 14 | 0149_internal_helper_grants | `0144_internal_helper_grants` | `1be5a2eaa711f020` (last, unchanged) |
+
+Schema after all 14 (local build, no fixture): `12183c9428bf3079c579d9e07db35b18`. The parked restrict
+(`supabase/staged/0136_legacy_booking_restrict.sql`, sha256 `9dcb217f…`) is in no promotion set. G-17a (late walk-ins), if
+ever approved, would be a 15th file promoted as 0150 in its own change.
+
 ## Verified (measured, 13 Dec)
 
 | Check | Result | How |
