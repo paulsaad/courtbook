@@ -98,6 +98,13 @@ export interface DeskSource {
   move(bookingId: string, courtId: string, startIso: string, endIso: string, expectedPrice: number, seen: { court: string; start: string; end: string }): Promise<Read<true>>;
   paymentStates(bookingIds: string[]): Promise<Read<Record<string, { status: string; kind: string }>>>;
   closeCourt(clubId: string, courtId: string, startIso: string, endIso: string, reason: string): Promise<Read<string>>;
+  /**
+   * Reopen a court: remove one closure (a row of blocks), the website's "Remove block" (DayCalendar, the same table
+   * delete under the same RLS policy "blocks: staff delete", is_staff_of). A delete the policy does not allow removes
+   * nothing and raises nothing, so the row is read again: still there = "forbidden", gone = "already_gone". Bookings are
+   * never touched.
+   */
+  reopenCourt(clubId: string, blockId: string): Promise<Read<"removed" | "already_gone">>;
   // ---- Main's 0.9.0 club contract (drafts 0140–0142)
   overview(clubId: string, day: string): Promise<Read<Overview>>;
   usage(clubId: string, from: string, to: string, court?: string | null, sport?: string | null): Promise<Read<UsageReport>>;
@@ -285,6 +292,16 @@ export function serverSource(db: RpcClient): DeskSource {
     paymentStates: (ids) => call("desk_payment_states", () => db.rpc("desk_payment_states", { p_bookings: ids }),
       (d) => Object.fromEntries(((d ?? []) as { booking_id: string; status: string; kind: string }[]).map((r) => [r.booking_id, { status: r.status, kind: r.kind }]))),
     closeCourt: (clubId, courtId, s, e, reason) => call("staff_block", () => db.rpc("staff_block", { p_club: clubId, p_court: courtId, p_start: s, p_end: e, p_reason: reason }), (d) => String(d)),
+    async reopenCourt(clubId, blockId) {
+      try {
+        const r = await sb.from("blocks").delete().eq("id", blockId).eq("club_id", clubId).select("id");
+        if (r.error) return { kind: "error", message: r.error.message ?? "error" };
+        if ((r.data ?? []).length === 1) return { kind: "ok", value: "removed" as const, origin: "server" };
+        const still = await sb.from("blocks").select("id").eq("id", blockId).maybeSingle();
+        if (still.error) return { kind: "error", message: still.error.message ?? "error" };
+        return still.data ? { kind: "error", message: "forbidden" } : { kind: "ok", value: "already_gone" as const, origin: "server" };
+      } catch (e) { return { kind: "error", message: msg(e) }; }
+    },
     overview: (clubId, day) => call("club_overview", () => db.rpc("club_overview", { p_club: clubId, p_day: day }), (d) => v1<Overview>(d)),
     usage: (clubId, from, to, court, sport) => call("club_usage_report", () => db.rpc("club_usage_report", { p_club: clubId, p_from: from, p_to: to, p_court: court ?? null, p_sport: sport ?? null }), (d) => v1<UsageReport>(d)),
     period: (clubId, from, to) => call("club_period_report", () => db.rpc("club_period_report", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<PeriodRow>(d)),

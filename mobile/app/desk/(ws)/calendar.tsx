@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFollowingDay, useMinuteTick } from "../../../lib/days";
 import { usePullRefresh } from "../../../lib/pullRefresh";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "../../../components/Text";
@@ -58,6 +58,21 @@ export default function Calendar() {
   const marks = useMemo(() => new Map((marksQ.data?.kind === "ok" ? marksQ.data.value : []).map((m) => [m.booking_id, m] as const)), [marksQ.data]);
   useLiveDay(d.source, club.club_id, from, to, () => { void q.refetch(); void hoursQ.refetch(); void marksQ.refetch(); }, undefined, d.account ?? "sample", () => d.onRefusal("forbidden"));
   const pull = usePullRefresh(() => Promise.all([q.refetch(), hoursQ.refetch(), marksQ.refetch()]));
+  // Reopen a closure (managers and owners; the database decides): asks first, then removes exactly that block and
+  // reads the day again. A lost answer is never "not saved": the calendar re-read shows what happened.
+  const reopen = (cell: Cell, courtName: string) => {
+    const block = cell.block!;
+    Alert.alert(`Reopen ${courtName}?`, `${hm(cell.start)}–${hm(cell.end)}${block.reason ? ` · ${block.reason}` : ""}. The closure is removed and the time can be booked again.`, [
+      { text: "Keep it closed", style: "cancel" },
+      { text: "Reopen", onPress: async () => {
+        const r = await d.source.reopenCourt(club.club_id, block.id);
+        await q.refetch();
+        if (r.kind === "ok") Alert.alert(r.value === "removed" ? `${courtName} is open again` : "Already reopened", r.value === "removed" ? `${hm(cell.start)}–${hm(cell.end)} can be booked.` : "Someone removed this closure already.");
+        else if (r.kind === "error" && r.message === "forbidden") { Alert.alert("Not allowed", "Only managers and owners of this club can reopen a court."); d.onRefusal("forbidden"); }
+        else Alert.alert("Couldn't confirm", "Check the calendar: it has been read again and shows whether the court is open.");
+      } },
+    ]);
+  };
   useEffect(() => { if (q.data?.kind === "error") d.onRefusal(q.data.message); }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // WS4: a week back and 60 days ahead; the strip scrolls and "More" opens the whole window at once
@@ -135,16 +150,16 @@ export default function Calendar() {
         </ScrollView>
       ) : (
         <Grid courts={courts} cells={courts.map((k) => courtDay(c.club, k, bookings, blocks, nowMin, hours))} open={open} close={close} slot={c.club.slot_minutes} colW={colW} nowMin={nowMin} tz={tz} marks={marks}
-          refreshing={pull.refreshing} onRefresh={pull.onRefresh} onFree={startWalkIn} onBooking={(id) => router.push({ pathname: "/desk/booking/[id]", params: { id, start: bookings.find((x) => x.id === id)?.start_at ?? "" } })} />
+          refreshing={pull.refreshing} onRefresh={pull.onRefresh} onFree={startWalkIn} onClosed={offers(club.rank, "close_court") ? reopen : undefined} onBooking={(id) => router.push({ pathname: "/desk/booking/[id]", params: { id, start: bookings.find((x) => x.id === id)?.start_at ?? "" } })} />
       )}
     </View>
   );
 }
 
-function Grid({ courts, cells, open, close, slot, colW, nowMin, tz, marks, refreshing, onRefresh, onFree, onBooking }: {
+function Grid({ courts, cells, open, close, slot, colW, nowMin, tz, marks, refreshing, onRefresh, onFree, onClosed, onBooking }: {
   courts: { id: string; name: string; sport: string }[]; cells: Cell[][]; open: number; close: number; slot: number; colW: number; nowMin: number; tz: string;
   marks: Map<string, DeskMark>;
-  refreshing: boolean; onRefresh: () => void; onFree: (c: Cell) => void; onBooking: (id: string) => void;
+  refreshing: boolean; onRefresh: () => void; onFree: (c: Cell) => void; onClosed?: (c: Cell, courtName: string) => void; onBooking: (id: string) => void;
 }) {
   const head = useRef<ScrollViewInstance | null>(null);
   const px = (min: number) => ((min - open) / slot) * SLOT_H;
@@ -174,7 +189,7 @@ function Grid({ courts, cells, open, close, slot, colW, nowMin, tz, marks, refre
           {courts.map((k, i) => (
             <View key={k.id} style={{ width: colW, height, borderLeftWidth: 1, borderLeftColor: color.line }}>
               {ticks.map((m) => <View key={m} style={{ position: "absolute", top: px(m), left: 0, right: 0, height: 1, backgroundColor: color.line }} />)}
-              {cells[i].map((cell) => <CellView key={`${cell.kind}-${cell.start}`} cell={cell} courtName={k.name} tz={tz} marks={marks} top={px(cell.start)} h={px(cell.end) - px(cell.start)} onFree={onFree} onBooking={onBooking} />)}
+              {cells[i].map((cell) => <CellView key={`${cell.kind}-${cell.start}`} cell={cell} courtName={k.name} tz={tz} marks={marks} top={px(cell.start)} h={px(cell.end) - px(cell.start)} onFree={onFree} onClosed={onClosed} onBooking={onBooking} />)}
             </View>
           ))}
         </ScrollView>
@@ -186,7 +201,7 @@ function Grid({ courts, cells, open, close, slot, colW, nowMin, tz, marks, refre
   );
 }
 
-function CellView({ cell, courtName, tz, marks, top, h, onFree, onBooking }: { cell: Cell; courtName: string; tz: string; marks: Map<string, DeskMark>; top: number; h: number; onFree: (c: Cell) => void; onBooking: (id: string) => void }) {
+function CellView({ cell, courtName, tz, marks, top, h, onFree, onClosed, onBooking }: { cell: Cell; courtName: string; tz: string; marks: Map<string, DeskMark>; top: number; h: number; onFree: (c: Cell) => void; onClosed?: (c: Cell, courtName: string) => void; onBooking: (id: string) => void }) {
   const box = { position: "absolute" as const, top: top + 2, height: h - 4, left: 4, right: 4 };
   if (cell.kind === "free") {
     const label = cellLabel(cell, courtName, tz);
@@ -199,11 +214,22 @@ function CellView({ cell, courtName, tz, marks, top, h, onFree, onBooking }: { c
   }
   if (cell.kind === "closed") {
     // review 10 Dec: no fading; a closure is told by its hatched ink edge and the word, readable whether past or not
-    return (
-      <View accessible accessibilityLabel={cellLabel(cell, courtName, tz)} style={[box, st.closed]} testID={`closed-${hm(cell.start)}`}>
+    const body = (
+      <>
         <Text variant="caption" style={st.closedTitle} numberOfLines={1}>▨ Closed</Text>
         {h > 50 && (cell.block?.reason || cell.reason) ? <Text variant="caption" style={{ color: color.ink }} numberOfLines={2}>{cell.block?.reason ?? cell.reason}</Text> : null}
-      </View>
+      </>
+    );
+    // 14 Dec (WS4/WS5 Journey A): a court closure (a block, not the opening hours) can be reopened from the phone by managers
+    // and owners, as on the website. Closed hours and closed dates are changed in Hours & closures.
+    if (cell.block && !cell.past && onClosed) {
+      return (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${cellLabel(cell, courtName, tz)}. Reopen this time`} onPress={() => onClosed(cell, courtName)}
+                   style={({ pressed }) => [box, st.closed, pressed && { opacity: 0.8 }]} testID={`closed-${hm(cell.start)}`}>{body}</Pressable>
+      );
+    }
+    return (
+      <View accessible accessibilityLabel={cellLabel(cell, courtName, tz)} style={[box, st.closed]} testID={`closed-${hm(cell.start)}`}>{body}</View>
     );
   }
   const b = cell.booking!;

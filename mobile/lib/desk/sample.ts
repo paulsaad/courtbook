@@ -629,6 +629,13 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       s.blocks.push({ id, club_id: club, court_id: court, start_at: start, end_at: end, reason });
       return ok(id);
     },
+    async reopenCourt(club, blockId) {
+      if (!member(club)) return fail("forbidden");
+      const i = s.blocks.findIndex((b) => b.id === blockId && b.club_id === club);
+      if (i < 0) return ok("already_gone" as const);
+      s.blocks.splice(i, 1);
+      return ok("removed" as const);
+    },
     loseAnswers(n) { lose = n; },
     ledgerSize() { return s.ledger.length; },
     async overview(club, day) {
