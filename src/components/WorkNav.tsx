@@ -56,7 +56,7 @@ export function WorkNavBar(props: Props & { openReports?: number | null }) {
       // dashboard's cards are the navigation there. Static, so it never covers the page.
       <header className="border-b border-grid bg-white lg:hidden">
         <nav aria-label="Admin" className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-4">
-          <Link href="/" aria-label="MatchSlot home" className="mr-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><CompactLockup /></Link>
+          <Link href="/" aria-label="MatchSlot home" className="mr-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><CompactLockup narrowEmblemOnly /></Link>
           <Link href="/admin" aria-current={props.active === "dashboard" ? "page" : undefined}
             className="inline-flex min-h-11 items-center rounded-xl border border-grid px-3 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-turf">Dashboard</Link>
           <Link href="/profile" className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-[#5f6663] focus-visible:outline-2 focus-visible:outline-turf">Profile</Link>
