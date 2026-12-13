@@ -34,7 +34,7 @@ it("E3 Not now: nothing asked, the card goes and does not come back on this phon
   await act(async () => { fireEvent.press(screen.getByText("Not now")); });
   expect(mockN.asked).toBe(0);
   expect(screen.queryByTestId("push-explainer")).toBeNull();
-  r.unmount(); await show();
+  await r.unmount(); await show();
   expect(screen.queryByTestId("push-explainer")).toBeNull();
 });
 it.each([
