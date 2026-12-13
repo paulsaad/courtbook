@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Wordmark } from "@/components/Brand";
+import { CompactLockup } from "@/components/Brand";
+import ClubSwitcher from "./ClubSwitcher";
 import { can, ROLE_LABEL, type MyClub } from "@/lib/club/portal";
 
 export type Section = "overview" | "calendar" | "bookings" | "customers" | "money" | "payments" | "reports" | "setup" | "hours" | "team";
@@ -43,9 +44,9 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
     <div className="-mb-[calc(3.5rem+env(safe-area-inset-bottom))] min-h-dvh bg-paper text-ink lg:-mt-16 lg:mb-0 lg:grid lg:grid-cols-[264px_1fr]">
       <aside className="hidden border-r border-grid bg-white lg:flex lg:min-h-dvh lg:flex-col" aria-label="Club workspace">
         <div className="flex h-16 items-center border-b border-grid px-5">
-          <Link href="/" aria-label="MatchSlot home" className="rounded-lg focus-visible:outline-2 focus-visible:outline-turf"><Wordmark size={20} /></Link>
+          <Link href="/" aria-label="MatchSlot home" className="rounded-lg focus-visible:outline-2 focus-visible:outline-turf"><CompactLockup /></Link>
         </div>
-        <ClubSwitcher club={club} clubs={clubs} />
+        <ClubSwitcher club={club} clubs={clubs} roleLabel={ROLE_LABEL} />
         <nav aria-label="Club sections" className="flex-1 overflow-y-auto px-3 pb-6">
           {items.map((g) => (
             <div key={g.title} className="mt-5">
@@ -57,7 +58,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
                     <li key={i.key}>
                       <Link href={i.href(club.slug)} aria-current={on ? "page" : undefined}
                         className={`flex min-h-10 items-center rounded-lg px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-turf ${on ? "bg-turf-soft font-semibold text-turf" : "font-medium text-ink hover:bg-paper"}`}>
-                        {on && <span aria-hidden className="mr-2 h-4 w-1 rounded-full bg-cedar" />}{i.label}
+                        {i.label}
                       </Link>
                     </li>
                   );
@@ -76,7 +77,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
       <div className="min-w-0">
         <header className="relative border-b border-grid bg-white lg:hidden">
           <div className="flex h-14 items-center gap-3 px-4">
-            <Link href="/" aria-label="MatchSlot home"><Wordmark size={18} /></Link>
+            <Link href="/" aria-label="MatchSlot home"><CompactLockup /></Link>
             <span className="truncate border-l border-grid pl-3 text-sm font-semibold" title={club.name}>{club.name}</span>
             <span className="ml-auto shrink-0 rounded-full bg-turf-soft px-2 py-0.5 text-xs font-semibold text-turf">{ROLE_LABEL[club.role]}</span>
           </div>
@@ -88,7 +89,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
               const on = i.key === active;
               return (
                 <Link key={i.key} href={i.href(club.slug)} aria-current={on ? "page" : undefined}
-                  className={`inline-flex min-h-10 shrink-0 items-center rounded-full border px-3 text-sm ${on ? "border-turf bg-turf font-semibold text-white" : "border-grid bg-white font-medium text-ink"}`}>
+                  className={`inline-flex min-h-10 shrink-0 items-center rounded-[10px] border px-3 text-sm ${on ? "border-turf-soft-2 bg-turf-soft font-semibold text-turf-ink" : "border-grid bg-white font-medium text-ink"}`}>
                   {i.label}
                 </Link>
               );
@@ -143,27 +144,6 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
     </div>
   );
 }
-
-function ClubSwitcher({ club, clubs }: { club: MyClub; clubs: MyClub[] }) {
-  return (
-    <div className="border-b border-grid px-5 py-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">Club</p>
-      <p className="mt-1 truncate text-[15px] font-bold" title={club.name}>{club.name}</p>
-      <p className="text-sm text-muted">{ROLE_LABEL[club.role]}{club.published ? "" : " · not published"}</p>
-      {clubs.length > 1 && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-sm font-medium text-turf">Switch club ({clubs.length})</summary>
-          <ul className="mt-1 space-y-0.5">
-            {clubs.filter((c) => c.slug !== club.slug).map((c) => (
-              <li key={c.slug}><Link href={`/staff/${c.slug}/overview`} className="block truncate rounded px-2 py-1 text-sm hover:bg-paper">{c.name} · {ROLE_LABEL[c.role]}</Link></li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
-  );
-}
-
 
 export function Stat({ label, value, note, tone = "plain" }: { label: string; value: React.ReactNode; note?: React.ReactNode; tone?: "plain" | "good" | "warn" }) {
   const toneCls = tone === "good" ? "text-turf" : tone === "warn" ? "text-sand-deep" : "text-ink";

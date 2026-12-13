@@ -44,7 +44,6 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
         <div className="flex flex-wrap items-baseline justify-between gap-x-3"><h1 className="text-[28px] font-bold tracking-[-0.02em]">{card.name ?? "Coach"}</h1><span className="text-lg font-semibold">${Number(card.price_usd).toFixed(0)}/h</span></div>
         <p className="text-sm text-muted">{sportList(card.sports, sportNames)}{card.levels.length ? ` · ${codeList(card.levels)}` : ""}</p>
         {card.bio && <p className="mt-2">{card.bio}</p>}
-        {myCoach !== id && <CoachReport coachId={id} name={card.name} />}
         {card.clubs.length > 1 && (
           <div className="mt-3 flex gap-2">{card.clubs.map((c) => <Link key={c.id} href={`/coaches/${id}?club=${c.slug}`} className={`rounded-full border px-3 py-1 text-sm ${c.id === club?.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>)}</div>
         )}
@@ -69,6 +68,8 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
           <p className="mt-2 text-xs text-muted">Times the coach says they are free. Agree the exact session with them; court booking is separate.</p>
         </section>
       )}
+
+      {myCoach !== id && <CoachReport coachId={id} name={card.name} />}
 
       {/* above the phone tab bar (TabBar: h-16 + 1px border + safe area; hidden from lg), which otherwise covers it */}
       <div className="fixed inset-x-0 bottom-[calc(4rem+1px+env(safe-area-inset-bottom))] z-10 mx-auto max-w-md p-4 md:max-w-2xl lg:bottom-0 lg:max-w-[720px]">

@@ -1,5 +1,6 @@
 "use client";
 
+import { SportIcon } from "@/components/SportIcon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -22,7 +23,7 @@ type ClubX = Club & { booking_window_days: number; service_fee_usd: number; loca
 type Hold = { booking_id: string; court_name: string; start_at: string; end_at: string; hold_expires_at: string } | null;
 type Preselect = { date: string; time: string; courtId: string; minutes: number | null } | null;
 
-const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
+const chip = (on: boolean) => `chip ${on ? "chip-on" : ""}`;   // A+: the one chip style (selected: emerald tint)
 
 export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: initialOcc, occError, date: initialDate, hold, preselect, sportNames, onlineOff = false }: {
   signedIn: boolean; club: ClubX; courts: Court[]; occ: Occ[]; occError: boolean; date: string; hold: Hold; preselect: Preselect; sportNames: Record<string, string>;
@@ -218,10 +219,11 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
         {days.map((d) => {
           const on = d === date;
           return (
-            <button key={d} data-on={on} aria-pressed={on} onClick={() => changeDate(d)} className={`flex w-[52px] shrink-0 flex-col items-center rounded-xl py-2 ${on ? "bg-turf text-white shadow-[inset_0_-3px_0_#ff0000]" : "bg-white text-ink shadow-[var(--shadow-card)]"}`}>
-              <span className={`text-[11px] font-semibold uppercase ${on ? "text-[#b9d6c7]" : "text-muted"}`}>{d === today ? "Today" : formatInTimeZone(dayOf(d), club.timezone, "EEE")}</span>
-              <span className="text-[18px] font-bold leading-tight">{formatInTimeZone(dayOf(d), club.timezone, "d")}</span>
-              <span className={`text-[10px] font-medium uppercase ${on ? "text-[#b9d6c7]" : "text-muted"}`}>{formatInTimeZone(dayOf(d), club.timezone, "MMM")}</span>
+            <button key={d} data-on={on} aria-pressed={on} onClick={() => changeDate(d)} className="relative flex w-[48px] shrink-0 flex-col items-center gap-1 text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-turf">
+              <span className="uppercase tracking-[0.04em] text-subtle">{d === today ? "Today" : formatInTimeZone(dayOf(d), club.timezone, "EEE")}</span>
+              <span className={`flex h-[44px] w-[44px] items-center justify-center rounded-[12px] text-[17px] font-semibold ${on ? "bg-turf text-white shadow-[0_2px_8px_rgba(6,61,48,.25)]" : "text-ink"}`}>{formatInTimeZone(dayOf(d), club.timezone, "d")}</span>
+              <span aria-hidden="true" className={`h-1 w-1 rounded-full ${d === today ? "bg-cedar" : "bg-transparent"}`} />
+              <span className="sr-only">{formatInTimeZone(dayOf(d), club.timezone, "MMMM")}</span>
             </button>
           );
         })}
@@ -230,7 +232,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
       {sports.length > 1 && (
         <div className="mt-2 flex gap-2 overflow-x-auto px-4 lg:px-0">
           <button onClick={() => { setSport(null); setPick(null); }} className={chip(!sport)}>All</button>
-          {sports.map((sp) => <button key={sp} onClick={() => { setSport(sp); setPick(null); }} className={chip(sport === sp)}>{sportLabel(sp, sportNames[sp])}</button>)}
+          {sports.map((sp) => <button key={sp} onClick={() => { setSport(sp); setPick(null); }} className={chip(sport === sp)}><SportIcon sport={sp} size={16} />{sportLabel(sp, sportNames[sp])}</button>)}
         </div>
       )}
 

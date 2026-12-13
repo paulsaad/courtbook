@@ -36,12 +36,12 @@ describe("MatchSlot brand on the website (approved package)", () => {
     expect(img.getAttribute("src")).toBe("/brand/matchslot-emerald-b.png");
     expect(img.getAttribute("alt")).toBe("MatchSlot: Find, Book, Play");
   });
-  it("palette: the app's values, the agreed off-white background, emerald theme colour", () => {
+  it("palette: Direction A+ (Paul, 13 Dec: amendments 1 and 3), shared with the app; emerald theme colour", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
-    for (const [k, v] of [["paper", "#f7f8f5"], ["turf", "#063d30"], ["night", "#002a19"], ["cedar", "#cc0000"], ["signature", "#ff0000"], ["ink", "#0f1512"], ["muted", "#4a5450"], ["action", "#063d30"]]) {
+    for (const [k, v] of [["paper", "#f0f3f2"], ["turf", "#063d30"], ["night", "#002a19"], ["cedar", "#d9252a"], ["signature", "#ff0000"], ["ink", "#141e19"], ["muted", "#4b5752"], ["subtle", "#626e69"], ["grid", "#e1e7e4"], ["action", "#063d30"]]) {
       expect(css).toMatch(new RegExp(`--color-${k}: ${v};`));
     }
-    expect(readFileSync("src/app/manifest.ts", "utf8")).toMatch(/background_color: "#f7f8f5"[\s\S]*theme_color: "#063d30"/);
+    expect(readFileSync("src/app/manifest.ts", "utf8")).toMatch(/background_color: "#f0f3f2"[\s\S]*theme_color: "#063d30"/);
     expect(readFileSync("src/app/layout.tsx", "utf8")).toMatch(/themeColor: "#063d30"/);
   });
   it("no CourtBook mark is left (the cedar drawing)", () => {

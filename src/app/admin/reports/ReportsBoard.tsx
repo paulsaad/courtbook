@@ -33,7 +33,7 @@ export default function ReportsBoard({ status, reports, unavailable, failed, blo
       <nav className="flex gap-2" aria-label="Report status">
         {TABS.map(([k, label]) => (
           <Link key={k} href={`/admin/reports?status=${k}`} aria-current={k === status ? "page" : undefined}
-            className={`rounded-full border px-3 py-1.5 text-sm ${k === status ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{label}</Link>
+            className={`rounded-full border px-3 py-1.5 text-sm ${k === status ? "border-turf-soft-2 bg-turf-soft font-semibold text-turf-ink" : "border-grid bg-white"}`}>{label}</Link>
         ))}
       </nav>
       {unavailable && <p className="rounded-lg bg-slate-soft px-3 py-2 text-sm text-muted">Reports are not available on this database yet (migration 0074).</p>}
