@@ -219,7 +219,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
         {days.map((d) => {
           const on = d === date;
           return (
-            <button key={d} data-on={on} aria-pressed={on} onClick={() => changeDate(d)} className="flex w-[48px] shrink-0 flex-col items-center gap-1 text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-turf">
+            <button key={d} data-on={on} aria-pressed={on} onClick={() => changeDate(d)} className="relative flex w-[48px] shrink-0 flex-col items-center gap-1 text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-turf">
               <span className="uppercase tracking-[0.04em] text-subtle">{d === today ? "Today" : formatInTimeZone(dayOf(d), club.timezone, "EEE")}</span>
               <span className={`flex h-[44px] w-[44px] items-center justify-center rounded-[12px] text-[17px] font-semibold ${on ? "bg-turf text-white shadow-[0_2px_8px_rgba(6,61,48,.25)]" : "text-ink"}`}>{formatInTimeZone(dayOf(d), club.timezone, "d")}</span>
               <span aria-hidden="true" className={`h-1 w-1 rounded-full ${d === today ? "bg-cedar" : "bg-transparent"}`} />
