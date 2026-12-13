@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useScreenNotices } from "../../lib/activity";
 import { SeenProvider, SeenRegion, useSeenScreen } from "../../lib/seenScreen";
 import { bookingRegion } from "../../lib/seenMap";
-import { askForPushAtMoment } from "../../lib/push/prompt";
+import { PushExplainer } from "../../components/PushExplainer";
 import { useEffect, useMemo, useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
@@ -59,7 +59,7 @@ export default function Booking() {
   const seen = useSeenScreen({ notices: seenNotices, noticesOwner: screenNotices.data?.owner, readVia: "app-booking", scope: "booking" });
   // the first booking is a meaningful moment to ask for notifications (§3.3); asked only while the phone hasn't answered
   const justBooked = p.new === "1" && b?.status === "confirmed";
-  useEffect(() => { if (justBooked) void askForPushAtMoment(); }, [justBooked]);
+  // 13 Dec: the card explains before the system question (components/PushExplainer); nothing while push is off
   // What this booking says about money comes from ITS OWN payment record, never from the club's current payment mode
   // (review of #199, round 7, as the website): a club that later moves from fee_online to at_desk does not hide a paid
   // fee or a refund still owed on an earlier booking. No payment record (read successfully) = paid at the club.
@@ -200,6 +200,7 @@ export default function Booking() {
           )}
         </View>
       )}
+      <PushExplainer when={justBooked} />
 
       {/* the booking summary: this booking's notices are read when it has been on screen (0.8.0 read rules) */}
       <SeenRegion names={["summary"]}>
