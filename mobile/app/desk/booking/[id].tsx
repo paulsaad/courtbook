@@ -55,7 +55,7 @@ function DeskBooking() {
   // WS13: the booking follows changes made by other staff (the shared live check, as the calendar); a change this screen
   // did not make is announced, so nobody acts on what they saw before
   useLiveDay(d.source, club.club_id, midnightIn(day, tz).toISOString(), midnightIn(addDays(day, 1), tz).toISOString(),
-    () => { void q.refetch(); void marksQ.refetch(); void qc.invalidateQueries({ queryKey: deskKey(d, "money", day) }); }, undefined, d.account ?? "sample");
+    () => { void q.refetch(); void marksQ.refetch(); void qc.invalidateQueries({ queryKey: deskKey(d, "money", day) }); }, undefined, d.account ?? "sample", () => d.onRefusal("forbidden"));
   const sig = b ? `${b.status}|${b.court_id}|${b.start_at}|${b.end_at}|${b.price_usd}` : null;
   const lastSig = useRef(sig);
   const own = useRef(false);

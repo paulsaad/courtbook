@@ -154,6 +154,23 @@ describe("live poller", () => {
     await advance(60_000); expect(s.calls).toHaveLength(1);
   });
 
+  it("R1 revocation: a refused live check tells every watcher at once (an open calendar closes within one poll), then backs off", async () => {
+    const s = server(); const p = createLivePoller(s.fetch); const change = jest.fn(); const r1 = jest.fn(); const r2 = jest.fn();
+    p.subscribe("A|c1|d", change, r1); p.subscribe("A|c1|d", jest.fn(), r2);
+    s.last().resolve(ok("v1")); await flush();
+    await advance(3000); s.last().resolve({ kind: "refused" } as VersionAnswer); await flush();
+    expect(r1).toHaveBeenCalledTimes(1); expect(r2).toHaveBeenCalledTimes(1); expect(change).not.toHaveBeenCalled();
+    await advance(3000); expect(s.calls).toHaveLength(2);         // backed off (6 s), not hammering a refusing server
+    await advance(3000); expect(s.calls).toHaveLength(3);
+  });
+
+  it("R2 a refusal for one account's key never reaches another key's watchers; an unsubscribed watcher is not told", async () => {
+    const s = server(); const p = createLivePoller(s.fetch); const a = jest.fn(); const b = jest.fn(); const gone = jest.fn();
+    p.subscribe("A|c1|d", jest.fn(), a); p.subscribe("B|c1|d", jest.fn(), b); const un = p.subscribe("A|c1|d", jest.fn(), gone); un();
+    s.calls[0].resolve({ kind: "refused" } as VersionAnswer); s.calls[1].resolve(ok("v1")); await flush();
+    expect(a).toHaveBeenCalledTimes(1); expect(b).not.toHaveBeenCalled(); expect(gone).not.toHaveBeenCalled();
+  });
+
   it("measured: one open calendar for an hour, answers taking ~1 s: one request per ~4 s (3 s after each answer) = 900, never two at once", async () => {
     const s = server(); const p = createLivePoller(s.fetch);
     p.subscribe("A|c1|d", jest.fn());
