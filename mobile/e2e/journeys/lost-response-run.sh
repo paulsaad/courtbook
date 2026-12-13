@@ -17,7 +17,7 @@ SAVEG=$(mktemp); cp "$G" "$SAVEG"; HG=$(sha256sum "$G" | cut -d' ' -f1)
 restore() { cp "$SAVE" "$F"; cp "$SAVEG" "$G"; [ "$(sha256sum "$F" | cut -d' ' -f1)" = "$H" ] && [ "$(sha256sum "$G" | cut -d' ' -f1)" = "$HG" ] || { echo "RESTORE FAILED"; exit 9; }; }
 trap 'restore; rm -f "$SAVE" "$SAVEG"' EXIT
 run() { bash e2e/journeys/run.sh "$stage" e2e/journeys/lost-response.journey.tsx e2e/journeys/fault-gate.journey.tsx 2>&1; }
-failed() { echo "$1" | grep -oE '● .* › [LF][0-9]+ ' | grep -oE '[LF][0-9]+' | sort -u | tr '\n' ' '; }
+failed() { echo "$1" | grep -oE '● .* › [LF][0-9]+[a-z]? ' | grep -oE '[LF][0-9]+[a-z]?' | sort -u | tr '\n' ' '; }
 
 out=$(run); echo "$out" | grep -E "Tests:"
 echo "$out" | grep -q "Tests:       15 passed, 15 total" || { echo "LOST-RESPONSE: FAIL (baseline)"; exit 1; }
@@ -37,6 +37,10 @@ control C2 's/\? this\.retry\.attempt\n/? this.deps.newAttempt({ mode: sel.mode,
 control C3 's/if \(this\.busy \|\| this\.mine\(\)\) return "blocked";/if (this.busy) return "blocked";/; s/if \(cur && cur\.token !== p\.token\) return \{ kind: "other" as const, stored: cur \};//' "L10"
 #    C4 (13 Dec) the fixture gate lets every account and club through  -> F1 and F2 must fail
 control C4 's/const realGate: Gate = async \(clubId\) => \{/const realGate: Gate = async (clubId) => { if (clubId) return { ok: true };/' "F1 F2" "$G"
+#    C5 the fixture ACCOUNT id is not checked (email alone)  -> F1b must fail
+control C5 's/!FIXTURE_ACCOUNT_ID\.test\(user\?\.id \?\? ""\) \|\| //' "F1b" "$G"
+#    C6 the fixture CLUB mark is not checked                   -> F2 must fail
+control C6 's/!\/\^dfx-090-\/\.test\(club\?\.fixture_generation \?\? ""\)/false/' "F2" "$G"
 restore
-[ $rc = 0 ] && echo "LOST-RESPONSE: PASS (15 of 15 incl. the fixture gate, 4 controls caught)" || echo "LOST-RESPONSE: FAIL"
+[ $rc = 0 ] && echo "LOST-RESPONSE: PASS (15 of 15 incl. the fixture gate, 6 controls caught)" || echo "LOST-RESPONSE: FAIL"
 exit $rc
