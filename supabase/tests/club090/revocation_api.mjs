@@ -2,7 +2,8 @@
 // token per person, signed ONCE at the start and valid for an hour, is used before and after the change. The database
 // must refuse the very next sensitive read and write, with that same, still valid token.
 //   S  suspension (admin_suspend through the API, as the admin page does it): the receptionist's token is refused at once
-//      for customer lists, Find, contacts, the desk calendar, a walk-in and a payment; after admin_unsuspend it works again
+//      for customer lists, Find, contacts, the desk calendar, a walk-in and a payment, and lists no club (my_clubs, her own
+//      club_staff rows); after admin_unsuspend it works again
 //   C  closure started for the manager (the product refuses a staff member's own request, 0086 staff_role, so the state
 //      is written directly, as an admin-recorded request on someone later added would leave it): refused at once for
 //      money, invitations, drawers and customers
@@ -58,10 +59,15 @@ let r = await walkIn("reception", 20, 9); ok("S0 walk-in: the receptionist books
 if (owed) { r = await pay("reception"); ok("S0 payment: the receptionist records a payment", !r.err, r.err); }
 r = await rpc("admin", "admin_suspend", { p_profile: U.reception, p_reason: "revocation test" }); ok("S1 the admin suspends her through the API", !r.err, r.err);
 for (const k of ["customers", "find", "contacts", "desk"]) { const x = await reads[k]("reception"); ok(`S2 ${k}: refused at once, same token`, refused(x), x.err ?? "answered"); }
+// review of #458 (Aux, 13 Dec): the club list and her own membership rows, same token (what an open club screen re-reads)
+const mine = async (w) => { const a = await rpc(w, "my_clubs", {}); const b = await client[w].from("club_staff").select("club_id").eq("profile_id", U[w]);
+  return `${a.err ? "err" : a.data.length}|${b.error ? "err" : b.data.length}`; };
+ok("S2 my_clubs and her own club_staff rows: empty at once, same token", (await mine("reception")) === "0|0", await mine("reception"));
 r = await walkIn("reception", 20, 11); ok("S2 walk-in: refused at once, same token", refused(r), r.err ?? "booked");
 if (owed) { r = await pay("reception"); ok("S2 payment: refused at once, same token", refused(r), r.err ?? "recorded"); }
 r = await rpc("admin", "admin_unsuspend", { p_profile: U.reception, p_reason: "revocation test over" }); ok("S3 the admin lifts the suspension", !r.err, r.err);
 r = await reads.customers("reception"); ok("S3 the same token reads again (membership was never touched)", !r.err, r.err);
+ok("S3 my_clubs and her own rows back, same token", (await mine("reception")) === "1|1", await mine("reception"));
 
 // ---- C: closure started for the manager
 for (const k of ["money_day", "customers"]) { const x = await reads[k]("manager"); ok(`C0 ${k}: the manager reads with his token`, !x.err, x.err); }

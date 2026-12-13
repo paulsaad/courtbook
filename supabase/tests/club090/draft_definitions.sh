@@ -32,6 +32,10 @@ INTENDED = {
   "club_recent_guests":      ("0151", "0047", "F-A1: an admin's read is recorded and phones masked unless a member (13 Dec)", "admin_customer_read"),
   "desk_bookings":           ("0151", "0125", "F-A1 (review of #458): an admin's calendar read masks walk-in phones unless a member", "admin_customer_read"),
   "desk_booking":            ("0151", "0125", "F-A1 (review of #458): the same for one booking", "admin_customer_read"),
+  "coach_listed_at":         ("0153", "0022", "coach audit C-1/C-2: listed = not blocked, account not barred, club readable by the viewer", "coach_profile_listable"),
+  "coaches_at_club":         ("0153", "0078", "coach audit C-1/C-2: the same rule (coach_listed_at)", "coach_listed_at"),
+  "coach_card":              ("0153", "0078", "coach audit C-1/C-2: the same rule (coach_visible_to_me)", "coach_visible_to_me"),
+  "coaches_directory":       ("0153", "0078", "coach audit C-1: blocked or barred coaches left out", "coach_profile_listable"),
 }
 def defs(files):
     d = {}
