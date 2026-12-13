@@ -9,7 +9,7 @@ Client code searched (any quoted function name in `src/` or `mobile/`, dynamic c
 - int/pilot-26nov-staging `e7209cba`: 215 function names
 - staging website `62c3fefb`: 215 function names
 - candidate 9 `56e79127`: 215 function names
-- club/090-portal `this branch (HEAD)`: 262 function names
+- club/090-portal `this branch (HEAD)`: 264 function names
 - club/090-native `f3c0497a`: 265 function names
 
 Functions in `public` (not from an extension): 520. Executable today by anon or authenticated: 289.
@@ -53,7 +53,7 @@ Functions in `public` (not from an extension): 520. Executable today by anon or 
 | `add_town(text,text,text)` | CG | authenticated |
 | `admin_account_deletions()` | CG | authenticated |
 | `admin_approve_club(uuid,text)` | CG | authenticated |
-| `admin_block_coach(uuid,text)` | G | authenticated |
+| `admin_block_coach(uuid,text)` | CG | authenticated |
 | `admin_blocks_received(uuid[])` | CG | authenticated |
 | `admin_booking_summary(uuid)` | CG | authenticated |
 | `admin_clubs_onboarding()` | CG | authenticated |
@@ -74,7 +74,7 @@ Functions in `public` (not from an extension): 520. Executable today by anon or 
 | `admin_set_club_published(uuid,boolean,text)` | CG | authenticated |
 | `admin_set_legal_hold(uuid,boolean,text)` | CG | authenticated |
 | `admin_suspend(uuid,text)` | CG | authenticated |
-| `admin_unblock_coach(uuid,text)` | G | authenticated |
+| `admin_unblock_coach(uuid,text)` | CG | authenticated |
 | `admin_unsuspend(uuid,text)` | CG | authenticated |
 | `approve_ownership_transfer(uuid,boolean,text)` | AG | authenticated |
 | `areas()` | C | anon+authenticated |
