@@ -17,12 +17,14 @@ export async function askForPushAtMoment(): Promise<void> {
 /**
  * 13 Dec (Paul: a concise explanation before the system question, consistent with the existing UI). iOS asks only
  * once, and the number on the app icon depends on the answer, so the meaningful moments (first booking, joining a game)
- * show one card first: "Turn on notifications" opens the system question, "Not now" stops the card for good on this
+ * show one card first: "Enable notifications" opens the system question, "Not now" stops the card for good on this
  * phone (Profile → Notifications still offers it). Shown only while push is ON, the phone supports it and the phone has
  * not answered: with push off (0.9.0 as built) it never appears.
  */
-export const PUSH_EXPLAIN_TITLE = "Know when something changes";
-export const PUSH_EXPLAIN_BODY = "Get a notification, and a number on the MatchSlot icon, when a booking changes, someone wants to join your game, or you get a message.";
+export const PUSH_EXPLAIN_TITLE = "Stay in the loop";   // wording approved by Paul, 13 Dec
+export const PUSH_EXPLAIN_BODY = "Get notified about booking updates, game requests and new messages.";
+export const PUSH_ENABLE_LABEL = "Enable notifications";
+export const PUSH_LATER_LABEL = "Not now";
 const DISMISSED = "push-explainer-dismissed";
 export async function pushExplainerDue(): Promise<boolean> {
   if (!pushOn() || !nativePush.available()) return false;

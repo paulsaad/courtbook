@@ -29,7 +29,7 @@ Send a screenshot of each row. **Do not open, copy or send any key file.**
 
 ## 3. Activation sequence (each step is a separate authorization; none is done)
 
-1. **Icon:** Paul chooses A, B or C (`img/notification-icon-options/`; Aux recommends **C**, the clock ring with its time
+1. **Icon:** Paul chose **C** on 13 Dec (`img/notification-icon-options/`; the clock ring with its time
    slot). Aux copies it to `mobile/assets/notification-icon.png` in a reviewed PR. It is native, so it ships with a build.
 2. **Approval in code:** the same PR sets `release/requirements.json` `"approvedFeatures": { "push": true }`. Without it, the build guard and the update guard refuse any build or update carrying `EXPO_PUBLIC_PUSH`.
 3. **Credentials:** §2 complete.
@@ -119,9 +119,11 @@ Today the system dialog appears with **no sentence from MatchSlot first**. Nothi
 iOS never asks again after "Don't Allow". **Proposal, for Paul's decision (not built; push is off):** on the booking-confirmed
 screen, one card in the existing style, shown only while the phone has not answered:
 
-> **Know when something changes**
-> Get a notification, and a number on the MatchSlot icon, when a booking changes, someone wants to join your game, or you get a message.
-> [Turn on notifications] [Not now]
+> **Stay in the loop**
+> Get notified about booking updates, game requests and new messages.
+> [Enable notifications] [Not now]
+
+(Wording and placement below the booking details approved by Paul, 13 Dec; branch `aux/090-push-approved`.)
 
 "Turn on" opens the system question. "Not now" asks again only from Profile → Notifications. The same sentence would
 replace "Get a notification when something needs you." on Profile → Notifications.

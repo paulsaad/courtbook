@@ -200,8 +200,6 @@ export default function Booking() {
           )}
         </View>
       )}
-      <PushExplainer when={justBooked} />
-
       {/* the booking summary: this booking's notices are read when it has been on screen (0.8.0 read rules) */}
       <SeenRegion names={["summary"]}>
       <Ticket
@@ -239,6 +237,8 @@ export default function Booking() {
         />
       </Ticket>
       </SeenRegion>
+      {/* Paul, 13 Dec: the notification card comes after the booking details, so the booking is what the person sees first */}
+      <PushExplainer when={justBooked} />
       {b.status === "confirmed" ? <RescheduleProposal bookingId={b.id} tz={tz} /> : null}
 
       {!atDesk && payRetry && (

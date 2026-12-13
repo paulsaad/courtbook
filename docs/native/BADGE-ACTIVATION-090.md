@@ -115,7 +115,7 @@ syncs of BG-2–BG-12 (read-only).
 3. Server: `push_delivery` off. While it is off, device registration is refused and nothing is sent.
 
 **C. Prerequisites still open (from `release/requirements.json` and §4):**
-- **Android notification small icon:** not configured. Options A/B/C are in `docs/native/img/notification-icon-options`
+- **Android notification small icon:** C, approved by Paul 13 Dec, configured on `aux/090-push-approved` (not merged). Options A/B/C are in `docs/native/img/notification-icon-options`
   for Paul's choice.
 - **Server push sender** (Main's push worker on staging): not activated.
 - **Credentials, unverified here:** the APNs key in EAS (iOS) and the Firebase file in EAS (Android).

@@ -15,6 +15,9 @@ const STAGING_ASSETS = {
   splashImage: "./assets/staging/splash-icon.png",
   splashBackground: "#1F2328",
   splashWidth: 160,   // as approved (25 Nov); the live splash is wider
+  // Android notification icon C, approved by Paul 13 Dec for both apps: the same image, kept as staging's own copy so
+  // the staging app uses only assets/staging/ files (check-store-artwork.mjs)
+  notificationIcon: "./assets/staging/notification-icon.png",
 } as const;
 
 // Android push: the Firebase client file for THIS app only (config/firebase.js). Outside EAS builds a missing file
@@ -32,6 +35,10 @@ type PluginEntry = NonNullable<ExpoConfig["plugins"]>[number];
 
 function stagingSplash(plugins: ExpoConfig["plugins"]): ExpoConfig["plugins"] {
   return (plugins ?? []).map((p: PluginEntry): PluginEntry => {
+    if (Array.isArray(p) && p[0] === "expo-notifications") {
+      const o = (p[1] ?? {}) as Record<string, unknown>;
+      return o.icon ? ["expo-notifications", { ...o, icon: STAGING_ASSETS.notificationIcon }] : p;
+    }
     if (!Array.isArray(p) || p[0] !== "expo-splash-screen") return p;
     const opts = (p[1] ?? {}) as Record<string, unknown>;
     // every platform override goes too: staging never shows a live splash image (the Android one is set separately)
