@@ -10,7 +10,7 @@
 #       write's refusal of another attempt; either one alone still blocks, as seen when only the first is removed) -> L10 must fail
 set -u
 cd "$(dirname "$0")/../.."
-stage=${1:-090s8}
+stage=${1:-090m}   # 13 Dec: the reviewed drafts (090s8 pins older ones)
 F=lib/pendingReservation.ts
 SAVE=$(mktemp); cp "$F" "$SAVE"; H=$(sha256sum "$F" | cut -d' ' -f1)
 restore() { cp "$SAVE" "$F"; [ "$(sha256sum "$F" | cut -d' ' -f1)" = "$H" ] || { echo "RESTORE FAILED: $F"; exit 9; }; }
