@@ -1,29 +1,30 @@
 # Direction A+ player screens (browser-rendered prototypes). Content is synthetic; every element maps to an existing
 # MatchSlot capability (no invented functionality).
 from kit import *
+import kit
 
 # ---------------------------------------------------------------- strings (EN, AR)
 EN = dict(main="Main", home="Home", courts="Courts", games="Games", bookings="Bookings", profile="Profile", signin="Sign in",
-  demo="Fictional demo club", hi="Good evening, {n}", confirmed="Confirmed", ahead="book up to 14 days ahead", date_today="Sunday 13 December", search="Clubs, towns or coaches", area="North Lebanon",
+  demo="Fictional demo club", hi="Good evening, {n}", confirmed="Confirmed", ahead="book up to 14 days ahead", date_today="Sunday 13 December", search="Club or town", area="North Lebanon",
   book="Book a court", find="Find a game", coach="Find a coach", next="Your next booking", see_all="See all",
   your_games="Your games", fav="Favourite clubs", next_free="Next free", pay_club="Pay at the club", free_until="Free cancellation until {t}",
   organising="You organise", spots="{n} spots open", spot1="1 spot left", levels="Levels {a}–{b}", courts_title="Courts", list="List", map="Map",
   clubs_on="{n} clubs · {d}", from_="from", more="+{n}", fully="Fully booked today", next_at="Next free {t}", all="All",
   book_tab="Book", games_tab="Games", coaches_tab="Coaches", info_tab="Info", duration="Duration", minutes="{n} min",
   open_rules="Open 08:00–23:00 · Free cancellation until 6 h before · Pay at the desk", booked="Booked", review="Review booking",
-  court="Court", date="Date", time="Time", total="Total", court_price="Court, 90 min", service="Service fee", payment="Payment",
-  pay_desk="Pay at the club desk, cash or card", cancel_by="Cancel for free until", confirm="Confirm booking · {p}", terms="By confirming you accept the club's booking rules.",
+  court="Court", date="Date", time="Time", total="Total", court_price="Court, 90 min", service="Booking fee", fee_none="None", payment="Payment",
+  pay_desk="Pay the court at the club when you arrive.", cancel_by="Cancel for free until", confirm="Reserve: you pay at the club", terms="Confirmed straight away · nothing is paid through the app · free cancellation until 6 h before",
   upcoming="Upcoming", past="Past and cancelled", later="Later", dec="Dec", sat="Sat", tue="Tue", thu="Thu")
 AR = dict(main="الرئيسية", home="الرئيسية", courts="الملاعب", games="المباريات", bookings="حجوزاتي", profile="حسابي", signin="تسجيل الدخول",
-  demo="نادٍ تجريبي وهمي", hi="مساء الخير، {n}", confirmed="مؤكَّد", ahead="الحجز حتى 14 يومًا مسبقًا", date_today="الأحد 13 كانون الأول", search="نوادٍ، بلدات أو مدرّبون", area="شمال لبنان",
+  demo="نادٍ تجريبي وهمي", hi="مساء الخير، {n}", confirmed="مؤكَّد", ahead="الحجز حتى 14 يومًا مسبقًا", date_today="الأحد 13 كانون الأول", search="نوادٍ أو بلدات", area="شمال لبنان",
   book="احجز ملعبًا", find="ابحث عن مباراة", coach="ابحث عن مدرّب", next="حجزك القادم", see_all="عرض الكل",
   your_games="مبارياتك", fav="النوادي المفضّلة", next_free="أقرب وقت", pay_club="الدفع في النادي", free_until="إلغاء مجاني حتى {t}",
   organising="أنت المنظّم", spots="{n} أماكن متاحة", spot1="مكان واحد متبقٍّ", levels="المستوى {a}–{b}", courts_title="الملاعب", list="قائمة", map="خريطة",
   clubs_on="{n} نوادٍ · {d}", from_="من", more="+{n}", fully="محجوز بالكامل اليوم", next_at="أقرب وقت {t}", all="الكل",
   book_tab="احجز", games_tab="المباريات", coaches_tab="المدرّبون", info_tab="معلومات", duration="المدة", minutes="{n} دقيقة",
   open_rules="مفتوح 08:00–23:00 · إلغاء مجاني حتى 6 ساعات قبل الموعد · الدفع في الاستقبال", booked="محجوز", review="مراجعة الحجز",
-  court="الملعب", date="التاريخ", time="الوقت", total="المجموع", court_price="الملعب، 90 دقيقة", service="رسم الخدمة", payment="الدفع",
-  pay_desk="الدفع في استقبال النادي، نقدًا أو بالبطاقة", cancel_by="إلغاء مجاني حتى", confirm="تأكيد الحجز · {p}", terms="بالتأكيد توافق على قواعد الحجز في النادي.",
+  court="الملعب", date="التاريخ", time="الوقت", total="المجموع", court_price="الملعب، 90 دقيقة", service="رسم الحجز", fee_none="لا يوجد", payment="الدفع",
+  pay_desk="ادفع ثمن الملعب في النادي عند وصولك.", cancel_by="إلغاء مجاني حتى", confirm="احجز: الدفع في النادي", terms="تأكيد فوري · لا دفع عبر التطبيق · إلغاء مجاني حتى 6 ساعات قبل الموعد",
   upcoming="القادمة", past="السابقة والملغاة", later="لاحقًا", dec="كانون الأول", sat="السبت", tue="الثلاثاء", thu="الخميس",
   x={"Sun": "أحد", "Mon": "إثنين", "Tue": "ثلاثاء", "Wed": "أربعاء", "Thu": "خميس", "Fri": "جمعة", "Sat": "سبت", "Dec": "ك1", "December": "كانون الأول",
      "Padel": "بادل", "Tennis": "تنس", "Squash": "اسكواش", "Tennis · clay": "تنس · ترابي", "Padel 1": "بادل 1", "Padel 2": "بادل 2", "Tennis 1": "تنس 1", "Squash 1": "اسكواش 1",
@@ -61,7 +62,7 @@ def photo_bg(seed):  # a synthetic "photo" (illustrated silhouette), never a rea
 
 def header_in(L, unread_n=3, unread_m=2):
   return (f'<div class="pad row" style="justify-content:space-between;margin-top:.35rem">{logo_compact()}'
-          f'<div class="row" style="gap:.55rem"><span class="iconbtn" aria-label="Notifications, {unread_n} unread">{ph("bell", 22)}<span class="badge num">{unread_n}</span></span>'
+          f'<div class="row" style="gap:.45rem;flex:none"><span class="iconbtn" aria-label="Notifications, {unread_n} unread">{ph("bell", 22)}<span class="badge num">{unread_n}</span></span>'
           f'<span class="iconbtn" aria-label="Messages, {unread_m} unread">{ph("chat-circle", 22)}<span class="badge num">{unread_m}</span></span></div></div>')
 
 def shortcut(icon_html, label):
@@ -69,7 +70,7 @@ def shortcut(icon_html, label):
           f'<span style="width:3.1rem;height:3.1rem;border-radius:1rem;background:var(--emt);color:var(--em);display:flex;align-items:center;justify-content:center">{icon_html}</span>'
           f'<span class="lab" style="text-align:center">{label}</span></div>')
 
-def ticket(L, big=False, club=CLUBS[0], d=("Sat", "19", "Dec"), t="20:00–21:30", court="Padel 1", price="$48", cut="14:00", sp="padel"):
+def ticket(L, big=False, club=CLUBS[0], d=("Sat", "19", "Dec"), t="20:00–21:30", court="Padel 1", price="$45", cut="14:00", sp="padel"):
   return (f'<div class="ticket"><div class="stub"><small>{X(L, d[0])}</small><strong class="num">{d[1]}</strong><small>{X(L, d[2])}</small></div>'
           f'<span class="notch t"></span><span class="notch b"></span>'
           f'<div class="main"><div class="row" style="gap:.6rem;align-items:flex-start"><div class="grow">'
@@ -198,7 +199,7 @@ def club_info(L, rtl=False, variant=""):
     hero = ('<div style="height:12.5rem;position:relative;background:linear-gradient(160deg,#2F6F8F,#1D4E66);overflow:hidden">'
             '<svg viewBox="0 0 400 200" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><path d="M40 200 L120 60 H280 L360 200 Z" fill="#3C86A8"/><path d="M40 200 L120 60 H280 L360 200 Z M200 60 V200 M80 130 H320" stroke="#E8F2F7" stroke-width="3" fill="none"/><rect x="0" y="0" width="400" height="56" fill="#8EC1D8" opacity=".5"/></svg>'
             f'<span class="pill" style="position:absolute;bottom:.7rem;inset-inline-end:.8rem;background:rgba(255,255,255,.92)">{ph("images", 14)}1 / 4</span>'
-            '<span style="position:absolute;top:.6rem;inset-inline-start:.8rem;font-size:.66rem;color:#fff;opacity:.85">Synthetic club photo</span></div>')
+            '<span style="position:absolute;top:.6rem;inset-inline-start:.8rem;font-size:.75rem;color:#fff;opacity:.85">Synthetic club photo</span></div>')
     head = (f'{statusbar()}{hero}<div style="background:var(--surface);border-bottom:1px solid var(--line);padding:0 1.25rem">'
             f'<div class="row" style="gap:.75rem;margin-top:-1.8rem;align-items:flex-end;position:relative;z-index:2">{club_logo(c, 3.6, "box-shadow:var(--sh2);border:2px solid #fff")}<div class="grow" style="padding-bottom:.1rem"></div></div>'
             f'<h1 class="h-title" style="margin-top:.6rem">{c["name"]}</h1><div class="cap" style="margin-top:.15rem">{c["town"]} · 08:00–23:00 · {L["from_"]} $15/h</div>'
@@ -219,7 +220,9 @@ def club_info(L, rtl=False, variant=""):
 def booking(L, rtl=False, variant=""):
   big = variant == "bigprice"
   c = CLUBS[0]
-  p_court, p_fee, p_tot = ("$1,250", "$25", "$1,275") if big else ("$45", "$3", "$48")
+  # the active pricing contract (13 Dec): every pilot club is payment_mode at_desk, so booking_quote answers platform_fee 0
+  # and total = court price, all paid at the club; the $1 platform fee applies only once online payment is activated
+  p_court, p_tot = ("$1,250", "$1,250") if big else ("$45", "$45")
   rows = [(ph("calendar-blank", 19, "var(--ink2)"), L["date"], "Saturday 19 December"), (ph("clock", 19, "var(--ink2)"), L["time"], "20:00–21:30 · 90 min"),
           (sport("padel", 19, "var(--ink2)"), L["court"], "Padel 1 · Padel")]
   body = (statusbar() +
@@ -228,12 +231,12 @@ def booking(L, rtl=False, variant=""):
     + "".join(f'<div class="row" style="gap:.75rem;padding:.8rem 0 .1rem;border-top:1px solid var(--line);margin-top:.8rem">{i}<span class="cap grow" style="font-size:.85rem">{a}</span><span class="lab num" style="text-align:end">{X(L, b)}</span></div>' for i, a, b in rows) +
     '</div>'
     f'<div class="card" style="margin:.8rem 1.25rem 0;padding:1rem"><div class="row" style="justify-content:space-between"><span class="body muted">{L["court_price"]}</span><span class="body num ltr">{p_court}</span></div>'
-    f'<div class="row" style="justify-content:space-between;margin-top:.45rem"><span class="body muted">{L["service"]}</span><span class="body num ltr">{p_fee}</span></div>'
+    f'<div class="row" style="justify-content:space-between;margin-top:.45rem"><span class="body muted">{L["service"]}</span><span class="body">{L["fee_none"]}</span></div>'
     f'<div class="row" style="justify-content:space-between;margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--line)"><span class="lab" style="font-weight:600;font-size:1rem">{L["total"]}</span><span class="num ltr" style="font-size:1.35rem;font-weight:600;letter-spacing:-.015em">{p_tot}</span></div></div>'
     f'<div class="list" style="margin-top:.8rem"><div class="li">{ph("coins", 20, "var(--em)")}<div class="grow"><div class="cap">{L["payment"]}</div><div class="lab">{L["pay_desk"]}</div></div></div>'
     f'<div class="li">{ph("calendar-x", 20, "var(--em)")}<div class="grow"><div class="cap">{L["cancel_by"]}</div><div class="lab num">{X(L, "Sat 19 Dec, 14:00")}</div></div></div></div>'
     f'<div style="position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--surface);border-top:1px solid var(--line);padding:.85rem 1.25rem 1.6rem">'
-    f'<a class="btn pri num" style="width:100%">{L["confirm"].format(p=f"<span class='ltr'>{p_tot}</span>")}</a><div class="cap" style="text-align:center;margin-top:.55rem">{L["terms"]}</div></div>')
+    f'<a class="btn pri num" style="width:100%">{L["confirm"]}</a><div class="cap" style="text-align:center;margin-top:.55rem">{L["terms"]}</div></div>')
   return f'<div class="app">{body}</div>'
 
 def confirmed(L, rtl=False, variant=""):
@@ -259,7 +262,7 @@ def my_bookings(L, rtl=False, variant=""):
   else:
     later = [(("Tue", "22", "Dec"), "18:00–19:00", "Tennis 1", CLUBS[2], "$20", "tennis", "Court"), (("Thu", "24", "Dec"), "19:30–21:00", "Padel 2", CLUBS[1], "$40", "padel", "Game · you organise"),
              (("Sat", "26", "Dec"), "10:00–11:00", "Squash 1", CLUBS[0], "$15", "squash", "Court")]
-    lr = "".join(f'<div class="li"><div class="col" style="align-items:center;width:2.8rem;padding:.25rem 0;border-radius:.8rem;background:var(--surface2);border:1px solid var(--line)"><span class="cap" style="font-size:.68rem;text-transform:uppercase;letter-spacing:.05em">{X(L, d[0])}</span><span class="num" style="font-weight:600;font-size:1.1rem;line-height:1.1">{d[1]}</span></div>'
+    lr = "".join(f'<div class="li"><div class="col" style="align-items:center;width:2.8rem;padding:.25rem 0;border-radius:.8rem;background:var(--surface2);border:1px solid var(--line)"><span class="cap" style="font-size:.75rem;text-transform:uppercase;letter-spacing:.05em">{X(L, d[0])}</span><span class="num" style="font-weight:600;font-size:1.1rem;line-height:1.1">{d[1]}</span></div>'
                  f'<div class="grow"><div class="lab num" style="font-weight:600"><span class="ltr">{t}</span> · {X(L, ct)}</div><div class="cap trunc">{c["name"]}</div><div class="row" style="gap:.35rem;margin-top:.35rem"><span class="pill">{sport(s, 13)}{X(L, kind)}</span><span class="pill num ltr">{p}</span></div></div>{ph("caret-right", 18, "var(--ink3)")}</div>' for d, t, ct, c, p, s, kind in later)
     content = f'<div class="sec"><h2 class="h-sec">{L["next"]}</h2></div>{ticket(L)}<div class="sec"><h2 class="h-sec">{L["later"]}</h2></div><div class="list">{lr}</div>'
   return f'<div class="app">{head}{content}{tabbar("bookings", L)}</div>'
@@ -292,13 +295,13 @@ def game_detail(L, rtl=False, variant=""):
   players = [("Jad Daher", "Organiser · level 5", 1, True), ("Rami Khoury", "Level 4", 0, False), ("Maya Saad", "Level 6", 2, False)]
   pl = "".join(f'<div class="li">{avatar(n.split()[0][0]+n.split()[1][0], 2.4, photo_bg(i) if ph_ else None)}<div class="grow"><div class="lab" style="font-weight:600">{n}</div><div class="cap">{r}</div></div></div>' for n, r, i, ph_ in [(a, b, c, d) for a, b, c, d in players])
   pl += f'<div class="li"><div class="av" style="width:2.4rem;height:2.4rem;background:var(--surface2);border:1.5px dashed var(--line2);color:var(--ink3)">{ph("plus", 16)}</div><div class="grow"><div class="lab" style="color:var(--ink2)">1 spot open</div><div class="cap">Levels 4–6 · the organiser approves requests</div></div></div>'
-  body = (statusbar() + f'<div class="pad row" style="gap:.7rem;margin-top:.3rem"><span class="iconbtn" style="width:2.5rem;height:2.5rem">{ph("caret-left", 20)}</span><h1 class="h-sec grow" style="font-size:1.1rem">Tennis game</h1><span class="iconbtn" style="width:2.5rem;height:2.5rem">{ph("share-network", 19)}</span></div>'
+  body = (statusbar() + f'<div class="pad row" style="gap:.7rem;margin-top:.3rem"><span class="iconbtn" style="width:2.5rem;height:2.5rem">{ph("caret-left", 20)}</span><h1 class="h-sec grow" style="font-size:1.1rem">Tennis game</h1><span class="iconbtn" style="width:2.5rem;height:2.5rem" aria-label="Share">{ph("share-network", 19)}</span><span class="iconbtn" style="width:2.5rem;height:2.5rem" aria-label="Report this game">{ph("flag", 19)}</span></div>'
     f'<div class="card" style="margin:1rem 1.25rem 0;padding:1rem"><div class="row" style="gap:.75rem"><span style="width:3rem;height:3rem;border-radius:1rem;background:var(--emt);color:var(--em);display:flex;align-items:center;justify-content:center">{sport("tennis", 26)}</span>'
     f'<div class="grow"><div class="num" style="font-weight:600;font-size:1.12rem;letter-spacing:-.01em">Thu 17 Dec · 18:00–19:30</div><div class="cap">Tennis 1 · Tripoli Tennis Centre</div></div></div>'
     f'<div class="row" style="gap:.4rem;margin-top:.8rem;flex-wrap:wrap"><span class="pill em">Levels 4–6</span><span class="pill">Organiser approves</span><span class="pill">Public</span></div></div>'
     f'<div class="sec"><h2 class="h-sec">Players · 3 of 4</h2></div><div class="list">{pl}</div>'
     f'<div class="pad" style="margin-top:1.1rem"><a class="btn pri" style="width:100%">Ask to join</a><a class="btn ghost" style="width:100%;margin-top:.25rem">{ph("chat-circle", 18)}Game chat</a></div>'
-    f'<div class="pad row" style="justify-content:center;gap:.35rem;margin-top:.6rem;color:var(--ink3)">{ph("flag", 15)}<span class="cap">Report this game</span></div>' + tabbar("games", L))
+    f'<div class="list" style="margin-top:.9rem"><div class="li">{ph("flag", 20, "var(--ink2)")}<div class="grow"><div class="lab">Report this game</div><div class="cap">Spam, abuse, inappropriate content or a threat</div></div>{ph("caret-right", 18, "var(--ink3)")}</div></div>' + tabbar("games", L))
   return f'<div class="app">{body}</div>'
 
 COACHES = [("Ali Fares", "AF", ["padel"], "All levels", "Cedars Sports Club", "$35", 0), ("Nour Aoun", "NA", ["tennis"], "Beginners, juniors", "Tripoli Tennis Centre", "$30", None),
@@ -316,21 +319,21 @@ def coaches(L, rtl=False, variant=""):
 
 def coach_profile(L, rtl=False, variant=""):
   wk = [("Mon", "14", "17–21"), ("Tue", "15", "17–21"), ("Wed", "16", "17–21"), ("Thu", "17", "17–21"), ("Fri", "18", "17–21"), ("Sat", "19", None), ("Sun", "20", None)]
-  days = "".join(f'<div class="col" style="flex:1;align-items:center;gap:.15rem;padding:.55rem 0;border-radius:.8rem;background:{"var(--emt)" if t else "var(--surface2)"};border:1px solid {"var(--emt2)" if t else "var(--line)"}"><span class="cap" style="font-size:.68rem;text-transform:uppercase;letter-spacing:.04em">{d}</span><span class="num" style="font-weight:600">{n}</span><span class="num" style="font-size:.66rem;color:{"var(--emi)" if t else "var(--dis)"}">{t or "—"}</span></div>' for d, n, t in wk)
+  days = "".join(f'<div class="col" style="flex:1;align-items:center;gap:.15rem;padding:.55rem 0;border-radius:.8rem;background:{"var(--emt)" if t else "var(--surface2)"};border:1px solid {"var(--emt2)" if t else "var(--line)"}"><span class="cap" style="font-size:.75rem;text-transform:uppercase;letter-spacing:.04em">{d}</span><span class="num" style="font-weight:600">{n}</span><span class="num" style="font-size:.75rem;color:{"var(--emi)" if t else "var(--dis)"}">{t or "—"}</span></div>' for d, n, t in wk)
   body = (statusbar() + f'<div class="pad row" style="gap:.7rem;margin-top:.3rem"><span class="iconbtn" style="width:2.5rem;height:2.5rem">{ph("caret-left", 20)}</span><span class="grow"></span></div>'
     f'<div class="pad row" style="gap:1rem;margin-top:.6rem">{avatar("AF", 5, photo_bg(0))}<div class="grow"><h1 class="h-title">Ali Fares</h1><div class="row" style="gap:.35rem;margin-top:.25rem;color:var(--ink2)">{sport("padel", 16)}<span class="cap">Padel · all levels</span></div>'
     f'<div class="num" style="margin-top:.35rem;font-weight:600;font-size:1.05rem">$35 <span class="cap" style="font-weight:400">per hour</span></div></div></div>'
     f'<p class="body muted pad" style="margin:1rem 0 0">Former national padel player. Technique, positioning and match play for all levels, in Arabic, English or French.</p>'
     f'<div class="pad row" style="gap:.4rem;margin-top:.75rem;flex-wrap:wrap"><span class="pill em">{ph("storefront", 13)}Cedars Sports Club</span><span class="pill">{ph("storefront", 13)}Batroun Padel &amp; Tennis Club</span></div>'
-    f'<div class="sec"><h2 class="h-sec">Free this week at Cedars</h2></div><div class="pad row" style="gap:.35rem">{days}</div>'
+    f'<div class="sec"><h2 class="h-sec">Next 7 days at Cedars</h2></div><div class="pad row" style="gap:.35rem">{days}</div>'
     f'<div class="pad row" style="gap:.5rem;margin-top:.8rem;align-items:flex-start">{ph("info", 17, "var(--ink3)")}<span class="cap">Times the coach says they are free. You arrange the session directly with the coach; court booking is separate.</span></div>'
-    f'<div class="pad row" style="justify-content:center;gap:.35rem;margin-top:1rem;color:var(--ink3)">{ph("flag", 15)}<span class="cap">Report this coach</span></div>'
+    f'<div class="list" style="margin-top:.9rem"><div class="li">{ph("flag", 20, "var(--ink2)")}<div class="grow"><div class="lab">Report this coach</div><div class="cap">Spam, abuse, inappropriate content or a threat</div></div>{ph("caret-right", 18, "var(--ink3)")}</div></div>'
     f'<div style="position:fixed;z-index:4;left:0;right:0;bottom:4.55rem;padding:.75rem 1.25rem;background:linear-gradient(180deg,rgba(240,243,242,0),var(--bg) 35%)"><a class="btn wa" style="width:100%">{ph("whatsapp-logo", 21, "currentColor", "fill")}Message on WhatsApp</a></div>'
     + tabbar("home", L))
   return f'<div class="app">{body}</div>'
 
 def profile(L, rtl=False, variant=""):
-  nophoto = variant == "nophoto"
+  nophoto = not kit.PLAYER_PHOTOS
   name = "Alexandra Khoury-Haddad" if variant == "long" else "Lara Haddad"
   av = avatar("LH" if not variant == "long" else "AK", 5.2, None if nophoto else photo_bg(2))
   sec = lambda title, items: f'<div class="sec" style="margin-top:1.5rem"><h2 class="h-sec">{title}</h2></div><div class="list">' + "".join(f'<div class="li">{ph(i, 20, "var(--ink2)")}<div class="grow"><div class="lab">{a}</div>{f"<div class=\'cap\'>{b}</div>" if b else ""}</div>{ph("caret-right", 18, "var(--ink3)")}</div>' for i, a, b in items) + '</div>'
@@ -372,7 +375,7 @@ CHATS = [("padel", "Padel · Wed 16 Dec, 20:00", "Omar: I can bring balls", "18:
 def messages(L, rtl=False, variant=""):
   rows = "".join(f'<div class="li" style="padding:.95rem 1rem"><span style="width:2.9rem;height:2.9rem;border-radius:1rem;background:var(--emt);color:var(--em);display:flex;align-items:center;justify-content:center">{sport(s, 23)}</span>'
                  f'<div class="grow"><div class="row" style="justify-content:space-between;gap:.5rem"><span class="lab trunc" style="font-weight:{600 if u else 500}">{t}</span><span class="cap num" style="white-space:nowrap;{"color:var(--red);font-weight:600" if u else ""}">{w}</span></div>'
-                 f'<div class="row" style="justify-content:space-between;gap:.5rem;margin-top:.2rem"><span class="cap trunc" style="color:{"var(--ink)" if u else "var(--ink3)"}">{m}</span>{f"<span class=\'num\' style=\'min-width:1.3rem;height:1.3rem;padding:0 .35rem;border-radius:999px;background:var(--red);color:#fff;font-size:.72rem;font-weight:600;display:flex;align-items:center;justify-content:center\'>{u}</span>" if u else ""}</div></div></div>' for s, t, m, w, u in CHATS)
+                 f'<div class="row" style="justify-content:space-between;gap:.5rem;margin-top:.2rem"><span class="cap trunc" style="color:{"var(--ink)" if u else "var(--ink3)"}">{m}</span>{f"<span class=\'num\' style=\'min-width:1.3rem;height:1.3rem;padding:0 .35rem;border-radius:999px;background:var(--red);color:#fff;font-size:.75rem;font-weight:600;display:flex;align-items:center;justify-content:center\'>{u}</span>" if u else ""}</div></div></div>' for s, t, m, w, u in CHATS)
   body = (statusbar() + f'<div class="pad row" style="gap:.7rem;margin-top:.3rem"><span class="iconbtn" style="width:2.5rem;height:2.5rem">{ph("caret-left", 20)}</span><h1 class="h-title grow">Messages</h1></div>'
           f'<div style="height:1rem"></div><div class="list">{rows}</div><div class="pad cap" style="margin-top:.8rem">Each game has its own chat for its players. Notifications are separate.</div>' + tabbar("home", L))
   return f'<div class="app">{body}</div>'
@@ -381,12 +384,14 @@ def chat(L, rtl=False, variant=""):
   kb = variant == "keyboard"
   msgs = [("Omar Saad", "Who's bringing balls on Wednesday?", "18:30", False), ("You", "I have two new tubes 👍", "18:35", True), ("Omar Saad", "Great. I can bring balls next time.", "18:42", False),
           ("Rania Khoury", "Running 5 minutes late, start without me", "18:44", False)]
+  if variant == "arcontent":   # an English interface showing what players type in Arabic (isolated, right-to-left inside its bubble)
+    msgs = msgs + [("Rania Khoury", "<span dir='rtl' lang='ar' style='unicode-bidi:isolate'>وصلت، الملعب رقم ٢</span>", "18:51", False)]
   bub = ""
   for who, txt, t, me in msgs:
     if me:
-      bub += f'<div class="row" style="justify-content:flex-end;margin:.35rem 1.25rem"><div style="max-width:78%;background:var(--em);color:#fff;padding:.6rem .8rem;border-radius:1rem 1rem .3rem 1rem"><div class="body">{txt}</div><div class="num" style="font-size:.68rem;opacity:.75;text-align:end;margin-top:.15rem">{t}</div></div></div>'
+      bub += f'<div class="row" style="justify-content:flex-end;margin:.35rem 1.25rem"><div style="max-width:78%;background:var(--em);color:#fff;padding:.6rem .8rem;border-radius:1rem 1rem .3rem 1rem"><div class="body">{txt}</div><div class="num" style="font-size:.75rem;opacity:.75;text-align:end;margin-top:.15rem">{t}</div></div></div>'
     else:
-      bub += f'<div class="row" style="align-items:flex-end;gap:.45rem;margin:.35rem 1.25rem">{avatar(who.split()[0][0]+who.split()[1][0], 1.8)}<div style="max-width:74%;background:var(--surface);border:1px solid var(--line);padding:.55rem .8rem;border-radius:1rem 1rem 1rem .3rem"><div class="cap" style="font-weight:600;color:var(--emi)">{who}</div><div class="body">{txt}</div><div class="num cap" style="font-size:.68rem;text-align:end">{t}</div></div></div>'
+      bub += f'<div class="row" style="align-items:flex-end;gap:.45rem;margin:.35rem 1.25rem">{avatar(who.split()[0][0]+who.split()[1][0], 1.8)}<div style="max-width:74%;background:var(--surface);border:1px solid var(--line);padding:.55rem .8rem;border-radius:1rem 1rem 1rem .3rem"><div class="cap" style="font-weight:600;color:var(--emi)">{who}</div><div class="body">{txt}</div><div class="num cap" style="font-size:.75rem;text-align:end">{t}</div></div></div>'
   comp_bottom = "18.2rem" if kb else "0"
   body = (f'<div style="background:var(--surface);border-bottom:1px solid var(--line)">{statusbar()}<div class="pad row" style="gap:.7rem;padding-bottom:.75rem;margin-top:.3rem"><span class="iconbtn" style="width:2.5rem;height:2.5rem">{ph("caret-left", 20)}</span>'
           f'<span style="width:2.5rem;height:2.5rem;border-radius:.85rem;background:var(--emt);color:var(--em);display:flex;align-items:center;justify-content:center">{sport("padel", 20)}</span>'

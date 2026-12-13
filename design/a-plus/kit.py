@@ -50,10 +50,10 @@ body{{margin:0;background:var(--bg);color:var(--ink);font-family:{'"Noto Sans Ar
 .card{{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--sh1)}}
 .sec{{display:flex;align-items:baseline;justify-content:space-between;margin:1.75rem 1.25rem .7rem}}
 .sec a{{font-size:.875rem;font-weight:500;color:var(--em);text-decoration:none}}
-.iconbtn{{position:relative;width:2.75rem;height:2.75rem;border-radius:999px;display:flex;align-items:center;justify-content:center;color:var(--ink);background:var(--surface);border:1px solid var(--line)}}
-.badge{{position:absolute;top:-.2rem;inset-inline-end:-.2rem;min-width:1.15rem;height:1.15rem;padding:0 .3rem;border-radius:999px;background:var(--red);color:#fff;font-size:.68rem;font-weight:600;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg)}}
-.search{{height:3.1rem;border-radius:var(--r-ctl);background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh1);display:flex;align-items:center;gap:.6rem;padding:0 .95rem;color:var(--ink3);font-size:.94rem}}
-.search>span:nth-child(2){{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.iconbtn{{position:relative;flex:none;width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:var(--ink);background:var(--surface);border:1px solid var(--line)}}
+.badge{{position:absolute;top:-.2rem;inset-inline-end:-.2rem;min-width:1.15rem;height:1.15rem;padding:0 .3rem;border-radius:999px;background:var(--red);color:#fff;font-size:.6875rem;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg)}}
+.search{{min-height:3.1rem;flex-wrap:wrap;row-gap:.4rem;padding-block:.45rem!important;border-radius:var(--r-ctl);background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh1);display:flex;align-items:center;gap:.6rem;padding:0 .95rem;color:var(--ink3);font-size:.94rem}}
+.search>span:nth-child(2){{flex:1;min-width:7.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .search .loc{{margin-inline-start:auto;white-space:nowrap;flex:none;display:flex;align-items:center;gap:.3rem;color:var(--ink);font-weight:500;font-size:.85rem;padding:.35rem .55rem;border-radius:9px;background:var(--surface2);border:1px solid var(--line)}}
 .btn{{white-space:nowrap;height:3rem;border-radius:var(--r-ctl);display:flex;align-items:center;justify-content:center;gap:.5rem;font-size:.95rem;font-weight:600;text-decoration:none;border:0}}
 .btn.pri{{background:var(--em);color:#fff}}
@@ -69,12 +69,12 @@ body{{margin:0;background:var(--bg);color:var(--ink);font-family:{'"Noto Sans Ar
 .seg span{{flex:1;display:flex;align-items:center;justify-content:center;gap:.3rem;text-align:center;padding:.5rem .4rem;border-radius:9px;font-size:.875rem;font-weight:500;color:var(--ink2);white-space:nowrap}}
 .seg span.on{{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(20,30,25,.08)}}
 .tabs{{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(255,255,255,.97);border-top:1px solid var(--line);display:flex;padding:.45rem .25rem 1.45rem}}
-.tabs a{{flex:1;display:flex;flex-direction:column;align-items:center;gap:.2rem;font-size:.7rem;font-weight:500;color:var(--ink3);text-decoration:none}}
+.tabs a{{flex:1;display:flex;flex-direction:column;align-items:center;gap:.2rem;font-size:.75rem;font-weight:500;color:var(--ink3);text-decoration:none}}
 .tabs a.on{{color:var(--em);font-weight:600}}
 .tabs a .tb{{position:relative}}
 .slot{{min-width:4.4rem;padding:.5rem .55rem .45rem;border-radius:var(--r-slot);background:var(--surface);border:1px solid var(--emt2);display:flex;flex-direction:column;align-items:center;gap:.05rem}}
 .slot b{{font-size:.98rem;font-weight:600;color:var(--emi);letter-spacing:-.01em}}
-.slot i{{font-style:normal;font-size:.72rem;color:var(--ink3)}}
+.slot i{{font-style:normal;font-size:.75rem;color:var(--ink3)}}
 .slot.off{{background:var(--surface2);border-color:var(--line);border-style:dashed}}
 .slot.off b{{color:var(--dis);text-decoration:line-through;font-weight:500}}
 .slot.sel{{background:var(--em);border-color:var(--em)}}
@@ -92,7 +92,7 @@ body{{margin:0;background:var(--bg);color:var(--ink);font-family:{'"Noto Sans Ar
 .li:first-child{{border-top:0}}
 .ticket{{position:relative;display:flex;border-radius:var(--r-card);overflow:hidden;box-shadow:var(--sh2);margin:0 1.25rem}}
 .ticket .stub{{background:var(--em);color:#fff;width:5.6rem;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1rem .4rem;gap:.05rem}}
-.ticket .stub small{{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#BFD6CD;font-weight:500}}
+.ticket .stub small{{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#BFD6CD;font-weight:500}}
 .ticket .stub strong{{font-size:2rem;line-height:1;font-weight:600;letter-spacing:-.02em}}
 .ticket .main{{flex:1;min-width:0;background:var(--surface);padding:1rem 1.05rem;border:1px solid var(--line);border-inline-start:0;border-radius:0 var(--r-card) var(--r-card) 0}}
 [dir=rtl] .ticket .main{{border-radius:var(--r-card) 0 0 var(--r-card)}}
@@ -101,7 +101,7 @@ body{{margin:0;background:var(--bg);color:var(--ink);font-family:{'"Noto Sans Ar
 .ticket .notch.t{{top:-.55rem}} .ticket .notch.b{{bottom:-.55rem}}
 .dates{{display:flex;justify-content:space-between;padding:0 1rem}}
 .dates .d{{width:2.8rem;display:flex;flex-direction:column;align-items:center;gap:.3rem}}
-.dates .d small{{font-size:.72rem;color:var(--ink3);font-weight:500;text-transform:uppercase;letter-spacing:.04em}}
+.dates .d small{{font-size:.75rem;color:var(--ink3);font-weight:500;text-transform:uppercase;letter-spacing:.04em}}
 .dates .d b{{width:2.6rem;height:2.6rem;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.02rem;font-weight:600}}
 .dates .d.on b{{background:var(--em);color:#fff;box-shadow:0 2px 8px rgba(6,61,48,.25)}}
 .dates .d .tick{{width:.3rem;height:.3rem;border-radius:999px;background:transparent}}
@@ -161,20 +161,24 @@ def tabbar(active, L, signed_in=True, unread=None):
   return f'<nav class="tabs" aria-label="{L["main"]}">{"".join(items)}</nav>'
 
 def logo_compact(white=False, scale=1.0):
-  # standards v1.2 §1-2: the canonical emblem (public/brand/matchslot-emblem-light.png, unaltered) + the name MatchSlot in
-  # text + the official slogan FIND • BOOK • PLAY with red separators; sizes reduced (A+ proposal, amends §1 sizes)
+  # standards v1.2 §1-2: the canonical emblem (public/brand/matchslot-emblem-light.png, unaltered), the name MatchSlot in
+  # text and the official slogan FIND • BOOK • PLAY with #FF0000 separators. A+ amendment (for approval): emblem 100 -> 64
+  # and name 30 -> 24 on the phone Home; the slogan stays at the standard's 12 px (legible on real phones), 0.18 em.
+  # The lockup is brand artwork: fixed pixel sizes, not scaled by the phone's text size (the rest of the screen is).
   ink = "#FFFFFF" if white else "var(--em)"
-  sep = '<span style="display:inline-block;width:.28em;height:.28em;border-radius:9px;background:#FF0000;margin:0 .32em;vertical-align:.12em"></span>'
-  return (f'<div class="row" style="gap:.5rem"><img src="{ASSETS}/emblem-light.png" alt="" style="height:{2.3*scale}rem;width:auto;display:block">'
-          f'<div class="col" style="gap:.08rem"><span style="font-size:{1.12*scale}rem;font-weight:600;letter-spacing:-.015em;color:{ink};line-height:1">MatchSlot</span>'
-          f'<span style="font-size:{.52*scale}rem;font-weight:600;letter-spacing:.22em;color:{ink};line-height:1;white-space:nowrap">FIND{sep}BOOK{sep}PLAY</span></div></div>')
+  sep = '<span style="display:inline-block;width:.3em;height:.3em;border-radius:9px;background:#FF0000;margin:0 .34em 0 .16em;vertical-align:.14em"></span>'
+  return (f'<div class="row" style="gap:.6rem"><img src="{ASSETS}/emblem-light.png" alt="" style="height:{64*scale}px;width:auto;display:block;flex:none">'
+          f'<div class="col" style="gap:5px"><span style="font-size:{24*scale}px;font-weight:700;letter-spacing:-.015em;color:{ink};line-height:1">MatchSlot</span>'
+          f'<span style="font-size:{12*scale}px;font-weight:600;letter-spacing:.18em;color:{ink};line-height:1;white-space:nowrap">FIND{sep}BOOK{sep}PLAY</span></div></div>')
 
 def club_logo(c, size=3, extra=""):
   if c.get("logo"):
     return f'<div class="logo" style="width:{size}rem;height:{size}rem;{extra}">{c["logo"]}</div>'
   return f'<div class="logo mono" style="width:{size}rem;height:{size}rem;font-size:{size*0.34}rem;{extra}">{c["mono"]}</div>'
 
+PLAYER_PHOTOS = False   # profile photos are paused today (photo_uploads_paused); the "photos" variant shows them on
+
 def avatar(initials, size=2.2, photo=None):
-  if photo:
+  if photo and PLAYER_PHOTOS:
     return f'<div class="av" style="width:{size}rem;height:{size}rem;background:{photo}"></div>'
   return f'<div class="av" style="width:{size}rem;height:{size}rem;font-size:{size*0.36}rem">{initials}</div>'

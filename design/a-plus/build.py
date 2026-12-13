@@ -13,9 +13,20 @@ def emit(key, variant="", lang="en", scale=1.0, devices=("iphone11", "a17")):
   for d in devices: jobs.append({"name": name, "device": d, "title": title, "variant": variant, "lang": lang, "scale": scale})
 for k in SCREENS: emit(k)
 for k, v in [("my-bookings", "empty"), ("home-in", "new"), ("notifications", "empty"), ("courts", "loading"), ("courts", "error"), ("courts", "long"), ("booking", "bigprice"),
-             ("club-info", "nophoto"), ("profile", "nophoto"), ("profile", "long"), ("chat", "keyboard")]:
+             ("club-info", "nophoto"), ("profile", "long"), ("chat", "keyboard")]:
   emit(k, v, devices=("iphone11",))
-for k in ["home-in", "courts", "club", "booking", "my-bookings"]: emit(k, lang="ar", devices=("iphone11",))
+# profile photos are paused today: every default screen shows initials; this variant shows the same screens with photos on
+import kit, screens
+kit.PLAYER_PHOTOS = True
+for k in ["game", "profile", "chat"]: emit(k, "photos", devices=("iphone11",))
+kit.PLAYER_PHOTOS = False
+# MatchSlot is English-only and stays left-to-right on Arabic-language phones (Aux, aux/090-arabic-ltr): what Arabic
+# changes is the content players and clubs type, rendered in isolation inside the English layout
+_names = [c["name"] for c in screens.CLUBS]
+screens.CLUBS[2]["name"] = "<span dir='rtl' lang='ar' style='unicode-bidi:isolate'>مركز طرابلس للتنس</span>"
+screens.CLUBS[3]["name"] = "<span dir='rtl' lang='ar' style='unicode-bidi:isolate'>ملاعب الميناء</span>"
+for k in ["courts", "my-bookings", "chat"]: emit(k, "arcontent", devices=("iphone11",))
+for c, n in zip(screens.CLUBS, _names): c["name"] = n
 for k in ["home-in", "courts", "club", "booking", "coach", "notifications"]: emit(k, scale=1.35, devices=("a17",))
 json.dump(jobs, open("/home/claude/aplus/out/jobs.json", "w"), indent=0)
 print(len(jobs), "renders")

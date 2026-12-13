@@ -13,7 +13,7 @@ WCSS = """
 .side{width:15.5rem;flex:none;background:var(--surface);border-inline-end:1px solid var(--line);padding:1.1rem .8rem;display:flex;flex-direction:column;gap:.15rem}
 .side .it{display:flex;align-items:center;gap:.7rem;padding:.6rem .7rem;border-radius:10px;font-size:.9rem;font-weight:500;color:var(--ink2)}
 .side .it.on{background:var(--emt);color:var(--emi);font-weight:600}
-.side .grp{font-size:.7rem;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3);padding:1rem .7rem .35rem}
+.side .grp{font-size:.75rem;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3);padding:1rem .7rem .35rem}
 .main{flex:1;min-width:0;padding:1.6rem 2rem 2rem}
 .ttl{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.2rem}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem}
@@ -30,9 +30,9 @@ table.t tr:last-child td{border-bottom:0}
 .tog.off{background:var(--line2)}.tog.off::after{inset-inline-end:auto;inset-inline-start:.2rem}
 .cal{display:grid;border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden;background:var(--surface)}
 .cal .hd{background:var(--surface2);border-bottom:1px solid var(--line);padding:.6rem .7rem;font-size:.8rem;font-weight:600;display:flex;align-items:center;gap:.45rem}
-.cal .tm{font-size:.72rem;color:var(--ink3);padding:.2rem .5rem;border-top:1px solid var(--line);height:2.6rem}
+.cal .tm{font-size:.75rem;color:var(--ink3);padding:.2rem .5rem;border-top:1px solid var(--line);height:2.6rem}
 .cal .cell{border-top:1px solid var(--line);border-inline-start:1px solid var(--line);height:2.6rem;position:relative}
-.bk{position:absolute;display:block;inset-inline:.25rem;border-radius:8px;padding:.3rem .45rem;font-size:.72rem;line-height:1.25;overflow:hidden;z-index:1}
+.bk{position:absolute;display:block;inset-inline:.25rem;border-radius:8px;padding:.3rem .45rem;font-size:.75rem;line-height:1.25;overflow:hidden;z-index:1}
 .bk.pl{background:var(--emt);border:1px solid var(--emt2);color:var(--emi)}
 .bk.wi{background:#EEF1F0;border:1px solid var(--line2);color:var(--ink)}
 .bk.cl{background:repeating-linear-gradient(135deg,#F1F3F2 0 6px,#E6EAE8 6px 12px);border:1px dashed var(--line2);color:var(--ink2)}
@@ -64,7 +64,7 @@ def public_home(variant=""):
   hero = (f'<section style="background:var(--surface);border-bottom:1px solid var(--line)"><div class="wrap" style="padding-top:{3 if narrow else 4.5}rem;padding-bottom:{2.5 if narrow else 3.5}rem;display:grid;grid-template-columns:{"1fr" if narrow else "1.1fr .9fr"};gap:3rem;align-items:center">'
           f'<div><h1 style="margin:0;font-size:{2.6 if narrow else 3.4}rem;line-height:1.05;font-weight:600;letter-spacing:-.035em">Your game.<br>Your court. Your time.</h1>'
           f'<p class="body muted" style="font-size:1.1rem;margin:1rem 0 1.5rem;max-width:34rem">Discover courts, find players and connect with coaches across Lebanon. Free to browse; sign in to book.</p>'
-          f'<div class="search" style="height:3.4rem;max-width:34rem">{ph("magnifying-glass", 21, "var(--ink3)")}<span>Clubs, towns or coaches</span><span class="loc">{ph("map-pin", 15, "var(--red)", "fill")}North Lebanon</span></div></div>'
+          f'<div class="search" style="height:3.4rem;max-width:34rem">{ph("magnifying-glass", 21, "var(--ink3)")}<span>Club or town</span><span class="loc">{ph("map-pin", 15, "var(--red)", "fill")}North Lebanon</span></div></div>'
           + ("" if narrow else f'<div class="card" style="padding:1.2rem;box-shadow:var(--sh2)"><div class="cap" style="font-weight:600;text-transform:uppercase;letter-spacing:.06em">Free tonight</div>' + "".join(f'<div class="row" style="padding:.75rem 0;border-top:{"0" if k==0 else "1px solid var(--line)"};gap:.75rem">{club_logo(c, 2.4)}<div class="grow"><div class="lab" style="font-weight:600">{c["name"]}</div><div class="cap">{c["town"]}</div></div>' + "".join(f'<span class="slot" style="min-width:3.8rem;padding:.35rem"><b class="num" style="font-size:.85rem">{t}</b></span>' for t, p in c["slots"][:2]) + '</div>' for k, c in enumerate(CLUBS[:3]) if c["slots"]) + '</div>')
           + '</div></section>')
   body = (nav + hero + f'<section class="wrap" style="padding-top:2.5rem"><div style="display:grid;grid-template-columns:{"1fr" if narrow else "repeat(3,1fr)"};gap:1rem">{cards}</div></section>'
@@ -88,7 +88,7 @@ def overview(variant=""):
   k = [("Bookings today", "38", "+6 vs last Sunday"), ("Courts in use now", "3 of 4", "until 21:30"), ("To collect today", "$412", "9 bookings unpaid"), ("Walk-ins today", "7", "2 not yet arrived")]
   kp = "".join(f'<div class="card kpi"><div class="cap" style="font-weight:500">{a}</div><div class="v num">{b}</div><div class="cap">{c}</div></div>' for a, b, c in k)
   rows = [("18:00", "Padel 1", "Rania Haddad", "Player", "Arrived", "$32 paid"), ("18:30", "Tennis 1", "Walk-in · Sami", "Desk", "Due", "$22 due"), ("19:00", "Padel 2", "Jad Daher", "Player", "Due", "$32 due"),
-          ("19:30", "Squash 1", "Closed · maintenance", "Block", "—", "—"), ("20:00", "Padel 1", "Lara Haddad", "Player", "Due", "$48 due")]
+          ("19:30", "Squash 1", "Closed · maintenance", "Block", "—", "—"), ("20:00", "Padel 1", "Lara Haddad", "Player", "Due", "$45 due")]
   tr = "".join(f'<tr><td class="num">{t}</td><td>{c}</td><td style="font-weight:500">{n}</td><td><span class="pill">{s}</span></td><td>{"<span class=\'pill em\'>"+st+"</span>" if st=="Arrived" else ("<span class=\'pill warn\'>"+st+"</span>" if st=="Due" else st)}</td><td class="num">{m}</td></tr>' for t, c, n, s, st, m in rows)
   content = (f'<div class="kpis">{kp}</div><div style="display:grid;grid-template-columns:1.6fr 1fr;gap:1rem;margin-top:1rem">'
              f'<div class="card" style="overflow:hidden"><div class="row" style="justify-content:space-between;padding:1rem 1.1rem"><h2 class="h-sec">Next arrivals</h2><a class="lab" style="color:var(--em)">Open calendar</a></div><table class="t"><tr><th>Time</th><th>Court</th><th>Customer</th><th>Source</th><th>Status</th><th>Money</th></tr>{tr}</table></div>'
@@ -102,7 +102,7 @@ def overview(variant=""):
 def calendar(variant=""):
   courts = [("padel", "Padel 1"), ("padel", "Padel 2"), ("tennis", "Tennis 1"), ("squash", "Squash 1")]
   hours = ["16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30"]
-  blocks = {0: [(4, 3, "pl ar", "Rania Haddad", "18:00–19:30 · paid"), (8, 3, "pl", "Lara Haddad", "20:00–21:30 · $48 due")], 1: [(0, 2, "wi", "Walk-in · Karim", "16:00–17:00 · paid"), (6, 3, "pl", "Jad Daher", "19:00–20:30 · due")],
+  blocks = {0: [(4, 3, "pl ar", "Rania Haddad", "18:00–19:30 · paid"), (8, 3, "pl", "Lara Haddad", "20:00–21:30 · $45 due")], 1: [(0, 2, "wi", "Walk-in · Karim", "16:00–17:00 · paid"), (6, 3, "pl", "Jad Daher", "19:00–20:30 · due")],
             2: [(5, 2, "wi", "Walk-in · Sami", "18:30–19:30 · $22 due"), (9, 2, "pl", "Maya Saad", "20:30–21:30")], 3: [(7, 3, "cl", "Closed", "Maintenance 19:30–21:00")]}
   grid = f'<div class="cal" style="grid-template-columns:4.2rem repeat(4,1fr)"><div class="hd"></div>' + "".join(f'<div class="hd" style="border-inline-start:1px solid var(--line)">{sport(s, 16)}{n}</div>' for s, n in courts)
   for r, h in enumerate(hours):
@@ -116,7 +116,7 @@ def calendar(variant=""):
   return admin("Calendar", "Calendar", f'<a class="btn sec" style="height:2.5rem;padding:0 1rem">{ph("prohibit", 17)}Close a court</a><a class="btn pri" style="height:2.5rem;padding:0 1rem">{ph("plus", 17)}Walk-in</a>', head + grid + legend)
 
 def desk(variant=""):
-  arr = [("19:00", "Padel 2", "Jad Daher", "$32 due", False), ("18:30", "Tennis 1", "Walk-in · Sami", "$22 due", False), ("18:00", "Padel 1", "Rania Haddad", "Paid", True), ("20:00", "Padel 1", "Lara Haddad", "$48 due", False)]
+  arr = [("19:00", "Padel 2", "Jad Daher", "$32 due", False), ("18:30", "Tennis 1", "Walk-in · Sami", "$22 due", False), ("18:00", "Padel 1", "Rania Haddad", "Paid", True), ("20:00", "Padel 1", "Lara Haddad", "$45 due", False)]
   lst = "".join(f'<div class="li" style="{"background:var(--emt)" if n=="Jad Daher" else ""}"><span class="num lab" style="width:3rem">{t}</span><div class="grow"><div class="lab" style="font-weight:600">{n}</div><div class="cap">{c}</div></div>{"<span class=\'pill em\'>Arrived</span>" if a else "<span class=\'pill warn num\'>"+m+"</span>"}</div>' for t, c, n, m, a in arr)
   detail = (f'<div class="card" style="padding:1.3rem"><div class="row" style="justify-content:space-between"><div><div class="cap">Booking · Padel 2</div><h2 class="h-title" style="margin-top:.15rem">Jad Daher</h2><div class="body muted num">Sunday 13 Dec · 19:00–20:30 · 90 min</div></div><span class="pill warn">Not arrived</span></div>'
             f'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem;margin-top:1.2rem">' + "".join(f'<div style="padding:.85rem;border:1px solid var(--line);border-radius:12px;background:var(--surface2)"><div class="cap">{a}</div><div class="num" style="font-size:1.3rem;font-weight:600;margin-top:.2rem">{b}</div></div>' for a, b in [("Price", "$32"), ("Paid", "$0"), ("To collect", "$32")]) + '</div>'
@@ -165,7 +165,7 @@ def settings(variant=""):
              f'<div style="margin-top:1rem"><div class="fl">Facilities</div><div class="row" style="gap:.45rem;flex-wrap:wrap">' + "".join(f'<span class="chip {"on" if on else ""}">{x}</span>' for x, on in [("Parking", 1), ("Changing rooms", 1), ("Floodlights", 1), ("Drinking water", 1), ("Café", 0), ("Equipment rental", 0)]) + '</div></div>'
              f'<div class="row" style="justify-content:flex-end;gap:.6rem;margin-top:1.3rem"><a class="btn sec" style="height:2.5rem;padding:0 1rem">Cancel</a><a class="btn pri" style="height:2.5rem;padding:0 1.1rem">Save changes</a></div></div>'
              f'<div class="col" style="gap:1rem"><div class="card" style="padding:1.3rem"><h2 class="h-sec">Payments</h2><div class="li" style="padding:.8rem 0 0;border:0"><div class="grow"><div class="lab">Players pay at the club desk</div><div class="cap">Online payment is not active</div></div><div class="tog"></div></div>'
-             f'<div style="margin-top:1rem">{f("Service fee per booking", "$3.00")}</div></div>'
+             f'<p class="cap" style="margin:.8rem 0 0">MatchSlot charges no fee on bookings paid at the club.</p></div>'
              f'<div class="card" style="padding:1.3rem"><h2 class="h-sec">Logo and photos</h2><div class="row" style="gap:.6rem;margin-top:.9rem">{club_logo(CLUBS[0], 4)}' + "".join(f'<div style="width:4rem;height:4rem;border-radius:12px;background:linear-gradient(160deg,#3C86A8,#1D4E66)"></div>' for _ in range(2)) + f'<div style="width:4rem;height:4rem;border-radius:12px;border:1.5px dashed var(--line2);display:flex;align-items:center;justify-content:center;color:var(--ink3)">{ph("plus", 20)}</div></div><p class="cap" style="margin:.7rem 0 0">Photos appear on the club page after MatchSlot screening.</p></div></div></div>')
   return admin("Settings", "Settings", "", content)
 
