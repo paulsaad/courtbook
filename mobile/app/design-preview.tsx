@@ -52,7 +52,7 @@ function DesignPreview() {
       <Text variant="caption">Captions at 13 points, the smallest text in the app.</Text>
 
       <Section title="Buttons">
-        <Button label="Reserve court" onPress={() => {}} />
+        <Button label="Reserve: you pay at the club" onPress={() => {}} />
         <Button label="Directions" variant="secondary" onPress={() => {}} />
         <Button label="Reserving…" busy onPress={() => {}} />
       </Section>

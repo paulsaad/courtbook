@@ -42,7 +42,7 @@ export function reserveButton(i: ReserveButtonInput): { label: string; disabled:
     : i.modePending ? "Checking the club…"
     : i.feeOnline ? "Reserve and pay fee"
     : !i.atDesk ? ONLINE_PAYMENT_UNAVAILABLE_LABEL
-    : "Reserve court";
+    : "Reserve: you pay at the club";   // shared spec §6 (A+, both platforms): the active contract, pay at the club
   const inApp = i.atDesk || !!i.feeOnline;
   const disabled = i.phase === "idle" && (!i.online || (i.signedIn && (i.blocked || !!i.held || !inApp || !i.priceKnown)));
   return { label, disabled };

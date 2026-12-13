@@ -529,7 +529,10 @@ export default function Club() {
             ) : detailsProblem ? (
               <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite" testID="details-problem">{detailsProblem}</Text>
             ) : atDesk || (feeClub && fee === 0) ? (
-              <Text variant="caption">Nothing is charged in the app.{cutoff !== null ? ` Free cancellation up to ${cutoff} h before.` : ""}</Text>
+              // shared spec §6 (A+, the website's footnote): the active contract in one line
+              <Text variant="caption" testID="pay-at-club-note">{atDesk
+                ? ["Confirmed straight away", "nothing is paid through the app", ...(cutoff !== null ? [`free cancellation until ${cutoff} h before`] : [])].join(" · ")
+                : `Nothing is charged in the app.${cutoff !== null ? ` Free cancellation up to ${cutoff} h before.` : ""}`}</Text>
             ) : feeClub ? (
               <Text variant="caption">{feeOnlineNote(money(fee), clubPay.data?.holdMinutes)}</Text>
             ) : mode.isSuccess ? (
