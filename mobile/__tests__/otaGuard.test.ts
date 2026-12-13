@@ -48,7 +48,7 @@ describe("OTA guard", () => {
 describe("OTA guard --runner-env (WS13, 13 Dec): the publishing step's own environment", () => {
   const G = join(__dirname, "..", "scripts", "ota-guard.mjs");
   const clean = () => { const e: Record<string, string> = { ...process.env } as Record<string, string>; for (const k of Object.keys(e)) if (k.startsWith("EXPO_PUBLIC_")) delete e[k]; return e; };
-  const rr = (extra: Record<string, string>) => { const r = spawnSync("node", [G, "--runner-env"], { encoding: "utf8", env: { ...clean(), ...extra } }); return { code: r.status, out: r.stdout + r.stderr }; };
+  const rr = (extra: Record<string, string>) => { const r = spawnSync("node", [G, "--runner-env"], { encoding: "utf8", env: { ...clean(), ...extra } as NodeJS.ProcessEnv }); return { code: r.status, out: r.stdout + r.stderr }; };
   it("R1 no switch set: allowed (does not depend on the database checks)", () => { expect(rr({}).code).toBe(0); });
   it.each(["EXPO_PUBLIC_PUSH", "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_E2E", "EXPO_PUBLIC_PAYMENT_DEV_SERVER"])("R2 %s set (even empty): refused, value never printed", (n) => {
     const a = rr({ [n]: "1-secretvalue" }); expect(a.code).toBe(1); expect(a.out).toContain(n); expect(a.out).not.toContain("secretvalue");
