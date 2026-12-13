@@ -74,3 +74,27 @@ correctly, because they are real changes.
    the remove's in-transaction check (E1) stays the primary proof.
 
 No staging write, no repeat of retirement or removal, no instruction to sign into removed fixture accounts.
+
+## Reconciliation, 13 Dec (successor proposal) — two separate claims, two separate strengths
+
+| Claim | Evidence | Strength |
+|---|---|---|
+| **T. The fixture removal deleted or changed no real row.** | #358 ran in one transaction that locked every public table, hashed every non-fixture row of every public table (incl. `push_events` and `deletion_worker`) inside that transaction before and after the deletes, and committed only because both multisets were equal (`fx_same`). Retire (#355) deletes only fixture accounts' Auth sessions and refresh tokens (no public table). The checks #354/#356/#359 are read-only. | **Proven** (direct, in-transaction) |
+| **S. The 17 `push_events` rows that disappeared between the census before (18:11 UTC) and after (22:04 UTC) were removed by the scheduled 1-day retention.** | Only three code paths delete `push_events` (sender, retention, fixture remove); the sender cannot run (push off, no schedule); the remove is excluded by T; the 15-minute schedule ran in that window (`deletion_worker` heartbeat changed); the only staging run whose marks fit the window by age is #350 (11 Dec 18:58–19:07 UTC); a local reproduction gives exactly the observed pattern. | **Plausible, consistent with every piece of evidence, not proven.** The rows' timestamps are gone and the census recorded only a count and a hash. A manual delete in the SQL editor in that window cannot be excluded by code review. |
+
+What the pending read-only staging queries can and cannot show:
+
+| Query | If the answer is… | It shows | It does not show |
+|---|---|---|---|
+| `select last_run_at, last_counts -> 'pushRetention' from deletion_worker;` | `last_run_at` within ~30 min | the schedule and the retention step are running now | that they removed these 17 rows |
+| `select count(*) filter (where at < now() - interval '1 day 30 minutes') as overdue, count(*) as total from push_events;` | `overdue` = 0 | marks older than a day are being removed now | which rows were removed on 12 Dec |
+| either | `last_run_at` stale, or `overdue` > 0 | **the retention is NOT running**: then S loses its mechanism and the 17 rows are **unexplained** | — |
+
+Supabase's API log (kept about one day: until ≈ 19:00 UTC 13 Dec for the 19:00–19:40 UTC 12 Dec calls) can show
+`push_maintenance` calls in that window — again the mechanism, not the rows.
+
+**Register wording (proposed):** "Unrelated-data preservation by the fixture operations: **PASS (proven in-transaction)**.
+Change between the two censuses: 17 `push_events` rows (internal notification marks: a kind code, an account or game id and a timestamp, no message content;
+push is off, so no alert was lost) and the worker heartbeat; **explained as scheduled retention, not proven**; closed as
+accepted only if the two queries show the retention running." For future campaigns, census v2 immediately before and
+after each operation, and `compare_census_v2.py`, separate the two claims by construction.
