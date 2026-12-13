@@ -1,0 +1,17 @@
+[
+ {"id":"01-home-signed-out","path":"/"},
+ {"id":"02-home-signed-in","path":"/","signedIn":true},
+ {"id":"03-courts","path":"/courts","signedIn":true},
+ {"id":"04-club-info","path":"/club/834e9c92-d862-4315-85c3-980012fcd502?tab=info","signedIn":true},
+ {"id":"05-club-date-duration","path":"/club/834e9c92-d862-4315-85c3-980012fcd502","signedIn":true},
+ {"id":"06-club-slots","path":"/club/834e9c92-d862-4315-85c3-980012fcd502","signedIn":true,"steps":[{"scroll":420}]},
+ {"id":"07-booking-confirmation","path":"/booking/b0000001-0000-4000-8000-000000000001","signedIn":true},
+ {"id":"08-my-bookings","path":"/bookings","signedIn":true},
+ {"id":"09-games","path":"/games","signedIn":true},
+ {"id":"10-game-details","path":"/game/9a000000-0000-4000-8000-000000000002","signedIn":true},
+ {"id":"11-coach-directory","path":"/coaches","signedIn":true},
+ {"id":"12-coach-profile","path":"/coaches/c0ac0001-0000-4000-8000-000000000001?club=834e9c92-d862-4315-85c3-980012fcd502","signedIn":true},
+ {"id":"13-profile","path":"/profile","signedIn":true},
+ {"id":"14-notifications-bell","path":"/activity","signedIn":true},
+ {"id":"15-messages","path":"/messages","signedIn":true}
+]

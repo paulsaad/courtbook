@@ -7,7 +7,8 @@ import { color as palette } from "../lib/theme";
  */
 export type IconName =
   | "home" | "court" | "calendar" | "person" | "bell" | "pin" | "chevronRight" | "chevronDown"
-  | "back" | "close" | "check" | "plus" | "minus" | "send" | "chat" | "clock" | "players" | "coach" | "info" | "compass" | "heart" | "heartFilled" | "search" | "offline" | "alert" | "camera";
+  | "back" | "close" | "check" | "plus" | "minus" | "send" | "chat" | "clock" | "players" | "coach" | "info" | "compass" | "heart" | "heartFilled" | "search" | "offline" | "alert" | "camera"
+  | "homeFill" | "courtFill" | "playersFill" | "calendarFill" | "personFill";   // VISUAL LAB: selected-state pairs
 
 export function Icon({ name, size = 24, color = palette.ink, strokeWidth = 1.8 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   const p = { fill: "none", stroke: color, strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -37,6 +38,12 @@ export function Icon({ name, size = 24, color = palette.ink, strokeWidth = 1.8 }
       {name === "search" && (<><Circle {...p} cx={10.5} cy={10.5} r={6} /><Path {...p} d="m15 15 5 5" /></>)}
       {name === "offline" && (<><Path {...p} d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0" /><Circle {...p} cx={12} cy={19.2} r={0.6} /><Path {...p} d="M3.5 3.5l17 17" /></>)}
       {name === "alert" && (<><Path {...p} d="M12 3.5 21.5 20h-19z" /><Path {...p} d="M12 10v4.5M12 17.2v.1" /></>)}
+      {/* VISUAL LAB: filled selected states (same outlines, filled; inner lines knocked out in white) */}
+      {name === "homeFill" && (<><Path {...p} fill={color} d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z" /></>)}
+      {name === "courtFill" && (<><Rect {...p} fill={color} x={4} y={3} width={16} height={18} rx={1.5} /><Line {...p} stroke="#FFFFFF" x1={6.5} y1={12} x2={17.5} y2={12} /><Line {...p} stroke="#FFFFFF" x1={12} y1={7} x2={12} y2={17} /></>)}
+      {name === "playersFill" && (<><Circle {...p} fill={color} cx={8} cy={8} r={3} /><Circle {...p} fill={color} cx={16.5} cy={8} r={3} /><Path {...p} fill={color} d="M2.5 19c.6-3 2.7-4.6 5.5-4.6s4.9 1.6 5.5 4.6zM13.5 14.6c.9-.2 2-.2 3-.2 2.8 0 4.9 1.6 5.5 4.6h-7.4" /></>)}
+      {name === "calendarFill" && (<><Rect {...p} fill={color} x={3.5} y={5} width={17} height={15.5} rx={2} /><Path {...p} stroke="#FFFFFF" d="M3.5 10h17" /><Path {...p} d="M8 3v4M16 3v4" /></>)}
+      {name === "personFill" && (<><Circle {...p} fill={color} cx={12} cy={8.5} r={4} /><Path {...p} fill={color} d="M4 21c1.2-4 4.3-6 8-6s6.8 2 8 6z" /></>)}
       {name === "compass" && (<><Circle {...p} cx={12} cy={12} r={8.5} /><Path {...p} d="m15.5 8.5-2 5-5 2 2-5z" /></>)}
     </Svg>
   );

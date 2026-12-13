@@ -69,18 +69,18 @@ export function GameCard({ row, onPress, now, label: forced }: { row: OpenGameRo
 
 const styles = StyleSheet.create({
   card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
-  pressed: { backgroundColor: "#FBF9F4" },
+  pressed: { backgroundColor: color.pressed },
   top: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs },
   when: { flexShrink: 1, minWidth: 160 },
   eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   eyebrow: { flexShrink: 1, color: color.cedar },   // sport headings in emerald, never red (review, 4 Dec)
   time: { fontFamily: font.score, fontSize: 26, lineHeight: 30, color: color.ink },   // Inter is ~25% wider than the former narrow face (3 Dec)
-  mode: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: "#EEEAE1", borderWidth: 1, borderColor: color.line },
+  mode: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: color.rule, borderWidth: 1, borderColor: color.line },
   modeOpen: { backgroundColor: color.cedarSoft, borderColor: "#BFDFCB" },
   modeText: { fontFamily: font.semibold, fontSize: 13, lineHeight: 17, color: color.muted },
   modeTextOpen: { color: color.cedarDeep },
   club: { fontFamily: font.display, fontSize: 18, lineHeight: 23, color: color.ink },
-  panel: { backgroundColor: "#F7F4ED", borderRadius: radius.md, padding: space.md, gap: space.sm },
+  panel: { backgroundColor: color.panel, borderRadius: radius.md, padding: space.md, gap: space.sm },
   organiser: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   organiserText: { flex: 1, fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: color.ink },
   organiserName: { fontFamily: font.semibold },

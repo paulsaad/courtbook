@@ -4,6 +4,7 @@ import { Text } from "./Text";
 import { color, font } from "../lib/theme";
 import { installedVariant as appVariant } from "../lib/appIdentity";
 import { APP_NAME } from "../lib/brand";
+import { LAB } from "../lib/visualLab";
 
 /**
  * MatchSlot branding in the app (Paul, 3 Dec 2026). Only the approved artwork, exported by brand/exports.py from
@@ -35,7 +36,8 @@ export function Emblem({ width, dark = false }: { width: number; dark?: boolean 
 /** The slogan grows with the phone's text size only this far; above 1.3 the brand is stacked anyway. */
 export const SLOGAN_MAX_SCALE = 1.3;
 
-export function HomeBrand({ size = 120, actions }: { size?: number; actions?: ReactNode }) {
+export function HomeBrand({ size: size0 = 120, actions }: { size?: number; actions?: ReactNode }) {
+  const size = LAB === "A" ? 72 : LAB === "B" ? 52 : size0;   // VISUAL LAB: a smaller brand block
   // Narrow screens and large text stack the name under the emblem; the emblem itself keeps its size (review, 4 Dec).
   const { width, fontScale } = useWindowDimensions();
   const stacked = width < 360 || fontScale >= 1.3;
@@ -50,7 +52,7 @@ export function HomeBrand({ size = 120, actions }: { size?: number; actions?: Re
     <View style={[styles.homeRow, beside && styles.homeRowUnderActions, stacked && styles.homeStacked]} accessible accessibilityRole="header" accessibilityLabel={`${APP_NAME}. Find, book, play.`} testID={stacked ? "home-brand-stacked" : "home-brand"}>
       <Emblem width={size} />
       <View style={[{ flexShrink: 1, gap: 6 }, beside && styles.textUnderActions, stacked && styles.homeStackedText]} testID="home-brand-text">
-        <Text style={[styles.name, stacked && { textAlign: "center" }]}>{APP_NAME}</Text>
+        <Text style={[styles.name, LAB === "A" && { fontSize: 24, lineHeight: 28 }, LAB === "B" && { fontSize: 20, lineHeight: 24, fontFamily: font.semibold }, stacked && { textAlign: "center" }]}>{APP_NAME}</Text>
         {/* the slogan's separators are red marks (graphics), not red text */}
         <View style={[styles.sloganRow, stacked && { justifyContent: "center" }]} accessible={false} testID="home-slogan">
           <Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>FIND</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>BOOK</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>PLAY</Text>
@@ -108,7 +110,7 @@ const styles = StyleSheet.create({
   actionsCorner: { position: "absolute", top: 0, right: 0, zIndex: 1 },
   actionsRow: { flexDirection: "row", justifyContent: "flex-end", marginBottom: 4 },
   homeRowUnderActions: { alignItems: "flex-end" },
-  textUnderActions: { paddingTop: 52 },
+  textUnderActions: { paddingTop: LAB ? 0 : 52 },
   homeStacked: { flexDirection: "column", alignItems: "center", alignSelf: "stretch", gap: 12 },
   homeStackedText: { alignItems: "center" },
   name: { fontFamily: font.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: color.cedar },

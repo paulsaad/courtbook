@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, type PressableProps } from "react-native";
 import { color, font, radius, TOUCH, MAX_FONT_SCALE } from "../lib/theme";
+import { LAB } from "../lib/visualLab";
 
 type Props = Omit<PressableProps, "children" | "style"> & {
   label: string;
@@ -49,7 +50,7 @@ const styles = StyleSheet.create({
   inactive: { opacity: 0.5 },
   disabled: { backgroundColor: color.line },
   pressed: { opacity: 0.85 },
-  text: { fontFamily: font.semibold, fontSize: 17 },   // buttons: Inter SemiBold (brand)
+  text: { fontFamily: LAB ? font.medium : font.semibold, fontSize: LAB === "B" ? 16 : 17 },   // buttons: Inter SemiBold (brand)
   textOnPrimary: { color: color.onDark },
   textPlain: { color: color.ink },
   textDanger: { color: color.danger },

@@ -1,5 +1,7 @@
 import Svg, { Circle, Line, Rect } from "react-native-svg";
 import { color as palette } from "../lib/theme";
+import { LAB } from "../lib/visualLab";
+import { SportGlyph } from "./SportGlyph";
 
 /** Each sport drawn from its own court plan, in red like painted court lines. Unknown sports get the "other" mark, never nothing. */
 export const SPORTS = ["padel", "tennis", "football", "basketball", "volleyball", "squash", "badminton", "table_tennis", "other"] as const;
@@ -9,6 +11,7 @@ export function SportMark({ sport, size = 28, color = palette.red }: { sport: st
   const p = { fill: "none", stroke: color, strokeWidth: 1.5 };
   const net = { ...p, strokeWidth: 2.3 };
   const s = (SPORTS as readonly string[]).includes(sport) ? sport : "other";
+  if (LAB) return <SportGlyph sport={s} size={size} color={LAB === "B" && color === palette.red ? palette.cedar : color} />;   // VISUAL LAB (B: emerald where the court plan was red)
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
       {s === "padel" && (<><Rect {...p} x={4} y={2.5} width={16} height={19} rx={1} /><Line {...net} x1={4} y1={12} x2={20} y2={12} /><Line {...p} x1={4} y1={7.5} x2={20} y2={7.5} /><Line {...p} x1={4} y1={16.5} x2={20} y2={16.5} /><Line {...p} x1={12} y1={7.5} x2={12} y2={16.5} /></>)}

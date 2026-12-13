@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: color.cedarSoft, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 },
   chipText: { fontFamily: font.semibold, fontSize: 14, lineHeight: 18, color: color.cedarDeep },
-  notAvailable: { backgroundColor: "#F7F3EB", borderRadius: 10, padding: 10 },
+  notAvailable: { backgroundColor: color.panel, borderRadius: 10, padding: 10 },
   notAvailableText: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.muted },
 
   courtsCard: { paddingVertical: 0, paddingRight: 0 },

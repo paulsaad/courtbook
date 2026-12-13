@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, type ViewStyle } from "react-native";
 import type { ReactNode } from "react";
 import { Text } from "./Text";
 import { color, font, TOUCH } from "../lib/theme";
+import { LAB } from "../lib/visualLab";
 import { haptic } from "../lib/haptics";
 
 /**
@@ -39,7 +40,7 @@ const styles = StyleSheet.create({
   on: { backgroundColor: color.cedar, borderWidth: 1, borderColor: color.cedar },
   off: { backgroundColor: color.card, borderWidth: 1, borderColor: "#D5D9D6" },
   text: { fontFamily: font.medium, fontSize: 15, color: color.ink },
-  textOn: { fontFamily: font.semibold, color: color.onDark },
+  textOn: { fontFamily: LAB ? font.medium : font.semibold, color: color.onDark },
   sportOn: { backgroundColor: color.cedar, borderWidth: 1, borderColor: color.cedar },
   sportTextOn: { color: color.onDark },
 });

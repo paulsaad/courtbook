@@ -1,3 +1,4 @@
+import { LAB } from "./visualLab";
 /**
  * Design tokens. Every colour, size and radius in the app comes from here, so the visual pass
  * after the screen designs are approved is a change to this file, not to every screen.
@@ -21,7 +22,7 @@
  * Functional colours (danger, warnings, booked) are unchanged so states stay readable. The page background is the
  * MatchSlot off-white #F7F8F5 (Paul, 3 Dec), shared with the website.
  */
-export const color = {
+const baseColor = {
   night: "#002A19", // hero surfaces, tickets (MatchSlot dark emerald)
   cedar: "#063D30", // primary actions, free slots, success (MatchSlot primary emerald)
   cedarDeep: "#063D30", // green text on light surfaces (11.5:1 on ground)
@@ -46,17 +47,34 @@ export const color = {
   emptySlot: "#7D7565", // dashed open-spot circles, 4.6:1 on white
   onDark: "#FFFFFF",
   onDarkMuted: "#CFE6D8",
+  // were hard-coded warm values in components (13 Dec audit): same values here, so the current look is unchanged
+  panel: "#F7F4ED", // game card panel, sheets' pressed rows, club info "not available"
+  pressed: "#FBF9F4", // pressed card
+  rule: "#EEEAE1", // inner dividers (ticket rows, game requests)
+  track: "#E8E3D8", // segmented control track
 } as const;
+
+// VISUAL LAB (aux/090-visual-lab only): direction A = refined existing, B = premium minimal. Tokens only.
+const labColor: Record<string, Partial<Record<keyof typeof baseColor, string>>> = {
+  A: { line: "#E6E8E5", requestedSoft: "#EEF0EE", requestedInk: "#4A5450", booked: "#5E6662", panel: "#F3F5F3", pressed: "#F6F7F5", rule: "#ECEEEB", track: "#ECEEEB" },
+  B: { ground: "#FFFFFF", line: "#ECEEEB", requestedSoft: "#F1F2F0", requestedInk: "#4A5450", cedarSoft: "#E6F0EB", booked: "#5E6662", panel: "#F5F6F4", pressed: "#F7F8F6", rule: "#F0F1EF", track: "#F1F2F0" },
+};
+export const color = { ...baseColor, ...(labColor[LAB] ?? {}) } as unknown as typeof baseColor;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 } as const;
 
-export const radius = { sm: 10, md: 14, lg: 18, xl: 22, pill: 999 } as const;
+const baseRadius = { sm: 10, md: 14, lg: 18, xl: 22, pill: 999 } as const;
+const labRadius: Record<string, Partial<Record<keyof typeof baseRadius, number>>> = {
+  A: { sm: 12, md: 12, lg: 16, xl: 20 },
+  B: { sm: 10, md: 12, lg: 14, xl: 16 },
+};
+export const radius = { ...baseRadius, ...(labRadius[LAB] ?? {}) } as unknown as typeof baseRadius;
 
 /**
  * Typefaces (SIL Open Font License, files in assets/fonts). Custom fonts carry their weight in the
  * family name, so components set fontFamily and never fontWeight (Android otherwise substitutes).
  */
-export const font = {
+const baseFont = {
   regular: "Inter_400Regular",
   medium: "Inter_500Medium",
   semibold: "Inter_600SemiBold",
@@ -68,6 +86,11 @@ export const font = {
   score: "Inter_700Bold", // times, prices, counts
   scoreSemi: "Inter_600SemiBold",
 } as const;
+const labFont: Record<string, Partial<Record<keyof typeof baseFont, string>>> = {
+  A: { display: "Inter_600SemiBold", displayHeavy: "Inter_700Bold", score: "Inter_600SemiBold" },
+  B: { display: "Inter_600SemiBold", displayHeavy: "Inter_600SemiBold", score: "Inter_600SemiBold", bold: "Inter_600SemiBold" },
+};
+export const font = { ...baseFont, ...(labFont[LAB] ?? {}) } as unknown as typeof baseFont;
 
 /** Legacy size set used by M1 placeholder screens; new screens use components/Text variants. */
 export const text = {

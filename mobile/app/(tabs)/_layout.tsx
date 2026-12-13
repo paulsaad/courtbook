@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBarStrip } from "../../components/StatusBarStrip";
 import { Icon, type IconName } from "../../components/Icon";
 import { color, font } from "../../lib/theme";
+import { LAB } from "../../lib/visualLab";
 import { useSession } from "../../lib/session";
 
 /**
@@ -16,8 +17,8 @@ const BAR_TOP_PADDING = 8;
 function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
   return (
     <View style={{ alignItems: "center" }}>
-      <View style={{ position: "absolute", top: -8 - BAR_TOP_PADDING, width: 28, height: 3, borderRadius: 2, backgroundColor: focused ? color.red : "transparent" }} />
-      <Icon name={name} color={focused ? color.cedar : color.muted} strokeWidth={focused ? 2.1 : 1.8} />
+      <View style={{ position: "absolute", top: -8 - BAR_TOP_PADDING, width: 28, height: 3, borderRadius: 2, backgroundColor: focused && LAB !== "B" ? color.red : "transparent" }} />
+      <Icon name={LAB && focused ? (`${name}Fill` as IconName) : name} color={focused ? color.cedar : color.muted} strokeWidth={LAB ? 1.75 : focused ? 2.1 : 1.8} />
     </View>
   );
 }

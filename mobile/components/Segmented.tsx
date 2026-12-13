@@ -25,7 +25,7 @@ const styles = StyleSheet.create({
   // Approved Club Info handoff §4A: 12 pt track, 10 pt white thumb with a hairline, SemiBold ink when
   // selected, Regular muted otherwise. The track keeps its darker limestone so it stays visible on the
   // limestone page.
-  track: { flexDirection: "row", padding: 4, gap: 4, borderRadius: 12, backgroundColor: "#E8E3D8" },
+  track: { flexDirection: "row", padding: 4, gap: 4, borderRadius: 12, backgroundColor: color.track },
   seg: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "transparent" },
   segOn: { backgroundColor: color.card, borderColor: color.line },
   text: { fontFamily: font.regular, fontSize: 15, color: color.muted },
