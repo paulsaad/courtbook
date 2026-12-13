@@ -41,7 +41,7 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-28">
       <Link href={club ? `/club/${club.slug}/coaches` : "/"} className="text-sm text-muted">‹ Coaches</Link>
       <div>
-        <div className="flex items-baseline justify-between"><h1 className="text-[28px] font-bold tracking-[-0.02em]">{card.name ?? "Coach"}</h1><span className="text-lg font-semibold">${Number(card.price_usd).toFixed(0)}/h</span></div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3"><h1 className="text-[28px] font-bold tracking-[-0.02em]">{card.name ?? "Coach"}</h1><span className="text-lg font-semibold">${Number(card.price_usd).toFixed(0)}/h</span></div>
         <p className="text-sm text-muted">{sportList(card.sports, sportNames)}{card.levels.length ? ` · ${codeList(card.levels)}` : ""}</p>
         {card.bio && <p className="mt-2">{card.bio}</p>}
         {myCoach !== id && <CoachReport coachId={id} name={card.name} />}
