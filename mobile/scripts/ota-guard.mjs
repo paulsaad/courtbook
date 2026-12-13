@@ -12,8 +12,19 @@ const { checkBuildEnv, BuildGuardError, forbiddenFromRequirements } = require(".
 const { checkReleaseRuntime, RuntimeError } = require("../config/releaseRuntime.js");
 const { checkBackendStage, BackendStageError, repoMigrations } = require("../config/backendStage.js");
 
-const [app, envFile, namesFile] = process.argv.slice(2);
 const refuse = (m) => { console.log(`::error::${m} Nothing was published.`); process.exit(1); };
+// WS13 (13 Dec): `--runner-env`, run inside the publishing step itself. The bundle inlines EXPO_PUBLIC_* from this process
+// as well as from the EAS environment checked below, so no switch the build guard forbids (release/requirements.json
+// "forbiddenBuildEnv") may be set in the runner's own environment, even empty. Names only; values are never printed.
+if (process.argv[2] === "--runner-env") {
+  let forbidden;
+  try { forbidden = forbiddenFromRequirements(); } catch { refuse("release/requirements.json has no forbiddenBuildEnv list."); }
+  const set = forbidden.filter((n) => Object.prototype.hasOwnProperty.call(process.env, n));
+  if (set.length) refuse(`${set.join(", ")} set in the publishing step's own environment.`);
+  console.log(`OTA guard: none of the ${forbidden.length} forbidden switches is set in the publishing step's environment.`);
+  process.exit(0);
+}
+const [app, envFile, namesFile] = process.argv.slice(2);
 const PROFILE = { staging: "staging", live: "preview", pilot: "pilot" };
 if (!PROFILE[app]) refuse(`Unknown app "${app}".`);
 let text;
