@@ -30,8 +30,15 @@ staff — removed, demoted, closing, suspended): 826 checks; on the drafts as re
 `club_member_can`, `club_member_rank_at_least`, `is_staff_of`, `assert_club_editor_as`) treat a caller whose account
 closure has started as having no club rank. Same signatures, grants and FOR SHARE locking. On a scratch copy with it
 applied: **closing 0 through** (all 59 refused), every other caller unchanged. It belongs in draft 0140 (migration
-0136) and changes its sha, the manifest and `local_build`: a reviewed-backend change. Not yet run: the full club090
-suite with it applied (the next step if Paul accepts).
+0136) and changes its sha, the manifest and `local_build`: a reviewed-backend change.
+
+**Trial (13 Dec, scratch branch never pushed, `0221ed0e`): the correction folded into drafts 0140 and 0153, full local
+qualification** (`evidence/c4/matrix_0221ed0e_fr1`): 52 of 54 club090 suites pass, core suite 407/0, privileges
+(helper grants, strict, inventory) PASS, `REVOKED=1` matrix: **closing 0 through**, suspended 45 (R-2), every other
+caller exact. The two failures are artefacts of the trial method, not of the correction: `draft_definitions` (the
+trial appended second definitions instead of editing the first, and `is_staff_of`'s replacement is not yet on the
+listed replacements) and `setup_boundaries_controls` (control "generic" searches `club_can`'s old line text). A real
+fold-in edits the definitions in place and updates both.
 
 ### Decision R-2 (Paul)
 

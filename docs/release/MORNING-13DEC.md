@@ -10,7 +10,7 @@ loaded, activated or changed in any setting overnight.
 |---|---|---|
 | Final backend (reviewed) | #441 `6c1b7da5ecd16070fe664cd9948bf312e9d29806` · drafts as at `b65541aa` · `local_build` `bf891d4ddf74de03feca33454adcbdbd` | unchanged; preserved |
 | Integration (backend + int + promotion tooling) | #455 `54a64f81d674e06026412987303c61492e99a9a5` | preserved; CI green except by-design stage-compat |
-| Overnight work (on top of #455) | #457 `prep/090-overnight`, head after `ef3608ee` (tests, tooling, docs only; no draft or migration touched) | **DO NOT MERGE** draft PR, opened only for CI |
+| Overnight work (on top of #455) | #457 `prep/090-overnight` (tests, tooling, docs only; no draft or migration touched) | **DO NOT MERGE** draft PR; CI at `b2e9b25d`: **all green** (browser-journeys incl. the Saturday target, database-regression) except the by-design website stage-compat (60 missing at 0135, 0 regressions) |
 | Mobile candidate (Aux) | #454 p8 `6855d76c` (proposal head `6dfc206d`; attested `bf891d4d`, 82 of 83 operations) | Aux's; uses the old price journey (fails on Beirut Sundays) |
 | Backup | #453 `ops/backup-daily-prep` `fb575f55` (on `953e4f02`) | schedule still commented out; nothing active |
 | Others | #450 `a7b409b8`, #451 `adbb8f4e`, #453 base `953e4f02` | preserved |
@@ -32,7 +32,8 @@ loaded, activated or changed in any setting overnight.
 4. **F-R1 — a security gap: a club member whose account closure has started keeps club powers for up to ~1 h**
    (customer phones, money, payments, drawers, invitations). A six-function correction is ready and proven on a copy;
    **you decide whether it goes into the final backend** (it changes draft 0140/0153 and so the manifest; Aux must
-   re-attest). Recommendation: **yes, before the freeze.**
+   re-attest). Trial with it folded in: 52 of 54 suites, core 407/0, privileges PASS, closing accounts refused on all
+   59 paths (the 2 failures are the trial's own method). Recommendation: **yes, before the freeze.**
 5. **R-2: should a platform-suspended account keep club powers?** Today yes. Recommendation: no (money and
    customer data).
 6. **F-A1: admins read full customer phone lists without a record.** Recommendation: record and mask for
