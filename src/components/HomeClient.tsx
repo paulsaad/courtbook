@@ -76,7 +76,9 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
       <section data-testid="home-hero">
         <div className={`${container} grid gap-6 pb-2 pt-4 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-center lg:gap-16 lg:pb-6 lg:pt-12`}>
           <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
-            <div className="min-h-[64px] pr-[104px] lg:hidden"><HomeLockup /></div>
+            {/* the Bell and Messages buttons sit fixed at the top right (TabBar); below 360 px wide (large text) the lockup
+                moves under them instead of beside them, so nothing overlaps */}
+            <div className="min-h-[64px] pr-[112px] max-[359px]:pr-0 max-[359px]:pt-[52px] lg:hidden"><HomeLockup /></div>
             <Slogan className="hidden text-[14px] tracking-[0.22em] text-turf lg:block" />
             <div className="flex flex-col gap-1.5 lg:gap-4">
               <h1 className="text-[27px] font-semibold leading-[1.15] tracking-[-0.022em] lg:text-[52px] lg:leading-[1.05]">Your game. Your court. <br className="hidden lg:block" />Your time.</h1>
