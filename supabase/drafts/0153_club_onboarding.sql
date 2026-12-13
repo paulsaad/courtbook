@@ -487,3 +487,145 @@ begin
   return new;
 end $$;
 revoke all on function clubs_admin_guard() from public, anon, authenticated;
+
+-- ------------------------------------------------------------------ coach listing: visibility and moderation
+-- Review of #458 (13 Dec, COACH-AUDIT-090.md C-1, C-2, C-3; approved by Paul for 0.9.0). In this draft because it is
+-- the draft that decides which clubs a viewer can see (club_id_readable_by_me, the retired-fixture rule) and uses the
+-- account bar of 0140; a new file would renumber 0149 (the strict grants file must stay last). No coach booking and no
+-- coaching payment is introduced.
+--   C-3: an administrative block, separate from the coach's own pause (coaches.active). Only an admin sets or lifts it
+--        (admin_block_coach / admin_unblock_coach, logged); the coach can pause and reactivate, never lift a block. A
+--        direct table write of the block columns by anyone but an admin is refused (trigger).
+--   C-1: a coach is listed only while active, not blocked, and the account is neither suspended nor under closure
+--        (club_powers_barred, 0140). Lifting a suspension or a block lists the coach again.
+--   C-2: listed means approved at a club THIS viewer can read (club_id_readable_by_me: published, demo switch, a member,
+--        an admin, or a club the viewer has history with; never a retired device-test fixture). Every read path asks
+--        the same question: the directory, a club's coaches, the coach page, availability, the coaches table and the
+--        coach-club rows read directly.
+alter table coaches add column if not exists blocked_at timestamptz,
+                    add column if not exists blocked_by uuid references profiles(id) on delete set null,
+                    add column if not exists block_reason text;
+alter table coaches drop constraint if exists coaches_block_reason_len;
+alter table coaches add constraint coaches_block_reason_len check (char_length(coalesce(block_reason, '')) <= 500);
+alter table moderation_log drop constraint if exists moderation_log_action_check;
+alter table moderation_log add constraint moderation_log_action_check check (action = any (array['resolve', 'reopen', 'suspend',
+  'unsuspend', 'hide_message', 'legal_hold_on', 'legal_hold_off', 'clear_text', 'hide_photo', 'view_photo_evidence',
+  'photo_moderator_on', 'photo_moderator_off', 'coach_block', 'coach_unblock']));
+
+create or replace function coaches_block_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or is_admin() then return new; end if;            -- server work, or an admin
+  if tg_op = 'INSERT' and (new.blocked_at is not null or new.blocked_by is not null or new.block_reason is not null) then
+    raise exception 'forbidden';
+  end if;
+  if tg_op = 'UPDATE' and (new.blocked_at, new.blocked_by, new.block_reason) is distinct from (old.blocked_at, old.blocked_by, old.block_reason) then
+    raise exception 'forbidden';
+  end if;
+  return new;
+end $$;
+drop trigger if exists coaches_block_guard on coaches;
+revoke all on function coaches_block_guard() from public, anon, authenticated;
+create trigger coaches_block_guard before insert or update on coaches for each row execute function coaches_block_guard();
+
+-- whether a coach's own profile may be listed at all (no club yet): active, not blocked, account not barred
+create or replace function coach_profile_listable(p_coach uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from coaches c where c.id = p_coach and c.active and c.blocked_at is null and not club_powers_barred(c.profile_id))
+$$;
+revoke all on function coach_profile_listable(uuid) from public, anon, authenticated;
+
+-- listed at THIS club, for THIS viewer (0.8.0's rule plus C-1 and C-2); availability policies and coach_availability use it
+create or replace function coach_listed_at(p_coach uuid, p_club uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from coach_clubs cc join clubs k on k.id = cc.club_id
+     where cc.coach_id = p_coach and cc.club_id = p_club and cc.status = 'approved' and club_id_readable_by_me(k.id))
+    and coach_profile_listable(p_coach);
+$$;
+-- listed at any club this viewer can read
+create or replace function coach_visible_to_me(p_coach uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coach_profile_listable(p_coach) and exists (
+    select 1 from coach_clubs cc join clubs k on k.id = cc.club_id
+     where cc.coach_id = p_coach and cc.status = 'approved' and club_id_readable_by_me(k.id));
+$$;
+revoke all on function coach_visible_to_me(uuid) from public, anon;
+grant execute on function coach_visible_to_me(uuid) to authenticated;   -- used by the row policy below
+
+drop policy if exists "coaches: read listed or own" on coaches;
+create policy "coaches: read listed or own" on coaches for select using (profile_id = auth.uid() or is_admin() or coach_visible_to_me(id));
+drop policy if exists "coach_clubs: read" on coach_clubs;
+create policy "coach_clubs: read" on coach_clubs for select using (
+  coach_id = my_coach_id() or club_rank_at_least(club_id, 2) or (status = 'approved' and coach_listed_at(coach_id, club_id)));
+
+create or replace function coaches_at_club(p_club uuid)
+returns table (coach_id uuid, name text, sports sport[], levels player_level[], price_usd numeric, bio text, whatsapp text)
+language sql stable security definer set search_path = public as $$
+  select c.id, p.name, c.sports, c.levels, c.price_usd, c.bio, c.whatsapp
+  from coaches c join profiles p on p.id = c.profile_id
+  where auth.uid() is not null and coach_listed_at(c.id, p_club)
+  order by p.name;
+$$;
+revoke execute on function coaches_at_club(uuid) from public, anon;
+grant execute on function coaches_at_club(uuid) to authenticated;
+
+create or replace function coach_card(p_coach uuid)
+returns table (coach_id uuid, name text, sports sport[], levels player_level[], price_usd numeric, bio text, whatsapp text, clubs jsonb)
+language sql stable security definer set search_path = public as $$
+  select c.id, p.name, c.sports, c.levels, c.price_usd, c.bio, c.whatsapp,
+         coalesce((select jsonb_agg(jsonb_build_object('id', k.id, 'name', k.name, 'slug', k.slug, 'timezone', k.timezone) order by k.name)
+                   from coach_clubs cc join clubs k on k.id = cc.club_id
+                  where cc.coach_id = c.id and cc.status = 'approved' and club_id_readable_by_me(k.id)
+                    and (coach_profile_listable(c.id) or c.profile_id = auth.uid() or is_admin())), '[]'::jsonb)
+  from coaches c join profiles p on p.id = c.profile_id
+  where c.id = p_coach and auth.uid() is not null
+    and (coach_visible_to_me(c.id) or c.profile_id = auth.uid() or is_admin());
+$$;
+revoke execute on function coach_card(uuid) from public, anon;
+grant execute on function coach_card(uuid) to authenticated;
+
+create or replace function coaches_directory(p_governorate text default null, p_district text default null)
+returns table (coach_id uuid, name text, sports sport[], levels player_level[], price_usd numeric, whatsapp text,
+               club_id uuid, club_name text, club_slug text, town text)
+language sql stable security definer set search_path = public as $$
+  select c.id, p.name, c.sports, c.levels, c.price_usd, c.whatsapp, cl.id, cl.name, cl.slug, tw.name_en
+  from coaches c
+  join profiles p on p.id = c.profile_id
+  join coach_clubs cc on cc.coach_id = c.id and cc.status = 'approved'
+  join clubs cl on cl.id = cc.club_id and cl.active and club_visible_to_me(cl.id, cl.is_demo) and cl.fixture_retired_at is null
+  left join towns tw on tw.id = cl.town_id
+  left join districts d on d.code = tw.district_code
+  where auth.uid() is not null and coach_profile_listable(c.id)
+    and (p_governorate is null or d.governorate_code = p_governorate)
+    and (p_district is null or d.code = p_district)
+  order by p.name, cl.name;
+$$;
+revoke execute on function coaches_directory(text, text) from public, anon;
+grant execute on function coaches_directory(text, text) to authenticated;
+
+-- C-3: the admin block, by the coach's account (a coach report names it: reports.profile_id)
+create or replace function admin_block_coach(p_profile uuid, p_reason text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'forbidden'; end if;
+  if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
+  update coaches set blocked_at = now(), blocked_by = auth.uid(), block_reason = left(btrim(p_reason), 500)
+   where profile_id = p_profile and blocked_at is null;
+  if not found then
+    if exists (select 1 from coaches where profile_id = p_profile) then raise exception 'already_blocked'; end if;
+    raise exception 'not_found';
+  end if;
+  perform log_moderation('coach_block', null, p_profile, null, left(btrim(p_reason), 500));
+end $$;
+create or replace function admin_unblock_coach(p_profile uuid, p_reason text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'forbidden'; end if;
+  if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
+  update coaches set blocked_at = null, blocked_by = null, block_reason = null where profile_id = p_profile and blocked_at is not null;
+  if not found then raise exception 'not_blocked'; end if;
+  perform log_moderation('coach_unblock', null, p_profile, null, left(btrim(p_reason), 500));
+end $$;
+revoke all on function admin_block_coach(uuid, text), admin_unblock_coach(uuid, text) from public, anon;
+grant execute on function admin_block_coach(uuid, text), admin_unblock_coach(uuid, text) to authenticated;

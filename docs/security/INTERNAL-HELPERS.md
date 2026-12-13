@@ -9,11 +9,11 @@ Client code searched (any quoted function name in `src/` or `mobile/`, dynamic c
 - int/pilot-26nov-staging `e7209cba`: 215 function names
 - staging website `62c3fefb`: 215 function names
 - candidate 9 `56e79127`: 215 function names
-- club/090-portal `this branch (HEAD)`: 262 function names
+- club/090-portal `this branch (HEAD)`: 264 function names
 - club/090-native `f3c0497a`: 265 function names
 
-Functions in `public` (not from an extension): 515. Executable today by anon or authenticated: 286.
-**Needed by a client role: 268** (C client call, G top-level operation that checks its own caller, A 0.9.0 contract operation, P policy, V view/default/check, W trigger of a table a client role writes directly, I invoker caller that needs it).
+Functions in `public` (not from an extension): 520. Executable today by anon or authenticated: 289.
+**Needed by a client role: 271** (C client call, G top-level operation that checks its own caller, A 0.9.0 contract operation, P policy, V view/default/check, W trigger of a table a client role writes directly, I invoker caller that needs it).
 **Internal, to be revoked from public, anon and authenticated: 18** (service_role granted explicitly).
 
 ## To revoke
@@ -53,6 +53,7 @@ Functions in `public` (not from an extension): 515. Executable today by anon or 
 | `add_town(text,text,text)` | CG | authenticated |
 | `admin_account_deletions()` | CG | authenticated |
 | `admin_approve_club(uuid,text)` | CG | authenticated |
+| `admin_block_coach(uuid,text)` | CG | authenticated |
 | `admin_blocks_received(uuid[])` | CG | authenticated |
 | `admin_booking_summary(uuid)` | CG | authenticated |
 | `admin_clubs_onboarding()` | CG | authenticated |
@@ -73,6 +74,7 @@ Functions in `public` (not from an extension): 515. Executable today by anon or 
 | `admin_set_club_published(uuid,boolean,text)` | CG | authenticated |
 | `admin_set_legal_hold(uuid,boolean,text)` | CG | authenticated |
 | `admin_suspend(uuid,text)` | CG | authenticated |
+| `admin_unblock_coach(uuid,text)` | CG | authenticated |
 | `admin_unsuspend(uuid,text)` | CG | authenticated |
 | `approve_ownership_transfer(uuid,boolean,text)` | AG | authenticated |
 | `areas()` | C | anon+authenticated |
@@ -151,6 +153,7 @@ Functions in `public` (not from an extension): 515. Executable today by anon or 
 | `coach_availability(uuid,uuid,date,integer)` | CG | authenticated |
 | `coach_card(uuid)` | CG | authenticated |
 | `coach_listed_at(uuid,uuid)` | P | authenticated |
+| `coach_visible_to_me(uuid)` | P | authenticated |
 | `coaches_at_club(uuid)` | CG | authenticated |
 | `coaches_directory(text,text)` | CG | authenticated |
 | `complete_fee_refund(uuid,numeric,text,text)` | CG | authenticated |

@@ -190,6 +190,8 @@ export const ERRORS: Record<string, string> = {
   bad_reason: "Choose a reason for the report.",
   bad_status: "Choose handled or dismissed.",
   reason_required: "Enter a reason. It is kept in the moderation log.",
+  already_blocked: "This coach listing is already hidden.",
+  not_blocked: "This coach listing is not hidden.",
   // #67 photo moderation (I-3)
   photo_moderator_required: "This report holds photo evidence. Only a photo moderator can release its legal hold.",
   report_on_legal_hold: "This report is on legal hold (or was released less than 30 days ago) and keeps its evidence.",
