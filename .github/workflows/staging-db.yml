@@ -34,7 +34,7 @@ on:
         type: string
         default: ""
       expected_sha:
-        description: "deployed_accept: the full commit staging-web must be at, and that Vercel must have built for courtbook-staging"
+        description: "deployed_accept: the full commit staging-web must be at, and that Vercel must have built for courtbook-staging. apply 0136-0149: the full REVIEWED promotion commit; the file, its checks and the 0.9.0 manifest must be byte for byte that commit's"
         type: string
         default: ""
       authorize:
@@ -178,6 +178,7 @@ jobs:
         env:
           MIGRATIONS: ${{ inputs.migrations }}
           AUTHORIZE: ${{ inputs.authorize }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
           M1_SWITCH_SHA: ${{ inputs.m1_switch_sha }}
           M1_BYPASS: ${{ secrets.VERCEL_BYPASS_STAGING }}
         run: |
@@ -446,6 +447,15 @@ jobs:
             phrase="apply $mig_c $(echo "${name_c:5}" | sed 's/\.sql$//; s/_/ /g') on staging"
             pre_c=supabase/live/c090_${mig_c}_preflight.sql; post_c=supabase/live/c090_${mig_c}_postcheck.sql
             [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$mig_c needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            # pinned to the reviewed commit (review of #458/#459, 13 Dec): a manifest in the same branch could be changed
+            # together with the file; the bytes must be those of the commit Paul names (the frozen promotion commit)
+            echo "${EXPECTED_SHA:-}" | grep -qE '^[0-9a-f]{40}$' || { echo "::error::$mig_c needs expected_sha = the full reviewed promotion commit. Nothing was applied."; exit 1; }
+            git cat-file -e "$EXPECTED_SHA^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$EXPECTED_SHA" 2>/dev/null \
+              || { echo "::error::$mig_c: the reviewed commit $EXPECTED_SHA could not be read. Nothing was applied."; exit 1; }
+            git diff --quiet "$EXPECTED_SHA" HEAD -- "supabase/migrations/$name_c" docs/club/090/backend-manifest-090.json "$pre_c" "$post_c" \
+              || { echo "::error::$mig_c: the file, its checks or the 0.9.0 manifest differ from the reviewed commit $EXPECTED_SHA. Nothing was applied."; exit 1; }
+            git diff --quiet HEAD -- "supabase/migrations/$name_c" docs/club/090/backend-manifest-090.json "$pre_c" "$post_c" \
+              || { echo "::error::$mig_c: the checked-out files differ from their commit. Nothing was applied."; exit 1; }
             grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig_c needs ${need:1:4} applied first. Nothing was applied."; exit 1; }
             order_check "$mig_c"
             echo "$mig_c: authorized, byte for byte the manifest's; running the preflight before applying"

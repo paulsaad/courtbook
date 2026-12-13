@@ -53,6 +53,11 @@ git worktree add -q --detach "$D/verify" "$VERIFY_REF" || { echo "SETUP: $VERIFY
 cd "$W"; bash supabase/tools/promotion/promote_090.sh promote >/dev/null || { echo "SETUP: promote failed"; exit 2; }
 out=$(bash supabase/tools/promotion/promote_090.sh verify 2>&1) && out2=$(bash supabase/tests/candidate/release_set.sh 2>&1)
 ok "P0 the promoted tree verifies (14 files byte for byte, 0136–0149, workflow steps, checks) and RELEASE SET passes" $?
+# the promotion commit (as the reviewed, frozen promotion PR would be): expected_sha pins every 0.9.0 apply to it
+UNPROMOTED=$(git rev-parse HEAD)
+git -c user.name=rehearsal -c user.email=rehearsal@example.test commit -qam "rehearsal: promoted 0136-0149" >/dev/null && git add -A && git -c user.name=rehearsal -c user.email=rehearsal@example.test commit -qm "rehearsal: promoted (new files)" >/dev/null 2>&1
+REVIEWED=$(git rev-parse HEAD); [ -z "$(git status --porcelain)" ]
+ok "P1 the promoted tree is one clean commit ($REVIEWED), the pin for every apply below" $?
 
 # --- the disposable cluster at an ordinary afternoon (faketime: the clock starts at AT and runs)
 sudo -u postgres "$PGBIN/initdb" -D $D/data -A trust -U postgres >/dev/null || exit 2
@@ -98,7 +103,7 @@ echo "start: 0001–0135 recorded + seed, S1 closed, push off; $money0"
 
 step() { python3 -c "import sys,yaml; w=yaml.safe_load(open('.github/workflows/staging-db.yml')); r=[s['run'] for j in w['jobs'].values() for s in j['steps'] if s.get('name')==sys.argv[1]]; assert len(r)==1, sys.argv[1]; print(r[0])" "$1"; }
 APPLY_SRC=$(step "Apply exactly the migrations named")
-run_apply() { (env MIGRATIONS="$1" AUTHORIZE="$2" bash -e -c "$APPLY_SRC") 2>&1; }
+run_apply() { (env MIGRATIONS="$1" AUTHORIZE="$2" EXPECTED_SHA="${PIN-$REVIEWED}" bash -e -c "$APPLY_SRC") 2>&1; }
 phrase() { local f; f=$(ls supabase/migrations/${1}_*.sql); f=$(basename "$f" .sql); echo "apply $1 ${f:5} on staging" | sed 's/_/ /g'; }
 recorded() { psql -At -d $S -c "select count(*) from staging_meta.applied where name like '${1}\_%'"; }
 fp() { psql -At -d "$1" -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep -m1 '^schema ' | cut -d' ' -f2; }
@@ -123,6 +128,24 @@ cp supabase/migrations/0136_club_roles.sql $D/keep136; echo "-- one extra byte" 
 out=$(run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "differs from the reviewed manifest" && [ "$(recorded 0136)" = 0 ]
 ok "G5 a file that is not byte for byte the manifest's: refused before its preflight" $?
 cp $D/keep136 supabase/migrations/0136_club_roles.sql
+# pinned to the reviewed commit (review of #458/#459): no pin, a pin to another commit, and a later commit that changes
+# the file AND the manifest together (consistent, so the byte check alone would pass) are all refused
+out=$(PIN= run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "needs expected_sha" && [ "$(recorded 0136)" = 0 ]
+ok "G6 no expected_sha: refused, nothing applied" $?
+out=$(PIN=$UNPROMOTED run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "differ from the reviewed commit" && [ "$(recorded 0136)" = 0 ]
+ok "G7 expected_sha = a commit that is not the promotion: refused, nothing applied" $?
+echo "-- an unreviewed change" >> supabase/migrations/0136_club_roles.sql
+python3 - <<'PYM'
+import json, hashlib
+p = 'docs/club/090/backend-manifest-090.json'; m = json.load(open(p))
+for f in m['files']:
+    if f['migration'].endswith('0136_club_roles.sql'): f['sha256'] = hashlib.sha256(open(f['migration'], 'rb').read()).hexdigest()
+json.dump(m, open(p, 'w'), indent=2)
+PYM
+git -c user.name=rehearsal -c user.email=rehearsal@example.test commit -qam "rehearsal: file and manifest changed together" >/dev/null
+out=$(run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "differ from the reviewed commit" && [ "$(recorded 0136)" = 0 ]
+ok "G8 file and manifest changed together in a later commit (the byte check alone passes): refused by the pin, nothing applied" $?
+git reset -q --hard "$REVIEWED"
 # --- WS5 (13 Dec night): second adversarial campaign against the mechanism (each: refused, nothing recorded, schema
 # unchanged; or, where it is not refused, what does catch it is stated)
 fp0=$(fp $S)

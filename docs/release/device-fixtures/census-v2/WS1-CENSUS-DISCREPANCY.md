@@ -98,3 +98,34 @@ Change between the two censuses: 17 `push_events` rows (internal notification ma
 push is off, so no alert was lost) and the worker heartbeat; **explained as scheduled retention, not proven**; closed as
 accepted only if the two queries show the retention running." For future campaigns, census v2 immediately before and
 after each operation, and `compare_census_v2.py`, separate the two claims by construction.
+
+## Closure, 13 Dec (the two read-only queries are done; not to be repeated)
+
+Results reported by Paul on 13 Dec (the original CSV can be re-supplied as exact evidence if wanted):
+
+| Query | Result | Reading |
+|---|---|---|
+| `deletion_worker` | last run **13 Dec 10:37:36 Stockholm**; latest `pushRetention` count **0** | the 15-minute schedule and its retention step are running |
+| overdue `push_events` (older than 1 day + 30 min) | **0** | marks older than a day are being removed |
+
+Neither result contradicts S. Both confirm the mechanism S depends on. Neither can prove that this mechanism removed those
+17 rows: their timestamps are gone, and the census kept only a count and a hash.
+
+**Can the release gate close with the uncertainty documented? Yes, in my view.** For this gate, what must be shown is
+that the **fixture operations** preserved real data. T proves that directly and completely, inside the removal's own
+transaction. The open question concerns an **internal, contentless, short-lived table** (push is off; `push_events` holds
+a kind code, an id and a timestamp, kept one day by design). Its rows would be gone by now in any case. No user-visible
+data, money or booking is involved. Proposed register line: "Fixture operations preserved unrelated data: PASS
+(proven in-transaction). 17 `push_events` rows removed between the two censuses: attributed to the 1-day retention
+(mechanism confirmed running, 13 Dec); attribution not proven; accepted; no further action." Paul decides.
+
+**Future fixture audits (proportionate):**
+1. Census v2 **immediately before and immediately after** each fixture operation, inside the operation's run (already
+   the rule since v2). Then any scheduled job between the two censuses is a matter of minutes, not hours.
+2. The census records, for retention-managed tables (`push_events`, `staff_book_requests`, notices), the **count by
+   age bucket** (< 1 h, < 1 day, ≥ 1 day) and the **oldest timestamp**, not only count + hash. A drop confined to
+   the ≥ 1 day bucket is then retention, by construction.
+3. `deletion_worker.last_counts` (already kept) is copied into the census, so the retention's own count for the window
+   sits beside the drop.
+4. Not proposed: an audit trigger on `push_events`. It would cost writes on every notification to settle a question
+   that items 1–3 already settle.
