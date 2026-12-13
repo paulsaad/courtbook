@@ -7,8 +7,10 @@
 //      is written directly, as an admin-recorded request on someone later added would leave it): refused at once for
 //      money, invitations, drawers and customers
 //   K  control: the owner's token, unaffected throughout
-//   A  F-A1: the admin (not a member) reads customer lists with phones masked and opaque walk-in keys, each read
-//      recorded in admin_support_access; the owner reads the same lists unmasked, nothing recorded
+//   A  F-A1: the admin (not a member) reads customer lists, Find, contacts, recent guests and the desk calendar with
+//      phones masked (recent guests: none) and positional keys, each read recorded in admin_support_access; no phone
+//      search (digits only: refused; digits in a mixed search: ignored); the owner reads the same unmasked, unrecorded
+//   X  no "or is_admin()" around the read gate: on a retired device-test fixture the admin is refused like everyone
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
@@ -73,23 +75,119 @@ r = await walkIn("manager", 21, 9); ok("C1 walk-in: refused at once, same token"
 // ---- K: the owner, untouched
 for (const k of ["money_day", "customers", "desk"]) { const x = await reads[k]("owner"); ok(`K ${k}: the owner's token keeps working`, !x.err, x.err); }
 
-// ---- A: F-A1, admin reads masked and recorded; owner unmasked
+// ---- A: F-A1, admin reads masked and recorded; owner unmasked; nothing rebuilds a hidden number (review of #458)
 const before = Number(sql(`select count(*) from admin_support_access where admin_id = '${U.admin}' and club_id = '${CED}'`));
+let recorded = 0;                                    // the admin's reads that answered (a refused one rolls back with its record)
+const A = async (fn, args) => { const x = await rpc("admin", fn, args); if (!x.err) recorded++; return x; };
 const digits = (p) => (p ?? "").replace(/\D/g, "");
-const ac = await reads.customers("admin"), oc = await reads.customers("owner");
+const masked = (p) => /^•••\d{0,3}$/.test(p);
+const md5 = (t) => crypto.createHash("md5").update(t).digest("hex");
+const ac = await A("club_customers", { p_club: CED, p_search: null, p_limit: 20, p_offset: 0 }), oc = await reads.customers("owner");
 const phonesA = (ac.data ?? []).map((x) => x.phone).filter(Boolean), phonesO = (oc.data ?? []).map((x) => x.phone).filter(Boolean);
-ok("A1 admin's customer list: every phone masked (•••123), none in full", phonesA.length > 0 && phonesA.every((p) => /^•••\d{0,3}$/.test(p)), phonesA.slice(0, 3).join(" "));
-ok("A2 ...and no customer key carries a phone (opaque masked: keys)", (ac.data ?? []).every((x) => x.customer_key.startsWith("masked:") && !/\d{7,}/.test(x.customer_key.replace(/^masked:[0-9a-f]{32}$/, ""))));
-ok("A3 the owner's list: the same customers, phones in full", phonesO.length === phonesA.length && phonesO.some((p) => digits(p).length >= 8), `${phonesO.length} vs ${phonesA.length}`);
-const af = await reads.find("admin"), ak = await reads.contacts("admin");
-ok("A4 admin's Find and contacts: phones masked", [...(af.data ?? []), ...(ak.data ?? [])].filter((x) => x.phone).every((x) => /^•••\d{0,3}$/.test(x.phone)) && (af.data ?? []).length > 0, af.err ?? ak.err ?? `find ${(af.data ?? []).length} rows: ${(af.data ?? []).slice(0, 2).map((x) => x.phone).join(" ")}; contacts ${(ak.data ?? []).map((x) => x.phone).join(" ")}`);
-const rg = await rpc("admin", "club_recent_guests", { p_club: CED, p_query: null });
-ok("A5 admin's recent guests: phones masked", !rg.err && (rg.data ?? []).filter((x) => x.phone).every((x) => /^•••\d{0,3}$/.test(x.phone)), rg.err);
+ok("A1 admin's customer list: every phone masked (•••123), none in full", phonesA.length > 0 && phonesA.every(masked), phonesA.slice(0, 3).join(" "));
+const keysA = (ac.data ?? []).map((x) => x.customer_key), keysO = (oc.data ?? []).map((x) => x.customer_key);
+ok("A2 admin's customer keys are positions (masked:1 … masked:20), nothing derived from a name or a number",
+  keysA.length === 20 && keysA.every((k, i) => k === `masked:${i + 1}`), keysA.slice(0, 3).join(" "));
+const allO = await rpc("owner", "club_customers", { p_club: CED, p_search: null, p_limit: 200, p_offset: 0 });
+const oldKeys = new Set((allO.data ?? []).map((x) => `masked:${md5(x.customer_key)}`));
+ok("A2b no admin key is the former md5(name|digits) key of any customer", keysA.every((k) => !oldKeys.has(k)) && oldKeys.size > 20, `${oldKeys.size} customers`);
+const ac2 = await A("club_customers", { p_club: CED, p_search: null, p_limit: 20, p_offset: 20 });
+ok("A2c page 2 continues the positions (masked:21 …), so a key never repeats across pages",
+  (ac2.data ?? []).length > 0 && (ac2.data ?? []).every((x, i) => x.customer_key === `masked:${21 + i}`), ac2.err ?? (ac2.data ?? []).slice(0, 2).map((x) => x.customer_key).join(" "));
+ok("A3 the owner's list: the same number of customers, phones in full, real keys", phonesO.length === phonesA.length && phonesO.some((p) => digits(p).length >= 7)
+  && keysO.every((k) => /^(player|guest):/.test(k)), `${phonesO.length} vs ${phonesA.length}`);
+// a stored walk-in number at this club, and the first 5 of its digits as the desk types them
+const gph = sql(`select guest_phone from bookings where club_id = '${CED}' and guest_phone is not null and status in ('confirmed','no_show') and customer_removed_at is null and guest_name is not null order by start_at desc limit 1`);
+const pre = sql(`select left(phone_digits('${gph}'), 5)`), full = sql(`select phone_digits('${gph}')`);
+for (const [label, fn, args] of [
+  ["customers, 5 digits", "club_customers", { p_club: CED, p_search: pre, p_limit: 20, p_offset: 0 }],
+  ["customers, the full number", "club_customers", { p_club: CED, p_search: gph, p_limit: 20, p_offset: 0 }],
+  ["customers, +961 and 3 digits", "club_customers", { p_club: CED, p_search: "+961 " + pre.slice(0, 3), p_limit: 20, p_offset: 0 }],
+  ["Find, 5 digits", "club_find_bookings", { p_club: CED, p_search: pre, p_limit: 10, p_offset: 0 }],
+  ["Find, the full number", "club_find_bookings", { p_club: CED, p_search: full, p_limit: 10, p_offset: 0 }]]) {
+  const x = await A(fn, args); ok(`A4 admin's phone search refused (${label})`, /phone_search_members_only/.test(x.err ?? ""), x.err ?? `${(x.data ?? []).length} rows`);
+  const m = await rpc("owner", fn, args); ok(`A4m the owner's same phone search answers (${label})`, !m.err && (m.data ?? []).length > 0, m.err ?? "0 rows");
+}
+// a mixed search: letters that match no name, plus the digits: a member finds the number, an admin finds nothing
+for (const fn of ["club_customers", "club_find_bookings"]) {
+  const args = { p_club: CED, p_search: `qxz ${pre}`, p_limit: 20, p_offset: 0 };
+  const m = await rpc("owner", fn, args), x = await A(fn, args);
+  ok(`A5 ${fn}: digits inside a mixed search are ignored for the admin (owner ${(m.data ?? []).length} rows, admin ${(x.data ?? []).length})`,
+    !m.err && (m.data ?? []).length > 0 && !x.err && (x.data ?? []).length === 0, m.err ?? x.err);
+}
+// name search still works for support, masked
+const nm = sql(`select left(coalesce(b.guest_name, p.name), 4) from bookings b left join profiles p on p.id = b.player_id where b.club_id = '${CED}' and b.status = 'confirmed' and b.start_at > now() - interval '30 days' and coalesce(b.guest_name, p.name) ~ '^[A-Za-z]{4}' order by b.start_at limit 1`);
+const af = await A("club_find_bookings", { p_club: CED, p_search: nm, p_limit: 30, p_offset: 0 }), of = await rpc("owner", "club_find_bookings", { p_club: CED, p_search: nm, p_limit: 30, p_offset: 0 });
+ok(`A6 admin's Find by name ("${nm}"): the same bookings as the owner's, phones masked`, !af.err && (af.data ?? []).length > 0
+  && (af.data ?? []).length === (of.data ?? []).length && (af.data ?? []).filter((x) => x.phone).every((x) => masked(x.phone)), af.err ?? `${(af.data ?? []).length} vs ${(of.data ?? []).length}`);
+const ak = await A("club_booking_contacts", { p_club: CED, p_bookings: bookingIds });
+ok("A7 admin's contacts: phones masked", !ak.err && (ak.data ?? []).filter((x) => x.phone).every((x) => masked(x.phone)), ak.err);
+const rg = await A("club_recent_guests", { p_club: CED, p_query: null }), rgo = await rpc("owner", "club_recent_guests", { p_club: CED, p_query: null });
+ok("A8 admin's recent guests: names, no phone at all (a suggestion's phone is copied into a new walk-in)",
+  !rg.err && (rg.data ?? []).length > 0 && (rg.data ?? []).every((x) => x.phone === null), rg.err ?? JSON.stringify((rg.data ?? [])[0]));
+ok("A8m the owner's recent guests keep their phones", !rgo.err && (rgo.data ?? []).some((x) => x.phone), rgo.err);
+ok("A8b admin's recent guest names are unique (no row per hidden number)", new Set((rg.data ?? []).map((x) => x.name)).size === (rg.data ?? []).length);
+const dk = await A("desk_bookings", { p_club: CED, p_from: from, p_to: to, p_court: null }), dko = await reads.desk("owner");
+const gA = (dk.data ?? []).filter((x) => x.guest_phone), gO = (dko.data ?? []).filter((x) => x.guest_phone);
+ok("A9 admin's desk calendar: the same bookings, walk-in phones masked", !dk.err && gA.length > 0 && gA.length === gO.length
+  && gA.every((x) => masked(x.guest_phone)) && gO.every((x) => !masked(x.guest_phone)), dk.err ?? `${gA.length} vs ${gO.length}`);
+const one = gO[0]?.id;
+const d1 = await A("desk_booking", { p_booking: one }), d1o = await rpc("owner", "desk_booking", { p_booking: one });
+ok("A10 admin's single desk booking: phone masked; the owner's in full", !d1.err && masked(d1.data?.[0]?.guest_phone ?? "") && !masked(d1o.data?.[0]?.guest_phone ?? "•••"), d1.err ?? d1.data?.[0]?.guest_phone);
+ok("A10b ...recorded with the booking, as 0125 recorded it", sql(`select count(*) from admin_support_access where admin_id = '${U.admin}' and action = 'desk_booking' and booking_id = '${one}'`) === "1");
 const after = Number(sql(`select count(*) from admin_support_access where admin_id = '${U.admin}' and club_id = '${CED}'`));
-const actions = sql(`select string_agg(distinct action, ',' order by action) from admin_support_access where admin_id = '${U.admin}' and club_id = '${CED}' and id > (select coalesce(max(id), 0) - ${after - before} from admin_support_access)`);
-ok("A6 each of the admin's four reads is recorded (admin_support_access)", after - before === 4, `${after - before} rows: ${actions}`);
+ok(`A11 each admin read that answered is recorded once (${recorded}); the refused ones read nothing`, after - before === recorded, `${after - before} rows`);
 const ownerRows = Number(sql(`select count(*) from admin_support_access where admin_id = '${U.owner}'`));
-ok("A7 the owner's reads are not recorded as admin support", ownerRows === 0, String(ownerRows));
+ok("A12 the owner's reads are not recorded as admin support", ownerRows === 0, String(ownerRows));
+
+// ---- B: the attack the review describes — a known customer name and the last 3 digits, then repeated prefix queries
+const gname = sql(`select guest_name from bookings where club_id = '${CED}' and guest_phone = '${gph}' and guest_name is not null limit 1`);
+const shapes = [];
+for (const fn of ["club_customers", "club_find_bookings"]) {
+  const answers = [], member = [];
+  for (const d of ["0", "3", "7", "70", "71", pre.slice(0, 2), pre]) {
+    const x = await A(fn, { p_club: CED, p_search: `${gname} ${d}`, p_limit: 30, p_offset: 0 });
+    answers.push(x.err ? `err:${x.err}` : JSON.stringify((x.data ?? []).map((y) => [y.name, y.phone, y.start_at ?? y.last_visit])));
+    const m = await rpc("owner", fn, { p_club: CED, p_search: `${gname} ${d}`, p_limit: 30, p_offset: 0 });
+    member.push(JSON.stringify((m.data ?? []).map((y) => y.phone)));
+  }
+  ok(`B0 ${fn}: control — for a member the same queries DO depend on the digits (the test would see an oracle)`, new Set(member).size > 1, `${new Set(member).size}`);
+  shapes.push(new Set(answers).size);
+  ok(`B1 ${fn}: "${gname}" followed by any digits gives the admin the same answer (no oracle on the hidden digits)`, new Set(answers).size === 1, `${new Set(answers).size} different answers`);
+}
+const bkeys = await A("club_customers", { p_club: CED, p_search: gname, p_limit: 30, p_offset: 0 });
+ok(`B2 the name search's keys are positions too (nothing to recompute from "${gname}" and a guessed number)`,
+  !bkeys.err && (bkeys.data ?? []).length > 0 && (bkeys.data ?? []).every((x, i) => x.customer_key === `masked:${i + 1}`), bkeys.err);
+
+// ---- M: an admin who is also a member of this club is a member (unmasked, not recorded); of another club, still masked
+const TRI = "c9000000-0000-4000-8000-0000000c0002";
+sql(`insert into club_staff (club_id, profile_id, role) values ('${CED}', '${U.admin}', 'receptionist')`);
+const b0 = Number(sql(`select count(*) from admin_support_access where admin_id = '${U.admin}'`));
+const mc = await rpc("admin", "club_customers", { p_club: CED, p_search: pre, p_limit: 20, p_offset: 0 });
+ok("M1 admin as a receptionist of this club: phone search answers, phones and keys in full", !mc.err && (mc.data ?? []).length > 0
+  && (mc.data ?? []).every((x) => !x.phone || !masked(x.phone)) && (mc.data ?? []).every((x) => /^(player|guest):/.test(x.customer_key)), mc.err);
+const mt = await rpc("admin", "club_customers", { p_club: TRI, p_search: null, p_limit: 20, p_offset: 0 });
+ok("M2 the same admin at another club (not a member there): masked and positional", !mt.err && (mt.data ?? []).filter((x) => x.phone).every((x) => masked(x.phone))
+  && (mt.data ?? []).every((x) => x.customer_key.startsWith("masked:")), mt.err);
+const b1 = Number(sql(`select count(*) from admin_support_access where admin_id = '${U.admin}'`));
+ok("M3 only the other club's read is recorded", b1 - b0 === 1 && sql(`select club_id from admin_support_access where admin_id = '${U.admin}' order by id desc limit 1`) === TRI, `${b1 - b0}`);
+sql(`delete from club_staff where club_id = '${CED}' and profile_id = '${U.admin}'`);
+// ---- Z: cross-club — a member of this club is no one at another club
+for (const fn of ["club_customers", "club_find_bookings", "club_recent_guests", "desk_bookings"]) {
+  const args = fn === "desk_bookings" ? { p_club: TRI, p_from: from, p_to: to, p_court: null } : fn === "club_recent_guests" ? { p_club: TRI, p_query: null }
+    : { p_club: TRI, p_search: fn === "club_customers" ? null : "Fadi", p_limit: 10, p_offset: 0 };
+  const x = await rpc("owner", fn, args); ok(`Z1 ${fn}: this club's owner is refused at another club`, refused(x), x.err ?? "answered");
+}
+
+// ---- X: no admin bypass around the read gate (review of #458): an admin is admitted by club_rank_at_least itself,
+// so a retired device-test fixture is closed to the admin as to everyone; before retirement the same calls answer
+const gateCalls = [["club_booking_contacts", { p_club: CED, p_bookings: bookingIds }], ["club_recent_guests", { p_club: CED, p_query: null }],
+  ["club_common_duration", { p_club: CED }], ["club_courts_free_now", { p_club: CED }], ["club_readiness", { p_club: CED }]];
+for (const [fn, args] of gateCalls) { const x = await rpc("admin", fn, args); ok(`X0 ${fn}: the admin is admitted (ordinary support)`, !x.err, x.err); }
+ok("X1 no function keeps a \"club_rank_at_least(…) or is_admin()\" gate", sql(`select count(*) from pg_proc where prosrc ~ 'club_rank_at_least\\([^)]*\\) or is_admin\\(\\)\\) then raise'`) === "0");
+sql(`update clubs set active = false, fixture_generation = 'dfx-090-club.1-g99', fixture_retired_at = now() where id = '${CED}'`);
+for (const [fn, args] of gateCalls) { const x = await rpc("admin", fn, args); ok(`X2 ${fn}: refused to the admin on a retired fixture`, refused(x), x.err ?? "answered"); }
+const xd = await rpc("admin", "desk_bookings", { p_club: CED, p_from: from, p_to: to, p_court: null }); ok("X2 desk_bookings: refused to the admin on a retired fixture", refused(xd), xd.err ?? "answered");
 
 console.log(`\n${n} checks, ${fails} failed`);
 console.log(fails ? "REVOCATION API: FAIL" : "REVOCATION API: PASS");

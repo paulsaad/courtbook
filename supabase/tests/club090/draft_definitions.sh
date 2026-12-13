@@ -30,6 +30,8 @@ INTENDED = {
   "is_staff_of":             ("0140", "0001", "F-R1/R-2: an account under closure or suspended is no club staff (13 Dec)", "club_powers_barred"),
   "club_booking_contacts":   ("0151", "0048", "F-A1: an admin's read is recorded and phones masked unless a member (13 Dec)", "admin_customer_read"),
   "club_recent_guests":      ("0151", "0047", "F-A1: an admin's read is recorded and phones masked unless a member (13 Dec)", "admin_customer_read"),
+  "desk_bookings":           ("0151", "0125", "F-A1 (review of #458): an admin's calendar read masks walk-in phones unless a member", "admin_customer_read"),
+  "desk_booking":            ("0151", "0125", "F-A1 (review of #458): the same for one booking", "admin_customer_read"),
 }
 def defs(files):
     d = {}
