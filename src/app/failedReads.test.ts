@@ -71,7 +71,7 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["coach page", () => import("./coach/page"), {}],
   ["staff index", () => import("./staff/page"), {}],
   ["staff payments", () => import("./staff/[slug]/payments/page"), { slug: "batroun" }],
-  ["staff settings", () => import("./staff/[slug]/settings/page"), { slug: "batroun" }],
+  ["staff settings", () => import("./staff/[slug]/settings/page"), { slug: "batroun" }, ["rpc:my_clubs"]],   // B9: my_clubs only chooses the frame
   // D9 dashboard: each count is optional (a failed count hides only its badge); the admin check still stops the page
   ["admin dashboard", () => import("./admin/page"), {}, ["rpc:admin_reports", "rpc:is_photo_moderator", "rpc:admin_account_deletions", "rpc:escalated_notices"]],
   ["admin clubs", () => import("./admin/clubs/page"), {}],
@@ -79,9 +79,12 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["admin club", () => import("./admin/clubs/[slug]/page"), { slug: "batroun" }],
   ["admin reports", () => import("./admin/reports/page"), {}, ["rpc:admin_reports", "rpc:is_photo_moderator"]],   // the photo check is optional: no photo schema or not a photo moderator = no photo controls
   ["admin photos", () => import("./admin/photos/page"), {}],
-  ["club booking page", () => import("./club/[slug]/page"), { slug: "batroun" }, ["from:occupancy"]],
+  // B10: the next-free-time shortcuts (club_slots) are optional; the grid stays the booking path with its own state
+  ["club booking page", () => import("./club/[slug]/page"), { slug: "batroun" }, ["from:occupancy", "rpc:club_slots", "from:club_media"]],   // review 10 Dec: photos optional
   ["courts", () => import("./courts/page"), {}, ["rpc:club_day_order", "rpc:club_day_summary_for"]],   // §5: the listing's order, then its first page (0129); a failure of either is shown in the page
-  ["staff calendar", () => import("./staff/[slug]/page"), { slug: "batroun" }, ["rpc:desk_bookings", "from:blocks"]],   // M1: the day read is desk_bookings
+  // M1: the day read is desk_bookings. B4: my_clubs only chooses the frame (workspace or 0.8.0 bar); a failed read keeps
+  // the 0.8.0 frame and never hides or empties the calendar
+  ["staff calendar", () => import("./staff/[slug]/page"), { slug: "batroun" }, ["rpc:desk_bookings", "from:blocks", "rpc:my_clubs"]],
 ];
 
 /** Runs the page; returns what it threw (or null). Next's redirect/notFound are thrown errors too. */

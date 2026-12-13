@@ -33,3 +33,22 @@ describe("website booking panel: a quoted price of 0 at the club is never $0.00 
       expect(panelText(i)).toEqual(bookingPanelText(i));
   });
 });
+
+describe("WS5: online payment off for a real club (device test 12 Dec)", () => {
+  const base = { courtUsd: 30, serviceFeeUsd: 2, holdMinutes: 10, cutoffHours: 6, signedIn: true, busy: false };
+  it("a fee club or an online-paid club never offers online payment while it is off: the app's words, Reserve blocked", async () => {
+    const { panelText, ONLINE_PAYMENT_UNAVAILABLE, ONLINE_PAYMENT_UNAVAILABLE_LABEL } = await import("./courtPrice");
+    for (const mode of ["fee_online", "simulated"]) {
+      const t = panelText({ ...base, mode, onlineOff: true });
+      expect(t).toMatchObject({ button: ONLINE_PAYMENT_UNAVAILABLE_LABEL, footnote: ONLINE_PAYMENT_UNAVAILABLE, blocked: true });
+      expect(JSON.stringify(t)).not.toMatch(/website|next update|pay online now|booking fee now/i);
+    }
+    expect(ONLINE_PAYMENT_UNAVAILABLE).toBe("Online payment for this club isn't available at the moment. Book at the club's desk or contact the club.");
+  });
+  it("a desk club, a free-fee club and an online club whose payment is on are unchanged", async () => {
+    const { panelText } = await import("./courtPrice");
+    expect(panelText({ ...base, mode: "at_desk", onlineOff: true }).blocked).toBeUndefined();
+    expect(panelText({ ...base, mode: "fee_online", serviceFeeUsd: 0, onlineOff: true }).blocked).toBeUndefined();
+    expect(panelText({ ...base, mode: "fee_online", onlineOff: false }).button).toMatch(/booking fee/);
+  });
+});

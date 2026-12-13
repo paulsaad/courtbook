@@ -9,6 +9,8 @@
 # another signature of the same name still stops Q4; every planted drift stops the state check; the probes make their
 # own club, court, booking and payment and fail on missing data (naming the step), a broken desk function, a staff read
 # and a staff cancel; they pass under staging's real demo-club settings (at the desk: the cause of run #331) and under
+# (12 Dec, WS5) every day is the CLUB's day (Asia/Beirut): the fixture booking at noon on day 2, the blocks from day 3,
+# so the setup and K6/K7 hold at any hour (they failed late in the UTC day, when the club's date is already tomorrow).
 # limited hours, a short booking window, another time zone, hidden demo clubs and fully blocked demo courts, where the
 # previous probes (8bb968f8) stopped; and they leave the database exactly as they found it.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/m1/m1_0126_verify_cases.sh

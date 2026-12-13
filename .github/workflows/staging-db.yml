@@ -19,7 +19,7 @@ on:
       action:
         description: "check = connect and report; apply = apply migrations not yet applied (+ demo seed), then, only if that succeeded and nothing on this branch is still pending, the same checks as verify, in the same approved run (after an intermediate step, its own preflight and postcheck are the checks); verify = api, smoke and cancel in one run (needs confirm_ref); smoke = booking checks in SQL; cancel = cancellation and refund checks in SQL (temporary courts and accounts, removed after); web_accept = launch-1 website flows in a browser against this branch's website built for staging (throwaway accounts, club and court, removed after; needs confirm_ref); deployed_accept = the website ACTUALLY DEPLOYED on staging (courtbook-staging's staging-web address): staging-web is at expected_sha and Vercel built that commit (not skipped), the address serves the new build, /api/health, then in a browser: the staff calendar on a temporary court, a new player's first booking on that court (18+, details, a phone already on another account, Reserve, cancel), finding players and chat (post, join, accept, chat, outsider, leave, cancel) and the admin and staff refusals (throwaway accounts, court, club and match, removed after; needs confirm_ref and expected_sha; known_gaps optional); api = checks through Supabase's API and the web payment route (throwaway players, cleaned up); tester = Paul's staging-app sign-in (paul.tester@courtbook.test, password from the STAGING_TESTER_PASSWORD secret) and demo club at the desk; demo_at_desk = only the demo club's payment mode back to at the desk (nothing else); m3_0067_preflight / m3_0067_postcheck and m3_0072_preflight / m3_0072_postcheck, m3_0073_*, m3_0074_* and m3_0075_* = read-only checks before / after applying 0067 0072, 0073 or 0074 (supabase/live/00xx_*.sql); blocks_0076_* / blocks_0077_* = read-only checks before / after 0076 or 0077 (calendar blocks); blocks_functional = the block rules tried as a demo-club desk account, in one transaction that is rolled back; m7_0078_* = read-only checks before / after 0078 (hide demo clubs); m7_demo_hidden_on / _off = staging only: set the hide_demo_clubs switch on or off (nothing else); launch1_preflight / launch1_postcheck = read-only checks before / after applying 0078–0084 together (supabase/live/launch1_*.sql); m85_preflight / m85_postcheck = read-only checks before / after applying 0085 (unpublished clubs unreadable); auth_checks = real Supabase Auth behaviour account closing relies on (sign-in time in the token, global sign-out, ban, delete, same email again; throwaway auth-*@courtbook.test users made with the admin API, no email sent, removed after; no migration; needs confirm_ref); m86_worker_check = read only: the deletion retry worker's last run and open deletion records by status (counts only); needs worker_expected (active or disabled) and fails when the database disagrees; m86_old_app = after 0086 only: the released app's deletion calls (request, cancel, status) as a throwaway account in ONE transaction that is rolled back, compared with the answers the released screen is tested against; rc_preflight / rc_postcheck = read-only checks before / after applying the release candidate's 0086–0092 (supabase/live/rc_0086_0091_*.sql); rc87_preflight = read only: the preflight for 0087–0092 once 0086 is applied (supabase/live/rc_0087_0092_preflight.sql; apply runs it itself before 0087); pilot_0093_preflight / pilot_0093_postcheck = read-only checks before / after applying 0093 (supabase/live/pilot_0093_*.sql; apply runs the preflight itself and the postcheck after); pilot_0093_functional = after 0093: closed and open accounts against book_at_desk and the older-app request, in ONE transaction that is rolled back; pilot_0093_rollback = staging only, needs confirm_ref: undo 0093 (supabase/rollback/0093_down.sql) and forget it in staging_meta.applied, in one transaction; refuses and changes nothing if anything after 0093 is applied; f1_0099_* / sports_0100_* / photos_0101_* / chat_0102_* = read-only checks before / after 0099 (staff moves compare what the desk saw), 0100 (sports catalogue), 0101 (player photos) or 0102 (chat notices without text), each failing on any STOP, error or empty result; privileges_0103_* = the same for 0103 (table-privilege hardening: players and visitors lose table rights the app never uses; every row must be ok); apply runs the matching preflight before and postcheck after each of these, and applies them only one at a time, in the one enforced order (0099 0100 0101 0102 0103 0104 0105 … 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124); preapproval_0111_* / apple_0112_* = the same for 0111 (photo pre-approval; the preflight needs uploads held paused, and reports photo moderators for information only) and 0112 (Apple token storage); apply takes them one at a time, only with 'authorize' set to that migration's own phrase, and their recovery is forward only (supabase/recovery pause scripts; never run here); m12_preflight / m12_postcheck = read only: the M12 payment check for the ONE number in 'migrations' (0105–0110 or 0114; docs/m12/STAGING-STEPS.md); apply takes 0105–0110 and 0114 one at a time, in the enforced order (0114 after 0111 and 0112), only with 'authorize' set to 'apply <number> payments on staging'; 0102 has no undo (its recovery, supabase/rollback/0102_recovery.sql, is never run by this workflow); undo_0099_0101 = staging only, needs confirm_ref and migrations = the ONE number to undo (0103, 0101, 0100 or 0099, newest first): runs supabase/rollback/<n>_down.sql and forgets it, in one transaction; refuses and changes nothing if a later migration is applied; it never confirms discarding stored photos (0101_down refuses while photos exist); r070_preflight / r070_postcheck = read-only checks before / after the ONE number in 'migrations' among 0115 (booking notices), 0116 (coach reports), 0117 (photo screening; apply also needs authorize 'apply 0117 photo screening on staging'), 0118 (refund backlog), 0119 (notice delivery retry), 0121 (conversations and read state), 0122 (notifications published for Realtime; apply also needs authorize 'apply 0122 notifications realtime on staging') and 0123 (booking confirmations; apply also needs authorize 'apply 0123 booking confirmations on staging') and 0124 (push infrastructure and read provenance, inert until push activation; apply also needs authorize 'apply 0124 push infrastructure on staging'); apply runs them itself, one migration at a time in the enforced order, and undo_0099_0101 also accepts 0124 (refused once a device registered in the last day), 0123 (refused while a confirmation is waiting in the queue), 0122, 0121, 0119 (refused while a notice is pending), 0118, 0116 (refused once a coach report exists) and 0115 (0117 is forward only: keep uploads paused); notices_health = read only: booking notices lost in the last 24 hours (0115), and with 0119 notices waiting over 30 minutes or failed every attempt; coords_audit = read only: active clubs whose map point can't be trusted (supabase/tests/favourites/club_coordinates_audit.sql); test_conflicts = read only: what occupies the demo courts the smoke/API tests used to book (no player details); legacy_switch_close = 0.8.0 step S1 (docs/release/080-RELEASE-8DEC.md): close the legacy booking doors (hold_slot, book_at_desk answer update_required; reserve_quoted stays), only with authorize 'close the legacy booking doors on staging', after its read-only preflight and before its postcheck; reopening is never done by this workflow; device_fixtures_check / _load / _retire / _remove = synthetic device starting states (#378 successor; load, retire and remove need their own phrase; load needs 'evidence' = Aux's reviewed fixture commit; remove only after retire and its wait); rel080_preflight = READ ONLY: is staging ready for the 0.8.0 migrations (identity, at 0122, the 12 files byte for byte, 0123's preflight, nothing in flight, the tester sign-in, and 'evidence' = '<backup run id> <sha256>' of a kept staging backup at most 12 h old); m1_0126_verify = after 0126 is applied, changes nothing: the 0126 file's fingerprint (and the one in the commit that applied it), the corrected postcheck Q1–Q4 and the state check V1–V5 (both read only), then the eight behavioural probes on their own temporary club, court, booking and payment, in ONE transaction that is rolled back (needs confirm_ref and authorize 'verify 0126 m1 restrict on staging')"
         type: choice
-        options: [check, apply, verify, smoke, cancel, api, web_accept, deployed_accept, reset_demo, tester, demo_at_desk, m3_0067_preflight, m3_0067_postcheck, m3_0072_preflight, m3_0072_postcheck, m3_0073_preflight, m3_0073_postcheck, m3_0074_preflight, m3_0074_postcheck, m3_0075_preflight, m3_0075_postcheck, blocks_0076_preflight, blocks_0076_postcheck, blocks_0077_preflight, blocks_0077_postcheck, blocks_functional, m7_0078_preflight, m7_0078_postcheck, m7_demo_hidden_on, m7_demo_hidden_off, launch1_preflight, launch1_postcheck, m85_preflight, m85_postcheck, auth_checks, m86_worker_check, m86_old_app, rc_preflight, rc_postcheck, rc87_preflight, pilot_0093_preflight, pilot_0093_postcheck, pilot_0093_functional, pilot_0093_rollback, f1_0099_preflight, f1_0099_postcheck, sports_0100_preflight, sports_0100_postcheck, photos_0101_preflight, photos_0101_postcheck, chat_0102_preflight, chat_0102_postcheck, m12_preflight, m12_postcheck, preapproval_0111_preflight, preapproval_0111_postcheck, apple_0112_preflight, apple_0112_postcheck, privileges_0103_preflight, privileges_0103_postcheck, undo_0099_0101, r070_preflight, r070_postcheck, notices_health, coords_audit, test_conflicts, legacy_switch_close, m3_accounts, m3_test_games, m3_test_games_shared, m3_test_games_cleanup, m3_moderator_check, m3_moderator_grant, access_audit, device_fixtures_check, device_fixtures_load, device_fixtures_retire, device_fixtures_remove, rel080_preflight, m1_0126_verify]
+        options: [check, apply, verify, smoke, cancel, api, web_accept, deployed_accept, reset_demo, tester, demo_at_desk, m3_0067_preflight, m3_0067_postcheck, m3_0072_preflight, m3_0072_postcheck, m3_0073_preflight, m3_0073_postcheck, m3_0074_preflight, m3_0074_postcheck, m3_0075_preflight, m3_0075_postcheck, blocks_0076_preflight, blocks_0076_postcheck, blocks_0077_preflight, blocks_0077_postcheck, blocks_functional, m7_0078_preflight, m7_0078_postcheck, m7_demo_hidden_on, m7_demo_hidden_off, launch1_preflight, launch1_postcheck, m85_preflight, m85_postcheck, auth_checks, m86_worker_check, m86_old_app, rc_preflight, rc_postcheck, rc87_preflight, pilot_0093_preflight, pilot_0093_postcheck, pilot_0093_functional, pilot_0093_rollback, f1_0099_preflight, f1_0099_postcheck, sports_0100_preflight, sports_0100_postcheck, photos_0101_preflight, photos_0101_postcheck, chat_0102_preflight, chat_0102_postcheck, m12_preflight, m12_postcheck, preapproval_0111_preflight, preapproval_0111_postcheck, apple_0112_preflight, apple_0112_postcheck, privileges_0103_preflight, privileges_0103_postcheck, undo_0099_0101, r070_preflight, r070_postcheck, notices_health, coords_audit, test_conflicts, legacy_switch_close, m3_accounts, m3_test_games, m3_test_games_shared, m3_test_games_cleanup, m3_moderator_check, m3_moderator_grant, access_audit, device_fixtures_check, device_fixtures_load, device_fixtures_retire, device_fixtures_remove, rel080_preflight, m1_0126_verify, club_fixture_090_check, club_fixture_090_load, club_fixture_090_verify, club_fixture_090_retire, club_fixture_090_revoke, club_fixture_090_recover]
         default: check
       migrations:
         description: "apply only: the exact migration numbers to apply, e.g. '0068 0069 0070 0071' — nothing else is applied; 'check' lists what is pending"
@@ -51,7 +51,7 @@ on:
         options: [unset, active, disabled]
         default: unset
       evidence:
-        description: "device_fixtures_load: the FULL native commit whose mobile/e2e/device-states files are loaded (every file must match .github/scripts/device-fixtures/files.sha256, the reviewed list). rel080_preflight: the kept staging backup, as '<backup run id> <sha256 of the kept file>'"
+        description: "club_fixture_090_load / _verify: 'g<N> <YYYY-MM-DD HH:00>' (generation, session start in club time); club_fixture_090_retire / _revoke / _recover: 'g<N>'. device_fixtures_load: the FULL native commit whose mobile/e2e/device-states files are loaded (every file must match .github/scripts/device-fixtures/files.sha256, the reviewed list). rel080_preflight: the kept staging backup, as '<backup run id> <sha256 of the kept file>'"
         type: string
         default: ""
       known_gaps:
@@ -237,7 +237,7 @@ jobs:
           # only when EVERY earlier step in this list is recorded and NO later one is. No step can be skipped, and none
           # can run after a later one. Each step block below calls order_check after its own authorization and ordering
           # checks and before its preflight, so those keep their messages; this is the single order they all agree with.
-          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134 0135"
+          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144 0145 0146 0147 0148 0149"
           order_check() {  # <number>
             local num=$1 o before=yes missing= later=
             for o in $ORDER; do
@@ -394,9 +394,11 @@ jobs:
           # 0.8.0 B (docs/release/080-RELEASE-8DEC.md, prepared 8 Dec, never run): 0127 cutoff snapshot, 0128 walk-in
           # request ids, 0129 availability, 0130 price acceptance, 0132 payment state, 0133 legacy booking expand, 0134
           # lock order fixes, 0135 push token possession (9 Dec). Each on its own, with its OWN phrase, after 0126 (the M1 restrict), in order;
-          # read-only preflight before, postcheck after. 0131 is a retired number (folded into 0124). 0136 (restrict,
-          # renumbered from 0134 on 9 Dec) is staged, not in the folder, so nothing here can apply it. Undo files exist
-          # for each (supabase/rollback/<n>_down.sql); never run by this workflow.
+          # read-only preflight before, postcheck after. 0131 is a retired number (folded into 0124). The legacy restrict
+          # (supabase/staged/0136_legacy_booking_restrict.sql, renumbered from 0134 on 9 Dec) stays staged, not in the
+          # folder, so nothing here can apply it; 0136 in the folder is 0.9.0's club roles (below), and the restrict takes
+          # the next free number in its own PR (docs/club/090/PROMOTION-SEQUENCE-090.md, N1). Undo files exist for each
+          # (supabase/rollback/<n>_down.sql); never run by this workflow.
           pre_b=; post_b=; mig_b=
           if echo "$plan" | grep -qE '^01(2[789]|3[0-5])_'; then
             [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0127 to 0135 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
@@ -420,13 +422,43 @@ jobs:
             bash .github/scripts/run-check.sh "$DB" "$pre_b" status \
               || { echo "::error::$mig_b preflight failed: nothing was applied."; exit 1; }
           fi
+          # 0.9.0 club workspace (0136–0149; docs/club/090/PROMOTION-SEQUENCE-090.md, prepared 13 Dec, never run): the 14
+          # reviewed drafts as promoted by supabase/tools/promotion/promote_090.sh. Each on its own, with its OWN phrase,
+          # in the manifest's order (0149, the internal helper grants, last); the file must be byte for byte the
+          # manifest's (docs/club/090/backend-manifest-090.json: sha256); read-only preflight before (which also refuses
+          # while an 0.8.0 device fixture exists), postcheck after. Recovery is forward (the same document, §5); no undo
+          # is run by this workflow.
+          pre_c=; post_c=; mig_c=
+          if echo "$plan" | grep -qE '^01(3[6-9]|4[0-9])_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0136 to 0149 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
+            mig_c=$(echo "$plan" | cut -c1-4); name_c=$plan
+            case $mig_c in
+              0136) need='^0135_' ;; 0137) need='^0136_' ;; 0138) need='^0137_' ;; 0139) need='^0138_' ;;
+              0140) need='^0139_' ;; 0141) need='^0140_' ;; 0142) need='^0141_' ;; 0143) need='^0142_' ;;
+              0144) need='^0143_' ;; 0145) need='^0144_' ;; 0146) need='^0145_' ;; 0147) need='^0146_' ;;
+              0148) need='^0147_' ;; 0149) need='^0148_' ;;
+              *) echo "::error::$mig_c has no reviewed step: nothing was applied."; exit 1 ;;
+            esac
+            want_c=$(python3 -c "import json,sys; m=json.load(open('docs/club/090/backend-manifest-090.json')); r=[f['sha256'] for f in m['files'] if f['migration']=='supabase/migrations/'+sys.argv[1]]; print(r[0] if len(r)==1 else '')" "$name_c") \
+              || { echo "::error::the 0.9.0 manifest could not be read: nothing was applied."; exit 1; }
+            [ -n "$want_c" ] || { echo "::error::$name_c is not in docs/club/090/backend-manifest-090.json (a 0.9.0 file under another name): nothing was applied."; exit 1; }
+            [ "$(sha256sum "supabase/migrations/$name_c" | cut -d' ' -f1)" = "$want_c" ] || { echo "::error::$name_c differs from the reviewed manifest (sha256 $want_c): nothing was applied."; exit 1; }
+            phrase="apply $mig_c $(echo "${name_c:5}" | sed 's/\.sql$//; s/_/ /g') on staging"
+            pre_c=supabase/live/c090_${mig_c}_preflight.sql; post_c=supabase/live/c090_${mig_c}_postcheck.sql
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$mig_c needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig_c needs ${need:1:4} applied first. Nothing was applied."; exit 1; }
+            order_check "$mig_c"
+            echo "$mig_c: authorized, byte for byte the manifest's; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre_c" status \
+              || { echo "::error::$mig_c preflight failed: nothing was applied."; exit 1; }
+          fi
           # Every migration from 0099 on needs a reviewed step here (preflight, postcheck, and for 0111/0112 their own
           # authorization). A number without one is refused, so a new migration can never go through the generic apply
           # unchecked. Retired numbers 0094–0098 are refused above; 0103 (#170), 0104 (#190) and M12 (0105–0110, 0114) have their own steps.
           for name in $plan; do
             num=${name:0:4}
             [ "$((10#$num))" -ge 99 ] || continue
-            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0132|0133|0134|0135) ;;
+            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149) ;;
               *) echo "::error::$name has no reviewed step in this workflow (read-only preflight, postcheck, authorization): nothing was applied."; exit 1 ;;
             esac
           done
@@ -528,6 +560,11 @@ jobs:
             echo "$mig_b: applied and recorded (committed); running the postcheck"
             bash .github/scripts/run-check.sh "$DB" "$post_b" status \
               || { echo "::error::$mig_b IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. Undoing it (supabase/rollback/${mig_b}_down.sql) needs separate approval; never run here."; exit 1; }
+          fi
+          if [ -n "$post_c" ]; then
+            echo "$mig_c: applied and recorded (committed); running the postcheck"
+            bash .github/scripts/run-check.sh "$DB" "$post_c" status \
+              || { echo "::error::$mig_c IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. Recovery is forward (docs/club/090/PROMOTION-SEQUENCE-090.md §5); never edit or re-run an applied file; no undo is run by this workflow."; exit 1; }
           fi
           if [ -n "$post0111" ]; then
             echo "$mig0111: applied and recorded (committed); running the postcheck"
@@ -829,6 +866,17 @@ jobs:
           STAGING_DEVICE_PASSWORD: ${{ secrets.STAGING_DEVICE_PASSWORD }}
           STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
         run: bash .github/scripts/device-fixtures.sh
+
+      - name: 0.9.0 club fixture dfx-090-club.1 (club_fixture_090_check / _load / _verify / _retire / _revoke / _recover)
+        if: startsWith(inputs.action, 'club_fixture_090_')
+        env:
+          OP: ${{ inputs.action == 'club_fixture_090_load' && 'load' || inputs.action == 'club_fixture_090_verify' && 'verify' || inputs.action == 'club_fixture_090_retire' && 'retire' || inputs.action == 'club_fixture_090_revoke' && 'revoke' || inputs.action == 'club_fixture_090_recover' && 'recover' || 'check' }}
+          AUTHORIZE: ${{ inputs.authorize }}
+          EVIDENCE: ${{ inputs.evidence }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+          STAGING_DEVICE_PASSWORD: ${{ inputs.action == 'club_fixture_090_load' && secrets.STAGING_DEVICE_PASSWORD || '' }}
+        run: bash .github/scripts/club-fixture-090.sh
 
       - name: Demo club at the desk only (demo_at_desk)
         if: inputs.action == 'demo_at_desk'
