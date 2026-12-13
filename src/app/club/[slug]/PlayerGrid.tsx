@@ -14,7 +14,6 @@ import { selectionKey, tokenFor } from "@/lib/selection";
 import { useDialog } from "@/components/useDialog";
 import { bookingDurations } from "@/lib/durations";
 import { defaultLength, sportsInOrder, sportLabel } from "@/lib/labels";
-import { bookingPanelText } from "@/lib/fees";
 import { panelText } from "@/lib/courtPrice";
 import { UNREADABLE, detailsPath, missingBeforeBooking } from "@/lib/playerDetails";
 
@@ -25,8 +24,10 @@ type Preselect = { date: string; time: string; courtId: string; minutes: number 
 
 const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
 
-export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: initialOcc, occError, date: initialDate, hold, preselect, sportNames }: {
+export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: initialOcc, occError, date: initialDate, hold, preselect, sportNames, onlineOff = false }: {
   signedIn: boolean; club: ClubX; courts: Court[]; occ: Occ[]; occError: boolean; date: string; hold: Hold; preselect: Preselect; sportNames: Record<string, string>;
+  /** WS5: online payment is off for this club (page.tsx: a real club while no real provider is configured) */
+  onlineOff?: boolean;
 }) {
   const router = useRouter();
   const times = slotTimes(club.open_time, club.close_time, club.slot_minutes);
@@ -204,7 +205,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
   // what the panel says comes from the club's payment mode (W1: a desk club has no fee, no hold, nothing paid in the app)
   const shown = quote.state === "ok" ? quote.quote : null;
   const panel = panelText({ mode: shown?.payment_mode ?? club.payment_mode ?? null, courtUsd: shown ? shown.court_price : null, serviceFeeUsd: shown ? shown.platform_fee : club.service_fee_usd,
-    holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn, busy });
+    holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn, busy, onlineOff });
 
   const courtHead = (c: Court, extra = "") => (
     <div key={c.id} className={`px-1 text-center ${extra}`}><div className="text-[14px] font-semibold leading-tight">{c.name}</div><div className="text-[12px] text-muted">{sportLabel(c.sport, sportNames[c.sport])}</div></div>
@@ -263,7 +264,9 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
       </div>
       {/* desktop: the grid uses the width, and the booking summary sits beside it (review of 7d00dac) */}
       <div className="lg:mt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6">
-      <div className={`card mx-2 mt-2 flex-1 overflow-x-auto pb-4 pl-0 pr-2 pt-1 mb-28 lg:mx-0 lg:mb-10 lg:mt-0 lg:pl-2 lg:pt-3 ${known ? "" : "opacity-60"}`} onScroll={(e) => { if (namesRef.current) namesRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
+      {/* WS5 (11 Dec): late in the day every time is past (disabled buttons): the sideways-scrolling grid then had nothing a
+          keyboard could reach (axe scrollable-region-focusable). It is a named region that takes focus itself. */}
+      <div tabIndex={0} role="region" aria-label="Courts and times" className={`card mx-2 mt-2 flex-1 overflow-x-auto pb-4 pl-0 pr-2 pt-1 mb-28 lg:mx-0 lg:mb-10 lg:mt-0 lg:pl-2 lg:pt-3 ${known ? "" : "opacity-60"}`} onScroll={(e) => { if (namesRef.current) namesRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
         <div className="flex min-w-max">
           {/* time axis: pinned on the left while the courts scroll sideways */}
           <div className="sticky left-0 z-[8] w-[3.75rem] shrink-0 bg-white lg:mt-11 lg:w-14" style={{ height: times.length * ROW_PX }}>
@@ -330,7 +333,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
               <span className="text-[20px] font-bold">{panel.total}</span>
             </div>
           )}
-          <button disabled={busy || quote.state !== "ok" || !known || slots < minSlots || slots > maxSlotsHere} onClick={reserve} className="btn btn-primary mt-3 disabled:opacity-50">
+          <button disabled={busy || !!panel.blocked || quote.state !== "ok" || !known || slots < minSlots || slots > maxSlotsHere} onClick={reserve} className="btn btn-primary mt-3 disabled:opacity-50">
             {changed && !busy ? "Accept the new price and reserve" : panel.button}
           </button>
           <p className="mt-2 text-center text-[13px] text-muted">{panel.footnote}</p>
@@ -340,7 +343,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
           <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">Your booking</p>
           <p className="mt-2 text-[18px] font-bold">Choose a time</p>
           <p className="mt-1 text-[14px] text-muted">Tap a free time on any court. You can then choose how long to play and see the price before you reserve.</p>
-          <p className="mt-4 border-t border-grid pt-3 text-[13px] text-muted">{bookingPanelText({ mode: club.payment_mode ?? null, courtUsd: null, serviceFeeUsd: club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn, busy: false }).footnote}</p>
+          <p className="mt-4 border-t border-grid pt-3 text-[13px] text-muted">{panelText({ mode: club.payment_mode ?? null, courtUsd: null, serviceFeeUsd: club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn, busy: false, onlineOff }).footnote}</p>
         </aside>
       )}
       </div>

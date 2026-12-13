@@ -80,9 +80,17 @@ echo "     at 0135: $($PSQL -At -X -d $DB -c "select (select count(*) from booki
 wf=.github/workflows/staging-db.yml
 b_steps_ok() { local m; for m in 0127 0128 0129 0130 0132 0133 0134 0135; do grep -q "$m) need='^" $wf || return 1; done; }
 reviewed=$(grep -oE 'case \$num in [0-9|]+' $wf | head -1)
-grep -q "has no reviewed step in this workflow" $wf && ! echo "$reviewed" | grep -qE '0131|0136' \
+# 13 Dec (N1, prepared with the 0.9.0 promotion; PROMOTION-SEQUENCE-090.md): 0136 is 0.9.0's club roles. Its step, like
+# every 0.9.0 step 0136-0149, applies only a file byte for byte the manifest's (backend-manifest-090.json), so the staged
+# legacy restrict (supabase/staged/0136_legacy_booking_restrict.sql, another sha256) can never pass it; and the restrict
+# is never in the folder. 0131 (retired) still has no step.
+c090_ok() { grep -q "is not in docs/club/090/backend-manifest-090.json" $wf && grep -q "differs from the reviewed manifest" $wf \
+  && ! ls supabase/migrations | grep -q legacy_booking_restrict \
+  && ! python3 -c "import json,sys,hashlib; m=json.load(open('docs/club/090/backend-manifest-090.json')); r=hashlib.sha256(open('supabase/staged/0136_legacy_booking_restrict.sql','rb').read()).hexdigest(); sys.exit(0 if r in [f['sha256'] for f in m['files']] else 1)"; }
+grep -q "has no reviewed step in this workflow" $wf && ! echo "$reviewed" | grep -qE '0131' \
+  && { ! echo "$reviewed" | grep -qE '0136' || c090_ok; } \
   && b_steps_ok \
-  && ok "G staging-db.yml refuses any migration without a reviewed step; 0127-0135 each have their own phrase and order; 0131 and 0136 none" || bad "G staging-db.yml" "$reviewed"
+  && ok "G staging-db.yml refuses any migration without a reviewed step; 0127-0135 each have their own phrase and order; 0131 none; 0136 only the manifest's file (never the staged legacy restrict)" || bad "G staging-db.yml" "$reviewed"
 wf=.github/workflows/live-db.yml
 steps=$(grep -A6 'description: "' $wf | grep -m1 -oE 'options: \[launch1[^]]*\]')
 [ -n "$steps" ] && ! echo "$steps" | grep -qE '012[3-9]|013[0-6]' \
