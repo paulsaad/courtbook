@@ -66,7 +66,7 @@ export function TicketCard({ date, time, title, sub, pill, pillClass, logo }: {
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="sr-only">{date}</span>
           <span className="text-[20px] font-semibold leading-tight tracking-[-0.015em] tabular-nums">{time}</span>
-          <span className="truncate text-[15px] text-muted">{title}</span>
+          <span className="line-clamp-2 text-[15px] text-muted">{title}</span>
           {sub ? <span className="text-[13px] text-muted">{sub}</span> : null}
           {pill ? <span className={`mt-1 self-start rounded-[7px] px-2 py-0.5 text-[12px] font-semibold ${pillClass ?? "bg-turf-soft text-turf-ink"}`}>{pill}</span> : null}
         </div>

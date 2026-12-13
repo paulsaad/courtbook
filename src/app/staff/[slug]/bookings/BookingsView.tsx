@@ -18,7 +18,7 @@ import { findEveryDate, type FindAnswer, type Found } from "./actions";
 export type Row = { id: string; court: string; start: string; end: string; status: string; source: string; who: string; phone: string | null; price: number | null; when?: string };
 const STATUS: Record<string, string> = { confirmed: "Confirmed", pending: "Being paid", no_show: "No-show", cancelled: "Cancelled" };
 const PAGE = 50;
-const badge = (s: string) => `rounded-full px-2 py-0.5 text-xs font-semibold ${s === "cancelled" ? "bg-cedar-soft text-cedar" : s === "pending" ? "bg-draft-soft text-draft" : s === "no_show" ? "bg-sand-soft text-sand-deep" : "bg-turf-soft text-turf"}`;
+const badge = (s: string) => `rounded-full px-2 py-0.5 text-xs font-semibold ${s === "cancelled" ? "bg-cedar-soft text-[#A51C20]" : s === "pending" ? "bg-draft-soft text-draft" : s === "no_show" ? "bg-sand-soft text-sand-deep" : "bg-turf-soft text-turf"}`;
 type Every = { term: string; from: string; to: string; page: number; rows: Found[]; total: number };
 
 export function BookingsView({ slug, timezone, rank, viewer, rows, days, counts }: { slug: string; timezone: string; rank: number; viewer: string; rows: Row[]; days: number; counts: { all: number; confirmed: number } }) {
