@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
   num: { fontFamily: font.score, fontSize: 21, lineHeight: 24, color: color.ink },
   onText: { color: color.onDark },
   mark: { position: "absolute", bottom: 5, width: 5, height: 5, borderRadius: 2.5 },
-  markToday: { backgroundColor: color.red },
+  markToday: { backgroundColor: color.redInk },
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
   sheet: { backgroundColor: color.ground, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.xl, gap: space.md },
   head: { flexDirection: "row", alignItems: "center", gap: space.md },

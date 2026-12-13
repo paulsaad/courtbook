@@ -1,11 +1,10 @@
 import { StyleSheet, View } from "react-native";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
-import { CourtLines } from "../CourtLines";
 import { SportMark } from "../SportMark";
 
 import { NO_COURT } from "../../lib/gameFormat";
-import { color, font, radius, space } from "../../lib/theme";
+import { color, elevation, font, radius, space } from "../../lib/theme";
 import type { DetailSection } from "../../lib/gameScreens";
 import { useSportName } from "../../lib/sportNames";
 import { APP_NAME } from "../../lib/brand";
@@ -24,9 +23,9 @@ export function heroTimeParts(time: string): { start: string; end?: string } {
 type Hero = Extract<DetailSection, { kind: "hero" }>;
 
 /**
- * The game's night-green hero (approved Stitch exports 26–30): red top edge, Court Lines, the sport
- * and date, the time as a scoreboard, one status pill under the time (white on translucent white,
- * never red), then the club and the court. A game with no court booked through CourtBook says so in
+ * The game's summary card (Direction A+ revision 2, Paul 13 Dec; was the night-green hero with a red edge): a white
+ * card with the sport in an emerald tint tile and the date, the time (600), the status and levels as pills, then the
+ * club and the court. A game with no court booked through CourtBook says so in
  * those words (P1); after a cancelled booking the court line says the same, never a struck-out court.
  */
 export function GameHero({ hero }: { hero: Hero }) {
@@ -36,12 +35,10 @@ export function GameHero({ hero }: { hero: Hero }) {
   const a11y = [sportLabel(hero.sport), hero.when.a11y, hero.statusLabel, place, hero.courtText].filter(Boolean).join(", ");
   return (
     <View style={styles.card} accessible accessibilityLabel={a11y} testID="game-hero">
-      <View style={styles.edge} />
-      <CourtLines opacity={0.08} />
       <View style={styles.body}>
         <View style={styles.topRow}>
           <View style={styles.eyebrowRow}>
-            <SportMark sport={hero.sport} size={16} color={color.onDarkMuted} />
+            <View style={styles.sportTile}><SportMark sport={hero.sport} size={18} color={color.cedarDeep} /></View>
             <Text style={styles.eyebrow}>{`${sportLabel(hero.sport)} · ${hero.dateLine}`}</Text>
           </View>
           <View style={styles.levels}><Text style={styles.levelsText}>{hero.levels ?? "All levels"}</Text></View>
@@ -60,12 +57,12 @@ export function GameHero({ hero }: { hero: Hero }) {
         <View style={styles.rule} />
         {place ? (
           <View style={styles.line}>
-            <Icon name="pin" size={18} color={color.onDarkMuted} />
+            <Icon name="pin" size={18} color={color.muted} />
             <Text style={styles.club}>{place}</Text>
           </View>
         ) : null}
         <View style={styles.line} testID="game-court">
-          <Icon name={hero.booked ? "check" : "court"} size={18} color={hero.booked ? "#7FD3A4" : color.onDarkMuted} strokeWidth={hero.booked ? 2.4 : 1.8} />
+          <Icon name={hero.booked ? "checkCircle" : "court"} size={18} color={hero.booked ? color.ok : color.muted} />
           <Text style={[styles.court, !hero.booked && styles.courtMuted]}>
             {hero.booked ? `${hero.courtText} · Booked through ${APP_NAME}` : NO_COURT}
           </Text>
@@ -76,24 +73,24 @@ export function GameHero({ hero }: { hero: Hero }) {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: color.night, borderRadius: radius.lg, overflow: "hidden" },
-  edge: { position: "absolute", left: 0, right: 0, bottom: 0, height: 4, backgroundColor: color.red },   // the brand rule under the dark band (standards v1)
-  body: { padding: space.xl, gap: space.sm },
+  card: { backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  body: { padding: space.lg, gap: space.sm },
   topRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs },
-  eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
-  eyebrow: { flexShrink: 1, fontFamily: font.semibold, fontSize: 13, lineHeight: 17, letterSpacing: 0.8, textTransform: "uppercase", color: color.onDarkMuted },
-  levels: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" },
-  levelsText: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: "uppercase", color: color.onDark },
+  eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
+  sportTile: { width: 40, height: 40, borderRadius: radius.slot, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  eyebrow: { flexShrink: 1, fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.ink },
+  levels: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.statusPill, backgroundColor: color.cedarSoft },
+  levelsText: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.emInk },
   timeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", columnGap: space.md, rowGap: space.xs, marginTop: space.xs },
   times: { flexGrow: 1, flexShrink: 0 },
-  time: { fontFamily: font.score, fontSize: 38, lineHeight: 44, color: color.onDark },   // Inter is ~25% wider than the former narrow face (3 Dec)
-  end: { fontFamily: font.scoreSemi, fontSize: 22, lineHeight: 28, color: color.onDarkMuted },   // as the ticket: start 50 / "to" 26
-  minutes: { fontFamily: font.scoreSemi, fontSize: 18, lineHeight: 26, color: color.onDarkMuted, textTransform: "uppercase" },
-  status: { alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.sm, backgroundColor: "rgba(255,255,255,0.14)", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)" },
-  statusText: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: "uppercase", color: color.onDark },
-  rule: { height: 1, backgroundColor: "rgba(255,255,255,0.14)", marginVertical: space.xs },
+  time: { fontFamily: font.score, fontSize: 34, lineHeight: 40, color: color.ink, fontVariant: ["tabular-nums"] },
+  end: { fontFamily: font.scoreSemi, fontSize: 20, lineHeight: 26, color: color.muted },
+  minutes: { fontFamily: font.medium, fontSize: 15, lineHeight: 24, color: color.muted },
+  status: { alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.statusPill, backgroundColor: color.surface2, borderWidth: 1, borderColor: color.line },
+  statusText: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.muted },
+  rule: { height: 1, backgroundColor: color.line, marginVertical: space.xs },
   line: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
-  club: { flex: 1, fontFamily: font.semibold, fontSize: 16, lineHeight: 22, color: color.onDark },
-  court: { flex: 1, fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.onDark },
-  courtMuted: { fontFamily: font.regular, color: color.onDarkMuted },
+  club: { flex: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 21, color: color.ink },
+  court: { flex: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.ink },
+  courtMuted: { fontFamily: font.regular, color: color.muted },
 });

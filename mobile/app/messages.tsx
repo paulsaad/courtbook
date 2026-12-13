@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
   note: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.md },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
   rowUnread: { borderColor: "#BFDFCB" },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.red },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.redInk },   // unread: notification red (amendment 3)
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
   title: { fontFamily: font.regular, fontSize: 16, lineHeight: 21, color: color.ink },
   titleUnread: { fontFamily: font.semibold },

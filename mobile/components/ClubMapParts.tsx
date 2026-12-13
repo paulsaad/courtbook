@@ -195,7 +195,7 @@ export const styles = StyleSheet.create({
   pin: { minWidth: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", paddingHorizontal: 6, borderWidth: 2 },
   pinFree: { backgroundColor: color.cedar, borderColor: color.card },
   pinNone: { backgroundColor: color.card, borderColor: color.line },
-  pinSelected: { transform: [{ scale: 1.2 }], borderColor: color.red ?? color.cedarDeep },
+  pinSelected: { transform: [{ scale: 1.2 }], borderColor: color.cedarDeep },   // selection is emerald (A+)
   pinText: { fontFamily: font.semibold, fontSize: 14, color: color.onDark },
   pinTextNone: { color: color.muted },
   credits: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", paddingHorizontal: space.sm, paddingVertical: 2, backgroundColor: color.card },

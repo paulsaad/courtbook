@@ -16,7 +16,7 @@ import { ScreenTitle } from "../../components/ScreenTitle";
 import { Segmented } from "../../components/Segmented";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
-import { color, font, radius, space } from "../../lib/theme";
+import { color, elevation, font, radius, space } from "../../lib/theme";
 
 type View_ = "upcoming" | "past";
 type Filter = "all" | "booking" | "match";
@@ -171,9 +171,9 @@ const styles = StyleSheet.create({
   group: { gap: space.md },
   row: {
     flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, minHeight: 76,
-    backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line,
+    backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card,
   },
-  rowPast: { backgroundColor: "#FBFBF9" },
+  rowPast: { backgroundColor: color.surface2 },
   block: { width: 56, paddingVertical: space.sm, borderRadius: radius.md, alignItems: "center", alignSelf: "flex-start" },
   blockDay: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.6 },
   blockNum: { fontFamily: font.semibold, fontSize: 22, lineHeight: 26 },
@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
   overline: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.9, color: color.muted },
   time: { fontFamily: font.score, fontSize: 17, color: color.ink },
   terms: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: color.cedarDeep, marginTop: 2 },
-  chip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, maxWidth: "40%" },
+  chip: { borderRadius: radius.statusPill, paddingHorizontal: 8, paddingVertical: 3, maxWidth: "40%" },
   chipText: { fontFamily: font.semibold, fontSize: 12, textAlign: "center" },
 });
 

@@ -312,19 +312,20 @@ export default function Profile() {
 
 const styles = StyleSheet.create({
   who: { flexDirection: "row", alignItems: "center", gap: space.md },
-  avatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.35)" },
-  account: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.lg },
-  nameHint: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.onDark, marginTop: 2 },
-  signedInAs: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.onDarkMuted },
+  // Direction A+ (Paul, 13 Dec): the account card is a white card (was dark emerald); initials on the emerald tint
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  account: { backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.lg, ...elevation.card },
+  nameHint: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.warnInk, marginTop: 2 },
+  signedInAs: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.muted },
   accountActions: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
-  accountButton: { flexGrow: 1, flexBasis: 130, minHeight: 48, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
-  accountPrimary: { backgroundColor: color.card },
-  accountPrimaryText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
-  // Sign out: the agreed red outline (Paul, 4 Dec), white words on the dark card (the outline is a graphic; the words stay 15:1).
-  accountQuiet: { borderWidth: 1.5, borderColor: color.red },
-  accountQuietText: { fontFamily: font.semibold, fontSize: 16, color: color.onDark },
-  initials: { fontFamily: font.display, fontSize: 20, color: color.onDark },
-  name: { fontFamily: font.display, fontSize: 22, lineHeight: 27, color: color.onDark },
+  accountButton: { flexGrow: 1, flexBasis: 130, minHeight: 48, borderRadius: radius.button, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
+  accountPrimary: { backgroundColor: color.cedar },
+  accountPrimaryText: { fontFamily: font.medium, fontSize: 16, color: color.onDark },
+  // Sign out: an outlined button in the error colour (amendment 3: the brand red is no longer an outline)
+  accountQuiet: { borderWidth: 1.5, borderColor: color.danger, backgroundColor: color.card },
+  accountQuietText: { fontFamily: font.medium, fontSize: 16, color: color.danger },
+  initials: { fontFamily: font.display, fontSize: 22, color: color.cedarDeep },
+  name: { fontFamily: font.display, fontSize: 22, lineHeight: 27, color: color.ink },
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, paddingTop: 0, gap: space.md, paddingBottom: space.xxxl },
   card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },

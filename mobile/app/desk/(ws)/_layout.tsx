@@ -12,6 +12,7 @@ import { color, font } from "../../../lib/theme";
  * booking is an action on Overview and on every free period of the calendar, not a tab. No club confirmed by the
  * server → back to the entry screen; nothing of a club is rendered first.
  */
+const FILL: Record<string, true> = { homeFill: true, courtFill: true, playersFill: true, calendarFill: true, personFill: true };
 const tab = (title: string, icon: IconName) => ({
   title,
   tabBarLabel: ({ focused, color: c }: { focused: boolean; color: import("react-native").ColorValue }) => (
@@ -19,8 +20,8 @@ const tab = (title: string, icon: IconName) => ({
   ),
   tabBarIcon: ({ focused }: { focused: boolean }) => (
     <View style={{ alignItems: "center" }}>
-      <View style={{ position: "absolute", top: -16, width: 28, height: 3, borderRadius: 2, backgroundColor: focused ? color.red : "transparent" }} />
-      <Icon name={icon} color={focused ? color.cedar : color.muted} strokeWidth={focused ? 2.1 : 1.8} />
+      {/* A+ (amendment 4): the active tab is the filled emerald icon and label, no red bar */}
+      <Icon name={focused && `${icon}Fill` in FILL ? (`${icon}Fill` as IconName) : icon} color={focused ? color.cedar : color.ink3} size={24} />
     </View>
   ),
 });

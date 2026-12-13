@@ -164,7 +164,7 @@ export default function Courts() {
         )}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Chip label={near.busy ? "Finding you…" : "Near me"} selected={nearOn} disabled={near.busy} testID="near-me"
-                onPress={() => void near.toggle()} icon={<Icon name="compass" size={16} color={nearOn ? color.onDark : color.cedar} />} />
+                onPress={() => void near.toggle()} icon={<Icon name="compass" size={16} color={nearOn ? color.emInk : color.cedar} />} />
         </ScrollView>
         {note ? <Text variant="secondary" style={{ paddingHorizontal: space.lg }} testID="near-note">{note}</Text> : null}
         <View style={styles.search} testID="courts-search">
@@ -228,7 +228,7 @@ export default function Courts() {
             </View>
             {!filtersOpen ? (
               <Chip label={near.busy ? "Finding you…" : "Near me"} selected={nearOn} disabled={near.busy} testID="near-me"
-                onPress={() => void near.toggle()} icon={<Icon name="compass" size={16} color={nearOn ? color.onDark : color.cedar} />} />
+                onPress={() => void near.toggle()} icon={<Icon name="compass" size={16} color={nearOn ? color.emInk : color.cedar} />} />
             ) : null}
           </View>
           <View style={styles.compactRow}>

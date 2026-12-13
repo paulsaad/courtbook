@@ -266,7 +266,7 @@ function PhotoButton({ label, busy, disabled, onPress, testID }: { label: string
 }
 
 const styles = StyleSheet.create({
-  initials: { fontFamily: font.display, fontSize: 20, color: color.onDark },
+  initials: { fontFamily: font.display, fontSize: 22, color: color.cedarDeep },   // A+: initials on the emerald tint
   avatarButton: { width: 64, height: 64, justifyContent: "center", alignItems: "center" },
   // The camera mark: white disc on the avatar's lower right, readable on the green header and on a photo.
   camera: { position: "absolute", right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: color.card, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: color.night },

@@ -9,7 +9,9 @@ import { Text } from "../../components/Text";
 import { HomeBrand } from "../../components/Brand";
 import { HomeHeaderIcons } from "../../components/ActivityBell";
 import { Chip } from "../../components/Chip";
-import { Icon } from "../../components/Icon";
+import { Icon, type IconName } from "../../components/Icon";
+import { Ticket, TicketPill } from "../../components/Ticket";
+import { ClubLogo } from "../../components/ClubLogo";
 import { SportMark } from "../../components/SportMark";
 import { Button } from "../../components/Button";
 import { ErrorState } from "../../components/StateView";
@@ -37,7 +39,7 @@ import { useSportName } from "../../lib/sportNames";
 function QuickTile({ icon, title, sub, label, onPress, testID }: { icon: React.ReactNode; title: string; sub?: string; label: string; onPress: () => void; testID: string }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID}
-               style={({ pressed }) => [styles.tile, pressed && { opacity: 0.85 }]}>
+               style={({ pressed }) => [styles.tile, pressed && { backgroundColor: color.pressed }]}>
       {icon}
       <View style={{ flexShrink: 1 }}>
         {sub ? <Text style={styles.tileSub}>{sub}</Text> : null}
@@ -47,6 +49,23 @@ function QuickTile({ icon, title, sub, label, onPress, testID }: { icon: React.R
   );
 }
 
+/** A+ Home action (shared spec §5): a tinted icon tile above the words; the three sit in one row and wrap at large text. */
+function ActionTile({ icon, title, label, onPress, testID }: { icon: IconName; title: string; label: string; onPress: () => void; testID: string }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID}
+               style={({ pressed }) => [styles.action, pressed && { backgroundColor: color.pressed }]}>
+      <View style={styles.actionIcon}><Icon name={icon} size={24} color={color.cedar} /></View>
+      <Text style={styles.actionTitle}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/** "Good morning / afternoon / evening" by the clock in Beirut. */
+function greeting(now: Date): string {
+  const h = Number(formatInTimeZone(now, BEIRUT, "H"));
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+
 function AreasTile({ userId }: { userId: string }) {
   const prefs = usePlayingPrefs(userId);
   const govs = useAreas({ signedIn: true });
@@ -54,7 +73,7 @@ function AreasTile({ userId }: { userId: string }) {
   const names = (prefs.data?.areas ?? []).map((a) => a.label ?? areaLabel(govs.data, a.governorate, a.district));
   const value = names.length ? names.join(", ") : "Choose";
   return (
-    <QuickTile testID="home-areas" icon={<Icon name="pin" size={20} color={color.red} />} sub="Your areas" title={value}
+    <QuickTile testID="home-areas" icon={<Icon name="pin" size={20} color={color.cedar} />} sub="Your areas" title={value}
                label={names.length ? `Your areas: ${names.join(", ")}. Change` : "Choose your playing areas"}
                onPress={() => router.push("/areas")} />
   );
@@ -62,20 +81,17 @@ function AreasTile({ userId }: { userId: string }) {
 
 function UpNext({ row }: { row: { id: string; start_at: string; end_at: string | null; timezone: string; club_name: string; title: string | null } }) {
   const tz = row.timezone;
+  const at = new Date(row.start_at);
+  // A+ (shared spec §5): the next booking is the same ticket as the confirmation and My bookings
   return (
     <Pressable accessibilityRole="button" accessibilityHint="Opens the booking" testID="home-next-booking"
                onPress={() => router.push({ pathname: "/booking/[id]", params: { id: row.id } })}
-               style={({ pressed }) => [styles.card, styles.nextCard, pressed && { opacity: 0.9 }]}>
-      <View style={styles.dateBlock}>
-        <Text style={styles.dateDay}>{formatInTimeZone(new Date(row.start_at), tz, "EEE").toUpperCase()}</Text>
-        <Text style={styles.dateNum}>{formatInTimeZone(new Date(row.start_at), tz, "d")}</Text>
-        <Text style={styles.dateMon}>{formatInTimeZone(new Date(row.start_at), tz, "MMM").toUpperCase()}</Text>
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.nextTime}>{hhmm(row.start_at, tz)}{row.end_at ? ` to ${hhmm(row.end_at, tz)}` : ""}</Text>
-        <Text variant="secondary">{[row.title ?? "Court", row.club_name].join(" · ")}</Text>
-      </View>
-      <View style={styles.pill}><Text style={styles.pillText}>Confirmed</Text></View>
+               style={({ pressed }) => [pressed && { opacity: 0.9 }]}>
+      <Ticket date={formatInTimeZone(at, tz, "EEEE d MMMM")} start={hhmm(row.start_at, tz)} end={row.end_at ? hhmm(row.end_at, tz) : undefined}
+              stub={{ weekday: formatInTimeZone(at, tz, "EEE").toUpperCase(), day: formatInTimeZone(at, tz, "d"), month: formatInTimeZone(at, tz, "MMM").toUpperCase() }}
+              place={[row.title ?? "Court", row.club_name].join(" · ")}
+              logo={<ClubLogo name={row.club_name} uri={null} size={32} testID="home-next-logo" />}
+              pills={<TicketPill label="Confirmed" tone="ok" icon={<Icon name="checkCircle" size={14} color={color.ok} />} />} />
     </Pressable>
   );
 }
@@ -150,9 +166,20 @@ export default function Home() {
       <HomeBrand actions={userId ? <HomeHeaderIcons /> : undefined} />
       <PendingReservationBanner />
 
-      <View style={styles.bookCard}>
-        <Text style={styles.bookTitle} accessibilityRole="header">Book a court</Text>
-        <Text style={styles.bookSub}>
+      {/* Direction A+ (Paul, 13 Dec): the date and a greeting, then three actions; the brand block no longer fills the screen */}
+      <View style={{ gap: 2 }} testID="home-greeting">
+        <Text variant="caption">{formatInTimeZone(new Date(), BEIRUT, "EEEE d MMMM")}</Text>
+        <Text variant="title" accessibilityRole="header">{greeting(new Date())}</Text>
+      </View>
+
+      <View style={styles.actions}>
+        <ActionTile testID="home-find-court" icon="court" title="Book a court" label="Find a court" onPress={() => router.navigate("/courts")} />
+        <ActionTile testID="home-find-game" icon="players" title="Find a game" label="Find a game" onPress={() => router.navigate("/games")} />
+        <ActionTile testID="home-coaches" icon="coach" title="Find a coach" label="Find a coach. Coaches at the clubs, with their prices" onPress={() => router.push("/coaches")} />
+      </View>
+
+      <View style={styles.freeToday} testID="home-free-today">
+        <Text variant="secondary">
           {slots.isSuccess
             ? clubsToday > 0 ? `Free times today at ${summary.capped ? `${clubsToday}+` : clubsToday} ${clubsToday === 1 && !summary.capped ? "club" : "clubs"}` : "Nothing free today. See the coming days."
             : "Free times, today and the coming days"}
@@ -166,26 +193,18 @@ export default function Home() {
             ))}
           </ScrollView>
         )}
-        <Pressable accessibilityRole="button" accessibilityLabel="Find a court" onPress={() => router.navigate("/courts")} testID="home-find-court"
-                   style={({ pressed }) => [styles.heroButton, pressed && { opacity: 0.9 }]}>
-          <Text style={styles.heroButtonText}>Find a court</Text>
-        </Pressable>
       </View>
 
-      <View style={styles.tiles}>
-        <QuickTile testID="home-coaches" icon={<Icon name="coach" size={20} color={color.cedar} />} title="Find a coach"
-                   label="Find a coach. Coaches at the clubs, with their prices" onPress={() => router.push("/coaches")} />
-        {userId ? <AreasTile userId={userId} /> : null}
-      </View>
+      {userId ? <View style={styles.tiles}><AreasTile userId={userId} /></View> : null}
 
       {userId ? <AreasQuestionCard userId={userId} /> : null}
 
       {userId ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <Text variant="heading" accessibilityRole="header">Up next</Text>
+            <Text variant="heading" accessibilityRole="header">Your next booking</Text>
             <Pressable accessibilityRole="link" onPress={() => router.navigate("/bookings")} hitSlop={{ left: 12, right: 12 }} style={{ minHeight: 44, justifyContent: "center" }}>
-              <Text style={styles.link}>All bookings</Text>
+              <Text style={styles.link}>See all</Text>
             </Pressable>
           </View>
           {next ? (
@@ -223,7 +242,11 @@ export default function Home() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.xl, paddingBottom: 40 },
-  bookCard: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.md },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
+  action: { flexGrow: 1, flexBasis: 96, alignItems: "center", gap: space.sm, paddingVertical: space.lg, paddingHorizontal: space.sm, backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  actionIcon: { width: 48, height: 48, borderRadius: radius.tile, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  actionTitle: { fontFamily: font.medium, fontSize: 14, lineHeight: 18, color: color.ink, textAlign: "center" },
+  freeToday: { gap: space.sm },
   bookTitle: { fontFamily: font.semibold, fontSize: 24, lineHeight: 29, color: color.onDark },
   bookSub: { fontFamily: font.regular, fontSize: 15, color: color.onDarkMuted, marginTop: -space.sm },
   sportRow: { gap: 8 },
