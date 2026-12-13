@@ -1624,7 +1624,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
 
           {times.map((t, i) => (
             <div key={t} className="contents">
-              <div className="sticky left-0 z-10 bg-paper pr-1 text-right text-[11px] text-muted lg:text-[13px]" style={{ height: rowPx, gridColumn: 1, gridRow: i + 2 }}>
+              <div className="sticky left-0 z-10 bg-paper pr-1 text-right text-[12px] text-muted lg:text-[13px]" style={{ height: rowPx, gridColumn: 1, gridRow: i + 2 }}>
                 {i % labelEvery === 0 ? t : ""}
               </div>
               {days.map((d, di) => {
@@ -1641,7 +1641,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
                             data-draft={inDraft ? "true" : undefined} data-past={past ? "true" : undefined}
                             className={`relative border-l focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf disabled:cursor-not-allowed ${inDraft ? "border-x-2 border-dashed border-draft bg-draft-soft" : `border-b border-grid/60 bg-white ${past ? PAST_BG_LG : ""}`} ${head ? "border-t-2" : ""} ${inDraft && m + club.slot_minutes === draft.endMin ? "border-b-2" : ""}`}
                             style={place}>
-                      {head && <span aria-hidden="true" className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[10px] font-semibold leading-tight text-draft">Not saved</span>}
+                      {head && <span aria-hidden="true" className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[12px] font-semibold leading-tight text-draft">Not saved</span>}
                     </button>
                   );
                 }
@@ -1665,7 +1665,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
                           className={`relative border-l border-grid/60 focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf lg:bg-transparent ${head ? "border-t" : ""} ${b.status === "pending" ? "border-dashed bg-sand/40" : b.source === "app" ? "bg-turf-soft" : "bg-sand"}`}
                           style={place}>
                     {head && (
-                      <span className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[10px] font-medium leading-tight lg:hidden">
+                      <span className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[12px] font-medium leading-tight lg:hidden">
                         {b.status === "pending" ? "pay…" : who(b).split(" ")[0]}
                       </span>
                     )}
