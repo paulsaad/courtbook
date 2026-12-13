@@ -110,13 +110,15 @@ PATHS=(
   "duty: set_club_payment_mode|99|duty|select set_club_payment_mode('$CED', 'desk')"
   "duty: admin_set_club_owner|99|duty|select admin_set_club_owner('$CED', 'c9000000-0000-4000-8000-00000000a001', 'matrix')"
 )
-# WS10 (13 Dec night), REVOKED=1: four more callers, made on the scratch copy from Cedars' own staff states:
+# WS10 (13 Dec), on by default since the F-R1/R-2 correction (REVOKED=0 leaves them out): four more callers, made on
+# the scratch copy from Cedars' own staff states:
 #   removed  = a receptionist whose membership row was deleted          -> expected as a player (rank 0)
 #   demoted  = a manager made receptionist                               -> expected as a receptionist (rank 1)
 #   closing  = a manager whose account closure has started (still a member, token still valid) -> expected: refused
 #   suspended= a manager suspended by the platform (account_suspensions) -> expected: refused
 CALLERS=(anon player other_club_staff receptionist manager owner admin)
-if [ "${REVOKED:-}" = 1 ]; then
+REVOKED=${REVOKED:-1}
+if [ "$REVOKED" = 1 ]; then
   for x in removed:e1 demoted:e2 closing:e3 suspended:e4; do
     k=${x%%:*}; u=c9000000-0000-4000-8000-0000000000${x##*:}
     q "insert into auth.users (id, email) values ('$u', '$k@revoked.test'); update profiles set name = 'Revoked $k', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = '$u';

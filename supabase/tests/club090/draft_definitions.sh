@@ -27,6 +27,9 @@ INTENDED = {
   "club_find_bookings":      ("0151", "0142", "Find uses the same phone understanding", "phone_matches"),
   "club_rank_at_least":      ("0153", "0140", "the platform read gate leaves a retired device-test fixture out (WS6, 12 Dec)", "fixture_retired_at"),
   "club_id_readable_by_me":  ("0153", "0078", "courts and prices of a retired device-test fixture are read by nobody (WS6, 12 Dec)", "fixture_retired_at"),
+  "is_staff_of":             ("0140", "0001", "F-R1/R-2: an account under closure or suspended is no club staff (13 Dec)", "club_powers_barred"),
+  "club_booking_contacts":   ("0151", "0048", "F-A1: an admin's read is recorded and phones masked unless a member (13 Dec)", "admin_customer_read"),
+  "club_recent_guests":      ("0151", "0047", "F-A1: an admin's read is recorded and phones masked unless a member (13 Dec)", "admin_customer_read"),
 }
 def defs(files):
     d = {}
