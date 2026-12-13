@@ -70,6 +70,7 @@ if [ "$OP" = verify ]; then out=$(verify); echo "$out"; grep -q "checks passed" 
 if [ "$OP" = load ]; then
   pre=$(ro "select case
       when to_regprocedure('club_money_day_visible(uuid,date)') is null or to_regprocedure('owner_close_cash_session(uuid,bigint,text,text,uuid)') is null then 'the 0.9.0 drafts are not on staging (0136+)'
+      when not exists (select 1 from staging_meta.applied where name = '0149_internal_helper_grants.sql') then 'staging is not at the full 0.9.0 stage (0149 not recorded): the club fixture loads only after all 14 files (WS5, 13 Dec)'
       when exists (select 1 from auth.users where id::text ~ '^de00000[a-e]-0000-4000-8000-0000000000d[a-e]\$')
         or exists (select 1 from clubs where id::text ~ '^de0000c[12]-0000-4000-8000-0000000000c[12]\$') then 'an 0.8.0 device fixture (dfx-080) account or club still exists: remove and verify it first (WS5: the two never coexist)'
       when exists (select 1 from clubs where fixture_generation = '$TAG') then 'generation $GEN exists already (spent records are never reused: load the next one)'

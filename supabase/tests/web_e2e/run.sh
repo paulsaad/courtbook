@@ -88,6 +88,9 @@ for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games 
   echo "== $j"
   node "supabase/tests/web_e2e/$j.mjs" || fail=1
 done
+# E2E_HOOK (local qualification only, never set in CI): a script run here, with the website and API up, e.g.
+# supabase/tests/web_e2e/price_qualify.sh (WS3, 13 Dec)
+if [ -n "${E2E_HOOK:-}" ]; then . "$E2E_HOOK" || fail=1; fi
 [ $fail = 0 ] || { echo "BROWSER JOURNEYS: FAIL"; exit 1; }
 control() {   # journey, function to take away, step that must fail (a fresh new player for the player journey)
   $PSQL -q -d "$API_DB" -At -c "select 'revoke execute on function ' || oid::regprocedure || ' from authenticated, public;' from pg_proc where proname = '$2'" \

@@ -30,7 +30,7 @@ V="revoke club fixture sessions on staging"; C="recover club fixture dfx-090-clu
 
 # ---- build: club090 made to look like staging
 psql -q -d postgres -c "drop database if exists $S" -c "create database $S template club090" >/dev/null || exit 2
-q "create schema staging_meta; create table staging_meta.applied (name text primary key, sha text, applied_at timestamptz default now()); insert into staging_meta.applied values ('0135_push_token_possession.sql', 'rehearsal')" >/dev/null
+q "create schema staging_meta; create table staging_meta.applied (name text primary key, sha text, applied_at timestamptz default now()); insert into staging_meta.applied values ('0135_push_token_possession.sql', 'rehearsal'), ('0149_internal_helper_grants.sql', 'rehearsal')" >/dev/null
 q "alter table auth.users add column if not exists email_confirmed_at timestamptz, add column if not exists created_at timestamptz default now(), add column if not exists encrypted_password text" >/dev/null
 q "create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade, created_at timestamptz default now());
    create table auth.refresh_tokens (id bigserial primary key, token text, user_id varchar(255), session_id uuid references auth.sessions(id) on delete cascade, revoked boolean default false)" >/dev/null
@@ -53,6 +53,11 @@ q "update auth.users set email = 'real.person@example.test' where id = '11111111
 q "insert into auth.users (id, email, email_confirmed_at) values ('de00000a-0000-4000-8000-0000000000da', 'device.alpha@courtbook.test', now())" >/dev/null
 run load "$L" "g1 $T0"; ok "R7 an 0.8.0 device fixture account still exists: refused before any sign-in (the two never coexist)" $(grep -q "0.8.0 device fixture" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df09%'")" = 0 ] && echo 0 || echo 1)
 q "delete from auth.users where id = 'de00000a-0000-4000-8000-0000000000da'" >/dev/null
+# WS5 (13 Dec): a staging database part-way through the 0.9.0 promotion (0136–0148 recorded, not 0149): refused before
+# any sign-in (the drafts' functions exist from 0137 on, so the earlier check alone would have let the sign-ins happen)
+q "delete from staging_meta.applied where name = '0149_internal_helper_grants.sql'" >/dev/null
+run load "$L" "g1 $T0"; ok "R8 staging part-way through the promotion (0149 not recorded): refused before any sign-in" $(grep -q "not at the full 0.9.0 stage" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df09%'")" = 0 ] && echo 0 || echo 1)
+q "insert into staging_meta.applied values ('0149_internal_helper_grants.sql', 'rehearsal')" >/dev/null
 
 psql -X -At -F'|' -d $S -f docs/release/device-fixtures/ws5-090/fixture_census_090.sql | cut -d'|' -f1,3,4 > "$TMP/census.before"
 psql -X -q --csv -d $S -f docs/release/device-fixtures/census-v2/fixture_census_v2_090.sql > "$TMP/census2.before"
