@@ -13,7 +13,7 @@ import { nameOf, useSports } from "../../lib/sports";
 import { shortDate } from "../../lib/days";
 import { todayIn } from "../../shared/time";
 import { OFFLINE_BODY, levelsLine, pickClub, priceLine, sportsLine, useCoach, useCoachWeek, weekRows, whatsappLink } from "../../lib/coaches";
-import { color, font, radius, space, TOUCH } from "../../lib/theme";
+import { color, font, radius, space, TOUCH, elevation } from "../../lib/theme";
 import { supabase } from "../../lib/supabase";
 import { ReportSheet } from "../../components/game/SafetySheets";
 import { reportArgs, reportContent } from "../../lib/safety";
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   price: { fontFamily: font.semibold, fontSize: 18, color: color.ink },
   clubs: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   reportLink: { alignSelf: "flex-start", minHeight: TOUCH, justifyContent: "center" },
-  card: { gap: space.sm, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
+  card: { gap: space.sm, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
   dayRow: { flexDirection: "row", alignItems: "flex-start", gap: space.md, paddingVertical: space.xs, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
   day: { width: 96 },
   times: { flex: 1, flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.xs },

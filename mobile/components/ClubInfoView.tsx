@@ -12,7 +12,7 @@ import {
   rateCards, ratesNote, type ClubInfo,
 } from "../lib/clubInfo";
 
-import { color, font, radius, space } from "../lib/theme";
+import { color, font, radius, space, elevation } from "../lib/theme";
 import { haptic } from "../lib/haptics";
 import { fade } from "../lib/motion";
 import { useSportName } from "../lib/sportNames";
@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.85 },
 
   // Quick stats (§4C)
-  stats: { flexDirection: "row", backgroundColor: color.card, borderRadius: 16, borderWidth: HAIRLINE, borderColor: color.line, paddingVertical: space.lg, paddingHorizontal: space.sm },
+  stats: { flexDirection: "row", backgroundColor: color.card, borderRadius: 16, borderWidth: HAIRLINE, borderColor: color.line, paddingVertical: space.lg, paddingHorizontal: space.sm, ...elevation.card },
   stat: { flex: 1, alignItems: "center", gap: 2, paddingHorizontal: 4 },
   statValue: { fontFamily: font.score, fontSize: 22, lineHeight: 26, color: color.ink },
   statValueCol: { fontSize: 18, lineHeight: 22, textAlign: "center" },
@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
   sectionHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.md, flexWrap: "wrap" },
   eyebrow: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.8, textTransform: "uppercase", color: color.ink },
   sectionAside: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.muted },
-  card: { backgroundColor: color.card, borderRadius: 16, borderWidth: HAIRLINE, borderColor: color.line, padding: space.lg },
+  card: { backgroundColor: color.card, borderRadius: 16, borderWidth: HAIRLINE, borderColor: color.line, padding: space.lg, ...elevation.card },
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },
 
   ratesNote: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.muted },

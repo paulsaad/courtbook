@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
   optional: { fontFamily: font.medium, color: color.muted },
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.muted },
   label: { fontFamily: font.semibold, fontSize: 15, color: color.ink, marginTop: space.sm },
-  input: { borderWidth: 1, borderColor: color.line, backgroundColor: color.card, borderRadius: radius.md, paddingHorizontal: 16, minHeight: TOUCH + 4, fontFamily: font.regular, fontSize: 16, color: color.ink },
+  input: { borderWidth: 1, borderColor: color.line2, backgroundColor: color.card, borderRadius: radius.md, paddingHorizontal: 16, minHeight: TOUCH + 4, fontFamily: font.regular, fontSize: 16, color: color.ink },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   actions: { gap: space.md, marginTop: space.lg },
 });

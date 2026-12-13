@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { Text } from "../Text";
 import { Icon, type IconName } from "../Icon";
-import { color, radius, space, TOUCH } from "../../lib/theme";
+import { color, radius, space, TOUCH, elevation } from "../../lib/theme";
 import type { Figure } from "../../lib/desk/types";
 import { sampleText } from "../../lib/desk/sampleBundle";
 import { STATE_WORDS, stateText, type BookingStateKey } from "../../lib/desk/states";
@@ -116,7 +116,7 @@ export function StatusChip({ kind }: { kind: BookingStateKey | "walk_in" | "clos
 const s = StyleSheet.create({
   sample: { backgroundColor: color.warnSoft, paddingHorizontal: space.lg, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.line },
   notYet: { flexDirection: "row", gap: space.md, padding: space.lg, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, borderStyle: "dashed" },
-  card: { backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.sm },
+  card: { backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.sm, ...elevation.card },
   sectionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: space.lg, marginBottom: space.xs },
   stat: { flex: 1, minWidth: 140, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, padding: space.md, gap: 2 },
   shortcut: { flex: 1, minWidth: 140, minHeight: 64, backgroundColor: color.cedar, borderRadius: radius.md, padding: space.md, flexDirection: "row", alignItems: "center", gap: space.sm },

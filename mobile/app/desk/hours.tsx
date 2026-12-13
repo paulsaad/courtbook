@@ -278,8 +278,8 @@ function EndSeries({ list, today, onDone }: { list: { id: string; isodow: number
 const st = StyleSheet.create({
   day: { flexDirection: "row", gap: space.sm, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.line },
   periodRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
-  time: { minHeight: TOUCH, width: 76, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.sm, fontFamily: font.regular, fontSize: 16, color: color.ink, textAlign: "center" },
-  input: { minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink },
+  time: { minHeight: TOUCH, width: 76, borderWidth: 1, borderColor: color.line2, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.sm, fontFamily: font.regular, fontSize: 16, color: color.ink, textAlign: "center" },
+  input: { minHeight: TOUCH, borderWidth: 1, borderColor: color.line2, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink },
 });
 
 export default requireClub(Hours);

@@ -25,7 +25,7 @@ import { useAreas, useOpenGames } from "../../lib/games";
 import { DEFAULT_FILTERS } from "../../lib/gameFilters";
 import { boardCard } from "../../lib/gameFormat";
 import { areaLabel } from "../../components/game/AreaSheet";
-import { color, font, radius, space } from "../../lib/theme";
+import { color, font, radius, space, elevation } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 
 /**
@@ -230,10 +230,10 @@ const styles = StyleSheet.create({
   heroButton: { minHeight: 52, borderRadius: radius.md, backgroundColor: color.card, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
   heroButtonText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
-  tile: { flexGrow: 1, flexBasis: 150, flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 56, paddingHorizontal: space.lg, paddingVertical: space.sm, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line },
+  tile: { flexGrow: 1, flexBasis: 150, flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 56, paddingHorizontal: space.lg, paddingVertical: space.sm, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, ...elevation.card },
   tileSub: { fontFamily: font.regular, fontSize: 12, color: color.muted },
   tileTitle: { fontFamily: font.semibold, fontSize: 15, color: color.ink },
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
   nextCard: { flexDirection: "row", alignItems: "center", gap: space.lg, padding: space.lg },
   dateBlock: { width: 56, paddingVertical: space.sm, borderRadius: radius.md, backgroundColor: color.night, alignItems: "center" },
   dateDay: { fontFamily: font.bold, fontSize: 11, letterSpacing: 0.6, color: color.onDark },

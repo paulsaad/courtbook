@@ -9,7 +9,7 @@ import { useSession } from "../lib/session";
 import { nativePush } from "../lib/push/native";
 import { PUSH_ENABLE_LABEL, PUSH_EXPLAIN_BODY, askForPushAtMoment } from "../lib/push/prompt";
 import { usePushPrefs, useSetPushPrefs, type PushPrefs } from "../lib/push/preferences";
-import { color, radius, space } from "../lib/theme";
+import { color, radius, space, elevation } from "../lib/theme";
 import { pushOn } from "../lib/push/switch";
 
 /** The one line Paul approved (plan §3.3): turning push off never touches what the app shows. */
@@ -83,6 +83,6 @@ export default function Notifications() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.lg, gap: space.lg },
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.md, gap: space.md },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.md, gap: space.md, ...elevation.card },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 56 },
 });

@@ -40,7 +40,7 @@ export function Button({ label, variant = "primary", busy = false, disabled, onP
 const styles = StyleSheet.create({
   base: { minHeight: TOUCH + 6, borderRadius: radius.md + 2, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
   primary: { backgroundColor: color.cedar },
-  secondary: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
+  secondary: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line2 },
   quiet: { backgroundColor: "transparent" },
   dark: { backgroundColor: color.night },
   // Destructive actions (as the website's btn-danger): an outlined button in the error red; the final confirmation solid.

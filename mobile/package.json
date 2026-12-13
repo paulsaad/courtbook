@@ -43,6 +43,7 @@
     "expo-task-manager": "~58.0.14",
     "expo-updates": "~58.0.22",
     "expo-web-browser": "~58.0.8",
+    "phosphor-react-native": "3.0.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
@@ -63,7 +64,8 @@
   "jest": {
     "preset": "jest-expo",
     "moduleNameMapper": {
-      "^@shared/(.*)$": "<rootDir>/shared/$1"
+      "^@shared/(.*)$": "<rootDir>/shared/$1",
+      "^phosphor-react-native/src/icons/(.*)$": "<rootDir>/node_modules/phosphor-react-native/lib/commonjs/icons/$1"
     },
     "modulePaths": [
       "<rootDir>/node_modules"

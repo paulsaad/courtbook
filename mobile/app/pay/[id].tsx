@@ -23,7 +23,7 @@ import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/payment
 import { RELEASE_TOO_LATE, TEST_MODE_NOTE, payView, releaseOutcome, startProblem, type PaymentStatus } from "../../lib/feePayment";
 import { gatedView, payGate } from "../../lib/payGate";
 import { useUnverifiedMark } from "../../lib/useUnverifiedMark";
-import { color, font, radius, space } from "../../lib/theme";
+import { color, font, radius, space, elevation } from "../../lib/theme";
 import { APP_NAME } from "../../lib/brand";
 import { diagnose } from "../../lib/diagnostics";
 
@@ -319,6 +319,6 @@ const styles = StyleSheet.create({
   problem: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
   pending: { fontFamily: font.semibold, fontSize: 15, color: color.warnInk },
   actions: { gap: 10 },
-  conditions: { gap: 8, padding: space.lg, borderRadius: radius.md, backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
+  conditions: { gap: 8, padding: space.lg, borderRadius: radius.md, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
   terms: { gap: 6, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color.line, borderRadius: radius.md },
 });

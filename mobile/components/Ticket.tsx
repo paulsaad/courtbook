@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Text } from "./Text";
 import { CourtLines } from "./CourtLines";
 import { SportMark } from "./SportMark";
-import { color, font, radius } from "../lib/theme";
+import { color, font, radius, elevation } from "../lib/theme";
 
 /**
  * A booking, drawn as a ticket: a dark band with the date and the time set like a
@@ -70,7 +70,7 @@ export function TicketRow({ label, value, note, last = false, tone }: { label: s
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.xl, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, overflow: "hidden" },
+  card: { borderRadius: radius.xl, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, overflow: "hidden", ...elevation.card },
   // No overflow clipping: nothing floats in the band any more, and a text the phone measures a little
   // larger than expected must show in full rather than be cut off at the perforation.
   band: { backgroundColor: color.night, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 },

@@ -9,7 +9,7 @@ import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
 import { nameOf, useSports } from "../../lib/sports";
 import { OFFLINE_BODY, coachesAt, priceLine, sportsLine, useCoaches, type CoachRow } from "../../lib/coaches";
-import { color, font, radius, space, TOUCH } from "../../lib/theme";
+import { color, font, radius, space, TOUCH, elevation } from "../../lib/theme";
 import { APP_NAME } from "../../lib/brand";
 
 /**
@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   list: { padding: space.lg, paddingBottom: 48, flexGrow: 1 },
   sep: { height: space.sm },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
   initial: { fontFamily: font.bold, fontSize: 17, color: color.cedarDeep },
   middle: { flex: 1, minWidth: 0, gap: 2 },

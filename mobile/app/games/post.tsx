@@ -21,7 +21,7 @@ import {
   type PostBooking, type PostClub, type PostDraft,
 } from "../../lib/postGame";
 import { newMessageId as newKey } from "../../lib/chat";
-import { color, radius, space } from "../../lib/theme";
+import { color, radius, space, elevation } from "../../lib/theme";
 import { useSports } from "../../lib/sports";
 import { useSportName } from "../../lib/sportNames";
 import { NO_COURT } from "../../lib/gameFormat";
@@ -226,7 +226,7 @@ function PostGameScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.lg, gap: space.xl, paddingBottom: space.xxxl * 2 },
-  notice: { gap: space.xs, padding: space.md, borderRadius: radius.lg, backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
+  notice: { gap: space.xs, padding: space.md, borderRadius: radius.lg, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   footer: { gap: space.md, paddingTop: space.sm },
   problem: { color: color.danger },

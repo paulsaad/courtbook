@@ -34,7 +34,7 @@ import { useOnline } from "../../lib/online";
 import { haptic } from "../../lib/haptics";
 import { missingForBooking, useMyProfile } from "../../lib/myProfile";
 import { bookingDays, dateLeftWindow, shortDate, useToday } from "../../lib/days";
-import { color, font, radius, space } from "../../lib/theme";
+import { color, font, radius, space, elevation } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { APP_NAME } from "../../lib/brand";
 
@@ -639,7 +639,7 @@ const styles = StyleSheet.create({
   // Three columns: 3 × 31.5% + two 8 pt gaps fit a 335 pt row (iPhone SE). At 31.8% they did not,
   // and the SE showed two columns with an empty third.
   cell: { width: "31.5%" },
-  panel: { backgroundColor: color.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderTopWidth: 1, borderColor: color.line, paddingHorizontal: 20, paddingTop: 14, gap: 10 },
+  panel: { backgroundColor: color.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderTopWidth: 1, borderColor: color.line, paddingHorizontal: 20, paddingTop: 14, gap: 10, ...elevation.card },
   courtBlock: { gap: 6 },
   courtChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   summaryRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", gap: 12 },

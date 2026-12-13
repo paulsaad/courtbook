@@ -35,7 +35,7 @@ import { ConnectionLog } from "../../components/ConnectionLog";
 const PushDiagnosticsPanel: typeof import("../../components/PushDiagnosticsPanel").PushDiagnosticsPanel | null = process.env.EXPO_PUBLIC_E2E === "1" ? require("../../components/PushDiagnosticsPanel").PushDiagnosticsPanel : null;
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { ProfilePhotoHeader } from "../../components/ProfilePhoto";
-import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
+import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH, elevation } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
 import { useSportName } from "../../lib/sportNames";
 import { STAGING_APP_NAME } from "../../lib/brand";
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
   name: { fontFamily: font.display, fontSize: 22, lineHeight: 27, color: color.onDark },
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, paddingTop: 0, gap: space.md, paddingBottom: space.xxxl },
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
   section: { ...text.label, color: color.muted, marginTop: space.md },
   label: { ...text.caption, color: color.muted },
   value: { ...text.body, color: color.ink },

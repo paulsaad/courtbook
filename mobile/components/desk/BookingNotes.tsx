@@ -70,5 +70,5 @@ export function BookingNotes({ bookingId, tz }: { bookingId: string; tz: string 
 
 const st = StyleSheet.create({
   note: { gap: 2, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: color.line },
-  input: { minHeight: TOUCH * 2, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, padding: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink, textAlignVertical: "top" },
+  input: { minHeight: TOUCH * 2, borderWidth: 1, borderColor: color.line2, borderRadius: radius.sm, backgroundColor: color.card, padding: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink, textAlignVertical: "top" },
 });

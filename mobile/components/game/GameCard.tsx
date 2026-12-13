@@ -5,7 +5,7 @@ import { FitPill } from "./FitPill";
 import { SlotDots } from "./SlotDots";
 import { boardCard, NO_COURT } from "../../lib/gameFormat";
 
-import { color, font, radius, space } from "../../lib/theme";
+import { color, font, radius, space, elevation } from "../../lib/theme";
 import type { OpenGameRow } from "../../lib/gameTypes";
 import { useSportName } from "../../lib/sportNames";
 
@@ -68,7 +68,7 @@ export function GameCard({ row, onPress, now, label: forced }: { row: OpenGameRo
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
   pressed: { backgroundColor: color.pressed },
   top: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs },
   when: { flexShrink: 1, minWidth: 160 },

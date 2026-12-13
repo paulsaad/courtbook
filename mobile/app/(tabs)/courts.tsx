@@ -34,7 +34,7 @@ import { failureWords, type MapFailure } from "../../lib/mapHealth";
 import { mapAvailability } from "../../lib/mapAvailability";
 import { useOnline } from "../../lib/online";
 import { useAreaList, useClubPoints } from "../../lib/clubDirectory";
-import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
+import { color, font, MAX_FONT_SCALE, radius, space, TOUCH, elevation } from "../../lib/theme";
 
 /**
  * Courts: which clubs have free times on a day, compared without opening each one (approved
@@ -423,19 +423,19 @@ export function ClubCard({ club, date, sport, cover, logo = null, userId = null,
 
 const styles = StyleSheet.create({
   compactRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 },
-  compactBtn: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: TOUCH, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.card },
+  compactBtn: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: TOUCH, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.md, borderWidth: 1, borderColor: color.line2, backgroundColor: color.card },
   compactBtnOpen: { borderColor: color.cedar },
   done: { minHeight: TOUCH, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: color.cedar },
   page: { flex: 1, backgroundColor: color.ground },
   cardTopRow: { flexDirection: "row", alignItems: "flex-start" },
   filters: { backgroundColor: color.card, borderBottomWidth: 1, borderBottomColor: color.line, paddingTop: space.md, paddingBottom: space.md, gap: space.md },
   chips: { gap: 8, paddingHorizontal: 20 },
-  search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 20, paddingLeft: 14, borderWidth: 1, borderColor: color.line, borderRadius: radius.pill, backgroundColor: color.card, minHeight: TOUCH },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 20, paddingLeft: 14, borderWidth: 1, borderColor: color.line2, borderRadius: radius.pill, backgroundColor: color.card, minHeight: TOUCH },
   searchInput: { flex: 1, minWidth: 0, fontFamily: font.regular, fontSize: 16, color: color.ink, paddingVertical: 8 },
   clear: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
   summary: { paddingHorizontal: 20, paddingTop: space.lg, gap: 4 },
   list: { padding: 20, paddingTop: space.md, gap: 10 },
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14 },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14, ...elevation.card },
   cardTop: { flexDirection: "row", gap: 12 },
   nameRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 },
   nameStacked: { gap: 2 },

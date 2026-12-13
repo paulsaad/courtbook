@@ -12,7 +12,7 @@ import { clusterLabel, markerLabel, type Cluster, type MapClub } from "../lib/cl
 import { MAP_CREDIT_LINKS } from "../lib/mapStyle";
 import { openLegalPage } from "../lib/legal";
 import type { ClubDay } from "../lib/courts";
-import { color, font, radius, space, TOUCH } from "../lib/theme";
+import { color, font, radius, space, TOUCH, elevation } from "../lib/theme";
 
 /**
  * WS1/WS5: what the map shows around the map itself, shared by the native map (ClubMap.tsx) and the web preview
@@ -206,7 +206,7 @@ export const styles = StyleSheet.create({
   unplacedRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TOUCH },
   ctrl: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, alignItems: "center", justifyContent: "center" },
   ctrlText: { fontFamily: font.semibold, fontSize: 22, color: color.cedar },
-  card: { margin: space.sm, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14, gap: 8 },
+  card: { margin: space.sm, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14, gap: 8, ...elevation.card },
   cardHead: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginTop: -10, marginRight: -10 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TOUCH },

@@ -20,7 +20,7 @@ import { bookingState, stateText, type BookingStateKey } from "../../../lib/desk
 import type { DeskMark } from "../../../lib/desk/types";
 import { addDays, atMinute, dayKey, dayLabel, midnightIn, minuteOf, weekdayShort } from "../../../lib/desk/format";
 import { useSportName } from "../../../lib/sportNames";
-import { color, radius, space } from "../../../lib/theme";
+import { color, radius, space, elevation } from "../../../lib/theme";
 
 /**
  * Reception calendar on a phone (B4). A time column that stays put, court columns that scroll sideways (names kept
@@ -238,8 +238,8 @@ const CARD: Record<BookingStateKey, { box: object; fg: string }> = {
 };
 
 const st = StyleSheet.create({
-  notice: { marginHorizontal: space.lg, marginTop: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.card, gap: 2 },
-  free: { borderRadius: radius.sm, borderWidth: 1, borderColor: color.line, backgroundColor: color.card, justifyContent: "center" },
+  notice: { marginHorizontal: space.lg, marginTop: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.card, gap: 2, ...elevation.card },
+  free: { borderRadius: radius.sm, borderWidth: 1, borderColor: color.line, backgroundColor: color.card, justifyContent: "center", ...elevation.card },
   freeInner: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6 },
   card: { borderRadius: radius.sm, padding: 6, gap: 1 },
   cardTime: { fontFamily: "Inter_700Bold", fontSize: 13, lineHeight: 17 },
@@ -248,5 +248,5 @@ const st = StyleSheet.create({
   closed: { borderRadius: radius.sm, backgroundColor: color.track, borderLeftWidth: 6, borderLeftColor: color.ink, padding: 6 },
   closedTitle: { color: color.ink, fontFamily: "Inter_700Bold", fontSize: 13, lineHeight: 17 },
   past: { opacity: 0.5 },
-  courtRow: { flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, padding: space.md, minHeight: 64 },
+  courtRow: { flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, padding: space.md, minHeight: 64, ...elevation.card },
 });

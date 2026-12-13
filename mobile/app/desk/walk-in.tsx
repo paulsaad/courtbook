@@ -202,7 +202,7 @@ function WalkInScreen() {
 
 const st = StyleSheet.create({
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  input: { minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink },
+  input: { minHeight: TOUCH, borderWidth: 1, borderColor: color.line2, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink },
 });
 
 export default requireClub(WalkInScreen);
