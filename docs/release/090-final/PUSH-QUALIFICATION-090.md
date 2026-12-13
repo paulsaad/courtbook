@@ -51,12 +51,12 @@ kill switch, `maxDuration` 60.
 | Lock-screen privacy | four fixed texts, payload of ids and the kind only | push.sh L1–L5; expo.test |
 | Staging/production separation | per-Vercel-project server-only variables (`CRON_SECRET`, `PUSH_ENABLED`, `EXPO_ACCESS_TOKEN`, `SUPABASE_PUSH_SENDER_JWT`); production keeps `PUSH_ENABLED` unset; separate Expo projects per app variant (Aux) | route.test 2–4 |
 | Disabled until authorized | no schedule in the release tree; route inert without `PUSH_ENABLED=1` and both credentials | route.test 2–3 |
-| **Monitoring** | failures reported as `pushRunFailed` / `pushSendFailed` / `pushDeviceDisabled` (codes only) | sender.test |
+| **Monitoring** | failures reported as `pushRunFailed` / `pushSendFailed` / `pushDeviceDisabled` (codes only); **Sentry cron monitor `push-sender`** (club/090-c10): every enabled run checks in `in_progress` → `ok` / `error`; a scheduler that stops calling the route is a **missed** check-in after 3 minutes; 2 failed or missed runs in a row open an issue | sender.test; route.test "monitoring" 4 cases; monitor.test 3; controls: no check-in, always ok, check-in while disabled → caught |
 
-**Gap before production activation (not before staging):** nothing alerts when the schedule stops calling the sender (a
-*missed* run). Options: (a) a Sentry cron monitor like deletion-retry's (check-ins only once `PUSH_ENABLED=1`); Sentry may
-count it against the plan's monitor allowance, to check before adding; (b) the existing daily operations check reading
-the sender's last run time. Recommendation: (a) if the allowance has room, else (b). Decision for Paul at activation.
+**Scheduler failure and a scheduler that stops entirely (Paul, 13 Dec): prepared.** Check-ins are sent only once
+`PUSH_ENABLED=1` (while push is off no monitor exists, so no false alarm). At activation (PUSH-SENDER.md §4, after step
+3): one Sentry alert rule on `push-sender` (missed or error) to Paul's email. Before adding it, check that the Sentry
+plan's cron-monitor allowance covers a second monitor (deletion-retry is the first); nothing is created by this change.
 
 ## 5. Unread counts and badges (contract with Aux)
 - Badge number = `push_unread_count` = unread notices (Bell, excluding chat notices) + unread conversations (Messages),
