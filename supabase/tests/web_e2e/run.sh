@@ -53,6 +53,9 @@ update clubs set payment_mode = 'at_desk' where slug = 'batroun';
 update profiles set name = 'Desk Tester' where id = 'e2e00000-0000-4000-8000-000000000001';
 update profiles set name = 'Rana Player', phone = '+96170000002' where id = 'e2e00000-0000-4000-8000-000000000002';
 insert into club_staff (club_id, profile_id) select id, 'e2e00000-0000-4000-8000-000000000001' from clubs where slug = 'batroun';
+-- with 0.9.0 club roles (0140), the existing desk member is a manager, as 0140's migration rule makes every member
+-- that exists when it runs (on 0.8.0 this changes nothing: no club_access_log)
+update club_staff set role = 'manager' where profile_id = 'e2e00000-0000-4000-8000-000000000001' and to_regclass('public.club_access_log') is not null;
 insert into clubs (name, slug, slot_minutes, cancel_cutoff_hours, open_time, close_time, min_booking_minutes, max_booking_minutes)
   values ('Other Club', 'other-club-e2e', 30, 6, '08:00', '23:00', 60, 120);
 -- the games journey: three players who have confirmed 18+ and set a padel level (the joiner has not yet agreed to the
@@ -85,6 +88,9 @@ for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games 
   echo "== $j"
   node "supabase/tests/web_e2e/$j.mjs" || fail=1
 done
+# E2E_HOOK (local qualification only, never set in CI): a script run here, with the website and API up, e.g.
+# supabase/tests/web_e2e/price_qualify.sh (WS3, 13 Dec)
+if [ -n "${E2E_HOOK:-}" ]; then . "$E2E_HOOK" || fail=1; fi
 [ $fail = 0 ] || { echo "BROWSER JOURNEYS: FAIL"; exit 1; }
 control() {   # journey, function to take away, step that must fail (a fresh new player for the player journey)
   $PSQL -q -d "$API_DB" -At -c "select 'revoke execute on function ' || oid::regprocedure || ' from authenticated, public;' from pg_proc where proname = '$2'" \
