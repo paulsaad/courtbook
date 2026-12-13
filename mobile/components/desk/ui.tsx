@@ -74,11 +74,11 @@ export function Shortcut({ icon, label, onPress, testID }: { icon: IconName; lab
 }
 
 /** A row in a list of settings or tools: label, optional detail, chevron. */
-export function Row({ label, detail, onPress, icon, testID, last }: { label: string; detail?: string; onPress?: () => void; icon?: IconName; testID?: string; last?: boolean }) {
+export function Row({ label, detail, onPress, icon, leading, testID, last }: { label: string; detail?: string; onPress?: () => void; icon?: IconName; leading?: React.ReactNode; testID?: string; last?: boolean }) {
   return (
     <Pressable onPress={onPress} disabled={!onPress} testID={testID} accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={detail ? `${label}, ${detail}` : label}
       style={({ pressed }) => [s.row, !last && s.rowLine, pressed && onPress && { backgroundColor: color.ground }]}>
-      {icon ? <Icon name={icon} size={20} color={color.cedarDeep} /> : null}
+      {leading ?? (icon ? <Icon name={icon} size={20} color={color.cedarDeep} /> : null)}
       <View style={{ flex: 1 }}>
         <Text variant="strong">{label}</Text>
         {detail ? <Text variant="secondary">{detail}</Text> : null}

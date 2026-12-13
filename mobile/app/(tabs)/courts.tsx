@@ -12,10 +12,8 @@ import { ScreenTitle } from "../../components/ScreenTitle";
 import { SportMark } from "../../components/SportMark";
 import { useSports } from "../../lib/sports";
 import { useSportName } from "../../lib/sportNames";
-import { CourtLines } from "../../components/CourtLines";
-import { Image } from "expo-image";
-import { useClubCovers } from "../../lib/clubInfo";
-import { fade } from "../../lib/motion";
+import { useClubCovers, useClubLogos } from "../../lib/clubInfo";
+import { ClubThumb } from "../../components/ClubLogo";
 import { Freshness } from "../../components/Freshness";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { type ClubDay } from "../../lib/courts";
@@ -123,7 +121,8 @@ export default function Courts() {
   useEffect(() => { setLimit(CARD_PAGE); }, [listKey]);
   const visible = open.slice(0, limit);
   const left = open.length - visible.length;
-  const covers = useClubCovers(showMap ? [] : visible.map((c) => c.id));   // the map fetches only the selected club's
+  const covers = useClubCovers(showMap ? [] : visible.map((c) => c.id));
+  const logos = useClubLogos(showMap ? [] : visible.map((c) => c.id));   // WS3: one read for the list   // the map fetches only the selected club's
   const origin = near.state.status === "on" ? near.state.point : null;
   // the map shows every club the list query returned for these choices: with free times (emerald) and without (grey)
   const mapped = useMemo(() => placeClubs(clubs, points.data, origin), [clubs, points.data, origin]);
@@ -329,7 +328,7 @@ export default function Courts() {
         )
       ) : (
         <View style={styles.list}>
-          {visible.map((c) => <ClubCard key={c.id} club={c} date={date} sport={sport} cover={covers.data?.get(c.id) ?? null} userId={userId} km={c.km} />)}
+          {visible.map((c) => <ClubCard key={c.id} club={c} date={date} sport={sport} cover={covers.data?.get(c.id) ?? null} logo={logos.data?.get(c.id) ?? null} userId={userId} km={c.km} />)}
           {left > 0 && (
             <Pressable accessibilityRole="button" onPress={() => setLimit((n) => n + CARD_PAGE)} style={styles.showMore} testID="courts-show-more">
               <Text style={styles.moreText}>{`Show ${Math.min(CARD_PAGE, left)} more ${Math.min(CARD_PAGE, left) === 1 ? "club" : "clubs"} (${left} left)`}</Text>
@@ -368,7 +367,7 @@ export function priceStacked(columnWidth: number, fontScale: number): boolean {
   return columnWidth - PRICE_SLOT_DP * fontScale < NAME_MIN_DP * fontScale;
 }
 
-export function ClubCard({ club, date, sport, cover, userId = null, km = null }: { club: ClubDay; date: string; sport: string | null; cover: string | null; userId?: string | null; km?: number | null }) {
+export function ClubCard({ club, date, sport, cover, logo = null, userId = null, km = null }: { club: ClubDay; date: string; sport: string | null; cover: string | null; logo?: string | null; userId?: string | null; km?: number | null }) {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const dist = km != null ? distanceLabel(km) : null;
   const { fontScale } = useWindowDimensions();
@@ -389,13 +388,7 @@ export function ClubCard({ club, date, sport, cover, userId = null, km = null }:
       {/* the heart sits beside the card's button, not inside it: VoiceOver reads a button as one element */}
       <View style={styles.cardTopRow}>
       <Pressable accessibilityRole="button" accessibilityLabel={[club.name, dist?.a11y, club.town, courts, from !== null ? `from ${from} dollars an hour` : null].filter(Boolean).join(", ")} onPress={() => go()} style={[styles.cardTop, { flex: 1 }]}>
-        <View style={styles.thumb}>
-          {cover ? (
-            <Image source={{ uri: cover }} style={styles.thumbImg} contentFit="cover" transition={fade(150)} accessible={false} />
-          ) : (
-            <CourtLines opacity={0.3} width={64} height={64} right={0} top={0} />
-          )}
-        </View>
+        <ClubThumb name={club.name} cover={cover} logo={logo} size={64} />
         <View style={{ flex: 1, minWidth: 0 }} testID="club-name-column" onLayout={(e) => setColumnWidth(Math.round(e.nativeEvent.layout.width))}>
           <View testID="club-name-row" style={stacked ? styles.nameStacked : styles.nameRow}>
             {/* No line limit: at the largest text sizes the full name wraps rather than being cut (F1). */}
@@ -444,8 +437,6 @@ const styles = StyleSheet.create({
   list: { padding: 20, paddingTop: space.md, gap: 10 },
   card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14 },
   cardTop: { flexDirection: "row", gap: 12 },
-  thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: color.cedarDeep, overflow: "hidden" },
-  thumbImg: { width: 64, height: 64 },
   nameRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 },
   nameStacked: { gap: 2 },
   name: { fontFamily: font.bold, fontSize: 17, lineHeight: 22, color: color.ink, flexShrink: 1 },
