@@ -73,7 +73,7 @@ The 0149 value is reached by the staging path (with data, on a disposable cluste
 | Fixtures | `staging-club-fixture-090.sh` 22/22 (R7 coexistence, T2b census); `dfx090.sh` 29/29 | PASS |
 | 0.8.0 fixtures on staging (WS6) | run #354 + audit (39 OK, 10 INFO, 0 CHECK) + census | reviewed 12 Dec; retirement may proceed |
 | Deliberate-breakage controls | `controls/run.sh` on the integration tree | **59 of 59 CAUGHT**, each proven applied (decisions noguard/replayfirst included: the hour no longer matters) |
-| Integration CI (#455) | draft PR, base int, not for merge | __CI455__ |
+| Integration CI (#455) | draft PR, base int, not for merge | at `29957c55`: browser-journeys, database-regression, web ×2, checks, credentials, layout, stage-compat ×1 **green**; website stage-compat fails by design (MISSING 60, REGRESSION 0). The first two runs failed on F-T1 and F-T2, both fixed |
 
 ## 4. Findings of this campaign
 
