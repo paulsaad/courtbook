@@ -17,7 +17,7 @@
   {
    "draft": "supabase/drafts/0142_club_portal_reads.sql",
    "migration": "supabase/migrations/0138_club_portal_reads.sql",
-   "sha256": "35aed70fd3c79af654615b24a50112b10ca8eb5d99136a9a1ebc672d65fba6bd"
+   "sha256": "e669c8b32eb8f23a6bccf23e59ff20d8db4b757a718670b1408aeba01de0652a"
   },
   {
    "draft": "supabase/drafts/0143_club_desk.sql",
@@ -67,17 +67,17 @@
   {
    "draft": "supabase/drafts/0153_club_onboarding.sql",
    "migration": "supabase/migrations/0148_club_onboarding.sql",
-   "sha256": "45392c8ed48d57fcfd753577b77be521daf1b2262b2f3d110938fd8df27faf30"
+   "sha256": "ec9e12963d2dbbf7517616013b3ac1e29eef900784a3b64a07d39c23b3caf962"
   },
   {
    "draft": "supabase/drafts/0144_internal_helper_grants.sql",
    "migration": "supabase/migrations/0149_internal_helper_grants.sql",
-   "sha256": "1be5a2eaa711f020d4956d7ae900336fae4c45bd8bad15dff539c9eba2fda3f7"
+   "sha256": "6fdf089f1b0ddb3ba9c7e07ad590b55f64745c4dc242fb7a397e9ab0d2493664"
   }
  ],
  "schema": {
   "method": "supabase/tools/attest/schema_fingerprint.sql",
-  "local_build": "393d0c55294e71d6892f262c9f33d789",
+  "local_build": "7fe3137f099901f0b74a3273b12c8dff",
   "note": "local PostgreSQL 16 build of 0001-0135 + these files, no fixture; calibrate before comparing with a hosted database"
  }
 }

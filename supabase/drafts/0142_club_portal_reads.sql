@@ -14,10 +14,17 @@ language sql stable security definer set search_path = public as $$
   select c.id, c.slug, c.name, s.role, rank_of(s.role), c.timezone, c.payment_mode::text, c.active, c.is_demo
     from club_staff s join clubs c on c.id = s.club_id
    where s.profile_id = auth.uid()
+     and not club_powers_barred(auth.uid())   -- review of #458 (Aux, 13 Dec): an account under closure or suspended lists no
+                                              -- club, so an open desk closes and drops what it loaded; restored on unsuspend
    order by c.name
 $$;
 revoke all on function my_clubs() from public, anon;
 grant execute on function my_clubs() to authenticated;
+-- The same rule for the person's own membership rows read directly (the website's "you are not staff" checks read
+-- club_staff): club_rank_at_least already admits a non-barred member to their own club (and an admin), and is false for a
+-- barred account and on a retired device-test fixture, so the separate "own row" alternative is dropped.
+drop policy if exists "club_staff: read" on club_staff;
+create policy "club_staff: read" on club_staff for select using (club_rank_at_least(club_id, 1));
 
 -- C6 (10 Dec): every club read filters bookings by club and time, in every status; the existing indexes are per court
 -- and partial (confirmed/pending). Plain CREATE INDEX: bookings is small (a brief write lock at apply time).
