@@ -47,8 +47,8 @@ the club:
 - phones are shown as `•••` plus the last 3 digits;
 - walk-in customer keys become opaque.
 
-The minimum support access stays as it was: an admin still finds a customer by name or phone and sees their
-bookings. Members of any rank see exactly what they saw before. Access gates are unchanged: 0140's rank gate,
+The minimum support access stays as it was: an admin still finds a customer by name or phone, and sees the
+visits Find lists and the desk calendar (recorded); customer money history stays members-only (OD-3). Members of any rank see exactly what they saw before. Access gates are unchanged: 0140's rank gate,
 proven by `gate_audit`. No new grant. The four functions become VOLATILE because they write the record, as
 `desk_bookings` already does.
 
