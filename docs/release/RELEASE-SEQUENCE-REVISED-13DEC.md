@@ -5,7 +5,7 @@ candidate is cut before then. Nothing here is authorized by this document.
 
 | # | Step | Owner | Depends on | State 13 Dec evening | Remaining effort |
 |---|---|---|---|---|---|
-| 1 | Final security corrections | Main | — | #461 (`a8a690c7`) + retired clubs `club/090-c8`; local_build `ae0d9b04…`; matrix 57/57, controls 71/71, core 407 | review of c8 (hours) |
+| 1 | Final security corrections | Main | — | #461 (`a8a690c7`) + retired clubs `club/090-c8`; local_build `ae0d9b04…`; matrix 57/57, controls 71/71, core 407, promotion 59/59, live path 97/97 | review of c8 (hours) |
 | 2 | Independent lost-response review | Main | Aux's revision | **done on `2881a8ee`** (`docs/release/ws7/LOST-RESPONSE-REVIEW-090.md`): accepted while the four files keep their blobs | re-review only if Aux changes them |
 | 3 | Aux backend re-attestation | Aux | 1 | done on #461 (`7fe3137f`, revocation 11/11, coach CB-1..4); **to redo on c8** (`ae0d9b04`) | ~½ day (Aux) |
 | 4 | Direction A+ screenshot approval | **Paul** (with ChatGPT) | — | PDF + ZIP delivered | Paul |

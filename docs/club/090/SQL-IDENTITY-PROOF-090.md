@@ -38,5 +38,7 @@ Draft numbers are names, not order: the order is the manifest's (= the last stag
    from the reviewed promotion commit (`expected_sha`, G6–G8 in the rehearsal).
 4. **Closed loop** — the promotion rehearsal applies the promoted files one by one through the workflow's own steps
    and ends with **Z1: the end schema equals a straight build of the promoted tree (`ae0d9b04…`)**.
+   Run on `prep/090-final-2` (code `f74f2d8a`), 13 Dec: **59 of 59**. Live path from 0093 through 0149, with
+   interruptions: **97 of 97**.
 
 No previously applied migration (0001–0135) is edited by any of these revisions.
