@@ -422,14 +422,15 @@ revoke all on function club_redact_text(uuid, text, text, uuid) from public, ano
 grant execute on function club_redact_text(uuid, text, text, uuid) to authenticated;
 
 -- F-A1 (13 Dec): the desk's two 0.8.0 contact reads (0048, 0047), same access and answers for members; for a platform
--- admin who is not a member: recorded and phones masked. Access unchanged: that club's staff, or an admin.
+-- admin who is not a member: recorded and phones masked. Access unchanged: 0140's rank gate (receptionist and up, or an
+-- admin), exactly as 0140 rewrote these two (gate_audit.sh G1/G2 refuse the old is_staff_of gate).
 create or replace function club_booking_contacts(p_club uuid, p_bookings uuid[])
 returns table (booking_id uuid, name text, phone text)
 language plpgsql volatile security definer set search_path = public as $$
 declare masked boolean;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
-  if not (is_staff_of(p_club) or is_admin()) then raise exception 'forbidden'; end if;
+  if not (club_rank_at_least(p_club, 1) or is_admin()) then raise exception 'forbidden'; end if;   -- 0140's rank gate, unchanged
   if cardinality(p_bookings) > 500 then raise exception 'too_long'; end if;
   masked := admin_customer_read(p_club, 'club_booking_contacts');
   return query
@@ -446,7 +447,7 @@ language plpgsql volatile security definer set search_path = public as $$
 declare masked boolean;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
-  if not (is_staff_of(p_club) or is_admin()) then raise exception 'forbidden'; end if;
+  if not (club_rank_at_least(p_club, 1) or is_admin()) then raise exception 'forbidden'; end if;   -- 0140's rank gate, unchanged
   masked := admin_customer_read(p_club, 'club_recent_guests');
   return query
     select b.guest_name, case when masked then mask_phone(b.guest_phone) else b.guest_phone end, max(b.start_at)
