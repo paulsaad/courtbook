@@ -141,3 +141,80 @@ Sources: Backblaze docs — application key capabilities and write-only keys
 (backblaze.com/docs/cloud-storage-application-keys, …/cloud-storage-map-iam-policies-and-s3-acls-to-backblaze-b2-access-controls),
 Object Lock (backblaze.com/docs/cloud-storage-object-lock, …/cloud-storage-enable-and-manage-lock-features),
 pricing (backblaze.com/pricing.md).
+
+---
+
+## 8. Final recommendation (WS10, 13 Dec evening)
+
+**Recommendation: adopt private B2 for live backups first, then staging, with the staging approval gate kept.** Nothing
+is created by this section. Pricing re-checked 13 Dec on backblaze.com/pricing: first 10 GB always free; storage
+$6.95/TB/30 days beyond; egress free up to 3× the average stored; class A, B and C transactions free. **Expected monthly
+cost: $0** (our backups are well under 10 GB for 35 days).
+
+### 8.1 Safeguards against accidents versus real security boundaries
+| Control | Kind | Stops |
+|---|---|---|
+| GitHub environment reviewer (`live-backup`, `staging-backup`) | **safeguard** (a click by `paulsaad`) | an accidental or unreviewed run; **not** anything acting as Paul |
+| Workflow guards (project identity, R8, restore-verify before upload) | **safeguard** | a run against the wrong project; a broken dump uploaded as good |
+| Write-only, prefix-restricted upload key | **boundary** (enforced by Backblaze) | reading, listing, replacing or deleting existing backups with the key GitHub holds |
+| Object Lock, compliance mode, 35 days | **boundary** (Backblaze; not even the account owner can shorten it) | deletion or overwrite of a locked version, by anyone, before the lock ends |
+| Public-key encryption, private key offline | **boundary** (cryptographic) | decryption by anything that only has GitHub, B2 or both |
+| Recovery key kept outside GitHub | **boundary** (custody) | GitHub-side compromise reaching the backups |
+
+**Independent authorization.** Main and Aux are two development sessions acting through the **same** GitHub account
+(`paulsaad`, an administrator). One session approving, reviewing or merging the other's work is **not** an independent
+authorization: both can do whatever the account can. The only independent approver is Paul, outside these sessions;
+neither session approves environment gates (standing rule). The design therefore relies on boundaries that no
+session can pass, not on sessions checking each other.
+
+### 8.2 The remaining items
+- **Private bucket configuration:** §3.1 and steps A.2–A.4 (private, default encryption on, Object Lock compliance 35 days,
+  lifecycle hide 36 + delete 1).
+- **Encryption before upload:** §3.4 (gpg to Paul's public key, inside the runner, before the upload; nothing
+  unencrypted leaves the runner).
+- **Least-privilege upload credentials / separate recovery credentials / key isolation:** §3.2, §3.3, §3.4.
+- **Retention and deletion protection:** 35-day compliance lock; daily staging + hand-started live gives ≥ 30 restore
+  points per source.
+- **Rotation:** upload keys yearly or on any suspicion (create new → replace the environment secret → delete old; the
+  old key's uploads stay locked and readable); recovery key and gpg key on suspicion only; Backblaze account with a
+  strong password and two-factor authentication.
+- **Integrity verification:** restore-verify in the runner before encryption (exists today); sha256 of the ciphertext in
+  the run summary and as a `.sha256` file; B2's own upload checksum; the monthly test compares all three.
+- **Restoration and independent recovery:** step E (monthly, on Paul's computer, no GitHub involved).
+- **Daily scheduling:** staging daily at a fixed time, waiting for Paul's one-tap approval in the GitHub mobile app (gate
+  kept, as decided); an unapproved run expires and the failure issue says so; weekly is the fallback, not removing the
+  gate. Live: hand-started only.
+- **Failure monitoring:** a failed dump, verify, encrypt or upload fails the job and opens the existing failure issue;
+  the monthly restore test is the bucket-side check (GitHub has no read key, by design).
+
+### 8.3 If something is compromised
+| Event | What an attacker gets | What Paul does |
+|---|---|---|
+| **GitHub repository or a development credential** (a token, a session acting as `paulsaad`) | the upload keys and, during an approved run, that environment's database URL; can add or hide files | 1 revoke GitHub tokens and sessions; 2 delete both upload keys in Backblaze and create new ones; 3 rotate the database passwords of the affected projects; 4 list the bucket with the recovery key: every locked backup is still there (hidden files are listed by version); 5 restore the newest backup taken before the event if data was changed |
+| **An application credential** (Supabase service key, database password, Expo or Vercel token) | access to the live data through that credential; **no** access to B2 | 1 rotate that credential in its own console; 2 compare the live data with the newest locked backup (the census); 3 if data was damaged, restore from a backup taken before the event (choose by date in `live/`) |
+| **The recovery key** | encrypted files only | delete it in Backblaze, create a new one |
+| **The gpg private key** | the ability to decrypt files someone else downloads | generate a new key pair, give Main the new public key, keep the old private key offline only to read older backups until their lock ends |
+| **The Backblaze account** | can block new uploads; cannot delete locked versions | change the password, re-enable two-factor, rotate all keys; the last 35 days of backups survive |
+
+### 8.4 Steps A–E in plain words (for Paul; none to do until authorized)
+- **A. Make the storage (about 10 minutes, Backblaze website).** Create the account, turn on two-step login, create one
+  **private** bucket with **Object Lock** on, set the lock to **Compliance, 35 days**, and set the clean-up rule (36 days,
+  then 1). You will see the bucket listed as Private with Object Lock enabled.
+- **B. Make three keys (about 5 minutes, same website, "Application Keys").** Two "Write Only" keys, one for `live/`
+  and one for `staging/`, each for 365 days; one "Read Only" key for you. Each key is shown **once**: copy it straight
+  into your password manager. Never paste a key into a chat, an email or a GitHub comment.
+- **C. Make the lock-and-key for the files (about 10 minutes, your computer).** Easiest with a program instead of
+  commands: **GPG Suite** on a Mac or **Gpg4win (Kleopatra)** on Windows → New key pair → name "MatchSlot backups",
+  email backups@matchslot.app, a strong passphrase. Then "Export" the **public** key and send that file to me (it is
+  meant to be shared), and "Backup secret key" twice: once into your password manager, once onto a USB stick you keep
+  at home. The command-line version is in step 8 above.
+- **D. Give GitHub the two upload keys (about 5 minutes), only after I prepare and you approve the workflow change.**
+  Repository Settings → Environments → `live-backup` → add the live key's two values; `staging-backup` → the staging
+  key's. Reviewers stay as they are.
+- **E. Once a month, prove you can get a backup back (about 20 minutes, your computer).** Download the newest file from
+  the bucket (Backblaze website → Browse Files, or the `b2` tool with your read-only key), open it with your secret key
+  in GPG Suite / Kleopatra, and run the restore script I will give you for that day; it ends by printing the row counts
+  to compare with the GitHub run summary. I can walk you through the first one live.
+
+**Kept unchanged:** the repository-secret metadata screenshot instructions (`docs/ops/REPO-SECRETS-SCREENSHOT-090.md`):
+names and dates only, never a value. I will never ask for a secret value.
