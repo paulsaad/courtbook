@@ -58,9 +58,9 @@ for (const [kind, who, mark] of [
   if (b) await recordPayment(kv, scope, { booking: b.booking_id, cents: 100, method: "card", ...(await seenRev(s, b.booking_id)) }, id, commitThenLose(s));
   await mark();                                                          // the closure starts / the suspension is made
   // every club read and write of an already-open desk: refused as an ACCESS refusal (so the desk re-reads memberships)
-  const reads = { day: await s.day(CEDARS, from, to), customers: await s.customers(CEDARS, ""), overview: await s.overview(CEDARS, today), money: await s.moneyDay(CEDARS, today), find: await s.find(CEDARS, "70990") };
+  const reads = { day: await s.day(CEDARS, from, to), customers: await s.customers(CEDARS, ""), overview: await s.overview(CEDARS, today), money: await s.moneyDay(CEDARS, today), find: await s.find(CEDARS, "70990"), liveCheck: await s.dayVersion(CEDARS, from, to) };
   const through = Object.entries(reads).filter(([, r]) => !refused(r)).map(([k, r]) => `${k}=${errOf(r)}`);
-  ok(`${V}1 ${kind}: every read of the open desk refused at once (day, customers with phones, overview, money, find)`, through.length === 0, through.join(" "));
+  ok(`${V}1 ${kind}: every read of the open desk refused at once (day, customers with phones, overview, money, find, 3-second live check)`, through.length === 0, through.join(" "));
   const b2 = await owingBooking(serverSource(asUser("c9000000-0000-4000-8000-00000000a003")));   // a booking still owing (read by the fixture's receptionist)
   const w = b2 ? await recordPayment(kvStore(), scope, { booking: b2.booking_id, cents: 100, method: "card", seen: b2.outstanding_cents, rev: b2.ledger_rev }, randomUUID(), real(s)) : null;
   ok(`${V}2 ${kind}: a new payment is refused, nothing recorded`, !!w && w.kind === "refused" && isAccessRefusal(w.code ?? w.message ?? ""), w);
@@ -74,6 +74,15 @@ for (const [kind, who, mark] of [
     ok(`${V}4 ${kind}: the payment sent before the change stays pending (never "recorded" or "failed" from a refusal); 1 entry`,
       o.kind === "uncertain" && !!(await pendingFor(kv, scope, b.booking_id)) && (await entries(id)) === 1, o);
   } else ok(`${V}4 ${kind}: an owing booking to pay`, false, "fixture has no owing booking today");
+  // restored access (a suspension is lifted by deleting its row; a closing account is not reopened in the product)
+  if (kind === "suspended") {
+    await q(`delete from account_suspensions where profile_id = $1`, [S]);
+    const back = await s.memberships();
+    const reads2 = { day: await s.day(CEDARS, from, to), customers: await s.customers(CEDARS, ""), liveCheck: await s.dayVersion(CEDARS, from, to) };
+    const notOk = Object.entries(reads2).filter(([, r]) => r.kind !== "ok").map(([k, r]) => `${k}=${errOf(r)}`);
+    ok(`${V}5 ${kind}: suspension lifted: Cedars listed again and the desk reads work normally`,
+      back.kind === "ok" && !!resolveClub(back.value, CEDARS) && notOk.length === 0, notOk.join(" ") || errOf(back));
+  }
 }
 console.log(`\nREVOCATION: ${pass} passed, ${fail} failed`);
 await db.end();
