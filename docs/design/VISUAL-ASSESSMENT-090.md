@@ -9,6 +9,8 @@
   - local renders of the current website (comparison page).
 - Where a point depends on the new screenshots, it says so. Aux holds the screenshots and leads the mobile visual
   assessment; my numbers for the app come from its code, not from its screens.
+- Comparison canvas (current screenshots next to Direction A and Direction B, six phone screens, plus sports and
+  navigation icons): https://claude.ai/artifact/9TAS5r6N8x5iJv5GSjhe1w (private to Paul until shared).
 - Nothing here is implemented in any release tree.
 
 ## 1. Independent comparison (WS10)
