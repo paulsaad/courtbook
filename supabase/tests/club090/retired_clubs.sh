@@ -6,6 +6,7 @@
 #   CONTROL=gate    club_visible_to_me without the retired check      → F4 G1 G2 must FAIL (an admin's lists; a player's are
 #                   already closed by the club being unpublished)
 #   CONTROL=picker  my_clubs without the retired check                → S1 must FAIL
+#   CONTROL=readable club_id_readable_by_me without the retired check → C1 must FAIL (a player with history there would see it)
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_retired
@@ -20,6 +21,7 @@ chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1:
 case "${CONTROL:-}" in
   gate)   mutate_fn $T club_visible_to_me "select not exists (select 1 from clubs r where r.id = p_club and r.fixture_retired_at is not null)" "select true" ;;
   picker) mutate_fn $T my_clubs "and c.fixture_retired_at is null" "and true" ;;
+  readable) mutate_fn $T club_id_readable_by_me "and c.fixture_retired_at is null" "and true" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
 mutation_required
@@ -54,8 +56,22 @@ chk "F4 an admin's favourite: not listed, cannot be chosen"   "$(FAV $ADM)|$(as 
 chk "F3 the other favourite stays"                            "$(as $V "select count(*) filter (where club_id = '$CED') from my_favourite_clubs()")" "1"
 chk "G1 open games: its game is not offered (player, admin)"  "$(OPEN $V)|$(OPEN $ADM)" "0|0"
 chk "G2 the club's game board is empty (player, admin)"       "$(BOARD $V)|$(BOARD $ADM)" "0|0"
-chk "C1 coach associations: Tripoli left off the coach page, Cedars kept" \
-    "$(as $V "select jsonb_array_length(clubs) || '|' || (clubs::text like '%tripoli%') from coach_card('$COACH')")" "1|false"
+chk "C1 coach associations: Tripoli left off the coach page, Cedars kept (player, admin, former manager, a player with bookings there)" \
+    "$(for u in $V $ADM $MAN $HP; do as $u "select jsonb_array_length(clubs) || ':' || (clubs::text like '%tripoli%') from coach_card('$COACH')"; done | paste -sd'|')" "1:false|1:false|1:false|1:false"
+chk "C2 coaches directory: no coach entry names Tripoli (player, admin)" \
+    "$(as $V "select count(*) from coaches_directory(null, null) d where d::text like '%$TRI%' or d::text ilike '%tripoli%'")|$(as $ADM "select count(*) from coaches_directory(null, null) d where d::text like '%$TRI%' or d::text ilike '%tripoli%'")" "0|0"
+CT=$(q "select id from courts where club_id = '$TRI' order by id limit 1"); TOM=$(q "select ((now() at time zone 'Asia/Beirut')::date + 1)::text")
+chk "Q1 availability: Tripoli's slots are refused as an unknown club to a player, an admin and a visitor; not in the day-wide slot list" \
+    "$(as $V "select count(*) from club_slots('$TRI', '$TOM', 'tennis')")|$(as $ADM "select count(*) from club_slots('$TRI', '$TOM', 'tennis')")|$($PSQL -X -q -At -d $T -c "set role anon;" -c "select count(*) from club_slots('$TRI', '$TOM', 'tennis')" 2>&1 | grep -o 'club_not_found' | head -1)|$(as $V "select count(*) from club_day_slots('$TOM', 'tennis', null, null, null) d where d::text like '%$TRI%'")" "ERR club_not_found|ERR club_not_found|club_not_found|0"
+QQ=$(as $V "select booking_quote('$CT', (('$TOM'::date + time '18:00') at time zone 'Asia/Beirut'), (('$TOM'::date + time '19:00') at time zone 'Asia/Beirut'))")
+chk "Q2 a price quote at a Tripoli court is refused (no booking can start there)" "$QQ" "ERR club_not_found"
+chk "I1 the selection check: Tripoli is not a club the player or the admin can select" \
+    "$(as $V "select club_id_visible_to_me('$TRI')")|$(as $ADM "select club_id_visible_to_me('$TRI')")|$(as $V "select club_id_visible_to_me('$CED')")" "f|f|t"
+MID=$(q "select id from matches where club_id = '$TRI' order by created_at desc limit 1")
+chk "M1 authorized history: the organizer still opens the game; a stranger does not" \
+    "$(as $P1 "select count(*) from match_detail('$MID')")|$(as $V "select count(*) from match_detail('$MID')")" "1|0"
+HBK=$(q "select id from bookings where club_id = '$TRI' and player_id = '$HP' order by start_at desc limit 1")
+chk "H4 history: the player still opens one of those bookings directly" "$(as $HP "select count(*) from my_booking('$HBK')")" "1"
 chk "D1 direct table reads: the club row and its courts, for a player and an admin" \
     "$(as $V "select (select count(*) from clubs where id = '$TRI') || '|' || (select count(*) from courts where club_id = '$TRI')")|$(as $ADM "select (select count(*) from clubs where id = '$TRI') || '|' || (select count(*) from courts where club_id = '$TRI')")" "0|0|0|0"
 chk "H1 history: a player's bookings there are all still theirs to read" "$(as $HP "select count(*) from bookings where club_id = '$TRI' and player_id = '$HP'")" "$HB"
