@@ -1,5 +1,5 @@
 /**
- * Home (#234, approved 4 Dec): the large emblem composition stays at 120 dp and stacks on narrow screens and large text;
+ * Home (#234, approved 4 Dec): the emblem composition (120 dp until Direction A, Paul 13 Dec: 72 dp) and stacks on narrow screens and large text;
  * pull-to-refresh renews court availability, the next booking, the games section and the playing areas.
  */
 const mockRefetch = { slots: jest.fn(), agenda: jest.fn(), games: jest.fn(), prefs: jest.fn() };
@@ -35,10 +35,10 @@ const emblemWidth = () => StyleSheet.flatten(screen.getByTestId("brand-emblem").
 afterEach(() => { dims.width = 393; dims.fontScale = 1; Object.values(mockRefetch).forEach((f) => f.mockClear()); });
 
 describe("Home branding", () => {
-  it("393 pt, normal text: emblem 120 beside MatchSlot and the slogan", async () => {
+  it("393 pt, normal text: emblem 72 beside MatchSlot and the slogan", async () => {
     await show();
     expect(StyleSheet.flatten(screen.getByTestId("home-brand").props.style).flexDirection).toBe("row");
-    expect(emblemWidth()).toBe(120);
+    expect(emblemWidth()).toBe(72);
     expect(screen.getByText("MatchSlot")).toBeTruthy();
     expect(["FIND", "BOOK", "PLAY"].every((w) => screen.getByText(w))).toBe(true);
     expect(screen.getByText("Book a court")).toBeTruthy();
@@ -47,14 +47,15 @@ describe("Home branding", () => {
     expect(within(screen.getByTestId("home-header-actions-corner")).getByTestId("home-activity-bell")).toBeTruthy();
     expect(screen.queryByTestId("home-header-actions-row")).toBeNull();
     expect(StyleSheet.flatten(screen.getByTestId("home-header-actions-corner").props.style)).toMatchObject({ position: "absolute", top: 0, right: 0 });
-    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingTop).toBeGreaterThanOrEqual(44);
+    // Direction A: the name and slogan sit beside the smaller emblem; their column stops short of the two 44 pt icons
+    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingRight).toBeGreaterThanOrEqual(2 * 44 + 8);
   });
-  it.each([[320, 1], [393, 1.3], [393, 1.6]])("%d pt at ×%d text: stacked, the emblem still 120", async (w, s) => {
+  it.each([[320, 1], [393, 1.3], [393, 1.6]])("%d pt at ×%d text: stacked, the emblem still 72", async (w, s) => {
     dims.width = w; dims.fontScale = s;
     await show();
     const stacked = screen.getByTestId("home-brand-stacked");
     expect(StyleSheet.flatten(stacked.props.style).alignItems).toBe("center");   // emblem, name and slogan on one centred axis
-    expect(emblemWidth()).toBe(120);
+    expect(emblemWidth()).toBe(72);
     // stacked: the emblem is centred with no free corner, so the icons take a compact row above it
     expect(within(screen.getByTestId("home-header-actions-row")).getByTestId("home-activity-bell")).toBeTruthy();
     expect(screen.queryByTestId("home-header-actions-corner")).toBeNull();

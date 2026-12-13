@@ -113,11 +113,12 @@ describe("colours: the official palette, readable", () => {
 });
 
 describe("typography: Inter only", () => {
-  it("every family the app uses and loads is Inter; headings Bold, buttons SemiBold, labels Medium", () => {
+  it("every family the app uses and loads is Inter; screen titles Bold, headings SemiBold, buttons and labels Medium (Direction A, Paul 13 Dec)", () => {
     for (const v of Object.values(font)) expect(v).toMatch(/^Inter_/);
     for (const k of Object.keys(FONTS)) expect(k).toMatch(/^Inter_/);
-    expect(font.display).toBe("Inter_700Bold");
-    expect(readFileSync(join(ROOT, "components/Button.tsx"), "utf8")).toMatch(/text: \{ fontFamily: font\.semibold/);
+    expect(font.displayHeavy).toBe("Inter_700Bold");
+    expect(font.display).toBe("Inter_600SemiBold");
+    expect(readFileSync(join(ROOT, "components/Button.tsx"), "utf8")).toMatch(/text: \{ fontFamily: font\.medium/);
     expect(readFileSync(join(ROOT, "components/Text.tsx"), "utf8")).toMatch(/label: \{ fontFamily: font\.medium/);
   });
   it("font scaling is not disabled anywhere", () => {

@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
   on: { backgroundColor: color.cedar, borderWidth: 1, borderColor: color.cedar },
   off: { backgroundColor: color.card, borderWidth: 1, borderColor: "#D5D9D6" },
   text: { fontFamily: font.medium, fontSize: 15, color: color.ink },
-  textOn: { fontFamily: font.semibold, color: color.onDark },
+  textOn: { fontFamily: font.medium, color: color.onDark },   // selected: colour and fill mark it, not weight (Direction A)
   sportOn: { backgroundColor: color.cedar, borderWidth: 1, borderColor: color.cedar },
   sportTextOn: { color: color.onDark },
 });

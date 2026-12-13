@@ -100,7 +100,7 @@ export function StatusChip({ kind }: { kind: BookingStateKey | "walk_in" | "clos
     hold: { bg: color.warnSoft, fg: color.ink },
     cancelled: { bg: color.dangerSoft, fg: color.danger },
     walk_in: { bg: color.ground, fg: color.ink },
-    closed: { bg: "#ECE8DF", fg: color.ink },
+    closed: { bg: color.track, fg: color.ink },
     paid: { bg: color.cedarSoft, fg: color.cedarDeep },
     unpaid: { bg: color.warnSoft, fg: color.warnInk },
   };
