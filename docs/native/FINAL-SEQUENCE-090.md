@@ -4,14 +4,30 @@ One sequence, from the frozen tree to the pilot decision. Nothing in it is autho
 decision of Paul's. Commits: the successor candidate `<P10>` and Main's backend `<BACKEND>` are named in the candidate
 record (`CANDIDATE-090-P10.md`); Main and Aux must name the **same** two before step 1.
 
+## 0. Before the freeze: every decision that changes code (corrected 13 Dec afternoon, Paul's item 13)
+
+A decision that changes code after the freeze reopens the freeze. These come first, in this order:
+
+| # | Who | Decision or step | Changes code? |
+|---|---|---|---|
+| 0.1 | Main | One backend revision: the `my_clubs` fix (one line, `AUX-my-clubs-barred-on-ee395cb8.sql`), plus the three coach fixes C-1, C-2 and C-3 | yes (drafts) |
+| 0.2 | Aux | Integrate 0.1 into the successor; re-attest from a clean 0135 (hashes, schema, contract); full matrix; revocation journey 11/11 | yes (requirements, contract) |
+| 0.3 | Paul | **Fixture-only fault switch**: approved 13 Dec. Already merged in the successor (`aux/090-fixture-fault`); stays subject to independent review | done |
+| 0.4 | Paul | **Visual scope**: approve Direction A items (or none) from the comparison board. Approved items are merged before the freeze. JS only, no native change | yes, if approved |
+| 0.5 | Paul | **Push and badges in the pilot build**: if yes, icon choice (C recommended), card wording, credential check, and `approvedFeatures.push` all happen **before** A8. Otherwise a second native build is needed later (`PUSH-ACTIVATION-SEQUENCE-090.md`) | yes (asset, requirements) |
+| 0.6 | Paul | **Club map**: keep (Android needs a Maps key, a paid-dependency question) or ship the no-map branch | yes |
+| 0.7 | Paul | Brand standard amendment, only if 0.4 includes the smaller Home brand or lighter buttons (the brand test pins "buttons SemiBold") | docs + test |
+| 0.8 | Main + Aux | Open **one** final integrated successor draft PR; both name the same app and backend commits | — |
+
 ## A. From freeze to installed builds
 
 | # | Who | Step | Pass when | Stop if |
 |---|---|---|---|---|
 | A1 | Paul | **"I freeze the 0.9.0 scope at cand/090-app-p10 `<P10>` with backend `<BACKEND>`."** | — | Main and Aux name different commits |
-| A2 | Paul | Decide the separate fixture-fault change (`aux/090-fixture-fault`): in or out of the frozen tree (§C, session 3) | — | — |
 | A3 | Main | Promotion PR: the 14 drafts become 0136–0149 with the reviewed bytes; `verify`; CI; merge (Paul's authorization in Main's words) | `PROMOTION 090: VERIFIED`; CI green | any byte differs from the manifest |
+| A3b | Main | **Authorized staging backup** immediately before promotion (verified, encrypted; `BACKUP-READINESS-FINAL-13DEC.md`) | backup verify PASS | no verified backup |
 | A4 | Main | Staging database to s8, recorded in `deployed-stages.txt` (Paul's authorization per run) | staging stage = s8 | — |
+| A4b | Main | **Staging website deployment** of the frozen website tree (the 0.9.0 club workspace on the web needs it; the staging site is still 0.8.0 `62c3fefb`) | staging site shows the frozen commit | — |
 | A5 | Main | 0.9.0 fixtures `dfx-090` + `dfx-090-club.1` (Paul's authorization per load) | Main's verify step PASS; he gives Aux the generation, fixture account ids and club slugs | — |
 | A6 | Aux | The build commit: the promoted integration commit must carry `<P10>`'s app tree byte for byte; Aux names its branch and sha | `git diff <P10> <build sha> -- mobile` empty | not empty |
 | A7 | Paul | expo.dev → courtbook → Environment variables → **development**: `EXPO_PUBLIC_PUSH`, `EXPO_PUBLIC_FEE_PAYMENTS`, `EXPO_PUBLIC_PAYMENT_PAGE_HOSTS`, `EXPO_PUBLIC_E2E` absent; `APP_VARIANT=staging` present. Change nothing | as described | anything else present |
@@ -26,6 +42,8 @@ switches without it. A staging build cannot reach production: `staging` maps onl
 
 ## B. Before any 0.9.0 session: 0.8.0 still open
 
+- **D2 (overnight resume) passed on both phones (Paul, 13 Dec): not repeated on the unchanged 0.8.0 code.** It is part of session 1 on 0.9.0 only because the code changed.
+
 - **D1–D4** on the corrected 0.8.0 (session 0 of the morning handover). The real-device defect stays open until you report.
 - Do not sign in to any 0.8.0 fixture account: they no longer exist.
 
@@ -37,7 +55,7 @@ Accounts come from the 0.9.0 fixtures (A5). Main checks the database after the s
 |---|---|---|---|---|---|
 | 1 | — | Installed | 10 min | A11 | as A11 |
 | 2 | **1 Booking safety** | Reservations that cannot double | 25 min | R1–R6 (`RECOVERY-QUALIFICATION-090.md` §3), double tap, two phones one court | Each time exactly one booking or none, as the app said. **DB** |
-| 3 | **1 Booking safety** | Lost answer, deterministic (**only if A2 put the fixture fault in**) | 20 min | Profile → Test tools → "Answer lost", as a `df09…` fixture player at the fixture club: reserve → "We couldn't confirm your booking yet" → switch Off → the booking appears **once**. Then "Request lost" → "didn't go through" → Reserve again → once. As an ordinary account: "Not applied" and a normal booking | As described. **DB**: one booking per "answer lost" attempt token, none per "request lost" token. Without A2: R1–R6 only |
+| 3 | **1 Booking safety** | Lost answer, deterministic (fixture fault: in the successor) | 20 min | Profile → Test tools → "Answer lost", as a `df09…` fixture player at the fixture club: reserve → "We couldn't confirm your booking yet" → switch Off → the booking appears **once**. Then "Request lost" → "didn't go through" → Reserve again → once. As an ordinary account: "Not applied" and a normal booking | As described. **DB**: one booking per "answer lost" attempt token, none per "request lost" token. Without A2: R1–R6 only |
 | 4 | **2 Money** | Receptionist's money | 30 min | F1–F6, F8, R-L1 | as the rows |
 | 5 | **2 Money** | Manager and owner money | 20 min | F7, F9, F10, R-O2 | totals equal the website's |
 | 6 | **3 Security** | Who sees what | 25 min | C1–C8, R-X1, R-P1, R-L2 | as the rows |
@@ -50,6 +68,17 @@ Accounts come from the 0.9.0 fixtures (A5). Main checks the database after the s
 | 13 | **7 Accessibility** | TalkBack (A17) | 30 min | AX-1–13; nothing reachable behind the age gate and welcome step | as the rows |
 | 14 | **7 Accessibility** | VoiceOver (iPhone 11) | 30 min | AX-1–13, TX, SS, KB | as the rows |
 | 15 | **7 Presentation** | A new player's first day; long-open screens; cold start | 30 min | morning handover sessions 13–14 | as described |
+
+**Efficient plan (13 Dec).** The 15 sessions fit in five sittings of about 1.5 hours each. Each sitting keeps one set of
+accounts signed in on both phones:
+- **sitting 1:** sessions 1, 2 and 3 (booking safety);
+- **sitting 2:** sessions 4 and 5 (money; then Main checks the database once);
+- **sitting 3:** sessions 6 and 7 (security), plus the coach checks from `MOBILE-REGISTER-090.md` §2, which add about 10 minutes;
+- **sitting 4:** sessions 8, 9 and 10 (club day and player regressions);
+- **sitting 5:** sessions 13, 14 and 15 (accessibility and presentation).
+
+Session 11 (push) joins sitting 4 only if 0.5 was yes. Session 12 (map) joins sitting 5 only if 0.6 keeps the map.
+Nothing already passed on unchanged code is repeated, D2 included.
 
 ## D. Notifications and icon badges: activation (part of the pilot qualification; nothing activated yet)
 
