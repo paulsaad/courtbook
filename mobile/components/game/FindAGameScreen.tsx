@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
   postActionText: { fontFamily: font.semibold, fontSize: 15, color: color.onDark },
   guest: { padding: space.xl, paddingTop: 0, gap: space.lg },
   guestHero: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.md, alignItems: "flex-start" },
-  guestTitle: { fontFamily: font.bold, fontSize: 24, lineHeight: 29, color: color.onDark },
+  guestTitle: { fontFamily: font.semibold, fontSize: 24, lineHeight: 29, color: color.onDark },
   guestBody: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.onDarkMuted },
   guestPoint: { flexDirection: "row", alignItems: "center", gap: space.sm },
   guestPointText: { fontFamily: font.regular, fontSize: 15, color: color.onDark, flexShrink: 1 },

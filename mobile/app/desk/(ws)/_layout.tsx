@@ -15,7 +15,7 @@ import { color, font } from "../../../lib/theme";
 const tab = (title: string, icon: IconName) => ({
   title,
   tabBarLabel: ({ focused, color: c }: { focused: boolean; color: import("react-native").ColorValue }) => (
-    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 11, lineHeight: 14, fontFamily: focused ? font.semibold : font.medium, color: c }}>{title}</Text>
+    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 12, lineHeight: 14, fontFamily: focused ? font.semibold : font.medium, color: c }}>{title}</Text>
   ),
   tabBarIcon: ({ focused }: { focused: boolean }) => (
     <View style={{ alignItems: "center" }}>

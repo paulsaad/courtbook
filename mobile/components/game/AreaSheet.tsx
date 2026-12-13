@@ -70,5 +70,5 @@ const styles = StyleSheet.create({
   indent: { paddingLeft: space.xl + space.lg },
   rowText: { flex: 1, fontFamily: font.semibold, fontSize: 16, color: color.ink },
   rowTextSub: { fontFamily: font.regular, color: color.ink },
-  rowTextOn: { fontFamily: font.bold, color: color.cedarDeep },
+  rowTextOn: { fontFamily: font.semibold, color: color.cedarDeep },
 });

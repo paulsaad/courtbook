@@ -1,5 +1,4 @@
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
-import Svg, { Defs, Line, Pattern, Rect } from "react-native-svg";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { color, font, radius } from "../lib/theme";
@@ -8,7 +7,7 @@ import { haptic } from "../lib/haptics";
 /**
  * One start time on the availability grid. Four states, each told apart by words and shape as
  * well as colour (approved design): free (outline, "3 courts"), limited (amber, "1 court free"),
- * selected (filled, tick, "selected"), not free (hatched, struck through, "Not free", not pressable).
+ * selected (filled, tick, "selected"), not free (dashed edge, struck through, "Not free", not pressable).
  * "Not free" rather than "Booked": the availability data cannot tell a booking from the club being
  * closed, and a screen must not assert what the system does not know.
  *
@@ -67,7 +66,6 @@ export function TimeTile({ time, price = null, freeCourts, selected, onPress, di
       }}
       style={({ pressed }) => [styles.tile, s.tile, pressed && state !== "booked" && styles.pressed, disabled && state !== "selected" && state !== "booked" && { opacity: 0.5 }]}
     >
-      {state === "booked" && <Hatch />}
       <View style={styles.top}>
         {/* At the largest text sizes on a narrow phone, shrink rather than break "08:00" over two lines. */}
         <Text style={[styles.time, s.time]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{time}</Text>
@@ -78,30 +76,18 @@ export function TimeTile({ time, price = null, freeCourts, selected, onPress, di
   );
 }
 
-function Hatch() {
-  return (
-    <Svg style={StyleSheet.absoluteFill} accessible={false}>
-      <Defs>
-        <Pattern id="hatch" width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <Line x1={0} y1={0} x2={0} y2={8} stroke={color.line} strokeWidth={4} />
-        </Pattern>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#hatch)" />
-    </Svg>
-  );
-}
-
 const look = {
-  free: { tile: { borderWidth: 1.5, borderColor: color.cedar, backgroundColor: color.card }, time: { color: color.ink }, label: { color: color.cedarDeep } },
+  // Direction A+ slots (shared spec §5): white with a tint border; not free = dashed, struck through, in words; selected = emerald
+  free: { tile: { borderWidth: 1.5, borderColor: color.cedarSoft2, backgroundColor: color.card }, time: { color: color.ink }, label: { color: color.emInk } },
   limited: { tile: { borderWidth: 1.5, borderColor: color.warnInk, backgroundColor: color.warnSoft }, time: { color: color.ink }, label: { color: color.warnInk } },
-  selected: { tile: { borderWidth: 2, borderColor: color.night, backgroundColor: color.cedar }, time: { color: color.onDark }, label: { color: color.onDark } },
-  booked: { tile: { borderWidth: 1, borderColor: color.line, backgroundColor: color.ground }, time: { color: color.booked, textDecorationLine: "line-through" as const }, label: { color: color.booked } },
+  selected: { tile: { borderWidth: 1.5, borderColor: color.cedar, backgroundColor: color.cedar }, time: { color: color.onDark }, label: { color: color.onDark } },
+  booked: { tile: { borderWidth: 1.5, borderStyle: "dashed" as const, borderColor: color.line2, backgroundColor: color.surface2 }, time: { color: color.booked, textDecorationLine: "line-through" as const }, label: { color: color.booked } },
 };
 
 const styles = StyleSheet.create({
-  tile: { minHeight: 72, borderRadius: radius.md, paddingHorizontal: 11, paddingVertical: 9, justifyContent: "space-between", overflow: "hidden", flex: 1 },
+  tile: { minHeight: 72, borderRadius: radius.slot, paddingHorizontal: 11, paddingVertical: 9, justifyContent: "space-between", overflow: "hidden", flex: 1 },
   pressed: { opacity: 0.85 },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  time: { fontFamily: font.score, fontSize: 22, lineHeight: 26, flexShrink: 1 },   // Inter is ~25% wider than the former narrow face (3 Dec)
-  label: { fontFamily: font.semibold, fontSize: 13, lineHeight: 17 },
+  time: { fontFamily: font.score, fontSize: 20, lineHeight: 26, flexShrink: 1, fontVariant: ["tabular-nums"] },   // Inter is ~25% wider than the former narrow face (3 Dec)
+  label: { fontFamily: font.medium, fontSize: 13, lineHeight: 17 },
 });

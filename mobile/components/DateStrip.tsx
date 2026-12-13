@@ -7,8 +7,8 @@ import { haptic } from "../lib/haptics";
 import { useWindowInsets } from "../lib/insets";
 
 /**
- * The booking window as a strip of days (design standards v1): the selected day is filled emerald with the red
- * indicator under it. With `more`, a "More dates" tile after the strip opens every day of the window at once, so the
+ * The booking window as a strip of days (Direction A+, shared spec §5): the chosen day is an emerald rounded square;
+ * today carries a small red dot (brand graphic) under its number. With `more`, a "More dates" tile after the strip opens every day of the window at once, so the
  * whole window is one tap away: the tile comes first, before the days (ChatGPT review, 4 Dec).
  */
 export type Day = { key: string; weekday: string; day: string; a11y: string };
@@ -49,7 +49,7 @@ export function DateStrip({ days, selected, onSelect, disabled = false, more = f
             >
               <Text numberOfLines={1} style={[styles.weekday, on && styles.onText]}>{d.weekday}</Text>
               <Text style={[styles.num, on && styles.onText]}>{d.day}</Text>
-              <View style={[styles.mark, on && styles.markOn]} />
+              <View style={[styles.mark, d.weekday === "Today" && styles.markToday]} testID={d.weekday === "Today" ? "today-dot" : undefined} />
             </Pressable>
           );
         })}
@@ -85,7 +85,7 @@ function DateSheet({ open, days, selected, note, onClose, onSelect }: { open: bo
                                onPress={() => onSelect(d.key)} style={[styles.cell, on ? styles.dayOn : styles.dayOff]}>
                       <Text numberOfLines={1} style={[styles.weekday, on && styles.onText]}>{d.weekday}</Text>
                       <Text style={[styles.num, on && styles.onText]}>{d.day}</Text>
-                      <View style={[styles.mark, on && styles.markOn]} />
+                      <View style={[styles.mark, d.weekday === "Today" && styles.markToday]} />
                     </Pressable>
                   );
                 })}
@@ -119,11 +119,11 @@ const styles = StyleSheet.create({
   dayOn: { backgroundColor: color.cedar, borderColor: color.cedar },
   more: { backgroundColor: color.card, borderColor: color.cedar, borderStyle: "dashed", gap: 2, paddingBottom: 6 },
   moreText: { fontFamily: font.semibold, fontSize: 12, color: color.cedar },
-  weekday: { fontFamily: font.regular, fontSize: 13, lineHeight: 16, color: color.muted },
-  num: { fontFamily: font.score, fontSize: 22, lineHeight: 24, color: color.ink },
+  weekday: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0.4, color: color.ink3 },
+  num: { fontFamily: font.score, fontSize: 21, lineHeight: 24, color: color.ink },
   onText: { color: color.onDark },
-  mark: { position: "absolute", bottom: 5, width: 24, height: 3, borderRadius: 2 },
-  markOn: { backgroundColor: color.red },
+  mark: { position: "absolute", bottom: 5, width: 5, height: 5, borderRadius: 2.5 },
+  markToday: { backgroundColor: color.red },
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
   sheet: { backgroundColor: color.ground, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.xl, gap: space.md },
   head: { flexDirection: "row", alignItems: "center", gap: space.md },

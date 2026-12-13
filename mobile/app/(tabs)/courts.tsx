@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
   cardTop: { flexDirection: "row", gap: 12 },
   nameRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 },
   nameStacked: { gap: 2 },
-  name: { fontFamily: font.bold, fontSize: 17, lineHeight: 22, color: color.ink, flexShrink: 1 },
+  name: { fontFamily: font.semibold, fontSize: 17, lineHeight: 22, color: color.ink, flexShrink: 1 },
   from: { fontFamily: font.regular, fontSize: 13, color: color.muted },
   price: { fontFamily: font.score, fontSize: 20, color: color.ink },
   demo: { fontFamily: font.semibold, fontSize: 13, color: color.warnInk, marginTop: 2 },

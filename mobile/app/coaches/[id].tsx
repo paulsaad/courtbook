@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { ReportFlagButton, ReportRow } from "../../components/ReportRow";
 import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
@@ -72,6 +73,8 @@ export default function Coach() {
   const sportsText = sportsLine(card.sports, (s) => nameOf(s, sports));
   return page(name,
     <View style={{ flex: 1 }}>
+      {/* A+ (Paul, 13 Dec): Report is a flag button in the header as well as the full row; never on one's own coach page */}
+      {myCoach.data !== id ? <Stack.Screen options={{ headerRight: () => <ReportFlagButton label="Report this coach" onPress={() => setReporting(true)} testID="report-coach-flag" /> }} /> : null}
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: footerH + space.lg }]} testID="coach-page">
         <View style={styles.head}>
           <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{name}</Text>
@@ -106,9 +109,7 @@ export default function Coach() {
         ) : null}
         {/* #267 (0116): any signed-in player may report a coach; never on one's own coach page. Admins are told at once. */}
         {myCoach.data !== id ? (
-          <Pressable accessibilityRole="button" onPress={() => setReporting(true)} hitSlop={6} style={styles.reportLink} testID="report-coach">
-            <Text variant="secondary">Report this coach</Text>
-          </Pressable>
+          <ReportRow label="Report this coach" onPress={() => setReporting(true)} testID="report-coach" />
         ) : null}
       </ScrollView>
       <ReportSheet key={`report-coach-${userId}`} visible={reporting} what={name} onClose={() => setReporting(false)}

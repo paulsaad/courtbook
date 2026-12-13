@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
   who: { ...text.caption, color: color.muted, flexShrink: 1 },
   box: { gap: space.md },
-  title: { fontFamily: font.bold, fontSize: 28, lineHeight: 34, color: color.ink, textAlign: "center" },
+  title: { fontFamily: font.semibold, fontSize: 28, lineHeight: 34, color: color.ink, textAlign: "center" },
   body: { ...text.body, color: color.muted, textAlign: "center" },
   problem: { ...text.caption, color: color.danger },
 });

@@ -1,4 +1,5 @@
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { ReportRow } from "../ReportRow";
 import type React from "react";
 import { useRef } from "react";
 import { levelLabel } from "@shared/levels";
@@ -189,9 +190,7 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
         ) : null}
 
         {sections.some((x) => x.kind === "report") && handlers.onReport ? (
-          <Pressable accessibilityRole="button" onPress={handlers.onReport} style={styles.reportLink} hitSlop={6} testID="report-game">
-            <Text variant="secondary">Report this game</Text>
-          </Pressable>
+          <ReportRow label="Report this game" onPress={handlers.onReport} testID="report-game" />
         ) : null}
       </ScrollView>
 
@@ -329,7 +328,7 @@ const styles = StyleSheet.create({
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxxl },
   organiserStrip: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.cedarSoft, borderWidth: 1, borderColor: "#BFDFCB" },
   organiserDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.cedar },
-  organiserStripText: { flex: 1, minWidth: 160, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.6, textTransform: "uppercase", color: color.cedarDeep },
+  organiserStripText: { flex: 1, minWidth: 160, fontFamily: font.semibold, fontSize: 14, letterSpacing: 0.6, textTransform: "uppercase", color: color.cedarDeep },
   request: { gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: color.rule },
   requestNew: { borderLeftWidth: 3, borderLeftColor: color.cedar, paddingLeft: space.sm },
   newLabel: { alignSelf: "flex-start", fontFamily: font.semibold, fontSize: 12, color: color.cedarDeep, backgroundColor: color.cedarSoft, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.sm, overflow: "hidden" },
@@ -342,7 +341,7 @@ const styles = StyleSheet.create({
   reportPhotoText: { textDecorationLine: "underline" },
   person: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
   tag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: color.cedarSoft },
-  tagText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.5, textTransform: "uppercase", color: color.cedarDeep },
+  tagText: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.5, textTransform: "uppercase", color: color.cedarDeep },
   remove: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: "center", paddingHorizontal: space.sm },
   removeText: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
   privacy: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.panel },

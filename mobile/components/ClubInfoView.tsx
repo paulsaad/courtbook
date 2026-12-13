@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
   hero: { backgroundColor: color.night, borderRadius: 20, overflow: "hidden", padding: space.xl, gap: space.md },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   pill: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-  pillText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.8, textTransform: "uppercase", color: color.onDark },
+  pillText: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.8, textTransform: "uppercase", color: color.onDark },
   demo: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: color.warnSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   demoText: { fontFamily: font.regular, fontSize: 12, lineHeight: 16, color: color.warnInk },
   heroNameRow: { flexDirection: "row", alignItems: "center", gap: space.md },
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
   // large text the buttons stack, each full width.
   btn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
   btnPrimary: { backgroundColor: color.card, flexGrow: 1.25 },
-  btnPrimaryText: { fontFamily: font.bold, fontSize: 15, color: color.night, flexShrink: 1, textAlign: "center" },
+  btnPrimaryText: { fontFamily: font.semibold, fontSize: 15, color: color.night, flexShrink: 1, textAlign: "center" },
   btnSecondary: { backgroundColor: "rgba(255,255,255,0.15)", borderWidth: HAIRLINE, borderColor: "rgba(255,255,255,0.25)" },
   btnSecondaryText: { fontFamily: font.semibold, fontSize: 15, color: color.onDark, flexShrink: 1, textAlign: "center" },
   pressed: { opacity: 0.85 },
@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
   // Sections (§4D–H)
   section: { gap: space.sm },
   sectionHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.md, flexWrap: "wrap" },
-  eyebrow: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.8, textTransform: "uppercase", color: color.ink },
+  eyebrow: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.8, textTransform: "uppercase", color: color.ink },
   sectionAside: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.muted },
   card: { backgroundColor: color.card, borderRadius: 16, borderWidth: HAIRLINE, borderColor: color.line, padding: space.lg, ...elevation.card },
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },
@@ -375,5 +375,5 @@ const styles = StyleSheet.create({
   ruleLabel: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: color.muted, flexShrink: 0 },
   ruleValue: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.ink },
   ruleValueSide: { flex: 1, textAlign: "right" },
-  ruleValueStrong: { fontFamily: font.bold },
+  ruleValueStrong: { fontFamily: font.semibold },
 });

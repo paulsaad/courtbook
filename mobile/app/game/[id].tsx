@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ReportFlagButton } from "../../components/ReportRow";
 import { Alert, View } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Button } from "../../components/Button";
@@ -160,6 +161,8 @@ export default function GameScreen() {
 
   return page(
     <SeenProvider value={seen.ctx}>
+      {/* A+ (Paul, 13 Dec): Report is a flag button in the header as well as the full row at the end of the page */}
+      {handlers.onReport ? <Stack.Screen options={{ headerRight: () => <ReportFlagButton label="Report this game" onPress={() => setReporting(true)} testID="report-game-flag" /> }} /> : null}
       <GameDetailView key={id} sections={screen.sections} me={me} pendingCount={d.i_organize ? d.pending ?? 0 : null} handlers={handlers} notice={notice} photos={photos.data}
                       refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
       <PushExplainer when={justJoined} />

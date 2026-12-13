@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
   sep: { height: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
-  initial: { fontFamily: font.bold, fontSize: 17, color: color.cedarDeep },
+  initial: { fontFamily: font.semibold, fontSize: 17, color: color.cedarDeep },
   middle: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontFamily: font.semibold, fontSize: 16, color: color.ink },
   price: { fontFamily: font.semibold, fontSize: 15, color: color.ink },

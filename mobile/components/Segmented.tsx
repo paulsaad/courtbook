@@ -27,7 +27,7 @@ const styles = StyleSheet.create({
   // limestone page.
   track: { flexDirection: "row", padding: 4, gap: 4, borderRadius: 12, backgroundColor: color.track },
   seg: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "transparent" },
-  segOn: { backgroundColor: color.card, borderColor: color.line },
-  text: { fontFamily: font.regular, fontSize: 15, color: color.muted },
+  segOn: { backgroundColor: color.card, borderColor: color.line, shadowColor: "#141E19", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  text: { fontFamily: font.medium, fontSize: 15, color: color.muted },
   textOn: { fontFamily: font.semibold, color: color.ink },
 });

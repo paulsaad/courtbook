@@ -67,6 +67,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: space.md },
   section: { gap: space.md },
   club: { flexDirection: "row", alignItems: "center", gap: space.sm, width: 240, paddingLeft: space.lg, paddingVertical: space.sm, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
-  clubName: { fontFamily: font.bold, fontSize: 16, color: color.ink },
+  clubName: { fontFamily: font.semibold, fontSize: 16, color: color.ink },
   error: { color: color.danger },
 });

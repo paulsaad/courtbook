@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
   cover: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color.ground, zIndex: 90 },
   content: { padding: space.xl, paddingTop: space.xxxl + space.lg, gap: space.md },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
-  title: { fontFamily: font.bold, fontSize: 28, lineHeight: 34, color: color.ink },
+  title: { fontFamily: font.semibold, fontSize: 28, lineHeight: 34, color: color.ink },
   optional: { fontFamily: font.medium, color: color.muted },
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.muted },
   label: { fontFamily: font.semibold, fontSize: 15, color: color.ink, marginTop: space.sm },
