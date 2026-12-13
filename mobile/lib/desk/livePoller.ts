@@ -14,12 +14,16 @@ import { liveDecider, LIVE_POLL_MS } from "./live";
  *  - "unavailable" (server without 0143): that key stops asking; the screens' own periodic re-read remains.
  *  - Last subscriber gone: the key stops; an answer arriving afterwards is ignored.
  *  - Account or club change gives a new key: an answer for the old key never reaches the new screens.
+ *  - "refused" (13 Dec, revocation): the server said this account is no longer staff there (closing, suspended,
+ *    removed). Every watcher's `onRefused` runs, so an open calendar closes within one poll (about 3 s) instead of at
+ *    the next tap; the poll backs off like an error until the screen goes away.
  */
-export type VersionAnswer = { kind: "ok"; value: string } | { kind: "error" } | { kind: "unavailable" };
+export type VersionAnswer = { kind: "ok"; value: string } | { kind: "error" } | { kind: "unavailable" } | { kind: "refused" };
 export type Fetch = (key: string) => Promise<VersionAnswer>;
 
 type Entry = {
   subs: Set<() => void>;
+  refusedSubs: Set<() => void>;
   decider: ReturnType<typeof liveDecider>;
   timer: ReturnType<typeof setTimeout> | null;
   inFlight: boolean;          // a request is out (possibly abandoned but not yet settled)
@@ -64,7 +68,8 @@ export function createLivePoller(fetch: Fetch, opts: { every?: number; deadlineM
       if (e.token !== token) { if (!e.timer) schedule(key, e, delay(e)); return; }   // abandoned: resume after back-off
       if (e.stopped) return;
       if (a.kind === "unavailable") { e.stopped = true; return; }
-      if (a.kind === "error") e.failures++;
+      if (a.kind === "refused") { e.failures++; [...e.refusedSubs].forEach((f) => f()); }
+      else if (a.kind === "error") e.failures++;
       else { e.failures = 0; e.decider.answer({ key, kind: "ok", version: a.value }); }
       schedule(key, e, delay(e));
     };
@@ -73,22 +78,25 @@ export function createLivePoller(fetch: Fetch, opts: { every?: number; deadlineM
 
   return {
     /** Watch a key; `onChange` runs once per version change. Returns the unsubscribe. */
-    subscribe(key: string, onChange: () => void): () => void {
+    subscribe(key: string, onChange: () => void, onRefused?: () => void): () => void {
       let e = entries.get(key);
       if (!e) {
         const subs = new Set<() => void>();
-        e = { subs, decider: liveDecider(() => subs.forEach((f) => f())), timer: null, inFlight: false, token: 0, failures: 0, stopped: false };
+        e = { subs, refusedSubs: new Set(), decider: liveDecider(() => subs.forEach((f) => f())), timer: null, inFlight: false, token: 0, failures: 0, stopped: false };
         e.decider.track(key);
         entries.set(key, e);
         const fresh = e;
         fresh.subs.add(onChange);
+        if (onRefused) fresh.refusedSubs.add(onRefused);
         ask(key, fresh);
       } else {
         e.subs.add(onChange);
+        if (onRefused) e.refusedSubs.add(onRefused);
       }
       const mine = e;
       return () => {
         mine.subs.delete(onChange);
+        if (onRefused) mine.refusedSubs.delete(onRefused);
         if (mine.subs.size === 0) {
           mine.stopped = true;
           if (mine.timer) clearTimeout(mine.timer);

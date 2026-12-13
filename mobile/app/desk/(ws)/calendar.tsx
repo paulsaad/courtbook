@@ -56,7 +56,7 @@ export default function Calendar() {
   // arrivals and no-shows registered at the desk (desk_marks), so a card says Arrived / Played rather than guessing
   const marksQ = useQuery({ queryKey: deskKey(d, "marks", day), enabled: !!c, queryFn: () => d.source.marks(club.club_id, from, to), refetchInterval: 60_000 });
   const marks = useMemo(() => new Map((marksQ.data?.kind === "ok" ? marksQ.data.value : []).map((m) => [m.booking_id, m] as const)), [marksQ.data]);
-  useLiveDay(d.source, club.club_id, from, to, () => { void q.refetch(); void hoursQ.refetch(); void marksQ.refetch(); }, undefined, d.account ?? "sample");
+  useLiveDay(d.source, club.club_id, from, to, () => { void q.refetch(); void hoursQ.refetch(); void marksQ.refetch(); }, undefined, d.account ?? "sample", () => d.onRefusal("forbidden"));
   const pull = usePullRefresh(() => Promise.all([q.refetch(), hoursQ.refetch(), marksQ.refetch()]));
   useEffect(() => { if (q.data?.kind === "error") d.onRefusal(q.data.message); }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
 

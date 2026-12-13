@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
+import { isAccessRefusal } from "./access";
 import { useFocusEffect } from "expo-router";
 import type { DeskSource } from "./source";
 
@@ -46,6 +47,7 @@ function pollerFor(source: DeskSource, every: number) {
     p = createLivePoller(async (key) => {
       const [, clubId, fromIso, toIso] = key.split("|");
       const r = await source.dayVersion(clubId, fromIso, toIso);
+      if (r.kind === "error" && isAccessRefusal(r.message)) return { kind: "refused" };
       return r.kind === "ok" ? { kind: "ok", value: r.value } : r.kind === "unavailable" ? { kind: "unavailable" } : { kind: "error" };
     }, { every, active: AppState.currentState === "active" || AppState.currentState == null });
     pollers.set(source, p);
@@ -59,13 +61,15 @@ function pollerFor(source: DeskSource, every: number) {
  * Poll the live version while this screen is in front. `scope` is the signed-in account (or "sample"): part of the key,
  * so after an account change no answer for the previous account reaches the screen. See livePoller.ts for the rules.
  */
-export function useLiveDay(source: DeskSource, clubId: string, fromIso: string, toIso: string, onChange: () => void, every = LIVE_POLL_MS, scope = "") {
+export function useLiveDay(source: DeskSource, clubId: string, fromIso: string, toIso: string, onChange: () => void, every = LIVE_POLL_MS, scope = "", onRefused?: () => void) {
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const cb = useRef(onChange);
   cb.current = onChange;
+  const refused = useRef(onRefused);
+  refused.current = onRefused;
   useEffect(() => {
     if (!focused) return;
-    return pollerFor(source, every).subscribe(`${scope}|${clubId}|${fromIso}|${toIso}`, () => cb.current());
+    return pollerFor(source, every).subscribe(`${scope}|${clubId}|${fromIso}|${toIso}`, () => cb.current(), () => refused.current?.());
   }, [source, clubId, fromIso, toIso, focused, every, scope]);
 }
