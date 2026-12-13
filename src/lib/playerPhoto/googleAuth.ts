@@ -2,9 +2,9 @@ import "server-only";
 
 /**
  * DRAFT (Paul, 6 Dec: "proceed with developing the Workload Identity Federation approach for Vision in draft code").
- * Nothing is configured: with none of the four variables set, nothing here runs and screening behaves exactly as
- * before (API key, or not_configured). With any of them set, federation is selected and a partial or malformed set
- * refuses every photo (federationSetting). docs/profile-photo/VISION-AUTH.md, option D.
+ * The ONLY way screening authenticates (keyless, 7 Dec, §19: the API-key path is removed). With none of the four
+ * variables set, screening is not configured and refuses every photo. With any of them set, federation is selected
+ * and a partial or malformed set refuses every photo (federationSetting). docs/profile-photo/VISION-AUTH.md, option D.
  *
  * How the website gets a short-lived Google access token WITHOUT any stored Google credential:
  *   1. Vercel gives each function invocation an OIDC token for this project and environment (request header
@@ -39,8 +39,8 @@ export const FEDERATION_KEYS = ["GCP_PROJECT_NUMBER", "GCP_WORKLOAD_IDENTITY_POO
 /**
  * Which way screening authenticates (review of #288, finding 4). Federation is SELECTED as soon as any one of its four
  * settings is present (not blank). Once selected it is used only if all four are present and well-formed; a partial or
- * malformed set is "invalid" and FAILS CLOSED: the photo is refused, and the API key, even if set, is never used
- * instead. Only when none of the four is present does the API-key path (or not_configured) apply.
+ * malformed set is "invalid" and FAILS CLOSED: the photo is refused. When none of the four is present, screening is
+ * not configured (there is no API-key path since 7 Dec).
  */
 export function federationSetting(env: Record<string, string | undefined> = process.env):
   { mode: "off" } | { mode: "federation"; config: FederationConfig } | { mode: "invalid" } {
