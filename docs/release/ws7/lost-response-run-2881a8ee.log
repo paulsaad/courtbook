@@ -1,0 +1,8 @@
+Tests:       15 passed, 15 total
+CONTROL C1: CAUGHT (applied; failing: L2 L4 )
+CONTROL C2: CAUGHT (applied; failing: F4 L2 )
+CONTROL C3: CAUGHT (applied; failing: L10 )
+CONTROL C4: CAUGHT (applied; failing: F1 F1b F2 )
+CONTROL C5: CAUGHT (applied; failing: F1b )
+CONTROL C6: CAUGHT (applied; failing: F2 )
+LOST-RESPONSE: PASS (15 of 15 incl. the fixture gate, 6 controls caught)

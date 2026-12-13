@@ -25,7 +25,7 @@ export const TABS = [
   { href: "/", label: "Home", Icon: IconHome, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
   { href: "/courts", label: "Courts", Icon: IconCourt, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
   { href: "/play", label: "Games", Icon: IconUsers, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
-  { href: "/me", label: "Bookings", Icon: IconCalendar, match: (p: string) => p.startsWith("/me") || p.startsWith("/bookings") },
+  { href: "/me", label: "Bookings", Icon: IconCalendar, match: (p: string) => p === "/me" || p.startsWith("/me/") || p.startsWith("/me?") || p.startsWith("/bookings") },
   { href: "/profile", label: "Profile", Icon: IconUser, match: (p: string) => p.startsWith("/profile") || p.startsWith("/notifications") },
 ];
 const SIGNED_OUT_TABS = [...TABS.slice(0, 3), { href: "/login", label: "Sign in", Icon: IconUser, match: (p: string) => p.startsWith("/login") }];
@@ -36,7 +36,7 @@ export const DESKTOP_LINKS = [
   { href: "/", label: "Home", signedIn: false, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
   { href: "/courts", label: "Courts", signedIn: false, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
   { href: "/play", label: "Find a game", signedIn: false, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
-  { href: "/me", label: "Bookings", signedIn: true, match: (p: string) => p.startsWith("/me") || p.startsWith("/bookings") },
+  { href: "/me", label: "Bookings", signedIn: true, match: (p: string) => p === "/me" || p.startsWith("/me/") || p.startsWith("/me?") || p.startsWith("/bookings") },
 ];
 
 /**
@@ -124,9 +124,9 @@ export default function TabBar() {
               const on = match(path);
               return (
                 <Link key={href} href={href} aria-current={on ? "page" : undefined}
-                  className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${on ? "font-semibold text-turf" : "font-medium text-[#4a5450]"}`}>
-                  {on && <span aria-hidden="true" className="absolute top-0 h-[3px] w-7 rounded-b bg-signature" />}
-                  <span className="relative"><Icon size={24} className={on ? "text-turf" : ""} /></span>
+                  className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[12px] ${on ? "font-semibold text-turf" : "font-medium text-[#626e69]"}`}>
+                  {/* A+ amendment 4 (Paul, 13 Dec): the selected tab is a filled emerald icon and an emerald label; no red bar */}
+                  <span className="relative"><Icon size={25} filled={on} className={on ? "text-turf" : ""} /></span>
                   {label}
                 </Link>
               );
@@ -135,7 +135,7 @@ export default function TabBar() {
         </nav>
       )}
       {signedIn && path === "/" && (
-        <div data-testid="home-indicators" className="fixed right-3 top-3 z-20 flex gap-1 rounded-full bg-white/95 p-0.5 shadow-sm lg:hidden" style={{ marginTop: "env(safe-area-inset-top)" }}>
+        <div data-testid="home-indicators" className="fixed right-4 top-4 z-20 flex gap-2 lg:hidden" style={{ marginTop: "env(safe-area-inset-top)" }}>
           <NoticeIcons path={path} counts={counts} />
         </div>
       )}
@@ -150,9 +150,9 @@ export function NoticeIcons({ path, counts }: { path: string; counts: NoticeCoun
   const onMessages = path.startsWith("/messages");
   const item = (href: string, label: string, n: number, on: boolean, icon: React.ReactNode) => (
     <Link href={href} aria-label={n > 0 ? `${label}, ${n} unread` : label}
-      className={`relative grid h-11 w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-turf ${on ? "text-turf" : "text-ink"}`}>
+      className={`relative grid h-11 w-11 place-items-center rounded-full border border-grid bg-white shadow-[var(--shadow-card)] focus-visible:outline-2 focus-visible:outline-turf ${on ? "text-turf" : "text-ink"}`}>
       {icon}
-      {n > 0 && <span aria-hidden="true" className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[11px] font-bold leading-[18px] text-white ring-2 ring-white">{countLabel(n)}</span>}
+      {n > 0 && <span aria-hidden="true" className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[11px] font-[700] leading-[18px] text-white ring-2 ring-paper">{countLabel(n)}</span>}
     </Link>
   );
   return (
@@ -179,7 +179,6 @@ function DesktopBar({ path, signedIn, counts, account }: { path: string; signedI
               <Link key={href} href={href} aria-current={on ? "page" : undefined}
                 className={`relative flex h-24 items-center px-4 text-[16px] focus-visible:outline-2 focus-visible:-outline-offset-8 focus-visible:outline-turf ${on ? "font-semibold text-turf" : "font-medium text-muted hover:text-ink"}`}>
                 {label}
-                {on && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[3px] bg-signature" />}
               </Link>
             );
           })}

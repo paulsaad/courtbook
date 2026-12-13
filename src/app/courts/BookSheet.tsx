@@ -12,15 +12,17 @@ import { panelText } from "@/lib/courtPrice";
 import { useDialog } from "@/components/useDialog";
 import { UNREADABLE, detailsPath, missingBeforeBooking } from "@/lib/playerDetails";
 
-export type SheetClub = { id: string; name: string; slug: string; slot_minutes: number; min_minutes: number; max_minutes: number; service_fee_usd: number; hold_minutes: number; cancel_cutoff_hours: number; timezone: string };
+export type SheetClub = { id: string; name: string; slug: string; slot_minutes: number; min_minutes: number; max_minutes: number; service_fee_usd: number; hold_minutes: number; cancel_cutoff_hours: number; timezone: string; is_demo?: boolean };
 
 /** The authoritative quote (0130): price, fee, how it is paid and the total, all from one database answer. How the club
  *  settles money comes from it too, so what is shown is what Reserve sends back; until it arrives, Reserve waits. */
 type Quote = { state: "loading" } | { state: "ok"; quote: BookingQuote } | { state: "error"; message: string };
 
 /** Booking panel: court, duration, price, Reserve. Nothing is held until Reserve (reserve_quoted, at the quote shown). */
-export default function BookSheet({ club, date, at, courts, initialCourtId, initialMinutes, signedIn, onClose }: {
+export default function BookSheet({ club, date, at, courts, initialCourtId, initialMinutes, signedIn, onClose, onlineOff = false }: {
   club: SheetClub; date: string; at: string; courts: { id: string; name: string; free: number }[]; initialCourtId: string; initialMinutes: number | null; signedIn: boolean; onClose: () => void;
+  /** WS5: online payment is off for this club (CourtsDay: a real club while no real provider is configured) */
+  onlineOff?: boolean;
 }) {
   const router = useRouter();
   const [courtId, setCourtId] = useState(initialCourtId);
@@ -109,9 +111,10 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
   }
 
   // the same words as reserveText (lib/fees.ts), with the website's no-"$0" rule (panelText)
-  const t = panelText({ mode: shown?.payment_mode ?? null, courtUsd: shown ? shown.court_price : null, serviceFeeUsd: shown ? shown.platform_fee : club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn: true, busy: false });
+  const t = panelText({ mode: shown?.payment_mode ?? null, courtUsd: shown ? shown.court_price : null, serviceFeeUsd: shown ? shown.platform_fee : club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn: true, busy: false, onlineOff });
   const text = { label: t.priceLine, amount: t.total, button: changeNotice ? "Accept the new price and reserve" : t.button, note: t.footnote };
-  const pill = (on: boolean) => `flex-1 rounded-2xl px-3 py-3 text-center text-[15px] ${on ? "bg-ink font-bold text-white" : "border border-grid bg-white font-semibold"}`;
+  // A+: a selection is emerald (never black): the chosen court and duration are filled emerald, the rest white
+  const pill = (on: boolean) => `flex-1 rounded-[14px] px-3 py-3 text-center text-[15px] ${on ? "bg-turf font-semibold text-white" : "border border-line-strong bg-white font-medium text-ink"}`;
   return (
     <div className="fixed inset-0 z-30 flex items-end bg-ink/45 lg:items-center lg:justify-center lg:p-6" onClick={() => { if (!busy) onClose(); }}>
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-label={`Book ${club.name}, ${formatInTimeZone(start, club.timezone, "EEE d MMM HH:mm")}`} className="sheet-enter w-full rounded-t-3xl bg-white px-5 pt-3.5 shadow-2xl outline-none lg:max-h-[90vh] lg:max-w-lg lg:overflow-y-auto lg:rounded-3xl" style={{ paddingBottom: "calc(1.75rem + env(safe-area-inset-bottom))" }} onClick={(e) => e.stopPropagation()}>
@@ -123,7 +126,7 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
         <div className="mt-1 text-sm text-muted">{club.name}</div>
         {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
         {changeNotice && <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink">{changeNotice}</p>}
-        <div className="mt-4 flex flex-col gap-2"><div className="eyebrow">Court</div><div className="flex gap-2">{courts.map((c) => <button key={c.id} onClick={() => setCourtId(c.id)} className={pill(c.id === court.id)}>{c.name}</button>)}</div></div>
+        <div className="mt-4 flex flex-col gap-2"><div className="eyebrow">Court</div><div className="flex flex-wrap gap-2">{courts.map((c) => <button key={c.id} onClick={() => setCourtId(c.id)} className={`min-w-[6rem] ${pill(c.id === court.id)}`}>{c.name}</button>)}</div></div>
         <div className="mt-4 flex flex-col gap-2"><div className="eyebrow">Duration</div><div className="flex gap-2">{options.map((m) => <button key={m} onClick={() => setWanted(m)} className={pill(m === minutes)}>{fmtDur(m)}</button>)}</div></div>
         <div className="mt-4 text-sm text-muted">
           {fmtDur(minutes)} · ends {formatInTimeZone(end, club.timezone, "HH:mm")}
@@ -137,8 +140,8 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
             <span className="text-2xl font-extrabold tracking-tight">{text.amount}</span>
           </div>
         )}
-        <button disabled={busy || shown === null || !valid} onClick={reserve} className="btn btn-primary mt-4">
-          {busy ? "Reserving…" : !signedIn ? "Sign in to reserve" : text.button}
+        <button disabled={busy || !!t.blocked || shown === null || !valid} onClick={reserve} className="btn btn-primary mt-4">
+          {busy ? "Reserving…" : t.blocked ? text.button : !signedIn ? "Sign in to reserve" : text.button}
         </button>
         <p className="mt-2 text-center text-xs text-muted">
           {text.note}
