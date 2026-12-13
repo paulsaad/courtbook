@@ -64,7 +64,50 @@ Otherwise a second native build is needed later.
   - the banner arrives and the badge shows the right number.
 - Pass required: yes.
 
-## 4. What stays off
+## 4. Pilot scope confirmed (Paul, 13 Dec evening): push and badges in the pilot build
+
+So steps 1–7 above must be done **before the 0.9.0 freeze and build**. Otherwise a second native build is needed.
+
+### 4a. Paul's ten checks: evidence today and the phone row
+
+| Check | Automated evidence (app) | Server side (Main) | Phone row |
+|---|---|---|---|
+| First permission request | E1–E5: the card asks once, after a booking or a join; "Not now" never asks again | — | PQ-1 |
+| Refused, then allowed later | registerNow "permission turned off", **PQ-24** (allowed later in Settings: bound on return, badge set) | — | PQ-12, PQ-13, PQ-23, PQ-24 |
+| Foreground, background, closed | onForeground: no banner for the open chat or game, counts re-read; tray and badge tests | — | PQ-2, PQ-3, PQ-4 |
+| Correct destination | pushTaps: each kind opens its screen; another account's notification opens Home; a deleted item opens its own "not available" state; taps call no server function | — | PQ-6, PQ-18, PQ-19 |
+| Unread badge sync | pushTray: serialized writes, an overtaken generation dropped; sync for another account ignored | badge generation per account (0124) | PQ-7, PQ-16, PQ-20–22 |
+| Account switch and logout | §19 (a late "denied" never unbinds the next account); sign-out empties the tray and sets badge 0; forget stored first, sent in the background | the device row is bound to one account; forget by exact secret | PQ-9, PQ-10, PQ-11 |
+| Duplicates | rapid or repeated taps navigate once | outbox unique per (device, notice, rev) and (device, conversation, seq); collapse id (iOS) and tag (Android) let the phone replace a repeat. **At least once, never "exactly once"** | PQ-8 (airplane mode, 3 messages) |
+| Revoked staff access | No club-workspace event is pushed in 0.9.0: notifications are player notices and chats only. A tap that opens a club screen goes through `requireClub` (I5, I15): nothing of a club without a fresh `my_clubs` | jobs for a **suspended** account are skipped at claim time; a **closing** account's devices are forgotten (0124/0135 triggers) | session 7 + PQ-25 below |
+| Android vs iOS | per-platform payload (channel `default` on Android) | — | PQ-14 (iOS badges off), PQ-15 (Samsung: number only while notifications are in the tray) |
+| Content privacy | payload carries ids and a short text only; the lock screen follows the phone's setting | 0102: no message text in notices or e-mails | PQ-17 |
+
+**PQ-25 (new): suspended account.**
+- Setup: Alpha is signed in on the A17; Main suspends Alpha on staging.
+- Action: Bravo sends Alpha a message.
+- Expected: no notification while suspended. After the suspension is lifted, the next message arrives.
+- Pass required: yes.
+
+### 4b. Everything outside the code that needs a person (none done)
+
+| # | Who | Where | What |
+|---|---|---|---|
+| X1 | Paul | Android notification icon | choose A, B or C (C recommended) |
+| X2 | Paul | the card's wording (§1) | approve or change |
+| X3 | Paul | expo.dev → Credentials (iOS staging) | an APNs key is listed, and the Ad hoc profile has Push (screenshot, nothing sent to me) |
+| X4 | Paul | expo.dev → Credentials (Android staging) | an FCM V1 service account key is listed |
+| X5 | Paul | Firebase console | the staging Android app `app.matchslot.mobile.staging` exists; its google-services file is in the EAS **development** environment as `MATCHSLOT_FIREBASE_ANDROID_STAGING` |
+| X6 | Paul | expo.dev → Environment variables → development | add `EXPO_PUBLIC_PUSH=1` (only after the review PR of step 5 is merged) |
+| X7 | Paul + Main | Vercel → staging project → environment variables | `PUSH_ENABLED=1`, `EXPO_ACCESS_TOKEN` (an Expo robot token; Paul creates it on expo.dev, Main never sees it), `CRON_SECRET` (exists for deletion-retry) |
+| X8 | Main | `vercel.json` | **no schedule calls `/api/internal/push/send` today** (only deletion-retry). Add one for staging, and confirm the Vercel plan allows a schedule every minute or few minutes |
+| X9 | Main | staging database | `push_delivery` on for staging only |
+| X10 | Paul | GitHub Actions | authorize the 0.9.0 staging builds (A8–A10); push rides in the same builds |
+| X11 | Paul | phones | session 11 rows above |
+
+**Production push stays off:** no `EXPO_PUBLIC_PUSH` in the production environment, `PUSH_ENABLED` unset on production, and no production credentials.
+
+## 5. What stays off
 
 No notification is sent by any step before 6. No real users receive push in 0.9.0 without step 10. Nothing in this
 document has been done.
