@@ -71,6 +71,9 @@ run coach_visibility listed S2 S3 D1 K3
 run coach_visibility policy H2 H3 U1 U3
 run coach_visibility guard K4 K5 K7 K8
 run coach_visibility myclubs M2 M5
+run retired_clubs gate F4 G1 G2
+run retired_clubs picker S1
+run retired_clubs readable C1
 run late_arrival rawrebook L11b
 run money_examples nowaiver S1e
 run money_races before R1a

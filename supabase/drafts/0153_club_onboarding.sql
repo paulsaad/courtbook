@@ -629,3 +629,35 @@ begin
 end $$;
 revoke all on function admin_block_coach(uuid, text), admin_unblock_coach(uuid, text) from public, anon;
 grant execute on function admin_block_coach(uuid, text), admin_unblock_coach(uuid, text) to authenticated;
+
+-- ------------------------------------------------------------------ retired test clubs out of every club list
+-- Paul, 13 Dec (0.9.0): a retired device-test fixture club leaves normal club lists, discovery and selection. Already
+-- out (above): the clubs read policy, club_rank_at_least, club_id_readable_by_me, coach listings. Two gaps remained,
+-- closed here centrally rather than with a filter in each list:
+--   * club_visible_to_me: its member/admin branch (club_rank_at_least OR is_admin()) let an admin see a retired club in
+--     discovery, favourites, open games and the club map; now false for a retired club whoever asks. Every list and
+--     selection goes through it (club_discovery, my_favourite_clubs, set_club_favourite, open_matches, match_board,
+--     club_id_visible_to_me), so one definition covers them.
+--   * my_clubs: the staff club picker named a retired club to anyone still on its staff (every read there is refused);
+--     now left out. Redefined here, not in 0142, because the column it reads is added by this draft (0142 runs first).
+-- Unchanged on purpose: a player's own history (my_agenda, my bookings and games, conversations), money and admin
+-- records, which never used these gates; nothing is deleted.
+create or replace function club_visible_to_me(p_club uuid, p_is_demo boolean)
+returns boolean language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from clubs r where r.id = p_club and r.fixture_retired_at is not null)
+     and ((coalesce((select c.active from clubs c where c.id = p_club), false)            -- 0085: published only
+           and (not coalesce(p_is_demo, false) or not demo_clubs_hidden()))
+          or (auth.uid() is not null and (club_rank_at_least(p_club, 1) or is_admin())));
+$$;
+create or replace function my_clubs()
+returns table (club_id uuid, slug text, name text, role text, rank int, timezone text, payment_mode text, published boolean, is_demo boolean)
+language sql stable security definer set search_path = public as $$
+  select c.id, c.slug, c.name, s.role, rank_of(s.role), c.timezone, c.payment_mode::text, c.active, c.is_demo
+    from club_staff s join clubs c on c.id = s.club_id
+   where s.profile_id = auth.uid()
+     and not club_powers_barred(auth.uid())   -- review of #458 (0142)
+     and c.fixture_retired_at is null         -- Paul, 13 Dec: no retired test club in the staff picker
+   order by c.name
+$$;
+revoke all on function my_clubs() from public, anon;
+grant execute on function my_clubs() to authenticated;
