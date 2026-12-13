@@ -997,6 +997,78 @@
         "pr": 435,
         "sha": "27f50c4920beee26b5412bd6a45120adc5932c02"
       }
+    ],
+    "090m": [
+      {
+        "file": "supabase/drafts/0140_club_roles.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0141_club_money.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0142_club_portal_reads.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0143_club_desk.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0150_first_owner.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0145_booking_notes.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0146_late_arrival.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0147_staff_close.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0148_shorten_booking.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0149_reschedule_proposals.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0151_club_customers.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0152_desk_history.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0153_club_onboarding.sql",
+        "local": true,
+        "manifest": true
+      },
+      {
+        "file": "supabase/drafts/0144_internal_helper_grants.sql",
+        "local": true,
+        "manifest": true
+      }
     ]
   },
   "_proposals": "Stages ending in 'fix' add a LOCAL proposal file after Main's pinned files: they show what the app needs, they are not Main's code.",
