@@ -86,11 +86,12 @@ export function HomeLockup() {
 }
 
 /** Staff, admin and the coach workspace bars (A+): the light emblem at 36 and MatchSlot at 18; one identity per bar. */
-export function CompactLockup() {
+export function CompactLockup({ narrowEmblemOnly = false }: { narrowEmblemOnly?: boolean }) {
   return (
     <span className="flex items-center gap-2 text-turf">
       <EmblemMark height={36} tone="light" />
-      <span className="text-[18px] font-[700] leading-none tracking-[-0.015em]">MatchSlot</span>
+      {/* a crowded phone bar (admin: Dashboard and Profile beside it) shows the emblem alone below 380 px */}
+      <span className={`text-[18px] font-[700] leading-none tracking-[-0.015em] ${narrowEmblemOnly ? "max-[379px]:sr-only" : ""}`}>MatchSlot</span>
     </span>
   );
 }
