@@ -57,6 +57,10 @@ loaded, activated or changed in any setting overnight.
    candidate; re-attests.
 5. Trial merge already done tonight: #455 + p8 merge with **one** conflict (`m1_0126_verify_cases.sh`, take #455's
    version); every other file equals one side; nothing reverted. Repeat on the final heads; CI.
+   #450 (staging-only fixture sign-in) merges into that trial without conflict. #451 (0.8.0 website: no online payment
+   offered while off) has one conflict, `src/app/club/[slug]/page.tsx`, where the 0.9.0 side already applies the same
+   rule (`onlinePaymentOff`): take the 0.9.0 side, then CI. Both stay **not for merge without your authorization**;
+   #451 matters only if the 0.8.0 website is redeployed before 0.9.0.
 6. You freeze that one tree (scope freeze). Only then: the promotion PR (`promote_090.sh promote`, `verify`), CI, merge.
 No candidate is cut for documentation only.
 
