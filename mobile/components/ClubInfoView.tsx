@@ -5,6 +5,7 @@ import { feeSummary } from "@shared/fees";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { SportMark } from "./SportMark";
+import { ClubLogo } from "./ClubLogo";
 import { Empty, ErrorState, Loading } from "./StateView";
 import {
   clubPhotos, clubSports, courtDetail, facilityGroups, infoDuration, lengthRange, mapsUrl, notAvailableSentence,
@@ -47,6 +48,7 @@ export function ClubInfoView({ query, onBook }: {
   const stackActions = narrow || fontScale >= 1.3;
 
   const { club, courts, rules, gallery } = query.data;
+  const logo = query.data.logo ?? null;
   const info = { contact: query.data.contact ?? null };
   const sports = clubSports(courts);
   const maps = mapsUrl(club);
@@ -77,7 +79,10 @@ export function ClubInfoView({ query, onBook }: {
             <Text style={styles.demoText}>Demo club, not a real venue</Text>
           </View>
         )}
-        <Text style={styles.heroName} accessibilityRole="header">{club.name}</Text>
+        <View style={styles.heroNameRow}>
+          <ClubLogo name={club.name} uri={logo} size={52} testID="club-hero-logo" />
+          <Text style={[styles.heroName, { flex: 1 }]} accessibilityRole="header">{club.name}</Text>
+        </View>
         {place.length > 0 && (
           <View style={styles.placeRow}>
             <Icon name="pin" size={16} color="rgba(255,255,255,0.8)" />
@@ -295,6 +300,7 @@ const styles = StyleSheet.create({
   pillText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.8, textTransform: "uppercase", color: color.onDark },
   demo: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: color.warnSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   demoText: { fontFamily: font.regular, fontSize: 12, lineHeight: 16, color: color.warnInk },
+  heroNameRow: { flexDirection: "row", alignItems: "center", gap: space.md },
   heroName: { fontFamily: font.displayHeavy, fontSize: 26, lineHeight: 32, color: color.onDark },
   placeRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: -4 },
   placeText: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: "rgba(255,255,255,0.8)", flexShrink: 1 },

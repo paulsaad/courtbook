@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { hhmm } from "@shared/time";
 import { distanceLabel } from "@shared/places";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
-import { CourtLines } from "./CourtLines";
-import { useClubCovers } from "../lib/clubInfo";
+import { useClubCovers, useClubLogos } from "../lib/clubInfo";
+import { ClubThumb } from "./ClubLogo";
 import { useSportName } from "../lib/sportNames";
 import { clusterLabel, markerLabel, type Cluster, type MapClub } from "../lib/clubMap";
 import { MAP_CREDIT_LINKS } from "../lib/mapStyle";
@@ -106,15 +105,14 @@ function ClubPreview({ club: c, date, sport, sportName, onClose, maxHeight, onLa
   // only the selected club's picture is fetched (WS4: never every marker's)
   const covers = useClubCovers([c.id]);
   const cover = covers.data?.get(c.id) ?? null;
+  const logos = useClubLogos([c.id]);
   const dist = c.km !== null ? distanceLabel(c.km) : null;
   const sports = c.sports.map(sportName).join(", ");
   const from = sport ? null : c.priceFrom;
   return (
     <ScrollView style={[styles.card, { maxHeight }]} contentContainerStyle={{ gap: 8 }} testID="map-preview" nestedScrollEnabled onLayout={(e) => onLayout?.(Math.round(e.nativeEvent.layout.height))}>
       <View style={styles.cardHead}>
-        <View style={styles.thumb}>
-          {cover ? <Image source={{ uri: cover }} style={styles.thumbImg} contentFit="cover" accessible={false} /> : <CourtLines opacity={0.3} width={56} height={56} right={0} top={0} />}
-        </View>
+        <ClubThumb name={c.name} cover={cover} logo={logos.data?.get(c.id) ?? null} size={56} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="strong">{c.name}</Text>
           <Text variant="secondary">{[dist?.text, c.town, sports].filter(Boolean).join(" · ")}</Text>
@@ -210,8 +208,6 @@ export const styles = StyleSheet.create({
   ctrlText: { fontFamily: font.semibold, fontSize: 22, color: color.cedar },
   card: { margin: space.sm, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14, gap: 8 },
   cardHead: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-  thumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: color.cedarDeep, overflow: "hidden" },
-  thumbImg: { width: 56, height: 56 },
   close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginTop: -10, marginRight: -10 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TOUCH },
   dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
