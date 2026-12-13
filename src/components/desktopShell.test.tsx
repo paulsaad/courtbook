@@ -102,11 +102,12 @@ describe("player navigation", () => {
 });
 
 describe("staff and admin desktop bar", () => {
-  it("staff: calendar, payments, settings of that club, and a way back to the player side", () => {
+  it("staff (0.9.0): overview, calendar, bookings, money, payments, reports, settings of that club, and a way back to the player side", () => {
     const { container } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun Padel & Tennis Club" active="payments" />);
     expect(container.querySelector("header")!.className).toContain("lg:block");
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/", "/staff/batroun", "/staff/batroun/payments", "/staff/batroun/settings", "/me", "/profile"]);
+    expect(hrefs).toEqual(["/", "/staff/batroun/overview", "/staff/batroun", "/staff/batroun/bookings", "/staff/batroun/money",
+      "/staff/batroun/payments", "/staff/batroun/reports", "/staff/batroun/settings", "/me", "/profile"]);
     expect(screen.getByText("Payments").getAttribute("aria-current")).toBe("page");
   });
   it("admin (D9): phones get Dashboard and Profile only; desktop: Dashboard, the seven areas once each, and Profile", () => {

@@ -25,6 +25,18 @@ export type JobResult = { job: number; ok: true; ticket: string } | { job: numbe
 /** The four lock-screen texts (D10). The database chooses one; anything else is refused here too (defence in depth). */
 export const PUSH_TEXTS = new Set(["You have a new message.", "You have new messages.", "You have a game update.", "You have a booking update."]);
 
+/** Android channel for each text (Aux, 13 Dec, #461). The app creates exactly these three channels at launch
+ *  (`mobile/lib/push/PushRoot.tsx` ANDROID_CHANNELS, in 0.8.0 and 0.9.0); a channel the app has not created would land
+ *  in Android's fallback "Miscellaneous" channel, outside the player's per-channel settings. The text is chosen by the
+ *  database from the notice kind (0124 push_text / push_category: chat -> messages, game kinds -> games, booking kinds
+ *  -> bookings, every other kind -> no alert at all), so the lookup is total: a text without a channel is refused. */
+export const ANDROID_CHANNEL_BY_TEXT: Readonly<Record<string, "messages" | "games" | "bookings">> = Object.freeze({
+  "You have a new message.": "messages",
+  "You have new messages.": "messages",
+  "You have a game update.": "games",
+  "You have a booking update.": "bookings",
+});
+
 /** Expo message for one claimed job. Alerts: title + one D10 text, high priority, TTL 24 h, collapse id (iOS) and tag
  *  (Android). Badge syncs (data `t: "r"`): no text, TTL 0; iOS gets `badge`, Android the data only. Token challenges
  *  (data `t: "v"`, 0135): data only, nothing visible, the database's TTL. */
@@ -43,7 +55,11 @@ export function toExpoMessage(c: Claimed): Record<string, unknown> {
     m.title = c.title; m.body = c.body; m.sound = "default";
     if (c.collapse) { m.collapseId = c.collapse; m.tag = c.collapse; }
     if (c.platform === "ios" && typeof c.badge === "number") m.badge = c.badge;
-    if (c.platform === "android") m.channelId = "default";
+    if (c.platform === "android") {
+      const channel = ANDROID_CHANNEL_BY_TEXT[c.body as string];
+      if (!channel) throw new Error("push_text_refused");
+      m.channelId = channel;
+    }
   } else if (c.platform === "ios" && typeof c.badge === "number") {
     m.badge = c.badge;
   }
