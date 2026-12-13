@@ -38,7 +38,7 @@ for (const line of text.split(/\r?\n/)) {
 if (namesFile) {
   let names = [];
   try { names = readFileSync(namesFile, "utf8").split(/\r?\n/).map((s) => s.trim()).filter(Boolean); } catch { refuse("The EAS variable names could not be read."); }
-  const watched = new Set([...forbiddenFromRequirements(), "EXPO_PUBLIC_PUSH", "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS"]);
+  const watched = new Set([...forbiddenFromRequirements(), "EXPO_PUBLIC_PUSH", "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_PHOTO_UPLOADS"]);
   const hidden = names.filter((n) => watched.has(n) && !(n in env));
   if (hidden.length) refuse(`${hidden.join(", ")} exist in the EAS environment but their values are hidden from this check.`);
 }

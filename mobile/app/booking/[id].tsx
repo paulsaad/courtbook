@@ -15,7 +15,9 @@ import { Text } from "../../components/Text";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { RescheduleProposal } from "../../components/RescheduleProposal";
-import { Ticket, TicketRow } from "../../components/Ticket";
+import { Ticket, TicketPill, TicketRow } from "../../components/Ticket";
+import { ClubLogo } from "../../components/ClubLogo";
+import { useClubLogos } from "../../lib/clubInfo";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { isNotOwner, NotYourBooking } from "../../components/NotYourBooking";
@@ -51,6 +53,7 @@ export default function Booking() {
   const signedIn = session.status === "signed-in";
   const q = useBooking(signedIn ? p.id : undefined);
   const b = q.data;
+  const logos = useClubLogos(b?.club_id ? [b.club_id] : []);   // A+ ticket: the club's logo (initials while it loads or without one)
   // 0.8.0 read rules (Option A): this booking's notices are read when the booking summary has been on screen (half
   // visible, 1 s, in front, same account), each as the exact version shown. Opening the screen alone marks nothing.
   const owner = session.status === "signed-in" ? session.session?.user?.id ?? null : null;
@@ -185,9 +188,9 @@ export default function Booking() {
       {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {isNew && (
         <View style={styles.hero} accessibilityRole="header">
-          <View style={styles.tick}><Icon name="check" size={28} color={color.onDark} strokeWidth={2.6} /></View>
-          <Text variant="title">Court booked</Text>
-          <Text variant="secondary">
+          <View style={styles.tick}><Icon name="check" size={28} color={color.cedar} /></View>
+          <Text variant="title" style={{ textAlign: "center" }}>Court booked</Text>
+          <Text variant="secondary" style={{ textAlign: "center" }}>
             {/* #147: "paid" only when the payment says so; M12 Model 2: the fee is online, the court at the club */}
             {deskLike ? `Reservation confirmed. ${payAtClub}`
               : feeOnly ? `${pay.data?.status === "paid" ? "Booking fee paid." : "Reservation confirmed."} ${payAtClub}`
@@ -204,9 +207,15 @@ export default function Booking() {
       <SeenRegion names={["summary"]}>
       <Ticket
         date={formatInTimeZone(new Date(b.start_at), tz, "EEEE d MMMM")}
+        stub={{ weekday: formatInTimeZone(new Date(b.start_at), tz, "EEE").toUpperCase(), day: formatInTimeZone(new Date(b.start_at), tz, "d"), month: formatInTimeZone(new Date(b.start_at), tz, "MMM").toUpperCase() }}
         start={hhmm(b.start_at, tz)}
         end={hhmm(b.end_at, tz)}
+        place={[b.court?.name, b.club.name].filter(Boolean).join(" · ")}
+        logo={<ClubLogo name={b.club.name} uri={b.club_id ? logos.data?.get(b.club_id) : null} size={36} testID="ticket-club-logo" />}
         sport={b.court ? { key: b.court.sport, label: sportLabel(b.court.sport) } : undefined}
+        pills={b.status === "confirmed"
+          ? <TicketPill label="Confirmed" tone="ok" icon={<Icon name="checkCircle" size={14} color={color.ok} />} />
+          : statusLine ? <TicketPill label={statusLine} tone={b.status === "cancelled" || b.status === "expired" ? "danger" : "neutral"} /> : null}
       >
         <TicketRow label="Club" value={b.club.name} />
         <TicketRow label="Court" value={[b.court?.name, durationLabel(minutes)].filter(Boolean).join(" · ")} />
@@ -289,9 +298,9 @@ export default function Booking() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.lg, paddingBottom: 48 },
-  hero: { alignItems: "flex-start", gap: 6, marginBottom: 4 },
+  hero: { alignItems: "center", gap: 6, marginBottom: 4 },   // A+: centred confirmation
   priceChanged: { fontFamily: font.semibold, fontSize: 15, lineHeight: 21, color: color.warnInk },
-  tick: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  tick: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center", marginBottom: 6 },
   problem: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
   pending: { fontFamily: font.semibold, fontSize: 15, color: color.warnInk },
   actions: { gap: 10 },

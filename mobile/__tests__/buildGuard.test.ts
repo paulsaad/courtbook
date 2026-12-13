@@ -6,9 +6,10 @@ const staging = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "staging", APP_VARIANT: 
 const pilot = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "pilot", EXPO_PUBLIC_SUPABASE_URL: L };
 
 describe("build guard (G4 in code)", () => {
-  it("0.8.0 forbids push, in-app payment, payment page hosts, the emulator-test and local payment switches", () => {
+  it("0.9.0 forbids push, in-app payment, payment page hosts, the emulator-test and local payment switches, and photo uploads", () => {
     expect(forbiddenFromRequirements()).toEqual([
       "EXPO_PUBLIC_PUSH", "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_E2E", "EXPO_PUBLIC_PAYMENT_DEV_SERVER",
+      "EXPO_PUBLIC_PHOTO_UPLOADS",
     ]);
   });
   it("allows a correct staging build and a correct live build", () => {

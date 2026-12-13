@@ -14,6 +14,7 @@ import {
 } from "../lib/playerPhoto";
 import { deleteTemp, pickSquarePhoto } from "../lib/photoPicker";
 import { supabase } from "../lib/supabase";
+import { PHOTOS_UNAVAILABLE, photoUploadsOn } from "../lib/photoSwitch";
 
 /**
  * B3: my own picture on Profile (initials when none), in the existing round frame. With pre-approval (0111) the owner
@@ -53,11 +54,12 @@ export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
   const close = () => { if (!busy) setOpen(false); };
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={has ? PHOTO_TEXT.openChange : PHOTO_TEXT.openAdd}
+      <Pressable accessibilityRole="button" accessibilityLabel={photoUploadsOn() ? (has ? PHOTO_TEXT.openChange : PHOTO_TEXT.openAdd) : has ? "Profile photo. Remove your photo" : "Profile photo"}
                  onPress={() => setOpen(true)} hitSlop={8} testID="profile-photo-open"
                  style={({ pressed }) => [styles.avatarButton, pressed && { opacity: 0.85 }]}>
         <MyPhoto userId={userId} name={name} style={avatarStyle} />
-        <View style={styles.camera} testID="profile-photo-camera"><Icon name="camera" size={15} color={color.cedar} strokeWidth={2} /></View>
+        {/* the camera mark offers a photo: shown only while uploads are on (Paul, 13 Dec: off until activation) */}
+        {photoUploadsOn() ? <View style={styles.camera} testID="profile-photo-camera"><Icon name="camera" size={15} color={color.cedar} strokeWidth={2} /></View> : null}
       </Pressable>
       <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
         <View style={styles.backdrop}>
@@ -137,7 +139,7 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
   const removeTemp = cleanup ?? deleteTemp;
 
   async function choose() {
-    if (running.current) return;
+    if (running.current || !photoUploadsOn()) return;   // no upload path at all while uploads are off
     running.current = true;
     const who = userId;
     const live = begin();
@@ -235,8 +237,13 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
           ) : <MyPhoto userId={userId} name={preview.name} style={[preview.style, styles.preview]} />}
         </View>
       ) : null}
-      <PhotoButton label={has ? PHOTO_TEXT.change : PHOTO_TEXT.add} busy={busy === "opening" || busy === "preparing" || busy === "upload"}
-                   disabled={!!busy} onPress={() => void choose()} testID="photo-choose" />
+      {photoUploadsOn() ? (
+        <PhotoButton label={has ? PHOTO_TEXT.change : PHOTO_TEXT.add} busy={busy === "opening" || busy === "preparing" || busy === "upload"}
+                     disabled={!!busy} onPress={() => void choose()} testID="photo-choose" />
+      ) : (
+        // 0.9.0 (Paul, 13 Dec): uploads off until staging qualification and activation; the website says the same words
+        <Text variant="secondary" style={styles.statusLine} testID="photo-unavailable">{PHOTOS_UNAVAILABLE}</Text>
+      )}
       {has ? <Button label={PHOTO_TEXT.remove} variant="danger" busy={busy === "remove"} disabled={!!busy} onPress={confirmRemove} testID="photo-remove" /> : null}
       {working ? <Text variant="secondary" style={styles.statusLine} accessibilityLiveRegion="polite" testID="photo-working">{working}</Text>
         : said ? (said.ok

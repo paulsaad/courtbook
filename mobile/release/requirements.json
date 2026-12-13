@@ -7,9 +7,10 @@
     "EXPO_PUBLIC_FEE_PAYMENTS",
     "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS",
     "EXPO_PUBLIC_E2E",
-    "EXPO_PUBLIC_PAYMENT_DEV_SERVER"
+    "EXPO_PUBLIC_PAYMENT_DEV_SERVER",
+    "EXPO_PUBLIC_PHOTO_UPLOADS"
   ],
-  "_forbiddenBuildEnv": "0.9.0 (Paul, 11 Dec): push OFF, in-app payment OFF, no payment page, no emulator-test or local payment switch in staging/pilot/production EAS builds (config/buildGuard.js and scripts/ota-guard.mjs refuse). EXPO_PUBLIC_APPLE_* are not listed (Paul's earlier decision, unchanged).",
+  "_forbiddenBuildEnv": "0.9.0 (Paul, 11 Dec): push OFF, in-app payment OFF, no payment page, no emulator-test or local payment switch, profile photo uploads OFF (Paul, 13 Dec: until staging qualification and his activation) in staging/pilot/production EAS builds (config/buildGuard.js and scripts/ota-guard.mjs refuse). EXPO_PUBLIC_APPLE_* are not listed (Paul's earlier decision, unchanged).",
   "backend": {
     "minMigration": "0135",
     "_minMigration": "The last NUMBERED migration this release sits on (staging is recorded at 0135). It is not sufficient on its own: club mode also needs every draft in 'stage' below.",

@@ -3,6 +3,9 @@
  * of #194 (3 Dec): cached visibility is never shown while the read is not allowed, an open game or chat re-reads within a
  * bounded time, and a block re-reads at once.
  */
+// The upload path itself stays qualified for activation: these tests run with uploads ON (0.9.0 ships them OFF,
+// photoUploadsOff.test.tsx).
+process.env.EXPO_PUBLIC_PHOTO_UPLOADS = "1";
 const mockRpc = jest.fn<Promise<{ data: unknown; error: unknown }>, [string, unknown?]>();
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...(a as [string])), auth: { getSession: jest.fn() } } }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));

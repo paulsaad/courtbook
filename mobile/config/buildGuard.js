@@ -40,7 +40,7 @@ const PROFILE_APP = Object.fromEntries(Object.entries(DISTRIBUTED).map(([k, v]) 
 const EAS_JSON = path.join(__dirname, "..", "eas.json");
 const readEas = (file = EAS_JSON) => JSON.parse(fs.readFileSync(file, "utf8"));
 const IDS = { staging: "app.matchslot.mobile.staging", live: "app.matchslot.mobile" };
-const FEATURE_SWITCH = { push: "EXPO_PUBLIC_PUSH", payments: "EXPO_PUBLIC_FEE_PAYMENTS" };
+const FEATURE_SWITCH = { push: "EXPO_PUBLIC_PUSH", payments: "EXPO_PUBLIC_FEE_PAYMENTS", photos: "EXPO_PUBLIC_PHOTO_UPLOADS" };   // photos: Paul 13 Dec, off until activation
 const REQ_FILE = path.join(__dirname, "..", "release", "requirements.json");
 // a requirements file that cannot be read or parsed refuses the build with its own message (never a silent default)
 const readReq = (file = REQ_FILE) => {

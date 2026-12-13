@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Button } from "./Button";
 import { PUSH_ENABLE_LABEL, PUSH_EXPLAIN_BODY, PUSH_EXPLAIN_TITLE, PUSH_LATER_LABEL, askForPushAtMoment, dismissPushExplainer, pushExplainerDue } from "../lib/push/prompt";
-import { color, radius, space } from "../lib/theme";
+import { color, radius, space, elevation } from "../lib/theme";
 
 /**
  * 13 Dec: the one card before the system's notification question, at a meaningful moment (lib/push/prompt.ts). Renders
@@ -28,5 +28,5 @@ export function PushExplainer({ when }: { when: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.md, gap: space.md },   // as Profile → Notifications
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.md, gap: space.md, ...elevation.card },   // as Profile → Notifications
 });

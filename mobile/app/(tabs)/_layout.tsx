@@ -8,26 +8,25 @@ import { useSession } from "../../lib/session";
 
 /**
  * Five tabs, as on the website (approved 4 Dec): Home, Courts, Games, Bookings, Profile. Signed out: Home, Courts,
- * Games, Sign in (no Bookings). 64 pt bar; active label in cedar SemiBold, inactive Medium in muted, and a 28 × 3 pt
- * red indicator on the bar's top edge. The active tab is marked three ways, not by colour alone: heavier label,
- * a filled icon (Direction A, 13 Dec), and the red indicator (the one red element of the bar). Profile always opens Profile.
+ * Games, Sign in (no Bookings). 64 pt bar. Direction A+ (amendment 4, Paul 13 Dec): the active tab is a filled emerald
+ * icon with an emerald 600 label, inactive tabs a regular icon with a Medium label in ink3; NO red bar. Selection is
+ * shown by shape (fill) and weight as well as colour. Profile always opens Profile.
  */
 const BAR_TOP_PADDING = 8;
 function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
   return (
     <View style={{ alignItems: "center" }}>
-      <View style={{ position: "absolute", top: -8 - BAR_TOP_PADDING, width: 28, height: 3, borderRadius: 2, backgroundColor: focused ? color.red : "transparent" }} />
-      <Icon name={focused ? (`${name}Fill` as IconName) : name} color={focused ? color.cedar : color.muted} strokeWidth={1.75} />
+      <Icon name={focused ? (`${name}Fill` as IconName) : name} color={focused ? color.cedar : color.ink3} size={25} />
     </View>
   );
 }
 
 // Labels follow the phone's text size, but only up to 1.2×: beyond that the tab bar can't grow and
-// the words were cut off (Android, text 1.6×). Icons and the red line still mark the active tab.
+// the words were cut off (Android, text 1.6×). The filled icon still marks the active tab.
 const tab = (title: string, icon: IconName) => ({
   title,
   tabBarLabel: ({ focused, color: c }: { focused: boolean; color: import("react-native").ColorValue }) => (
-    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 11, lineHeight: 14, fontFamily: focused ? font.semibold : font.medium, color: c }}>{title}</Text>
+    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 12, lineHeight: 15, fontFamily: focused ? font.semibold : font.medium, color: c }}>{title}</Text>
   ),
   tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name={icon} focused={focused} />,
 });
@@ -42,9 +41,9 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: color.cedar,
-        tabBarInactiveTintColor: color.muted,
+        tabBarInactiveTintColor: color.ink3,
         tabBarStyle: { backgroundColor: color.card, borderTopColor: color.line, height: 64 + insets.bottom, paddingTop: BAR_TOP_PADDING },
-        tabBarLabelStyle: { fontSize: 11, fontFamily: font.medium },
+        tabBarLabelStyle: { fontSize: 12, fontFamily: font.medium },
         tabBarAllowFontScaling: true,
         headerStyle: { backgroundColor: color.card },
         headerTitleStyle: { fontFamily: font.display, fontSize: 18 },
