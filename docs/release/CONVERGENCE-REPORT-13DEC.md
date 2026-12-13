@@ -72,7 +72,9 @@ default privileges (for role `postgres`) did not apply. The strict 0144 correctl
 | web, layout, checks, credentials, mobile stage-compat | #459 `a39b369b` | success | — | — | — | — |
 | browser-journeys | #459 `a39b369b` | success | — | — | — | — |
 | website stage-compat | #459 `a39b369b` | **failure (expected)** | — | — | MISSING 60, REGRESSION 0, refused 0, other 0 | none |
-| database-regression | #459 `a39b369b` | **running at the time of writing** (see the final message) | | | | |
+| database-regression | #459 `73a7c526` (same code as `a39b369b`; the run on `a39b369b` was cancelled by the next push) | success (12:10–12:31 UTC) | — | — | — | — |
+| web, layout, checks, credentials, mobile stage-compat, browser-journeys | #459 `73a7c526` | success | — | — | — | — |
+| website stage-compat | #459 `73a7c526` | failure (expected, as above) | — | — | MISSING 60, REGRESSION 0 | none |
 
 Job logs: run 49101837068 (job 151041504100) for #458; run 49105904941 for #459.
 
@@ -159,8 +161,7 @@ by layer.
 ## F. Shortest safe sequence
 
 1. **Final backend:** Paul accepts `983b821b` (decision 1; decision 6 first if the coach fix goes in).
-2. **Final integrated application:** Aux re-attests on `983b821b` and proposes one app candidate. Main checks #459 CI
-   (database-regression).
+2. **Final integrated application:** Aux re-attests on `983b821b` and proposes one app candidate.
 3. **Visual:** Paul approves category A (decision 8). Web and app tokens and icons on branches; screenshot pairs; Paul
    approves.
 4. **Scope freeze:** one backend + one app candidate (+ category A if approved), recorded with commit hashes.
