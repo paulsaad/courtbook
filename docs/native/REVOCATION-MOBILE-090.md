@@ -12,15 +12,15 @@ account, so every desk read and write is refused with `forbidden`.
 Journey `mobile/e2e/club090/revocation.mjs`, receptionists K (closing) and S (suspended) at Cedars, run with the app's
 `serverSource` against a local database built from the reviewed drafts:
 
-| Case | Reviewed backend 983b821b | 983b821b + one line in `my_clubs` |
-|---|---|---|
-| V·0 desk opens before | pass | pass |
-| V·1 every read refused at once (day, customers with phones, overview, money, find, 3-second live check) | pass | pass |
-| V·2 a new payment refused, nothing recorded | pass | pass |
-| **V·3 `my_clubs` no longer lists the club** | **FAIL** (still lists Cedars) | pass |
-| V·4 payment sent before the change, answer lost: stays pending, exactly 1 ledger entry | pass | pass |
-| VS5 suspension lifted: club listed again, reads work | (not run) | pass |
-| Total | 8 / 10 | 11 / 11 |
+| Case | Reviewed backend 983b821b | 983b821b + one line in `my_clubs` (trial) | **Main's #461 `a8a690c7`, no local SQL** |
+|---|---|---|---|
+| V·0 desk opens before | pass | pass | pass |
+| V·1 every read refused at once (day, customers with phones, overview, money, find, 3-second live check) | pass | pass | pass |
+| V·2 a new payment refused, nothing recorded | pass | pass | pass |
+| **V·3 `my_clubs` no longer lists the club** | **FAIL** (still lists Cedars) | pass | **pass** |
+| V·4 payment sent before the change, answer lost: stays pending, exactly 1 ledger entry | pass | pass | pass |
+| VS5 suspension lifted: club listed again, reads work | (not run) | pass | pass |
+| Total | 8 / 10 | 11 / 11 | **11 / 11** |
 
 The one line is in `docs/club/090/proposals/AUX-my-clubs-barred-on-ee395cb8.sql`
 (`... where s.profile_id = auth.uid() and not club_powers_barred(auth.uid())`). Main owns the fix. The app adds no
@@ -29,6 +29,11 @@ competing authorization check: it trusts the club list.
 Why V·3 matters: the app decides which club screens may exist from `my_clubs`. While the server still lists the club,
 the app keeps the club open. It has no club data it can show (every read is refused, and its screens show the error
 state), but it cannot close the club cleanly either. With the fix, the club disappears and everything below happens.
+
+**Run on Main's corrected backend (13 Dec evening).**
+- Backend `club/090-c7` (#461) **`a8a690c72a792ef637a18d94075e53f335f9029c`**.
+- All 14 drafts, 0144 included (`DRAFT_0144=1`), are byte-equal to the manifest. The same build without the fixture gives schema `7fe3137f099901f0b74a3273b12c8dff`, equal to Main's `local_build`.
+- No `AFTER_SQL`, no trial patch. Log: 11 passed, 0 failed.
 
 ## 2. What the app does once the club is no longer listed
 
@@ -63,8 +68,7 @@ The app does not receive a push from the server when an account is suspended or 
   It cannot be used to change anything: every write needs the server, which refuses.
 - In the background, nothing is checked (no polling, by design: battery, and the app is not on screen).
 - The 3-second check runs only on the calendar and the booking screen. Other club screens detect at their next read.
-- The app trusts `my_clubs`. Until Main's club-list fix is in, a closing or suspended receptionist sees refusals on every
-  club screen, but the club stays selectable.
+- The app trusts `my_clubs`. Main's club-list fix (#461) closes the club as soon as it is read again.
 
 ## 5. What Paul checks on the phones (device session 7 in FINAL-SEQUENCE-090.md)
 
