@@ -136,6 +136,6 @@ q "delete from account_suspensions where profile_id = '$OTH'" >/dev/null
 q "update clubs set active = false, fixture_generation = 'dfx-090-club.1-g98', fixture_retired_at = now() where id = '$TRI'" >/dev/null
 chk "R1 retired fixture club: left off the page and the directory"        "$(CARD $V $C1)|$(DIR $V)|$(ATC $V $TRI)" "1|+96170111111|1,2|0"
 chk "R2 retired fixture: its former staff do not see it on the page"     "$(CARD $OTH $C1)" "1|+96170111111"
-chk "R3 retired fixture (permanent): own rows unreadable; my_clubs names it, every club read refused" "$(MC $OTH)|$(as $OTH "select count(*) from coaches_at_club('$TRI')")" "1|0|0"
+chk "R3 retired fixture (permanent): own rows unreadable; my_clubs leaves it out (Paul, 13 Dec); every club read refused" "$(MC $OTH)|$(as $OTH "select count(*) from coaches_at_club('$TRI')")" "0|0|0"
 echo "coach_visibility: $((n-fails)) of $n"
 [ $fails -eq 0 ] && echo "COACH VISIBILITY: PASS" || { echo "COACH VISIBILITY: FAIL"; exit 1; }
