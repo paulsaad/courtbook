@@ -60,9 +60,10 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["games board", () => import("./play/page"), {}],
   ["coaches", () => import("./coaches/page"), {}],
   ["a coach", () => import("./coaches/[id]/page"), { id: "id-1" }],
-  ["club info", () => import("./club/[slug]/info/page"), { slug: "batroun" }],
-  ["club coaches", () => import("./club/[slug]/coaches/page"), { slug: "batroun" }],
-  ["club games", () => import("./club/[slug]/matches/page"), { slug: "batroun" }],
+  // A+ (13 Dec): the club header's logo (club_media) is optional: initials without it
+  ["club info", () => import("./club/[slug]/info/page"), { slug: "batroun" }, ["from:club_media"]],
+  ["club coaches", () => import("./club/[slug]/coaches/page"), { slug: "batroun" }, ["from:club_media"]],
+  ["club games", () => import("./club/[slug]/matches/page"), { slug: "batroun" }, ["from:club_media"]],
   ["a game", () => import("./matches/[id]/page"), { id: "id-1" }],
   ["activity", () => import("./notifications/page"), {}],
   ["profile", () => import("./profile/page"), {}, ["rpc:my_photo"]],   // optional: the profile loads without photos
