@@ -207,7 +207,7 @@ Operations: 82 (83 signatures).
 
 - **Arguments:** `p_club uuid, p_search text DEFAULT NULL::text, p_limit integer DEFAULT 50, p_offset integer DEFAULT 0`
 - **Answer:** `TABLE(customer_key text, kind text, name text, phone text, bookings integer, upcoming integer, cancelled integer, no_shows integer, last_visit timestamp with time zone, next_visit timestamp with time zone, booked_min numeric, total_matches bigint)`
-- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `bad_offset`, `forbidden`, `not_authenticated`
 - **Paging:** p_limit default 50 (max 200), p_offset default 0; total_matches = all matches before paging (draft 0151). Stable order: latest booking first, then customer_key.
 - **Note:** Only people who booked at this club. Phone search (draft 0151): Arabic-Indic digits, +961, 00961, the leading 0 and punctuation are understood; a phone-only text with fewer than 3 digits that matter matches nobody. Walk-ins are grouped by name + phone digits; nothing is merged automatically (D-CU1).
@@ -310,21 +310,21 @@ Operations: 82 (83 signatures).
 
 - **Arguments:** `p_club uuid, p_query text DEFAULT NULL::text`
 - **Answer:** `TABLE(name text, phone text, last_at timestamp with time zone)`
-- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `forbidden`, `not_authenticated`
 
 ### `club_booking_contacts`
 
 - **Arguments:** `p_club uuid, p_bookings uuid[]`
 - **Answer:** `TABLE(booking_id uuid, name text, phone text)`
-- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `forbidden`, `not_authenticated`, `too_long`
 
 ### `club_find_bookings`
 
 - **Arguments:** `p_club uuid, p_search text, p_limit integer DEFAULT 30, p_offset integer DEFAULT 0, p_from date DEFAULT NULL::date, p_to date DEFAULT NULL::date`
 - **Answer:** `TABLE(booking_id uuid, court_id uuid, court_name text, start_at timestamp with time zone, end_at timestamp with time zone, status text, source text, name text, phone text, upcoming boolean, total_matches bigint)`
-- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `bad_offset`, `bad_range`, `forbidden`, `not_authenticated`, `search_too_short`
 - **Paging:** Offset paging: p_limit default 30, p_offset default 0; total_matches. Phones as in club_customers (draft 0151).
 - **Time:** p_from/p_to are club-local dates (optional).
