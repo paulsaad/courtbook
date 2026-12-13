@@ -7,7 +7,7 @@ import { Empty, ErrorState, Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
 import { nativePush } from "../lib/push/native";
-import { askForPushAtMoment } from "../lib/push/prompt";
+import { PUSH_EXPLAIN_BODY, askForPushAtMoment } from "../lib/push/prompt";
 import { usePushPrefs, useSetPushPrefs, type PushPrefs } from "../lib/push/preferences";
 import { color, radius, space } from "../lib/theme";
 import { pushOn } from "../lib/push/switch";
@@ -57,7 +57,7 @@ export default function Notifications() {
         </View>
       ) : permission === "undetermined" ? (
         <View style={styles.card} testID="push-ask">
-          <Text variant="body">Get a notification when something needs you.</Text>
+          <Text variant="body">{PUSH_EXPLAIN_BODY}</Text>
           <Button label="Turn on notifications" onPress={() => void askForPushAtMoment().then(() => nativePush.permission().then(setPermission))} />
         </View>
       ) : null}
