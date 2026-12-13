@@ -27,7 +27,6 @@ photo_preapproval.sh 122/122; screening_cap.sh 20/20. screening_publish.sh needs
 **Known limits (accepted earlier, not regressions):** no hate-symbol detection (reports + admin hide); no face detection
 by design; a cost cut-off is not armed (free trial is the ceiling).
 
-**Recommendation.** The code is safe enough for the pilot. Ship it in 0.9.0 **with uploads paused**. Turn uploads on for
-**staging** during device acceptance once Paul does the three console steps (narrow token minting to production, lower
-the Vision quotas, stay on the free trial); turn them on for **production** after the pilot's first week. Each step is a
-separate authorization.
+**Decision (Paul, 13 Dec):** in 0.9.0 scope with uploads disabled; the interface says so ("Profile photos are not
+available yet."); staging acceptance is prepared (`PHOTO-STAGING-ACCEPTANCE-090.md`); production activation is decided
+from its results.
