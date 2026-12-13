@@ -29,7 +29,7 @@ loaded, activated or changed in any setting overnight.
    migration changed, ledger consistent. The restrict is not needed for the pilot.
 3. **Saturday journey (WS3): fixed in the test only and qualified 20 of 20.** $20 stays $20; Saturdays still tested.
    Every branch except #457 still fails CI on Beirut Sundays until it takes the same file.
-4. **F-R1 — a security gap: a club member whose account closure has started keeps club powers for up to ~1 h**
+4. **F-R1 — a security gap: a club member whose account closure has started keeps club powers for up to about 1 h 15 min**
    (customer phones, money, payments, drawers, invitations). A six-function correction is ready and proven on a copy;
    **you decide whether it goes into the final backend** (it changes draft 0140/0153 and so the manifest; Aux must
    re-attest). Trial with it folded in: 52 of 54 suites, core 407/0, privileges PASS, closing accounts refused on all
