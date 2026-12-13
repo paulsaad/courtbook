@@ -56,19 +56,44 @@ create or replace function like_term(p text) returns text language sql immutable
 $$;
 revoke all on function like_term(text) from public, anon, authenticated;
 
+-- F-A1 (13 Dec): customer lists with phone numbers read by a platform admin who is NOT a member of the club. D-A1 keeps
+-- admin reads (support), but: (1) every such read is recorded in admin_support_access, as the desk calendar's reads are
+-- (0125 m1_admin_support), and (2) phones are masked to their last 3 digits, and a walk-in's customer key (which carries
+-- the phone's digits) is replaced by an opaque one. Members (any rank) see exactly what they saw before. An admin who is
+-- also a member of that club is a member here. Nothing new is granted to anyone.
+alter table admin_support_access drop constraint if exists admin_support_access_action_check;
+alter table admin_support_access add constraint admin_support_access_action_check check (action in (
+  'admin_booking_summary', 'desk_bookings', 'desk_cancelled_bookings', 'desk_occupancy', 'desk_booking', 'desk_payment_states',
+  'club_cancel_booking', 'club_customers', 'club_find_bookings', 'club_booking_contacts', 'club_recent_guests'));
+-- true = mask for this caller (and the read is recorded); false = a member of the club. Callers have checked access first.
+create or replace function admin_customer_read(p_club uuid, p_action text) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not club_powers_barred(auth.uid())
+     and exists (select 1 from club_staff where club_id = p_club and profile_id = auth.uid()) then return false; end if;
+  perform m1_admin_support(p_action, p_club);
+  return true;
+end $$;
+revoke all on function admin_customer_read(uuid, text) from public, anon, authenticated;
+create or replace function mask_phone(p text) returns text language sql immutable set search_path = public as $$
+  select case when p is null then null when length(regexp_replace(p, '\D', '', 'g')) <= 3 then '•••'
+              else '•••' || right(regexp_replace(p, '\D', '', 'g'), 3) end $$;
+revoke all on function mask_phone(text) from public, anon, authenticated;
+
 -- The customer list. Same answer columns as 0142, plus total_matches (all matches before paging); p_offset pages it.
 -- Order is stable across pages: most recent booking first, then the customer key.
 drop function if exists club_customers(uuid, text, int);
 create or replace function club_customers(p_club uuid, p_search text default null, p_limit int default 50, p_offset int default 0)
 returns table (customer_key text, kind text, name text, phone text, bookings int, upcoming int, cancelled int, no_shows int,
                last_visit timestamptz, next_visit timestamptz, booked_min numeric, total_matches bigint)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$
 declare q text := btrim(coalesce(p_search, '')); qd text := phone_query(coalesce(p_search, ''));
-        everyone boolean := btrim(coalesce(p_search, '')) = '';
+        everyone boolean := btrim(coalesce(p_search, '')) = ''; masked boolean;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
   if coalesce(p_offset, 0) < 0 then raise exception 'bad_offset'; end if;
+  masked := admin_customer_read(p_club, 'club_customers');   -- F-A1
   -- only digits and phone punctuation: a phone search (fewer than 3 digits that matter, e.g. "+961" alone, matches nobody)
   if q ~ '^[0-9٠-٩۰-۹ +().-]*$' then q := ''; end if;
   -- 13 Dec (performance; the same answer, proved row for row by supabase/tests/club090/customers_equivalence.sh):
@@ -104,7 +129,8 @@ begin
         or (length(q) >= 1 and x.nm ilike like_term(q))
         or phone_matches(x.ph, qd)
      group by x.k)
-  select g.k, g.kd, g.nm, g.ph, g.bk, g.up, g.cx, g.ns, g.lv, g.nv, g.bm, count(*) over ()
+  select case when masked then 'masked:' || md5(g.k) else g.k end, g.kd, g.nm, case when masked then mask_phone(g.ph) else g.ph end,
+         g.bk, g.up, g.cx, g.ns, g.lv, g.nv, g.bm, count(*) over ()
     from g
    order by g.ord desc nulls last, g.k
    offset coalesce(p_offset, 0)
@@ -145,7 +171,8 @@ begin
            max(y.nm) nm, max(y.ph) ph, sum(y.bk)::int bk, sum(y.up)::int up, sum(y.cx)::int cx, sum(y.ns)::int ns,
            max(y.lv) lv, min(y.nv) nv, sum(y.bm) bm, max(y.ord) ord
       from y group by 1)
-  select g.k, g.kd, g.nm, g.ph, g.bk, g.up, g.cx, g.ns, g.lv, g.nv, g.bm, count(*) over ()
+  select case when masked then 'masked:' || md5(g.k) else g.k end, g.kd, g.nm, case when masked then mask_phone(g.ph) else g.ph end,
+         g.bk, g.up, g.cx, g.ns, g.lv, g.nv, g.bm, count(*) over ()
     from g
    order by g.ord desc nulls last, g.k
    offset coalesce(p_offset, 0)
@@ -205,9 +232,9 @@ create or replace function club_find_bookings(p_club uuid, p_search text, p_limi
                                               p_from date default null, p_to date default null)
 returns table (booking_id uuid, court_id uuid, court_name text, start_at timestamptz, end_at timestamptz, status text, source text,
                name text, phone text, upcoming boolean, total_matches bigint)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$
 declare q text := btrim(coalesce(p_search, '')); qd text := phone_query(coalesce(p_search, ''));
-        tz text; lo timestamptz; hi timestamptz;
+        tz text; lo timestamptz; hi timestamptz; masked boolean;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
@@ -215,6 +242,7 @@ begin
   if q ~ '^[0-9٠-٩۰-۹ +().-]*$' then q := ''; end if;
   if p_from is not null and p_to is not null and p_to < p_from then raise exception 'bad_range'; end if;
   if coalesce(p_offset, 0) < 0 then raise exception 'bad_offset'; end if;
+  masked := admin_customer_read(p_club, 'club_find_bookings');   -- F-A1
   select timezone into tz from clubs where id = p_club;
   lo := greatest(now() - interval '93 days', case when p_from is not null then (p_from::timestamp at time zone tz) end);
   hi := case when p_to is not null then ((p_to + 1)::timestamp at time zone tz) end;
@@ -229,7 +257,8 @@ begin
     select x.* from x
      where (length(q) >= 2 and x.nm ilike like_term(q))
         or phone_matches(x.ph, qd))
-  select m.id, m.court_id, m.kname, m.start_at, m.end_at, m.st, m.src, m.nm, m.ph, m.up, count(*) over ()
+  select m.id, m.court_id, m.kname, m.start_at, m.end_at, m.st, m.src, m.nm, case when masked then mask_phone(m.ph) else m.ph end,
+         m.up, count(*) over ()
     from m
    order by m.up desc, case when m.up then m.start_at end asc, m.start_at desc, m.id
    offset coalesce(p_offset, 0)
@@ -391,3 +420,44 @@ begin
 end $$;
 revoke all on function club_redact_text(uuid, text, text, uuid) from public, anon;
 grant execute on function club_redact_text(uuid, text, text, uuid) to authenticated;
+
+-- F-A1 (13 Dec): the desk's two 0.8.0 contact reads (0048, 0047), same access and answers for members; for a platform
+-- admin who is not a member: recorded and phones masked. Access unchanged: 0140's rank gate (receptionist and up, or an
+-- admin), exactly as 0140 rewrote these two (gate_audit.sh G1/G2 refuse the old is_staff_of gate).
+create or replace function club_booking_contacts(p_club uuid, p_bookings uuid[])
+returns table (booking_id uuid, name text, phone text)
+language plpgsql volatile security definer set search_path = public as $$
+declare masked boolean;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if not (club_rank_at_least(p_club, 1) or is_admin()) then raise exception 'forbidden'; end if;   -- 0140's rank gate, unchanged
+  if cardinality(p_bookings) > 500 then raise exception 'too_long'; end if;
+  masked := admin_customer_read(p_club, 'club_booking_contacts');
+  return query
+    select b.id, coalesce(b.guest_name, p.name), case when masked then mask_phone(coalesce(b.guest_phone, p.phone)) else coalesce(b.guest_phone, p.phone) end
+    from bookings b
+    left join profiles p on p.id = b.player_id
+    where b.club_id = p_club and b.id = any (p_bookings);
+end $$;
+revoke execute on function club_booking_contacts(uuid, uuid[]) from public, anon;
+grant execute on function club_booking_contacts(uuid, uuid[]) to authenticated;
+create or replace function club_recent_guests(p_club uuid, p_query text default null)
+returns table (name text, phone text, last_at timestamptz)
+language plpgsql volatile security definer set search_path = public as $$
+declare masked boolean;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if not (club_rank_at_least(p_club, 1) or is_admin()) then raise exception 'forbidden'; end if;   -- 0140's rank gate, unchanged
+  masked := admin_customer_read(p_club, 'club_recent_guests');
+  return query
+    select b.guest_name, case when masked then mask_phone(b.guest_phone) else b.guest_phone end, max(b.start_at)
+    from bookings b
+    where b.club_id = p_club and b.guest_name is not null
+      and b.status in ('confirmed', 'no_show')
+      and (p_query is null or btrim(p_query) = '' or b.guest_name ilike '%' || btrim(p_query) || '%')
+    group by b.guest_name, b.guest_phone
+    order by max(b.start_at) desc
+    limit 8;
+end $$;
+revoke execute on function club_recent_guests(uuid, text) from public, anon;
+grant execute on function club_recent_guests(uuid, text) to authenticated;

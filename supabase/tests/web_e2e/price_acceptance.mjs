@@ -32,7 +32,9 @@ async function sessionCookies(sub) {
 }
 const CLUB = q("select id from clubs where slug = 'batroun'");
 const TZ = q("select timezone from clubs where slug = 'batroun'");
-const day = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 6 * 86400e3));
+// six days ahead in the club's zone; E2E_PRICE_DAY=YYYY-MM-DD (local qualification only, price_qualify.sh) names the date
+const day = process.env.E2E_PRICE_DAY ?? new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 6 * 86400e3));
+if (!/^\d{4}-\d\d-\d\d$/.test(day)) throw new Error(`E2E_PRICE_DAY must be YYYY-MM-DD, got ${day}`);
 const setPrice = (usd) => q(`update price_rules set price_usd = ${usd} where club_id = '${CLUB}' and court_id is null and start_time = '08:00'`);
 const original = q(`select price_usd from price_rules where club_id = '${CLUB}' and court_id is null and start_time = '08:00'`);
 const originalMode = q(`select payment_mode from clubs where id = '${CLUB}'`);
@@ -49,6 +51,7 @@ async function chooseFree(p, label) {
 }
 
 let current = null;
+const made = [];   // bookings this run creates (Q3, Q4): cancelled at the end, so the run can repeat on one database
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] });
 try {
   setPrice(20);
@@ -58,14 +61,22 @@ try {
   const page = await ctx.newPage(); current = page; page.setDefaultTimeout(15000);
   await page.goto(`${WEB}/club/batroun?date=${day}`, settled);
   const labels = await page.getByRole("button", { name: /, free$/ }).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-  // 13 Dec: only a time whose authoritative quote IS the club-wide $20 just set. courtbook_test (run.sh) leaves
-  // court-specific rules behind, e.g. Padel 1 on Saturdays 10:00–12:00 at $25: six days ahead of a Sunday that court and
-  // time were picked and the sheet rightly showed $25 (CI #455 and #441 alike, 13 Dec 00:44 Beirut). The journey's
-  // expectations are unchanged; it no longer depends on the day of the week.
-  const quoteIs20 = (s) => q(`select quote_price((select id from courts where club_id = '${CLUB}' and name = '${s.court.replace(/'/g, "''")}'), ('${day} ${s.t}'::timestamp at time zone '${TZ}'), ('${day} ${s.t}'::timestamp at time zone '${TZ}') + interval '1 hour')`) === "20.00";
-  const pick = labels.map((l) => { const m = /^(.+), (\d\d:\d\d), free$/.exec(l); return { court: m[1], t: m[2], l }; }).find((s) => s.t >= "10:00" && s.t <= "13:00" && quoteIs20(s));
+  // 13 Dec (WS3): the journey tests the club-wide price it has just set, so it picks a time that no COURT-SPECIFIC rule
+  // covers on that date. courtbook_test (run.sh N.36) leaves one behind on purpose: Padel 1, Saturdays 10:00-12:00, $25;
+  // six days ahead of a Sunday the journey used to pick it and the sheet rightly showed $25 (CI #455, #441, #454 on
+  // 13 Dec). The choice reads the rules table, not the quote function under test; Q0 then requires the database's own
+  // quote to be the $20 just set, so a rule the selection does not know about, or a wrong quote, fails loudly instead of
+  // being skipped. Saturdays are still tested (another court or time); every expectation is unchanged.
+  const dow = new Date(`${day}T12:00:00Z`).getUTCDay();                    // 0 = Sunday; price_rules: bit 0 = Monday
+  const bit = 1 << ((dow + 6) % 7);
+  const courtRuled = (s) => q(`select exists (select 1 from price_rules r join courts k on k.id = r.court_id
+      where k.club_id = '${CLUB}' and k.name = '${s.court.replace(/'/g, "''")}' and (r.weekday_mask & ${bit}) <> 0
+        and r.start_time < time '${s.t}' + interval '1 hour' and r.end_time > time '${s.t}')`) === "t";
+  const pick = labels.map((l) => { const m = /^(.+), (\d\d:\d\d), free$/.exec(l); return { court: m[1], t: m[2], l }; }).find((s) => s.t >= "10:00" && s.t <= "13:00" && !courtRuled(s));
   if (!pick) throw new Error("no free morning time that day");
   console.log(`     ${pick.court} at ${pick.t} on ${day}`);
+  const quoted = q(`select quote_price((select id from courts where club_id = '${CLUB}' and name = '${pick.court.replace(/'/g, "''")}'), ('${day} ${pick.t}'::timestamp at time zone '${TZ}'), ('${day} ${pick.t}'::timestamp at time zone '${TZ}') + interval '1 hour')`);
+  check(quoted === "20.00", "Q0 the database quotes that court and time at the club-wide $20.00 just set (no court rule covers it)", `quote_price ${quoted}`);
   const before = mine();
 
   // ---- Q1
@@ -89,6 +100,7 @@ try {
   await page.waitForURL((u) => /^\/bookings\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 15000 }).catch(() => {});
   const id = /^\/bookings\/([0-9a-f-]{36})$/.exec(new URL(page.url()).pathname)?.[1];
   check(!!id, "Q3a accepting opens the new booking's page", page.url());
+  if (id) made.push(id);
   const row = id ? q(`select b.status || ' ' || b.price_usd || ' ' || b.fee_usd || ' ' || k.name || ' ' || to_char(b.start_at at time zone '${TZ}', 'HH24:MI') from bookings b join courts k on k.id = b.court_id where b.id = '${id}' and b.player_id = '${PLAYER}'`) : "";
   check(row === `confirmed 25.00 0.00 ${pick.court} ${pick.t}`, "Q3b the database booked it at the accepted $25.00 (no fee), that court and time", row);
   check(+mine() === +before + 1, "Q3c exactly one new booking");
@@ -117,6 +129,7 @@ try {
   await cs.getByRole("button", { name: "Accept the new price and reserve" }).click();
   await page.waitForURL((u) => /^\/pay\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 15000 }).catch(() => {});
   const hid = /^\/pay\/([0-9a-f-]{36})$/.exec(new URL(page.url()).pathname)?.[1];
+  if (hid) made.push(hid);
   const hrow = hid ? q(`select b.status || ' ' || b.price_usd || ' ' || b.fee_usd || ' ' || p.total_usd from bookings b join payments p on p.booking_id = b.id where b.id = '${hid}'`) : "";
   const fee = q(`select service_fee_usd from clubs where id = '${CLUB}'`);
   const court = (+q(`select price_usd from bookings where id = '${hid ?? "00000000-0000-0000-0000-000000000000"}'`)).toFixed(2);
@@ -133,6 +146,11 @@ try {
   } catch { /* the page is gone */ }
 } finally {
   try { setPrice(original); q(`update clubs set payment_mode = '${originalMode}' where id = '${CLUB}'`); } catch { /* the database is torn down by run.sh */ }
+  // WS3 (13 Dec): the player's own bookings from this run are cancelled through the player's cancel_booking, after every
+  // check: on one database the journey otherwise stops at the club's limit of upcoming bookings (10) after ten runs
+  for (const b of made) {
+    try { q(`select set_config('request.jwt.claim.sub', '${PLAYER}', true), cancel_booking('${b}', false)`); } catch { /* already gone */ }
+  }
   await browser.close();
 }
 console.log(`summary: ${oks} ok, ${fails} FAIL`);
