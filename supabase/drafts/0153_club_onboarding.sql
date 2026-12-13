@@ -86,7 +86,7 @@ create policy "clubs: read" on clubs for select using (club_readable_by_me(id, i
 -- ...and the two gates every other read goes through leave a retired fixture club out, for every caller (an admin by
 -- status included): the platform read gate (club_rank_at_least, 0140) and the courts/prices read policy (0085)
 create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as $$
-  select (club_rank(p_club) >= p_min or is_admin())
+  select not club_powers_barred(auth.uid()) and (club_rank(p_club) >= p_min or is_admin())   -- F-R1 / R-2 (0140)
      and not exists (select 1 from clubs where id = p_club and fixture_retired_at is not null) $$;
 create or replace function club_id_readable_by_me(p_club uuid) returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select club_readable_by_me(c.id, c.is_demo) and c.fixture_retired_at is null from clubs c where c.id = p_club), true);
@@ -380,6 +380,7 @@ begin
     raise exception 'bad_setup_item';
   end if;
   if p_actor is null or p_club is null then return false; end if;
+  if club_powers_barred(p_actor) then return false; end if;   -- F-R1 / R-2 (0140)
   if not exists (select 1 from profiles where id = p_actor and 'admin' = any(roles)) then return false; end if;
   perform 1 from clubs where id = p_club and approved_at is null for share;
   return found;
@@ -434,6 +435,7 @@ begin perform require_club_setup(p_club, 'photos'); end $$;
 create or replace function assert_club_editor_as(p_actor uuid, p_club uuid) returns void language plpgsql volatile security definer set search_path = public as $$
 begin
   if p_actor is null then raise exception 'not_authenticated'; end if;
+  if club_powers_barred(p_actor) then raise exception 'forbidden'; end if;   -- F-R1 / R-2 (0140)
   if exists (select 1 from club_staff where club_id = p_club and profile_id = p_actor and rank_of(role) >= 2 for share) then return; end if;
   if exists (select 1 from profiles where id = p_actor and 'admin' = any(roles)) and admin_club_changes_allowed() then
     insert into club_access_log (actor, actor_rank, club_id, action, reason) values (p_actor, 'admin', p_club, 'admin_access', 'media');

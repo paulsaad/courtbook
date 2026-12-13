@@ -61,6 +61,12 @@ run finance_report before '*'
 run first_owner oldassign A5 A9
 run first_owner nolock '*'
 run gate_audit reapply G1 G2
+run revocation_api prefix A4 B1
+run revocation_api md5key A2 A2b B2
+run revocation_api recentphone A8
+run revocation_api deskraw A9
+run revocation_api bypass X1 X2
+run revocation_api nobar S2 C1
 run late_arrival rawrebook L11b
 run money_examples nowaiver S1e
 run money_races before R1a

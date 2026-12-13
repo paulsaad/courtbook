@@ -7,7 +7,7 @@
   {
    "draft": "supabase/drafts/0140_club_roles.sql",
    "migration": "supabase/migrations/0136_club_roles.sql",
-   "sha256": "27630f6a6e13f8b465f0ac571922988f2ef973f783c7d7deaebf90aa5a0ff3c3"
+   "sha256": "02815d7638d605324bb3ee336574d1059f0091fe0a10e5227792e76903f371b7"
   },
   {
    "draft": "supabase/drafts/0141_club_money.sql",
@@ -57,7 +57,7 @@
   {
    "draft": "supabase/drafts/0151_club_customers.sql",
    "migration": "supabase/migrations/0146_club_customers.sql",
-   "sha256": "da3156a53b905782c25e7c6be7499c3b780a111c67625fd31f62238c22e6a7d8"
+   "sha256": "a6620ccc544dfb96f31e72ab90bc047cded1431a29210163d1e258c4de0ba7b4"
   },
   {
    "draft": "supabase/drafts/0152_desk_history.sql",
@@ -67,7 +67,7 @@
   {
    "draft": "supabase/drafts/0153_club_onboarding.sql",
    "migration": "supabase/migrations/0148_club_onboarding.sql",
-   "sha256": "be6ded94124af2529a1b78e3679b7b360adf5f40b948dfa8214268cf2f107a69"
+   "sha256": "45392c8ed48d57fcfd753577b77be521daf1b2262b2f3d110938fd8df27faf30"
   },
   {
    "draft": "supabase/drafts/0144_internal_helper_grants.sql",
@@ -77,7 +77,7 @@
  ],
  "schema": {
   "method": "supabase/tools/attest/schema_fingerprint.sql",
-  "local_build": "bf891d4ddf74de03feca33454adcbdbd",
+  "local_build": "393d0c55294e71d6892f262c9f33d789",
   "note": "local PostgreSQL 16 build of 0001-0135 + these files, no fixture; calibrate before comparing with a hosted database"
  }
 }

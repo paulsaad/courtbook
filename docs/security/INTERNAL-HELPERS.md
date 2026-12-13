@@ -12,7 +12,7 @@ Client code searched (any quoted function name in `src/` or `mobile/`, dynamic c
 - club/090-portal `this branch (HEAD)`: 262 function names
 - club/090-native `f3c0497a`: 265 function names
 
-Functions in `public` (not from an extension): 512. Executable today by anon or authenticated: 286.
+Functions in `public` (not from an extension): 515. Executable today by anon or authenticated: 286.
 **Needed by a client role: 268** (C client call, G top-level operation that checks its own caller, A 0.9.0 contract operation, P policy, V view/default/check, W trigger of a table a client role writes directly, I invoker caller that needs it).
 **Internal, to be revoked from public, anon and authenticated: 18** (service_role granted explicitly).
 
@@ -103,7 +103,7 @@ Functions in `public` (not from an extension): 512. Executable today by anon or 
 | `club_cancel_after_arrival(uuid,text,uuid)` | CAG | authenticated |
 | `club_cancel_booking(uuid,boolean)` | CAG | authenticated |
 | `club_coach_requests(uuid)` | C | authenticated |
-| `club_common_duration(uuid)` | CG | authenticated |
+| `club_common_duration(uuid)` | C | authenticated |
 | `club_courts_free_now(uuid)` | CAG | authenticated |
 | `club_customer_bookings(uuid,text,integer,integer)` | CAG | authenticated |
 | `club_customers(uuid,text,integer,integer)` | CAG | authenticated |
