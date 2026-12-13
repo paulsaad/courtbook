@@ -25,7 +25,7 @@ export const TABS = [
   { href: "/", label: "Home", Icon: IconHome, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
   { href: "/courts", label: "Courts", Icon: IconCourt, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
   { href: "/play", label: "Games", Icon: IconUsers, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
-  { href: "/me", label: "Bookings", Icon: IconCalendar, match: (p: string) => p.startsWith("/me") || p.startsWith("/bookings") },
+  { href: "/me", label: "Bookings", Icon: IconCalendar, match: (p: string) => p === "/me" || p.startsWith("/me/") || p.startsWith("/me?") || p.startsWith("/bookings") },
   { href: "/profile", label: "Profile", Icon: IconUser, match: (p: string) => p.startsWith("/profile") || p.startsWith("/notifications") },
 ];
 const SIGNED_OUT_TABS = [...TABS.slice(0, 3), { href: "/login", label: "Sign in", Icon: IconUser, match: (p: string) => p.startsWith("/login") }];
@@ -36,7 +36,7 @@ export const DESKTOP_LINKS = [
   { href: "/", label: "Home", signedIn: false, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
   { href: "/courts", label: "Courts", signedIn: false, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
   { href: "/play", label: "Find a game", signedIn: false, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
-  { href: "/me", label: "Bookings", signedIn: true, match: (p: string) => p.startsWith("/me") || p.startsWith("/bookings") },
+  { href: "/me", label: "Bookings", signedIn: true, match: (p: string) => p === "/me" || p.startsWith("/me/") || p.startsWith("/me?") || p.startsWith("/bookings") },
 ];
 
 /**
