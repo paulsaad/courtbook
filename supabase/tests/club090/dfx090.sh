@@ -11,7 +11,7 @@
 #      changed, the rerun finishes                             D  everything outside the fixtures identical at the end
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/dfx090.sh
 #   CONTROL=nogate    the platform read gate without the retired check   → R5 must FAIL (an admin reads the overview)
-#   CONTROL=nopolicy  the clubs read policy without the retired check    → R6 must FAIL (an admin reads the club row)
+#   CONTROL=nopolicy  the clubs read policy and club_visible_to_me without their retired checks → R6 must FAIL (an admin reads the club row)
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_dfx; F=supabase/fixtures/dfx-090-club
@@ -21,7 +21,9 @@ trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1; r
 case "${CONTROL:-}" in
   nogate)   mutate_sql $T nogate "create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as \$\$ select club_rank(p_club) >= p_min or is_admin() \$\$" \
               "select position('or is_admin()' in pg_get_functiondef('club_rank_at_least(uuid,int)'::regprocedure)) > 0" ;;
-  nopolicy) mutate_sql $T nopolicy "drop policy \"clubs: read\" on clubs; create policy \"clubs: read\" on clubs for select using (club_readable_by_me(id, is_demo))" \
+  # 13 Dec (retired clubs out of every list): club_visible_to_me now leaves a retired club out too, a second layer, so the
+  # control removes BOTH retired checks (the policy's and club_visible_to_me's) to show what they hold together
+  nopolicy) mutate_sql $T nopolicy "drop policy \"clubs: read\" on clubs; create policy \"clubs: read\" on clubs for select using (club_readable_by_me(id, is_demo)); create or replace function club_visible_to_me(p_club uuid, p_is_demo boolean) returns boolean language sql stable security definer set search_path = public as \$\$ select (coalesce((select c.active from clubs c where c.id = p_club), false) and (not coalesce(p_is_demo, false) or not demo_clubs_hidden())) or (auth.uid() is not null and (club_rank_at_least(p_club, 1) or is_admin())) \$\$" \
               "select position('club_readable_by_me' in pg_get_expr(polqual, polrelid)) > 0 from pg_policy where polname = 'clubs: read'" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
