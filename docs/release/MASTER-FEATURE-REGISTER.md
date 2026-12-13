@@ -140,3 +140,23 @@ Method for each:
 3. classify as integrated another way / superseded / finished but unintegrated.
 
 Nothing is merged or revived without approval.
+
+## Update, 13 Dec evening (Main): readiness of the eight operational features
+
+Layers: **I** implemented in code · **C** configured (credentials, settings) · **A** activated · **T** physically tested
+on phones. Nothing below was configured or activated today.
+
+| Feature | I | C | A | T | Finding today | Next action (owner) |
+|---|---|---|---|---|---|---|
+| Single profile photo (P21) | yes (0101, 0111, 0117; route; screening) | no (Google Cloud federation, quotas, cut-off) | no (uploads paused) | no | reviewed against `PROFILE-PHOTO-ACTIVATION-090.md` §2: type checked by decoding, 256 px WebP, EXIF/GPS dropped, visibility rule, fail-closed screening, versioned replacement/removal, removal on closure; gaps: no hate-symbol detection (reports + admin hide), cost cut-off not armed | Paul's decision pilot vs 0.9.1, then the separately authorized steps of that document (Paul) |
+| Club logos (P9) | website yes (club media); **app shows none** (Aux register) | n/a | yes on the website | no | Direction A+ shows logos in the app (discovery, club page, bookings): needs app work after approval | Aux, after visual approval |
+| Club photos (P9) | yes (club media, screening) | as photos | website yes | no | no real club content yet | collect at first-club onboarding (Paul) |
+| Coaching (P22, A9) | yes; C-1/C-2/C-3 fixed (#461), retired clubs excluded (club/090-c8) | n/a | on staging after promotion | no | Aux CB-1..4 journeys on #461 pass | acceptance scenario on phones |
+| Push notifications (P19) | yes (0124/0135, sender route, kill switch; app installed) | no (APNs/FCM keys, Expo token, Firebase app; Aux X1–X11) | no | no | **sender schedule: Vercel Hobby allows a schedule every 15 minutes at most** (`src/lib/deletion/schedule.test.ts`), so the planned one-minute push schedule (`PUSH-SENDER.md` step 3, Aux X8) is not possible on the current plan | Paul decides: Vercel Pro (paid), a database-side one-minute trigger (pg_cron + pg_net calling the route; a migration), or a 15-minute schedule (push up to ~15 min late) |
+| App icon badges (P20) | yes, with push | with push | no | no | qualification with push (badge counts after read, logout, account switch: Aux PQ-24/25) | with push (pilot requirement) |
+| Club map (P7) | app yes (react-native-maps; Android needs a Maps key) | partly | no | no | retired test clubs now excluded from the data the map uses (club_discovery / clubs read) | Paul: keep map in 0.9.0; Maps key (Paul) |
+| Daily backups (O1) | workflow yes; daily schedule prepared (#453) | no | no | n/a | staging reviewer kept (Paul); private B2 design proposed (`docs/ops/BACKUP-B2-PROPOSAL-090.md` on `ops/backup-b2-proposal`) | Paul: the repository-secrets screenshot, then decide B2 |
+
+Push review points (token ownership, logout, account switching, revocation, privacy, duplicates) are Aux's on the app
+side (`docs/native/PUSH-ACTIVATION-SEQUENCE-090.md`, PQ-24/25); server side they are covered by 0124's tests (tokens bound
+to the account, forgotten on sign-out and closure, generic texts, at-least-once with collapse ids). Not repeated here.
