@@ -89,14 +89,16 @@ leaves the older files readable only with the old one.
 compared before anything is decided.
 
 1. Download the artifact (`courtbook-<source>-<date>.tar.gpg`).
-2. Check its sha256 against the run summary's `Kept:` line.
-3. Decrypt: `gpg -d -o backup.tar courtbook-….tar.gpg`. The passphrase comes from the password manager and is typed, never put on the command line.
-4. `tar -xf backup.tar` → `roles.sql`, `schema.sql`, `data.sql`, `security.sql`, `counts.txt`.
-5. Restore in this order, as the workflow's own verified restore does:
-   - roles;
-   - schema;
-   - data in one transaction (`session_replication_role = replica`);
-   - `security.sql` last.
+2–5. (WS9, 13 Dec) One command does steps 2–5 and refuses anything unsafe:
+   `bash .github/scripts/restore-kept-backup.sh courtbook-….tar.gpg <sha256 from the Kept: line> <empty scratch database URL>`
+   It checks the sha256 before decrypting, asks for the passphrase (typed, never an argument), refuses live, staging or
+   any Supabase project as the target and any target that is not empty, refuses an archive missing a part, and restores
+   roles, schema, data and `security.sql` in **one transaction** (a failure or an interruption leaves the target as it
+   was). Proven locally: `.github/tests/backup-recovery-gaps.sh` (11 of 11: truncated, altered, wrong key, repeated,
+   wrong target, failing part-way, interrupted, missing part, passphrase never printed).
+   The manual equivalent, if the script cannot be used: check the sha256; `gpg -d -o backup.tar courtbook-….tar.gpg`
+   (passphrase typed); `tar -xf backup.tar`; then the workflow's own command, all four files in one transaction:
+   `psql <scratch URL> --single-transaction -v ON_ERROR_STOP=1 -f roles.sql -f schema.sql -c 'SET session_replication_role = replica' -f data.sql -c 'SET session_replication_role = origin' -f security.sql`.
 6. Compare with `counts.txt` (the source's counts at backup time). Then run an **independent** check: the per-table count and all-rows hash census (as in the rehearsal below) and the effective-privilege comparison.
 
 **Rehearsed** (`supabase/tests/ops/restore_rehearsal_090.sh`, local). The source is the full 0.9.0 stage with the synthetic clubs: 2,136 bookings, 1,120 ledger rows. The backup is encrypted AES-256 with gpg, decrypted and restored. The verification shares no code with the workflow's comparator. **PASS:**
