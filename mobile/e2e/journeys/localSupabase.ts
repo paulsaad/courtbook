@@ -70,15 +70,16 @@ export function jwt(claims: Record<string, unknown>): string {
   return `${head}.${body}.${createHmac("sha256", env.API_JWT_SECRET).update(`${head}.${body}`).digest("base64url")}`;
 }
 const ANON = jwt({ role: "anon" });
-let current: { id: string | null; token: string; client: SupabaseClient } = { id: null, token: ANON, client: make(ANON) };
+let current: { id: string | null; token: string; client: SupabaseClient; email?: string } = { id: null, token: ANON, client: make(ANON) };
 function make(token: string) {
   // db.retry false: as the app's own client (lib/supabase.ts, WS9 8 Dec), one retry layer for reads (React Query's)
   return createClient(env.API_URL, ANON, { db: { retry: false }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: phoneFetch, headers: { Authorization: `Bearer ${token}` } } });
 }
 const listeners = new Set<() => void>();
-export function signIn(id: string | null) {
+/** `email`: the signed-in account's email as the session reports it (13 Dec: the fault gate reads it). */
+export function signIn(id: string | null, email?: string) {
   const token = id ? jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }], session_id: randomUUID() }) : ANON;
-  current = { id, token, client: make(token) };
+  current = { id, token, client: make(token), email };
   for (const l of listeners) l();
 }
 export const currentUser = () => current.id;
@@ -86,7 +87,7 @@ export const currentUser = () => current.id;
 export const channels = () => current.client.getChannels().length;
 export const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
 const auth = {
-  getSession: async () => ({ data: { session: current.id ? { access_token: current.token, user: { id: current.id } } : null }, error: null }),
+  getSession: async () => ({ data: { session: current.id ? { access_token: current.token, user: { id: current.id, ...(current.email ? { email: current.email } : {}) } } : null }, error: null }),
   onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
   refreshSession: async () => ({ data: { session: null }, error: null }),
 };
