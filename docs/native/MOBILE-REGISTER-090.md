@@ -1,4 +1,4 @@
-# Android and iOS columns of the master feature register (Aux, 13 Dec)
+# Android and iOS columns of the master feature register (Aux, 13 Dec; updated 13 Dec evening for p11)
 
 Answers Main's `docs/release/MASTER-FEATURE-REGISTER.md` (#459): the app columns, confirmed or corrected, with Paul's
 stage words.
@@ -42,17 +42,17 @@ stage words.
 | P3 | Apple sign-in and revocation | n/a | tested (3 Dec)† | live path (Main) |
 | P4 | Profile, level, sports | tested† | tested† | — |
 | P6 | Discovery, areas, Nearby, favourites | tested† | tested† | — |
-| P7 | Club map | integrated | integrated | Paul: keep or drop; Android Maps key; MAP-9–14 |
+| P7 | Club map (MapLibre with OpenFreeMap tiles: free, no key) | integrated | integrated | **kept for the pilot (Paul, 13 Dec)**; native build; MAP rows in session 12 |
 | P8 | Club page | tested† | tested† | — |
-| P9 | Cover and gallery / logo | installed / **not developed** | installed / not developed | real content (onboarding); logo display (V-9) |
+| P9 | Cover and gallery / logo | installed / **integrated in p11** (`aux/090-club-logos`) | installed / integrated in p11 | real content at onboarding; Paul approves the screenshots |
 | P10 | Availability and booking | installed; D1, D3, D4 pending | installed; D1, D3, D4 pending | device sessions 1–2 |
 | P11–P13 | Confirmation, cancellation, My bookings | tested† | tested† | — |
 | P15 | Online fee payment | installed, disabled | installed, disabled | after pilot |
 | P16–P18 | Games, chat, Bell | tested† | tested† | — |
-| P19 | Push | installed, not configured | installed, not configured | §4 of `PUSH-ACTIVATION-SEQUENCE-090.md` |
-| P20 | Icon badges | installed (dormant) | installed (dormant) | with push; a pilot requirement |
-| P21 | Profile picture | installed, uploads paused | installed, uploads paused | staging photo activation (Main's 5 steps) |
-| P22 | Coach discovery, WhatsApp | installed; not tested end to end | installed; not tested end to end | device session 9 |
+| P19 | Push | installed, not configured | installed, not configured | **in the pilot scope (Paul, 13 Dec)**: X1–X11 of `PUSH-ACTIVATION-SEQUENCE-090.md` before the build; Main's channel and schedule fixes |
+| P20 | Icon badges | installed (dormant) | installed (dormant) | with push; a pilot requirement (Samsung: number only while notifications are in the tray) |
+| P21 | Profile picture | installed, uploads paused | installed, uploads paused | **uploads stay paused for the pilot (Paul, 13 Dec)**; initials shown |
+| P22 | Coach discovery, WhatsApp | installed; journeys 10/10 on #461 (suspended, closing, blocked hidden) | same | device sitting 3 |
 | P23 | Report, block | tested† | tested† | — |
 | P24 | Message filter | not developed in the app | not developed | product decision |
 | P25 | Account deletion | tested† | tested† | — |
@@ -63,7 +63,10 @@ stage words.
 | S9 | Coach approval at a club | not in the app (website) | not in the app | — |
 | — | Fixture-only fault switch (staging) | integrated (staging builds only) | integrated (staging builds only) | session 3 |
 | — | Notification explanation card | integrated | integrated | wording review (Paul) |
-| — | Android notification icon | C recommended, not chosen | n/a | Paul's choice |
+| — | Android notification icon | C recommended, not chosen | n/a | Paul's choice (X1) |
+| — | Direction A (visual) | integrated in p11, pending screenshot approval | same | Paul approves |
+| — | Arabic interface / RTL | **not developed** (English only). An Arabic-language phone mirrors the layout today (Android) | not mirrored (no Arabic localization declared) | Paul: D8; recommended LTR lock in the 0.9.0 build |
+| — | Dark mode | not supported; the app stays light (`userInterfaceStyle: light`) | same | none for 0.9.0 |
 
 ## 1. Inactive branches (identified, not revived)
 

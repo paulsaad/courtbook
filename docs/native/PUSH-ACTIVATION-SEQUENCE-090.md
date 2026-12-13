@@ -105,6 +105,17 @@ So steps 1–7 above must be done **before the 0.9.0 freeze and build**. Otherwi
 | X10 | Paul | GitHub Actions | authorize the 0.9.0 staging builds (A8–A10); push rides in the same builds |
 | X11 | Paul | phones | session 11 rows above |
 
+**Defect found (13 Dec evening), Main's side, before X9.**
+- The sender sets Android `channelId: "default"` (`src/lib/push/expo.ts`).
+- The app creates only `messages`, `games` and `bookings` (`ANDROID_CHANNELS`); the plugin's default channel is `games`.
+- On Android 8+ an unknown channel goes to the system fallback ("Miscellaneous"). The phone's per-channel settings in Settings → Notifications → MatchSlot then do nothing, and importance may be lower.
+- Fix on the server: map the job kind to its channel. Raised on #461. PQ-26 checks it on the A17.
+
+**PQ-26 (new): A17 channels.**
+- Action: Settings → Apps → MatchSlot Staging → Notifications; turn **Messages** off; Bravo sends a message, then requests to join a game.
+- Expected: no message notification; the game notification arrives.
+- Pass required: yes.
+
 **Production push stays off:** no `EXPO_PUBLIC_PUSH` in the production environment, `PUSH_ENABLED` unset on production, and no production credentials.
 
 ## 5. What stays off

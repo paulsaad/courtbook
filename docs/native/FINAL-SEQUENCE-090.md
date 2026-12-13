@@ -10,12 +10,13 @@ A decision that changes code after the freeze reopens the freeze. These come fir
 
 | # | Who | Decision or step | Changes code? |
 |---|---|---|---|
-| 0.1 | Main | One backend revision: the `my_clubs` fix (one line, `AUX-my-clubs-barred-on-ee395cb8.sql`), plus the three coach fixes C-1, C-2 and C-3 | yes (drafts) |
-| 0.2 | Aux | Integrate 0.1 into the successor; re-attest from a clean 0135 (hashes, schema, contract); full matrix; revocation journey 11/11 | yes (requirements, contract) |
+| 0.1 | Main | One backend revision: `my_clubs` fix and coach C-1, C-2, C-3 | **done: #461 `a8a690c7`, schema `7fe3137f`** |
+| 0.2 | Aux | Integrate 0.1; re-attest from a clean 0135; full matrix; revocation 11/11 | **done: `cand/090-app-p11` `8ed86be5`** (`CANDIDATE-090-P11.md`) |
 | 0.3 | Paul | **Fixture-only fault switch**: approved 13 Dec. Already merged in the successor (`aux/090-fixture-fault`); stays subject to independent review | done |
-| 0.4 | Paul | **Visual scope**: approve Direction A items (or none) from the comparison board. Approved items are merged before the freeze. JS only, no native change | yes, if approved |
-| 0.5 | Paul | **Push and badges in the pilot build**: if yes, icon choice (C recommended), card wording, credential check, and `approvedFeatures.push` all happen **before** A8. Otherwise a second native build is needed later (`PUSH-ACTIVATION-SEQUENCE-090.md`) | yes (asset, requirements) |
-| 0.6 | Paul | **Club map**: keep (Android needs a Maps key, a paid-dependency question) or ship the no-map branch | yes |
+| 0.4 | Paul | **Direction A** (proposed 13 Dec): approve the before/after screenshots. Direction A and club logos are already in p11 for qualification; if not approved, the candidate is `aux/090-p11-wip` (the same backend and fixes, no visual change) | in p11 |
+| 0.5 | Paul | **Push and badges: in the pilot (13 Dec)**. Before the build: X1 icon, X2 wording, X3–X5 credentials, then the reviewed PR (icon + `approvedFeatures.push`), X6 `EXPO_PUBLIC_PUSH` in development; Main: channel mapping, sender schedule, X7–X9 (`PUSH-ACTIVATION-SEQUENCE-090.md`) | yes (asset, requirements) |
+| 0.6 | Paul | **Club map: kept (13 Dec)**. MapLibre with OpenFreeMap tiles: free, no key | native module already in p11 |
+| 0.6b | Paul | **Arabic phones (D8)**: keep the layout left-to-right in this build (recommended: Expo's free `expo-localization` with `supportsRTL: false`, native) or accept a mirrored English app on Arabic-language Android phones | yes, if LTR lock |
 | 0.7 | Paul | Brand standard amendment, only if 0.4 includes the smaller Home brand or lighter buttons (the brand test pins "buttons SemiBold") | docs + test |
 | 0.8 | Main + Aux | Open **one** final integrated successor draft PR; both name the same app and backend commits | — |
 
@@ -77,7 +78,11 @@ accounts signed in on both phones:
 - **sitting 4:** sessions 8, 9 and 10 (club day and player regressions);
 - **sitting 5:** sessions 13, 14 and 15 (accessibility and presentation).
 
-Session 11 (push) joins sitting 4 only if 0.5 was yes. Session 12 (map) joins sitting 5 only if 0.6 keeps the map.
+With the 13 Dec scope (push and map in, Direction A proposed), six sittings:
+- **sitting 4b (about 1 hour):** session 11, push and badges, including PQ-24, PQ-25 (suspended) and PQ-26 (Android channels);
+- **sitting 5:** add session 12 (map: list/map switch, missing points, same place, failure, empty sport, back to the list);
+- **sitting 1:** add 10 minutes of visual check: Home brand at normal and largest text (stacked), sports icons, club logos and initials, the workspace overview.
+
 Nothing already passed on unchanged code is repeated, D2 included.
 
 ## D. Notifications and icon badges: activation (part of the pilot qualification; nothing activated yet)
