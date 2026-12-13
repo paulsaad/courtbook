@@ -63,7 +63,7 @@ it("unverified, a held fee booking: the notice, the server's details, and NO Pay
   await show(held(), { id: "b1", unverified: "1" });
   expect(screen.getByTestId("booking-unverified").props.children).toBe(UNVERIFIED_RECOVERY);
   expect(screen.queryByTestId("booking-pay")).toBeNull();
-  expect(screen.getByText(/Court 2/)).toBeTruthy();
+  expect(screen.getAllByText(/Court 2/).length).toBeGreaterThan(0);   // the server's court: in the ticket's summary line and its Court row
 });
 
 it("unverified and confirmed: no 'booked' moment (no See it in Bookings / Done), the notice stays", async () => {
