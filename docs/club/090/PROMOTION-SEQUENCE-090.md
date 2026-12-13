@@ -2,9 +2,9 @@
 
 **Status: prepared and rehearsed locally. Nothing is promoted, applied or authorized by this document.**
 
-**Successor (13 Dec): the proposed final backend is `club/090-c6` at `ee395cb8`** (#441 `6c1b7da5` + the security
+**Successor (13 Dec, after the independent review of #458): the proposed final backend is `club/090-c6` at `983b821b`** (supersedes `a9ce934d`/`ee395cb8`; F-A1 phone search and keys, desk calendar masking, no `or is_admin()` around read gates: `SECURITY-REVIEW-458-CORRECTIONS.md`). Before it: (#441 `6c1b7da5` + the security
 correction F-R1/R-2/F-A1 in drafts 0140, 0151, 0153 + the canonical price journey). `backend-manifest-090.json`
-`local_build` **`12183c9428bf3079c579d9e07db35b18`**. Three hashes change (0136, 0146, 0148, below); the order, the
+`local_build` now **`393d0c55294e71d6892f262c9f33d789`** (0136 `02815d76…`, 0146 `a6620ccc…`; was `12183c94…`). Earlier: three hashes change (0136, 0146, 0148, below); the order, the
 numbers and the eleven other files are unchanged. The values `27630f6a…`, `da3156a5…`, `be6ded94…` and
 `bf891d4d…` are #441's and are kept in the history below only where marked. N1: 0136–0149 are these files; the
 parked legacy restrict stays in `supabase/staged/`, outside every promotion set.
@@ -15,7 +15,7 @@ Base: staging at `0135` (recorded), live at `0093` (recorded; §7). Each file is
 
 | # | Migration | Draft | sha256 (first 16) | Needs | Changes data? | Redefines 0.8.0 functions |
 |---|---|---|---|---|---|---|
-| 0136 | `club_roles` | `0140_club_roles` | `dfadd9e1d1b83d0a` (was `27630f6a…`) | 0135, S1 done, 0.8.0 fixtures removed | **yes:** `club_staff` `staff`→`manager`; setting `club090.admin_club_changes=refused` | `assert_club_editor(_as)` |
+| 0136 | `club_roles` | `0140_club_roles` | **`02815d7638d60532`** (13 Dec; before: `dfadd9e1…`, `27630f6a…`) | 0135, S1 done, 0.8.0 fixtures removed | **yes:** `club_staff` `staff`→`manager`; setting `club090.admin_club_changes=refused` | `assert_club_editor(_as)` |
 | 0137 | `club_money` | `0141_club_money` | `4832cba1c7265f6a` | 0136 | **yes:** `bookings.cancelled_cause` backfill (platform, club) | — |
 | 0138 | `club_portal_reads` | `0142_club_portal_reads` | `35aed70fd3c79af6` | 0136, 0137 | no (functions) | — |
 | 0139 | `club_desk` | `0143_club_desk` | `94ec49c1bea5a293` | 0136–0138 | setting `club090.no_show_undo_hours` only | `assert_valid_block`, `assert_valid_court_slot`, `bookings_validate_slot`, `mark_no_show` |
@@ -25,7 +25,7 @@ Base: staging at `0135` (recorded), live at `0093` (recorded; §7). Each file is
 | 0143 | `staff_close` | `0147_staff_close` | `f072ba514603265c` | 0139 | no | — |
 | 0144 | `shorten_booking` | `0148_shorten_booking` | `ea2453cb5dd8a97e` | 0139 | setting `club090.shorten_overpaid=refuse` only | — |
 | 0145 | `reschedule_proposals` | `0149_reschedule_proposals` | `2849b392b7d3ac68` | 0139 | no | — |
-| 0146 | `club_customers` | `0151_club_customers` | `5c71969cd420bf33` (was `da3156a5…`) | 0141, 0137 | no | — |
+| 0146 | `club_customers` | `0151_club_customers` | **`a6620ccc544dfb96`** (13 Dec; before: `5c71969c…`, `da3156a5…`) | 0141, 0137 | no | — |
 | 0147 | `desk_history` | `0152_desk_history` | `6b5305202b3e99df` | 0142 | no | — |
 | 0148 | `club_onboarding` | `0153_club_onboarding` | `45392c8ed48d57fc` (was `be6ded94…`) | 0140, 0146 | **yes:** every existing club approved and marked `in_service_before_090`; `first_published_at` | `assert_club_editor(_as)`, `club_id_readable_by_me`, `clubs_publish_guard` (14 policies) |
 | 0149 | `internal_helper_grants` | `0144_internal_helper_grants` | `1be5a2eaa711f020` | **every file above** | no (grants only; strict) | — |
@@ -121,7 +121,7 @@ After 0149 (nothing pending), the workflow's post-apply checks run with the bran
 | I1 0139 connection cut mid-transaction | "rolled back", not recorded, schema unchanged; re-run applies |
 | I2 0146 answer lost after COMMIT | "IS APPLIED", recorded; a re-run is refused (already applied) and changes nothing; its postcheck run separately: OK |
 | I3 0149 against an unreviewed client function | the file refuses as a whole and names it; stage stays 0148; applies once removed |
-| Z1 end schema | `12183c9428bf3079c579d9e07db35b18` (successor; #441: `bf891d4d…`) = a straight build = the manifest's `local_build` |
+| Z1 end schema | `393d0c55294e71d6892f262c9f33d789` (983b821b; before: `12183c94…`, #441 `bf891d4d…`) = a straight build = the manifest's `local_build` |
 | Z2 data already on staging | bookings and payments unchanged; only the documented backfills (0141: exactly the former player's booking; 0136: `staff`→`manager`, no owner) |
 
 Also at this head:
@@ -194,7 +194,7 @@ The drafts are byte for byte unchanged and no numbered migration changed. The fu
 
 - `supabase/tests/live/live_sequence_090.sh` at this head: 0093 → 34 numbered files → the 14 files, one transaction each, `LIVE SEQUENCE 090: PASS`.
   - at 0135: `f0eef8cd610598d938bb738f6dc5f11b`, the same as a straight build;
-  - at the end: `12183c9428bf3079c579d9e07db35b18` (successor; #441's was `bf891d4d…`), the same as a straight build and the manifest.
+  - at the end: `393d0c55294e71d6892f262c9f33d789` (983b821b; before `12183c94…`, #441's `bf891d4d…`), the same as a straight build and the manifest.
 - `supabase/tests/live/live_interrupt_090.sh`: every one of the 48 steps is killed before COMMIT on a 0093 database with seed and live-like data, which then stays exactly as before; the step is then applied: **97 of 97 ok, `LIVE INTERRUPTION 090: PASS`** (Z1: the end schema equals a straight build).
 - Open before any live step:
   - decision L1 (0105–0110 and 0114, inert payment schema);

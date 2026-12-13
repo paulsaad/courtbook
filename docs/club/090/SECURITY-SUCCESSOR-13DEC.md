@@ -3,6 +3,8 @@
 **This is a proposal only.** Nothing is merged, frozen, promoted, applied to staging, deployed or activated. #441
 `6c1b7da5` and #457 `1446c1a5` are preserved as they were.
 
+> **Superseded in part (13 Dec, after the independent review): the backend is now `club/090-c6` `983b821b`, `local_build` `393d0c55…`. The F-A1 masking below was bypassable (md5 keys, admin prefix search, desk calendar): see `SECURITY-REVIEW-458-CORRECTIONS.md`. The rest of this record stands as history.**
+
 ## 1. Exact revisions
 
 | Role | Branch / PR | Commit | Content |

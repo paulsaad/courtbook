@@ -1,6 +1,6 @@
 # WS10 session revocation and WS11 platform-admin privacy — 13 Dec night (Main)
 
-> **Successor (13 Dec, #458 `club/090-c6` `ee395cb8`): F-R1, R-2 and F-A1 are IMPLEMENTED in drafts 0140, 0151 and
+> **Corrected after the review of #458: `club/090-c6` `983b821b` (`SECURITY-REVIEW-458-CORRECTIONS.md`: no admin phone search, positional keys, desk calendar masked). Before that (13 Dec, `ee395cb8`): F-R1, R-2 and F-A1 are IMPLEMENTED in drafts 0140, 0151 and
 > 0153 (not proposals any more); the access matrix now includes the four callers by default (826 checks, 0 failed)
 > and `revocation_api.sh` proves the refusal through the real API with one unchanged token (35/35).**
 > **Correction to the overnight severity of F-R1:** the product refuses a closure request from anyone who is club
