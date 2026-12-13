@@ -37,6 +37,10 @@ export default function Coach() {
   const me = useProfileName(userId);
   const [chosen, setChosen] = useState<string | undefined>(clubParam);
   const [openFailed, setOpenFailed] = useState(false);
+  // 13 Dec (Paul item 4): the scroll area ends above the WhatsApp footer at its real height (large text, the error line), so
+  // "Report this coach" and the last week rows are never left under it. The footer already stops above the phone's
+  // navigation bar or home indicator: the root layout pads every stacked screen (lib/insets.ts).
+  const [footerH, setFooterH] = useState(120);
   const [reporting, setReporting] = useState(false);
   const [reportFor, setReportFor] = useState(userId);   // the sheet belongs to the account that opened it
   if (reportFor !== userId) { setReportFor(userId); setReporting(false); }
@@ -68,7 +72,7 @@ export default function Coach() {
   const sportsText = sportsLine(card.sports, (s) => nameOf(s, sports));
   return page(name,
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 120 }]} testID="coach-page">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: footerH + space.lg }]} testID="coach-page">
         <View style={styles.head}>
           <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{name}</Text>
           <Text style={styles.price}>{priceLine(card.price_usd)}</Text>
@@ -109,7 +113,7 @@ export default function Coach() {
       </ScrollView>
       <ReportSheet key={`report-coach-${userId}`} visible={reporting} what={name} onClose={() => setReporting(false)}
                    onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("coach", id, a.reason, a.note))?.message ?? null; }} />
-      <View style={[styles.footer, { paddingBottom: space.md }]}>
+      <View style={[styles.footer, { paddingBottom: space.md }]} onLayout={(e) => setFooterH(Math.ceil(e.nativeEvent.layout.height))} testID="coach-footer">
         {openFailed ? <Text variant="secondary" style={styles.noNumber} accessibilityRole="alert" testID="coach-whatsapp-failed">{OPEN_FAILED}</Text> : null}
         {link ? <Button label="Message on WhatsApp" busy={nameLoading} onPress={() => void contact()} testID="coach-whatsapp" />
           : <Text variant="secondary" style={styles.noNumber} testID="coach-no-number">{NO_NUMBER}</Text>}
