@@ -84,7 +84,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
           {/* Review 10 Dec: on phones every section the person may open is one tap away. Today's sections stay as tabs;
               the rest (people, money, reports, set-up, the public page) are in "More", grouped as on desktop, so nothing
               hides off the edge of a sideways-scrolling row. */}
-          <nav aria-label="Club sections" className="flex items-center gap-1 px-3 pb-2">
+          <nav aria-label="Club sections" className="flex flex-wrap items-center gap-1 px-3 pb-2">
             {(items.find((g) => g.title === "Today")?.items ?? []).map((i) => {
               const on = i.key === active;
               return (
