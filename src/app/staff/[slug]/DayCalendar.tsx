@@ -1246,7 +1246,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate">{r.c.name ?? "Player"}</div>
-                <div className="text-sm"><span className="font-semibold uppercase tracking-wide">Cancelled</span>{r.c.cancelled_at ? ` · ${cancelledWhen(r.c.cancelled_at, date, club.timezone)}` : ""}</div>
+                <div className="truncate text-sm"><span className="font-semibold uppercase tracking-wide">Cancelled</span>{r.c.cancelled_at ? ` · ${cancelledWhen(r.c.cancelled_at, date, club.timezone)}` : ""}</div>
               </div>
             </li>
           ) : r.kind === "block" ? (
