@@ -8,14 +8,15 @@ import { plainText, useAnnounce } from "../lib/announce";
  * size up to MAX_FONT_SCALE; layouts wrap rather than clip beyond that.
  */
 export const variants = {
-  title: { fontFamily: font.displayHeavy, fontSize: 30, lineHeight: 34, letterSpacing: -0.6, color: color.ink },
-  heading: { fontFamily: font.display, fontSize: 20, lineHeight: 26, color: color.ink },
+  // Direction A+ type (shared spec §2): titles and headings 600; 12 is the floor for every interface text
+  title: { fontFamily: font.displayHeavy, fontSize: 27, lineHeight: 33, letterSpacing: -0.5, color: color.ink },
+  heading: { fontFamily: font.display, fontSize: 18, lineHeight: 24, color: color.ink },
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },
   strong: { fontFamily: font.semibold, fontSize: 16, lineHeight: 22, color: color.ink },
   secondary: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: color.muted },
   label: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.ink },   // labels: Inter Medium (brand)
-  caption: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.muted },
-  eyebrow: { fontFamily: font.bold, fontSize: 14, lineHeight: 18, letterSpacing: 0.8, textTransform: "uppercase", color: color.muted },
+  caption: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.ink3 },
+  eyebrow: { fontFamily: font.medium, fontSize: 14, lineHeight: 18, color: color.muted },   // section labels: sentence case, Medium (Direction A; was Bold capitals)
   score: { fontFamily: font.score, fontSize: 32, lineHeight: 34, color: color.ink },
 } satisfies Record<string, TextStyle>;
 

@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink,
   },
   rule: { flexDirection: "row", gap: space.md, alignItems: "flex-start" },
-  ruleNumber: { fontFamily: font.score, fontSize: 22, lineHeight: 24, color: color.red, minWidth: 18 },
+  ruleNumber: { fontFamily: font.score, fontSize: 22, lineHeight: 24, color: color.cedarDeep, minWidth: 18 },
 });
 
 /** Help & Feedback: an app problem or a suggestion, one text box, private to the CourtBook team. */

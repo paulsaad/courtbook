@@ -32,6 +32,6 @@ export function GameBanner({ tone, title, text, testID }: { tone: Tone; title?: 
 const styles = StyleSheet.create({
   box: { flexDirection: "row", alignItems: "flex-start", gap: space.md, padding: space.lg, borderRadius: radius.md, borderWidth: 1 },
   words: { flex: 1, gap: 2 },
-  title: { fontFamily: font.bold, fontSize: 14, lineHeight: 18, letterSpacing: 0.6, textTransform: "uppercase" },
+  title: { fontFamily: font.semibold, fontSize: 14, lineHeight: 18, letterSpacing: 0.6, textTransform: "uppercase" },
   text: { fontFamily: font.medium, fontSize: 15, lineHeight: 21 },
 });

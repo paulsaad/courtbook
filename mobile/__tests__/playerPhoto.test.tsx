@@ -4,6 +4,9 @@
  * app only asks, shows initials whenever the answer is "none", never keeps a picture past its version, handles every
  * upload answer, and shows avatars only where they belong.
  */
+// The upload path itself stays qualified for activation: these tests run with uploads ON (0.9.0 ships them OFF,
+// photoUploadsOff.test.tsx).
+process.env.EXPO_PUBLIC_PHOTO_UPLOADS = "1";
 const mockRpc = jest.fn();
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...a), auth: { getSession: jest.fn() } } }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));

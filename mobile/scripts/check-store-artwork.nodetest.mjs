@@ -24,7 +24,7 @@ const B = "../brand/approved/MatchSlot_Approved_Brand_Complete/";
 
 test("live: the MatchSlot exports, pinned byte for byte, approved by Paul on 3 Dec 2026 (final visual acceptance)", () => {
   const art = artworkOf(app);
-  assert.deepEqual(art.map(([l]) => l), ["icon", "android.adaptiveIcon.foregroundImage", "android.adaptiveIcon.backgroundImage", "expo-splash-screen.image", "expo-splash-screen.android.image"]);
+  assert.deepEqual(art.map(([l]) => l), ["icon", "android.adaptiveIcon.foregroundImage", "android.adaptiveIcon.backgroundImage", "expo-splash-screen.image", "expo-splash-screen.android.image", "expo-notifications.icon"]);
   assert.deepEqual(problems("live", art, colorsOf(app), hashOf, approvals, infoOf), []);
   assert.equal(approvals.live.status, "approved");
   assert.equal(approvals.live.approvedBy, "Paul");

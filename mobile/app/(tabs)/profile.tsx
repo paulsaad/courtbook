@@ -21,7 +21,7 @@ import { Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { Segmented } from "../../components/Segmented";
 import { Icon } from "../../components/Icon";
-import { FAULT_LABEL, currentFault, faultsAvailable, setFault, subscribeFault, type Fault } from "../../lib/testFaults";
+import { FAULT_LABEL, currentFault, faultRefusal, faultsAvailable, setFault, subscribeFault, type Fault } from "../../lib/testFaults";
 import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../../lib/crash";
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
@@ -35,13 +35,14 @@ import { ConnectionLog } from "../../components/ConnectionLog";
 const PushDiagnosticsPanel: typeof import("../../components/PushDiagnosticsPanel").PushDiagnosticsPanel | null = process.env.EXPO_PUBLIC_E2E === "1" ? require("../../components/PushDiagnosticsPanel").PushDiagnosticsPanel : null;
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { ProfilePhotoHeader } from "../../components/ProfilePhoto";
-import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
+import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH, elevation } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
 import { useSportName } from "../../lib/sportNames";
 import { STAGING_APP_NAME } from "../../lib/brand";
 import { device } from "../../lib/push/PushRoot";
 import { connectivity } from "../../lib/connectivityLive";
 import { pushOn } from "../../lib/push/switch";
+import { ClubEntry } from "../../components/desk/ClubEntry";
 
 /** O3 (plan §3.2): the one case where this phone cannot stop this account's notifications at once. */
 export const OFFLINE_SIGN_OUT = "You're offline. Notifications for this account may still reach this phone until it's back online. Sign out anyway?";
@@ -71,6 +72,7 @@ export default function Profile() {
     ...currentBuild(),
   ];
   const fault = useSyncExternalStore(subscribeFault, currentFault);
+  const refusal = useSyncExternalStore(subscribeFault, faultRefusal);
   const [reportSent, setReportSent] = useState(false);
   const [probeSent, setProbeSent] = useState(false);
   const name = useProfileName(session.status === "signed-in" ? session.session.user.id : null);
@@ -237,6 +239,7 @@ export default function Profile() {
         </>
       ) : null}
 
+      {session.status === "signed-in" || TEST_BUILD ? <View style={{ marginTop: space.lg }}><ClubEntry /></View> : null}
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>About this app</Text>
       <View style={styles.card}>
         {build.map((row) =>
@@ -255,21 +258,27 @@ export default function Profile() {
           ),
         )}
       </View>
-      {faultsAvailable() && (
+      {TEST_BUILD && (
         <>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>Test tools (test builds only)</Text>
           <View style={styles.card} testID="test-tools">
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.value}>Lose the connection when reserving</Text>
-            <Segmented
-              options={(["off", "answer-lost", "request-lost"] as Fault[]).map((k) => ({ key: k, label: FAULT_LABEL[k] }))}
-              value={fault}
-              onChange={(k) => { setFault(k); }}
-            />
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>
-              Answer lost: the booking is really made, then the app acts as if the answer never arrived.{"\n"}
-              Request lost: nothing is sent; the app acts as if the request never left.{"\n"}
-              While on, the app cannot check bookings either. Closing the app turns this off.
-            </Text>
+            {faultsAvailable() && (
+              <>
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.value}>Lose the connection when reserving</Text>
+                <Segmented
+                  options={(["off", "answer-lost", "request-lost"] as Fault[]).map((k) => ({ key: k, label: FAULT_LABEL[k] }))}
+                  value={fault}
+                  onChange={(k) => { setFault(k); }}
+                />
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>
+                  Answer lost: the booking is really made, then the app acts as if the answer never arrived.{"\n"}
+                  Request lost: nothing is sent; the app acts as if the request never left.{"\n"}
+                  Only for test fixture accounts at test fixture clubs; anywhere else the reservation is sent normally.{"\n"}
+                  While on, the app cannot check that reservation either. Closing the app turns this off.
+                </Text>
+                {refusal ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} accessibilityRole="alert" style={styles.label} testID="fault-refusal">{refusal}</Text> : null}
+              </>
+            )}
             <ConnectionLog />
             <Button
               label={reportSent ? "Test report sent" : "Send a test crash report"}
@@ -303,22 +312,23 @@ export default function Profile() {
 
 const styles = StyleSheet.create({
   who: { flexDirection: "row", alignItems: "center", gap: space.md },
-  avatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.35)" },
-  account: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.lg },
-  nameHint: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.onDark, marginTop: 2 },
-  signedInAs: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.onDarkMuted },
+  // Direction A+ (Paul, 13 Dec): the account card is a white card (was dark emerald); initials on the emerald tint
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  account: { backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.lg, ...elevation.card },
+  nameHint: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.warnInk, marginTop: 2 },
+  signedInAs: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.muted },
   accountActions: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
-  accountButton: { flexGrow: 1, flexBasis: 130, minHeight: 48, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
-  accountPrimary: { backgroundColor: color.card },
-  accountPrimaryText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
-  // Sign out: the agreed red outline (Paul, 4 Dec), white words on the dark card (the outline is a graphic; the words stay 15:1).
-  accountQuiet: { borderWidth: 1.5, borderColor: color.red },
-  accountQuietText: { fontFamily: font.semibold, fontSize: 16, color: color.onDark },
-  initials: { fontFamily: font.display, fontSize: 20, color: color.onDark },
-  name: { fontFamily: font.display, fontSize: 22, lineHeight: 27, color: color.onDark },
+  accountButton: { flexGrow: 1, flexBasis: 130, minHeight: 48, borderRadius: radius.button, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
+  accountPrimary: { backgroundColor: color.cedar },
+  accountPrimaryText: { fontFamily: font.medium, fontSize: 16, color: color.onDark },
+  // Sign out: an outlined button in the error colour (amendment 3: the brand red is no longer an outline)
+  accountQuiet: { borderWidth: 1.5, borderColor: color.danger, backgroundColor: color.card },
+  accountQuietText: { fontFamily: font.medium, fontSize: 16, color: color.danger },
+  initials: { fontFamily: font.display, fontSize: 22, color: color.cedarDeep },
+  name: { fontFamily: font.display, fontSize: 22, lineHeight: 27, color: color.ink },
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, paddingTop: 0, gap: space.md, paddingBottom: space.xxxl },
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
   section: { ...text.label, color: color.muted, marginTop: space.md },
   label: { ...text.caption, color: color.muted },
   value: { ...text.body, color: color.ink },

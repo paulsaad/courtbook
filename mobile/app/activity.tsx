@@ -11,7 +11,7 @@ import { noticeGameLine, noticeParts, noticeTarget, noticeText, kindIcon, relati
 import { useSeenScreen } from "../lib/seenScreen";
 import { rowRegion } from "../lib/seenMap";
 import { useAgenda } from "../lib/bookings";
-import { color, font, radius, space, TOUCH } from "../lib/theme";
+import { color, font, radius, space, TOUCH, elevation } from "../lib/theme";
 
 /**
  * Activity (§4.7): the player's own notices, newest first. A row opens its game. Unread rows are bold
@@ -96,9 +96,9 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   list: { padding: space.lg, paddingBottom: 48 },
   sep: { height: space.sm },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
   rowUnread: { borderColor: "#BFDFCB" },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.red },   // the unread mark (a graphic, standards v1)
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.redInk },   // the unread mark: notification red (amendment 3)
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.ink },
   bodyUnread: { fontFamily: font.semibold },

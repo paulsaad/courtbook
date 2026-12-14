@@ -29,7 +29,9 @@ const gs = (projectId: string, ...pkgs: string[]) => ({ project_info: { project_
 
 const easAndroid = (profile: string, extra: Record<string, string> = {}) => ({
   EAS_BUILD: "true", EAS_BUILD_PLATFORM: "android", EAS_BUILD_PROFILE: profile,
-  ...(profile === "staging" ? { APP_VARIANT: "staging" } : {}), ...extra,
+  ...(profile === "staging" ? { APP_VARIANT: "staging" } : {}),
+  // every distributed EAS build carries its own database address (config/buildGuard.js refuses one without it)
+  EXPO_PUBLIC_SUPABASE_URL: profile === "staging" ? "https://pwznauyioqykdwodwpvx.supabase.co" : "https://lgujfbwunokobjxlvpuf.supabase.co", ...extra,
 });
 const resolve = (env: Record<string, string | undefined>) => fb.resolveAndroidFirebase(env, { expected: EXPECTED, repoRoot: path.resolve(__dirname, "..", "..") });
 const code = (f: () => unknown) => { try { f(); return null; } catch (e) { return (e as { code?: string }).code ?? String(e); } };
@@ -47,8 +49,12 @@ describe("1–2. the right file for each app", () => {
 
 describe("3–7. a bad file stops an Android release build", () => {
   test("3. missing file: variable unset, or pointing nowhere", () => {
+    // Each case names its own guard (WS2, 10 Dec): an unset variable and an unreadable path are separate checks, so
+    // disabling either one alone is caught (the other would otherwise answer with the same code).
+    expect(() => resolve(easAndroid("staging"))).toThrow(/^MATCHSLOT_FIREBASE_ANDROID_STAGING is not set: /);
     expect(code(() => resolve(easAndroid("staging")))).toBe("missing");
-    expect(code(() => resolve(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: path.join(dir, "nope.json") })))).toBe("missing");
+    expect(() => resolve(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: path.join(dir, "nope.json") })))
+      .toThrow(/^MATCHSLOT_FIREBASE_ANDROID_STAGING points to a file that cannot be read\.$/);
   });
   test("4. invalid JSON, and a JSON that is not an object", () => {
     expect(code(() => resolve(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: file("{ not json") })))).toBe("json");
@@ -160,8 +166,15 @@ describe("10–12. local runs, iOS, unauthorized profiles", () => {
 
 describe("app.config.ts wiring", () => {
   const saved = { ...process.env };
+  // #406 (10 Dec), ported: each test starts without the caller's build selection (the build workflow exports
+  // APP_VARIANT=staging before the unit tests); afterEach restores the caller's environment.
+  const SELECTS_BUILD = /^(APP_VARIANT$|EAS_BUILD|MATCHSLOT_FIREBASE_)/;
+  const neutral = Object.fromEntries(Object.entries(saved).filter(([k]) => !SELECTS_BUILD.test(k))) as NodeJS.ProcessEnv;
+  beforeEach(() => { process.env = { ...neutral }; jest.resetModules(); });
   afterEach(() => { process.env = { ...saved }; jest.resetModules(); });
   const load = () => {
+    // a distributed build has none of this release's forbidden switches (jest.setup-env.js sets one for the unit tests)
+    for (const k of require("../config/buildGuard").forbiddenFromRequirements()) delete process.env[k];
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require("../app.config");
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -187,6 +200,14 @@ describe("app.config.ts wiring", () => {
   test("an EAS Android release build without its file fails the configuration (the build cannot start)", () => {
     Object.assign(process.env, easAndroid("pilot"));
     delete process.env.MATCHSLOT_FIREBASE_ANDROID_LIVE;
-    expect(() => load()).toThrow(/MATCHSLOT_FIREBASE_ANDROID_LIVE|approved live Firebase project/);
+    // The missing-file guard itself (WS2, 10 Dec): the committed live project is approved, so the only correct refusal
+    // is "not set". The earlier alternation also accepted the approved-project guard and the unreadable-path guard.
+    expect(() => load()).toThrow(/MATCHSLOT_FIREBASE_ANDROID_LIVE is not set: no Android push configuration for app\.matchslot\.mobile\./);
+  });
+  test("the live app's release profile with APP_VARIANT=staging fails the configuration (variant guard)", () => {
+    Object.assign(process.env, easAndroid("pilot"), { APP_VARIANT: "staging" });
+    // since the build guard (config/buildGuard.js) it is the first to stop this, before Firebase is consulted; the
+    // Firebase resolver's own variant guard is proven directly (firebaseEnvMatrix.test.ts)
+    expect(() => load()).toThrow(/MatchSlot build refused: profile pilot must build the live app, but APP_VARIANT makes the staging app\./);
   });
 });

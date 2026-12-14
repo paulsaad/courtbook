@@ -26,7 +26,7 @@ import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/Saf
 import { Avatar } from "../../components/Avatar";
 import { useMatchPhotoVersions } from "../../lib/playerPhoto";
 import { useQueryClient } from "@tanstack/react-query";
-import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
+import { color, font, MAX_FONT_SCALE, radius, space, TOUCH, elevation } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { recoverFromAuthFailure } from "../../lib/authRecovery";
 import { cacheGeneration } from "../../lib/cacheGeneration";
@@ -402,7 +402,7 @@ function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extrac
         style={[styles.bubble, mine ? styles.mine : styles.theirs, m.local === "failed" && styles.failed]}
         testID={`msg-${m.id}`}
       >
-        <Text style={m.deleted || m.blocked ? styles.deleted : styles.body}>{shown}</Text>
+        <Text style={m.deleted || m.blocked ? [styles.deleted, mine && m.local !== "failed" && styles.onMine] : [styles.body, mine && m.local !== "failed" && styles.onMine]}>{shown}</Text>
       </Pressable>
       {status ? <Text variant="caption" style={m.local === "failed" ? { color: color.danger } : undefined}>{status}</Text>
         : r.last ? <Text variant="caption">{time}</Text> : null}
@@ -421,9 +421,11 @@ const styles = StyleSheet.create({
   name: { color: color.ink, fontFamily: font.semibold },
   // At least 44 × 64: a one-word message is as easy to press and hold as a long one (A17 acceptance, 2 Dec).
   bubble: { paddingHorizontal: space.md, paddingVertical: space.sm + 2, borderRadius: radius.lg, minHeight: TOUCH - 4, minWidth: 64, justifyContent: "center" },
-  mine: { backgroundColor: color.cedarSoft },
-  theirs: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
-  failed: { borderWidth: 1, borderColor: color.danger },
+  // Direction A+ (shared spec): my messages on emerald with white words (12.2:1), the others' on white cards
+  mine: { backgroundColor: color.cedar },
+  onMine: { color: color.onDark },
+  theirs: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  failed: { borderWidth: 1, borderColor: color.danger, backgroundColor: color.dangerSoft },
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },
   // Not italic: no italic face is loaded, and Android's faked slant draws wider than the text was measured, so the
   // last word wrapped out of sight ("Message deleted" showed "Message"; A17 acceptance, 2 Dec). Muted and upright.

@@ -1,5 +1,5 @@
 /**
- * Home (#234, approved 4 Dec): the large emblem composition stays at 120 dp and stacks on narrow screens and large text;
+ * Home (#234, approved 4 Dec): the emblem composition (120 dp until Direction A, Paul 13 Dec: 72 dp) and stacks on narrow screens and large text;
  * pull-to-refresh renews court availability, the next booking, the games section and the playing areas.
  */
 const mockRefetch = { slots: jest.fn(), agenda: jest.fn(), games: jest.fn(), prefs: jest.fn() };
@@ -11,7 +11,8 @@ jest.mock("../components/ActivityBell", () => ({ HomeHeaderIcons: () => { const 
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, useFocusEffect: () => {} }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}) }));
 jest.mock("expo-image", () => ({ Image: () => null }));
-jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
+// useQuery: the A+ ticket's club logo read (initials while it has no answer)
+jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }), useQuery: () => ({ data: undefined, isPending: true }) }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../components/HomeExtras", () => ({ AreasQuestionCard: () => null, YourClubsRow: () => null }));
@@ -34,30 +35,35 @@ const emblemWidth = () => StyleSheet.flatten(screen.getByTestId("brand-emblem").
 
 afterEach(() => { dims.width = 393; dims.fontScale = 1; Object.values(mockRefetch).forEach((f) => f.mockClear()); });
 
-describe("Home branding", () => {
-  it("393 pt, normal text: emblem 120 beside MatchSlot and the slogan", async () => {
+describe("Home branding (Direction A+ revision 2, amendment 6)", () => {
+  it("393 pt, normal text: emblem 64 beside MatchSlot 24 and the slogan 12; the three actions follow", async () => {
     await show();
     expect(StyleSheet.flatten(screen.getByTestId("home-brand").props.style).flexDirection).toBe("row");
-    expect(emblemWidth()).toBe(120);
-    expect(screen.getByText("MatchSlot")).toBeTruthy();
-    expect(["FIND", "BOOK", "PLAY"].every((w) => screen.getByText(w))).toBe(true);
-    expect(screen.getByText("Book a court")).toBeTruthy();
-    // device test 5 Dec: the header icons are in the brand's top-right corner, not on a row of their own; the name and
-    // slogan start below them (no overlap at any width), and the emblem keeps its size
+    expect(emblemWidth()).toBe(64);
+    expect(StyleSheet.flatten(screen.getByText("MatchSlot").props.style).fontSize).toBe(24);
+    for (const w of ["FIND", "BOOK", "PLAY"]) expect(StyleSheet.flatten(screen.getByText(w).props.style).fontSize).toBe(12);
+    for (const t of ["Book a court", "Find a game", "Find a coach"]) expect(screen.getByText(t)).toBeTruthy();
+    // device test 5 Dec: the header icons are in the brand's top-right corner, not on a row of their own
     expect(within(screen.getByTestId("home-header-actions-corner")).getByTestId("home-activity-bell")).toBeTruthy();
     expect(screen.queryByTestId("home-header-actions-row")).toBeNull();
     expect(StyleSheet.flatten(screen.getByTestId("home-header-actions-corner").props.style)).toMatchObject({ position: "absolute", top: 0, right: 0 });
-    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingTop).toBeGreaterThanOrEqual(44);
+    // the name and slogan column stops short of the two 44 pt icons
+    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingRight).toBeGreaterThanOrEqual(2 * 44 + 8);
   });
-  it.each([[320, 1], [393, 1.3], [393, 1.6]])("%d pt at ×%d text: stacked, the emblem still 120", async (w, s) => {
+  it.each([[393, 1.3], [393, 1.6]])("%d pt at ×%d text: the lockup keeps its size and stays beside the icons (it is artwork)", async (w, s) => {
     dims.width = w; dims.fontScale = s;
     await show();
-    const stacked = screen.getByTestId("home-brand-stacked");
-    expect(StyleSheet.flatten(stacked.props.style).alignItems).toBe("center");   // emblem, name and slogan on one centred axis
-    expect(emblemWidth()).toBe(120);
-    // stacked: the emblem is centred with no free corner, so the icons take a compact row above it
+    expect(screen.getByTestId("home-brand")).toBeTruthy();
+    expect(emblemWidth()).toBe(64);
+    for (const t of ["MatchSlot", "FIND", "BOOK", "PLAY"]) expect(screen.getByText(t).props.maxFontSizeMultiplier).toBe(1);
+    expect(within(screen.getByTestId("home-header-actions-corner")).getByTestId("home-activity-bell")).toBeTruthy();
+  });
+  it("very narrow (320 pt): stacked, the emblem still 64, the icons on a compact row above", async () => {
+    dims.width = 320;
+    await show();
+    expect(StyleSheet.flatten(screen.getByTestId("home-brand-stacked").props.style).alignItems).toBe("center");
+    expect(emblemWidth()).toBe(64);
     expect(within(screen.getByTestId("home-header-actions-row")).getByTestId("home-activity-bell")).toBeTruthy();
-    expect(screen.queryByTestId("home-header-actions-corner")).toBeNull();
   });
 });
 

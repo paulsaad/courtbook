@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { normalizePhone, waNumber } from "../shared/phone";
 import { shiftDate, todayIn } from "../shared/time";
-import { sportName } from "./days";
+import { sportName, useToday } from "./days";
 import { APP_NAME } from "./brand";
 
 /**
@@ -53,7 +53,9 @@ export function useCoach(id: string | undefined, { signedIn }: { signedIn: boole
 }
 
 export function useCoachWeek(id: string | undefined, club: CoachClub | undefined, { signedIn }: { signedIn: boolean }) {
-  const from = club ? todayIn(club.timezone) : "";
+  // Date rollover (12 Dec): the 7 days start from today as read at midnight and on return to the foreground
+  const today = useToday(club?.timezone ?? "Asia/Beirut");
+  const from = club ? today : "";
   return useQuery({
     queryKey: coachWeekKey(id ?? "", club?.id ?? "", from),
     enabled: signedIn && !!id && !!club,

@@ -24,6 +24,7 @@ import { fetchQuote } from "../../lib/quote";
 import { when } from "../journeys/caps";
 import { verifyAndRecord } from "@/lib/payments/attempts";
 import { admin, gw, startServer, stopServer } from "./server";
+import { beirutDay, beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const CLUB = "cf000000-0000-4000-8000-0000000000cf";
 const COURT = (n: number) => `cf${n}00000-0000-4000-8000-0000000000cf`;
@@ -37,8 +38,8 @@ const asUser = (id: string) => {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${token(id)}` } } });
 };
 const at = (day: number, hh: number, court: number) => {
-  const d = new Date(Date.now() + 2 * 3600_000 + day * 86400_000).toISOString().slice(0, 10);
-  const start = new Date(`${d}T${String(hh).padStart(2, "0")}:00:00+02:00`);
+  const d = beirutDay(day);
+  const start = beirutAt(d, hh);
   return { court: COURT(court), start, end: new Date(start.getTime() + 3600_000) };
 };
 async function hold(who: string, s: ReturnType<typeof at>) {

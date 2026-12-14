@@ -20,5 +20,5 @@ export function ScreenTitle({ title, action, inset = true }: { title: string; ac
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.md },
-  title: { fontFamily: font.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.4, color: color.ink, flexShrink: 1 },
+  title: { fontFamily: font.semibold, fontSize: 26, lineHeight: 32, letterSpacing: -0.4, color: color.ink, flexShrink: 1 },
 });
