@@ -126,3 +126,23 @@ stage-compat at all 14 stages) carry over; CI re-runs the full browser journeys 
 - Independent review package: https://github.com/paulsaad/courtbook/blob/qual/090-day15/docs/release/090-final/rc2/REVIEW-PACKAGE-090.md
 - Owner read-only checks O1–O5: https://github.com/paulsaad/courtbook/blob/qual/090-day15/docs/release/090-final/rc2/OWNER-READONLY-CHECKS-090.md
 - Staging sequence: https://github.com/paulsaad/courtbook/blob/qual/090-day15/docs/release/090-final/rc2/STAGING-SEQUENCE-090.md · Recovery: https://github.com/paulsaad/courtbook/blob/qual/090-day15/docs/release/090-final/rc2/INTERRUPTED-PROMOTION-RECOVERY-090.md
+
+## 7. Final integration status (14 Dec, evening)
+
+| Revision | Commit / tree | State |
+|---|---|---|
+| rc2 + Aux's contract `a768a778` | `30a6695deb0ccf77768d9280fd8001d0f14a4b16` / `733eed288c4eceda288cdf7b844251e4c0703b59` | `release-verify --integrated` PASS (`CONTRACT_REF=a768a778`); gate controls 37/37; fingerprint `ae0d9b04`; rehearsal 64/64; CI green except stage-compat at 0135 (by design) |
+| Its numbered stage (records 1–3), #487 | `63ae9add262ff07e7c68bbd52366da25cb56dea4` / `f7c7d3e9a04aca1ccc5be9e851c18795e410b2a5` | `post-freeze-check` PASS (tree recomputed from rc2 alone); `release-verify numbered --integrated` PASS; fingerprint `ae0d9b04` (141 files); record 4 rehearsed; **CI red** (below) |
+
+**Finding (blocks freeze):** until now the database regression list (72 suites) only ever ran at 0135; drafts were applied for
+the core and browser journeys only. The numbered commit is the first full run at the 0.9.0 schema. It exposed tests
+keyed on "drafts present" or on pre-0.9.0 roles, plus one real harness defect (0055's re-application left an older
+`confirm_payment` in the shared test database, previously hidden by the whole-folder re-run). No product defect was
+found: every failure traced to a test expectation or fixture that predates the reviewed 0.9.0 design (roles 0136,
+owner-only money WS23, helper grants 0149).
+- Main's side fixed: #485 `644103e4`, tests only. CI trials: #488 (drafts) green; #489 (numbered) Database checks green
+  (72 suites, browser journeys, website stage-compat at 0149).
+- Aux's side open: 8 Jest tests and the mobile stage-compat s7 step assume drafts. Asked on #486.
+
+**Final cut:** rc2 + #485 `644103e4` + Aux's commit, merged once; numbered stage regenerated; CI on both; then the
+review links are pinned to those commits.
