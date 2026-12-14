@@ -80,6 +80,7 @@ mobile/__tests__/nearMeApp.test.tsx
 mobile/__tests__/pendingReservation.test.ts
 mobile/__tests__/recoveryFailClosed.test.ts
 mobile/jest.setup-after.ts
+mobile/e2e/__pycache__/ios-pick.cpython-313.pyc
 '
 # whole folders of test journeys (test code only; never in a release bundle: check-release-excludes.sh)
 ALLOWED_DIRS='mobile/e2e/club090/ mobile/e2e/journeys/ mobile/e2e/payments-db/ mobile/e2e/device-states/'
