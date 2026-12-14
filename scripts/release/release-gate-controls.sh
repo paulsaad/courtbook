@@ -17,7 +17,7 @@ NUM=$(c "numbered state")
 gate() { # gate STATE REF NAME -> 0 pass / 1 refused
   case $3 in
     ED) bash scripts/release/expected-delta.sh "$2" >/dev/null 2>&1;;
-    RV) bash scripts/release/release-verify.sh "$2" "$1" >/dev/null 2>&1;;
+    RV) CONTRACT_REF=$FROZEN bash scripts/release/release-verify.sh "$2" "$1" >/dev/null 2>&1;;
     PF) bash scripts/release/post-freeze-check.sh "$FROZEN" "$2" >/dev/null 2>&1;;
     FP) bash scripts/release/schema-fingerprint.sh "$2" >/dev/null 2>&1;;
   esac; }
@@ -37,6 +37,15 @@ ctl() { # ctl ID BASE(P|N) GATES "description" 'mutation'
 echo "== genuine states"
 for g in ED RV; do gate drafts "$FROZEN" $g && echo "PASS     drafts state   $g" || echo "WRONG    drafts state   $g refused the genuine candidate"; done
 for g in ED RV PF ${WITH_FP:+FP}; do gate numbered "$NUM" $g && echo "PASS     numbered state $g" || echo "WRONG    numbered state $g refused the genuine promotion"; done
+# promoted freeze (Main's order): NUM without the stage record is the frozen commit
+( cd "$W"; git reset -q --hard "$NUM"; sed -i 's/^staging=0149$/staging=0135/' .github/tests/website-stage-compat/deployed-stages.txt ); PFZ=$(c "promoted freeze")
+bash scripts/release/post-freeze-check.sh "$FROZEN" "$PFZ" >/dev/null 2>&1 && echo "PASS     reviewed -> promoted commit (PF)" || echo "WRONG    PF refused the genuine promotion commit"
+bash scripts/release/post-freeze-check.sh "$PFZ" "$NUM" >/dev/null 2>&1 && echo "PASS     promoted freeze -> build with staging=0149 (PF)" || echo "WRONG    PF refused the stage record"
+bash scripts/release/post-freeze-check.sh "$PFZ" "$PFZ" >/dev/null 2>&1 && echo "PASS     promoted freeze -> identical build (PF)" || echo "WRONG    PF refused an identical build"
+( cd "$W"; git reset -q --hard "$NUM"; echo "-- x" >> supabase/migrations/0135_push_token_possession.sql ); PX=$(c "after promoted freeze: 0135 edited")
+bash scripts/release/post-freeze-check.sh "$PFZ" "$PX" >/dev/null 2>&1 && { echo "MISSED   promoted freeze: an edited 0135 after the freeze passed"; total=$((total+1)); } || { echo "CAUGHT   promoted freeze: an edited 0135 after the freeze"; total=$((total+1)); ok=$((ok+1)); }
+( cd "$W"; git reset -q --hard "$NUM"; sed -i "s/^live=.*/live=0149/" .github/tests/website-stage-compat/deployed-stages.txt ); PL=$(c "after promoted freeze: live line")
+bash scripts/release/post-freeze-check.sh "$PFZ" "$PL" >/dev/null 2>&1 && { echo "MISSED   promoted freeze: the live line passed"; total=$((total+1)); } || { echo "CAUGHT   promoted freeze: the live line changed"; total=$((total+1)); ok=$((ok+1)); }
 echo "== planted defects (each separately)"
 ctl 1a N ED,RV,PF,FP "extra unapproved migration 0150 (creates a table)"       'printf "create table public.unreviewed(i int);\n" > supabase/migrations/0150_unreviewed.sql'
 ctl 1b P ED,RV       "extra migration 0136 while still in the drafts state"     'echo "select 1;" > supabase/migrations/0136_extra.sql'
@@ -70,5 +79,8 @@ ctl 12a P ED         "preparation-only document added (docs/release/090-final)" 
 ctl 12b P ED,RV      "preparation-only screen added (mobile/app/screens-harness.tsx)" 'echo "export default () => null;" > mobile/app/screens-harness.tsx'
 ctl 12c N ED,PF      "after freeze: live line of deployed-stages changed"          'sed -i "s/^live=.*/live=0149/" .github/tests/website-stage-compat/deployed-stages.txt'
 ctl 12d N PF         "after freeze: an unrelated document added"                   'echo x > docs/native/AFTER-FREEZE.md'
+ctl 13a P RV         "app code edited AND the contract's mobile tree rewritten to the new tree" 'echo "// edited" >> "mobile/app/desk/(ws)/calendar.tsx"; git add -A; t=$(git write-tree); python3 -c "import json,sys;p=\"docs/release/090/release-contract-090.json\";k=json.load(open(p));k[\"app\"][\"mobileTree\"][\"drafts\"]=sys.argv[1];open(p,\"w\").write(json.dumps(k,indent=2)+\"\n\")" $(git rev-parse $t:mobile)'
+ctl 13b P RV         "contract's reviewed digest rewritten (nothing else)"         'sed -i "s/9d690edf56c022ce/0000000000000000/" docs/release/090/release-contract-090.json'
+ctl 13c P ED,RV      "Main's manifest and P12's table disagree (manifest row edited)" 'sed -i "0,/02815d76/s/02815d76/12815d76/" docs/club/090/backend-manifest-090.json'
 echo "CONTROLS: $ok of $total caught$([ -z "${WITH_FP:-}" ] && echo ' (FP not run: --with-fp)')"
 [ $ok = $total ]
