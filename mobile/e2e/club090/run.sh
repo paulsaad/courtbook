@@ -19,5 +19,5 @@ mkdir -p /tmp/courtbook-api
 trap '(cd "$PORTAL" && bash supabase/tests/api/stop.sh >/dev/null 2>&1)' EXIT
 . /tmp/courtbook-api/env
 for i in $(seq 1 120); do [ "$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/rest/v1/clubs?select=id&limit=1")" = 200 ] && break; sleep 0.5; done
-sudo -u postgres env PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" SUSTAIN_MIN="${SUSTAIN_MIN:-30}" node --experimental-transform-types --no-warnings \
+sudo -u postgres env PORTAL="$PORTAL" PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" SUSTAIN_MIN="${SUSTAIN_MIN:-30}" node --experimental-transform-types --no-warnings \
   --import ./supabase/tests/api/register.mjs mobile/e2e/club090/${JOURNEY:-journeys.mjs}
