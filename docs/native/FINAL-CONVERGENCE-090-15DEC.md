@@ -103,10 +103,12 @@ Results:
 - The same input gives the same output hash in the app-only and in the integrated rehearsal.
 
 **Expected build trees:**
-- integrated `55d73e6e` (`1c61f7eb` if the stage record follows in its own commit);
-- app branch alone `5d254302`.
+- first rehearsal, on `a1517d3d`: integrated `55d73e6e` (`1c61f7eb` if the stage record follows in its own commit); app branch alone `5d254302`;
+- **final rehearsal, on `189ffec1`**: integrated commit `f189184f`, tree `5ce7c10e` → build tree `529543d0`.
 
-Both values are in the contract and change with any later commit to either side.
+On the final rehearsal, `promote_090.sh verify` reports VERIFIED, `release_set.sh` PASS, `post-freeze-check.sh` PASS, `release-verify.sh --integrated` PASS in both states, and the fingerprint is `ae0d9b04`.
+
+These trees change with any later commit to either side. They are pinned only for the agreed final integrated commit.
 
 `number-stage.mjs` cannot hide anything:
 - it writes only the two keys;
