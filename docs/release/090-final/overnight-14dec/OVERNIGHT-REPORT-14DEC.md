@@ -30,7 +30,7 @@
 | PR | Branch | Head | Role |
 |---|---|---|---|
 | **#475** | `web/090-polish` (base #470 `3756b052`) | `fceb9f4d` | website refinements + regression tests (draft) |
-| **#476** | `qual/090-overnight` (base `b23ca75e`) | `748f2306` | test suites + documents (preparation; not a release input) |
+| **#476** | `qual/090-overnight` (base `b23ca75e`) | `60ff5bb6` + this report | test suites + documents (preparation; not a release input) |
 | **#477** | `prep/090-final-5` | `dde4e91f` (+ this report) | review tree = #472 + #475 + #476 (never merge whole) |
 | unchanged | #472 `b23ca75e`, #471 `bb11ec58`, #470 `3756b052`, #469 `8968b048`, #468 `b64658ef` (isolated), #467 `852f69d3` (incl. #360 as `e286497e`), #466 `2df29321`, #465 `6e0600f8`, #464 `b1e7ddf9`, #463, #461, #459, #458, #453 | — | preserved |
 
