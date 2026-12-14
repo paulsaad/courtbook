@@ -108,6 +108,14 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
     const s = slotStartMs(t), e = s + club.slot_minutes * 60000;
     return (occ ?? []).some((o) => o.court_id === courtId && new Date(o.start_at).getTime() < e && new Date(o.end_at).getTime() > s);
   }
+  /** WS22 (15 Dec): a slot is called "Booked" only when every overlap is a booking; a staff block (closure, maintenance,
+   *  event, …) has no reason the public may see, so it is "Unavailable". No identity and no new field: `kind` is already
+   *  in public_occupancy and occupancy. */
+  function takenWord(courtId: string, t: string): "Booked" | "Unavailable" {
+    const s = slotStartMs(t), e = s + club.slot_minutes * 60000;
+    const over = (occ ?? []).filter((o) => o.court_id === courtId && new Date(o.start_at).getTime() < e && new Date(o.end_at).getTime() > s);
+    return over.length > 0 && over.every((o) => o.kind === "booking") ? "Booked" : "Unavailable";
+  }
   function isPast(t: string) { return slotStartMs(t) <= nowMs; }
   function myHoldAt(courtId: string, t: string) {
     const s = slotStartMs(t), e = s + club.slot_minutes * 60000;
@@ -242,7 +250,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
         {/* the legend says in words what each colour means */}
         <p className="flex items-center gap-3 text-[12px] text-muted" aria-hidden="true">
           <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[4px] border border-[#cfe3d8] bg-[#f3f8f5]" />Free</span>
-          <span className="flex items-center gap-1.5"><span className="hatch h-3 w-3 rounded-[4px] bg-slate-soft" />Booked</span>
+          <span className="flex items-center gap-1.5"><span className="hatch h-3 w-3 rounded-[4px] bg-slate-soft" />Booked or unavailable</span>
           <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[4px] bg-turf" />Your choice</span>
         </p>
       </div>
@@ -293,14 +301,14 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
                   const selected = pick?.courtId === c.id && toMin(t) >= toMin(pick.time) && toMin(t) < toMin(pick.time) + slots * club.slot_minutes;
                   const bookable = known && !taken && !past && freeRun(c.id, t) >= minSlots;
                   // a screen reader hears what the colour shows (axe "button-name"; the Courts sheet already names its times)
-                  const state = selected ? "selected" : taken ? "booked" : past ? "past" : !known ? "checking" : bookable ? "free" : "too short to book";
+                  const state = selected ? "selected" : taken ? takenWord(c.id, t).toLowerCase() : past ? "past" : !known ? "checking" : bookable ? "free" : "too short to book";
                   return (
                     <button key={t} disabled={!bookable} aria-label={`${c.name}, ${t}, ${state}`} aria-pressed={bookable ? selected : undefined}
                       onClick={() => { setPick({ courtId: c.id, time: t }); setSlots(Math.min(startSlots, freeRun(c.id, t))); setQuote({ state: "loading" }); setPriceChange(null); setError(null); setNotice(null); }}
                       className={`absolute inset-x-0 border-t text-xs first:border-t-0 ${i % labelEvery === 0 ? "border-grid" : "border-dashed border-grid/50"} ${
                         selected ? "bg-turf font-semibold text-white" : taken ? "hatch bg-slate-soft text-muted" : past ? "bg-[#eef0ed] text-muted/60" : bookable ? "hover:bg-turf-soft active:bg-turf-soft focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-turf" : "bg-white text-muted/60"}`}
                       style={{ top: i * ROW_PX, height: ROW_PX }}>
-                      {taken && i % labelEvery === 0 ? "Booked" : selected && t === pick?.time ? `${t}–${endLabel(t, slots)}` : ""}
+                      {taken && i % labelEvery === 0 ? takenWord(c.id, t) : selected && t === pick?.time ? `${t}–${endLabel(t, slots)}` : ""}
                     </button>
                   );
                 })}

@@ -9,6 +9,8 @@ import { REFUND_DUE_NOTE, bookingFeeLine, noFeeTaken, refundLines, type MoneyRow
 import { isMalformedId } from "@/lib/ids";
 import { hhmm, nowMs } from "@/lib/time";
 import CancelButton from "./CancelButton";
+import RescheduleProposal from "./RescheduleProposal";
+import { proposalFor, proposalRows } from "@/lib/reschedule090";
 import { clubPhoneFrom } from "@/lib/clubContactPhone";
 import { bookingStatusLine, paymentLine } from "@/lib/bookingPayment";
 import OpenToPlayers, { type BookingMatch } from "./OpenToPlayers";
@@ -55,6 +57,10 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   // 0114 (review of #199): money owed back or refunded is shown whatever the booking's status, one line per currency,
   // never added across currencies. Only for a fee payment; before 0114 the function is missing and nothing extra is
   // said; any other failure stops the page (W1): an owed refund is never hidden by a lost answer.
+  // WS6 (15 Dec, 0149): a time the club proposed for this booking. A failed read hides the box (the booking itself is
+  // unchanged until the player accepts, so nothing is hidden that changes it).
+  const props = await supabase.rpc("my_reschedule_proposals");
+  const proposal = props.error ? null : proposalFor(proposalRows(props.data), id);
   const moneyRes = feeOnly ? await supabase.rpc("my_booking_money", { p_booking: id }) : null;
   const moneyRows: MoneyRow[] = moneyRes && !(moneyRes.error && isMissingFunction(moneyRes.error))
     ? ((loaded(moneyRes, "this booking").data ?? []) as { currency: string; kept: number | string; owed_back: number | string; refunded: number | string }[])
@@ -133,6 +139,8 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         {atDesk && <p className="mt-2 text-xs text-muted">{b.status === "confirmed" ? `Nothing is paid through MatchSlot. Settle with ${club.name} when you arrive.` : "Nothing was paid through MatchSlot."}</p>}
       </div>
       </Ticket>
+
+      {proposal && <RescheduleProposal proposal={proposal} tz={tz} />}
 
       {upcoming && <OpenToPlayers bookingId={b.id} sport={court.sport} sportName={sportLabel(court.sport, sportNames.get(court.sport))} match={match} />}
 

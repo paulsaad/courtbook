@@ -3,6 +3,7 @@ import Link from "next/link";
 import PortalShell, { Card, Empty, Problem, Stat } from "@/components/club/PortalShell";
 import { can, money, portalContext } from "@/lib/club/portal";
 import { bookingDate, hhmm, prettyDate, shiftDate, todayIn } from "@/lib/time";
+import { staffCloseErrorText, staffCloseRows } from "@/lib/desk/reception090";
 import { CloseDrawer, OpenDrawer, OwnerCloseDrawer, OwnerEntry, RecordedNotice, RecordPayment, VoidEntry } from "./RecordForms";
 
 type Row = { booking_id: string; court: string; start_at: string; end_at: string; status: string; source: string; customer: string | null;
@@ -19,6 +20,14 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
     can(club.rank, "money_totals") ? supabase.rpc("club_period_report", { p_club: club.club_id, p_from: day, p_to: day }) : Promise.resolve({ data: null }),
     club.rank >= 3 ? supabase.rpc("club_open_drawers", { p_club: club.club_id }) : Promise.resolve({ data: null }),   // D1: the owner's view
   ]);
+  // WS6 (15 Dec, draft 0147): end-of-day staff close, read only. The server decides who sees which day (receptionist:
+  // own row, today; manager: 93 days; owner: any) and whether the staff rows add up to the club's report.
+  const [sc, scCheck] = await Promise.all([
+    supabase.rpc("club_staff_close", { p_club: club.club_id, p_day: day }),
+    supabase.rpc("club_staff_close_check", { p_club: club.club_id, p_day: day }),
+  ]);
+  const closeRows = sc.error ? [] : staffCloseRows(sc.data);
+  const reconciled = scCheck.error ? null : Boolean((scCheck.data as { reconciled?: boolean } | null)?.reconciled);
   const openDrawers = ((od ?? []) as { session_id: string; opened_by: string; name: string | null; current_member: boolean; opened_at: string; float_cents: number; cash_in_cents: number; expected_cents: number }[])
     .filter((x) => x.session_id !== (((sess ?? []) as { session_id: string }[])[0]?.session_id));
   // D2: a drawer may stay open across midnight; the reminder says so when it was opened before today (club day)
@@ -139,6 +148,39 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
                 </table>
               </div>
             )}
+          </Card>
+          <Card title="End of day: by staff member">
+            <div data-testid="staff-close" className="space-y-3">
+              <p className="text-xs text-muted">Club day {prettyDate(day)} ({club.timezone}). Amounts as recorded at the club; online payments are not here.</p>
+              {reconciled !== null && (
+                <p role={reconciled ? undefined : "alert"} className={`text-sm font-semibold ${reconciled ? "text-turf" : "text-danger"}`}>
+                  {reconciled ? "✓ The staff rows add up to the club's report for this day." : "! The staff rows do NOT add up to the club's report for this day. Tell the owner."}
+                </p>
+              )}
+              {sc.error ? <p className="text-sm">{staffCloseErrorText(sc.error.message)}</p>
+                : closeRows.length === 0 ? <p className="text-sm text-muted">No money was recorded by anyone this day.</p>
+                : closeRows.map((x) => (
+                  <section key={x.profile_id ?? "none"} aria-label={x.name ?? "No recorded person"} className="rounded-xl border border-grid p-3">
+                    <h3 className="text-sm font-semibold">{x.name ?? "No recorded person"}{x.role ? ` · ${x.role}` : ""}{x.current_member ? "" : " · no longer at the club"}</h3>
+                    <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 text-sm tabular-nums">
+                      <dt>Cash taken</dt><dd className="text-right">{money(x.cash_cents)}</dd>
+                      <dt>Card taken</dt><dd className="text-right">{money(x.card_cents)}</dd>
+                      {x.voids_cents !== 0 && <><dt>Corrections (voids)</dt><dd className="text-right">{money(x.voids_cents)}</dd></>}
+                      {x.refunds_cents !== 0 && <><dt>Refunds given{x.refunds_cash_cents ? ` (cash ${money(x.refunds_cash_cents)})` : ""}</dt><dd className="text-right">{money(x.refunds_cents)}</dd></>}
+                      {x.waivers_cents !== 0 && <><dt>Waived</dt><dd className="text-right">{money(x.waivers_cents)}</dd></>}
+                      {x.adjustments_cents !== 0 && <><dt>Adjustments</dt><dd className="text-right">{money(x.adjustments_cents)}</dd></>}
+                      <dt>Entries</dt><dd className="text-right">{x.entries}</dd>
+                      <dt>Drawers{x.drawers_open ? ` (${x.drawers_open} still open)` : ""}</dt><dd className="text-right">{x.drawers}</dd>
+                      {x.drawers > 0 && <><dt>Starting float</dt><dd className="text-right">{money(x.float_cents)}</dd></>}
+                      {x.expected_cents !== null && <><dt>Cash expected in the drawer</dt><dd className="text-right">{money(x.expected_cents)}</dd></>}
+                      {x.counted_cents !== null ? <><dt>Cash counted at close</dt><dd className="text-right">{money(x.counted_cents)}</dd></>
+                        : x.drawers_open > 0 ? <><dt>Cash counted</dt><dd className="text-right">not closed yet</dd></> : null}
+                      {x.difference_cents !== null && <><dt>Difference</dt><dd className={`text-right ${x.difference_cents !== 0 ? "font-semibold text-danger" : ""}`}>{x.difference_cents > 0 ? "+" : ""}{money(x.difference_cents)}</dd></>}
+                    </dl>
+                    {x.difference_notes && <p className="mt-1 text-sm text-muted">Explanation: {x.difference_notes}</p>}
+                  </section>
+                ))}
+            </div>
           </Card>
           <p className="text-xs text-muted">Definitions: “owes” is the court price for a booking that is played, a no-show or cancelled inside the cut-off, less what was recorded here. Cancelled before the cut-off owes nothing. MatchSlot&apos;s fee is never collected at the desk. Recording a payment never charges a card or starts an online payment.</p>
         </div>
