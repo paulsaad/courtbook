@@ -35,9 +35,13 @@ check refuses any of these paths (control "preparation-only").
 
 | Revision | Database SQL | Manifest | Mobile | Runtime / shared contracts | Other |
 |---|---|---|---|---|---|
-| #477 `5c2a0523` (was `d529fd86`) | identical to #467 (`supabase/drafts` `8e2f2d37`, migrations `c986c569`) | identical | identical (`12cdb536`) | `src/lib/push` unchanged | report updates; `weak_network.mjs` test fix |
+| #481 prep-6 `4e2ebc6d` (head) | identical | identical | identical (`12cdb536`) | none for the app | website reception parity (`src/lib/desk/reception090.ts`), reschedule helper, staff pages; promotion tool also checks that 0001–0135 are the applied files; club090 final-stage suites |
+| #482 joint trial `377c8a80` | identical | identical | = #478's | — | Main's trial of prep-6 + #478: one conflict (his `m1_0126_verify_cases.sh`, his side); lost-response files unchanged |
+| #477 `5c2a0523` (was `d529fd86`) | identical to #467 (`supabase/drafts` `8e2f2d37`, migrations `c986c569`) | identical | identical (`12cdb536`) | push channel map `src/lib/push/expo.ts` unchanged since #467; `src/lib/push/monitor.ts` added (#471, active only when push is on) | report updates; `weak_network.mjs` test fix |
 | #476 `705f6067` | — | — | — | — | report only |
 | #475 `fceb9f4d` | — | — | — | — | website test only |
+
+Aux's own trial merge of this successor (`3a8cd818`) into prep-6 `06b57df8`: the same single conflict, Main's side; merged `mobile/` = the successor's, drafts and migrations = #467's, lost-response files unchanged.
 
 So the app's compatibility record is unchanged: attested against #467's exact drafts, now re-run today with 0144
 applied last. Nothing to re-attest from Main's side today.
