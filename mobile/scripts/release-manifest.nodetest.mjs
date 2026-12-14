@@ -22,9 +22,34 @@ const m = { ...reviewed, backend: { ...reviewed.backend, minMigration: "0134", s
 now.backend = m.backend;
 const diff = (patch, opts = {}) => verify(m, { now: { ...now, ...patch }, repoRoot: ROOT, ...opts });
 
+// 15 Dec (#491): the REAL tree is judged by its own release stage, with the same exact-state rule as Jest's
+// __tests__/fixtures/releaseStage.ts: drafts (14 reviewed drafts, numbered false, stage.drafts = drafts, nothing above
+// 0135) or numbered (the 14 moved byte for byte, no draft left, numbered true, stage.drafts = migrations, exactly those
+// above 0135). Anything else is not a release state and throws, failing every test that uses it.
+import crypto from "node:crypto";
+function treeStage() {
+  const req = JSON.parse(fs.readFileSync("release/requirements.json", "utf8"));
+  const st = req.backend.stage, rows = st.reviewed.files, repo = "..";
+  const has = (p) => fs.existsSync(`${repo}/${p}`);
+  const draftsLeft = rows.filter((r) => has(r.draft)).length, moved = rows.filter((r) => has(r.migration)).length;
+  const above = fs.readdirSync(`${repo}/supabase/migrations`).filter((f) => f.endsWith(".sql") && f.slice(0, 4) > String(req.backend.minMigration)).map((f) => `supabase/migrations/${f}`).sort();
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let state;
+  if (st.numbered === false && draftsLeft === rows.length && moved === 0 && same(st.drafts, rows.map((r) => r.draft)) && above.length === 0) state = "drafts";
+  else if (st.numbered === true && draftsLeft === 0 && moved === rows.length && same(st.drafts, rows.map((r) => r.migration)) && same(above, rows.map((r) => r.migration).sort())) state = "numbered";
+  else throw new Error(`mixed release state: numbered=${JSON.stringify(st.numbered)}, ${draftsLeft} drafts, ${moved} numbered, ${above.length} above ${req.backend.minMigration}`);
+  for (const r of rows) {
+    const p = state === "drafts" ? r.draft : r.migration;
+    if (crypto.createHash("sha256").update(fs.readFileSync(`${repo}/${p}`)).digest("hex") !== r.sha256) throw new Error(`${p} is not the reviewed file`);
+  }
+  return state;
+}
+
 test("the same candidate verifies (stage numbered)", () => { assert.deepEqual(verify(m, { now, repoRoot: ROOT }), []); });
-test("the real 0.9.0 manifest refuses while its drafts have no numbers", () => {
-  assert.match(verify(reviewed, { now: { ...now, backend: reviewed.backend } }).join(), /drafts without a migration number/);
+test("the real 0.9.0 manifest, by the tree's stage: refuses while its drafts have no numbers; verifies once they are numbered", () => {
+  const problems = verify(reviewed, { now: { ...now, backend: reviewed.backend } });
+  if (treeStage() === "drafts") assert.match(problems.join(), /drafts without a migration number/);
+  else assert.deepEqual(problems, []);   // the reviewed numbering, checked against the real repository
 });
 test("a different commit is detected", () => { assert.match(diff({ commit: "0".repeat(40) }).join(), /commit/); });
 test("modified source (another tree) is detected", () => { assert.match(diff({ tree: "f".repeat(40) }).join(), /source tree/); });
@@ -100,8 +125,10 @@ test("drafts without migration numbers: verify refuses (fail closed); numbered: 
   assert.match(verify(inv, { now: { ...now, backend: inv.backend }, repoRoot: ROOT }).join(), /does not exist in supabase\/migrations/);
   const none = { ...m, backend: { ...m.backend, stage: { ...stage, reviewed: undefined } } };
   assert.match(verify(none, { now: { ...now, backend: none.backend }, repoRoot: ROOT }).join(), /no reviewed migration inventory/);
+  // 15 Dec (#491): the real requirements agree with the tree's stage (the promotion changes requirements.json only via
+  // number-stage.mjs; this test needs no edit at promotion, so it is not a fifth promotion record)
   const r = JSON.parse(fs.readFileSync("release/requirements.json", "utf8"));
-  assert.equal(r.backend.stage.numbered, false);   // today: drafts; this test is changed by the PR that numbers them
+  assert.equal(r.backend.stage.numbered, treeStage() === "numbered");
 });
 
 // 14 Dec (WS16): a fingerprint is taken only from a lockfile-exact node_modules
