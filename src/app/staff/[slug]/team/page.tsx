@@ -30,7 +30,7 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
   return (
     <PortalShell club={club} clubs={clubs} active="team" title="Team" subtitle="Who can open this club's workspace, and invitations">
       {error || roles.error ? <Problem what="the team" /> : (
-        <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+        <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
           <div className="space-y-5">
             <Card title={`Members (${members.length})`}>
               <ul className="divide-y divide-grid">
@@ -82,6 +82,7 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
               <p className="mt-3 text-xs text-muted">How it works: you send the link yourself → they open it signed in → you confirm it is them. Until you confirm, they see nothing of the club.</p>
             </Card>
             <Card title="What each responsibility can do">
+              <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-muted"><th className="py-1 font-medium"></th><th className="font-medium">Reception</th><th className="font-medium">Manager</th><th className="font-medium">Owner</th></tr></thead>
                 <tbody>
@@ -92,6 +93,7 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
                   ))}
                 </tbody>
               </table>
+              </div>
             </Card>
           </div>
         </div>
