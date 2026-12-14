@@ -42,7 +42,7 @@ export async function recordPayment(_prev: RecordState, form: FormData): Promise
   }
   revalidatePath(`/staff/${slug}/money`);
   const row = (Array.isArray(data) ? data[0] : data) as { outstanding_cents: number; replayed: boolean } | undefined;
-  return { ok: row?.replayed ? "Already recorded (the first answer was lost). Nothing was added." : `Recorded. Still owed on this booking: $${((row?.outstanding_cents ?? 0) / 100).toFixed(2)}.` };
+  return { ok: row?.replayed ? "Already recorded (the first answer was lost). Nothing was added." : `Recorded. Left to pay on this booking: $${((row?.outstanding_cents ?? 0) / 100).toFixed(2)}.` };
 }
 
 export async function openDrawer(_prev: RecordState, form: FormData): Promise<RecordState> {

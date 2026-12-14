@@ -59,7 +59,7 @@ function Row({ r, line }: { r: AgendaRow; line?: string | null }) {
         <span className="text-[12px] font-medium uppercase text-[#BFD6CD]">{formatInTimeZone(d, r.timezone, "MMM")}</span>
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex items-start justify-between gap-2">
+        <span className="flex flex-wrap items-start justify-between gap-2">
           <span className="text-[17px] font-bold tabular-nums">{hhmm(r.start_at, r.timezone)}{r.end_at ? `–${hhmm(r.end_at, r.timezone)}` : ""}</span>
           <Pill r={r} />
         </span>

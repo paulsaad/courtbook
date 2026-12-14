@@ -82,7 +82,7 @@ export function CustomersView({ slug, clubId, timezone, rank, viewer, initial, i
           {picked.rows.length === 0 ? <p className="text-sm text-muted">No bookings at this club.</p> : (
             <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="This customer's bookings">
               <table className="w-full min-w-[640px] text-sm">
-                <thead><tr className="border-b border-grid text-left text-muted"><th className="py-2 pr-3 font-medium">When</th><th className="pr-3 font-medium">Court</th><th className="pr-3 font-medium">Attendance</th><th className="pr-3 text-right font-medium">Price</th><th className="pr-3 text-right font-medium">Paid</th><th className="text-right font-medium">Still owed</th></tr></thead>
+                <thead><tr className="border-b border-grid text-left text-muted"><th className="py-2 pr-3 font-medium">When</th><th className="pr-3 font-medium">Court</th><th className="pr-3 font-medium">Attendance</th><th className="pr-3 text-right font-medium">Price</th><th className="pr-3 text-right font-medium">Paid</th><th className="text-right font-medium">Left to pay</th></tr></thead>
                 <tbody>
                   {picked.rows.map((v) => (
                     <tr key={v.booking_id} className="border-b border-grid/60">

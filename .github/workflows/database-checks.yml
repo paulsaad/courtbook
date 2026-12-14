@@ -105,7 +105,12 @@ jobs:
             for f in supabase/drafts/*.sql; do case " $EXTRA_MIGRATIONS " in *" $f "*) ;; *) echo "draft not in the final stage: $f"; exit 1;; esac; done
           fi
           [ -n "$EXTRA_MIGRATIONS" ] && echo "drafts applied for the journeys (final stage, reviewed order): $EXTRA_MIGRATIONS"
-          EXTRA_MIGRATIONS="$EXTRA_MIGRATIONS" bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
+          # WS2 (14 Dec): with the drafts, the schema under test must be the reviewed one (the manifest's fingerprint);
+          # the suite stops before any check otherwise, and the log names the schema it qualified
+          EXPECT_FINGERPRINT=""
+          [ -n "$EXTRA_MIGRATIONS" ] && EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-090.json'))['schema']['local_build'])")
+          EXPECT_FINGERPRINT="$EXPECT_FINGERPRINT" EXTRA_MIGRATIONS="$EXTRA_MIGRATIONS" bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
+          grep '^core stage:' /tmp/run.log
       - name: Browser journeys in Chrome (staff calendar, player first booking), with their controls
         env: { PSQL: "sudo -u postgres psql", PW_MODULE: /tmp/pwdeps/node_modules, WITH_CONTROL: "1", E2E_SHOT: /tmp/e2e-failure.png }
         run: bash supabase/tests/web_e2e/run.sh

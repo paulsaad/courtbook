@@ -52,6 +52,10 @@ PY
     done < <(rows)
     [ $fail = 0 ] && say ok "the 14 files are in supabase/migrations byte for byte; no draft left behind"
     nums=$(ls supabase/migrations | sed -n 's/^\([0-9]\{4\}\)_.*\.sql$/\1/p' | sort)
+    # 14 Dec (WS35/WS19): the applied migrations 0001–0135 are exactly the reviewed ones (git blob ids, int e7209cba):
+    # an edit to an applied file would never reach staging or live but would change every fresh build.
+    applied=$(git ls-tree HEAD supabase/migrations/ | awk '{split($4,a,"/"); if (substr(a[3],1,4) <= "0135") print $3, a[3]}' | sha256sum | cut -c1-16)
+    [ "$applied" = 9d690edf56c022ce ] && say ok "0001–0135 are the applied files, unchanged (9d690edf56c022ce)" || say FAIL "0001–0135 differ from the applied files ($applied, wanted 9d690edf56c022ce)"
     [ -z "$(echo "$nums" | uniq -d)" ] && say ok "no number used twice" || say FAIL "a number is used twice: $(echo "$nums" | uniq -d | paste -sd' ')"
     got=$(echo "$nums" | awk '$0 > "0135"' | paste -sd' '); want=$(seq -f '%04g' 136 149 | paste -sd' ')
     [ "$got" = "$want" ] && say ok "after $base: exactly 0136–0149, contiguous" || say FAIL "after $base: [$got], wanted [$want]"

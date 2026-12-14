@@ -76,7 +76,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
 
       <div className="min-w-0">
         <header className="relative border-b border-grid bg-white lg:hidden">
-          <div className="flex h-14 items-center gap-3 px-4">
+          <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
             <Link href="/" aria-label="MatchSlot home"><CompactLockup /></Link>
             <span className="truncate border-l border-grid pl-3 text-sm font-semibold" title={club.name}>{club.name}</span>
             <span className="ml-auto shrink-0 rounded-full bg-turf-soft px-2 py-0.5 text-xs font-semibold text-turf">{ROLE_LABEL[club.role]}</span>
@@ -84,7 +84,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
           {/* Review 10 Dec: on phones every section the person may open is one tap away. Today's sections stay as tabs;
               the rest (people, money, reports, set-up, the public page) are in "More", grouped as on desktop, so nothing
               hides off the edge of a sideways-scrolling row. */}
-          <nav aria-label="Club sections" className="flex items-center gap-1 px-3 pb-2">
+          <nav aria-label="Club sections" className="flex flex-wrap items-center gap-1 px-3 pb-2">
             {(items.find((g) => g.title === "Today")?.items ?? []).map((i) => {
               const on = i.key === active;
               return (
