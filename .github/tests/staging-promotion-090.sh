@@ -105,8 +105,11 @@ step() { python3 -c "import sys,yaml; w=yaml.safe_load(open('.github/workflows/s
 APPLY_SRC=$(step "Apply exactly the migrations named")
 # The placement job's backup proof (staging-backup-proof.py, tested on its own) is represented by its three outputs:
 # a verified backup started just after the last migration, unless BOK/BCREATED say otherwise (case G6).
+# STAGING_REF: the job's staging project; here a part every local connection string carries (case G6d changes it).
 run_apply() { (env MIGRATIONS="$1" AUTHORIZE="$2" EXPECTED_SHA="${PIN-$REVIEWED}" BACKUP_OK="${BOK-true}" BACKUP_LINE="rehearsal backup" \
-  BACKUP_CREATED="${BCREATED-$(bstart)}" bash -e -c "$APPLY_SRC") 2>&1; }
+  BACKUP_CREATED="${BCREATED-$(bstart)}" BACKUP_STAGE="${BSTAGE-$(bstage)}" STAGING_REF="${SREF-127.0.0.1:}" bash -e -c "$APPLY_SRC") 2>&1; }
+# the stage db-backup.yml records ('<n>|<last file>'), read the same way as the apply step reads staging's
+bstage() { psql -At -d $S -c "select count(*) || '|' || coalesce(max(name), 'none') from staging_meta.applied where name ~ '^[0-9]{4}_[a-z0-9_]+[.]sql\$'"; }
 # a backup that started just after the last recorded migration (database clock: the cluster runs under libfaketime)
 bstart() { psql -At -d $S -c "select to_char((max(applied_at) + interval '1 second') at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from staging_meta.applied"; }
 phrase() { local f; f=$(ls supabase/migrations/${1}_*.sql); f=$(basename "$f" .sql); echo "apply $1 ${f:5} on staging" | sed 's/_/ /g'; }
@@ -137,6 +140,12 @@ out=$(BOK=false run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | g
 ok "G6a 0136 without a verified staging backup: refused before its preflight, nothing applied" $?
 out=$(BCREATED=2000-01-01T00:00:00Z run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "applied after the backup started" && [ "$(recorded 0136)" = 0 ]
 ok "G6b 0136 with a backup older than the last applied migration: refused, nothing applied" $?
+out=$(BSTAGE="134|0134_lock_order_fixes.sql" run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "is not staging's stage now" && [ "$(recorded 0136)" = 0 ]
+ok "G6c 0136 with a backup recorded at another migration stage: refused, nothing applied" $?
+out=$(BSTAGE="" run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "stage (not recorded)" && [ "$(recorded 0136)" = 0 ]
+ok "G6d 0136 with a backup that recorded no stage (older backup workflow): refused, nothing applied" $?
+out=$(SREF=pwznauyioqykdwodwpvx run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "is not the staging project" && [ "$(recorded 0136)" = 0 ]
+ok "G6e 0136 on a database that is not the staging project the backup proof names: refused, nothing applied" $?
 # pinned to the reviewed commit (review of #458/#459): no pin, a pin to another commit, and a later commit that changes
 # the file AND the manifest together (consistent, so the byte check alone would pass) are all refused
 out=$(PIN= run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "needs expected_sha" && [ "$(recorded 0136)" = 0 ]
