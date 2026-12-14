@@ -1,0 +1,21 @@
+Controls for the two review findings (#491), run 14 Dec on #485 1d10fcbe (content of 3976302f before the HTTP test moved)
+
+Finding 1 — the new offline test run against the OLD decision logic (644103e4's staging-backup-proof.py, constants added):
+  FAIL P1 any branch, the reviewed implementation at the run's commit: accepted (no reliance on the branch name)
+  FAIL P2 an allow-listed branch, but one implementation file changed at that commit: refused
+  FAIL P3 the backup workflow itself changed at that commit: refused
+  FAIL P4 an implementation file missing at that commit: refused
+  FAIL P5 a file outside the implementation changed: accepted (the binding is narrow)
+  FAIL P6 the file list was truncated: refused
+  FAIL P7 the file list is another commit's: refused
+  FAIL P8 the run names no commit: refused
+  staging-backup-proof (0.9.0 gate): 27 of 35 ok           -> the old logic fails every binding case
+  Constant control: one line appended to db-backup.yml without changing IMPLEMENTATION_DIGEST
+  FAIL P0 IMPLEMENTATION_DIGEST is the digest of this tree's backup implementation   -> CI fails until the constant changes
+
+Finding 2 — the rehearsal run with the OLD 0136 substring line restored in staging-db.yml:
+  FAIL G6e 0136 through another host, the project's name still in the string (the old substring check accepted this)
+  (G6f/G6g then fail in cascade: the old check let 0136 through in G6e)
+  PROMOTION 090 REHEARSAL: 49 of 66 ok
+  The same input on the real validator: postgresql://postgres.<staging ref>:pw@db.example.test:5432/postgres
+    old substring check: accepts; backup-target.py: "The host is not the staging project's Session pooler host ..." (exit 1)

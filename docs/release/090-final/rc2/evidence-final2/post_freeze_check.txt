@@ -1,0 +1,8 @@
+== post-freeze 2cdecdb6 -> 1046676c
+  promote: promoted: 14 files (0136–0149); release-set guard updated; nothing committed
+  number:  stage s8: 14 drafts → 14 numbered migrations, 0136–0149, last 0149_internal_helper_grants.sql
+  number:  written: release/requirements.json (review the diff; then run the release checks and the preflight faults)
+  expected tree: ebf56e97b3e850dce073487f6b1f2d1cf63f78c4 (stage record unchanged) or a39b278f568ee5453c965a7c3a17fbebd0e3c6b6 (staging=0149)
+  build tree:    ebf56e97b3e850dce073487f6b1f2d1cf63f78c4
+  frozen tree 5ea5acef -> build ebf56e97: 16 paths, all from the promotion
+POST-FREEZE: PASS (the build tree is exactly the frozen tree promoted)

@@ -1,0 +1,68 @@
+ok    P0 the promoted tree verifies (14 files byte for byte, 0136–0149, workflow steps, checks) and RELEASE SET passes
+ok    P1 the promoted tree is one clean commit (91e7dad15b8b8dc2dcd17b2fed0df4a68da9d362), the pin for every apply below
+ok    C0135 the 0.8.0 checks (smoke incl. S4, cancel) pass at 0135, before anything
+ok    G1 0136's preflight STOPs while an 0.8.0 device fixture account exists; nothing applied
+ok    G2 two numbers in one run: refused, nothing applied
+ok    G4 a wrong phrase: refused, nothing applied
+ok    G5 a file that is not byte for byte the manifest's: refused before its preflight
+ok    G6a 0136 without a verified staging backup: refused before its preflight, nothing applied
+ok    G6b 0136 with a backup older than the last applied migration: refused, nothing applied
+ok    G6c 0136 with a backup recorded at another migration stage: refused, nothing applied
+ok    G6d 0136 with a backup that recorded no stage (older backup workflow): refused, nothing applied
+ok    G6e 0136 through another host, the project's name still in the string (the old substring check accepted this): refused, nothing applied
+ok    G6f 0136 on an endpoint whose project is not this job's STAGING_REF: refused, nothing applied
+ok    G6g 0136 with a host= parameter that would redirect libpq: refused, nothing applied
+ok    G6 no expected_sha: refused, nothing applied
+ok    G7 expected_sha = a commit that is not the promotion: refused, nothing applied
+ok    G8 file and manifest changed together in a later commit (the byte check alone passes): refused by the pin, nothing applied
+ok    X1 wrong start stage (0135 not recorded): 0136 refused, nothing recorded, schema unchanged
+ok    X2 a number beyond the reviewed set (0150, planted in the folder): refused, nothing recorded
+ok    X3 two files numbered 0136 (a duplicate): refused, nothing recorded
+ok    X4 the right bytes under another name: refused (not the manifest's file), nothing recorded
+ok    X5 a missing file (0137 absent from the folder): refused, nothing recorded
+ok    X6 the right phrase with a trailing space: refused (exact match only)
+ok    X7 the phrase naming another environment ('… on live'): refused
+ok    X8 file and manifest edited together (the byte check alone passes): refused by the pin to the reviewed commit, nothing written
+ok    X9 after X1–X8 the rehearsal database and the promoted tree are exactly as before (fingerprint, verify)
+ok    X10 the first gate: the live project's address refused, an address without a project ref refused
+ok    A0136 'apply 0136 club roles on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0136 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    X11 0136's phrase replayed for 0137: refused, nothing recorded
+ok    X12 two simultaneous runs of 0137: one applied and recorded, the other refused or rolled back (rc 0/1)
+ok    A0137 postcheck after the race: every row OK
+ok    C0137 the 0.8.0 checks pass at this stage
+ok    G3 a skipped number (0139 before 0138): refused, nothing applied
+ok    A0138 'apply 0138 club portal reads on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0138 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    I1 0139 cut in the middle of its transaction: reported rolled back, not recorded, schema unchanged
+ok    A0139 'apply 0139 club desk on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0139 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0140 'apply 0140 first owner on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0140 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0141 'apply 0141 booking notes on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0141 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0142 'apply 0142 late arrival on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0142 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0143 'apply 0143 staff close on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0143 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0144 'apply 0144 shorten booking on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0144 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0145 'apply 0145 reschedule proposals on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0145 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    I2 0146 answer lost after its COMMIT: reported IS APPLIED (committed, recorded)
+ok    I2b re-running 0146 is refused (already applied) and changes nothing
+ok    A0146 postcheck (run separately after the lost answer): every row OK
+ok    C0146 the 0.8.0 checks pass at this stage
+ok    A0147 'apply 0147 desk history on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0147 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0148 'apply 0148 club onboarding on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0148 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    I3 0149 with an unreviewed client function on the target: refused as a whole, it is named, stage stays 0148
+ok    A0149 'apply 0149 internal helper grants on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0149 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    Z1 the end schema equals a straight build of the promoted tree (ae0d9b0491245be5e59a8613edd449c6)
+ok    Z2a bookings and payments already on staging unchanged (court, time, price, player, status) by the 14 files
+ok    Z2b the 0141 backfill marked exactly the former player's booking (1/1)
+ok    Z2c the old role 'staff' became manager (manager); no owner chosen
+PROMOTION 090 REHEARSAL: 66 of 66 ok
+STAGING PROMOTION 090: PASS
