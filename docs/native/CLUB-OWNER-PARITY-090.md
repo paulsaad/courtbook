@@ -1,4 +1,6 @@
-# Club owner on the phone: mobile vs website (Aux, 14 Dec night)
+# Club owner on the phone: mobile vs website (Aux, 14 Dec night; revision 2, 14 Dec late night)
+
+**Revision 2 (Paul's decisions of 14 Dec):** reopening a court (G1) goes into the next candidate; receptionists may close and reopen courts within their club (F1, resolved by aligning the phone with the website and the database). Weekly closures stay manager and up, as `staff_block_series` requires. Branch `aux/090-final-prep`. Evidence: `reopen-adversarial.mjs` **33 of 33** (3 caught by its control), owner journey **34 of 34**, club journeys **210**, revocation **11**, money adversarial **9 of 9**, all with 0144 applied last as in the release order.
 
 The comparison was made against the actual code, not earlier reports:
 - **Mobile:** `mobile/app/desk/**`, with every server call in `mobile/lib/desk/source.ts`.
@@ -54,10 +56,10 @@ Setup still needs the website: prices, club details, photos and logo, and coache
 | Arrivals, late arrival, no-show, undo | 1 | `mark_arrived`, `register_late_arrival`, `mark_no_show`, `undo_*` | |
 | Bookings affected by changed hours | 1 | `desk/hours` dry run lists them (`club_bookings_outside_hours_list`) | |
 | **Courts** | | | |
-| Close a court for a period | 1 | `desk/close` · `staff_block` (managers, owners) | A3 |
+| Close a court for a period | 1 | `desk/close` · `staff_block` (reception, managers, owners: rank 1, as the database) | A2, A3, P2–P4 |
 | Closure over a booking | 1 | refused by the database | A5 |
-| **Reopen a closed court** | **2 → 1** | calendar: tap a closure (managers, owners) · delete one `blocks` row | **Gap G1, corrected on `aux/090-overnight` `148be7d9`.** The call is the website's own (DayCalendar "Remove block"); no new contract. A10–A13 |
-| Recurring closures | 1 | `desk/hours` · `staff_block_series`, `staff_end_block_series` | |
+| **Reopen a closed court** | **1** | calendar: tap a closure (reception, managers, owners) · delete one `blocks` row | G1 corrected (`148be7d9`), widened to reception and hardened (`c47bc0e6`): an account that can no longer see the closure (removed from staff, another club, a player) is told "not allowed", never "already reopened". The call is the website's own (DayCalendar "Remove block"); no new contract. A8–A13, P2–P12, R1–R13 |
+| Recurring closures | 1 | `desk/hours` · `staff_block_series`, `staff_end_block_series` (managers, owners: rank 2 in the database) | R9; one weekly date can be reopened singly by any staff (R10), as on the website |
 | Opening hours, special dates | 1 | `desk/hours` · `club_set_hours` (dry run, then acknowledged count) | |
 | Review prices | 1 | read-only in `desk/settings`; every booking quotes from the server | |
 | Change prices | 5 | website `/staff/[slug]/settings` · `set_club_base_prices` | D6: edits stay on the website |
@@ -88,16 +90,16 @@ Setup still needs the website: prices, club details, photos and logo, and coache
 | G4 | Club-wide balances, owner money entries | yes | occasional | owner | a money screen section | later |
 | G5 | Prices, settings, coaches, logo | yes (website) | setup, not daily | — | — | website by decision (D6) |
 
-## Finding for Main and Paul (not changed by Aux)
+## F1 resolved (Paul, 14 Dec)
 
-**F1. Rule differences for closing and reopening courts.** The database lets any staff member, including receptionists, close a court (`staff_block`: `is_staff_of`) and remove a closure (RLS `blocks: staff delete`). The two clients differ:
+| Where | Close one court / reopen | Weekly closures |
+|---|---|---|
+| Database | any staff of the club (`staff_block` `is_staff_of`; `blocks: staff delete`) | rank 2 (`staff_block_series`, `staff_end_block_series`) |
+| Website | every staff member | manager and up |
+| Phone (`aux/090-final-prep`) | **reception, manager, owner** (`lib/desk/access.ts` `close_court: 1`) | manager and up (`settings_edit`) |
 
-| Where | Who may close or reopen a court |
-|---|---|
-| Website | every staff member (no rank check) |
-| Phone | managers and owners only (`lib/desk/access.ts` `close_court`, the 10 Dec D1 table) |
-| Database | any staff member (reception allowed: owner journey A2 and A8) |
+No backend change was needed or made. The server stays authoritative; the phone only stops hiding what the database allows.
 
-This is not an opening to people outside the club. It is an inconsistency inside it. **Decision needed:**
-- if receptionists should not close courts, Main tightens `staff_block` and the delete policy to rank 2 or more, and the website hides the controls;
-- if they should, the phone may offer it to everyone.
+## Small-phone usability (WS5)
+
+Reviewed on the 414 × 896 renders and at large text: every essential daily operation is reachable in at most three taps from the workspace overview. One weakness found and recorded, not changed: a closure is reopened by tapping the closed stretch in the calendar grid. A one-slot (30-minute) closure is a 40 × 120 pt target (44 pt rows less 4 pt margins; columns at least 128 pt), slightly under Apple's 44 pt guidance and above WCAG 2.5.8's 24 px; a two-hour closure is 172 pt tall. Booking cells have the same geometry. It is usable but not discoverable: the first-day guide (`docs/pilot/CLUB-OWNER-GUIDE-090.md`) says where it is. A "Closures" list on the close screen would be the smallest improvement; it is not needed for the pilot.

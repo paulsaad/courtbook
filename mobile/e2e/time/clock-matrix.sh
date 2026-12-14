@@ -2,7 +2,7 @@
 # WS6 (overnight 7→8 Dec): runs the time-sensitive unit and component tests with the PROCESS CLOCK moved (libfaketime,
 # '@' = the clock starts there and keeps running) and the DEVICE TIME ZONE changed (TZ), so a test or a piece of app
 # code that silently depends on "now" being a particular hour, date or zone fails here. LOCAL ONLY; nothing external.
-#   bash e2e/time/clock-matrix.sh [quick]          (from mobile/; needs faketime: apt-get install faketime)
+#   bash e2e/time/clock-matrix.sh [quick|summer]          (from mobile/; needs faketime: apt-get install faketime)
 # Rows: Beirut-local times on an ordinary day (00:00 06:00 12:00 20:00 21:00 23:00 23:30 23:59), month end, year end,
 # Lebanon's DST start (last Sunday of March, 00:00 → 01:00) and end (last Sunday of October), each in the phone zones
 # Asia/Beirut, Europe/Stockholm, UTC and America/New_York (a player abroad: the club's Beirut schedule must not move).
@@ -23,6 +23,7 @@ rows=(
   "summer 23:30 (15 Jul 2027)|2027-07-15 20:30:00" "summer 00:30 (16 Jul 2027)|2027-07-15 21:30:00"
   "summer month end 23:30 (31 Jul 2027)|2027-07-31 20:30:00")   # 14 Dec (T2): summer is UTC+3; 21:00-22:00Z is already the next Beirut day
 zones=("Asia/Beirut" "Europe/Stockholm" "UTC" "America/New_York")
+[ "${1:-}" = summer ] && { rows=("${rows[13]}" "${rows[14]}" "${rows[15]}"); zones=("Asia/Beirut" "UTC" "Europe/Stockholm"); }
 [ "${1:-}" = quick ] && { rows=("${rows[4]}" "${rows[6]}" "${rows[9]}"); zones=("Asia/Beirut" "Europe/Stockholm"); }
 bad=0
 for r in "${rows[@]}"; do label=${r%%|*}; at=${r#*|}
