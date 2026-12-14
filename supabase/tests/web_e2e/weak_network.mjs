@@ -8,6 +8,7 @@
 //      cancellation, the slot free again
 //   W5 two tabs, stale availability: tab B tries the time tab A just booked: refused with a clear message; no booking
 //   W6 session expired (cookies gone): Reserve does not book; the page asks to sign in
+// Days +10 to +13 only: run.sh's other journeys and controls book on days +4, +6, +8 and +9.
 //   W7 every page in this journey settles (no endless spinner) within 45 s on the slow profile
 // LOCAL ONLY (run.sh). Player: the fixtures' Rana Player (age, name and phone already set).
 import { spawnSync } from "node:child_process";
@@ -41,7 +42,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME, args
 try {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await ctx.addCookies(await cookiesFor(P));
   // W1 offline at Reserve
-  { const page = await ctx.newPage(); current = page; await page.goto(`${WEB}/club/batroun?date=${dayAt(8)}`, { waitUntil: "networkidle" });
+  { const page = await ctx.newPage(); current = page; await page.goto(`${WEB}/club/batroun?date=${dayAt(10)}`, { waitUntil: "networkidle" });
     const before = mine(); const { sheet } = await chooseFree(page, 0); await sheet.getByText(/\$\d/).first().waitFor({ timeout: 15000 });
     await ctx.setOffline(true); await reserveBtn(sheet).click(); await page.waitForTimeout(1500);
     const text = await sheet.innerText().catch(() => "");
@@ -52,7 +53,7 @@ try {
     check(new URL(page.url()).pathname.startsWith("/bookings/") && mine() === before + 1, "W1 back online, the same Reserve books it once", `${page.url()} ${mine()} vs ${before + 1}`);
     await page.close(); }
   // W2 lost answer
-  { const page = await ctx.newPage(); current = page; await page.goto(`${WEB}/club/batroun?date=${dayAt(9)}`, { waitUntil: "networkidle" });
+  { const page = await ctx.newPage(); current = page; await page.goto(`${WEB}/club/batroun?date=${dayAt(11)}`, { waitUntil: "networkidle" });
     const before = mine(); const { sheet } = await chooseFree(page, 1); await sheet.getByText(/\$\d/).first().waitFor({ timeout: 15000 });
     let dropped = 0; await page.route("**/rest/v1/rpc/reserve_quoted", async (r) => { if (dropped === 0) { dropped++; await r.fetch().catch(() => {}); return r.abort("connectionreset"); } return r.continue(); });
     await reserveBtn(sheet).click(); await page.waitForTimeout(2000);
@@ -63,7 +64,7 @@ try {
     check(new URL(page.url()).pathname.startsWith("/bookings/") && mine() === before + 1, "W2 Reserve again answers with THAT booking: still exactly one", `${page.url()} ${mine()}`);
     await page.close(); }
   // W3 double tap on a slow connection
-  { const page = await ctx.newPage(); current = page; await page.goto(`${WEB}/club/batroun?date=${dayAt(10)}`, { waitUntil: "networkidle" });
+  { const page = await ctx.newPage(); current = page; await page.goto(`${WEB}/club/batroun?date=${dayAt(12)}`, { waitUntil: "networkidle" });
     const before = mine(); const { sheet } = await chooseFree(page, 2); await sheet.getByText(/\$\d/).first().waitFor({ timeout: 15000 });
     const cdp = await ctx.newCDPSession(page); await cdp.send("Network.enable"); await cdp.send("Network.emulateNetworkConditions", SLOW);
     const b = reserveBtn(sheet); await b.click(); await b.click({ timeout: 1500 }).catch(() => {}); await b.click({ timeout: 1500 }).catch(() => {});
@@ -72,7 +73,7 @@ try {
     check(new URL(page.url()).pathname.startsWith("/bookings/"), "W7 the slow booking flow settles on the booking page (no endless spinner, under 45 s)", page.url());
     await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await page.close(); }
   // W4 lost answer on Cancel
-  { const id = q(`select id from bookings where player_id = '${P}' and status = 'confirmed' and start_at > now() + interval '7 days' order by start_at limit 1`);
+  { const id = q(`select id from bookings where player_id = '${P}' and status = 'confirmed' and (start_at at time zone '${TZ}')::date = '${dayAt(10)}' order by created_at desc limit 1`);   // W1's own booking
     const page = await ctx.newPage(); current = page; await page.goto(`${WEB}/bookings/${id}`, { waitUntil: "networkidle" });
     let dropped = 0; await page.route("**/rest/v1/rpc/cancel_booking", async (r) => { if (dropped === 0) { dropped++; await r.fetch().catch(() => {}); return r.abort("connectionreset"); } return r.continue(); });
     await page.getByRole("button", { name: /^Cancel/ }).first().click(); await page.waitForTimeout(500);
@@ -86,7 +87,7 @@ try {
     check(q(`select count(*) from bookings where id = '${id}' and status = 'cancelled'`) === "1", "W4 one cancellation, recorded once");
     await page.close(); }
   // W5 two tabs, stale availability
-  { const A = await ctx.newPage(), B = await ctx.newPage(); current = B; const url = `${WEB}/club/batroun?date=${dayAt(11)}`;
+  { const A = await ctx.newPage(), B = await ctx.newPage(); current = B; const url = `${WEB}/club/batroun?date=${dayAt(13)}`;
     await A.goto(url, { waitUntil: "networkidle" }); await B.goto(url, { waitUntil: "networkidle" });
     const { sheet: sa, label } = await chooseFree(A, 3); const sbB = await (async () => { const cell = B.getByRole("button", { name: label, exact: true }); for (let i = 0; i < 6; i++) { await cell.click().catch(() => {}); if (await B.getByRole("dialog", { name: "Book this time" }).waitFor({ timeout: 4000 }).then(() => true, () => false)) return B.getByRole("dialog", { name: "Book this time" }); } return null; })();
     await sa.getByText(/\$\d/).first().waitFor({ timeout: 15000 }); await sbB?.getByText(/\$\d/).first().waitFor({ timeout: 15000 });
@@ -98,7 +99,7 @@ try {
     await A.close(); await B.close(); }
   // W6 session expired
   { const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true }); await c2.addCookies(await cookiesFor(P));
-    const page = await c2.newPage(); current = page; await page.goto(`${WEB}/club/batroun?date=${dayAt(12)}`, { waitUntil: "networkidle" });
+    const page = await c2.newPage(); current = page; await page.goto(`${WEB}/club/batroun?date=${dayAt(13)}`, { waitUntil: "networkidle" });
     const before = mine(); const { sheet } = await chooseFree(page, 4); await sheet.getByText(/\$\d/).first().waitFor({ timeout: 15000 });
     await c2.clearCookies(); await reserveBtn(sheet).click(); await page.waitForTimeout(3000);
     const t = await page.locator("body").innerText();
