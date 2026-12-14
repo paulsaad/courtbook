@@ -213,7 +213,7 @@ function CellView({ cell, courtName, tz, marks, top, h, onFree, onClosed, onBook
     // 14 Dec (WS4/WS5 Journey A): a court closure (a block, not the opening hours) can be reopened from the phone by any staff
     // of the club, as on the website (Paul 14 Dec). Closed hours and closed dates are changed in Hours & closures.
     if (cell.block && !cell.past && onClosed) {
-      // 15 Dec (WS6): a visible cue that this closure opens (chevron on the title line, "Tap for details" when there is room)
+      // 15 Dec (WS6): a visible cue that this closure opens (chevron on the title line, "Details" when there is room; it fits at the largest text)
       const tappable = (
         <>
           <View style={st.closedRow}>
@@ -221,7 +221,7 @@ function CellView({ cell, courtName, tz, marks, top, h, onFree, onClosed, onBook
             <Text style={st.closedMore} accessible={false}>›</Text>
           </View>
           {h > 50 && cell.block.reason ? <Text variant="caption" style={{ color: color.ink }} numberOfLines={h > 90 ? 2 : 1}>{cell.block.reason}</Text> : null}
-          {h > 70 ? <Text variant="caption" style={st.closedHint} numberOfLines={1}>Tap for details</Text> : null}
+          {h > 70 ? <Text variant="caption" style={st.closedHint} numberOfLines={1}>Details</Text> : null}
         </>
       );
       return (
