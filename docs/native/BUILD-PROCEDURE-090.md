@@ -142,3 +142,56 @@ check. A 0.8.0 update dispatched again from `build/080-c9` would still lack it. 
 | Push malfunction | Main sets `push_delivery` off (the server stops sending at once); then an update removes the switch. Already-delivered notifications stay in the tray until read or cleared | Paul + Main |
 | Wrong database compatibility | The app refuses a variant/project mismatch at start; the build guard refuses the build. If an update reached the wrong runtime it would not load (runtime pinned). Roll back the update; the database is not touched | Paul + Main |
 | Failed store submission | Nothing on staging changes; fix metadata or binary and resubmit a new build number. Never reuse a build number | Paul |
+
+## 9. Final values for the 0.9.0 staging builds (15 Dec, WS11) — supersedes the p8 names above
+
+Prepared only. Nothing has been built or run. Every value was read from the release candidate's own files (app `mobile/` tree `66c156fa`, identical in Main's rc1 #484 `3e72d115`) or from GitHub run logs.
+
+| Item | Value | How verified |
+|---|---|---|
+| Build numbers | **Android 4, iOS 5** | runs 21 (Android 2→3) and 23 (iOS 3→4) logs; no build run since (latest `mobile-build.yml` run is #23, 10 Dec). Builds started outside GitHub (EAS directly) are not visible from here: Paul confirms on expo.dev that the latest staging builds are Android 3 and iOS 4 |
+| Identifiers | `app.matchslot.mobile.staging` (both), name "MatchSlot Staging", scheme `matchslot-staging`, EAS project `e55084d2…` | release manifest (staging) |
+| Channel / environment | `staging` / EAS environment `development`, `APP_VARIANT=staging`, distribution internal, `autoIncrement`, `appVersionSource: remote` | `eas.json` |
+| Version / runtime | 0.9.0 / 0.9.0 (`runtimeVersion.policy: appVersion`) | release manifest |
+| Backend | staging project `pwznauyioqykdwodwpvx`; the app refuses to start if the bundle's database and the installed variant disagree | `lib/variant.ts`; `.github/scripts/eas-app-env.sh` takes the staging URL and key from repository secrets |
+| Native fingerprints | staging `8bc51445fe839a8fd6442c7787a03dbb27db6462`, pilot `76f56534835646eca7f6b8658f8260a99fa7c37a` (clean `npm ci`; identical before and after numbering) | `release-manifest.mjs generate` |
+| Clean install | the workflow runs `npm ci`; the fingerprint is refused unless `node_modules` equals the lockfile | `release-manifest.mjs` |
+| Credentials | same EAS-managed Android keystore and iOS ad hoc distribution as builds 3/4; CI "credentials" job green on 15 Dec | CI; Paul confirms on expo.dev that the iOS ad hoc profile has not expired and still lists the iPhone 11 |
+| Native map | `@maplibre/maplibre-react-native` 11.5.2 in `app.json` plugins; autolinked on both platforms in a local prebuild | prebuild (14 Dec) |
+| Arabic | `./plugins/withLtrLayout` (English LTR interface; Arabic content shown correctly) | `app.json` |
+| Production exclusions | sample club, emulator-only modules and E2E markers absent from real release exports (Android and iOS), with positive controls | `scripts/check-release-excludes.sh` (CI "checks" job) |
+| Disabled features | push, photo uploads and fee payments: not set in any profile, workflow or committed `.env`; `approvedFeatures` approves none | `expected-delta.sh`, `buildGuard.js` |
+| Preview dependencies | none in `package.json` (no react-native-web, test or mock libraries); `expo-web-browser` is the in-app browser for map credits and is intended | `package.json` |
+
+**Order (agreed with Main on #483, 15 Dec):**
+1. Independent review of rc1 (`REVIEW-INDEX-090.md`).
+2. The promotion commit is made: 14 `git mv`, `release_set.sh` and `requirements.json` numbered. It is checked by `promote_090.sh verify` and `post-freeze-check.sh <rc1> <promoted>`.
+3. Paul **freezes that promoted commit**.
+4. Backup.
+5. Staging migrations 0136–0149 (Main's workflow, one file at a time).
+6. The stage record `deployed-stages.txt` `staging=0149` is committed. It is the only change allowed after the freeze: `post-freeze-check.sh <frozen> <build>`.
+7. Website deployment.
+8. Build preflight: runs 1 and 2 below, `checks_only`.
+9. Authorized builds: runs 3 and 4.
+10. Installation (`INSTALL-ROLLBACK-090.md`).
+11. Physical acceptance.
+
+**Runs.** Use the workflow from the branch holding the build commit (frozen + stage record):
+
+| Run | app | platform | checks_only |
+|---|---|---|---|
+| 1 | `staging` | `android` | **true** |
+| 2 | `staging` | `ios` | **true** |
+| 3 | `staging` | `android` | false |
+| 4 | `staging` | `ios` | false |
+
+The workflow's default for "app" is **live**. Select **staging** every time.
+
+Before runs 3 and 4:
+
+```
+CONTRACT_REF=<reviewed commit> bash scripts/release/release-verify.sh <build commit> numbered --integrated
+bash scripts/release/post-freeze-check.sh <frozen commit> <build commit>
+```
+
+Both must say PASS. Send me the run links of 1 and 2; I read every step before you start 3.

@@ -6,6 +6,14 @@ import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
 import { CALL_TIMEOUT_MS } from "../lib/reserve";
 import { MESSAGES, PendingReservations, ownerBoundLookup, QUIET_MS, RECHECK_MS, SEND_WINDOW_MS, SERVER_STATEMENT_TIMEOUT_MS, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
 
+// 15 Dec (Jest open-handle finding, WS16): every store this file makes is disposed after each test. A store holding an
+// unresolved attempt re-checks every 30 s (lib/pendingReservation.ts schedule); the app keeps ONE store for its whole
+// lifetime, but these tests make many, and an undisposed one kept the Jest process alive indefinitely.
+const madeStores: PendingReservations[] = [];
+class TrackedStore extends PendingReservations { constructor(d: ConstructorParameters<typeof PendingReservations>[0]) { super(d); madeStores.push(this); } }
+afterEach(() => { for (const s of madeStores.splice(0)) s.dispose(); });
+
+
 /**
  * The unresolved-reservation store on its own, with a fake phone storage, a fake database and a
  * clock under the test's control. Each requirement from the 2026-11-14 review has a test here.
@@ -58,7 +66,7 @@ function world() {
     disk, db, deps, reserveCalls, lookups, lookupAuth,
     authLost: () => authLost,
     failWrites: (v: boolean) => { failWrites = v; },
-    store: () => (latest = new PendingReservations(deps)),
+    store: () => (latest = new TrackedStore(deps)),
     reserveAuth,
     sessionAs: (id: string | null) => { sessionOverride = { id }; },
     tick: (ms: number) => { clock += ms; },

@@ -24,6 +24,14 @@ import { UnverifiedBookings } from "../lib/unverifiedBookings";
 import { payGate } from "../lib/payGate";
 import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
 
+// 15 Dec (Jest open-handle finding, WS16): every store this file makes is disposed after each test. A store holding an
+// unresolved attempt re-checks every 30 s (lib/pendingReservation.ts schedule); the app keeps ONE store for its whole
+// lifetime, but these tests make many, and an undisposed one kept the Jest process alive indefinitely.
+const madeStores: PendingReservations[] = [];
+class TrackedStore extends PendingReservations { constructor(d: ConstructorParameters<typeof PendingReservations>[0]) { super(d); madeStores.push(this); } }
+afterEach(() => { for (const s of madeStores.splice(0)) s.dispose(); });
+
+
 const U = "u1";
 const sel = (key: string, start: string): Selection => ({
   key, mode: "at_desk", clubId: "club", clubName: "Batroun Padel", timezone: "Asia/Beirut", courtId: "court-1", courtName: "Padel 1",
@@ -81,11 +89,11 @@ describe("successor: damaged reservation recovery record → nothing new until c
 
   test("control: an UNDAMAGED record blocks a second reservation after restart", async () => {
     const w = world();
-    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     expect(await s1.submit(A, U)).toBe("sent"); await settle();
     expect(w.db.size).toBe(1);
     s1.dispose();
-    const s2 = new PendingReservations(w.deps); await s2.setUser(U); await settle();     // restart
+    const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();     // restart
     expect(s2.mine()?.token).toBe("tok-1");
     w.setLost(false);
     expect(await s2.submit(B, U)).toBe("blocked");
@@ -94,12 +102,12 @@ describe("successor: damaged reservation recovery record → nothing new until c
 
   test.each(damages)("%s: the record is KEPT, nothing new is sent until the player has checked; then it works", async (_name, damage) => {
     const w = world();
-    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     expect(await s1.submit(A, U)).toBe("sent"); await settle();
     expect(w.db.size).toBe(1);                                   // 1. committed, answer lost
     s1.dispose();                                                // 2. terminated
     damage();                                                    // 3. damaged
-    const s2 = new PendingReservations(w.deps); await s2.setUser(U); await settle();     // 4. restart
+    const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();     // 4. restart
     expect(s2.getState().damaged).toBe(true);
     w.setLost(false);
     expect(await s2.submit(B, U)).toBe("blocked"); await settle();
@@ -116,11 +124,11 @@ describe("successor: damaged reservation recovery record → nothing new until c
 
   test("a damaged record that READS again later is shown and checked, not cleared", async () => {
     const w = world();
-    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle(); s1.dispose();
     const saved = new Map(mockKeystore);
     mockKeystore.delete(`${KEY}__0`);
-    const s2 = new PendingReservations(w.deps); await s2.setUser(U); await settle();
+    const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();
     expect(s2.getState().damaged).toBe(true);
     for (const [k, v] of saved) mockKeystore.set(k, v);          // readable again (e.g. a transient keystore problem)
     expect(await s2.reviewDamaged(U)).toBe("reconciled");
@@ -130,10 +138,10 @@ describe("successor: damaged reservation recovery record → nothing new until c
 
   test("records written by candidate 8 itself still read (format unchanged)", async () => {
     const w = world();
-    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle(); s1.dispose();
     expect(await ChunkedSecureStore.getItemChecked(storageKey(U))).toBe(await ChunkedSecureStore.getItem(storageKey(U)));
-    const s2 = new PendingReservations(w.deps); await s2.setUser(U); await settle();
+    const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();
     expect(s2.mine()?.token).toBe("tok-1");
   });
 });
@@ -145,11 +153,11 @@ describe("successor: a storage READ EXCEPTION on the reservation record fails cl
     ["persistent (still failing at the tap)", true, "not-saved"],
   ])("%s → %s, nothing sent", async (_n, persists, want) => {
     const w = world();
-    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle();
     s1.dispose();
     mockReadFails = (k) => k.startsWith(KEY);
-    const s2 = new PendingReservations(w.deps); await s2.setUser(U); await settle();
+    const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();
     expect(s2.mine()).toBeNull();                                // the screen shows no unresolved attempt meanwhile
     if (!persists) mockReadFails = null;
     w.setLost(false);
@@ -218,10 +226,10 @@ describe("successor: damaged unverified-booking record → the payment gate", ()
 describe("successor: the check before unlocking a damaged record", () => {
   beforeEach(() => { mockKeystore.clear(); mockReadFails = null; mockGate = null; });
   async function damagedStore(w: ReturnType<typeof world>) {
-    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle(); s1.dispose();
     mockKeystore.delete(`${KEY}__0`);
-    const s2 = new PendingReservations(w.deps); await s2.setUser(U); await settle();
+    const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();
     expect(s2.getState().damaged).toBe(true);
     return s2;
   }
@@ -285,7 +293,7 @@ describe("successor: the check before unlocking a damaged record", () => {
     w.tick(SEND_WINDOW_MS + QUIET_MS);
     expect(await s.reviewDamaged(U)).toBe("ready");
     s.dispose();
-    const s3 = new PendingReservations(w.deps); await s3.setUser(U); await settle();
+    const s3 = new TrackedStore(w.deps); await s3.setUser(U); await settle();
     expect(s3.getState().damaged).toBe(true);
     expect(s3.getState().damagedReview ?? null).toBeNull();
     expect(await s3.acknowledgeDamaged(U)).toBe(false);
@@ -306,11 +314,11 @@ describe("successor: the check before unlocking a damaged record", () => {
 
   test("automatic reconciliation: on reconnect, a record that reads again becomes the unresolved attempt", async () => {
     const w = world();
-    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle(); s1.dispose();
     const saved = new Map(mockKeystore);
     mockKeystore.delete(`${KEY}__0`);
-    const s2 = new PendingReservations(w.deps); await s2.setUser(U); await settle();
+    const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();
     for (const [k, v] of saved) mockKeystore.set(k, v);
     s2.recheckIfWaiting(); await settle();
     expect(s2.getState().damaged).toBe(false);
@@ -352,11 +360,11 @@ describe("successor: the check before unlocking a damaged record", () => {
 
   test("the damage was resolved meanwhile (record readable again): it is checked, not cleared", async () => {
     const w = world();
-    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle(); s1.dispose();
     const saved = new Map(mockKeystore);
     mockKeystore.delete(`${KEY}__0`);
-    const s = new PendingReservations(w.deps); await s.setUser(U); await settle();
+    const s = new TrackedStore(w.deps); await s.setUser(U); await settle();
     w.tick(SEND_WINDOW_MS + QUIET_MS);
     expect(await s.reviewDamaged(U)).toBe("ready");
     for (const [k, v] of saved) mockKeystore.set(k, v);

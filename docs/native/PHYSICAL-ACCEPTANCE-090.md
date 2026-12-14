@@ -1,9 +1,36 @@
-# MatchSlot 0.9.0: phone tests for Paul (Galaxy A17 and iPhone 11), revision 4 (15 Dec)
+# MatchSlot 0.9.0: phone tests for Paul (Galaxy A17 and iPhone 11), revision 5 (15 Dec)
+
+**Revision 5 (WS13): corrected times.** Revision 4 said "3 h 20 min" for sessions 1–6; the sessions add up to 3 h.
+
+| # | Session | Minutes | Group |
+|---|---|---|---|
+| 1 | Installation and smoke test | 25 | **first** |
+| 3 | Running a club from the phone | 40 | **first** |
+| 2 | Booking, done properly | 35 | core |
+| 4 | Map | 30 | core |
+| 5 | Screen reader, large text, keyboard | 35 | core |
+| 6 | Arabic | 15 | core |
+| 7 | Notifications | 40 | only after push is authorized |
+| 8 | Profile photos | 20 | only after photos are authorized |
+
+- **Core acceptance (1–6): 3 h 00 min.** Start with **1 then 3: 65 min**, the two that matter most.
+- **Notifications and photos (7–8): 1 h 00 min**, each after its own authorization.
+- **Everything: 4 h 00 min.**
+
+Not combined further:
+- Session 6 (Arabic) could run inside 5, but 5 changes the text size and screen reader, which would hide Arabic layout faults. It stays a separate 15 min.
+- Nothing asks you to repeat what the computer already proved (concurrent bookings, permissions, database rules).
+
+**If a row fails:**
+1. Take a screenshot of the screen as it is (and of the other phone if the row uses both).
+2. Note the row ID (for example 3.7), the time, and the account.
+3. Take a screenshot of Profile's bottom rows (version, build, commit) once per session.
+4. Stop that session at its stopping point and send the screenshots. Do not retry the same row more than once; a second attempt can hide what went wrong.
 
 Revision 4 (WS49–WS51): eight short **resumable** sessions. Each one ends at a clear stopping point and leaves nothing
 half-done on the phones, so they can be spread over several evenings. Nothing here repeats an automated database test:
-each row checks something only a real phone, a real network or a real person can show. Sessions 1–6 together take about
-**3 h 20 min**; 7 and 8 come only after their own authorization.
+each row checks something only a real phone, a real network or a real person can show. Sessions 1–6 together take
+**3 h 00 min** (corrected in revision 5); 7 and 8 come only after their own authorization (1 h 00 min).
 
 **Start only after:** staging promoted to 0149, the staging website deployed, builds Android 4 and iOS 5 installed, the
 fixtures below loaded. Nothing in this plan is authorized yet. ⇄ = both phones; 1 = one phone.
