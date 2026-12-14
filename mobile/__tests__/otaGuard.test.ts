@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { numberedGuard } from "./fixtures/otaTree";
+import { realStage } from "./fixtures/releaseStage";
 
 const S = "https://pwznauyioqykdwodwpvx.supabase.co", L = "https://lgujfbwunokobjxlvpuf.supabase.co";
 const dir = mkdtempSync(join(tmpdir(), "ota-"));
@@ -39,9 +40,14 @@ describe("OTA guard", () => {
     expect(run("prod", `X=1`).code).toBe(1);
     expect(spawnSync("node", [join(__dirname, "..", "scripts", "ota-guard.mjs"), "staging", "/nonexistent"]).status).toBe(1);
   });
-  it("final review item 2: the real tree refuses a correct update while the database changes are drafts", () => {
+  it("final review item 2: the real tree, by its stage: a correct update is refused while the database changes are drafts, allowed once they are numbered", () => {
+    // 15 Dec (#487): judged by the tree's own release stage (fixtures/releaseStage.ts; a mixed tree throws there)
     const r = run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\n`, undefined, join(__dirname, "..", "scripts", "ota-guard.mjs"));
-    expect(r.code).toBe(1); expect(r.out).toMatch(/Database: the database stage s8 .* not numbered yet/);
+    if (realStage().state === "drafts") { expect(r.code).toBe(1); expect(r.out).toMatch(/Database: the database stage s8 .* not numbered yet/); }
+    else { expect(r.out).not.toMatch(/not numbered yet/); expect(r.code).toBe(0); }
+    // either way, the same real guard still refuses the live database and a switch on the staging channel
+    expect(run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${L}\n`, undefined, join(__dirname, "..", "scripts", "ota-guard.mjs")).code).toBe(1);
+    expect(run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_PUSH=1\n`, undefined, join(__dirname, "..", "scripts", "ota-guard.mjs")).code).toBe(1);
   });
 });
 

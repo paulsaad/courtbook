@@ -122,9 +122,19 @@ jobs:
       # Pilot tree only (Aux, 11 Dec): the 0.9.0 app against the TARGET stage Main's release order names (STAGE_PLAN, drafts
       # applied in order on 0135). A second gate, never a replacement: the step above still fails until the drafts are
       # promoted to migrations, which is the intended block.
+      # 15 Dec (#487): by the tree's stage. While the reviewed drafts exist, the s7 target is built from them as before.
+      # Once they are numbered (promote_090.sh), the target IS the migrations folder, which the step above already runs
+      # at its newest file; this step then only proves 0149 is there. A tree with neither is refused (mixed state).
       - name: This app at the 0.9.0 target stage s7 (gate)
         if: always()
-        run: STAGE_PLAN=supabase/tests/club090/stage_plan.txt REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:s7:s7"
+        run: |
+          if ls supabase/drafts/*.sql >/dev/null 2>&1; then
+            STAGE_PLAN=supabase/tests/club090/stage_plan.txt REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:s7:s7"
+          elif ls supabase/migrations/0149_internal_helper_grants.sql >/dev/null 2>&1; then
+            echo "numbered stage: no drafts; the 0.9.0 target is supabase/migrations up to 0149, run by the step above"
+          else
+            echo "neither the reviewed drafts nor numbered 0149: not a release state"; exit 1
+          fi
       - name: What an app build needs from each database (information, not a gate)
         run: |
           latest=$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | cut -c1-4)
