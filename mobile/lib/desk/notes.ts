@@ -5,6 +5,7 @@ const TEXT: Record<string, string> = {
   note_too_long: `A note can be at most ${NOTE_MAX} characters.`,
   too_many_notes: "This booking already has 50 notes.",
   too_late_ask_owner: "Only its author can withdraw a note, within 24 hours. Ask the owner.",
+  customer_removed: "This customer's details were removed: no new notes can be added.",
   request_conflict: "That note was already sent differently. Close the booking and open it again.",
   forbidden: "You no longer have access to this club's notes.",
 };

@@ -79,5 +79,7 @@ describe("a note can't leak", () => {
   it("refusals in words", () => {
     expect(noteErrorText("too_late_ask_owner")).toMatch(/24 hours/);
     expect(noteErrorText("timeout")).toMatch(/not sure/);
+    // 15 Dec (WS4, cross-platform): a definite refusal, as on the website: never the "not sure it was saved" text
+    expect(noteErrorText("P0001: customer_removed")).toBe("This customer's details were removed: no new notes can be added.");
   });
 });
