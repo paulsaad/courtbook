@@ -9,31 +9,29 @@ export type Proposal = {
   from_court: string; from_start: string; from_end: string; to_court: string; to_start: string; to_end: string;
   price: number; current_price: number; expires_at: string; failure: string | null;
 };
-export type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }>;
 export type Decision = { kind: "accepted" } | { kind: "failed"; reason: string } | { kind: "expired" } | { kind: "declined" } | { kind: "unknown" };
 
 export function proposalRows(data: unknown): Proposal[] {
   if (!Array.isArray(data)) return [];
   return data.map((r) => ({ ...(r as Proposal), price: Number((r as Proposal).price), current_price: Number((r as Proposal).current_price) }));
 }
-/** accept_reschedule answers {status, reason}; anything not understood is "unknown" — never assumed accepted. */
-export async function accept(rpc: Rpc, proposalId: string): Promise<Decision> {
-  try {
-    const { data, error } = await rpc("accept_reschedule", { p_proposal: proposalId });
-    if (error) return { kind: "unknown" };
-    const o = (data ?? {}) as { status?: unknown; reason?: unknown };
-    if (o.status === "accepted") return { kind: "accepted" };
-    if (o.status === "expired") return { kind: "expired" };
-    if (o.status === "failed") return { kind: "failed", reason: typeof o.reason === "string" ? o.reason : "unknown" };
-    return { kind: "unknown" };
-  } catch { return { kind: "unknown" }; }
+type Answer = { data: unknown; error: { message?: string } | null };
+/** accept_reschedule answers {status, reason}; anything not understood is "unknown" — never assumed accepted. The
+ *  calls themselves are written out where they are made (named functions only: the stage-compat check reads them). */
+export function readAccept(r: Answer): Decision {
+  if (r.error) return { kind: "unknown" };
+  const o = (r.data ?? {}) as { status?: unknown; reason?: unknown };
+  if (o.status === "accepted") return { kind: "accepted" };
+  if (o.status === "expired") return { kind: "expired" };
+  if (o.status === "failed") return { kind: "failed", reason: typeof o.reason === "string" ? o.reason : "unknown" };
+  return { kind: "unknown" };
 }
-export async function decline(rpc: Rpc, proposalId: string): Promise<Decision> {
-  try {
-    const { data, error } = await rpc("decline_reschedule", { p_proposal: proposalId });
-    if (error) return { kind: "unknown" };
-    return data === "declined" ? { kind: "declined" } : { kind: "unknown" };
-  } catch { return { kind: "unknown" }; }
+export function readDecline(r: Answer): Decision {
+  if (r.error) return { kind: "unknown" };
+  return r.data === "declined" ? { kind: "declined" } : { kind: "unknown" };
+}
+export async function settle(call: () => PromiseLike<Answer>, read: (r: Answer) => Decision): Promise<Decision> {
+  try { return read(await call()); } catch { return { kind: "unknown" }; }
 }
 /** The proposal a booking page shows: the open one for this booking, or the latest decided one. */
 export function proposalFor(rows: Proposal[], bookingId: string): Proposal | null {
