@@ -29,6 +29,14 @@ for S in $stages; do
     n=$(basename "$f"); [[ "${n:0:4}" > "$S" ]] && continue
     $PSQL -d $db -v ON_ERROR_STOP=1 -1 -f /dev/stdin <"$f" >/dev/null || { echo "stage $S: $n failed"; exit 2; }
   done
+  # WS35 (11 Dec): STAGE_PLAN=<file> of lines "<label> <draft path> ...": a stage named by a label (letters first, so
+  # every numbered migration sorts below it and is applied) then gets those drafts, in that order, each in its own
+  # transaction. Intermediate 0.9.0 release stages, local only; without STAGE_PLAN nothing changes.
+  if [ -n "${STAGE_PLAN:-}" ]; then
+    for d in $(awk -v s="$S" '$1 == s && $1 !~ /^#/ { for (i = 2; i <= NF; i++) print $i }' "$STAGE_PLAN"); do
+      $PSQL -d $db -v ON_ERROR_STOP=1 -1 -f /dev/stdin <"$root/$d" >/dev/null || { echo "stage $S: $d failed"; exit 2; }
+    done
+  fi
   $PSQL -At -d $db -f /dev/stdin <"$web/catalog.sql" >"$work/cat_$S.json"
   $PSQL -d postgres -c "drop database $db" >/dev/null 2>&1
 done

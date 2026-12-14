@@ -60,6 +60,8 @@ const NOTICE_MS = 5_000;    // 0119 notice delivery: its own budget, after every
 const RECOVERY_MS = 4_000;  // 0123 confirmation recovery: its own budget, after notice delivery; never changes this run's status
 const PUSH_MAINT_MS = 2_000; // 0124 retention (push data, read provenance): last, only with time left; never changes this run's status
 const PUSH_MAINT_BEFORE_MS = 55_000;   // a run already this long skips it; the next run (15 min) prunes instead
+const CLUB_RETENTION_MS = 2_000;        // 0145 note retention (WS2): its own budget, after the push retention
+const CLUB_RETENTION_BEFORE_MS = 56_000;   // a run already this long skips it; the next run erases instead
 
 /** Why a run that got past the due list still answers 500 (codes only, never an account id). */
 type Problem = "records_failed" | "attention_check" | "alert_marking" | "heartbeat" | "apple_tokens";
@@ -177,7 +179,26 @@ async function runAuthorised(): Promise<NextResponse> {
     if (!pm.done) await report("pushRetentionFailed", "push", { code: pm.reason });
     pushRetention = pm.done ? pm.value : "failed";
   }
-  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}), ...(notices ? { notices } : {}), ...(confirmations ? { confirmations } : {}), ...(pushRetention ? { pushRetention } : {}) };
+  // 0145 (WS2, review of #435 round 2): the clubs' 400-day retention of booking notes runs HERE too, after the push
+  // retention, in its own budget, batched (club_retention_maintenance: at most 5,000 notes per run, idempotent: what is
+  // left is erased next run). A failure is recorded in the database (record_club_retention_failure, read by
+  // club_retention_health on the admin page) and reported; notes still holding text after 401 days are reported as
+  // overdue. Never changes this run's status. Before 0145 the function does not exist: nothing reported, no key.
+  let clubRetention: Record<string, number> | "failed" | undefined;
+  if (Date.now() - started < CLUB_RETENTION_BEFORE_MS) {
+    const cr = await bounded(CLUB_RETENTION_MS, async () => {
+      const { createAdminClient } = await import("@/lib/supabase/admin");
+      const admin = createAdminClient({ timeoutMs: CLUB_RETENTION_MS });
+      const r = await admin.rpc("club_retention_maintenance", {});
+      if (r.error && isMissingFunction(r.error)) return undefined;
+      if (r.error) { await admin.rpc("record_club_retention_failure", { p_code: r.error.code ?? "error" }); throw new Error(r.error.code ?? "error"); }
+      return (r.data ?? {}) as Record<string, number>;
+    });
+    if (!cr.done) await report("clubRetentionFailed", "club", { code: cr.reason });
+    else if (cr.value && Number(cr.value.notes_overdue ?? 0) > 0) await report("clubRetentionOverdue", "club", { code: "overdue" });
+    clubRetention = cr.done ? cr.value : "failed";
+  }
+  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}), ...(notices ? { notices } : {}), ...(confirmations ? { confirmations } : {}), ...(pushRetention ? { pushRetention } : {}), ...(clubRetention ? { clubRetention } : {}) };
   // the heartbeat: only a run that got this far counts (a failing run lets the app's one-step closing pause)
   const beat = await deps.rpc("record_deletion_worker_run", { p_counts: summary });
   if (beat.error) {

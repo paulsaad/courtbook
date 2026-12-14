@@ -7,6 +7,8 @@ import type { ReadinessRow } from "@/components/ClubReadiness";
 import { isMissingFunction } from "@/lib/missingFunction";
 import { loadRefDataChecked as loadRefData, loadTownChecked as loadTown } from "@/lib/refData";
 import WorkNav from "@/components/WorkNav";
+import PortalShell from "@/components/club/PortalShell";
+import { type MyClub } from "@/lib/club/portal";
 
 export default async function StaffSettingsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -34,5 +36,12 @@ export default async function StaffSettingsPage({ params }: { params: Promise<{ 
   const { data: media } = loaded(await supabase.from("club_media")
     .select("id, kind, path, external_url, caption, sort, width, height").eq("club_id", club.id).order("sort"), "this club's settings");
 
-  return <><WorkNav area="staff" slug={slug} clubName={club.name} active="settings" /><ClubSettings club={club} courts={courts ?? []} rules={rules ?? []} staff={(staff ?? []) as { profile_id: string; name: string | null; email: string }[]} coaches={(coachReqs ?? []) as { coach_id: string; name: string | null; sports: string[]; price_usd: number; status: string }[]} isAdmin={isAdmin} backHref={`/staff/${slug}`} areas={ref.areas} sports={ref.sports} town={town} media={(media ?? []) as ClubMedia[]} readiness={readiness} /></>;
+  const editor = <ClubSettings club={club} courts={courts ?? []} rules={rules ?? []} staff={(staff ?? []) as { profile_id: string; name: string | null; email: string }[]} coaches={(coachReqs ?? []) as { coach_id: string; name: string | null; sports: string[]; price_usd: number; status: string }[]} isAdmin={isAdmin} backHref={`/staff/${slug}`} areas={ref.areas} sports={ref.sports} town={town} media={(media ?? []) as ClubMedia[]} readiness={readiness} />;
+  // B9 (0.9.0): a club member edits inside the club workspace; the club list (my_clubs, draft 0142) only chooses the
+  // frame: if it cannot be read, or for a platform administrator, the 0.8.0 frame is kept (the editor is never hidden)
+  const { data: mine } = await supabase.rpc("my_clubs");
+  const myClubs = (mine ?? []) as MyClub[];
+  const member = myClubs.find((c) => c.slug === slug);
+  if (member) return <PortalShell club={member} clubs={myClubs} active="setup" title="Edit club settings" subtitle="Changes apply at once; set-up shows what is still missing">{editor}</PortalShell>;
+  return <><WorkNav area="staff" slug={slug} clubName={club.name} active="settings" />{editor}</>;
 }

@@ -12,7 +12,9 @@ import { SavedAreaChips } from "@/components/SavedAreas";
 import FavouriteHeart, { FavouriteMessage } from "@/components/FavouriteHeart";
 import { areaFromPrefs, prefsFromArea, usePlaying } from "@/lib/playing";
 import { clubPoint, coarsen, distanceLabel, sortByDistance, type LatLng, type PlayingArea } from "@/lib/places";
-import { IconSearch } from "@/components/Icons";
+import { IconChevron, IconSearch } from "@/components/Icons";
+import { SportIcon } from "@/components/SportIcon";
+import { ClubLogo, useClubLogos } from "@/components/ClubLogo";
 import BookSheet, { type SheetClub } from "./BookSheet";
 import { placeLine } from "@/app/club/[slug]/ClubHeader";
 import { sportLabel } from "@/lib/labels";
@@ -22,7 +24,7 @@ export type { DaySlot } from "./availability";
 type Resume = { at: string; court: string; dur: number | null; club?: SheetClub | null } | null;
 type Sheet = { club: SheetClub; at: string; courts: CourtAt[]; courtId: string; minutes: number | null };
 const sheetClub = (c: ClubDay): SheetClub => ({ id: c.club_id, name: c.club_name, slug: c.slug, slot_minutes: c.slot_minutes, min_minutes: c.min_minutes, max_minutes: c.max_minutes,
-  service_fee_usd: Number(c.service_fee_usd), hold_minutes: c.hold_minutes, cancel_cutoff_hours: c.cancel_cutoff_hours, timezone: c.timezone });
+  service_fee_usd: Number(c.service_fee_usd), hold_minutes: c.hold_minutes, cancel_cutoff_hours: c.cancel_cutoff_hours, timezone: c.timezone, is_demo: c.is_demo === true });
 
 const TZ = "Asia/Beirut";
 const reqKey = (d: string, q: string, p: Prefs) => `${d}|${q}|${p.gov ?? ""}|${p.district ?? ""}|${p.sport ?? ""}`;   // a town narrows the district's answer on the page
@@ -47,10 +49,12 @@ function locate(): Promise<LatLng | "denied" | "unavailable"> {
   });
 }
 
-export default function CourtsDay({ areas, sports, today, date: initialDate, query: initialQuery, initial, initialError, signedIn, resume }: {
+export default function CourtsDay({ areas, sports, today, date: initialDate, query: initialQuery, initial, initialError, signedIn, resume, realOnline = false }: {
   areas: Governorate[]; sports: Sport[]; today: string; date: string; query: string;
   /** the server's first answer: a page of the new list, or the old call's rows (a database before 0129) */
   initial: DayPage | DaySlot[]; initialError: boolean; signedIn: boolean; resume: Resume;
+  /** WS5: a real club can take money online on this deployment (a real provider configured); false today */
+  realOnline?: boolean;
 }) {
   // remembered sport/area are read synchronously on the client so the chips never flash back to the default
   const [prefs, setPrefs] = useState<Prefs>(() => (typeof window === "undefined" ? EMPTY : readPrefs()));
@@ -226,6 +230,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
     return sortByDistance(list.map((c) => ({ ...c, id: c.club_id })), points, near.origin).map(({ item, km }) => ({ ...item, km }));
   }, [page, view.townName, near, points]);
   const sportsPresent = useMemo(() => new Set((page?.clubs ?? []).flatMap((c) => c.sports)), [page]);
+  const logos = useClubLogos(clubs.map((c) => c.club_id));
   const chips = sports.filter((s) => sportsPresent.has(s.code) || s.code === prefs.sport || (prefs.sport === null && sportsPresent.size === 0));
 
   // coming back from sign-in: reopen the panel on the slot the player had chosen — once, when the first answer arrives
@@ -257,7 +262,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl flex-col lg:pt-6">
       {/* Website visual design v1: title and area; the full booking window stays in the day strip */}
       <div className="flex items-center justify-between gap-3 px-5 pt-8">
-        <h1 className="text-[28px] font-bold tracking-[-0.02em] lg:text-[36px]">Courts</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em] lg:text-[36px]">Courts</h1>
         <AreaPicker areas={areas} value={{ gov: view.gov, district: view.district }} onChange={(a) => update({ ...prefs, gov: a.gov, district: a.district, town: null, townName: null })} />
       </div>
       <div className="px-5 pt-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">{formatInTimeZone(dayOf(date), TZ, "MMMM yyyy")} · book up to {days.length - 1} days ahead</div>
@@ -278,22 +283,23 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
         {days.map((d) => {
           const on = d === date;
           return (
-            <button key={d} data-on={on} aria-pressed={on} onClick={() => setDate(d)} className={`flex w-[52px] shrink-0 flex-col items-center gap-0.5 rounded-xl py-2 text-xs font-semibold ${on ? "bg-turf text-white shadow-[inset_0_-3px_0_#ff0000]" : "bg-white text-ink shadow-[var(--shadow-card)]"}`}>
-              <span className={on ? "text-[#b9d6c7]" : "text-muted"}>{d === today ? "Today" : formatInTimeZone(dayOf(d), TZ, "EEE")}</span>
-              <span className="text-[18px] font-bold">{formatInTimeZone(dayOf(d), TZ, "d")}</span>
+            <button key={d} data-on={on} aria-pressed={on} onClick={() => setDate(d)} className="flex w-[48px] shrink-0 flex-col items-center gap-1 text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-turf">
+              <span className="uppercase tracking-[0.04em] text-subtle">{d === today ? "Today" : formatInTimeZone(dayOf(d), TZ, "EEE")}</span>
+              <span className={`flex h-[44px] w-[44px] items-center justify-center rounded-[12px] text-[17px] font-semibold ${on ? "bg-turf text-white shadow-[0_2px_8px_rgba(6,61,48,.25)]" : "text-ink"}`}>{formatInTimeZone(dayOf(d), TZ, "d")}</span>
+              <span aria-hidden="true" className={`h-1 w-1 rounded-full ${d === today ? "bg-cedar" : "bg-transparent"}`} />
             </button>
           );
         })}
       </div>
       <div className="flex gap-2 overflow-x-auto border-t border-grid px-5 py-3">
         <button onClick={() => update({ ...prefs, sport: null })} className={chip(!prefs.sport)}>All sports</button>
-        {chips.map((s) => <button key={s.code} onClick={() => update({ ...prefs, sport: prefs.sport === s.code ? null : s.code })} className={chip(prefs.sport === s.code)}>{s.name_en}</button>)}
+        {chips.map((s) => <button key={s.code} onClick={() => update({ ...prefs, sport: prefs.sport === s.code ? null : s.code })} className={chip(prefs.sport === s.code)}><SportIcon sport={s.code} size={16} />{s.name_en}</button>)}
       </div>
       <div className="flex items-baseline justify-between px-5 pt-1">
         <div className="text-lg font-bold">{date === today ? "Today" : formatInTimeZone(dayOf(date), TZ, "EEEE, d MMMM")}</div>
         <div className="text-[13px] text-muted">{loading ? "loading…" : `${prefs.sport ? `${sportName(prefs.sport)} · ` : ""}${listed} club${listed === 1 ? "" : "s"}`}</div>
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); setQuery(typed.trim()); }} className="mx-5 mt-2 flex items-center gap-2 rounded-full border border-grid bg-white px-4 py-2 text-sm">
+      <form onSubmit={(e) => { e.preventDefault(); setQuery(typed.trim()); }} className="mx-5 mt-2 flex items-center gap-2 rounded-[14px] border border-grid bg-white px-4 py-2 text-sm shadow-[var(--shadow-card)]">
         <IconSearch size={18} className="text-muted" />
         <input value={typed} onChange={(e) => setTyped(e.target.value)} enterKeyHint="search" placeholder="Club or town" className="min-w-0 flex-1 bg-transparent text-base outline-none" />
         {typed && <button type="button" onClick={() => { setTyped(""); setQuery(""); }} aria-label="Clear" className="px-1 text-muted">✕</button>}
@@ -322,24 +328,24 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
             <article key={c.club_id} className="card overflow-hidden">
               <div className="flex items-center pr-2">
               <Link href={`/club/${c.slug}?date=${date}`} className="flex min-w-0 flex-1 items-center gap-3 p-4">
-                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-turf-soft text-sm font-extrabold text-turf" aria-hidden="true">{c.club_name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>
+                <ClubLogo name={c.club_name} url={logos[c.club_id]} size={48} />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[17px] font-bold leading-tight">{c.club_name}</div>
+                  <div className="text-[17px] font-semibold leading-tight">{c.club_name}</div>
                   {/* Courts is its own list of clubs; the label has to reach it too, in words,
                       the same as Home and the club page. */}
                   {c.is_demo && (
-                    <span className="mt-0.5 inline-block rounded-full bg-sand-soft px-2 py-0.5 text-[11px] font-semibold text-sand-deep">Fictional demo club</span>
+                    <span className="mt-1 inline-block rounded-[7px] bg-sand-soft px-2 py-0.5 text-[12px] font-semibold text-sand-deep">Fictional demo club</span>
                   )}
                   <div className="text-sm text-muted">{c.km != null && <span aria-label={distanceLabel(c.km).a11y}>{distanceLabel(c.km).text} · </span>}{placeLine(c.town, c.district)}{c.price_from != null ? ` · from $${Number(c.price_from).toFixed(0)}/h` : ""}{!prefs.sport && c.sports.length > 1 ? ` · ${c.sports.map(sportName).join(", ")}` : ""}</div>
                 </div>
-                <span className="text-muted">›</span>
+                <IconChevron size={18} className="text-subtle" />
               </Link>
               <FavouriteHeart clubId={c.club_id} clubName={c.club_name} slug={c.slug} signedIn={signedIn} />
               </div>
-              <div className="flex flex-wrap gap-2 border-t border-grid bg-[#fafaf8] px-4 py-3.5">
+              <div className="flex flex-wrap gap-2 border-t border-grid bg-surface-2 px-4 py-3.5">
                 {times.length === 0 && <p className="text-sm text-muted">No free times this day.</p>}
                 {shown.map((at) => (
-                  <button key={at} disabled={loading || tapping !== null} aria-busy={tapping === `${c.club_id}|${at}`} onClick={() => openAt(c, at)} className="min-h-11 min-w-[72px] rounded-xl bg-turf-soft px-3 py-3 text-[15px] font-bold text-turf-deep disabled:opacity-50">{formatInTimeZone(new Date(at), c.timezone, "HH:mm")}</button>
+                  <button key={at} disabled={loading || tapping !== null} aria-busy={tapping === `${c.club_id}|${at}`} onClick={() => openAt(c, at)} className="min-h-11 min-w-[72px] rounded-[12px] border border-turf-soft-2 bg-white px-3 py-3 text-[15px] font-semibold text-turf-ink disabled:opacity-50">{formatInTimeZone(new Date(at), c.timezone, "HH:mm")}</button>
                 ))}
                 {hidden > 0 && (
                   <button onClick={async () => { if (!all && !full && !(await loadTimes(c.club_id))) { setNotice("Could not load the other times. Try again."); return; } setShowAll({ ...showAll, [c.club_id]: !all }); }}
@@ -358,7 +364,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
         {more === "failed" && <p className="flex items-center justify-between rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">Could not load more clubs. <button onClick={() => (needAll ? setMore("idle") : loadMore())} className="font-semibold underline">Retry</button></p>}
       </div>
 
-      {sheet && !loading && <BookSheet club={sheet.club} date={date} at={sheet.at} courts={sheet.courts} initialCourtId={sheet.courtId} initialMinutes={sheet.minutes} signedIn={signedIn} onClose={() => setSheet(null)} />}
+      {sheet && !loading && <BookSheet club={sheet.club} date={date} at={sheet.at} courts={sheet.courts} initialCourtId={sheet.courtId} initialMinutes={sheet.minutes} signedIn={signedIn} onlineOff={!sheet.club.is_demo && !realOnline} onClose={() => setSheet(null)} />}
     </main>
   );
 }
