@@ -35,6 +35,7 @@ import { fetchQuote } from "../../lib/quote";
 import { findByToken, reserve, type Attempt } from "../../lib/reserve";
 import { jwt, signIn } from "./localSupabase";
 import { dbRows, localSql, net } from "./fixtures";
+import { beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const CLUB = "c8000000-0000-4000-8000-0000000000c8";
 const COURT_A = "c8100000-0000-4000-8000-0000000000c8";
@@ -47,8 +48,7 @@ const tok = (id: string) => {
 };
 // each case its own hour, 6 days ahead (Beirut is UTC+2 in December: hour hh local = hh-2 UTC)
 const slot = (court: string, hh: number) => {
-  const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + 6);
-  const start = new Date(d.getTime() + (hh - 2) * 3600000); return { court, start, end: new Date(start.getTime() + 3600000) };
+  const start = beirutAt(new Date(Date.now() + 6 * 86400_000).toISOString().slice(0, 10), hh); return { court, start, end: new Date(start.getTime() + 3600000) };
 };
 async function selection(court: string, hh: number, as: string): Promise<Selection> {
   const s = slot(court, hh);

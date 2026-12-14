@@ -3,6 +3,7 @@
 // manager, receptionist, player and admin (supabase/tests/club090/fixture.sql on club/090-portal). Nothing here can
 // reach staging or production.   PORTAL=<checkout of club/090-portal> bash mobile/e2e/club090/run.sh
 import { createRequire } from "node:module";
+import { midnightIn, atMinute } from "../../lib/desk/format.ts";   // the club day in Beirut, DST-safe (14 Dec, T2)
 import { randomUUID } from "node:crypto";
 import { API_URL, API_DB, asUser } from "../../../supabase/tests/api/lib.mjs";
 import { serverSource } from "../../lib/desk/source.ts";
@@ -419,7 +420,7 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   ok("K1b a player can read the hours too (anyone who can see the club)", (await player.hoursOn(CEDARS, today, today)).kind === "ok");
   // the calendar offers nothing the database would refuse for hours: every free cell lies inside a period
   const info = await reception.club(CEDARS);
-  const dayRead = await reception.day(CEDARS, new Date(`${today}T00:00:00+02:00`).toISOString(), new Date(`${addDay(today, 1)}T00:00:00+02:00`).toISOString());
+  const dayRead = await reception.day(CEDARS, midnightIn(today, "Asia/Beirut").toISOString(), midnightIn(addDay(today, 1), "Asia/Beirut").toISOString());
   const dh = h.kind === "ok" ? hoursFor(h.value, today) : null;
   const inside = (m) => dh?.kind === "periods" && dh.periods.some(([a, b]) => m >= a && m < b);
   const freeCells = info.kind === "ok" && dayRead.kind === "ok" ? info.value.courts.flatMap((k) => courtDay(info.value.club, k, dayRead.value.bookings, dayRead.value.blocks, -1, dh).filter((c) => c.kind === "free")) : [];
@@ -427,7 +428,7 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
 
   // check-in on a confirmed booking today that has not started too long ago
   const [bk] = await q(`select b.id, b.start_at, b.end_at, b.status from bookings b where b.club_id = $1 and b.status = 'confirmed' and (b.start_at at time zone 'Asia/Beirut')::date = $2::date order by b.start_at limit 1`, [CEDARS, today]);
-  const dayFrom = new Date(`${today}T00:00:00+02:00`).toISOString(), dayTo = new Date(`${addDay(today, 1)}T00:00:00+02:00`).toISOString();
+  const dayFrom = midnightIn(today, "Asia/Beirut").toISOString(), dayTo = midnightIn(addDay(today, 1), "Asia/Beirut").toISOString();
   ok("K0 the live calls take instants: a date-only empty range is refused bad_range (what the first draft of this app sent)", errOf(await reception.dayVersion(CEDARS, today, today)).includes("bad_range"));
   const v0 = await reception.dayVersion(CEDARS, dayFrom, dayTo);
   const a1 = await reception.arrive(bk.id), a2 = await reception.arrive(bk.id);
@@ -922,7 +923,7 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   let ebId = eb?.id, ebCourt = eb?.court_id;
   if (!ebId) {
     const [k] = await q(`select id from courts where club_id = $1 and active order by sort limit 1`, [CEDARS]);
-    const wst = new Date(`${dayE}T10:00:00+02:00`).toISOString();
+    const wst = atMinute(dayE, 10 * 60, "Asia/Beirut").toISOString();
     const w = await reception.walkIn({ club: CEDARS, court: k.id, start: wst, end: new Date(Date.parse(wst) + 3600e3).toISOString(), name: "BJ-E guest", phone: "+96170000123" }, randomUUID());
     ebId = (await q(`select id from bookings where court_id = $1 and start_at = $2 and status = 'confirmed'`, [k.id, wst]))[0]?.id; ebCourt = k.id;
   }
@@ -930,7 +931,7 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   ok("BJ-E1 the dry run lists the confirmed booking(s) that day", dryE.kind === "ok" && dryE.value.some((r) => r.booking_id === ebId), dryE.kind === "ok" ? dryE.value.length : errOf(dryE));
   const saveE = await manager.setHours(CEDARS, null, [{ date: dayE, closed: true, note: "BJ-E" }], false, dryE.kind === "ok" ? dryE.value.length : 0);
   ok("BJ-E2 confirmed: the day is closed and the booking is still confirmed", saveE.kind === "ok" && (await q(`select status from bookings where id = $1`, [ebId]))[0].status === "confirmed", errOf(saveE));
-  const wsE = new Date(`${dayE}T15:00:00+02:00`).toISOString();
+  const wsE = atMinute(dayE, 15 * 60, "Asia/Beirut").toISOString();
   const refusedE = await reception.walkIn({ club: CEDARS, court: ebCourt, start: wsE, end: new Date(Date.parse(wsE) + 3600e3).toISOString(), name: "BJ-E late", phone: "+96170000124" }, randomUUID());
   ok("BJ-E3 a new desk booking on the closed day is refused; no booking row", JSON.stringify(refusedE).includes("outside_opening_hours")
     && Number((await q(`select count(*) c from bookings where court_id = $1 and start_at = $2`, [ebCourt, wsE]))[0].c) === 0, refusedE);

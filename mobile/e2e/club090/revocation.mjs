@@ -8,6 +8,7 @@
 // read of that club and discards late answers as they land. So the app is safe only when BOTH hold: every club call is
 // refused (access refusal), AND my_clubs no longer lists the club. Removal from the club already does both (P11, V*).
 import { createRequire } from "node:module";
+import { midnightIn, atMinute } from "../../lib/desk/format.ts";   // the club day in Beirut, DST-safe (14 Dec, T2)
 import { randomUUID } from "node:crypto";
 import { API_URL, API_DB, asUser } from "../../../supabase/tests/api/lib.mjs";
 import { serverSource } from "../../lib/desk/source.ts";
@@ -41,7 +42,7 @@ const owingBooking = async (s) => {
 const seenRev = async (s, booking) => { const r = await s.moneyDay(CEDARS, today); const x = r.kind === "ok" ? r.value.find((y) => y.booking_id === booking) : null; return { seen: x?.outstanding_cents ?? 0, rev: x?.ledger_rev ?? 0 }; };
 const real = (s) => (b, c, m, id, seen, rev) => s.recordPayment(b, c, m, id, seen, rev);
 const commitThenLose = (s) => async (b, c, m, id, seen, rev) => { await s.recordPayment(b, c, m, id, seen, rev); return { networkLost: true, error: { message: "TypeError: Network request failed" } }; };
-const from = `${today}T00:00:00+02:00`, to = `${today}T23:59:00+02:00`;
+const from = midnightIn(today, "Asia/Beirut").toISOString(), to = atMinute(today, 23 * 60 + 59, "Asia/Beirut").toISOString();   // DST-safe (was a fixed +02:00)
 
 for (const [kind, who, mark] of [
   ["closing", K, () => q(`insert into account_deletions (subject_id, requested_via, status, closing_at) values ($1, 'app', 'closing', now())`, [K])],
