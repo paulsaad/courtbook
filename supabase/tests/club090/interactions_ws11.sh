@@ -21,7 +21,7 @@ read -r P1 P2 <<< "$(q "select string_agg(id::text, ' ') from (select id from pr
 day() { q "select ((now() at time zone 'Asia/Beirut')::date + $1)::text"; }
 at() { echo "$1 $2:00+02"; }
 q "update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where court_id in ('$SQ', '$T2') and status in ('confirmed', 'pending')
-     and start_at >= (now() at time zone 'Asia/Beirut')::date + 55 and start_at < (now() at time zone 'Asia/Beirut')::date + 61" >/dev/null
+     and start_at >= (now() at time zone 'Asia/Beirut')::date + 55 and start_at < (now() at time zone 'Asia/Beirut')::date + 62" >/dev/null
 walkin() { as $REC "select staff_book('$CED', '$SQ', '$(at $1 $2)', '$(at $1 $3)', 'IX test', null)"; }
 appb() { q "insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source, price_usd, fee_usd, created_by)
      values ('$CED', '$SQ', '$1', '$(at $2 $3)', '$(at $2 $4)', 'confirmed', 'app', quote_price('$SQ', '$(at $2 $3)', '$(at $2 $4)'), 0, '$1') returning id" | head -1; }
@@ -64,6 +64,16 @@ D=$(day 59); B=$(appb $P1 $D 18:00 20:00); X=$(propose $B $T2 $D 20:00 22:00); P
 J=$(ls2 $MAN "$(shorten_sql $B $D 18:00 19:00 $P1h)" $P1 "select accept_reschedule('$X')::text")
 chk "I5 the desk shortens, the player accepts a proposal made for the old booking meanwhile: the acceptance waits, then fails booking_changed; the shortened booking stands" \
   "$(jq_ "$J" 'import json as j; v=j.loads(d["b"]["value"]); print(d["waited"], v["status"], v.get("reason"))') $(where $B) $(overlaps)" "True failed booking_changed Squash 18:00-19:00 confirmed 0"
+
+echo "== a shortening and a cancellation at the same moment (14 Dec, WS3)"
+D=$(day 60); B=$(walkin $D 18:00 20:00); P1h=$(price $B $SQ $D 18:00 19:00)
+J=$(ls2 $MAN "$(shorten_sql $B $D 18:00 19:00 $P1h)" $REC "select club_cancel_booking('$B', false)")
+chk "I8 shortening first, the desk cancels meanwhile: the cancel waits, then cancels the shortened booking (one change each, in order)" \
+  "$(jq_ "$J" 'print(d["waited"], d["a"]["ok"], d["b"]["ok"])') $(where $B) $(q "select count(*) from booking_changes where booking_id = '$B' and kind = 'shorten'")" "True True True Squash 18:00-19:00 cancelled 1"
+D=$(day 60); B=$(walkin $D 20:00 22:00); P1h=$(price $B $SQ $D 20:00 21:00)
+J=$(ls2 $REC "select club_cancel_booking('$B', false)" $MAN "$(shorten_sql $B $D 20:00 21:00 $P1h)")
+chk "I9 the cancel first, a shortening meanwhile: it waits, then is refused (booking_changed_elsewhere or not_confirmed); the cancelled booking keeps its times; no shorten record" \
+  "$(jq_ "$J" 'e=d["b"].get("error",""); print(d["waited"], d["b"]["ok"], ("booking_changed_elsewhere" in e) or ("not_confirmed" in e))') $(where $B) $(q "select count(*) from booking_changes where booking_id = '$B'")" "True False True Squash 20:00-22:00 cancelled 0"
 
 echo "== the end-of-day staff close after all of it (Beirut club day)"
 TD=$(q "select (now() at time zone 'Asia/Beirut')::date::text")
