@@ -7,6 +7,9 @@
  * "We couldn't confirm the cancellation yet" and Check now. A first load that fails still shows the error.
  */
 jest.setTimeout(20_000);
+// 0.9.0 reschedule proposals (draft 0149) have their own tests (rescheduleUI); this file tests the screen around them
+jest.mock("../components/RescheduleProposal", () => ({ RescheduleProposal: () => null }));
+jest.mock("../components/ProposalsBanner", () => ({ ProposalsBanner: () => null }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 const mockParams = { current: {} as Record<string, string> };
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/", useLocalSearchParams: () => mockParams.current , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));

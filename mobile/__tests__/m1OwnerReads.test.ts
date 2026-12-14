@@ -157,8 +157,15 @@ describe("static guard: no direct reads of bookings or payments in the app", () 
     const hits = files.filter((f) => re.test(readFileSync(f, "utf8"))).map((f) => f.slice(join(__dirname, "..").length + 1));
     expect(hits.filter((h) => !ALLOWED.has(h))).toEqual([]);
   });
-  it("the app never calls the staff and admin functions (website only, CONTRACT-080 §1)", () => {
-    for (const f of files) expect(readFileSync(f, "utf8")).not.toMatch(/club_cancel_booking|["'`]desk_|admin_booking_summary/);
+  it("the app never calls the staff and admin functions (website only, CONTRACT-080 §1), except club mode (0.9.0)", () => {
+    // 0.9.0 club workspace (Main's native contract 08-NATIVE-CONTRACT §2): ONLY lib/desk and app/desk call the desk
+    // functions, which re-check staff rights on every call. Every player screen and library is still held to 0.8.0's rule.
+    const clubMode = (f: string) => /[\\/](lib|app)[\\/]desk[\\/]/.test(f);
+    // lib/crash.ts only LISTS the names so crash paths keep them (ROUTE/API allowlists); it calls nothing
+    const namesOnly = (f: string) => /[\\/]lib[\\/]crash\.ts$/.test(f);
+    for (const f of files.filter((x) => !clubMode(x) && !namesOnly(x))) expect(readFileSync(f, "utf8")).not.toMatch(/club_cancel_booking|["'`]desk_|admin_booking_summary/);
+    expect(files.some(clubMode)).toBe(true);
+    for (const f of files.filter(clubMode)) expect(readFileSync(f, "utf8")).not.toMatch(/admin_booking_summary/);
   });
   it("personal booking caches carry the account: every useQuery in bookings.ts / postGame.ts personal hooks uses myKeys", () => {
     const b = readFileSync(join(__dirname, "..", "lib/bookings.ts"), "utf8");

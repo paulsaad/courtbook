@@ -10,7 +10,7 @@ import { useAreaList } from "../lib/clubDirectory";
 import { usePlayingPrefs, useSaveAreas } from "../lib/playing";
 import { useSession } from "../lib/session";
 import { supabase } from "../lib/supabase";
-import { color, font, radius, space } from "../lib/theme";
+import { color, font, radius, space, elevation } from "../lib/theme";
 import { useAccountKey } from "../lib/accountKey";
 
 /**
@@ -135,7 +135,7 @@ function AreasScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.lg, paddingBottom: 40 },
-  list: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, overflow: "hidden" },
+  list: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, overflow: "hidden", ...elevation.card },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 52, paddingHorizontal: space.lg, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.line },
   rowText: { flex: 1, fontFamily: font.regular, fontSize: 16, color: color.ink },
   remove: { minHeight: 44, minWidth: 44, justifyContent: "center", paddingHorizontal: space.sm },

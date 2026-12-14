@@ -11,13 +11,14 @@ import { dbRows, serviceInsert, serviceUpdate } from "./fixtures";
 import { reserve, type ReserveResult } from "../../lib/reserve";
 import { fetchQuote, type Quote } from "../../lib/quote";
 import { unless, when } from "./caps";
+import { beirutDay, beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const CLUB = "c7000000-0000-4000-8000-0000000000c7";
 const K1 = "c7100000-0000-4000-8000-0000000000c7", K2 = "c7200000-0000-4000-8000-0000000000c7";
 const E = (n: number) => `e${n}000000-0000-4000-8000-0000000000e${n}`;
 const token = (id: string) => jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] });
 const env = (globalThis as unknown as { __journeyEnv: Record<string, string> }).__journeyEnv;
-const at = (ahead: number, hh: number) => { const d = new Date(Date.now() + 2 * 3600_000 + ahead * 86400_000).toISOString().slice(0, 10); return new Date(`${d}T${String(hh).padStart(2, "0")}:00:00+02:00`); };
+const at = (ahead: number, hh: number) => { const d = beirutDay(ahead); return beirutAt(d, hh); };
 const quote = async (court: string, start: Date) => Number((await supabase.rpc("quote_price", { p_court: court, p_start: start.toISOString(), p_end: new Date(start.getTime() + 3600_000).toISOString() })).data);
 /** A court-specific price for one hour window of one court (the club's own rule is $25 all day). */
 async function setPrice(label: string, court: string, hh: number, price: number) {

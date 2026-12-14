@@ -1,0 +1,25 @@
+
+integration of stage 080t (2026-12-08T23:04:06Z), logs: e2e/journeys/out/integrate-080t
+backend interfaces                 PASS     0130,0132,0133,summary,summary_after,order
+typecheck                          PASS     app + payments harness
+unit (jest)                        PASS     Tests:       2650 passed, 2650 total
+app journeys                       PASS     147 passed, 0 failed, 1 skipped (interface not on this stage)
+payments+commercial+recovery+stress PASS     74 passed, 0 failed, 2 skipped (interface not on this stage); 
+simulation seed 42 (5 days)        PASS     1 passed, 0 failed, 0 skipped (interface not on this stage)
+stress seed 42                     PASS     STRESS seed=42 scenarios=15 iterations=60 audits=60 invariant-checks=8391 refusals={"slot_taken":50}
+simulation seed 1001 (6 days)      PASS     1 passed, 0 failed, 0 skipped (interface not on this stage)
+stress seed 1001                   PASS     STRESS seed=1001 scenarios=15 iterations=60 audits=60 invariant-checks=8154 refusals={"slot_taken":5
+device states selftest             PASS     19 checks
+device states app-check            PASS     Tests:       5 passed, 5 total
+native-db harness                  PASS     {"PASS":57,"FAIL":0,"UNAVAILABLE":0,"EXPECTED":0}
+availability perf (500 clubs)      PASS     courts (all clubs) req 11 kB 319 dup 0 usable 4287 ms idle 4559 ms els 1681 cach
+control: price                     CAUGHT   8 expected failures
+control: payment-state             CAUGHT   4 expected failures
+control: same-payment              CAUGHT   2 expected failures
+control: ownership                 CAUGHT   2 expected failures
+control: overlap                   CAUGHT   15 expected failures
+control: stress-price              CAUGHT   1 expected failures
+release manifest                   PASS     /tmp/manifest-080-c8-trial.json
+    skipped (not applicable, expected, not blocking): PA-0 a server without 0130: nothing is booked, no unquoted fallback; the quote itself is unavailable
+    skipped (not applicable, expected, not blocking): CJ-0 a server without the payment-state check (0132): Reserve at a fee club starts nothing (fail closed) and s
+    skipped (not applicable, expected, not blocking): PM-1 a server WITHOUT 0132 (#355): attempt 1 timed out by CourtBook with the hold still waiting → the app of

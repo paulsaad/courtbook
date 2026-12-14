@@ -5,13 +5,14 @@ import { feeSummary } from "@shared/fees";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { SportMark } from "./SportMark";
+import { ClubLogo } from "./ClubLogo";
 import { Empty, ErrorState, Loading } from "./StateView";
 import {
   clubPhotos, clubSports, courtDetail, facilityGroups, infoDuration, lengthRange, mapsUrl, notAvailableSentence,
   rateCards, ratesNote, type ClubInfo,
 } from "../lib/clubInfo";
 
-import { color, font, radius, space } from "../lib/theme";
+import { color, font, radius, space, elevation } from "../lib/theme";
 import { haptic } from "../lib/haptics";
 import { fade } from "../lib/motion";
 import { useSportName } from "../lib/sportNames";
@@ -47,6 +48,7 @@ export function ClubInfoView({ query, onBook }: {
   const stackActions = narrow || fontScale >= 1.3;
 
   const { club, courts, rules, gallery } = query.data;
+  const logo = query.data.logo ?? null;
   const info = { contact: query.data.contact ?? null };
   const sports = clubSports(courts);
   const maps = mapsUrl(club);
@@ -62,7 +64,7 @@ export function ClubInfoView({ query, onBook }: {
 
   return (
     <View style={[styles.wrap, narrow && { paddingHorizontal: space.md }]}>
-      {/* Hero: night green with the Lebanese red crown along its top edge. */}
+      {/* Direction A+ (Paul, 13 Dec): the club's summary is a white card (was night green): logo, name, place, sports, actions */}
       <View style={styles.hero}>
         {sports.length > 0 && (
           <View style={styles.pills}>
@@ -77,21 +79,24 @@ export function ClubInfoView({ query, onBook }: {
             <Text style={styles.demoText}>Demo club, not a real venue</Text>
           </View>
         )}
-        <Text style={styles.heroName} accessibilityRole="header">{club.name}</Text>
+        <View style={styles.heroNameRow}>
+          <ClubLogo name={club.name} uri={logo} size={52} testID="club-hero-logo" />
+          <Text style={[styles.heroName, { flex: 1 }]} accessibilityRole="header">{club.name}</Text>
+        </View>
         {place.length > 0 && (
           <View style={styles.placeRow}>
-            <Icon name="pin" size={16} color="rgba(255,255,255,0.8)" />
+            <Icon name="pin" size={16} color={color.muted} />
             <Text style={styles.placeText}>{place.join(" · ")}</Text>
           </View>
         )}
         <View style={[styles.actions, stackActions && styles.actionsStacked]}>
           <Pressable accessibilityRole="button" onPress={onBook} style={({ pressed }) => [styles.btn, styles.btnPrimary, pressed && styles.pressed]}>
-            <Icon name="calendar" size={18} color={color.night} strokeWidth={2} />
+            <Icon name="calendar" size={18} color={color.onDark} />
             <Text style={styles.btnPrimaryText} numberOfLines={2}>See free times</Text>
           </Pressable>
           {maps && (
             <Pressable accessibilityRole="link" accessibilityHint="Opens the map" onPress={openMaps} style={({ pressed }) => [styles.btn, styles.btnSecondary, pressed && styles.pressed]}>
-              <Icon name="compass" size={18} color={color.onDark} strokeWidth={2} />
+              <Icon name="pin" size={18} color={color.ink} />
               <Text style={styles.btnSecondaryText} numberOfLines={2}>Directions</Text>
             </Pressable>
           )}
@@ -289,28 +294,29 @@ const styles = StyleSheet.create({
   wrap: { paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.xl },
 
   // Hero (§4B)
-  hero: { backgroundColor: color.night, borderRadius: 20, overflow: "hidden", padding: space.xl, gap: space.md },
+  hero: { backgroundColor: color.card, borderRadius: radius.card, borderWidth: HAIRLINE, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  pill: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-  pillText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.8, textTransform: "uppercase", color: color.onDark },
-  demo: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: color.warnSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  pill: { backgroundColor: color.cedarSoft, borderRadius: radius.statusPill, paddingHorizontal: 8, paddingVertical: 4 },
+  pillText: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.emInk },
+  demo: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: color.warnSoft, borderRadius: radius.statusPill, paddingHorizontal: 8, paddingVertical: 4 },
   demoText: { fontFamily: font.regular, fontSize: 12, lineHeight: 16, color: color.warnInk },
-  heroName: { fontFamily: font.displayHeavy, fontSize: 26, lineHeight: 32, color: color.onDark },
+  heroNameRow: { flexDirection: "row", alignItems: "center", gap: space.md },
+  heroName: { fontFamily: font.displayHeavy, fontSize: 24, lineHeight: 30, color: color.ink },
   placeRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: -4 },
-  placeText: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: "rgba(255,255,255,0.8)", flexShrink: 1 },
+  placeText: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.muted, flexShrink: 1 },
   actions: { flexDirection: "row", gap: space.sm, marginTop: space.xs },
   actionsStacked: { flexDirection: "column" },
   // The primary label is the longer one, so it gets a little more of the row. Below 340 pt or at
   // large text the buttons stack, each full width.
-  btn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
-  btnPrimary: { backgroundColor: color.card, flexGrow: 1.25 },
-  btnPrimaryText: { fontFamily: font.bold, fontSize: 15, color: color.night, flexShrink: 1, textAlign: "center" },
-  btnSecondary: { backgroundColor: "rgba(255,255,255,0.15)", borderWidth: HAIRLINE, borderColor: "rgba(255,255,255,0.25)" },
-  btnSecondaryText: { fontFamily: font.semibold, fontSize: 15, color: color.onDark, flexShrink: 1, textAlign: "center" },
+  btn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.button },
+  btnPrimary: { backgroundColor: color.cedar, flexGrow: 1.25 },
+  btnPrimaryText: { fontFamily: font.medium, fontSize: 15, color: color.onDark, flexShrink: 1, textAlign: "center" },
+  btnSecondary: { backgroundColor: color.card, borderWidth: HAIRLINE, borderColor: color.line2 },
+  btnSecondaryText: { fontFamily: font.medium, fontSize: 15, color: color.ink, flexShrink: 1, textAlign: "center" },
   pressed: { opacity: 0.85 },
 
   // Quick stats (§4C)
-  stats: { flexDirection: "row", backgroundColor: color.card, borderRadius: 16, borderWidth: HAIRLINE, borderColor: color.line, paddingVertical: space.lg, paddingHorizontal: space.sm },
+  stats: { flexDirection: "row", backgroundColor: color.card, borderRadius: 16, borderWidth: HAIRLINE, borderColor: color.line, paddingVertical: space.lg, paddingHorizontal: space.sm, ...elevation.card },
   stat: { flex: 1, alignItems: "center", gap: 2, paddingHorizontal: 4 },
   statValue: { fontFamily: font.score, fontSize: 22, lineHeight: 26, color: color.ink },
   statValueCol: { fontSize: 18, lineHeight: 22, textAlign: "center" },
@@ -328,9 +334,9 @@ const styles = StyleSheet.create({
   // Sections (§4D–H)
   section: { gap: space.sm },
   sectionHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.md, flexWrap: "wrap" },
-  eyebrow: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.8, textTransform: "uppercase", color: color.ink },
+  eyebrow: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.8, textTransform: "uppercase", color: color.ink },
   sectionAside: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.muted },
-  card: { backgroundColor: color.card, borderRadius: 16, borderWidth: HAIRLINE, borderColor: color.line, padding: space.lg },
+  card: { backgroundColor: color.card, borderRadius: 16, borderWidth: HAIRLINE, borderColor: color.line, padding: space.lg, ...elevation.card },
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },
 
   ratesNote: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.muted },
@@ -351,7 +357,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: color.cedarSoft, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 },
   chipText: { fontFamily: font.semibold, fontSize: 14, lineHeight: 18, color: color.cedarDeep },
-  notAvailable: { backgroundColor: "#F7F3EB", borderRadius: 10, padding: 10 },
+  notAvailable: { backgroundColor: color.panel, borderRadius: 10, padding: 10 },
   notAvailableText: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.muted },
 
   courtsCard: { paddingVertical: 0, paddingRight: 0 },
@@ -369,5 +375,5 @@ const styles = StyleSheet.create({
   ruleLabel: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: color.muted, flexShrink: 0 },
   ruleValue: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.ink },
   ruleValueSide: { flex: 1, textAlign: "right" },
-  ruleValueStrong: { fontFamily: font.bold },
+  ruleValueStrong: { fontFamily: font.semibold },
 });

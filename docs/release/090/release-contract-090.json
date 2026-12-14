@@ -1,0 +1,97 @@
+{
+  "_what": "The one release-verification contract for 0.9.0 (Aux proposal, 15 Dec; for Main to confirm or correct). Exact identities only: a check that a file is PRESENT is never enough; every value below is compared for equality by scripts/release/release-verify.sh. Changing any value needs a review by PR.",
+  "baselineP12": "65d06c92d36fa30b0340545972d06af011df694c",
+  "app": {
+    "pr": 483,
+    "commit": "ad8ad27eb35e1b06adfd2547018e63772536dd75",
+    "appCode": "9a55ea86",
+    "mobileTree": {
+      "drafts": "66c156fa8cd721f455403b835482948c701c088d",
+      "numbered": "7a6953138cdc29342366a539563843b9c7f04f84"
+    },
+    "requirementsSha256": {
+      "drafts": "2254a6177606352ea103b4734ea29f74deb6866d293867e8a25683592152228b",
+      "numbered": "8a15198705a354147f7c227a083839404c835660d56cd225770b79a4cbf86320"
+    },
+    "_appCode": "9a55ea86 = 3a8cd818 + the customer_removed note text (WS4); later commits on the branch are tests, tooling and documents"
+  },
+  "backend": {
+    "pr": 467,
+    "commit": "852f69d32b025003bf696f17248fbe9030c7e428",
+    "manifest": "docs/club/090/backend-manifest-090.json",
+    "manifestBlob": "4760ef80",
+    "draftsTree": "8e2f2d37",
+    "migrationsTree": {
+      "drafts": "c986c569",
+      "numbered": "d6095cd4"
+    },
+    "appliedDigest0001to0135": "9d690edf56c022ce",
+    "_appliedDigest": "Main's method (promote_090.sh verify): sha256 of '<blob> <name>\\n' for every supabase/migrations file numbered <= 0135, first 16 hex.",
+    "base": "0135",
+    "numbered": "0136-0149, the manifest's 14 rows in order; draft 0144 (internal helper grants) = migration 0149, applied last",
+    "schemaFingerprint": "ae0d9b0491245be5e59a8613edd449c6"
+  },
+  "main": {
+    "reviewHead": "4e2ebc6d",
+    "srcTree": "d45bd7e9",
+    "_note": "Main's half: the website/tooling identities of his final integrated proposal. Main fills or corrects these; the integrated root tree is pinned only once both sides agree."
+  },
+  "integrated": {
+    "_note": "Trial merge prep-6 4e2ebc6d + app a1517d3d (m1_0126_verify_cases.sh: Main's side), 15 Dec. Pinned only when Main and Paul confirm the exact integrated commit; until then these are the rehearsal values.",
+    "srcTree": "2d21907e",
+    "_srcTree": "Main's d45bd7e9 + the app's 9-line privacy-page map text (src/app/privacy/page.tsx), accepted by Main in #482",
+    "frozenCommit": null,
+    "frozenTree": null,
+    "buildTree": null,
+    "_rehearsal": "Root trees of an integrated rehearsal are reported in docs/native/FINAL-CONVERGENCE-090-15DEC.md and the PR, not here: this file is part of those trees. They are pinned here only for the agreed final integrated commit, by a separate PR."
+  },
+  "lostResponseFiles": "docs/release/ws7/verify-lost-response-files.sh (exactly four files; blob and sha256)",
+  "native": {
+    "staging": "8bc51445fe839a8fd6442c7787a03dbb27db6462",
+    "pilot": "76f56534835646eca7f6b8658f8260a99fa7c37a"
+  },
+  "postPromotionRecords": [
+    {
+      "path": "supabase/drafts/* -> supabase/migrations/0136..0149",
+      "by": "Main, promote_090.sh promote (git mv)",
+      "old": "drafts tree 8e2f2d37, migrations tree c986c569",
+      "new": "no drafts, migrations tree d6095cd4",
+      "why": "numbered migrations are what the staging-db workflow applies",
+      "functional": "database only; app and website code unchanged"
+    },
+    {
+      "path": "supabase/tests/candidate/release_set.sh",
+      "by": "Main, promote_090.sh promote (fixed text substitutions)",
+      "old": "sha256 7392fab64cc22125…",
+      "new": "sha256 62b74eaed0aa9ccc…",
+      "why": "the release-set guard must accept 0132–0149 and require the 28 check files",
+      "functional": "test guard only"
+    },
+    {
+      "path": "mobile/release/requirements.json",
+      "by": "Aux, number-stage.mjs",
+      "old": "sha256 2254a6177606352e…",
+      "new": "sha256 8a15198705a35414…",
+      "why": "stage.drafts := the 14 numbered names; numbered := true (the build guard refuses a drafts stage)",
+      "functional": "read by the build guards at configuration time only; not in the JS bundle"
+    },
+    {
+      "path": ".github/tests/website-stage-compat/deployed-stages.txt",
+      "by": "whoever records the staging migration (after A5 applies it)",
+      "old": "staging=0135 (sha256 502fcf1914900116…)",
+      "new": "staging=0149 (sha256 10db71dfca10437b…)",
+      "why": "mobile-build.yml database-stage job refuses a build until staging is recorded at 0149",
+      "functional": "CI record only"
+    }
+  ],
+  "switchesOff": [
+    "EXPO_PUBLIC_PUSH",
+    "EXPO_PUBLIC_PHOTO_UPLOADS",
+    "EXPO_PUBLIC_FEE_PAYMENTS"
+  ],
+  "nextBuildNumbers": {
+    "android": 4,
+    "ios": 5
+  },
+  "_buildTree": "The build tree is never written here in advance for the branch that holds this file (it would name itself): post-freeze-check.sh recomputes it from the frozen ref."
+}

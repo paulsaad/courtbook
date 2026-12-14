@@ -12,7 +12,8 @@ import { ChoiceRow, Field, JoinModeField, LevelRangeField, NoteField, Stepper } 
 import { useSession } from "../../lib/session";
 import { useNameGate } from "../../components/NameSheet";
 import { useOnline } from "../../lib/online";
-import { bookingDays } from "../../lib/days";
+import { bookingDays, useToday } from "../../lib/days";
+import { BEIRUT } from "../../lib/queries";
 import { durationLabel } from "../../lib/courts";
 import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
 import {
@@ -20,7 +21,7 @@ import {
   type PostBooking, type PostClub, type PostDraft,
 } from "../../lib/postGame";
 import { newMessageId as newKey } from "../../lib/chat";
-import { color, radius, space } from "../../lib/theme";
+import { color, radius, space, elevation } from "../../lib/theme";
 import { useSports } from "../../lib/sports";
 import { useSportName } from "../../lib/sportNames";
 import { NO_COURT } from "../../lib/gameFormat";
@@ -69,7 +70,11 @@ function PostGameScreen() {
   }, [clubs.data, catalogue]);
   const clubsForSport = (clubs.data ?? []).filter((c) => !d.sport || c.sports.includes(d.sport));
   const club: PostClub | null = (clubs.data ?? []).find((c) => c.id === (booking?.clubId ?? d.clubId)) ?? null;
-  const days = useMemo(() => (club ? bookingDays(club.timezone, POST_DAYS) : []), [club]);
+  // Date rollover (12 Dec): the strip follows the club's today (read at midnight and on return to the foreground); a
+  // chosen day that has passed goes back to today and its time is cleared, never moved silently.
+  const today = useToday(club?.timezone ?? BEIRUT);
+  const days = useMemo(() => (club ? bookingDays(club.timezone, POST_DAYS) : []), [club, today]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (d.date && days.length && d.date < days[0].key) set({ date: days[0].key, time: null }); }, [days, d.date]);   // eslint-disable-line react-hooks/exhaustive-deps
   const times = club && d.date ? startTimes(club, d.date, d.minutes) : [];
 
   // sensible first choices: the only sport, a club preselected from a link, today
@@ -221,7 +226,7 @@ function PostGameScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.lg, gap: space.xl, paddingBottom: space.xxxl * 2 },
-  notice: { gap: space.xs, padding: space.md, borderRadius: radius.lg, backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
+  notice: { gap: space.xs, padding: space.md, borderRadius: radius.lg, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   footer: { gap: space.md, paddingTop: space.sm },
   problem: { color: color.danger },
