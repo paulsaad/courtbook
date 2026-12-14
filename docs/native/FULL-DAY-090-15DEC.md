@@ -34,3 +34,26 @@ manifest order, 0144 last, schema `ae0d9b04`. Nothing merged, frozen, promoted, 
 - Main's four-file self-test 10/10 on this branch.
 - Native prebuild inspected: Android permissions after merge are coarse location, internet and vibrate; RTL off; MapLibre autolinked on Android and iOS; iOS when-in-use location only, reduced accuracy, no photo or camera strings.
 - Fingerprints unchanged: staging `8bc51445…`, pilot `76f56534…`.
+
+## Final regression (newly generated today)
+
+App code `3a8cd818`. Club suites ran at `f81c8384` (app code `ff76cc66`; the only later app change is the closure hint
+word on the calendar, which no suite reads). All with draft 0144 applied last.
+
+| Suite | Result |
+|---|---|
+| Club journeys / owner / reopen adversarial / revocation / money adversarial | 210 / 34 / 36 / 11 / 9, 0 failed |
+| Player journeys 090m | 167 passed, 6 skipped (the same six); 8 consecutive clean full runs after the harness fix, 2 of them under concurrent CPU load |
+| Lost-answer gate | 15/15, 6 controls caught |
+| Recovery | 5/5 |
+| Payment journeys | 74 passed, 2 skipped (CJ-0, PM-1: they need a server **without** 0132, which the 0.9.0 stage cannot be; both concern online fee payments, which stay off) |
+| CI checks job, clean checkout at `3a8cd818` | PASS, jest 3833/3833 |
+| Preflight faults (numbered rehearsal of the final head) | 32/32 as expected |
+| Post-freeze check (rehearsal) / controls | PASS / 6 refused |
+| Expected delta (head and numbered rehearsal) / controls | PASS / 9 refused |
+| Lost-response files | UNCHANGED at every commit; Main's self-test 10/10 |
+| Native fingerprints (clean `npm ci`) | staging `8bc51445fe839a8fd6442c7787a03dbb27db6462`, pilot `76f56534835646eca7f6b8658f8260a99fa7c37a` |
+| GitHub `stage-compat` | 54 missing at 0135 (0.9.0-only, by design; +1 = the closure read's `series_id`), 0 regressions |
+
+Inherited and still applicable (app code paths unchanged): map and Arabic layout checks, notification contract tests,
+photo-off tests, Main's backend suites on the same drafts.
