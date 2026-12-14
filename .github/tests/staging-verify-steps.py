@@ -29,6 +29,9 @@ def runs(step, action, apply_ok=True, failed=False, complete=True):
     c = c.replace("inputs.action", repr(action))
     c = c.replace("steps.apply.outcome == 'success'", repr(apply_ok))
     c = c.replace("steps.complete.outputs.complete == 'true'", repr(apply_ok and complete))
+    # the stage attestation (10 Dec night): the refuse step passed on every run that reached the database; the
+    # attestation itself is modelled as succeeding
+    c = c.replace("steps.refuse.outcome == 'success'", "True").replace("steps.attest.outcome == 'success'", "True")
     explicit = bool(re.search(r"\b(always|failure|success|cancelled)\(\)", c))
     c = c.replace("always()", "True").replace("failure()", repr(failed)).replace("success()", repr(not failed))
     c = c.replace("cancelled()", "False").replace("&&", " and ").replace("||", " or ").replace("!", " not ")
@@ -102,6 +105,14 @@ check("deployed_accept: a declared known gap is limited to phone_in_use, checked
 check("deployed_accept runs only for its own action", all(DEPLOYED not in names(a) for a in ACTIONS if a != "deployed_accept"))
 # where the credentials may be read is pinned by credential-environments.py (G1/G2); here only that every check above
 # runs inside the one job that waits for the staging-db approval
+ATTEST = "Stage attestation (read only, every run)"
+check("stage attestation: runs for EVERY action, also when an earlier step failed (the database decides the stage)",
+      all(ATTEST in names(act) and ATTEST in names(act, failed=True) and ATTEST in names(act, apply_ok=False, failed=True) for act in ACTIONS))
+check("stage attestation: its result is kept for every action", all("Keep the stage attestation" in names(act, failed=True) for act in ACTIONS))
+check("stage_attest is an action, and it runs no writer, no account or demo change and no other check",
+      "stage_attest" in ACTIONS and not set(names("stage_attest")) & (WRITERS | ACCOUNT_OR_DATA | {API, SMOKE, CANCEL}))
+check("the run's title says the action and the migrations (Aux's history reader reads it)",
+      W.get("run-name") == "Staging database: ${{ inputs.action }} ${{ inputs.migrations }}")
 check("every step above is in the one job behind the staging-db approval", W["jobs"]["staging"].get("environment") == "staging-db")
 print(f"{'PASS' if fails == 0 else 'FAILED'}: {fails} failure(s)")
 sys.exit(1 if fails else 0)
