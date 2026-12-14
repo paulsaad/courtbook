@@ -20,7 +20,7 @@ export default function RescheduleProposal({ proposal: p, tz }: { proposal: Prop
   const open = p.status === "open" && Date.parse(p.expires_at) > now && result === null;
   async function run(f: () => Promise<Decision>) { setBusy(true); const d = await f(); setResult(d); setBusy(false); router.refresh(); }
   return (
-    <section data-testid="reschedule-proposal" aria-labelledby="rp-title" className="flex flex-col gap-3 rounded-2xl border-2 border-cedar bg-card p-4">
+    <section data-testid="reschedule-proposal" aria-labelledby="rp-title" className="flex flex-col gap-3 rounded-2xl border-2 border-turf bg-card p-4">
       <h2 id="rp-title" className="font-semibold">{open ? `${p.club_name} proposes another time` : "The club's proposal"}</h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="text-sm">
