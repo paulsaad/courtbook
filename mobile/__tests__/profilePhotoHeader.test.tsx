@@ -3,6 +3,9 @@
  * opens the photo sheet; the rules and who can see the photo are in the sheet, not on the page. The sheet holds the same
  * actions (ProfilePhotoActions), stays open while an upload runs, and closes when the account changes.
  */
+// The upload path itself stays qualified for activation: these tests run with uploads ON (0.9.0 ships them OFF,
+// photoUploadsOff.test.tsx).
+process.env.EXPO_PUBLIC_PHOTO_UPLOADS = "1";
 const mockRpc = jest.fn<Promise<{ data: unknown; error: unknown }>, [string, unknown?]>();
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...(a as [string])), auth: { getSession: jest.fn() } } }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));

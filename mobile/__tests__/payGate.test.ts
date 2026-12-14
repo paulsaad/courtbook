@@ -65,10 +65,13 @@ describe("UnverifiedBookings (the record)", () => {
     mem.setFailReads(true);
     await expect(s.get("alice", "b1")).rejects.toThrow();
   });
-  it("a corrupted value reads as nothing recorded, and expired or excess marks are dropped", async () => {
+  it("a corrupted value is NOT 'nothing recorded' (review 10 Dec): reads and marks throw; expired or excess marks are dropped", async () => {
     const mem = memory(); let now = 0; const s = new UnverifiedBookings(mem.storage, () => now);
     mem.m.set(unverifiedKey("alice"), "{not json");
-    expect(await s.get("alice", "b1")).toBeNull();
+    await expect(s.get("alice", "b1")).rejects.toThrow();
+    await expect(s.mark("alice", "b1", expect0)).rejects.toThrow();     // never written over
+    expect(mem.m.get(unverifiedKey("alice"))).toBe("{not json");
+    mem.m.delete(unverifiedKey("alice"));
     await s.mark("alice", "old", expect0);
     now = MARK_TTL_MS + 1;
     expect(await s.get("alice", "old")).toBeNull();

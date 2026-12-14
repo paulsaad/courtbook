@@ -16,7 +16,7 @@ export type Report = {
 /** 0082: what the board shows beyond admin_reports (absent before 0082). */
 export type ReportState = { report_id: string; legal_hold: boolean; handled_by_name: string | null; closed_at: string | null; log_entries: number };
 type LogRow = { at: string; admin_name: string | null; action: string; note: string | null };
-const ACTIONS: Record<string, string> = { resolve: "Resolved", reopen: "Reopened", suspend: "Suspended", unsuspend: "Suspension lifted", hide_message: "Message hidden", legal_hold_on: "Legal hold on", legal_hold_off: "Legal hold off", clear_text: "Old text cleared", hide_photo: "Photo hidden", view_photo_evidence: "Photo evidence viewed", photo_moderator_on: "Made a photo moderator", photo_moderator_off: "No longer a photo moderator" };
+const ACTIONS: Record<string, string> = { resolve: "Resolved", reopen: "Reopened", suspend: "Suspended", unsuspend: "Suspension lifted", hide_message: "Message hidden", legal_hold_on: "Legal hold on", legal_hold_off: "Legal hold off", clear_text: "Old text cleared", hide_photo: "Photo hidden", view_photo_evidence: "Photo evidence viewed", photo_moderator_on: "Made a photo moderator", photo_moderator_off: "No longer a photo moderator", coach_block: "Coach listing hidden", coach_unblock: "Coach listing restored" };
 type Line = { id: string; created_at: string; sender: string | null; body: string; deleted: boolean; reported: boolean };
 
 const tz = "Asia/Beirut";
@@ -33,7 +33,7 @@ export default function ReportsBoard({ status, reports, unavailable, failed, blo
       <nav className="flex gap-2" aria-label="Report status">
         {TABS.map(([k, label]) => (
           <Link key={k} href={`/admin/reports?status=${k}`} aria-current={k === status ? "page" : undefined}
-            className={`rounded-full border px-3 py-1.5 text-sm ${k === status ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{label}</Link>
+            className={`rounded-full border px-3 py-1.5 text-sm ${k === status ? "border-turf-soft-2 bg-turf-soft font-semibold text-turf-ink" : "border-grid bg-white"}`}>{label}</Link>
         ))}
       </nav>
       {unavailable && <p className="rounded-lg bg-slate-soft px-3 py-2 text-sm text-muted">Reports are not available on this database yet (migration 0074).</p>}
@@ -179,6 +179,12 @@ function ReportCard({ r, blocks, st, photos = false }: { r: Report; blocks?: num
           ? <WithReason label="Lift suspension" prompt={`Why lift the suspension of ${who}? (kept in the moderation log)`} busy={busy} onSubmit={(why) => refresh("admin_unsuspend", { p_profile: r.profile_id, p_reason: why })} />
           : <button disabled={busy} onClick={() => refresh("admin_unsuspend", { p_profile: r.profile_id })} className="rounded-xl border border-grid bg-white px-3 py-2">Lift suspension</button>
         )}
+        {/* coach audit C-3 (0153): an admin block of the coach listing, separate from the coach's own pause and from a suspension;
+            only an admin lifts it. Needs the 0.9.0 backend (admin_block_coach); refused with a plain message before. */}
+        {r.target_kind === "coach" && r.profile_id && <WithReason label="Hide coach listing" danger prompt={`Why hide ${who}'s coach listing? (kept in the moderation log; the coach cannot lift it)`} busy={busy}
+          onSubmit={(why) => refresh("admin_block_coach", { p_profile: r.profile_id, p_reason: why })} />}
+        {r.target_kind === "coach" && r.profile_id && <WithReason label="Restore coach listing" prompt={`Why restore ${who}'s coach listing? (kept in the moderation log)`} busy={busy}
+          onSubmit={(why) => refresh("admin_unblock_coach", { p_profile: r.profile_id, p_reason: why })} />}
         {/* player photo (draft #67, decision 4): photo moderators only; hide without suspending; evidence kept with the report */}
         {photos && r.profile_id && <WithReason label="Hide photo" danger prompt={`Why hide ${who}'s photo? (kept in the moderation log; a copy stays with this report; they can upload a new one)`} busy={busy}
           onSubmit={(why) => void hidePhoto(why)} />}

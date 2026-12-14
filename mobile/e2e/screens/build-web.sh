@@ -13,8 +13,10 @@ case "$API" in http://127.0.0.1:*) ;; *) echo "refusing: no local test API"; exi
 [ -d "$TOOLS/node_modules/react-native-web" ] || (mkdir -p "$TOOLS" && cd "$TOOLS" && { [ -f package.json ] || npm init -y >/dev/null; } && npm i --no-audit --no-fund react-native-web@0.21 @expo/metro-runtime@~58 playwright-core@1 >/dev/null)
 rm -rf "$S"; mkdir -p "$S/node_modules/@expo"
 tar --exclude=./node_modules --exclude=./ios --exclude=./android --exclude=./e2e -cf - . | (cd "$S" && tar xf -)
-for e in "$NM"/* "$NM"/.bin; do b=$(basename "$e"); [ "$b" = "@expo" ] || ln -s "$e" "$S/node_modules/$b"; done
-for e in "$NM"/@expo/*; do ln -s "$e" "$S/node_modules/@expo/$(basename "$e")"; done
+# the two tools packages are linked from the tools folder below: never link the app's own copies first (linking into a
+# symlinked directory would write inside the app's node_modules; seen 11 Dec, the stray links were removed)
+for e in "$NM"/* "$NM"/.bin; do b=$(basename "$e"); case "$b" in @expo|react-native-web) ;; *) ln -s "$e" "$S/node_modules/$b";; esac; done
+for e in "$NM"/@expo/*; do b=$(basename "$e"); [ "$b" = metro-runtime ] || ln -s "$e" "$S/node_modules/@expo/$b"; done
 ln -s "$TOOLS/node_modules/react-native-web" "$S/node_modules/react-native-web"
 ln -s "$TOOLS/node_modules/@expo/metro-runtime" "$S/node_modules/@expo/metro-runtime"
 cat > "$S/metro.config.js" <<JS

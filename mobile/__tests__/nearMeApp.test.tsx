@@ -197,7 +197,7 @@ describe("Near me versus the remembered area (M14 review B)", () => {
   it("choosing an area while Near me is still asking: Near me stays off when the answer comes", async () => {
     let answer!: () => void;
     mockLoc.requestForegroundPermissionsAsync.mockImplementation(() => new Promise((r) => { answer = () => { mockLoc.perm = { status: "granted", canAskAgain: true }; r(mockLoc.perm); }; }));
-    await render(wrap(<Courts />));
+    const view = await render(wrap(<Courts />));
     await screen.findByText("Beirut Club");
     fireEvent.press(screen.getByTestId("near-me"));
     await waitFor(() => expect(mockLoc.requestForegroundPermissionsAsync).toHaveBeenCalled());
@@ -207,5 +207,8 @@ describe("Near me versus the remembered area (M14 review B)", () => {
     expect(screen.queryByText("Nearest first · straight-line distances")).toBeNull();
     expect(slotsCalls().at(-1)).toMatchObject({ p_governorate: "north" });
     expect(JSON.parse(mockStore.get("discovery_prefs_v1")!).useLocation).toBe(false);
+    // 15 Dec (Jest open-handle finding): unmounted explicitly; left mounted, this screen's 5 s and 60 s timers kept the
+    // Jest process alive (the automatic cleanup did not unmount it; both timers are cleared on unmount in the app)
+    await act(async () => { view.unmount(); });
   });
 });

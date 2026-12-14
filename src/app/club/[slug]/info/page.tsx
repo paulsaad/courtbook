@@ -9,7 +9,7 @@ import { feeSummary } from "@/lib/fees";
 import { cancellationLine } from "./cancellation";
 import { sportLabel } from "@/lib/labels";
 
-const fmtDur = (m: number) => (m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`);
+const fmtDur = (m: number) => (m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`);   // "30 min", never "0 h 30 min"
 
 export default async function ClubInfo({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

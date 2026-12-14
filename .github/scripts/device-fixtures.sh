@@ -73,6 +73,10 @@ fi
 # the reviewed fixture files, from the native commit, each checked against the reviewed list
 list=${FIXTURE_LIST:-$here/files.sha256}
 if [ "$OP" = load ]; then
+  # WS5 (13 Dec): the 0.8.0 fixtures never coexist with 0.9.0. Once a 0.9.0 migration (0136+) is recorded, or any 0.9.0
+  # club fixture sign-in (df09…) exists, an 0.8.0 load is refused before anything is written.
+  c090=$(psql "$DB" -X -At -c "select (select count(*) from staging_meta.applied where name >= '0136') + (select count(*) from auth.users where id::text ~ '^df09[0-9]{2}00-0000-4000-8000-0000000000[0-9]{2}\$')" 2>&1)
+  [ "$c090" = 0 ] || die "the 0.9.0 stage or a 0.9.0 club fixture is on this database ($c090): the 0.8.0 device fixtures are not loaded after 0.9.0."
   grep -qvE '^[[:space:]]*(#|$)' "$list" 2>/dev/null || die "no reviewed fixture files are listed ($list is empty): the staging mode of Aux's files is not reviewed yet."
   if [ -n "${FIXTURE_DIR:-}" ]; then cp "$FIXTURE_DIR"/*.sql "$work/"
   else

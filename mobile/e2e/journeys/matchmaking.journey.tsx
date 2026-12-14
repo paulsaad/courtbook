@@ -9,6 +9,7 @@ import Game from "../../app/game/[id]";
 import { signIn, supabase } from "./localSupabase";
 import { F, alerts, dbRows, dbUntil, net, show } from "./fixtures";
 import * as nav from "./nav";
+import { device } from "./messagingHelpers";
 
 type MP = { profile_id: string; status: string };
 const players = (game: string) => dbRows<MP>(`match_players?match_id=eq.${game}&select=profile_id,status`);
@@ -23,23 +24,43 @@ beforeEach(() => { net.online(); nav.clear(); });
 afterEach(() => { jest.restoreAllMocks(); signIn(null); });
 
 describe("open game (2 places, linked court)", () => {
+  // 15 Dec: G-open-1/2/4 failed once in a full run (09:55 UTC) and passed alone and in the next full run; in that run the
+  // server refused direct joins by C and D too, so the game itself was not joinable. This precondition names the state
+  // the file starts from, so a recurrence says why instead of "no row".
+  test("G-open-0 precondition: the open game is open, in the future, at a visible club, with its seeded players only", async () => {
+    const m = (await dbRows<{ status: string; start_at: string; booking_id: string | null; court_lost_at: string | null; club_id: string }>(`matches?id=eq.${F.gameOpen}&select=status,start_at,booking_id,court_lost_at,club_id`))[0];
+    const ps = await players(F.gameOpen);
+    const b = m?.booking_id ? (await dbRows<{ status: string }>(`bookings?id=eq.${m.booking_id}&select=status`))[0] : null;
+    signIn(F.B);
+    const asB = await supabase.from("matches").select("id").eq("id", F.gameOpen);
+    const club = (await dbRows<{ active: boolean; is_demo: boolean; fixture_retired_at: string | null }>(`clubs?id=eq.${m?.club_id}&select=active,is_demo,fixture_retired_at`))[0];
+    const hide = (await dbRows<{ value: string }>("app_settings?key=eq.hide_demo_clubs&select=value"))[0]?.value ?? null;
+    signIn(null);
+    const state = { status: m?.status, future: m ? Date.parse(m.start_at) > Date.now() : null, court_lost_at: m?.court_lost_at, linkedBooking: b?.status, players: ps, readableByB: (asB.data ?? []).length === 1, readError: asB.error?.message ?? null, club, hideDemo: hide };
+    expect(state).toEqual({ status: "open", future: true, court_lost_at: null, linkedBooking: "confirmed", players: [], readableByB: true, readError: null, club: expect.objectContaining({ active: true, fixture_retired_at: null }), hideDemo: hide === "true" ? "never" : hide });
+  });
+
   test("G-open-1 B joins: one tap, the database has B accepted, the remaining places drop", async () => {
     const seen = alerts(() => "Join");
     await open(F.B, F.gameOpen);
     const p = await primary();
     expect(screen.getByText("Join")).toBeTruthy();
     await fireEvent.press(p);
-    expect(await dbUntil<MP>(`match_players?match_id=eq.${F.gameOpen}&select=profile_id,status`, (r) => r.some((x) => x.profile_id === F.B && x.status === "accepted"))).toEqual(expect.arrayContaining([{ profile_id: F.B, status: "accepted" }]));
+    // 15 Dec: 30 s, not 10: under heavy machine load the screen's join landed after 10 s (twice in 11 full runs, both
+    // times with B accepted moments later, as G-open-2 then showed); the database result is what is checked
+    expect(await dbUntil<MP>(`match_players?match_id=eq.${F.gameOpen}&select=profile_id,status`, (r) => r.some((x) => x.profile_id === F.B && x.status === "accepted"), 30000)).toEqual(expect.arrayContaining([{ profile_id: F.B, status: "accepted" }]));
     expect(seen.filter((a) => a.title === "Not done")).toEqual([]);
     expect(await screen.findByText("Chat", {}, { timeout: 15000 })).toBeTruthy();   // B is now a member
   });
 
   test("G-open-2 concurrent last place: C and D join at the same moment → exactly one gets it (the database decides)", async () => {
-    signIn(F.C); const c = supabase.rpc("join_match", { p_match: F.gameOpen });
-    signIn(F.D); const d = supabase.rpc("join_match", { p_match: F.gameOpen });
+    // 15 Dec: two phones, each with its own client (as matchmaking-life). With one client and signIn switching between the
+    // two calls, a loaded machine could send both as D (0 refusals instead of 1); the race under test is the database's.
+    const c = device(F.C).rpc("join_match", { p_match: F.gameOpen });
+    const d = device(F.D).rpc("join_match", { p_match: F.gameOpen });
     const [rc, rd] = await Promise.all([c, d]);
     const accepted = (await players(F.gameOpen)).filter((x) => x.status === "accepted").map((x) => x.profile_id);
-    expect(accepted.sort()).toHaveLength(2);                         // B + exactly one of C, D (2 places)
+    expect({ accepted: accepted.length, errors: [rc.error?.message ?? null, rd.error?.message ?? null] }).toEqual({ accepted: 2, errors: expect.anything() });   // B + exactly one of C, D (2 places); the codes are shown if not
     expect([rc.error, rd.error].filter(Boolean)).toHaveLength(1);
     const m = await matchRow(F.gameOpen);
     expect(m.status).toBe("closed"); expect(m.closed_reason).toBe("full");

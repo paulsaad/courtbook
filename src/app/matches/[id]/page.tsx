@@ -13,6 +13,7 @@ import { loadThread } from "@/lib/chatRead";
 import { CHAT_VIEW } from "@/lib/conversations";
 import { type MatchRow } from "@/components/MatchBoard";
 import { GameHero } from "@/components/GameHero";
+import ReportAction from "@/components/ReportAction";
 import Avatar from "@/components/Avatar";
 import PhotoReport from "./PhotoReport";
 import { photoUrl } from "@/lib/playerPhoto/shared";
@@ -84,6 +85,8 @@ export default async function MatchPage({ params, searchParams }: { params: Prom
         )}
       </SeenZone>
       <MatchActions m={m} participants={participants} hasName={!!(me as { name?: string | null } | null)?.name} />
+      {/* as the app (M3-S): anyone who can see the game may report it, except its organiser (A+: a visible row) */}
+      {!m.i_organize && <ReportAction target={{ kind: "game", id }} />}
       {member && m.status !== "cancelled" && <div id="chat" className="scroll-mt-24"><MatchChat matchId={id} meId={user.id} tz={tz} finished={finished} hidden={!!hidden} hasName={!!(me as { name?: string | null } | null)?.name} initial={(msgs ?? []) as { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean }[]} /></div>}
     </main>
     </SeenProvider>

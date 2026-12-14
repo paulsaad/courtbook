@@ -20,8 +20,25 @@ done
 # EXTRA_MIGRATIONS: drafts not yet numbered (e.g. docs/favourites/sql/club_favourites.draft.sql), applied after
 # the folder so the whole suite can run against them. Empty by default.
 [ -n "${EXTRA_MIGRATIONS:-}" ] && echo "extra migrations: $EXTRA_MIGRATIONS"
+# WS2 (14 Dec): name the schema these checks qualify, before any seed or fixture: the release fingerprint is taken on the
+# same objects (supabase/tools/attest/schema_fingerprint.sql). EXPECT_FINGERPRINT set: a different schema stops here.
+CORE_FP=$($PSQL -X -At -d $DB -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep '^schema ' | cut -d' ' -f2)
+LAST=$(for f in $(ls supabase/migrations/*.sql | sort) ${EXTRA_MIGRATIONS:-}; do echo "$f"; done | tail -1)
+echo "core stage: schema $CORE_FP, last applied $(basename "$LAST")"
+if [ -n "${EXPECT_FINGERPRINT:-}" ] && [ "$CORE_FP" != "$EXPECT_FINGERPRINT" ]; then echo "STOP: schema $CORE_FP is not the expected $EXPECT_FINGERPRINT"; exit 1; fi
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/seed.sql || exit 1
 echo "migrations + seed: OK"
+# 0.9.0 drafts given as EXTRA_MIGRATIONS (club roles 0140, desk 0143): this suite's staff are pre-0.9.0 members, so they
+# get 0140's migration rule (existing members -> manager) after each fixture insert (roles090). Expectations that 0.9.0
+# changes on purpose (docs/club/ROLES-AND-EMERGENCY-9DEC.md) branch on ROLES_090; with no drafts nothing changes.
+ROLES_090=$($PSQL -At -d $DB -c "select to_regclass('public.club_access_log') is not null")
+# 0144 (helper grants) among the drafts: next_free_slot, public since 0.7, is internal (only club_discovery calls it; no
+# app or website version ever did: git log -S over every branch), so anon no longer executes it.
+# The 0.9.0 stage is the same whether the 14 files are drafts (EXTRA_MIGRATIONS) or numbered 0136–0149 after the
+# promotion (14 Dec, rc2 numbered CI): both are detected from what is applied, never from the variable alone.
+HELPERS_0144=$( { echo "${EXTRA_MIGRATIONS:-}" | tr ' ' '\n'; ls supabase/migrations; } | grep -c "_internal_helper_grants\.sql" || true)
+STAGE_090_NUMBERED=$([ -e supabase/migrations/0136_club_roles.sql ] && echo 1 || true)
+roles090() { [ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "update club_staff set role = 'manager' where role = 'receptionist'" >/dev/null; return 0; }
 # SELFTEST=1: deliberately break a privacy rule to prove the suite fails (expect exit 1 with 82f/I9 failing)
 if [ -n "${SELFTEST:-}" ]; then $PSQL -q -d $DB -c "grant select (created_by) on towns to anon; grant select on notifications to anon;"; echo "SELFTEST: privacy deliberately broken"; fi
 
@@ -33,6 +50,13 @@ insert into clubs (name, slug) values ('Other Club', 'other');
 insert into courts (club_id, name, sport) select id, 'Other 1', 'padel' from clubs where slug='other';
 insert into club_staff (club_id, profile_id) select id, '$STAFF_B' from clubs where slug='other';
 EOF
+roles090
+# D-A1 (decided by Paul, 11 Dec): under the 0.9.0 drafts a platform admin is read-only on an approved club; it is no
+# longer a desk actor. This 0.8.0 suite uses the admin account as Batroun's desk actor throughout (walk-ins, blocks,
+# moves, photos), so, as roles090 does for pre-0.9.0 staff, that account is given Batroun's manager membership under
+# the drafts: every 0.8.0 desk behaviour is still checked, now through a member. What D-A1 itself decides (the admin as
+# admin, at a club it is not a member of) is checked at 104@a below and in supabase/tests/club090 (access_matrix.sh).
+[ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "insert into club_staff (club_id, profile_id, role) select id, '$ADMIN', 'manager' from clubs where slug = 'batroun' on conflict do nothing" >/dev/null
 COURT=$($PSQL -At -d $DB -c "select id from courts where name='Padel 1'")
 COURT2=$($PSQL -At -d $DB -c "select id from courts where name='Padel 2'")
 COURT3=$($PSQL -At -d $DB -c "select id from courts where name='Padel 3'")
@@ -196,6 +220,7 @@ insert into payments (booking_id, profile_id, club_id, provider, provider_ref, a
 values ('66666666-6666-6666-6666-666666666666','$ADMIN','$CLUB','simulated','SIM-L2',30,1,31,'paid',now());
 insert into club_staff (club_id, profile_id) values ('$CLUB','$STAFF_B');
 EOF
+roles090
 { as_user $ADMIN; cat <<EOF
 \set ON_ERROR_STOP off
 \echo '23. staff cancels OWN booking inside cutoff -> payment stays paid (no refund) ; flags own as club-caused -> forbidden'
@@ -726,7 +751,7 @@ check service "I2 at most one live match per booking"         "select count(*) f
 check service "I3 no live match linked to a non-confirmed booking" "select count(*) from matches m join bookings b on b.id=m.booking_id where m.status<>'cancelled' and b.status<>'confirmed';" 0
 check service "I4 every live hold has a pending payment"      "select count(*) from bookings b where b.status='pending' and not exists (select 1 from payments p where p.booking_id=b.id and p.status='pending');" 0
 check service "I5 no player holds two live slots"             "select count(*) from (select player_id from bookings where status='pending' and hold_expires_at>now() group by 1 having count(*)>1) x;" 0
-check service "I6 anon can execute only the public RPCs (effective, incl. PUBLIC; 0124: forget_push_device, offline sign-out; 0129: club_day_summary, club_slots, quote_prices, club_day_order, club_day_summary_for; 0130: booking_quote, the price before sign-in as quote_price)" "select string_agg(distinct p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e') and has_function_privilege('anon', p.oid, 'EXECUTE');" "areas,booking_quote,club_day_order,club_day_slots,club_day_summary,club_day_summary_for,club_discovery,club_id_readable_by_me,club_id_visible_to_me,club_readable_by_me,club_slots,club_sports,forget_push_device,next_free_slot,quote_price,quote_prices"
+check service "I6 anon can execute only the public RPCs (effective, incl. PUBLIC; 0124: forget_push_device, offline sign-out; 0129: club_day_summary, club_slots, quote_prices, club_day_order, club_day_summary_for; 0130: booking_quote, the price before sign-in as quote_price)" "select string_agg(distinct p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e') and has_function_privilege('anon', p.oid, 'EXECUTE');" "$( [ "$ROLES_090" = t ] && echo "areas,booking_quote,club_day_order,club_day_slots,club_day_summary,club_day_summary_for,club_discovery,club_hours_on,club_hours_week,club_id_readable_by_me,club_id_visible_to_me,club_readable_by_me,club_slots,club_sports,forget_push_device,next_free_slot,quote_price,quote_prices" | { [ "$HELPERS_0144" = 1 ] && sed 's/,next_free_slot//' || cat; } || echo "areas,booking_quote,club_day_order,club_day_slots,club_day_summary,club_day_summary_for,club_discovery,club_id_readable_by_me,club_id_visible_to_me,club_readable_by_me,club_slots,club_sports,forget_push_device,next_free_slot,quote_price,quote_prices")"
 $PSQL -q -d $DB -c "create function _probe_fn() returns int language sql as 'select 1';"
 denied anon    "I6b a new function without grants is not executable by anon" "select _probe_fn();"
 check  service "I6c ...nor by authenticated (explicit grant needed)" "select has_function_privilege('authenticated', '_probe_fn()', 'EXECUTE');" f
@@ -1207,6 +1232,11 @@ R1=$({ as_user $P2; echo "select payment_id from hold_slot('$CB','$COURT4', (cur
 R2=$({ as_user $P3; echo "select payment_id from hold_slot('$CB','$COURT4', (current_date + 11 + time '10:00') at time zone 'Asia/Beirut', (current_date + 11 + time '11:00') at time zone 'Asia/Beirut');"; } | $PSQL -At -d $DB | tail -1)
 # two legacy rows as the old code left them: owed back, no paid_at, one real gateway and one simulated
 $PSQL -q -d $DB -c "update payments set status='refund_due', provider='whish', provider_ref='legacy-whish', paid_at=null, collected=false where id='$R1'; update payments set status='refund_due', provider='simulated', provider_ref='legacy-sim', paid_at=null, collected=false where id='$R2';" >/dev/null
+# 14 Dec (rc2 numbered CI): re-applying 0055 also puts back its confirm_payment, older than the one in force (0105:
+# a fee-only payment needs an attempt). The whole-folder re-application (AL, below) used to put the newer one back
+# afterwards; at the 0.9.0 stage AL runs on a copy, so 0055's stayed here and payments/fee_online.sh tested it (A15).
+# The definition in force is kept and restored after these checks (data effects unchanged).
+$PSQL -At -d $DB -c "select pg_get_functiondef('confirm_payment(uuid,text,numeric)'::regprocedure)" > /tmp/courtbook_confirm_payment.sql; echo ";" >> /tmp/courtbook_confirm_payment.sql
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/0055_collection_evidence.sql >/dev/null 2>&1
 check service "103a a real gateway row is recovered as collected"     "select collected from payments where id='$R1';" "t"
 check service "103b without claiming a time it does not know"         "select paid_at is null from payments where id='$R1';" "t"
@@ -1214,6 +1244,9 @@ check service "103c a simulated row is not treated as money"          "select co
 { as_user $ADMIN; echo "select set_club_payment_mode('$CB','at_desk');"; } | $PSQL -q -d $DB >/dev/null
 check service "103d the real one can still be refunded in desk mode"  "update payments set status='refunded', refunded_at=now() where id='$R1'; select status from payments where id='$R1';" "refunded"
 denied service "103e the simulated one cannot"                        "update payments set status='refunded' where id='$R2';"
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -f /tmp/courtbook_confirm_payment.sql >/dev/null
+check service "103f the confirm_payment in force is back (a fee-only payment needs an attempt)" \
+  "select (position('use_payment_attempts' in pg_get_functiondef('confirm_payment(uuid,text,numeric)'::regprocedure)) > 0)::text" "true"
 $PSQL -q -d $DB -c "update clubs set payment_mode='simulated' where id='$CB';" >/dev/null
 
 echo "--- AJ. club images (Phase 11a)"
@@ -1244,7 +1277,11 @@ check service "104! only the server-only RPCs are out of a signed-in user's reac
 # and the check itself, from each kind of caller
 # `select void_fn() is null` is false, and a void call in an unreferenced subquery is optimised away
 # entirely — both would pass without testing anything. Concatenating the result forces the call.
+if [ "$ROLES_090" = t ]; then   # D-A1 decided (11 Dec): the admin as admin, at a club it is not a member of, is refused
+denied $ADMIN  "104@a (0.9.0, D-A1) a platform admin who is not a member does not pass the editor check" "select assert_club_editor('$CLUB_B');"
+else
 check $ADMIN   "104@a an admin passes the editor check"               "select 'passed' || coalesce((select assert_club_editor('$CLUB'))::text, '');" "passed"
+fi
 check $STAFF_B "104@b staff pass it for their own club"               "select 'passed' || coalesce((select assert_club_editor('$CLUB_B'))::text, '');" "passed"
 denied $STAFF_B "104@c but not for someone else's"                    "select assert_club_editor('$CLUB');"
 denied $P1     "104@d a player is refused"                            "select assert_club_editor('$CLUB');"
@@ -1425,11 +1462,13 @@ $PSQL -q -d $DB -c "insert into auth.users (id, phone) values ('$STAFF_C','+9617
   insert into profiles (id, name) values ('$STAFF_C','Desk of this club') on conflict do nothing;
   delete from club_staff where profile_id='$STAFF_C';
   insert into club_staff (club_id, profile_id) values ('$CLUB','$STAFF_C');" >/dev/null
+[ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "update club_staff set role = 'owner' where profile_id = '$STAFF_C' and club_id = '$CLUB'" >/dev/null
 denied $STAFF_D "105n nor by staff of a different club"                "select mark_refunded('$REALP');"
 denied $P1     "105o nor by a player"                                  "select mark_refunded('$REALP');"
 # reset it, so this check stands on its own rather than on 105m having already consumed the row
 $PSQL -q -d $DB -c "update payments set status='refund_due', refunded_at=null where id='$SIMP';" >/dev/null
 denied $STAFF_C "105p staff cannot refund uncollected money either"    "select mark_refunded('$SIMP');"
+[ "$ROLES_090" = t ] && denied $STAFF_B "105q0 (0.9.0) a manager of this club cannot settle a refund: it is the owner's" "select mark_refunded('$REALP');"
 check $STAFF_C "105q but staff can complete their own club's refund"   "select 'done' || coalesce((select mark_refunded('$REALP'))::text,'');" "done"
 check service  "105r and it is recorded as refunded"                   "select status from payments where id='$REALP';" "refunded"
 
@@ -1442,11 +1481,19 @@ denied $ADMIN "105s the browser cannot write a payout directly"        "insert i
 denied $ADMIN "105t nor pay out more than the club is owed"            "select record_club_payout('$CLUB', 40.01, 'Cash', null);"
 denied $ADMIN "105u nor a negative amount"                             "select record_club_payout('$CLUB', -5, 'Cash', null);"
 denied $P1    "105v and a player cannot record one at all"             "select record_club_payout('$CLUB', 10, 'Cash', null);"
+# 0.9.0 drafts (decided 11 Dec): recording a payout is off for the pilot while online payments are off; the
+# infrastructure stays, so the switch is checked off by default, then turned on here (scratch database) to keep
+# checking the payout rules themselves
+if [ "$ROLES_090" = t ]; then
+out=$({ who_sql $ADMIN; echo "select record_club_payout('$CLUB', 40, 'Cash', 'ref-1');"; } | $PSQL -At -d $DB 2>&1)
+claim "105w0 (0.9.0) payout recording is off for the pilot: a payout within the balance is refused (payouts_disabled)" "$(echo "$out" | grep -q 'ERROR:  payouts_disabled'; echo $?)"
+$PSQL -q -d $DB -c "insert into app_settings (key, value) values ('club090.payout_recording', 'on') on conflict (key) do update set value = 'on'" >/dev/null
+fi
 check $ADMIN "105w a payout within the balance is recorded"            "select record_club_payout('$CLUB', 40, 'Cash', 'ref-1') is not null;" "t"
 check $ADMIN "105x and it is attributed to whoever recorded it"        "select created_by = '$ADMIN' from club_payouts where club_id='$CLUB';" "t"
 check $ADMIN "105y leaving nothing outstanding"                        "select outstanding from club_balances() where club_id='$CLUB';" "0.00"
 denied $ADMIN "105z so a second payout is refused"                     "select record_club_payout('$CLUB', 1, 'Cash', null);"
-$PSQL -q -d $DB -c "delete from payments where club_id='$CLUB'; delete from club_payouts where club_id='$CLUB';" >/dev/null
+$PSQL -q -d $DB -c "delete from payments where club_id='$CLUB'; delete from club_payouts where club_id='$CLUB'; delete from app_settings where key = 'club090.payout_recording';" >/dev/null
 
 check $ADMIN "104at settings are not readable from a browser"         "select count(*) from app_settings;" 0
 check service "104au but the server has the storage address"          "select value like 'https://%' from app_settings where key='storage_base_url';" "t"
@@ -1540,6 +1587,17 @@ $PSQL -q -d $DB -c "update clubs set min_booking_minutes = 60 where id='$CLUB';"
 fails_with $ADMIN "AN7 the slot trigger still refuses an off-grid move" "select move_booking_priced('$MB','$COURT2', $(at13 14:10), $(at13 15:40), (select price_usd from bookings where id='$MB'), (select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB')));" not_on_grid
 
 echo "--- AL. every migration from 0041 can be applied twice"
+# With EXTRA_MIGRATIONS (drafts), re-applying the folder would put back the folder's versions of the functions the drafts
+# replace (0140's rank gates), and everything after this section, the browser journeys included, would run on a mixture
+# of the two stages. So the re-application and its "afterwards" checks then run on a copy; this database is untouched.
+# Numbered (after the promotion): the same as with drafts. The re-application covers 0041–0135 only, on a copy. The 14
+# files 0136–0149 are applied once by design (staging records each one and refuses a second run; recovery is a forward
+# fix, docs/release/090-final/rc2/INTERRUPTED-PROMOTION-RECOVERY-090.md), exactly as the drafts were never re-applied here.
+RERUN_KEEP=
+if [ -n "${EXTRA_MIGRATIONS:-}" ] || [ -n "$STAGE_090_NUMBERED" ]; then
+  RERUN_KEEP=$DB; $PSQL -q -d postgres -c "drop database if exists ${DB}_rerun" -c "create database ${DB}_rerun template $DB" >/dev/null && DB=${DB}_rerun
+  echo "  (0.9.0 stage: the re-application of 0041–0135 runs on a copy, $DB)"
+fi
 # What this asserts: re-application raises no error. It does NOT assert that a second application
 # leaves the data identical — a migration that rewrites rows would pass this and still change them.
 # Every check above runs against a singly-applied database, so that stronger property is untested.
@@ -1547,11 +1605,12 @@ RERUN_FAILS=""
 for f in $(ls supabase/migrations/*.sql | sort); do
   n=$(basename "$f")
   case "$n" in 00[0-3]*|0040_*) continue;; esac
+  [ -n "$STAGE_090_NUMBERED" ] && [ "${n:0:4}" \> 0135 ] && continue   # the 0.9.0 files: applied once (above)
   err=$($PSQL -d $DB -v ON_ERROR_STOP=1 -1 -f "$f" 2>&1 >/dev/null | grep -m1 ERROR)
   [ -n "$err" ] && RERUN_FAILS="$RERUN_FAILS\n    $n → $err"
 done
-if [ -z "$RERUN_FAILS" ]; then claim "106a re-applying 0041 onwards raises no error" 0
-else claim "106a re-applying 0041 onwards raises no error$(printf "$RERUN_FAILS")" 1; fi
+if [ -z "$RERUN_FAILS" ]; then claim "106a re-applying 0041 onwards (up to 0135 at the 0.9.0 stage) raises no error" 0
+else claim "106a re-applying 0041 onwards (up to 0135 at the 0.9.0 stage) raises no error$(printf "$RERUN_FAILS")" 1; fi
 # Succeeding is not the same as landing in the same place. 0056 grants table-level select on
 # club_media and 0057 takes it away again; applied in order the result is right, but only because
 # of the order. These two assert the end state rather than trusting it.
@@ -1573,6 +1632,12 @@ check service "106b and the uploader is still not public afterwards"  "select ha
 check service "106d and still exactly one hold_slot after 0051/0052 re-created the old one" "select count(*)||'/'||max(pronargs) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='hold_slot';" "1/5"
 check service "106c and publication is still server-only afterwards"  "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('set_club_image','add_club_gallery','reorder_club_gallery','set_gallery_caption','remove_club_media','record_media_orphan') and has_function_privilege('authenticated', p.oid, 'EXECUTE');" 0
 
+
+if [ -n "$RERUN_KEEP" ]; then
+  DB=$RERUN_KEEP; $PSQL -q -d postgres -c "drop database if exists ${DB}_rerun" >/dev/null
+  check service "106h (0.9.0) this database kept the 0.9.0 stage: payments_summary is still the owner's (0140 rank gate)" \
+    "select (pg_get_functiondef('payments_summary'::regproc) like '%club_rank_at_least%')::text" "true"
+fi
 
 echo "--- 108. blocks are independent of the booking length rules (Paul, 5 Dec): any whole number of slots, up to closing"
 # A block is validated by the grid, the opening hours and the overlap rules only (assert_valid_block, 0076), never by

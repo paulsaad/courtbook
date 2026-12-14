@@ -55,16 +55,19 @@ test("blockers: every real blocker is categorised; a bad category fails", () => 
 });
 
 const stagingCfg = resolvedConfig("staging");
-test("identity: both real resolved configs pass for 0.8.0", () => {
-  assert.deepEqual(identity(cfg, "live", "0.8.0"), []);
-  assert.deepEqual(identity(stagingCfg, "staging", "0.8.0"), []);
+// the release this tree builds (0.9.0 review item 3): read from release/requirements.json, never typed here
+const REL = JSON.parse(fs.readFileSync("release/requirements.json", "utf8"));
+test("identity: both real resolved configs pass for this release's version; a superseded version is refused", () => {
+  assert.deepEqual(identity(cfg, "live", REL.version), []);
+  assert.deepEqual(identity(stagingCfg, "staging", REL.version), []);
+  for (const old of REL.supersedes) assert.match(identity(cfg, "live", old).join(), /expected/);
 });
 test("identity: planted faults are each caught", () => {
-  const swap = clone(cfg); swap.ios.bundleIdentifier = "app.matchslot.mobile.staging"; assert.match(identity(swap, "live", "0.8.0").join(), /ios bundle/);
-  const scheme = clone(cfg); scheme.scheme = ["matchslot", "matchslot-staging"]; assert.match(identity(scheme, "live", "0.8.0").join(), /other app's scheme/);
-  const name = clone(stagingCfg); name.name = "CourtBook Staging"; assert.match(identity(name, "staging", "0.8.0").join(), /old brand/);
-  const rt = clone(cfg); rt.runtimeVersion = "0.7.0"; assert.match(identity(rt, "live", "0.8.0").join(), /runtime/);
-  const ver = clone(cfg); ver.version = "0.7.9"; assert.match(identity(ver, "live", "0.8.0").join(), /version 0.7.9/);
-  const upd = clone(cfg); upd.updates = { url: "http://example.com/updates" }; assert.match(identity(upd, "live", "0.8.0").join(), /updates URL/);
-  assert.match(identity(cfg, "staging", "0.8.0").join(), /android package app.matchslot.mobile,/);   // the live config used as staging
+  const swap = clone(cfg); swap.ios.bundleIdentifier = "app.matchslot.mobile.staging"; assert.match(identity(swap, "live", REL.version).join(), /ios bundle/);
+  const scheme = clone(cfg); scheme.scheme = ["matchslot", "matchslot-staging"]; assert.match(identity(scheme, "live", REL.version).join(), /other app's scheme/);
+  const name = clone(stagingCfg); name.name = "CourtBook Staging"; assert.match(identity(name, "staging", REL.version).join(), /old brand/);
+  const rt = clone(cfg); rt.runtimeVersion = "0.7.0"; assert.match(identity(rt, "live", REL.version).join(), /runtime/);
+  const ver = clone(cfg); ver.version = "0.7.9"; assert.match(identity(ver, "live", REL.version).join(), /version 0.7.9/);
+  const upd = clone(cfg); upd.updates = { url: "http://example.com/updates" }; assert.match(identity(upd, "live", REL.version).join(), /updates URL/);
+  assert.match(identity(cfg, "staging", REL.version).join(), /android package app.matchslot.mobile,/);   // the live config used as staging
 });

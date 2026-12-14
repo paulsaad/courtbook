@@ -8,9 +8,24 @@ const S = await import("@/lib/playerPhoto/screening");
 const { processPhoto } = await import("@/lib/playerPhoto/process");
 const { screenDecision, screenPhoto, screeningRequest, screeningCopy, LIKELIHOODS, THRESHOLDS } = S;
 
+const A = await import("@/lib/playerPhoto/googleAuth");
 const ok = (ann: Record<string, unknown>) => JSON.stringify({ responses: [{ safeSearchAnnotation: ann }] });
 const clean = { adult: "VERY_UNLIKELY", spoof: "UNLIKELY", medical: "VERY_LIKELY", violence: "UNLIKELY", racy: "POSSIBLE" };
-const KEY = "k".repeat(39);
+// Keyless (7 Dec, §19): every Vision call authenticates through Workload Identity Federation. `fed` routes Google's
+// token exchange (STS, then IAM Credentials) to fixed short-lived tokens and everything else to the Vision fake under test.
+const CFG = A.federationConfig({ GCP_PROJECT_NUMBER: "123456789012", GCP_WORKLOAD_IDENTITY_POOL_ID: "vercel",
+  GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID: "vercel", GCP_SERVICE_ACCOUNT_EMAIL: "photo-screening-staging@matchslot-screening.iam.gserviceaccount.com" })!;
+const TOKEN = "sa-token-under-test";
+function fed(vision: (u: string, init: RequestInit) => Promise<Response> | Response) {
+  A.clearTokenCache();
+  const f = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    if (u === A.STS_ENDPOINT) return new Response(JSON.stringify({ access_token: "federated", token_type: "Bearer", expires_in: 3600 }), { status: 200 });
+    if (u.startsWith(A.IAM_CREDENTIALS_BASE)) return new Response(JSON.stringify({ accessToken: TOKEN, expireTime: new Date(Date.now() + 3600_000).toISOString() }), { status: 200 });
+    return vision(u, init ?? {});
+  });
+  return { federation: CFG, subjectToken: "vercel.oidc.subject", fetch: f as unknown as typeof fetch };
+}
 
 describe("screenDecision: thresholds", () => {
   it("a clean answer passes (medical and spoof are ignored)", () => {
@@ -72,68 +87,71 @@ describe("screeningRequest: privacy", () => {
 describe("screenPhoto", () => {
   const img = Buffer.from("image-bytes");
   const answer = (status: number, text: string) => vi.fn(async () => new Response(text, { status }));
+  const visionCalls = (v: ReturnType<typeof vi.fn>) => v.mock.calls as unknown as [string, RequestInit][];
 
-  it("no key or a short key → not_configured, and nothing is sent", async () => {
-    const f = answer(200, ok(clean));
-    const saved = process.env.PHOTO_SCREENING_KEY; delete process.env.PHOTO_SCREENING_KEY;
+  it("not set up (no federation): not_configured, and nothing is sent; an API key in the environment changes nothing", async () => {
+    const f = vi.fn(async () => new Response(ok(clean), { status: 200 }));
+    const saved = { ...process.env };
     try {
-      expect(await screenPhoto(img, { fetch: f })).toEqual({ outcome: "not_configured" });
-      expect(await screenPhoto(img, { key: "short", fetch: f })).toEqual({ outcome: "not_configured" });
-      expect(await screenPhoto(img, { key: "   ", fetch: f })).toEqual({ outcome: "not_configured" });
-    } finally { if (saved !== undefined) process.env.PHOTO_SCREENING_KEY = saved; }
+      for (const k of A.FEDERATION_KEYS) delete process.env[k];
+      process.env.PHOTO_SCREENING_KEY = "AIza-" + "k".repeat(34);   // a leftover key is ignored, never used
+      expect(await screenPhoto(img, { fetch: f as unknown as typeof fetch })).toEqual({ outcome: "not_configured" });
+      expect(await screenPhoto(img, { federation: null, fetch: f as unknown as typeof fetch })).toEqual({ outcome: "not_configured" });
+    } finally { process.env = saved; }
     expect(f).not.toHaveBeenCalled();
   });
 
-  it("one POST to the Vision endpoint, key in a header (never the URL), body = one image x one feature", async () => {
-    const f = answer(200, ok(clean));
-    expect(await screenPhoto(img, { key: KEY, fetch: f })).toEqual({ outcome: "pass" });
-    expect(f).toHaveBeenCalledTimes(1);
-    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+  it("one POST to the Vision endpoint with the short-lived Bearer token, never an API key; body = one image x one feature", async () => {
+    const v = answer(200, ok(clean));
+    expect(await screenPhoto(img, fed(v))).toEqual({ outcome: "pass" });
+    expect(v).toHaveBeenCalledTimes(1);
+    const [url, init] = visionCalls(v)[0];
     expect(url).toBe("https://vision.googleapis.com/v1/images:annotate");
-    expect(url).not.toContain(KEY);
     expect(init.method).toBe("POST");
-    expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe(KEY);
+    const h = init.headers as Record<string, string>;
+    expect(h.authorization).toBe(`Bearer ${TOKEN}`);
+    expect(h["x-goog-api-key"]).toBeUndefined();
+    expect(url).not.toContain("key=");
     expect(init.redirect).toBe("error");
     expect(JSON.parse(String(init.body))).toEqual(screeningRequest(img));
     expect(String(init.body)).not.toMatch(/FACE|LABEL|TEXT_DETECTION|LOGO|WEB_DETECTION|OBJECT/);
   });
 
   it("flagged and unreadable answers come back as refusals; no retry", async () => {
-    const f1 = answer(200, ok({ ...clean, adult: "LIKELY" }));
-    expect(await screenPhoto(img, { key: KEY, fetch: f1 })).toEqual({ outcome: "flagged" });
-    const f2 = answer(200, "not json");
-    expect((await screenPhoto(img, { key: KEY, fetch: f2 })).outcome).toBe("unreadable");
-    const f3 = answer(503, "");
-    expect(await screenPhoto(img, { key: KEY, fetch: f3 })).toEqual({ outcome: "unavailable", why: "http_503" });
-    for (const f of [f1, f2, f3]) expect(f).toHaveBeenCalledTimes(1);
+    const v1 = answer(200, ok({ ...clean, adult: "LIKELY" }));
+    expect(await screenPhoto(img, fed(v1))).toEqual({ outcome: "flagged" });
+    const v2 = answer(200, "not json");
+    expect((await screenPhoto(img, fed(v2))).outcome).toBe("unreadable");
+    const v3 = answer(503, "");
+    expect(await screenPhoto(img, fed(v3))).toEqual({ outcome: "unavailable", why: "http_503" });
+    for (const v of [v1, v2, v3]) expect(v).toHaveBeenCalledTimes(1);
   });
 
   it("a slow provider → timeout after the limit, the request aborted", async () => {
     let signal: AbortSignal | undefined;
-    const f = vi.fn((_u: string, init: RequestInit) => new Promise<Response>((_r, reject) => {
+    const v = (_u: string, init: RequestInit) => new Promise<Response>((_r, reject) => {
       signal = init.signal ?? undefined;
       init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-    }));
+    });
     const t0 = Date.now();
-    expect(await screenPhoto(img, { key: KEY, fetch: f as unknown as typeof fetch, timeoutMs: 50 })).toEqual({ outcome: "unavailable", why: "timeout" });
+    expect(await screenPhoto(img, { ...fed(v), timeoutMs: 50 })).toEqual({ outcome: "unavailable", why: "timeout" });
     expect(Date.now() - t0).toBeLessThan(2000);
     expect(signal?.aborted).toBe(true);
   });
 
   it("a network error → unavailable, never thrown", async () => {
-    const f = vi.fn(async () => { throw new TypeError("fetch failed"); });
-    expect(await screenPhoto(img, { key: KEY, fetch: f as unknown as typeof fetch })).toEqual({ outcome: "unavailable", why: "network" });
+    expect(await screenPhoto(img, fed(() => { throw new TypeError("fetch failed"); }))).toEqual({ outcome: "unavailable", why: "network" });
   });
 
   it("a body that cannot be read → unavailable", async () => {
-    const f = vi.fn(async () => ({ status: 200, text: async () => { throw new Error("reset"); } }) as unknown as Response);
-    expect((await screenPhoto(img, { key: KEY, fetch: f as unknown as typeof fetch })).outcome).toBe("unavailable");
+    const v = () => ({ status: 200, text: async () => { throw new Error("reset"); } }) as unknown as Response;
+    expect((await screenPhoto(img, fed(v))).outcome).toBe("unavailable");
   });
 
-  it("an outcome never carries the image, the key or the provider's text", async () => {
-    const f = answer(200, JSON.stringify({ responses: [{ error: { message: "secret detail" } }] }));
-    const out = JSON.stringify(await screenPhoto(img, { key: KEY, fetch: f }));
-    expect(out).not.toContain(KEY);
+  it("an outcome never carries the image, the token or the provider's text", async () => {
+    const v = answer(200, JSON.stringify({ responses: [{ error: { message: "secret detail" } }] }));
+    const out = JSON.stringify(await screenPhoto(img, fed(v)));
+    expect(out).not.toContain(TOKEN);
     expect(out).not.toContain("secret detail");
     expect(out).not.toContain(img.toString("base64"));
   });
@@ -223,5 +241,15 @@ describe("static guards", () => {
     expect(route.split('rpc("publish_player_photo"').length - 1).toBe(1);
     expect(route).not.toContain('rpc("set_player_photo"');
     for (const [p, t] of src) if (!p.endsWith(join("player-photo", "route.ts"))) expect(`${p}: ${t.includes("publish_player_photo")}`).toBe(`${p}: false`);
+  });
+});
+
+describe("keyless (7 Dec, §19): no API-key path exists in the website", () => {
+  it("no source file reads PHOTO_SCREENING_KEY or sends x-goog-api-key", () => {
+    const files: string[] = [];
+    const walk = (d: string) => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(n) && !/\.test\.tsx?$/.test(n)) files.push(p); } };
+    walk("src");
+    const hits = files.filter((f) => /PHOTO_SCREENING_KEY|x-goog-api-key|[?&]key=/.test(readFileSync(f, "utf8")));
+    expect(hits).toEqual([]);
   });
 });

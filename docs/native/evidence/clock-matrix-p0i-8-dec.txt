@@ -1,0 +1,54 @@
+ordinary 00:00                         Asia/Beirut        Tests:       1244 passed, 1244 total 
+ordinary 00:00                         Europe/Stockholm   Tests:       1244 passed, 1244 total 
+ordinary 00:00                         UTC                Tests:       1244 passed, 1244 total 
+ordinary 00:00                         America/New_York   Tests:       1244 passed, 1244 total 
+ordinary 06:00                         Asia/Beirut        Tests:       1244 passed, 1244 total 
+ordinary 06:00                         Europe/Stockholm   Tests:       1244 passed, 1244 total 
+ordinary 06:00                         UTC                Tests:       1244 passed, 1244 total 
+ordinary 06:00                         America/New_York   Tests:       1244 passed, 1244 total 
+ordinary 12:00                         Asia/Beirut        Tests:       1244 passed, 1244 total 
+ordinary 12:00                         Europe/Stockholm   Tests:       1244 passed, 1244 total 
+ordinary 12:00                         UTC                Tests:       1244 passed, 1244 total 
+ordinary 12:00                         America/New_York   Tests:       1244 passed, 1244 total 
+ordinary 20:00                         Asia/Beirut        Tests:       1244 passed, 1244 total 
+ordinary 20:00                         Europe/Stockholm   Tests:       1244 passed, 1244 total 
+ordinary 20:00                         UTC                Tests:       1244 passed, 1244 total 
+ordinary 20:00                         America/New_York   Tests:       1244 passed, 1244 total 
+ordinary 21:00                         Asia/Beirut        Tests:       1244 passed, 1244 total 
+ordinary 21:00                         Europe/Stockholm   Tests:       1244 passed, 1244 total 
+ordinary 21:00                         UTC                Tests:       1244 passed, 1244 total 
+ordinary 21:00                         America/New_York   Tests:       1244 passed, 1244 total 
+ordinary 23:00                         Asia/Beirut        Tests:       1244 passed, 1244 total 
+ordinary 23:00                         Europe/Stockholm   Tests:       1244 passed, 1244 total 
+ordinary 23:00                         UTC                Tests:       1244 passed, 1244 total 
+ordinary 23:00                         America/New_York   Tests:       1244 passed, 1244 total 
+ordinary 23:30                         Asia/Beirut        Tests:       1244 passed, 1244 total 
+ordinary 23:30                         Europe/Stockholm   Tests:       1244 passed, 1244 total 
+ordinary 23:30                         UTC                Tests:       1244 passed, 1244 total 
+ordinary 23:30                         America/New_York   Tests:       1244 passed, 1244 total 
+ordinary 23:59                         Asia/Beirut        Tests:       1244 passed, 1244 total 
+ordinary 23:59                         Europe/Stockholm   Tests:       1244 passed, 1244 total 
+ordinary 23:59                         UTC                Tests:       1244 passed, 1244 total 
+ordinary 23:59                         America/New_York   Tests:       1244 passed, 1244 total 
+month end 23:30 (31 Jan)               Asia/Beirut        Tests:       1244 passed, 1244 total 
+month end 23:30 (31 Jan)               Europe/Stockholm   Tests:       1244 passed, 1244 total 
+month end 23:30 (31 Jan)               UTC                Tests:       1244 passed, 1244 total 
+month end 23:30 (31 Jan)               America/New_York   Tests:       1244 passed, 1244 total 
+year end 23:59 (31 Dec)                Asia/Beirut        Tests:       1244 passed, 1244 total 
+year end 23:59 (31 Dec)                Europe/Stockholm   Tests:       1244 passed, 1244 total 
+year end 23:59 (31 Dec)                UTC                Tests:       1244 passed, 1244 total 
+year end 23:59 (31 Dec)                America/New_York   Tests:       1244 passed, 1244 total 
+DST start eve 23:30 (27 Mar 2027)      Asia/Beirut        Tests:       1244 passed, 1244 total 
+DST start eve 23:30 (27 Mar 2027)      Europe/Stockholm   Tests:       1244 passed, 1244 total 
+DST start eve 23:30 (27 Mar 2027)      UTC                Tests:       1244 passed, 1244 total 
+DST start eve 23:30 (27 Mar 2027)      America/New_York   Tests:       1244 passed, 1244 total 
+DST start 01:30 (28 Mar 2027)          Asia/Beirut        Tests:       1244 passed, 1244 total 
+DST start 01:30 (28 Mar 2027)          Europe/Stockholm   Tests:       1244 passed, 1244 total 
+DST start 01:30 (28 Mar 2027)          UTC                Tests:       1244 passed, 1244 total 
+DST start 01:30 (28 Mar 2027)          America/New_York   Tests:       1244 passed, 1244 total 
+DST end 00:30 (31 Oct 2027)            Asia/Beirut        Tests:       1244 passed, 1244 total 
+DST end 00:30 (31 Oct 2027)            Europe/Stockholm   Tests:       1244 passed, 1244 total 
+DST end 00:30 (31 Oct 2027)            UTC                Tests:       1244 passed, 1244 total 
+DST end 00:30 (31 Oct 2027)            America/New_York   Tests:       1244 passed, 1244 total 
+files: 85 time-sensitive test files
+EXIT 0

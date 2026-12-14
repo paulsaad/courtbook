@@ -11,7 +11,7 @@ const mockSession = { current: { status: "signed-in", session: { user: { id: "me
 jest.mock("../lib/session", () => ({ useSession: () => mockSession.current }));
 
 import type { ReactNode } from "react";
-import { Linking } from "react-native";
+import { Linking, StyleSheet } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
@@ -248,6 +248,16 @@ describe("the coach page", () => {
     expect(text).not.toContain("—");
     open.mockRestore();
   });
+  it("the page scrolls clear of the WhatsApp footer at its measured height (large text, error line): nothing is left under it", async () => {
+    mockParams.current = { id: "k1", club: "c1" };
+    answers(CARD, []);
+    await render(wrap(<Coach />));
+    const footer = await screen.findByTestId("coach-footer");
+    await act(async () => { footer.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 212 } } }); });
+    const style = StyleSheet.flatten(screen.getByTestId("coach-page").props.contentContainerStyle);
+    expect(style.paddingBottom).toBeGreaterThanOrEqual(212);
+  });
+
   it("WhatsApp cannot be opened: says so instead of failing silently, and a retry clears it", async () => {
     mockParams.current = { id: "k1", club: "c1" };
     answers(CARD);
