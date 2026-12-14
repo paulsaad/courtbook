@@ -90,6 +90,7 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
       // on screen with its own Reserve (the app does the same, #70).
       if (latestKey.current !== key) return;
       if (missing === "unreadable") { setError(UNREADABLE); return; }
+      if (missing === "signed_out") { leaving = true; router.push(`/login?next=${encodeURIComponent(`/courts?${q}`)}`); return; }
       if (missing.length) { leaving = true; router.push(detailsPath(`/courts?${q}`)); return; }
       const token = tokenFor(tokenRef, key, newToken);   // a retry of this selection must not take a second court
       const r = await reserveQuoted({ clubId: club.id, courtId: sel.courtId, start: sel.start, end: sel.end, token, quote: sel.quote });

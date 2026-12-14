@@ -177,6 +177,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
       // selection is on screen with its own Reserve (the app does the same, #70).
       if (latestKey.current !== key) return;
       if (missing === "unreadable") { setError(UNREADABLE); return; }
+      if (missing === "signed_out") { leaving = true; router.push(`/login?next=${encodeURIComponent(here)}`); return; }
       if (missing.length) { leaving = true; router.push(detailsPath(here)); return; }
       const token = tokenFor(tokenRef, key, newToken);   // a retry of this selection must not take a second court
       const accepted = quote.quote;   // the quote on screen at the tap: the only price this tap may book at
