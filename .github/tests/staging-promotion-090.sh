@@ -103,11 +103,26 @@ echo "start: 0001–0135 recorded + seed, S1 closed, push off; $money0"
 
 step() { python3 -c "import sys,yaml; w=yaml.safe_load(open('.github/workflows/staging-db.yml')); r=[s['run'] for j in w['jobs'].values() for s in j['steps'] if s.get('name')==sys.argv[1]]; assert len(r)==1, sys.argv[1]; print(r[0])" "$1"; }
 APPLY_SRC=$(step "Apply exactly the migrations named")
+# 0136's endpoint check (15 Dec) runs backup-target.py, which accepts only staging's real Session pooler. Here the one call
+# is pointed at a local twin with the same rules for this cluster's endpoint (127.0.0.1, this port, user postgres,
+# database $S, only sslmode); backup-target.py itself is tested by backup-tls.py.
+VCALL='SOURCE=staging URL="$DB" python3 -I .github/scripts/backup-target.py'
+[ "$(grep -cF "$VCALL" <<<"$APPLY_SRC")" = 1 ] || { echo "the 0136 endpoint call is not in the apply step exactly once"; exit 2; }
+cat > $D/local-target.py <<PYT
+import os, sys
+from urllib.parse import parse_qsl, urlsplit
+u = urlsplit(os.environ.get("URL", ""))
+bad = (u.scheme not in ("postgresql", "postgres") or "," in u.netloc or (u.hostname or "") != "127.0.0.1" or u.port != $PORT
+       or (u.username or "") != "postgres" or u.path != "/$S" or [k for k, _ in parse_qsl(u.query) if k != "sslmode"])
+print("::error::not the rehearsal endpoint" if bad else "Backing up: staging (project localrehearsal, 127.0.0.1:$PORT)")
+sys.exit(1 if bad else 0)
+PYT
+APPLY_SRC=${APPLY_SRC/"python3 -I .github/scripts/backup-target.py"/"python3 -I $D/local-target.py"}
 # The placement job's backup proof (staging-backup-proof.py, tested on its own) is represented by its three outputs:
 # a verified backup started just after the last migration, unless BOK/BCREATED say otherwise (case G6).
-# STAGING_REF: the job's staging project; here a part every local connection string carries (case G6d changes it).
+# STAGING_REF: the job's staging project; here the local twin's project name (case G6f changes it).
 run_apply() { (env MIGRATIONS="$1" AUTHORIZE="$2" EXPECTED_SHA="${PIN-$REVIEWED}" BACKUP_OK="${BOK-true}" BACKUP_LINE="rehearsal backup" \
-  BACKUP_CREATED="${BCREATED-$(bstart)}" BACKUP_STAGE="${BSTAGE-$(bstage)}" STAGING_REF="${SREF-127.0.0.1:}" bash -e -c "$APPLY_SRC") 2>&1; }
+  BACKUP_CREATED="${BCREATED-$(bstart)}" BACKUP_STAGE="${BSTAGE-$(bstage)}" STAGING_REF="${SREF-localrehearsal}" bash -e -c "$APPLY_SRC") 2>&1; }
 # the stage db-backup.yml records ('<n>|<last file>'), read the same way as the apply step reads staging's
 bstage() { psql -At -d $S -c "select count(*) || '|' || coalesce(max(name), 'none') from staging_meta.applied where name ~ '^[0-9]{4}_[a-z0-9_]+[.]sql\$'"; }
 # a backup that started just after the last recorded migration (database clock: the cluster runs under libfaketime)
@@ -144,8 +159,12 @@ out=$(BSTAGE="134|0134_lock_order_fixes.sql" run_apply 0136 "$(phrase 0136)"); [
 ok "G6c 0136 with a backup recorded at another migration stage: refused, nothing applied" $?
 out=$(BSTAGE="" run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "stage (not recorded)" && [ "$(recorded 0136)" = 0 ]
 ok "G6d 0136 with a backup that recorded no stage (older backup workflow): refused, nothing applied" $?
-out=$(SREF=pwznauyioqykdwodwpvx run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "is not the staging project" && [ "$(recorded 0136)" = 0 ]
-ok "G6e 0136 on a database that is not the staging project the backup proof names: refused, nothing applied" $?
+out=$(DB="postgresql://postgres@localhost:$PORT/$S?sslmode=disable&application_name=localrehearsal" run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "is not the staging project's Session pooler endpoint" && [ "$(recorded 0136)" = 0 ]
+ok "G6e 0136 through another host, the project's name still in the string (the old substring check accepted this): refused, nothing applied" $?
+out=$(SREF=pwznauyioqykdwodwpvx run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "is not the staging project's Session pooler endpoint" && [ "$(recorded 0136)" = 0 ]
+ok "G6f 0136 on an endpoint whose project is not this job's STAGING_REF: refused, nothing applied" $?
+out=$(DB="postgresql://postgres@127.0.0.1:$PORT/$S?sslmode=disable&host=127.0.0.1" run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "is not the staging project's Session pooler endpoint" && [ "$(recorded 0136)" = 0 ]
+ok "G6g 0136 with a host= parameter that would redirect libpq: refused, nothing applied" $?
 # pinned to the reviewed commit (review of #458/#459): no pin, a pin to another commit, and a later commit that changes
 # the file AND the manifest together (consistent, so the byte check alone would pass) are all refused
 out=$(PIN= run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "needs expected_sha" && [ "$(recorded 0136)" = 0 ]

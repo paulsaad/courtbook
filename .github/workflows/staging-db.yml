@@ -109,7 +109,7 @@ jobs:
           read -r BACKUP_RUN_ID BACKUP_SHA256 _ <<< "$EVIDENCE"; export BACKUP_RUN_ID BACKUP_SHA256
           if out=$(python3 -I .github/scripts/staging-backup-proof.py 2>&1); then ok=true; else ok=false; fi
           echo "$out"
-          { echo "ok=$ok"; echo "line=$(echo "$out" | grep -v '^BACKUP_CREATED=\|^BACKUP_STAGE=' | sed 's/::error:://' | head -1)"
+          { echo "ok=$ok"; echo "line=$(echo "$out" | grep -v '^BACKUP_CREATED=\|^BACKUP_STAGE=\|^BACKUP_IMPLEMENTATION=' | sed 's/::error:://' | head -1)"
             echo "created=$(echo "$out" | sed -n 's/^BACKUP_CREATED=//p')"
             echo "stage=$(echo "$out" | sed -n 's/^BACKUP_STAGE=//p')"; } >> "$GITHUB_OUTPUT"
 
@@ -474,7 +474,13 @@ jobs:
             # <sha256>' of a kept, restore-verified staging backup at most 12 h old (the placement job checked it with
             # staging-backup-proof.py), taken after the last applied migration. Later files rely on that backup.
             if [ "$mig_c" = 0136 ]; then
-              printf '%s' "$DB" | grep -q "${STAGING_REF:-unset}" || { echo "::error::0136: this job's database is not the staging project (${STAGING_REF:-unset}) that the backup proof requires. Nothing was applied."; exit 1; }
+              # 15 Dec (review of #491, finding 2): the connection string is parsed, not searched for a substring. The same
+              # validator that db-backup.yml ran on this same secret (backup-target.py, part of the reviewed backup
+              # implementation the proof binds) must accept it as exactly staging's Session pooler endpoint: scheme, one
+              # host equal to staging's pooler host, port 5432, user postgres.<staging ref>, database postgres, no other
+              # parameter but sslmode=verify-full; and its answer must name this job's STAGING_REF. Values are never printed.
+              ep=$(SOURCE=staging URL="$DB" python3 -I .github/scripts/backup-target.py) && case "$ep" in *"(project ${STAGING_REF:-unset}, "*) ;; *) false ;; esac \
+                || { echo "::error::0136: this job's database is not the staging project's Session pooler endpoint (${STAGING_REF:-unset}) that the backup proof requires (${ep#::error::}). Nothing was applied."; exit 1; }
               [ "${BACKUP_OK:-}" = true ] || { echo "::error::0136 needs a verified staging backup: evidence must be '<backup run id> <sha256>' of a kept staging backup at most 12 h old (${BACKUP_LINE:-not checked}). Nothing was applied."; exit 1; }
               echo "$BACKUP_CREATED" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' || { echo "::error::0136: the backup's start time is unknown. Nothing was applied."; exit 1; }
               after_b=$(psql "$DB" -X -At -c "select count(*) from staging_meta.applied where applied_at >= '$BACKUP_CREATED'::timestamptz") \
