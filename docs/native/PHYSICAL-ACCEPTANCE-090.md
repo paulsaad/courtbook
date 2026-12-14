@@ -95,6 +95,16 @@ Owner on the iPhone, receptionist on the A17. Players are not needed; the A17 sw
 | 4.4 | each | Near me → Allow; then deny it in system settings and try again | allowed: centred near you; denied: area chooser, no repeated prompt; nothing asks for "always" | as described |
 | 4.5 | each | Airplane on → Courts → Map | the List with a note; booking still possible from the List | list usable |
 | 4.6 | each | Map open → background 5 min → return | no crash; the map redraws | redraws |
+| 4.7 | each | On the map, change the sport (Padel, Tennis, …) | markers change to that sport's clubs; the List shows the same clubs | same clubs |
+| 4.8 | each | Look at the markers | each club's own logo where it has one, a plain marker otherwise; grey = no free times (explained on the map) | as described |
+| 4.9 | iPhone | Settings → Developer → Network Link Conditioner "Very Bad Network" → Courts → Map | tiles arrive slowly, or after 20 s the List with a note; nothing freezes | list or map, never stuck |
+| 4.10 | iPhone | Network Link Conditioner "100% Loss" with the app already open → Map | the List at once or within 20 s, with "Try the map again"; turning it off and tapping it brings the map back | recovers |
+| 4.11 | each | Scroll under the map | clubs without a map point are listed under the map ("not on the map"); each opens its club page | listed |
+| 4.12 | each | Tap each credit under the map | opens its source in the in-app browser (OSM: copyright page) | opens |
+| 4.13 | each | Book a court from the List while the map has failed (4.10) | the booking works normally | booked |
+
+The map is not approved until 4.1–4.13 pass on both phones. Map failure must never block 4.13. Before installation,
+nothing about the native map is claimed: the screenshots are web renderings, and the map in them is a schematic.
 
 **Stopping point:** none needed.
 

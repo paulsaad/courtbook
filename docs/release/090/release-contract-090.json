@@ -3,21 +3,17 @@
   "baselineP12": "65d06c92d36fa30b0340545972d06af011df694c",
   "app": {
     "pr": 483,
-    "commit": "a1517d3dfc24ff2836e6f13edcc0613b330c982b",
-    "appCode": "3a8cd818",
+    "commit": "ad8ad27eb35e1b06adfd2547018e63772536dd75",
+    "appCode": "9a55ea86",
     "mobileTree": {
-      "drafts": "9f0062b64fbd1c6c7f2c0e6282f6d80391492e2a",
-      "numbered": "6032ec10"
+      "drafts": "66c156fa8cd721f455403b835482948c701c088d",
+      "numbered": "7a6953138cdc29342366a539563843b9c7f04f84"
     },
     "requirementsSha256": {
       "drafts": "2254a6177606352ea103b4734ea29f74deb6866d293867e8a25683592152228b",
       "numbered": "8a15198705a354147f7c227a083839404c835660d56cd225770b79a4cbf86320"
     },
-    "expectedBuildTree": {
-      "_note": "app branch alone (no promote_090.sh): a1517d3d promoted",
-      "staging0149": "5d25430218387586139bd0bfd09c12d024f16b77",
-      "stageUnrecorded": "20197660c86a67885a9e553cbd79f1cd3fb58f4e"
-    }
+    "_appCode": "9a55ea86 = 3a8cd818 + the customer_removed note text (WS4); later commits on the branch are tests, tooling and documents"
   },
   "backend": {
     "pr": 467,
@@ -47,11 +43,7 @@
     "frozenCommit": null,
     "frozenTree": null,
     "buildTree": null,
-    "rehearsal": {
-      "frozenTree": "be238952c5456433eb752be148b7ac7e220c1b46",
-      "buildTree": "55d73e6e80a4f69c1ff6af32ed936425becfe706",
-      "buildTreeStageUnrecorded": "1c61f7eb9410512d2b1f1e097e482f1cc888c5c1"
-    }
+    "_rehearsal": "Root trees of an integrated rehearsal are reported in docs/native/FINAL-CONVERGENCE-090-15DEC.md and the PR, not here: this file is part of those trees. They are pinned here only for the agreed final integrated commit, by a separate PR."
   },
   "lostResponseFiles": "docs/release/ws7/verify-lost-response-files.sh (exactly four files; blob and sha256)",
   "native": {
@@ -100,5 +92,6 @@
   "nextBuildNumbers": {
     "android": 4,
     "ios": 5
-  }
+  },
+  "_buildTree": "The build tree is never written here in advance for the branch that holds this file (it would name itself): post-freeze-check.sh recomputes it from the frozen ref."
 }

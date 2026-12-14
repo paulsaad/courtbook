@@ -1,4 +1,12 @@
-# Club owner on the phone: mobile vs website (Aux, 14 Dec night; revision 2, 14 Dec late night)
+# Club owner on the phone: mobile vs website (Aux, 14 Dec night; revision 3, 15 Dec)
+
+**Revision 3 (15 Dec, WS7):** agreed final matrix with Main's #481 (`4e2ebc6d`).
+- The website gained staff notes, shortening, the end-of-day staff close (read only) and the player's side of desk proposals.
+- These were tested across platforms with Main's own code: `e2e/club090/cross-platform.mjs`, 20/20.
+- Website-only gap left: staff *propose* / withdraw a new time (the website's desk moves directly). Not needed on the phone side.
+- Receptionist: single closures and reopening (rank 1); weekly closures stay manager and up (rank 2).
+- Reopening never frees a booking, never removes another closure and never changes money: reopen 36/36, XP17.
+- No phone capability changed in this revision.
 
 **Revision 2 (Paul's decisions of 14 Dec):** reopening a court (G1) goes into the next candidate; receptionists may close and reopen courts within their club (F1, resolved by aligning the phone with the website and the database). Weekly closures stay manager and up, as `staff_block_series` requires. Branch `aux/090-final-prep`. Evidence: `reopen-adversarial.mjs` **33 of 33** (3 caught by its control), owner journey **34 of 34**, club journeys **210**, revocation **11**, money adversarial **9 of 9**, all with 0144 applied last as in the release order.
 
