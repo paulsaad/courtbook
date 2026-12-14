@@ -84,6 +84,7 @@ It is ready to be added to the staging workflow as a read-only action (a reviewe
 
 1. `update app_settings set value = 'off' where key = 'push_delivery';` (staging SQL editor, owner). The very next claim hands out nothing (`push_off.sh` O5b). Nothing queued is sent.
 2. `PUSH_ENABLED=0` on the website, then remove the sender schedule (reviewed commit).
+   - **Monitoring (WS12, 14 Dec):** at the same time, deactivate (or mute) the push monitor that was chosen at activation (Sentry `push-sender`, the push condition in `/api/health`, or the Healthchecks.io check). Otherwise a deliberate stop is reported as a missed or failed scheduler.
 3. **Rollback postcheck:** `push_inactive_check.sql`.
    - Every row must be OK, except "nothing sent in the last 24 h". That row STOPs, correctly, until 24 h after the last send.
    - "nothing claimed now" must be OK at once.
