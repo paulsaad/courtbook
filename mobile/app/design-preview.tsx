@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PushExplainerCard } from "../components/PushExplainer";
+import { PushExplainerCard } from "../components/PushExplainerCard";
 import { Redirect } from "expo-router";
 import { TEST_BUILD } from "../lib/testBuild";
 import { ScrollView, StyleSheet, View } from "react-native";

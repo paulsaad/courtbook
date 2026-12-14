@@ -21,10 +21,8 @@ export async function askForPushAtMoment(): Promise<void> {
  * phone (Profile → Notifications still offers it). Shown only while push is ON, the phone supports it and the phone has
  * not answered: with push off (0.9.0 as built) it never appears.
  */
-export const PUSH_EXPLAIN_TITLE = "Stay in the loop";   // wording approved by Paul, 13 Dec
-export const PUSH_EXPLAIN_BODY = "Get notified about booking updates, game requests and new messages.";
-export const PUSH_ENABLE_LABEL = "Enable notifications";
-export const PUSH_LATER_LABEL = "Not now";
+// wording approved by Paul, 13 Dec (the words live in ./texts, unchanged)
+export { PUSH_ENABLE_LABEL, PUSH_EXPLAIN_BODY, PUSH_EXPLAIN_TITLE, PUSH_LATER_LABEL } from "./texts";
 const DISMISSED = "push-explainer-dismissed";
 export async function pushExplainerDue(): Promise<boolean> {
   if (!pushOn() || !nativePush.available()) return false;
