@@ -5,6 +5,8 @@ import { nowMs } from "@/lib/time";
 import BookingsTabs, { type CourtPay, type CourtTerms } from "./BookingsTabs";
 import type { AgendaRow } from "@/lib/agenda";
 import { effectiveCutoff } from "@/lib/cutoff";
+import Link from "next/link";
+import { openProposals, proposalRows } from "@/lib/reschedule090";
 
 export type { AgendaRow } from "@/lib/agenda";
 
@@ -43,5 +45,19 @@ export default async function MyCourtBook() {
       terms[r.id] = { price: r.price_usd === null ? null : Number(r.price_usd), cutoffHours: effectiveCutoff(r.cancel_cutoff_hours, r.clubs.cancel_cutoff_hours), pay };   // 0127
     }
   }
-  return <BookingsTabs upcoming={upcoming} past={past} terms={terms} now={now} />;
+  // WS6 (15 Dec, 0149): a time proposed by a club is shown before the list, so a player who uses only the website sees it.
+  const props = await supabase.rpc("my_reschedule_proposals");
+  const offers = props.error ? [] : openProposals(proposalRows(props.data), now);
+  if (!offers.length) return <BookingsTabs upcoming={upcoming} past={past} terms={terms} now={now} />;
+  return (
+    <>
+      <div className="mx-auto max-w-md px-5 pt-5 md:max-w-2xl lg:max-w-[720px]" data-testid="proposals-notice">
+        <div role="status" className="rounded-2xl border-2 border-cedar bg-card p-4 text-sm">
+          <p className="font-semibold">{offers.length === 1 ? `${offers[0].club_name} proposes another time for a booking.` : `Clubs propose another time for ${offers.length} bookings.`}</p>
+          <ul className="mt-1">{offers.map((o) => <li key={o.proposal_id}><Link href={`/bookings/${o.booking_id}`} className="text-action underline">See the proposal ({o.club_name})</Link></li>)}</ul>
+        </div>
+      </div>
+      <BookingsTabs upcoming={upcoming} past={past} terms={terms} now={now} />
+    </>
+  );
 }

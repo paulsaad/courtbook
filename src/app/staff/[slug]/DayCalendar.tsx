@@ -22,6 +22,7 @@ import { DESK_UNCONFIRMED, DESK_UNREACHABLE, deskStateShown, landed, type Reader
 import { ALREADY_SAVED, DESK_UPDATE_REQUIRED, DISCARD_SAVED, DISCARD_UNKNOWN, PENDING_EXPIRED, REQUEST_CONFLICT, SAVED_AFTER_DROP, beginSubmission, bookWalkIn, deskScope, purgeForeign, readPending, requestLanded, resolveSubmission, type StoredPending } from "./walkInRequest";
 import { changedElsewhere, describeChange, type Current } from "./changed";
 import { moveBooking } from "./moveBooking";
+import { BookingNotes, ShortenPanel, shortenErrorText } from "./ReceptionPanels";
 import { sportLabel } from "@/lib/labels";
 
 type Props = { club: Club; courts: Court[]; bookings: Booking[]; blocks: Block[]; date: string; view: StaffView; sport: string | null; court: string | null; loadFailed?: boolean; sportNames: Record<string, string>;
@@ -862,6 +863,10 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                   deskBookingErrorText, { find: (db) => landed.status(db, sheet.booking.id, "cancelled"), shows: "this booking as cancelled" })}
                 onNoShow={() => run(() => createClient().rpc("mark_no_show", { p_booking: sheet.booking.id }),
                   deskMarkErrorText, { find: (db) => landed.status(db, sheet.booking.id, "no_show"), shows: "this booking as a no-show" })}
+                onShorten={inWorkspace ? (s0, e0, price, req) => run(() => createClient().rpc("shorten_booking", {
+                    p_booking: sheet.booking.id, p_start: s0, p_end: e0, p_expected_price: price,
+                    p_seen_start: sheet.booking.start_at, p_seen_end: sheet.booking.end_at, p_request: req }),
+                  shortenErrorText, { find: (db) => landed.moved(db, sheet.booking.id, sheet.booking.court_id!, s0, e0), shows: `this booking at ${hhmm(s0, club.timezone)}–${hhmm(e0, club.timezone)}` }) : undefined}
                 desk={inWorkspace ? {
                   mark: marks.get(sheet.booking.id) ?? null,
                   onArrived: () => run(() => createClient().rpc("mark_arrived", { p_booking: sheet.booking.id }), deskMarkErrorText),
@@ -2112,9 +2117,11 @@ function startsToday(b: Booking, club: Club): boolean {
   return bookingDate(b.start_at, club.timezone) === todayIn(club.timezone);
 }
 
-function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel, onNoShow, desk }: {
+function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel, onNoShow, desk, onShorten }: {
   club: Club; courts: Court[]; booking: Booking; times: string[]; busy: boolean;
   onMove: (courtId: string, time: string, slots: number, price: number) => void;
+  /** WS6 (15 Dec, draft 0148): shorten inside the booking's own time; the server prices and refuses */
+  onShorten?: (start: string, end: string, expectedPrice: number, requestId: string) => void;
   onCancel: (clubCaused: boolean) => void;
   onNoShow: () => void;
   /** R4 (0.9.0 workspace): check-in and undoing a no-show */
@@ -2122,7 +2129,8 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
     /** E3: a checked-in booking's exceptional cancellation (manager or owner, a reason) */
     canCancelArrived?: boolean; onCancelArrived?: (reason: string) => void };
 }) {
-  const [mode, setMode] = useState<"view" | "move" | "cancel" | "cancel_arrived">("view");
+  const [mode, setMode] = useState<"view" | "move" | "cancel" | "cancel_arrived" | "shorten">("view");
+  const [ended] = useState(() => new Date(b.end_at).getTime() <= Date.now());
   const [arrivedReason, setArrivedReason] = useState("");
   const checkedIn = Boolean(desk?.mark?.arrived_at) && b.status === "confirmed";
   const [courtId, setCourtId] = useState(b.court_id!);
@@ -2176,12 +2184,20 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
                 && <button disabled={busy} onClick={desk.onUndoNoShow} className="min-h-11 text-sm text-turf underline">Undo no-show (they came)</button>}</p>
           )}
           <button disabled={busy} onClick={() => setMode("move")} className={secondary}>Move</button>
+          {onShorten && !ended && b.status === "confirmed" && b.court_id && <button disabled={busy} onClick={() => setMode("shorten")} className={secondary}>Shorten</button>}
           {started && !(desk?.mark?.arrived_at) && <button disabled={busy} onClick={onNoShow} className={secondary}>Mark no-show</button>}
           {!checkedIn && <button disabled={busy} onClick={() => setMode("cancel")} className={secondaryDanger}>Cancel booking</button>}
           {checkedIn && (desk?.canCancelArrived
             ? <button disabled={busy} onClick={() => setMode("cancel_arrived")} className={secondaryDanger}>Cancel after check-in…</button>
             : <p className="text-sm text-muted">Checked in: only a manager or the owner can cancel this booking, with a reason.</p>)}
         </>
+      )}
+
+      {mode === "view" && desk && <BookingNotes bookingId={b.id} tz={club.timezone} />}
+
+      {mode === "shorten" && onShorten && (
+        <ShortenPanel booking={b} grid={club.slot_minutes} minMinutes={club.min_booking_minutes} tz={club.timezone} busy={busy}
+          onShorten={onShorten} onClose={() => setMode("view")} />
       )}
 
       {mode === "cancel_arrived" && (
