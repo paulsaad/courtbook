@@ -108,7 +108,7 @@ stage-compat at all 14 stages) carry over; CI re-runs the full browser journeys 
 | Aux's gate controls (`release-gate-controls.sh`) | 37/37 caught |
 | Lost-response files and context | UNCHANGED (accepted at `2881a8ee`) |
 | `CONTRACT_REF=… release-verify.sh <rc2> drafts --integrated` | every identity line `same` (mobile, drafts, migrations, manifest, requirements, digest, P12 table) except `integrated src tree c7df44b1 (contract 2f2db907)`: the pending contract update |
-| CI on #486 | CISTATUS |
+| CI on #486 (`c3d3d0fe`) | green: Workflow checks (incl. the new backup-proof test), Website, Database regression, browser journeys (all, incl. the page 8 check), credentials, layout, Mobile Jest; stage-compat (website and app) fails at 0135 **by design**; Vercel skipped |
 
 ## 5. Classification
 
