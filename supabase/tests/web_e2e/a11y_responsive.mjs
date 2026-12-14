@@ -111,9 +111,24 @@ try {
       if (who) await bigs[key].addCookies(await sessionCookies(who)); }
     const page = await bigs[key].newPage(); current = page; page.setDefaultTimeout(20000);
     await page.goto(`${WEB}${path}`, { waitUntil: "networkidle" }); await page.waitForTimeout(300);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    // 15 Dec (WS24): on a phone (isMobile) the LAYOUT width grows with content, so innerWidth grew too and
+    // scrollWidth − innerWidth was always 0: this check could not fail. Measured against the device's 390 px now.
+    const overflow = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, window.innerWidth) - 390);
     check(overflow <= 1, `${name} at 390 px with 200 % text: nothing wider than the screen`, `${overflow}px too wide`);
     await page.close();
+  }
+  { // 15 Dec (WS24): the smallest phone, 320 px, as a phone (isMobile): every page of the list, measured against 320
+    const small = {};
+    for (const [name, who, path] of PAGES) {
+      const key = who ?? "anon";
+      if (!small[key]) { small[key] = await browser.newContext({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true }); if (who) await small[key].addCookies(await sessionCookies(who)); }
+      const page = await small[key].newPage(); current = page; page.setDefaultTimeout(20000);
+      await page.goto(`${WEB}${path}`, { waitUntil: "networkidle" }); await page.waitForTimeout(300);
+      const overflow = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, window.innerWidth) - 320);
+      check(overflow <= 1, `${name} on a 320 px phone: nothing wider than the screen`, `${overflow}px too wide`);
+      await page.close();
+    }
+    for (const c of Object.values(small)) await c.close();
   }
   { // the booking panel, signed in, opened from a free time at 200 % text
     if (!bigs[P]) { bigs[P] = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
