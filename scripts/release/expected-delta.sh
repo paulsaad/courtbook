@@ -51,6 +51,8 @@ mobile/app/desk/_layout.tsx
 mobile/__tests__/deskClosureDetails.test.tsx
 mobile/__tests__/deskSequences.test.tsx
 scripts/release/post-freeze-check.sh
+docs/release/ws7/verify-lost-response-files.sh
+docs/release/ws7/verify-lost-response-selftest.sh
 docs/native/RELEASE-INPUTS-090.md
 docs/native/VISUAL-DIFFERENCES-090.md
 docs/native/FULL-DAY-090-15DEC.md
