@@ -21,7 +21,10 @@ DRAFT_LIST=$(grep -v '^#' supabase/tests/club090/stage_plan.txt | tail -1 | cut 
 [ "${DRAFTS:-all}" = 0140 ] && DRAFT_LIST="supabase/drafts/0140_club_roles.sql"
 # DRAFT_0144=1 adds the internal-helper grants draft (sec/090-helper-grants; prove the suites with it applied)
 # (11 Dec) only on the complete stage: 0144 revokes helpers that later drafts define (a partial build stops before them)
-[ "${DRAFT_0144:-}" = 1 ] && [ "${DRAFTS:-all}" = all ] && [ -z "${DRAFT_UNTIL:-}" ] && DRAFT_LIST="$DRAFT_LIST supabase/drafts/0144_internal_helper_grants.sql"
+# 15 Dec (WS16; Aux's finding in #478): 0144 is now applied BY DEFAULT on the complete stage, so a plain build is the
+# final release stage (draft 0144 = numbered 0149, last). Before, it needed DRAFT_0144=1 and a plain build stopped one
+# step short. DRAFT_0144=0 keeps the old, pre-0144 stage for the few suites that test that stage on purpose.
+[ "${DRAFT_0144:-1}" = 1 ] && [ "${DRAFTS:-all}" = all ] && [ -z "${DRAFT_UNTIL:-}" ] && DRAFT_LIST="$DRAFT_LIST supabase/drafts/0144_internal_helper_grants.sql"
 # DRAFT_UNTIL=NNNN applies only the drafts numbered up to NNNN (onboarding.sh: the fixture clubs exist before 0153 runs)
 [ -n "${DRAFT_UNTIL:-}" ] && DRAFT_LIST=$(for f in $DRAFT_LIST; do n=$(basename "$f" | cut -c1-4); if [[ ! "$n" > "$DRAFT_UNTIL" ]]; then echo "$f"; fi; done)
 for f in $DRAFT_LIST; do
@@ -29,3 +32,7 @@ for f in $DRAFT_LIST; do
 done
 if [ "${FIXTURE:-1}" = 1 ]; then q -d $DB -f supabase/tests/club090/fixture.sql > /tmp/club090-fixture.log 2>&1 || { grep -m3 ERROR /tmp/club090-fixture.log; exit 1; }; fi
 echo "built $DB: 0001–0135, seed, drafts $(for f in $DRAFT_LIST; do basename "$f" | cut -c1-4; done | paste -sd " "), fixture: $($PSQL -X -At -d $DB -c "select count(*) from bookings where club_id::text like 'c9000000-%'") bookings"
+# 15 Dec: say what was built, and keep it on the database (comment) so suites and logs can show the stage they ran on
+STAGE=$(case "$DRAFT_LIST" in *0144_internal_helper_grants*) echo "final (0144 last)";; *) echo "partial (no 0144)";; esac)
+q -d $DB -c "comment on database $DB is 'club090 stage: $STAGE'" >/dev/null 2>&1
+echo "built $DB: stage $STAGE, $($PSQL -X -At -d $DB -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep '^schema ') (final release stage = ae0d9b0491245be5e59a8613edd449c6)"

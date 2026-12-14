@@ -129,8 +129,13 @@ const booked = (r) => r.ok && ["booked", "held"].includes(r.row.r.result);
     await c.query("rollback");
   }
   await c.query("begin"); await c.query("set local session_replication_role = replica");
+  // 15 Dec: the 6 h window depends on the clock, so it can meet an earlier fixture booking on `court` (seen at 14:xx UTC:
+  // exclusion constraint). Use a court of the club with nothing in [now+6h, now+7h); the rule under test is unchanged.
+  const free = (await c.query(`select ct.id from courts ct where ct.club_id = $1 and not exists (select 1 from bookings b where b.court_id = ct.id
+      and b.status in ('confirmed','pending') and tstzrange(b.start_at, b.end_at) && tstzrange(now() + interval '6 hours', now() + interval '7 hours'))
+      order by ct.id = $2 desc, ct.id limit 1`, [CED, court])).rows[0]?.id ?? court;
   const r6 = await c.query(`insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source, client_token)
-      values ($1, $2, $3, now() + interval '6 hours', now() + interval '7 hours', 'confirmed', 'app', gen_random_uuid()) returning id`, [CED, court, players[5]]).catch((e) => ({ err: e.message }));
+      values ($1, $2, $3, now() + interval '6 hours', now() + interval '7 hours', 'confirmed', 'app', gen_random_uuid()) returning id`, [CED, free, players[5]]).catch((e) => ({ err: e.message }));
   if (r6.err) { ok("B4 setup: a booking exactly 6 h ahead", false, r6.err); await c.query("rollback"); }
   else {
     await c.query("set local session_replication_role = origin");
