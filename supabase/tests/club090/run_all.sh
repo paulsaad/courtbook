@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 15 Dec (WS16/WS44): every club090 suite, one after another, on club090 built at the FINAL release stage (0144 last;
+# 14 Dec (WS16/WS44): every club090 suite, one after another, on club090 built at the FINAL release stage (0144 last;
 # the build refuses to call itself final otherwise). LOCAL ONLY. Writes one line per suite and a summary.
 #   PSQL="sudo -u postgres psql" OUT=/tmp/c090 bash supabase/tests/club090/run_all.sh
 set -u
