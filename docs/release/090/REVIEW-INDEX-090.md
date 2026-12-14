@@ -2,7 +2,7 @@
 
 Source only, at immutable commits. No summaries beyond one line per item; test totals are not repeated here.
 
-- **App code:** `9a55ea8648980fd9d4e5dda74cd7e9624477aa07` (the reviewed app code). Later commits change tests only: `cf78c320` (Jest teardown), `mobile/` tree `7d86a06e`.
+- **App code:** `9a55ea8648980fd9d4e5dda74cd7e9624477aa07` (the reviewed app code). Later commits change tests only: `cf78c320` (Jest teardown), `mobile/` tree `ed8ed8a3`.
 - **Release tooling and tests:** `56b8ca01c01d5e1c0102ef5df62ebff76e884ef6`.
 - **Integrated candidate and backend:** Main's rc1 #484 `3e72d1157072b0fd251ca07d3471e0d843b398cc` (drafts `8e2f2d37`, migrations `c986c569`, src `2f2db907`).
 

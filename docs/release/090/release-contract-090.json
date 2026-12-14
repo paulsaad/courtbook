@@ -6,15 +6,15 @@
     "commit": "cf78c320069a03e5620550e2d79cf00ee56706d1",
     "appCode": "9a55ea86",
     "mobileTree": {
-      "drafts": "7d86a06e68c22369fc7606a55811aa9d21fe1cc1",
-      "numbered": "1faeac112ed2e1800c4704a03b7edc96d4c7b8c8"
+      "drafts": "ed8ed8a388a03e09a85d28eb00112bf5afae07d3",
+      "numbered": "f70098937b40b288d79f563484b29339f3f6dc68"
     },
     "requirementsSha256": {
       "drafts": "2254a6177606352ea103b4734ea29f74deb6866d293867e8a25683592152228b",
       "numbered": "8a15198705a354147f7c227a083839404c835660d56cd225770b79a4cbf86320"
     },
     "_appCode": "9a55ea86 = 3a8cd818 + the customer_removed note text (WS4); later commits on the branch are tests, tooling and documents",
-    "_mobileTree": "15 Dec: 66c156fa -> this tree by test-only changes (Jest teardown cf78c320; compiled test-helper cache removed); app code still 9a55ea86; native fingerprints unchanged."
+    "_mobileTree": "15 Dec: 66c156fa -> this tree by test-only changes (Jest teardown; compiled test-helper cache removed); app code still 9a55ea86; native fingerprints unchanged."
   },
   "backend": {
     "pr": 467,
