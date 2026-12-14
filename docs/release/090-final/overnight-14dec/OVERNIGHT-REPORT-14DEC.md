@@ -116,10 +116,10 @@
 - matrix 57/57 suites;
 - controls 72/72;
 - promotion rehearsal 59/59 (Z1 = `ae0d9b04`);
-- live path 97/97;
-- core 407/0 (re-run 13 Dec on the same schema).
+- live path 97/97.
 
 **Re-run tonight:**
+- core 407/0 (database rebuilt today);
 - `club090/test.sh` 63/63;
 - `promotion_manifest.sh`.
 
