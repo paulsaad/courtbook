@@ -54,7 +54,7 @@ export default async function BookingsPage({ params, searchParams }: { params: P
   const counts = { all: desk.length + canc.length, confirmed: desk.filter((b) => b.status === "confirmed").length };
   return (
     <PortalShell club={club} clubs={clubs} active="bookings" title="Bookings" subtitle={days === 1 ? prettyDate(from) : `${prettyDate(from)} – ${prettyDate(to)}`}
-      actions={<div className="flex items-center gap-1">
+      actions={<div className="flex flex-wrap items-center gap-1">
         <Link href={link({ date: shiftDate(from, -days) })} aria-label="Earlier" className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3">‹</Link>
         <Link href={link({ date: todayIn(club.timezone) })} className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3 text-sm font-semibold">Today</Link>
         <Link href={link({ date: shiftDate(from, days) })} aria-label="Later" className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3">›</Link>

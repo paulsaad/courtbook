@@ -1,6 +1,6 @@
 "use client";
 /**
- * WS6 (15 Dec): staff notes (0145) and shortening (0148) in the website's booking sheet, as the app has them.
+ * WS6 (14 Dec): staff notes (0145) and shortening (0148) in the website's booking sheet, as the app has them.
  * The server decides permission (any member of the booking's club, rank ≥ 1), price (quote_move) and refusals.
  */
 import { useEffect, useRef, useState } from "react";

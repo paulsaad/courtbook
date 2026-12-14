@@ -1,5 +1,5 @@
 /**
- * WS6 (15 Dec): the website side of three 0.9.0 reception contracts that until now only the app used. Same database
+ * WS6 (14 Dec): the website side of three 0.9.0 reception contracts that until now only the app used. Same database
  * functions, same rules, same words as the app (Aux: mobile/lib/desk/shorten.ts, notes.ts). Nothing here decides money
  * or permission: the server does (require_club_rank, quote_move, collected_exceeds_new_price, …).
  *   draft 0145 → booking_notes_list / add_booking_note / withdraw_booking_note

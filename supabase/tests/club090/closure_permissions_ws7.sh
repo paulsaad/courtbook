@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WS7/WS8 (15 Dec): who may close and reopen a court, at the database (the website and the app both write here).
+# WS7/WS8 (14 Dec): who may close and reopen a court, at the database (the website and the app both write here).
 # Paul's decision F1 (14 Dec): owner, manager and receptionist may close and reopen; players, revoked staff and other
 # clubs may not; weekly (recurring) closures stay manager and up; a refused removal deletes nothing and is detectable
 # (the deleted row is returned only when the delete happened). Scratch copy of club090 (build.sh, final stage). LOCAL ONLY.

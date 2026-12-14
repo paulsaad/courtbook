@@ -1,8 +1,8 @@
-# Push sender monitoring at zero cost: recommendation (WS26, Main, 15 Dec)
+# Push sender monitoring at zero cost: recommendation (WS26, Main, 14 Dec)
 
 **Nothing was created or configured.** No monitor, no account change, no secret, no purchase. Push stays disabled.
 
-## What must be detected (Paul, 15 Dec)
+## What must be detected (Paul, 14 Dec)
 
 | # | Situation | Why it matters |
 |---|---|---|

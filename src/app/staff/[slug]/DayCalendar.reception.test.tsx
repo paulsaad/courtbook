@@ -87,7 +87,7 @@ const view = (props: Partial<React.ComponentProps<typeof DayCalendar>> = {}) =>
   );
 
 
-/** WS6 (15 Dec): staff notes (0145) and shortening (0148) in the website's booking sheet — the same contracts the app
+/** WS6 (14 Dec): staff notes (0145) and shortening (0148) in the website's booking sheet — the same contracts the app
  *  uses. Permission, price and refusals are the server's; these tests pin what the page sends and what it says. */
 const b1 = { ...booking("b1", "Rana Khoury"), start_at: "2026-11-12T08:00:00.000Z", end_at: "2026-11-12T09:30:00.000Z" };
 let calls: { fn: string; args: Record<string, unknown> }[] = [];

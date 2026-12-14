@@ -57,7 +57,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   // 0114 (review of #199): money owed back or refunded is shown whatever the booking's status, one line per currency,
   // never added across currencies. Only for a fee payment; before 0114 the function is missing and nothing extra is
   // said; any other failure stops the page (W1): an owed refund is never hidden by a lost answer.
-  // WS6 (15 Dec, 0149): a time the club proposed for this booking. A failed read hides the box (the booking itself is
+  // WS6 (14 Dec, 0149): a time the club proposed for this booking. A failed read hides the box (the booking itself is
   // unchanged until the player accepts, so nothing is hidden that changes it).
   const props = await supabase.rpc("my_reschedule_proposals");
   const proposal = props.error ? null : proposalFor(proposalRows(props.data), id);
