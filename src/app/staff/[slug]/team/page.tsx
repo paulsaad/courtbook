@@ -1,3 +1,4 @@
+import { RESPONSIBILITIES } from "@/lib/club/responsibilities";
 import PortalShell, { Card, Empty, Problem } from "@/components/club/PortalShell";
 import { can, portalContext, ROLE_LABEL } from "@/lib/club/portal";
 import { prettyDate } from "@/lib/time";
@@ -30,7 +31,7 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
   return (
     <PortalShell club={club} clubs={clubs} active="team" title="Team" subtitle="Who can open this club's workspace, and invitations">
       {error || roles.error ? <Problem what="the team" /> : (
-        <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+        <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
           <div className="space-y-5">
             <Card title={`Members (${members.length})`}>
               <ul className="divide-y divide-grid">
@@ -82,16 +83,16 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
               <p className="mt-3 text-xs text-muted">How it works: you send the link yourself → they open it signed in → you confirm it is them. Until you confirm, they see nothing of the club.</p>
             </Card>
             <Card title="What each responsibility can do">
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="What each responsibility can do (scrolls sideways on narrow screens)">
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-muted"><th className="py-1 font-medium"></th><th className="font-medium">Reception</th><th className="font-medium">Manager</th><th className="font-medium">Owner</th></tr></thead>
                 <tbody>
-                  {[["Calendar, walk-ins, moves, cancellations", 1, 1, 1], ["Customers and their phone numbers", 1, 1, 1], ["Record payments at the desk", 1, 1, 1],
-                    ["Day money totals", 0, 1, 1], ["Usage reports", 0, 1, 1], ["Money reports (reading only)", 0, "93 days", "93 days"],
-                    ["Courts, hours, prices, closures", 0, 1, 1], ["Invite and remove reception", 0, 1, 1], ["Invite managers, change responsibilities", 0, 0, 1], ["Refunds and corrections", 0, 0, 1]].map(([k, ...v]) => (
-                    <tr key={String(k)} className="border-t border-grid/60"><td className="py-1.5 pr-2">{k}</td>{v.map((x, i) => <td key={i} className={x ? "text-turf" : "text-muted"}>{x === 1 ? "Yes" : x === 0 ? "-" : String(x)}</td>)}</tr>
+                  {RESPONSIBILITIES.map((r) => (
+                    <tr key={r.what} className="border-t border-grid/60"><td className="py-1.5 pr-2">{r.what}</td>{[r.reception, r.manager, r.owner].map((x, i) => <td key={i} className={x === "no" ? "text-muted" : "text-turf"}>{x === "yes" ? "Yes" : x === "no" ? "No" : x}</td>)}</tr>
                   ))}
                 </tbody>
               </table>
+              </div>
             </Card>
           </div>
         </div>
