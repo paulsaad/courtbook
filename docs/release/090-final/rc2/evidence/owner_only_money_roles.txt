@@ -1,0 +1,7 @@
+club_balances|receptionist: let through (0) | manager: let through (0) | owner: let through (1)
+mark_refunded (real refund owed)|receptionist: refused: forbidden | manager: refused: forbidden | owner: let through ()
+owner_close_cash_session (the receptionist's open drawer)|receptionist: refused: forbidden | manager: refused: forbidden | owner: let through, then business refusal: bad_close_reason
+owner_money_entry (waiver)|receptionist: refused: forbidden | manager: refused: forbidden | owner: let through, then business refusal: more_than_owed
+payments_list|receptionist: let through (0) | manager: let through (0) | owner: let through (9)
+payments_summary|receptionist: let through (0) | manager: let through (0) | owner: let through (1)
+refunds_due (one owed)|receptionist: let through (0) | manager: let through (0) | owner: let through (1)

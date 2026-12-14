@@ -1,0 +1,7 @@
+numbered tree acea6982: 141 migration files, 0001_init.sql .. 0149_internal_helper_grants.sql
+duplicate numbers: none
+drafts left: none
+0001-0135: 127 files; 0136-0149: 14 files (0136_club_roles.sql .. 0149_internal_helper_grants.sql), contiguous: True
+0001-0135 identical to int e7209cba (the history applied on staging) by name and blob: True
+0001-0135 digest (sha256 of '<blob> <name>' lines): 9d690edf56c022ce
+0136-0149 sha256 = manifest, in order: True (14 rows)
