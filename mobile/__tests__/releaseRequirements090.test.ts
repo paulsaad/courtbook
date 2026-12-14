@@ -9,6 +9,7 @@
 import fs from "fs";
 import path from "path";
 import { execFileSync } from "child_process";
+import { realStage } from "./fixtures/releaseStage";
 
 const root = path.join(__dirname, "..");
 const req = JSON.parse(fs.readFileSync(path.join(root, "release/requirements.json"), "utf8"));
@@ -36,10 +37,14 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     const plan = fs.readFileSync(path.join(root, "..", req.backend.stage.plan), "utf8").split("\n")
       .filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.trim().split(/\s+/));
     const s8 = plan.find((p) => p[0] === "s8")!.slice(1), s7 = plan.find((p) => p[0] === "s7")!.slice(1);
+    // 15 Dec (#487): Main's plan names the drafts and is not rewritten by the promotion; in the numbered state each plan
+    // entry is mapped through the reviewed table (draft -> migration), so s8 must equal stage.drafts in either state
+    const rs = realStage();
     expect(req.backend.stage.name).toBe("s8");
-    expect(req.backend.stage.drafts).toEqual(s8);
+    expect(req.backend.stage.drafts).toEqual(s8.map(rs.path));
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
-    for (const f of s8) expect(fs.existsSync(path.join(root, "..", f))).toBe(true);
+    expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");
+    for (const f of s8) expect(fs.existsSync(path.join(root, "..", rs.path(f)))).toBe(true);
   });
 
   it("the contract is Main's 0.9.0 backend (#423 and its successors up to #467 club/090-c9), never #374's 0.8.0 commit", () => {

@@ -54,6 +54,9 @@ create function pg_temp.py(k text) returns uuid language sql as $$ select nullif
 insert into auth.users (id, phone) select pg_temp.u(n), '+9617660000' || n from generate_series(1, 9) n;
 update profiles set rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id in (select pg_temp.u(n) from generate_series(1, 9) n);
 insert into club_staff (club_id, profile_id) values (pg_temp.club(), pg_temp.u(9));   -- u9: the club's desk
+-- 0.9.0 (club roles, 0136; numbered or drafts): the payments export (payments_list) is the owner's, so u9 is the owner there
+do $$ begin if to_regclass('public.club_access_log') is not null then
+  update club_staff set role = 'owner' where club_id = pg_temp.club() and profile_id = pg_temp.u(9); end if; end $$;
 insert into courts (id, club_id, name, sport, sort) values (pg_temp.c(1), pg_temp.club(), 'zz-pay-1', 'padel', 911), (pg_temp.c(2), pg_temp.club(), 'zz-pay-2', 'padel', 912);
 -- $25 an hour all day on the test courts, so every price below is known exactly
 insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label) values

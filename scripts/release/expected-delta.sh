@@ -81,6 +81,12 @@ mobile/__tests__/pendingReservation.test.ts
 mobile/__tests__/recoveryFailClosed.test.ts
 mobile/jest.setup-after.ts
 mobile/__tests__/realtimeLibrary.test.ts
+mobile/__tests__/fixtures/releaseStage.ts
+mobile/__tests__/buildGuard.test.ts
+mobile/__tests__/otaGuard.test.ts
+mobile/__tests__/releaseRequirements090.test.ts
+mobile/__tests__/deskCustomers.test.ts
+.github/workflows/mobile-checks.yml
 mobile/e2e/__pycache__/ios-pick.cpython-313.pyc
 '
 # whole folders of test journeys (test code only; never in a release bundle: check-release-excludes.sh)
