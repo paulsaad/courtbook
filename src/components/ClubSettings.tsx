@@ -172,8 +172,8 @@ function Hours({ f, setF, busy, save }: { f: Settings; setF: SetF; busy: boolean
     <section className={section}>
       <h2 id="hours" className="scroll-mt-24 font-medium">Hours and booking rules</h2>
       <div className="flex gap-3">
-        <label className="flex flex-1 flex-col gap-1 text-sm">Opens<input className={input} type="time" step={1800} value={f.open} onChange={(e) => set("open", e.target.value)} /></label>
-        <label className="flex flex-1 flex-col gap-1 text-sm">Closes<input className={input} type="time" step={1800} value={f.close === "24:00" ? "23:59" : f.close} onChange={(e) => set("close", e.target.value === "23:59" ? "24:00" : e.target.value)} /></label>
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">Opens<input className={input} type="time" step={1800} value={f.open} onChange={(e) => set("open", e.target.value)} /></label>
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">Closes<input className={input} type="time" step={1800} value={f.close === "24:00" ? "23:59" : f.close} onChange={(e) => set("close", e.target.value === "23:59" ? "24:00" : e.target.value)} /></label>
       </div>
       {num("slot", "Grid step (minutes)", [30, 60, 90])}
       {num("min", "Players book at least (min)")}
