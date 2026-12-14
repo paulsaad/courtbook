@@ -47,6 +47,9 @@ mobile/e2e/beirut.ts
 mobile/e2e/time/clock-matrix.sh
 mobile/release/requirements.json
 mobile/app/desk/closure.tsx
+mobile/app/(tabs)/index.tsx
+mobile/lib/crash.ts
+mobile/__tests__/homeOrder.test.tsx
 mobile/app/desk/_layout.tsx
 mobile/__tests__/deskClosureDetails.test.tsx
 mobile/__tests__/deskSequences.test.tsx
@@ -65,11 +68,12 @@ echo "== expected delta: $(git rev-parse --short "$C") against P12 $(git rev-par
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   if echo "$ALLOWED" | grep -qxF "$f"; then echo "expected   $f"; continue; fi
+  if [ "$f" = .github/tests/website-stage-compat/deployed-stages.txt ]; then echo "expected   $f (promotion record only: post-freeze-check.sh decides)"; continue; fi
   hit=0; for d in $ALLOWED_DIRS; do case "$f" in $d*) hit=1;; esac; done
   if [ $hit = 1 ]; then echo "expected   $f (test folder / numbered migration)"
   else case "$f" in mobile/app.json|mobile/app.config.ts|mobile/eas.json|mobile/package.json|mobile/package-lock.json|mobile/plugins/*|mobile/android/*|mobile/ios/*|mobile/assets/*) echo "NATIVE     $f (native or build configuration changed: new review and a new native build)";; *) echo "UNEXPECTED $f";; esac; bad=1; fi
 done < <(git diff --name-only "$P" "$C")
-d=$(git rev-parse --short=8 "$C:supabase/drafts"); m=$(git rev-parse --short=8 "$C:supabase/migrations")
+d=$(git rev-parse --short=8 "$C:supabase/drafts" 2>/dev/null || echo none); m=$(git rev-parse --short=8 "$C:supabase/migrations")
 if [ "$d" = 8e2f2d37 ] && [ "$m" = c986c569 ]; then echo "backend    drafts $d, migrations $m: the reviewed #467 backend"
 else
   # numbered: every migration 0136-0149 must equal its reviewed draft byte for byte (requirements.json table)
@@ -94,6 +98,7 @@ need "reopen a closed court (calendar → details)"            "mobile/app/desk/
 need "closure details screen with confirmation"               "mobile/app/desk/closure.tsx" 'Keep it closed'
 need "reception may close and reopen (close_court: 1)"       "mobile/lib/desk/access.ts" 'close_court: 1'
 need "hidden is not gone (membership re-read before 'already')" "mobile/lib/desk/source.ts" 'db.rpc("my_clubs", {})'
+need "Home: next booking before the areas question"         "mobile/app/(tabs)/index.tsx" 'userId && next ? <AreasQuestionCard'
 need "club logo on the workspace overview"                   "mobile/app/desk/(ws)/overview.tsx" 'ClubLogo'
 need "approved permission-card wording"                      "mobile/lib/push/texts.ts" 'Stay in the loop'
 need "Arabic left-to-right correction (385a649a)"            "mobile/app.json" 'withLtrLayout'
