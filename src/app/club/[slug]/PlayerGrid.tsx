@@ -319,7 +319,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
       </div>
 
       {pick ? (
-        <div ref={dialogRef} role="dialog" aria-modal="false" aria-label="Book this time" className="sheet-enter fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg rounded-t-[22px] bg-white px-5 pb-8 pt-3 shadow-[0_-12px_40px_rgba(0,42,25,0.16)] lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-32 lg:z-0 lg:mx-0 lg:max-w-none lg:rounded-[20px] lg:px-6 lg:pb-6 lg:pt-6 lg:shadow-[var(--shadow-card)]">
+        <div ref={dialogRef} role="dialog" aria-modal="false" aria-label="Book this time" className="sheet-enter fixed inset-x-0 bottom-0 z-30 mx-auto max-h-[calc(100dvh-0.5rem)] max-w-lg overflow-y-auto overscroll-contain rounded-t-[22px] lg:max-h-none lg:overflow-visible bg-white px-5 pb-8 pt-3 shadow-[0_-12px_40px_rgba(0,42,25,0.16)] lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-32 lg:z-0 lg:mx-0 lg:max-w-none lg:rounded-[20px] lg:px-6 lg:pb-6 lg:pt-6 lg:shadow-[var(--shadow-card)]">
           <span aria-hidden="true" className="mx-auto mb-3 block h-1 w-10 rounded-full bg-[#d5d9d6] lg:hidden" />
           {error && <p role="alert" className="mb-3 rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{error}</p>}
           {changed && <p role="alert" className="mb-3 rounded-xl bg-sand-soft px-3.5 py-2.5 text-sm">{changed}</p>}

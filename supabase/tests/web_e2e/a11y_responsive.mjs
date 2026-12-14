@@ -149,7 +149,26 @@ try {
     const dlg = await page.locator("[role=dialog]").count();
     const past = await page.evaluate(() => [...document.querySelectorAll("[role=dialog] button")].filter((b) => { const r = b.getBoundingClientRect(); return r.width && r.right > window.innerWidth + 1; }).map((b) => b.textContent.trim()));
     check(dlg > 0 && past.length === 0, "booking panel at 390 px with 200 % text: every court and duration button is on screen", dlg ? past.join(", ") : "the panel did not open");
+    // WS5 (14 Dec): the panel's top must be reachable: inside the screen, or the panel scrolls (it ran 1,000 px above it)
+    const fitP = await page.evaluate((() => { const d = document.querySelector("[role=dialog]"); if (!d) return null; const r = d.getBoundingClientRect(); const cs = getComputedStyle(d);
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight, scrolls: /auto|scroll/.test(cs.overflowY) && d.scrollHeight > d.clientHeight }; }));
+    check(!!fitP && fitP.top >= -1 && fitP.bottom <= fitP.vh + 1, "booking panel at 390 px with 200 % text: its top is on the screen (it scrolls inside when taller)", JSON.stringify(fitP));
     await page.screenshot({ path: `${SHOTS}/review-large-text.png` }); await page.close();
+  }
+  { // WS5 (14 Dec): the staff booking sheet at 200 % text, from the list and the grid: top on screen, the actions reachable
+    if (!bigs[S]) { bigs[S] = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await bigs[S].addInitScript(() => document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }));
+      await bigs[S].addCookies(await sessionCookies(S)); }
+    for (const v of ["list", "grid"]) {
+      const page = await bigs[S].newPage(); current = page; page.setDefaultTimeout(20000);
+      await page.goto(`${WEB}/staff/batroun?date=${day}&view=${v}`, { waitUntil: "networkidle" }); await page.waitForTimeout(300);
+      await page.getByRole("button", { name: /Rana Khoury/ }).first().click(); await page.waitForTimeout(900);
+      const fitS = await page.evaluate((() => { const d = document.querySelector("[role=dialog]"); if (!d) return null; const r = d.getBoundingClientRect(); const cs = getComputedStyle(d);
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight, scrolls: /auto|scroll/.test(cs.overflowY) && d.scrollHeight > d.clientHeight }; }));
+      const acts = await page.evaluate(() => [...document.querySelectorAll("[role=dialog] button")].filter((b) => ["Move", "Cancel booking"].includes(b.textContent.trim())).length);
+      check(!!fitS && fitS.top >= -1 && fitS.bottom <= fitS.vh + 1 && acts === 2, `staff booking sheet from the ${v} view at 390 px with 200 % text: on the screen, actions present`, JSON.stringify({ ...fitS, acts }));
+      await page.close();
+    }
   }
   for (const c of Object.values(bigs)) await c.close();
 } catch (e) {
