@@ -1,4 +1,4 @@
-# What only Paul can do, in order (WS33, Main, 15 Dec)
+# What only Paul can do, in order (WS33, Main, 14 Dec)
 
 Read-only checks first, then approvals. **No secret value is ever typed into a chat, a screenshot or a document.**
 Each step says what to open, what to look at, and what to send back. One screenshot per step, no repeats.

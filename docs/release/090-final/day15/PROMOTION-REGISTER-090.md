@@ -1,4 +1,4 @@
-# 0.9.0 promotion register: every action, its gate, and how it stops (WS34/WS19, Main, 15 Dec)
+# 0.9.0 promotion register: every action, its gate, and how it stops (WS34/WS19, Main, 14 Dec)
 
 Nothing here has been run. Every row needs **Paul's separate authorization**; a "yes" to one row is not a "yes" to the next.
 Revisions are proposals until frozen. Aux's rows (A-…) are taken from `docs/native/RELEASE-PREP-090.md` (#478) and are

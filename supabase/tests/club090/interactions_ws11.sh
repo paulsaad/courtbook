@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WS11/WS12 (15 Dec): interactions BETWEEN the 0.9.0 features that no single-feature suite covers (booking_safety_ws5's
+# WS11/WS12 (14 Dec): interactions BETWEEN the 0.9.0 features that no single-feature suite covers (booking_safety_ws5's
 # 41 checks, shorten.sh, reschedule.sh, money_races.sh each test one feature). Every race is deterministic: the second
 # call is proven waiting on a lock before the first commits (lib/lockstep.mjs); an interleaving is never assumed.
 # Squash, 55 to 60 days ahead. Scratch copy of club090 (final stage). LOCAL ONLY.
