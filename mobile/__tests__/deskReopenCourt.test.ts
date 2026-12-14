@@ -8,10 +8,10 @@ import { sampleSource } from "../lib/desk/sample";
 import { offers } from "../lib/desk/access";
 
 type Rows = { id: string }[];
-function fakeDb(onDelete: () => { data: Rows | null; error: { message: string } | null } | Promise<never>, stillThere: boolean) {
+function fakeDb(onDelete: () => { data: Rows | null; error: { message: string } | null } | Promise<never>, stillThere: boolean, myClubs: string[] = ["club-1"]) {
   const calls: string[] = [];
   const db = {
-    rpc: jest.fn(),
+    rpc: jest.fn(async (fn: string) => { calls.push(`rpc ${fn}`); return { data: myClubs.map((club_id) => ({ club_id })), error: null }; }),
     from: (t: string) => ({
       delete: () => ({ eq: (c1: string, v1: string) => ({ eq: (c2: string, v2: string) => ({ select: async (cols: string) => { calls.push(`delete ${t} ${c1}=${v1} ${c2}=${v2} returning ${cols}`); return onDelete(); } }) }) }),
       select: () => ({ eq: () => ({ maybeSingle: async () => { calls.push(`read ${t}`); return { data: stillThere ? { id: "b1" } : null, error: null }; } }) }),
@@ -33,9 +33,15 @@ it("the policy refused (0 rows, the block still there): forbidden, never 'reopen
   expect(calls[1]).toBe("read blocks");
 });
 
-it("already gone (someone else reopened it): said as such", async () => {
-  const { db } = fakeDb(() => ({ data: [], error: null }), false);
+it("already gone (someone else reopened it): said as such, only after the membership is read again", async () => {
+  const { db, calls } = fakeDb(() => ({ data: [], error: null }), false);
   expect(await serverSource(db as never).reopenCourt("club-1", "b1")).toEqual({ kind: "ok", value: "already_gone", origin: "server" });
+  expect(calls[2]).toBe("rpc my_clubs");
+});
+
+it("removed from the club meanwhile: the block is hidden, not gone, so it is 'forbidden', never 'already reopened'", async () => {
+  const { db } = fakeDb(() => ({ data: [], error: null }), false, ["other-club"]);
+  expect(await serverSource(db as never).reopenCourt("club-1", "b1")).toEqual({ kind: "error", message: "forbidden" });
 });
 
 it("a lost answer is an error (the screen re-reads the day and never says it was saved)", async () => {
@@ -57,8 +63,9 @@ it("sample workspace: removes its own closure; another club's is refused", async
   expect((await s.reopenCourt(club, id.kind === "ok" ? id.value : "")).kind).toBe("ok");
 });
 
-it("offered to managers and owners only, like closing (the database decides again)", () => {
-  expect(offers("receptionist", "close_court")).toBe(false);
+it("offered to receptionists, managers and owners, like closing (Paul 14 Dec; the database decides again)", () => {
+  expect(offers("receptionist", "close_court")).toBe(true);
   expect(offers("manager", "close_court")).toBe(true);
   expect(offers("owner", "close_court")).toBe(true);
+  expect(offers(null, "close_court")).toBe(false);
 });

@@ -18,7 +18,8 @@ import { color, font, radius, space, TOUCH } from "../../lib/theme";
 
 /**
  * Close a court for a period (staff_block, 0076). Only free periods can be closed: a booking is never removed by a
- * closure (the database refuses an overlap). Managers and owners only (D1); the server checks again.
+ * closure (the database refuses an overlap). Any staff of the club (receptionist and up, as
+ * staff_block itself; Paul 14 Dec); the server checks again.
  */
 const REASONS = ["Maintenance", "Weather", "Event", "Coaching", "Other"];
 function CloseCourt() {
@@ -38,7 +39,7 @@ function CloseCourt() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const q = useQuery({ queryKey: deskKey(d, "day", day), enabled: !!c, queryFn: () => d.source.day(club.club_id, midnightIn(day, tz).toISOString(), midnightIn(addDays(day, 1), tz).toISOString()) });
-  if (!offers(club.rank, "close_court")) return <View style={{ padding: space.lg }}><Text>Closing a court is for managers and owners.</Text></View>;
+  if (!offers(club.rank, "close_court")) return <View style={{ padding: space.lg }}><Text>Closing a court is for the club's staff.</Text></View>;
   if (!c) return <Loading />;
   const k = c.courts.find((x) => x.id === court) ?? null;
   const nowMin = day === today ? minuteOf(Date.now(), day, tz) : -1;

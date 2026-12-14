@@ -5,15 +5,17 @@ import type { Membership, Rank } from "./types";
  * draft 0140 roles): receptionist 1, manager 2, owner 3. The database decides every action again on every call, with
  * the club named in the call; this table only keeps the screen from offering what the database would refuse. It is
  * never a permission. Money totals and reports are manager and up; how far back a manager sees money is the
- * server's setting (D-M1), never decided here.
+ * server's setting (D-M1), never decided here. Closing one court and reopening it are receptionist and up (Paul, 14 Dec,
+ * F1): the same as staff_block (0076, 0140 rank 1) and the "blocks: staff delete" policy (0077). Weekly closures stay
+ * manager and up (staff_block_series, rank 2), under settings_edit.
  */
 export type Area =
   | "today" | "calendar" | "find" | "walk_in" | "booking_actions" | "close_court"
   | "money_record" | "money_totals" | "reports" | "money_reports" | "settings_view" | "settings_edit" | "team";
 
 const NEED: Record<Area, number> = {
-  today: 1, calendar: 1, find: 1, walk_in: 1, booking_actions: 1, money_record: 1, settings_view: 1,
-  close_court: 2, money_totals: 2, reports: 2, money_reports: 2, settings_edit: 2, team: 2,
+  today: 1, calendar: 1, find: 1, walk_in: 1, booking_actions: 1, money_record: 1, settings_view: 1, close_court: 1,
+  money_totals: 2, reports: 2, money_reports: 2, settings_edit: 2, team: 2,
 };
 const LEVEL: Record<Rank, number> = { receptionist: 1, manager: 2, owner: 3 };
 

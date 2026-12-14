@@ -131,7 +131,8 @@ describe("what the desk is told: never 'failed' when it may have been booked", (
 describe("what the workspace offers each rank (the server decides again on every call)", () => {
   it("reception: desk work and recording payments; no money totals, reports, closures, settings edits or team", () => {
     for (const a of ["today", "calendar", "find", "walk_in", "booking_actions", "money_record", "settings_view"] as const) expect(offers("receptionist", a)).toBe(true);
-    for (const a of ["money_totals", "reports", "money_reports", "close_court", "settings_edit", "team"] as const) expect(offers("receptionist", a)).toBe(false);
+    for (const a of ["money_totals", "reports", "money_reports", "settings_edit", "team"] as const) expect(offers("receptionist", a)).toBe(false);
+    expect(offers("receptionist", "close_court")).toBe(true);   // Paul 14 Dec (F1): as staff_block and the blocks delete policy
   });
   it("manager: the website's rank 2 — money totals, reports, closures, settings and team (the money WINDOW is the server's, D-M1)", () => {
     for (const a of ["close_court", "money_totals", "reports", "money_reports", "settings_edit", "team"] as const) expect(offers("manager", a)).toBe(true);

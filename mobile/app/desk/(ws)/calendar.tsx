@@ -58,7 +58,7 @@ export default function Calendar() {
   const marks = useMemo(() => new Map((marksQ.data?.kind === "ok" ? marksQ.data.value : []).map((m) => [m.booking_id, m] as const)), [marksQ.data]);
   useLiveDay(d.source, club.club_id, from, to, () => { void q.refetch(); void hoursQ.refetch(); void marksQ.refetch(); }, undefined, d.account ?? "sample", () => d.onRefusal("forbidden"));
   const pull = usePullRefresh(() => Promise.all([q.refetch(), hoursQ.refetch(), marksQ.refetch()]));
-  // Reopen a closure (managers and owners; the database decides): asks first, then removes exactly that block and
+  // Reopen a closure (any staff of the club, as closing; the database decides): asks first, then removes exactly that block and
   // reads the day again. A lost answer is never "not saved": the calendar re-read shows what happened.
   const reopen = (cell: Cell, courtName: string) => {
     const block = cell.block!;
@@ -68,7 +68,7 @@ export default function Calendar() {
         const r = await d.source.reopenCourt(club.club_id, block.id);
         await q.refetch();
         if (r.kind === "ok") Alert.alert(r.value === "removed" ? `${courtName} is open again` : "Already reopened", r.value === "removed" ? `${hm(cell.start)}–${hm(cell.end)} can be booked.` : "Someone removed this closure already.");
-        else if (r.kind === "error" && r.message === "forbidden") { Alert.alert("Not allowed", "Only managers and owners of this club can reopen a court."); d.onRefusal("forbidden"); }
+        else if (r.kind === "error" && r.message === "forbidden") { Alert.alert("Not allowed", "This account can no longer change this club's calendar."); d.onRefusal("forbidden"); }
         else Alert.alert("Couldn't confirm", "Check the calendar: it has been read again and shows whether the court is open.");
       } },
     ]);

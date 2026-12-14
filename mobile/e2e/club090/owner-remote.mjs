@@ -53,12 +53,11 @@ const at = (min) => iso(Date.parse(dayFrom(D)) + min * 60000);
 // ---------- Journey A: remote maintenance closure ----------
 if (target) {
   const s = at(target.start), e = at(target.end);
-  ok("A1 the phone offers closing and reopening to the owner and manager, not to reception", offers("owner", "close_court") && offers("manager", "close_court") && !offers("receptionist", "close_court"));
+  ok("A1 the phone offers closing and reopening to owner, manager and reception (Paul 14 Dec, F1)", offers("owner", "close_court") && offers("manager", "close_court") && offers("receptionist", "close_court"));
   const rr = await reception.closeCourt(CEDARS, target.court.id, s, e, "Maintenance");
-  // the database's own rule (staff_block: is_staff_of) is wider than the phone's (managers and owners): recorded, not changed
-  ok("A2 reception: the phone does not offer closing; the database's answer is recorded either way", rr.kind === "ok" || errOf(rr).includes("forbidden"), errOf(rr));
-  console.log(`INFO  A2 reception staff_block answer: ${rr.kind === "ok" ? "ALLOWED by the database" : errOf(rr)}`);
-  if (rr.kind === "ok") await q(`delete from blocks where id = $1`, [rr.value]);   // undo the database-allowed one; the journey goes on as the owner
+  // staff_block is is_staff_of (rank 1): reception may close, as on the website (aligned 14 Dec)
+  ok("A2 reception closes the court (staff_block)", rr.kind === "ok", errOf(rr));
+  if (rr.kind === "ok") ok("A2b ...and reopens it", (await reception.reopenCourt(CEDARS, rr.value)).kind === "ok" && (await q(`select count(*)::int n from blocks where id = $1`, [rr.value]))[0].n === 0);
   const blk = await owner.closeCourt(CEDARS, target.court.id, s, e, "Maintenance: net broken");
   ok("A3 owner closes the court remotely for 2 hours (staff_block)", blk.kind === "ok", errOf(blk));
   const day1 = await owner.day(CEDARS, dayFrom(D), dayFrom(addDay(D, 1)));
@@ -78,12 +77,10 @@ if (target) {
   if (blk.kind === "ok") {
     const byRec = await reception.reopenCourt(CEDARS, blk.value);
     const [still] = await q(`select count(*)::int n from blocks where id = $1`, [blk.value]);
-    console.log(`INFO  A8 reception delete of the owner's closure: ${byRec.kind === "ok" ? "ALLOWED by the database" : errOf(byRec)}`);
-    ok("A8 reception's own delete is the database's decision (RLS is_staff_of); the phone never offers it to reception", byRec.kind === "ok" || errOf(byRec) === "forbidden", errOf(byRec));
+    ok("A8 reception may reopen the owner's closure too (blocks: staff delete, is_staff_of)", byRec.kind === "ok" && byRec.value === "removed" && still.n === 0, errOf(byRec));
     if (byRec.kind === "ok") { const re = await owner.closeCourt(CEDARS, target.court.id, s, e, "Maintenance: net broken"); blk.value = re.kind === "ok" ? re.value : blk.value; }
-    else ok("A8b ...and a refused delete leaves the closure in place", still.n === 1, still);
     const otherClub = await manager.reopenCourt(TRIPOLI, blk.value);
-    ok("A9 the same closure named under another club removes nothing", otherClub.kind === "error" || otherClub.value === "already_gone", errOf(otherClub));
+    ok("A9 the same closure named under another club removes nothing and is not called 'gone'", otherClub.kind === "error" && otherClub.message === "forbidden", errOf(otherClub));
     const [still2] = await q(`select count(*)::int n from blocks where id = $1`, [blk.value]);
     ok("A9b ...it is still there", still2.n === 1, still2);
     const re = await owner.reopenCourt(CEDARS, blk.value);

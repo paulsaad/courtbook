@@ -299,7 +299,13 @@ export function serverSource(db: RpcClient): DeskSource {
         if ((r.data ?? []).length === 1) return { kind: "ok", value: "removed" as const, origin: "server" };
         const still = await sb.from("blocks").select("id").eq("id", blockId).maybeSingle();
         if (still.error) return { kind: "error", message: still.error.message ?? "error" };
-        return still.data ? { kind: "error", message: "forbidden" } : { kind: "ok", value: "already_gone" as const, origin: "server" };
+        if (still.data) return { kind: "error", message: "forbidden" };
+        // Not visible is not proof it is gone: staff read blocks only while they are staff (0068). An account removed
+        // from the club sees nothing, so its membership is read afresh before "already reopened" is said (14 Dec, WS4).
+        const mine = await db.rpc("my_clubs", {});
+        if (mine.error) return { kind: "error", message: mine.error.message ?? "error" };
+        const staff = ((mine.data ?? []) as { club_id: string }[]).some((m) => m.club_id === clubId);
+        return staff ? { kind: "ok", value: "already_gone" as const, origin: "server" } : { kind: "error", message: "forbidden" };
       } catch (e) { return { kind: "error", message: msg(e) }; }
     },
     overview: (clubId, day) => call("club_overview", () => db.rpc("club_overview", { p_club: clubId, p_day: day }), (d) => v1<Overview>(d)),
