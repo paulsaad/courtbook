@@ -20,7 +20,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
     can(club.rank, "money_totals") ? supabase.rpc("club_period_report", { p_club: club.club_id, p_from: day, p_to: day }) : Promise.resolve({ data: null }),
     club.rank >= 3 ? supabase.rpc("club_open_drawers", { p_club: club.club_id }) : Promise.resolve({ data: null }),   // D1: the owner's view
   ]);
-  // WS6 (15 Dec, draft 0147): end-of-day staff close, read only. The server decides who sees which day (receptionist:
+  // WS6 (14 Dec, draft 0147): end-of-day staff close, read only. The server decides who sees which day (receptionist:
   // own row, today; manager: 93 days; owner: any) and whether the staff rows add up to the club's report.
   const [sc, scCheck] = await Promise.all([
     supabase.rpc("club_staff_close", { p_club: club.club_id, p_day: day }),

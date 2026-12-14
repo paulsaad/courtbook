@@ -45,7 +45,7 @@ export default async function MyCourtBook() {
       terms[r.id] = { price: r.price_usd === null ? null : Number(r.price_usd), cutoffHours: effectiveCutoff(r.cancel_cutoff_hours, r.clubs.cancel_cutoff_hours), pay };   // 0127
     }
   }
-  // WS6 (15 Dec, 0149): a time proposed by a club is shown before the list, so a player who uses only the website sees it.
+  // WS6 (14 Dec, 0149): a time proposed by a club is shown before the list, so a player who uses only the website sees it.
   const props = await supabase.rpc("my_reschedule_proposals");
   const offers = props.error ? [] : openProposals(proposalRows(props.data), now);
   if (!offers.length) return <BookingsTabs upcoming={upcoming} past={past} terms={terms} now={now} />;

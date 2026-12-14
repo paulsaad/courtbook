@@ -2121,7 +2121,7 @@ function startsToday(b: Booking, club: Club): boolean {
 function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel, onNoShow, desk, onShorten }: {
   club: Club; courts: Court[]; booking: Booking; times: string[]; busy: boolean;
   onMove: (courtId: string, time: string, slots: number, price: number) => void;
-  /** WS6 (15 Dec, draft 0148): shorten inside the booking's own time; the server prices and refuses */
+  /** WS6 (14 Dec, draft 0148): shorten inside the booking's own time; the server prices and refuses */
   onShorten?: (start: string, end: string, expectedPrice: number, requestId: string) => void;
   onCancel: (clubCaused: boolean) => void;
   onNoShow: () => void;
@@ -2272,7 +2272,7 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
   );
 }
 
-/** WS7 (15 Dec): a removal the database refused under its row rules (a revoked member, another club) deletes nothing
+/** WS7 (14 Dec): a removal the database refused under its row rules (a revoked member, another club) deletes nothing
  *  and answers no error. Asking for the deleted row back makes that visible, so it is never reported as saved. Same
  *  finding as Aux's reopen fix in #478. */
 const BLOCK_NOT_REMOVED = "block_not_removed";
