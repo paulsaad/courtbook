@@ -2,8 +2,9 @@
 
 Every operational step: what runs, from which commit, what it needs, what Paul should see, and who authorizes it.
 Values are the **current manifest** (`docs/club/090/backend-manifest-090.json` at prep/090-final-3 `2e6900b9`); the
-table in `docs/club/090/PROMOTION-SEQUENCE-090.md` §1 still shows three superseded hashes (0138, 0148, 0149) and is
-replaced by this register for those values.
+table in `docs/club/090/PROMOTION-SEQUENCE-090.md` §1 was corrected on 14 Dec (WS19) to the same values (it had three
+superseded hashes: 0138, 0148, 0149). The manifest is unchanged at `prep/090-final-4` `b23ca75e` and its 14 sha256 equal
+the draft files there byte for byte.
 
 ## Fixed facts (re-confirmed today)
 | Fact | Value | How confirmed |
