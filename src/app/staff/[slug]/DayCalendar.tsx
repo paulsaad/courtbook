@@ -156,6 +156,17 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   const returnTo = useRef<{ kind: "cell"; courtId: string; row: number } | { kind: "week"; day: string; time: string } | { kind: "search" } | null>(null);
   const savedFocus = useRef<{ courtId: string; day: string; time: string } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  // WS5 (14 Dec): the toolbar stays pinned while it is short. With large text on a phone it grew to 513 px (135 %) and
+  // 786 px (200 %) of an 844 px screen, covering the calendar it belongs to; then it scrolls with the page instead.
+  const headerRef = useRef<HTMLElement>(null);
+  const [pinHeader, setPinHeader] = useState(true);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const check = () => setPinHeader(el.getBoundingClientRect().height <= window.innerHeight * 0.4);
+    const ro = new ResizeObserver(check); ro.observe(el); window.addEventListener("resize", check); check();
+    return () => { ro.disconnect(); window.removeEventListener("resize", check); };
+  }, []);
   const weekRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // arriving from the All courts week: start on that time (first court)
@@ -919,7 +930,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col lg:max-w-[1600px] lg:flex-row">
       {/* desktop: the calendar column scrolls on its own beside the panel; phones: no wrapper box */}
       <div className={`contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col ${inWorkspace ? "lg:h-dvh" : "lg:h-[calc(100vh-4rem)]"}`}>
-      <header className="sticky top-0 z-10 bg-paper/95 backdrop-blur lg:static lg:shrink-0">
+      <header ref={headerRef} data-pinned={pinHeader ? "yes" : "no"} className={`${pinHeader ? "sticky top-0 z-10" : "relative"} bg-paper/95 backdrop-blur lg:static lg:shrink-0`}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pt-3 text-sm">
           {inWorkspace ? <span /> : <Link href="/" className="text-muted">‹ {club.name}</Link>}
           <div className="flex flex-wrap gap-x-4 gap-y-1">{/* on desktop these two are in the staff bar (WorkNav); in the workspace, in its navigation */}{!inWorkspace && <><Link href={`/staff/${club.slug}/payments`} className="text-muted lg:hidden">Payments</Link><Link href={`/staff/${club.slug}/settings`} className="text-muted lg:hidden">Settings</Link></>}<button onClick={() => openSheet({ kind: "close" })} className="text-danger">Close courts…</button></div>
@@ -1272,7 +1283,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{r.b.guest_name ?? r.b.player_name ?? "Player"}</div>
-                  {r.b.guest_phone && <div className="text-sm text-muted">{r.b.guest_phone}</div>}
+                  {r.b.guest_phone && <div className="truncate text-sm text-muted">{r.b.guest_phone}</div>}
                 </div>
                 <span className="hidden shrink-0 text-sm text-muted lg:inline">{bookingType(r.b)}</span>
               </button>

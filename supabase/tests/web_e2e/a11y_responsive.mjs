@@ -46,6 +46,11 @@ const day = q("select to_char(current_date + 9, 'YYYY-MM-DD')");
 // re-runnable on the same scratch database: the booking made by an earlier run is reused
 const BOOKING = q(`select id from bookings where player_id = '${P}' and court_id = '${COURT}' and status = 'confirmed' and start_at = ((current_date + 9)::timestamp + time '18:00') at time zone 'Asia/Beirut'`).split("\n").pop()
   || q(`select set_config('request.jwt.claim.sub', '${P}', false); select (t_book_at_desk('${COURT}', ((current_date + 9)::timestamp + time '18:00') at time zone 'Asia/Beirut', ((current_date + 9)::timestamp + time '19:00') at time zone 'Asia/Beirut', gen_random_uuid())).booking_id`).split("\n").pop();
+// WS5 (14 Dec): a desk booking with a long phone number on that day, for the list view at 200 % (the number did not
+// wrap and widened the page to 555 px); re-runnable
+q(`insert into bookings (club_id, court_id, guest_name, guest_phone, start_at, end_at, status, source, created_by, price_usd, fee_usd)
+   select '${CLUB}', '${COURT}', 'Rana Khoury', '+96170111222', ((current_date + 9)::timestamp + time '20:00') at time zone 'Asia/Beirut', ((current_date + 9)::timestamp + time '21:00') at time zone 'Asia/Beirut', 'confirmed', 'staff', '${S}', 20, 0
+   where not exists (select 1 from bookings where court_id = '${COURT}' and guest_name = 'Rana Khoury' and start_at = ((current_date + 9)::timestamp + time '20:00') at time zone 'Asia/Beirut')`);
 // a coach at the demo club, for the coach page (as the coach_contact journey makes one; idempotent)
 const KC = "e2e00000-0000-4000-8000-000000000041";
 q(`insert into auth.users (id, email) values ('${KC}', 'a11ycoach@e2e.test') on conflict do nothing`);
@@ -57,7 +62,7 @@ const PAGES = [
   ["home", null, "/"], ["courts", null, `/courts?date=${day}`], ["club", null, `/club/batroun?date=${day}`], ["club-info", null, "/club/batroun/info"],
   ["login", null, "/login"], ["privacy", null, "/privacy"],
   ["me", P, "/me"], ["booking", P, `/bookings/${BOOKING}`], ["play", P, "/play"], ["profile", P, "/profile"], ["notifications", P, "/notifications"],
-  ["desk", S, `/staff/batroun?date=${day}`], ["desk-payments", S, "/staff/batroun/payments"],
+  ["desk", S, `/staff/batroun?date=${day}`], ["desk-list", S, `/staff/batroun?date=${day}&view=list`], ["desk-payments", S, "/staff/batroun/payments"],
   ["admin-clubs", A, "/admin/clubs"], ["admin-club", A, "/admin/clubs/batroun"],
   // WS3/WS4 (overnight 14 Dec): the 0.9.0 workspace pages and the coach page, where the audit found serious contrast
   // failures (Cancelled pill 4.0:1; coach availability "None") and the calendar's 76 px overflow at 1024 px
@@ -69,7 +74,7 @@ const PAGES = [
 const WIDTHS = [["phone", 390, 844], ["tablet", 820, 1180], ["laptop", 1024, 768], ["desktop", 1280, 900]];
 // large text: Chrome on Android applies the system text size to the root font size; at 200 % nothing may be wider
 // than a 390-px screen (the booking panel's durations ran past the edge before WS3)
-const LARGE = ["home", "courts", "club", "booking", "me", "profile", "coach", "desk", "ws-overview", "ws-bookings"];
+const LARGE = ["home", "courts", "club", "booking", "me", "profile", "coach", "desk", "desk-list", "ws-overview", "ws-bookings"];
 const report = [];
 let current = null;
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] });
@@ -115,6 +120,10 @@ try {
     // scrollWidth − innerWidth was always 0: this check could not fail. Measured against the device's 390 px now.
     const overflow = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, window.innerWidth) - 390);
     check(overflow <= 1, `${name} at 390 px with 200 % text: nothing wider than the screen`, `${overflow}px too wide`);
+    if (name === "desk" || name === "desk-list") {   // WS5 (14 Dec): a pinned toolbar must leave the calendar most of the screen
+      const h = await page.evaluate(() => { const e = document.querySelector("header[data-pinned]"); return e ? { pinned: e.dataset.pinned, share: e.getBoundingClientRect().height / innerHeight } : null; });
+      check(!!h && (h.pinned === "no" || h.share <= 0.4), `${name} at 390 px with 200 % text: the toolbar does not cover the calendar`, JSON.stringify(h));
+    }
     await page.close();
   }
   { // 14 Dec (WS24): the smallest phone, 320 px, as a phone (isMobile): every page of the list, measured against 320
