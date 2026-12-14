@@ -73,6 +73,13 @@ mobile/lib/desk/notes.ts
 mobile/__tests__/deskNotes.test.ts
 supabase/tests/club090/__pycache__/native_contract.cpython-313.pyc
 docs/release/ws7/verify-lost-response-context.sh
+docs/native/INSTALL-ROLLBACK-090.md
+docs/release/090/REVIEW-INDEX-090.md
+docs/native/BUILD-PROCEDURE-090.md
+mobile/__tests__/nearMeApp.test.tsx
+mobile/__tests__/pendingReservation.test.ts
+mobile/__tests__/recoveryFailClosed.test.ts
+mobile/jest.setup-after.ts
 '
 # whole folders of test journeys (test code only; never in a release bundle: check-release-excludes.sh)
 ALLOWED_DIRS='mobile/e2e/club090/ mobile/e2e/journeys/ mobile/e2e/payments-db/ mobile/e2e/device-states/'

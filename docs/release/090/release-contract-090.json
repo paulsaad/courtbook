@@ -3,17 +3,18 @@
   "baselineP12": "65d06c92d36fa30b0340545972d06af011df694c",
   "app": {
     "pr": 483,
-    "commit": "ad8ad27eb35e1b06adfd2547018e63772536dd75",
+    "commit": "cf78c320069a03e5620550e2d79cf00ee56706d1",
     "appCode": "9a55ea86",
     "mobileTree": {
-      "drafts": "66c156fa8cd721f455403b835482948c701c088d",
-      "numbered": "7a6953138cdc29342366a539563843b9c7f04f84"
+      "drafts": "32cbf3453842743e60309096fbcf31cb817b9113",
+      "numbered": "0868f216fc8f9467115f83a3f172ffcc9076ae88"
     },
     "requirementsSha256": {
       "drafts": "2254a6177606352ea103b4734ea29f74deb6866d293867e8a25683592152228b",
       "numbered": "8a15198705a354147f7c227a083839404c835660d56cd225770b79a4cbf86320"
     },
-    "_appCode": "9a55ea86 = 3a8cd818 + the customer_removed note text (WS4); later commits on the branch are tests, tooling and documents"
+    "_appCode": "9a55ea86 = 3a8cd818 + the customer_removed note text (WS4); later commits on the branch are tests, tooling and documents",
+    "_mobileTree": "15 Dec: 66c156fa -> this tree by test teardown fixes only (Jest open handles, cf78c320); app code still 9a55ea86; native fingerprints unchanged."
   },
   "backend": {
     "pr": 467,
