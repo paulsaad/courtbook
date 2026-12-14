@@ -884,7 +884,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                 <h2 className="text-lg font-semibold">{sheet.block.reason ?? "Blocked"}</h2>
                 <p className="text-sm text-muted">{courtName(sheet.block.court_id)} · {hhmm(sheet.block.start_at, club.timezone)}–{hhmm(sheet.block.end_at, club.timezone)}</p>
                 <button disabled={busy} onClick={() => run(() => removeBlock(sheet.block.id), (m) => (m.includes(BLOCK_NOT_REMOVED) ? BLOCK_NOT_REMOVED_TEXT : friendlyError(m)),
-                  { find: (db) => landed.blockGone(db, sheet.block.id), shows: "this block as removed" })} className={secondaryDanger}>Remove block</button>
+                  { find: (db) => blockGoneForMember(db, sheet.block.id, club.id), shows: "this block as removed" })} className={secondaryDanger}>Remove block</button>
               </div>
             )}
 
@@ -2281,6 +2281,17 @@ async function removeBlock(id: string): Promise<{ error: { message: string } | n
   const { data, error } = await createClient().from("blocks").delete().eq("id", id).select("id");
   if (error) return { error };
   return Array.isArray(data) && data.length === 1 ? { error: null } : { error: { message: BLOCK_NOT_REMOVED } };
+}
+
+/** Not visible is not proof it is gone: staff read blocks only while they are staff (0068). A member removed from the
+ *  club sees nothing, so membership is read afresh before the calendar is said to show the block removed (as Aux's
+ *  #478 fix in the app). Not a member any more → null (unknown), so the refusal's own words are shown. */
+async function blockGoneForMember(db: Reader, blockId: string, clubId: string): Promise<boolean | null> {
+  const gone = await landed.blockGone(db, blockId);
+  if (gone !== true) return gone;
+  const { data, error } = await createClient().rpc("my_clubs", {});
+  if (error) return null;
+  return ((data ?? []) as { club_id: string }[]).some((m) => m.club_id === clubId) ? true : null;
 }
 
 type MoveQuote = { state: "idle" | "loading" | "failed" } | { state: "ready"; current: number; next: number; kind: "same" | "reprice" | "agreement" | "refused" };

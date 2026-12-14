@@ -92,9 +92,10 @@ const block = { id: "k1", club_id: "club-1", court_id: "court-a", start_at: "202
 let deletes = 0;
 let deleteAnswer: Resp = { data: [{ id: "k1" }], error: null };
 let blockStillThere = true;
+let member = true;
 beforeEach(() => {
-  deletes = 0; blockStillThere = true;
-  rpcImpl = async () => ({ data: [], error: null });
+  deletes = 0; blockStillThere = true; member = true;
+  rpcImpl = async (fn) => ({ data: fn === "my_clubs" ? (member ? [{ club_id: "club-1" }] : []) : [], error: null });
   handler = async (q) => {
     if (q.table === "blocks" && q.filters.op === "delete") { deletes++; return deleteAnswer; }
     if (q.table === "blocks") return ok(blockStillThere ? [block] : []);
@@ -122,6 +123,14 @@ describe("WS7: reopening a court (removing a block)", () => {
     deleteAnswer = { data: [], error: null }; blockStillThere = true;
     await openBlock();
     await waitFor(() => expect(screen.getByText(/The block was not removed/)).toBeDefined());
+    expect(screen.queryByText(/^Saved/)).toBeNull();
+  });
+
+  it("removed from the club meanwhile (the block is only hidden): never 'removed', never 'saved'", async () => {
+    deleteAnswer = { data: [], error: null }; blockStillThere = false; member = false;
+    await openBlock();
+    await waitFor(() => expect(screen.getByText(/The block was not removed/)).toBeDefined());
+    expect(screen.queryByText(/this block as removed/)).toBeNull();
     expect(screen.queryByText(/^Saved/)).toBeNull();
   });
 
