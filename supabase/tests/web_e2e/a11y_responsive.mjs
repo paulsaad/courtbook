@@ -49,7 +49,7 @@ const KC = "e2e00000-0000-4000-8000-000000000041";
 q(`insert into auth.users (id, email) values ('${KC}', 'a11ycoach@e2e.test') on conflict do nothing`);
 q(`update profiles set name = 'Lina Coach' where id = '${KC}'`);
 q(`select set_config('request.jwt.claim.sub', '${KC}', false), confirm_age(true, 'web')`);
-const COACH_ID = q(`insert into coaches (profile_id, sports, price_usd, bio) values ('${KC}', '{padel}', 30, 'Padel coach.') on conflict (profile_id) do update set bio = excluded.bio returning id`).split("\n").pop();
+const COACH_ID = q(`insert into coaches (profile_id, sports, price_usd, bio) values ('${KC}', '{padel}', 30, 'Padel coach.') on conflict (profile_id) do update set bio = excluded.bio returning id`).split("\n").find((l) => /^[0-9a-f-]{36}$/.test(l.trim())).trim();   // psql prints "INSERT 0 1" too
 q(`insert into coach_clubs (coach_id, club_id, status) select '${COACH_ID}', id, 'approved' from clubs where slug = 'batroun' on conflict do nothing`);
 const PAGES = [
   ["home", null, "/"], ["courts", null, `/courts?date=${day}`], ["club", null, `/club/batroun?date=${day}`], ["club-info", null, "/club/batroun/info"],
