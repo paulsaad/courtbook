@@ -135,7 +135,7 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
           ))}
           <button onClick={() => setEditing(true)} className="chip border-dashed border-turf font-semibold text-turf">+ Add sport</button>
         </div>
-        <Link href="/levels" className="text-sm text-muted">How levels work · <span className="font-semibold text-turf">Find your playing level</span></Link>
+        <Link href="/levels" className="inline-flex min-h-6 items-center text-sm text-muted">How levels work · <span className="font-semibold text-turf">Find your playing level</span></Link>
       </section>
       {sheetEl}
       <section className="card overflow-hidden">

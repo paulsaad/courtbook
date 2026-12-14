@@ -946,10 +946,12 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             {inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-turf text-white" : ""}`}>Courts</Link>}
             <Link href={q(todayIn(club.timezone), "now", sport)} className={`rounded-full px-4 py-1.5 ${view === "now" ? "bg-turf text-white" : ""}`}>Now</Link>
             {!inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-turf text-white" : ""}`}>Courts</Link>}
-            <Link href={q(date, "week", sport, weekCourt?.id)} className={`rounded-full px-4 py-1.5 ${view === "week" ? "bg-ink text-white" : ""}`}>Week</Link>
-            <Link href={q(date, "list", sport)} className={`rounded-full px-4 py-1.5 ${view === "list" ? "bg-ink text-white" : ""}`}>List</Link>
+            <Link href={q(date, "week", sport, weekCourt?.id)} className={`rounded-full px-4 py-1.5 ${view === "week" ? "bg-turf text-white" : ""}`}>Week</Link>
+            <Link href={q(date, "list", sport)} className={`rounded-full px-4 py-1.5 ${view === "list" ? "bg-turf text-white" : ""}`}>List</Link>
           </div>
-          <div className="flex items-center gap-3 text-xs text-muted">
+          {/* WS3 (14 Dec): wraps when the calendar column is narrow (1024 px with the sidebar and the side panel), instead of
+              running the key into the side panel */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
             {(view === "grid" || view === "list") && (
               <FindBooking
                 inputRef={searchRef} value={find} onChange={setFind} results={found} courtName={courtName} tz={club.timezone}
@@ -970,7 +972,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             {lastUpdated && <span className="hidden lg:inline" aria-live="polite">Updated {lastUpdated}</span>}
             {/* the colour key; desktop explains every state drawn (Phase I-2c), phones keep the short key */}
             {!weekAll && (
-              <span className="flex items-center gap-3 lg:text-[13px]">
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1 lg:text-[13px]">
                 <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-turf" />app</span>
                 <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-sand" />desk</span>
                 <span className="hidden items-center gap-1 lg:flex"><i className="inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-turf bg-white" />being paid</span>

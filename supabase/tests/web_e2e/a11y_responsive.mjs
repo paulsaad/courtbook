@@ -44,14 +44,30 @@ const CLUB = q("select id from clubs where slug = 'batroun'");
 const COURT = q(`select id from courts where club_id = '${CLUB}' and active order by sort limit 1`);
 const day = q("select to_char(current_date + 9, 'YYYY-MM-DD')");
 const BOOKING = q(`select set_config('request.jwt.claim.sub', '${P}', false); select (t_book_at_desk('${COURT}', ((current_date + 9)::timestamp + time '18:00') at time zone 'Asia/Beirut', ((current_date + 9)::timestamp + time '19:00') at time zone 'Asia/Beirut', gen_random_uuid())).booking_id`).split("\n").pop();
+// a coach at the demo club, for the coach page (as the coach_contact journey makes one; idempotent)
+const KC = "e2e00000-0000-4000-8000-000000000041";
+q(`insert into auth.users (id, email) values ('${KC}', 'a11ycoach@e2e.test') on conflict do nothing`);
+q(`update profiles set name = 'Lina Coach' where id = '${KC}'`);
+q(`select set_config('request.jwt.claim.sub', '${KC}', false), confirm_age(true, 'web')`);
+const COACH_ID = q(`insert into coaches (profile_id, sports, price_usd, bio) values ('${KC}', '{padel}', 30, 'Padel coach.') on conflict (profile_id) do update set bio = excluded.bio returning id`).split("\n").pop();
+q(`insert into coach_clubs (coach_id, club_id, status) select '${COACH_ID}', id, 'approved' from clubs where slug = 'batroun' on conflict do nothing`);
 const PAGES = [
   ["home", null, "/"], ["courts", null, `/courts?date=${day}`], ["club", null, `/club/batroun?date=${day}`], ["club-info", null, "/club/batroun/info"],
   ["login", null, "/login"], ["privacy", null, "/privacy"],
   ["me", P, "/me"], ["booking", P, `/bookings/${BOOKING}`], ["play", P, "/play"], ["profile", P, "/profile"], ["notifications", P, "/notifications"],
   ["desk", S, `/staff/batroun?date=${day}`], ["desk-payments", S, "/staff/batroun/payments"],
   ["admin-clubs", A, "/admin/clubs"], ["admin-club", A, "/admin/clubs/batroun"],
+  // WS3/WS4 (overnight 14 Dec): the 0.9.0 workspace pages and the coach page, where the audit found serious contrast
+  // failures (Cancelled pill 4.0:1; coach availability "None") and the calendar's 76 px overflow at 1024 px
+  ["coach", P, `/coaches/${COACH_ID}`], ["club-coaches", null, "/club/batroun/coaches"], ["club-games", P, "/club/batroun/matches"],
+  ["ws-overview", S, "/staff/batroun/overview"], ["ws-calendar", S, `/staff/batroun?date=${day}`], ["ws-bookings", S, "/staff/batroun/bookings"],
+  ["ws-customers", S, "/staff/batroun/customers"], ["ws-money", S, "/staff/batroun/money"], ["ws-hours", S, "/staff/batroun/hours"],
+  ["ws-team", S, "/staff/batroun/team"], ["ws-reports", S, "/staff/batroun/reports"],
 ];
-const WIDTHS = [["phone", 390, 844], ["tablet", 820, 1180], ["desktop", 1280, 900]];
+const WIDTHS = [["phone", 390, 844], ["tablet", 820, 1180], ["laptop", 1024, 768], ["desktop", 1280, 900]];
+// large text: Chrome on Android applies the system text size to the root font size; at 200 % nothing may be wider
+// than a 390-px screen (the booking panel's durations ran past the edge before WS3)
+const LARGE = ["home", "courts", "club", "booking", "me", "profile", "coach", "desk", "ws-overview", "ws-bookings"];
 const report = [];
 let current = null;
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] });
@@ -84,6 +100,32 @@ try {
     }
     for (const c of Object.values(ctxs)) await c.close();
   }
+  // the large-text pass (root font size 200 %), and the booking panel opened from a free time at that size
+  const bigs = {};
+  for (const [name, who, path] of PAGES.filter(([n]) => LARGE.includes(n))) {
+    const key = who ?? "anon";
+    if (!bigs[key]) { bigs[key] = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await bigs[key].addInitScript(() => document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }));
+      if (who) await bigs[key].addCookies(await sessionCookies(who)); }
+    const page = await bigs[key].newPage(); current = page; page.setDefaultTimeout(20000);
+    await page.goto(`${WEB}${path}`, { waitUntil: "networkidle" }); await page.waitForTimeout(300);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(overflow <= 1, `${name} at 390 px with 200 % text: nothing wider than the screen`, `${overflow}px too wide`);
+    await page.close();
+  }
+  { // the booking panel, signed in, opened from a free time at 200 % text
+    if (!bigs[P]) { bigs[P] = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await bigs[P].addInitScript(() => document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }));
+      await bigs[P].addCookies(await sessionCookies(P)); }
+    const page = await bigs[P].newPage(); current = page; page.setDefaultTimeout(20000);
+    await page.goto(`${WEB}/courts?date=${day}`, { waitUntil: "networkidle" }); await page.waitForTimeout(300);
+    await page.locator("button", { hasText: /^\d\d:\d\d$/ }).first().click(); await page.waitForTimeout(1200);
+    const dlg = await page.locator("[role=dialog]").count();
+    const past = await page.evaluate(() => [...document.querySelectorAll("[role=dialog] button")].filter((b) => { const r = b.getBoundingClientRect(); return r.width && r.right > window.innerWidth + 1; }).map((b) => b.textContent.trim()));
+    check(dlg > 0 && past.length === 0, "booking panel at 390 px with 200 % text: every court and duration button is on screen", dlg ? past.join(", ") : "the panel did not open");
+    await page.screenshot({ path: `${SHOTS}/review-large-text.png` }); await page.close();
+  }
+  for (const c of Object.values(bigs)) await c.close();
 } catch (e) {
   bad("journey stopped", String(e?.message ?? e).split("\n").slice(0, 4).join(" "));
   try { await current?.screenshot({ path: `${SHOTS}/failure.png` }); } catch { /* gone */ }
