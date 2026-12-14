@@ -1,5 +1,5 @@
 /**
- * WS6 (15 Dec): staff-proposed rescheduling, the player's side on the website (draft 0149 → final 0144 numbering:
+ * WS6 (15 Dec): staff-proposed rescheduling, the player's side on the website (draft 0149 → final migration 0145:
  * my_reschedule_proposals / accept_reschedule / decline_reschedule). Before this, a proposal made at the desk in the app
  * was invisible to a player who uses only the website. Same rules and words as the app (Aux: mobile/lib/reschedule.ts).
  * The original booking stays exactly as it is until the server answers "accepted"; nothing here decides anything.
