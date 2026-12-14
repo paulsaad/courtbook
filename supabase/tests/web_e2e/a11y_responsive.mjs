@@ -43,7 +43,9 @@ for (const u of [P, S]) q(`select set_config('request.jwt.claim.sub', '${u}', fa
 const CLUB = q("select id from clubs where slug = 'batroun'");
 const COURT = q(`select id from courts where club_id = '${CLUB}' and active order by sort limit 1`);
 const day = q("select to_char(current_date + 9, 'YYYY-MM-DD')");
-const BOOKING = q(`select set_config('request.jwt.claim.sub', '${P}', false); select (t_book_at_desk('${COURT}', ((current_date + 9)::timestamp + time '18:00') at time zone 'Asia/Beirut', ((current_date + 9)::timestamp + time '19:00') at time zone 'Asia/Beirut', gen_random_uuid())).booking_id`).split("\n").pop();
+// re-runnable on the same scratch database: the booking made by an earlier run is reused
+const BOOKING = q(`select id from bookings where player_id = '${P}' and court_id = '${COURT}' and status = 'confirmed' and start_at = ((current_date + 9)::timestamp + time '18:00') at time zone 'Asia/Beirut'`).split("\n").pop()
+  || q(`select set_config('request.jwt.claim.sub', '${P}', false); select (t_book_at_desk('${COURT}', ((current_date + 9)::timestamp + time '18:00') at time zone 'Asia/Beirut', ((current_date + 9)::timestamp + time '19:00') at time zone 'Asia/Beirut', gen_random_uuid())).booking_id`).split("\n").pop();
 // a coach at the demo club, for the coach page (as the coach_contact journey makes one; idempotent)
 const KC = "e2e00000-0000-4000-8000-000000000041";
 q(`insert into auth.users (id, email) values ('${KC}', 'a11ycoach@e2e.test') on conflict do nothing`);
