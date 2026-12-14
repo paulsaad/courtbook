@@ -1,5 +1,11 @@
 # 0.9.0 promotion and application sequence (WS1, 13 Dec)
 
+> **Current values (WS19, 14 Dec):** the authoritative list is `docs/club/090/backend-manifest-090.json` (unchanged since
+> `prep/090-final-3` `2e6900b9`; byte-checked against `supabase/drafts` at `prep/090-final-4` `b23ca75e`: 14 of 14 sha256
+> equal). Schema fingerprint **`ae0d9b0491245be5e59a8613edd449c6`**. The table below now carries those values; three
+> rows (0138, 0148, 0149) were stale until this correction. The backend heads named in the next paragraph (#458
+> `983b821b`, `393d0c55…`) are history: the current backend is the one in `PROMOTION-REGISTER-090.md`.
+
 **Status: prepared and rehearsed locally. Nothing is promoted, applied or authorized by this document.**
 
 **Successor (13 Dec, after the independent review of #458): the proposed final backend is `club/090-c6` at `983b821b`** (supersedes `a9ce934d`/`ee395cb8`; F-A1 phone search and keys, desk calendar masking, no `or is_admin()` around read gates: `SECURITY-REVIEW-458-CORRECTIONS.md`). Before it: (#441 `6c1b7da5` + the security
@@ -17,7 +23,7 @@ Base: staging at `0135` (recorded), live at `0093` (recorded; §7). Each file is
 |---|---|---|---|---|---|---|
 | 0136 | `club_roles` | `0140_club_roles` | **`02815d7638d60532`** (13 Dec; before: `dfadd9e1…`, `27630f6a…`) | 0135, S1 done, 0.8.0 fixtures removed | **yes:** `club_staff` `staff`→`manager`; setting `club090.admin_club_changes=refused` | `assert_club_editor(_as)` |
 | 0137 | `club_money` | `0141_club_money` | `4832cba1c7265f6a` | 0136 | **yes:** `bookings.cancelled_cause` backfill (platform, club) | — |
-| 0138 | `club_portal_reads` | `0142_club_portal_reads` | `35aed70fd3c79af6` | 0136, 0137 | no (functions) | — |
+| 0138 | `club_portal_reads` | `0142_club_portal_reads` | **`e669c8b32eb8f23a`** (14 Dec correction; was `35aed70f…`) | 0136, 0137 | no (functions) | — |
 | 0139 | `club_desk` | `0143_club_desk` | `94ec49c1bea5a293` | 0136–0138 | setting `club090.no_show_undo_hours` only | `assert_valid_block`, `assert_valid_court_slot`, `bookings_validate_slot`, `mark_no_show` |
 | 0140 | `first_owner` | `0150_first_owner` | `341b88c2f42b5679` | 0136 | no | — |
 | 0141 | `booking_notes` | `0145_booking_notes` | `f83a1fb9762ea30a` | 0136, 0137 | **yes:** `bookings.customer_removed_at` on former players' guest bookings | — |
@@ -27,8 +33,8 @@ Base: staging at `0135` (recorded), live at `0093` (recorded; §7). Each file is
 | 0145 | `reschedule_proposals` | `0149_reschedule_proposals` | `2849b392b7d3ac68` | 0139 | no | — |
 | 0146 | `club_customers` | `0151_club_customers` | **`a6620ccc544dfb96`** (13 Dec; before: `5c71969c…`, `da3156a5…`) | 0141, 0137 | no | — |
 | 0147 | `desk_history` | `0152_desk_history` | `6b5305202b3e99df` | 0142 | no | — |
-| 0148 | `club_onboarding` | `0153_club_onboarding` | `45392c8ed48d57fc` (was `be6ded94…`) | 0140, 0146 | **yes:** every existing club approved and marked `in_service_before_090`; `first_published_at` | `assert_club_editor(_as)`, `club_id_readable_by_me`, `clubs_publish_guard` (14 policies) |
-| 0149 | `internal_helper_grants` | `0144_internal_helper_grants` | `1be5a2eaa711f020` | **every file above** | no (grants only; strict) | — |
+| 0148 | `club_onboarding` | `0153_club_onboarding` | **`fa80714706c8fa11`** (14 Dec correction; earlier `45392c8e…`, `be6ded94…`) | 0140, 0146 | **yes:** every existing club approved and marked `in_service_before_090`; `first_published_at` | `assert_club_editor(_as)`, `club_id_readable_by_me`, `clubs_publish_guard` (14 policies) |
+| 0149 | `internal_helper_grants` | `0144_internal_helper_grants` | **`6fdf089f1b0ddb3b`** (14 Dec correction; was `1be5a2ea…`) | **every file above** | no (grants only; strict) | — |
 
 **Numbering (verified by `promote_090.sh verify`):**
 - after 0135: exactly 0136–0149, contiguous; no number used twice;

@@ -90,6 +90,7 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
       // on screen with its own Reserve (the app does the same, #70).
       if (latestKey.current !== key) return;
       if (missing === "unreadable") { setError(UNREADABLE); return; }
+      if (missing === "signed_out") { leaving = true; router.push(`/login?next=${encodeURIComponent(`/courts?${q}`)}`); return; }
       if (missing.length) { leaving = true; router.push(detailsPath(`/courts?${q}`)); return; }
       const token = tokenFor(tokenRef, key, newToken);   // a retry of this selection must not take a second court
       const r = await reserveQuoted({ clubId: club.id, courtId: sel.courtId, start: sel.start, end: sel.end, token, quote: sel.quote });
@@ -127,7 +128,7 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
         {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
         {changeNotice && <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink">{changeNotice}</p>}
         <div className="mt-4 flex flex-col gap-2"><div className="eyebrow">Court</div><div className="flex flex-wrap gap-2">{courts.map((c) => <button key={c.id} onClick={() => setCourtId(c.id)} className={`min-w-[6rem] ${pill(c.id === court.id)}`}>{c.name}</button>)}</div></div>
-        <div className="mt-4 flex flex-col gap-2"><div className="eyebrow">Duration</div><div className="flex gap-2">{options.map((m) => <button key={m} onClick={() => setWanted(m)} className={pill(m === minutes)}>{fmtDur(m)}</button>)}</div></div>
+        <div className="mt-4 flex flex-col gap-2"><div className="eyebrow">Duration</div><div className="flex flex-wrap gap-2">{options.map((m) => <button key={m} onClick={() => setWanted(m)} className={`whitespace-nowrap ${pill(m === minutes)}`}>{fmtDur(m)}</button>)}</div></div>
         <div className="mt-4 text-sm text-muted">
           {fmtDur(minutes)} · ends {formatInTimeZone(end, club.timezone, "HH:mm")}
           {minutes !== wanted && <span className="text-sand"> · {fmtDur(wanted)} isn&apos;t free on {court.name}</span>}

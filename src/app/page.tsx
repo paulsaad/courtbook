@@ -11,6 +11,8 @@ import { agendaPill, type AgendaRow } from "@/lib/agenda";
 import { gameTitle } from "@/lib/noticeText";
 import { nextHeading } from "@/lib/labels";
 import { TicketCard } from "@/components/Ticket";
+import HowItWorks from "@/components/HowItWorks";
+import { realOnlinePaymentReady } from "@/lib/payments/onlineReady";
 
 const TZ = "Asia/Beirut";
 
@@ -23,7 +25,8 @@ export default async function Home() {
     // Signed out: the same Home; the phone tab bar's last tab and the desktop bar's button are Sign in (decision A)
     return (
       <main className="flex min-h-screen flex-col">
-        <HomeClient areas={ref.areas} sports={ref.sports} initialMatches={[]} signedIn={false} notice={<InstallHint />} />
+        <HomeClient areas={ref.areas} sports={ref.sports} initialMatches={[]} signedIn={false} notice={<InstallHint />}
+          next={<HowItWorks payAtClub={!realOnlinePaymentReady()} />} />
       </main>
     );
   }

@@ -63,7 +63,7 @@ function Row({ r, line }: { r: AgendaRow; line?: string | null }) {
           <span className="text-[17px] font-bold tabular-nums">{hhmm(r.start_at, r.timezone)}{r.end_at ? `–${hhmm(r.end_at, r.timezone)}` : ""}</span>
           <Pill r={r} />
         </span>
-        <span className="truncate text-[14px] text-ink">{r.kind === "booking" ? (r.title ?? "Court") : (gameTitle(r.title) ?? "Game")} · {r.club_name}</span>
+        <span className="line-clamp-2 text-[14px] text-ink">{r.kind === "booking" ? (r.title ?? "Court") : (gameTitle(r.title) ?? "Game")} · {r.club_name}</span>
         {line && <span className="text-[13px] text-muted">{line}</span>}
       </span>
     </Link>

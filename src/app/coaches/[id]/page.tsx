@@ -59,7 +59,7 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
                 <li key={d} className="flex items-start justify-between gap-3 py-2">
                   <span className="shrink-0 whitespace-nowrap text-muted">{formatInTimeZone(new Date(`${d}T12:00:00Z`), "UTC", "EEE d MMM")}</span>
                   <span className="flex flex-1 flex-wrap justify-end gap-1">
-                    {w.length === 0 ? <span className="text-muted/60">None</span> : w.map((x, i) => <span key={i} className="rounded-md bg-turf-soft px-2 py-0.5 text-turf">{x.start_time.slice(0, 5)}–{x.end_time.slice(0, 5)}</span>)}
+                    {w.length === 0 ? <span className="text-subtle">None</span> : w.map((x, i) => <span key={i} className="rounded-md bg-turf-soft px-2 py-0.5 text-turf">{x.start_time.slice(0, 5)}–{x.end_time.slice(0, 5)}</span>)}
                   </span>
                 </li>
               );
