@@ -883,7 +883,8 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
               <div className="flex flex-col gap-3">
                 <h2 className="text-lg font-semibold">{sheet.block.reason ?? "Blocked"}</h2>
                 <p className="text-sm text-muted">{courtName(sheet.block.court_id)} · {hhmm(sheet.block.start_at, club.timezone)}–{hhmm(sheet.block.end_at, club.timezone)}</p>
-                <button disabled={busy} onClick={() => run(() => createClient().from("blocks").delete().eq("id", sheet.block.id), undefined, { find: (db) => landed.blockGone(db, sheet.block.id), shows: "this block as removed" })} className={secondaryDanger}>Remove block</button>
+                <button disabled={busy} onClick={() => run(() => removeBlock(sheet.block.id), (m) => (m.includes(BLOCK_NOT_REMOVED) ? BLOCK_NOT_REMOVED_TEXT : friendlyError(m)),
+                  { find: (db) => landed.blockGone(db, sheet.block.id), shows: "this block as removed" })} className={secondaryDanger}>Remove block</button>
               </div>
             )}
 
@@ -2269,6 +2270,17 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
       )}
     </div>
   );
+}
+
+/** WS7 (15 Dec): a removal the database refused under its row rules (a revoked member, another club) deletes nothing
+ *  and answers no error. Asking for the deleted row back makes that visible, so it is never reported as saved. Same
+ *  finding as Aux's reopen fix in #478. */
+const BLOCK_NOT_REMOVED = "block_not_removed";
+const BLOCK_NOT_REMOVED_TEXT = "The block was not removed. You may no longer have access to this club's calendar: reload the page.";
+async function removeBlock(id: string): Promise<{ error: { message: string } | null }> {
+  const { data, error } = await createClient().from("blocks").delete().eq("id", id).select("id");
+  if (error) return { error };
+  return Array.isArray(data) && data.length === 1 ? { error: null } : { error: { message: BLOCK_NOT_REMOVED } };
 }
 
 type MoveQuote = { state: "idle" | "loading" | "failed" } | { state: "ready"; current: number; next: number; kind: "same" | "reprice" | "agreement" | "refused" };
