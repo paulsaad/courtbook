@@ -1,51 +1,43 @@
 #!/usr/bin/env bash
-# Post-freeze delta check (Aux, 15 Dec, WS43). Read-only.
+# Post-freeze check (Aux; 15 Dec rewrite, WS2/WS3). Read-only towards both refs (a scratch worktree is used and removed).
 #   bash scripts/release/post-freeze-check.sh <frozen-ref> <build-ref>
-# After the freeze, the ONLY changes allowed before a staging build are the records of the authorized promotion:
-#   1. the 14 reviewed drafts leave supabase/drafts and appear as supabase/migrations/0136–0149, byte for byte equal to
-#      the reviewed sha256 (mobile/release/requirements.json backend.stage.reviewed);
-#   2. mobile/release/requirements.json: only backend.stage.drafts (the drafts' paths → the numbered paths, same order)
-#      and backend.stage.numbered (false → true) change; everything else in the file is identical;
-#   3. .github/tests/website-stage-compat/deployed-stages.txt: only the staging= line changes, to the last numbered
-#      migration (0149); the live= line is unchanged.
-# Anything else (any other path, any other byte) fails: a functional change after freeze needs a new review and freeze.
+# The build ref must be EXACTLY the frozen ref after the promotion, recomputed here from the frozen ref alone:
+#   1. promotion: the frozen tree's own supabase/tools/promotion/promote_090.sh promote when present (Main's step: the 14
+#      drafts git-mv'd to 0136–0149 per docs/club/090/backend-manifest-090.json, release_set.sh updated); otherwise the
+#      same 14 git mv's from the reviewed table;
+#   2. node mobile/scripts/release/number-stage.mjs (stage.drafts := the numbered names, numbered := true);
+#   3. deployed-stages.txt: staging=0135 -> staging=0149 (optional: the record may follow in its own commit).
+# PASS only when the build ref's root tree is byte-identical to one of the (at most two) recomputed trees. Any other byte
+# anywhere fails; the explanation lists every path that differs. The frozen ref must itself be in the drafts state.
 set -u
-F=${1:?frozen ref}; B=${2:?build ref}
+F=$(git rev-parse --verify "${1:?frozen ref}^{commit}") || exit 2
+B=$(git rev-parse --verify "${2:?build ref}^{commit}") || exit 2
 cd "$(git rev-parse --show-toplevel)"
-python3 - "$F" "$B" <<'PY'
-import json, subprocess, sys, hashlib
-F, B = sys.argv[1], sys.argv[2]
-git = lambda *a: subprocess.run(["git", *a], capture_output=True, check=False)
-show = lambda ref, p: (lambda r: r.stdout if r.returncode == 0 else None)(git("show", f"{ref}:{p}"))
-bad = []
-req_f = json.loads(show(F, "mobile/release/requirements.json"))
-rows = req_f["backend"]["stage"]["reviewed"]["files"]
-drafts = {r["draft"] for r in rows}; migs = {r["migration"] for r in rows}
-changed = [l.split("\t") for l in git("diff", "--name-status", "--no-renames", F, B).stdout.decode().splitlines() if l]
-allowed = drafts | migs | {"mobile/release/requirements.json", ".github/tests/website-stage-compat/deployed-stages.txt"}
-for st, p, *rest in changed:
-    if p not in allowed: bad.append(f"not an allowed post-freeze change: {st} {p}")
-    elif p in drafts and st != "D": bad.append(f"a reviewed draft may only be removed (moved to migrations): {st} {p}")
-    elif p in migs and st != "A": bad.append(f"a numbered migration may only be added: {st} {p}")
-for r in rows:
-    b = show(B, r["migration"])
-    if b is None: bad.append(f"missing at the build ref: {r['migration']}")
-    elif hashlib.sha256(b).hexdigest() != r["sha256"]: bad.append(f"{r['migration']} is not the reviewed draft (sha256 {hashlib.sha256(b).hexdigest()[:12]})")
-    if show(B, r["draft"]) is not None: bad.append(f"the draft is still present next to its migration: {r['draft']}")
-req_b = json.loads(show(B, "mobile/release/requirements.json"))
-sb, sf = req_b["backend"]["stage"], req_f["backend"]["stage"]
-if sb.get("numbered") is not True: bad.append("requirements: stage.numbered is not true")
-if sb.get("drafts") != [r["migration"] for r in rows]: bad.append("requirements: stage.drafts is not the reviewed numbered list in order")
-strip = lambda q: {**q, "backend": {**q["backend"], "stage": {k: v for k, v in q["backend"]["stage"].items() if k not in ("drafts", "numbered")}}}
-if strip(req_b) != strip(req_f): bad.append("requirements: something other than stage.drafts / stage.numbered changed")
-ds = lambda ref: dict(l.split("=", 1) for l in (show(ref, ".github/tests/website-stage-compat/deployed-stages.txt") or b"").decode().splitlines() if "=" in l and not l.startswith("#"))
-df, db = ds(F), ds(B)
-last = sorted(migs)[-1].split("/")[-1][:4]
-if db.get("staging") not in (df.get("staging"), last): bad.append(f"deployed-stages: staging={db.get('staging')} (allowed: unchanged or {last})")
-if db.get("live") != df.get("live"): bad.append("deployed-stages: the live line changed")
-if {k for k in db} != {k for k in df}: bad.append("deployed-stages: lines added or removed")
-print(f"== post-freeze delta {F[:8]} -> {B[:8]}: {len(changed)} changed paths")
-for x in bad: print("REFUSED  " + x)
-print("POST-FREEZE DELTA: " + ("PASS (only the promotion records)" if not bad else "FAIL"))
-sys.exit(1 if bad else 0)
-PY
+W=$(mktemp -d); trap 'git worktree remove --force "$W" >/dev/null 2>&1; rm -rf "$W"' EXIT
+git worktree add -q --detach "$W" "$F" || exit 2
+echo "== post-freeze $(git rev-parse --short "$F") -> $(git rev-parse --short "$B")"
+(
+  set -e; cd "$W"
+  git ls-tree --name-only HEAD supabase/drafts/ | grep -q . || { echo "REFUSED  the frozen ref has no drafts: it is not a pre-promotion freeze"; exit 1; }
+  if [ -f supabase/tools/promotion/promote_090.sh ]; then
+    bash supabase/tools/promotion/promote_090.sh promote | sed 's/^/  promote: /'
+  else
+    python3 -c "import json;[print(f['draft'],f['migration']) for f in json.load(open('mobile/release/requirements.json'))['backend']['stage']['reviewed']['files']]" \
+      | while read -r d m; do git mv "$d" "$m"; done
+    echo "  promote: 14 git mv per the reviewed table (no promote_090.sh in this tree)"
+  fi
+  node mobile/scripts/release/number-stage.mjs | sed 's/^/  number:  /'
+  git add -A; git write-tree > "$W.t1"
+  sed -i 's/^staging=0135$/staging=0149/' .github/tests/website-stage-compat/deployed-stages.txt
+  git add -A; git write-tree > "$W.t2"
+) || exit 1
+T1=$(cat "$W.t1"); T2=$(cat "$W.t2"); rm -f "$W.t1" "$W.t2"; TB=$(git rev-parse "$B^{tree}")
+echo "  expected tree: $T1 (stage record unchanged) or $T2 (staging=0149)"
+echo "  build tree:    $TB"
+if [ "$TB" = "$T1" ] || [ "$TB" = "$T2" ]; then
+  echo "  frozen tree $(git rev-parse --short=8 "$F^{tree}") -> build $(git rev-parse --short=8 "$TB"): $(git diff --name-only "$F" "$B" | wc -l) paths, all from the promotion"
+  echo "POST-FREEZE: PASS (the build tree is exactly the frozen tree promoted)"; exit 0
+fi
+echo "REFUSED  the build tree is not the frozen tree promoted. Differences from the nearest expected tree:"
+git diff --name-status --no-renames "$T2" "$TB" | sed 's/^/  /' | head -30
+echo "POST-FREEZE: FAIL"; exit 1
