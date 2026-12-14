@@ -28,5 +28,21 @@ beforeEach(() => {
   // unmount first (Testing Library's cleanup, safe to call twice): unmounting re-arms the timers of the queries it leaves
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { cleanup } = require("@testing-library/react-native") as { cleanup: () => void | Promise<void> };
-  afterEach(async () => { await cleanup(); for (const c of [...used]) c.clear(); used.clear(); });
+  // React Query's OWN timers only (gc and staleness), through its documented timeout provider: a late answer that lands
+  // after a cache was cleared re-arms a timer on a detached query, which no cache can reach. Those are cancelled at the
+  // end of each test file. App timers (intervals, the reservation store's re-check) do not go through this provider and
+  // are never touched here, so a real app leak still keeps Jest alive and is still found.
+  const rq = new Set<ReturnType<typeof setTimeout>>();
+  core.timeoutManager.setTimeoutProvider({
+    setTimeout: (cb: () => void, ms?: number) => { const t = setTimeout(() => { rq.delete(t); cb(); }, ms); rq.add(t); return t; },
+    clearTimeout: (t: ReturnType<typeof setTimeout> | undefined) => { if (t) { rq.delete(t); clearTimeout(t); } },
+    setInterval: (cb: () => void, ms?: number) => { const t = setInterval(cb, ms); rq.add(t); return t; },
+    clearInterval: (t: ReturnType<typeof setInterval> | undefined) => { if (t) { rq.delete(t); clearInterval(t); } },
+  } as Parameters<typeof core.timeoutManager.setTimeoutProvider>[0]);
+  const clearAll = async () => { await cleanup(); for (const c of [...used]) c.clear(); used.clear(); };
+  afterEach(clearAll);
+  // late writes (tests that deliver an answer after a switch or after the test's own end) land after afterEach
+  // synchronous on purpose: some files use fake timers, where an awaited tick would never come (each test was already
+  // unmounted by afterEach)
+  afterAll(() => { for (const c of [...used]) c.clear(); used.clear(); for (const t of rq) clearTimeout(t); rq.clear(); });
 }
