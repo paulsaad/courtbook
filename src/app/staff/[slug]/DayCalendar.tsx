@@ -946,10 +946,12 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             {inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-turf text-white" : ""}`}>Courts</Link>}
             <Link href={q(todayIn(club.timezone), "now", sport)} className={`rounded-full px-4 py-1.5 ${view === "now" ? "bg-turf text-white" : ""}`}>Now</Link>
             {!inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-turf text-white" : ""}`}>Courts</Link>}
-            <Link href={q(date, "week", sport, weekCourt?.id)} className={`rounded-full px-4 py-1.5 ${view === "week" ? "bg-ink text-white" : ""}`}>Week</Link>
-            <Link href={q(date, "list", sport)} className={`rounded-full px-4 py-1.5 ${view === "list" ? "bg-ink text-white" : ""}`}>List</Link>
+            <Link href={q(date, "week", sport, weekCourt?.id)} className={`rounded-full px-4 py-1.5 ${view === "week" ? "bg-turf text-white" : ""}`}>Week</Link>
+            <Link href={q(date, "list", sport)} className={`rounded-full px-4 py-1.5 ${view === "list" ? "bg-turf text-white" : ""}`}>List</Link>
           </div>
-          <div className="flex items-center gap-3 text-xs text-muted">
+          {/* WS3 (14 Dec): wraps when the calendar column is narrow (1024 px with the sidebar and the side panel), instead of
+              running the key into the side panel */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
             {(view === "grid" || view === "list") && (
               <FindBooking
                 inputRef={searchRef} value={find} onChange={setFind} results={found} courtName={courtName} tz={club.timezone}
@@ -970,7 +972,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             {lastUpdated && <span className="hidden lg:inline" aria-live="polite">Updated {lastUpdated}</span>}
             {/* the colour key; desktop explains every state drawn (Phase I-2c), phones keep the short key */}
             {!weekAll && (
-              <span className="flex items-center gap-3 lg:text-[13px]">
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1 lg:text-[13px]">
                 <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-turf" />app</span>
                 <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-sand" />desk</span>
                 <span className="hidden items-center gap-1 lg:flex"><i className="inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-turf bg-white" />being paid</span>
@@ -983,25 +985,25 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         </div>
         {sports.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
-            <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All sports</Link>
+            <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All sports</Link>
             {sports.map((sp) => (
-              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
+              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
             ))}
           </div>
         )}
         {(view === "grid" || view === "list") && bySport.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3" aria-label="Show courts">
-            <Link href={q(date, view, sport)} aria-current={!oneCourt ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!oneCourt ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All courts</Link>
+            <Link href={q(date, view, sport)} aria-current={!oneCourt ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!oneCourt ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All courts</Link>
             {bySport.map((c) => (
-              <Link key={c.id} href={q(date, view, sport, c.id)} aria-current={oneCourt?.id === c.id ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${oneCourt?.id === c.id ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{c.name}</Link>
+              <Link key={c.id} href={q(date, view, sport, c.id)} aria-current={oneCourt?.id === c.id ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${oneCourt?.id === c.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>
             ))}
           </div>
         )}
         {view === "week" && courts.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
-            <Link href={q(date, "week", sport, "all")} className={`hidden min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 lg:block ${weekAll ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All courts</Link>
+            <Link href={q(date, "week", sport, "all")} className={`hidden min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 lg:block ${weekAll ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All courts</Link>
             {courts.map((c) => (
-              <Link key={c.id} href={q(date, "week", sport, c.id)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${weekCourt?.id === c.id ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{c.name}</Link>
+              <Link key={c.id} href={q(date, "week", sport, c.id)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${weekCourt?.id === c.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>
             ))}
           </div>
         )}
@@ -2084,7 +2086,7 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
         <div ref={lengthRef} className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Booking length">
           {bookOpts.map((n) => (
             <button type="button" key={n} role="radio" aria-checked={slots === n} onClick={() => { setWish(n); if (n !== slots) setTouched(true); }}
-                    className={`rounded-xl border py-2 text-sm ${slots === n ? "border-ink bg-ink text-white" : "border-grid"}`}>
+                    className={`rounded-xl border py-2 text-sm ${slots === n ? "border-turf bg-turf text-white" : "border-grid"}`}>
               {fmtDur(n * club.slot_minutes)}
             </button>
           ))}

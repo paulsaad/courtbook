@@ -81,10 +81,17 @@ export function detailsPath(next: string): string {
  * read (then nothing is booked and the panel says so). Read fresh at each Reserve, so details filled on another device
  * count at once.
  */
-export async function missingBeforeBooking(supabase: SupabaseClient): Promise<Field[] | "unreadable"> {
+export async function missingBeforeBooking(supabase: SupabaseClient): Promise<Field[] | "unreadable" | "signed_out"> {
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return "unreadable";
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    // WS9 (14 Dec): the session ended while the page was open (expired, or signed out in another tab). That is not a
+    // connection problem: the caller sends the player to sign in and back to this selection, instead of "check your
+    // connection", which a retry can never fix. A network failure reaching the auth server stays "unreadable".
+    if (!user) {
+      const status = (authError as { status?: number } | null)?.status;
+      const ended = !authError || authError.name === "AuthSessionMissingError" || status === 401 || status === 403 || /session|jwt|expired/i.test(authError.message ?? "");
+      return ended ? "signed_out" : "unreadable";
+    }
     const { data, error } = await supabase.from("profiles").select("name, phone").eq("id", user.id).maybeSingle();
     if (error || !data) return "unreadable";
     return missingForBooking(data as Details);
