@@ -27,7 +27,8 @@ Preparation trees (#464, #469, #472, #477) are not release inputs and are not co
 mobile-side evidence against those exact drafts, with **0144 applied last** (as the release order has it; Main's
 `club090/build.sh` omits 0144, so the club journeys had been running one step short of the final stage — not a defect,
 the app is now proven at both): club journeys **210/0**, owner **34/0**, reopen adversarial **33/0**, revocation
-**11/0**, money adversarial **9/0**. No backend defect found.
+**11/0**, money adversarial **9/0**; a 30-minute mixed client workload (241,162 operations, 0 unexpected,
+all invariants 0; `sustained.mjs`). No backend defect found.
 
 **Authorization (WS9).** Every function with a `p_club` argument that `authenticated` may execute (82 at the final
 stage) was called as a Cedars receptionist and as a player with **Tripoli's** id: 51 refuse as an authorization

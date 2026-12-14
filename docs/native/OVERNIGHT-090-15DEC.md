@@ -32,6 +32,7 @@ frozen, promoted, deployed, built, published or activated; no credential or sett
 | Payment journeys | 74/0, 2 skipped (unchanged set) |
 | Clock matrix, new summer rows | 9 runs × 1606/1606 (23:30, 00:30, month end; Beirut, UTC, Stockholm) |
 | CI checks job, clean checkout | PASS, jest 3805/3805 |
+| Sustained mixed workload, 30 min (WS23) | 241,162 operations (7,701 player bookings, 7,699 cancellations, 192 closures, 136 reopenings, 188 walk-ins, 2,502 card payments, club switching and reads; the rest expected refusals: slot taken, outside hours, the owner has no rights at Tripoli); **0 unexpected, 0 slower than 3 s**; invariants all 0: overlapping bookings, booking under a closure, overlapping closures, duplicate payment request, payment or closure under another club, overpaid booking. Local, not a capacity claim |
 | Preflight faults | 32/32 as expected |
 | Expected delta | PASS; control FAIL |
 | Lost-response files | UNCHANGED at 2881a8ee, 8ed86be5, 65d06c92, a608ea4b and every commit tonight |
