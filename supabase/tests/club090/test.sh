@@ -48,7 +48,13 @@ q "insert into clubs (id, name, slug, timezone, slot_minutes, cancel_cutoff_hour
    insert into club_staff (club_id, profile_id, role) values ('$X', '$OWN', 'owner'), ('$X', '$REC', 'receptionist');
    insert into courts (id, club_id, name, sport, surface, sort) values ('$XA', '$X', 'A', 'padel', 't', 1), ('$XB', '$X', 'B', 'tennis', 't', 2);
    insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label) values ('$X', null, 127, '08:00', '12:00', 10, 'all')" >/dev/null
-D="((now() at time zone 'Asia/Beirut')::date - 2)"
+# WS21 (overnight 14 Dec; Aux's p12 report: M7, M7c and M12e failed at 23:5x Beirut, passed at 00:05): D was SQL text
+# re-evaluated in every call, so a run that crossed Beirut midnight compared bookings made on one "day played" with a
+# report for the next. D is now fixed once, as a date literal; and a run that would start within 10 minutes of Beirut
+# midnight waits until just after it, because the "recorded today" checks (M7b) cannot be fixed to one day otherwise.
+left=$(q "select extract(epoch from (date_trunc('day', now() at time zone 'Asia/Beirut') + interval '1 day') - (now() at time zone 'Asia/Beirut'))::int")
+if [ "${left:-9999}" -lt 600 ]; then echo "   (Beirut midnight in ${left} s: waiting until it has passed, so no check straddles two days)"; sleep $((left + 30)); fi
+D="('$(q "select ((now() at time zone 'Asia/Beirut')::date - 2)::text")'::date)"
 at() { echo "(($D + time '$1') at time zone 'Asia/Beirut')"; }
 q "insert into bookings (id, club_id, court_id, player_id, guest_name, start_at, end_at, status, source, created_by, price_usd, fee_usd) values
    ('eeeeeeee-0000-4000-8000-000000000001', '$X', '$XA', null, 'Guest One', $(at 08:00), $(at 10:00), 'confirmed', 'staff', '$REC', 20, 0),
