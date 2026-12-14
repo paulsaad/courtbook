@@ -21,7 +21,7 @@
 7. **Test-infrastructure defect, fixed.** The lost-response checker could pass after checking one file if its list was damaged (WS10).
 8. **Should-fix before push activation (decision for Paul).** The proposed `push-sender` Sentry monitor cannot exist on the Developer plan: its one included monitor is used by `deletion-retry` (WS12).
 
-**Overall:** website and backend **qualified on `prep/090-final-5` `9826f062`**. The release as a whole is **NOT READY**: it waits on the mobile candidate's acceptance, the independent review, the joint visual review, physical tests and each operational authorization.
+**Overall:** website and backend **qualified on `prep/090-final-5` `dde4e91f`** (the final head adds only this report). The release as a whole is **NOT READY**: it waits on the mobile candidate's acceptance, the independent review, the joint visual review, physical tests and each operational authorization.
 
 **Calendar correction:** **Wednesday** 23 December 2026 (not Friday) remains the provisional earliest freeze target, not a deadline.
 
@@ -29,9 +29,9 @@
 
 | PR | Branch | Head | Role |
 |---|---|---|---|
-| **#475** | `web/090-polish` (base #470 `3756b052`) | `a5557e9c` | website refinements + regression tests (draft) |
+| **#475** | `web/090-polish` (base #470 `3756b052`) | `fceb9f4d` | website refinements + regression tests (draft) |
 | **#476** | `qual/090-overnight` (base `b23ca75e`) | `748f2306` | test suites + documents (preparation; not a release input) |
-| **#477** | `prep/090-final-5` | `9826f062` | review tree = #472 + #475 + #476 (never merge whole) |
+| **#477** | `prep/090-final-5` | `dde4e91f` (+ this report) | review tree = #472 + #475 + #476 (never merge whole) |
 | unchanged | #472 `b23ca75e`, #471 `bb11ec58`, #470 `3756b052`, #469 `8968b048`, #468 `b64658ef` (isolated), #467 `852f69d3` (incl. #360 as `e286497e`), #466 `2df29321`, #465 `6e0600f8`, #464 `b1e7ddf9`, #463, #461, #459, #458, #453 | — | preserved |
 
 **Release inputs** (convergence §1):
@@ -58,6 +58,7 @@
 | F13 | Should-consider (performance) | `src/instrumentation-client.ts` | the async Sentry chunk is ~143 KB gzip (Replay code included though replays are off), downloaded on every page | competes for bandwidth on slow links after first paint | load it after the page is idle, or a lighter SDK entry: post-freeze, measured | WS8 table |
 | F14 | Should-consider (layout shift) | `HomeClient` (AreasQuestion inserted above games after load) | CLS 0.119 on signed-in Home under throttling (threshold 0.1) | games card jumps once | reserve space or move the question below: post-freeze | WS8 |
 | F15 | Documented finding | backups (plain SQL) | a `data.sql` cut at a line boundary restores with no error | a silent partial restore | the checksum and count comparison (already in `db-backup.yml`) are mandatory | WS18 D5 |
+| F17 | Nit (test environment) | `web_e2e/run.sh` route_access control | a fixed slot (day +9 09:00) collides with a core database built on an earlier day | the control cannot run (it reports NOT CAUGHT) | rebuild the core database the same day; later, pick a free slot | caught after the rebuild |
 | F16 | Accepted limitations (unchanged) | offline devices and in-flight requests at revocation; at-least-once push delivery; OpenFreeMap has no SLA | — | as accepted earlier | — |
 
 ## D. Qualification evidence
@@ -80,7 +81,36 @@
 | **Migration and promotion** (WS19) | manifest unchanged since `2e6900b9`; **14/14 sha256 equal to the drafts at `b23ca75e`**; 0136–0149, 0149 = helper grants last; no applied migration changed (`git diff e7209cba -- supabase/migrations` empty); stale table corrected |
 | **Disaster recovery** (WS18) | `dr_faults_ws18` **13/13** |
 | **Release config** (WS20) | npm audit: **production 1 low** (minimatch inside Sentry's build plugin: build-time only); **dev 3 critical + 8 moderate** (vitest/tinypool/cross-spawn on Windows; typescript-eslint/minimatch): test tooling never shipped and not exposed (no vitest server). Upgrade vitest after the freeze. Production switches all server-enforced |
-| **Automated tests** | prep-5: **vitest 204 files, 2446 passed, 1 skipped** (the GitHub-only `REQUIRE_CHROME` check); tsc, eslint clean. **Browser journeys on a fresh stack:** see §D-final. Skipped elsewhere: m2 `deletion*.sh` (superseded by m86 ported suites, by design); Aux's six player-journey skips (his p11 §1) |
+| **Automated tests** | prep-5 `dde4e91f`: **vitest 204 files, 2446 passed, 1 skipped** (the GitHub-only `REQUIRE_CHROME` check); tsc, eslint clean. **Core suite on a database rebuilt today: 407/0.** **Browser journeys, fresh stack, with controls:** see the table below. Skipped elsewhere: m2 `deletion*.sh` (superseded by m86 ported suites, by design); Aux's six player-journey skips (his p11 §1) |
+
+**Browser journeys on `dde4e91f`** (fresh stack; core database rebuilt today; `WITH_CONTROL=1`): **BROWSER JOURNEYS: PASS**, 925 checks.
+
+| Journey | Checks |
+|---|---|
+| staff_calendar | 19 |
+| walkin_ids | 21 |
+| player_booking | 29 |
+| courts_list | 5 |
+| games | 20 |
+| read_rules | 12 |
+| admin_layout | 3 |
+| price_acceptance | 12 |
+| route_access | 265 |
+| a11y_responsive | **323** |
+| club_onboarding | 13 |
+| coach_contact | 187 |
+| weak_network | **16** (new) |
+
+**All 8 controls caught:** route_access, staff_calendar, walkin_ids, player_booking, games, coach_contact, read_rules, price_acceptance.
+
+**GitHub CI on `dde4e91f` and `fceb9f4d`:** website ×2, mobile, database-regression and browser-journeys **success**; stage-compat the by-design failure (MISSING 62, **REGRESSION 0**).
+
+**Environment note (F17, Nit).** The first two runs with controls tonight reported `CONTROL route_access NOT CAUGHT`.
+- **Cause:** the local core database `courtbook_test` had been built the day before. Its relative-date fixtures then occupied day +9 09:00, the slot that control books, so the control run stopped at setup instead of failing at its check.
+- **Proof:** with the database rebuilt today, the control was caught.
+- CI builds the database the same day, so it is unaffected.
+- The commit message of `fceb9f4d` names the wrong cause (weak_network's day +9). That change is still sound, as day hygiene, but the cause is this one.
+- **Fix later:** make that control pick a free slot instead of a fixed time.
 
 **Reused (byte-identical database code; not re-run tonight):**
 - matrix 57/57 suites;
@@ -96,6 +126,8 @@
 ## E. Visual acceptance
 
 - **Refinements:**
+  - selections emerald everywhere (calendar filters, slot lengths, settings day toggles were still black);
+  - "30 min" instead of "0 h 30 min" on club information;
   - signed-out Home ("How MatchSlot works", on phone and desktop: the empty half of the desktop hero is gone);
   - club photo fallback;
   - calendar at 1024;
@@ -133,7 +165,7 @@
   - parity work after 0.9.0 (`CLUB-MANAGEMENT-PARITY-090.md`).
 - **Independent review:**
   - p12;
-  - the website diff `3756b052..a5557e9c`;
+  - the website diff `3756b052..fceb9f4d`;
   - B2 R1–R9;
   - four live B2 tests after authorization.
 - **Paul:**
