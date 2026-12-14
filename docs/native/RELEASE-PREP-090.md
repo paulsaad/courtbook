@@ -148,13 +148,25 @@ check, no build, no cost), then the same with `false`. Environment `eas` asks Pa
 session is the same Supabase session. So stale local data cannot show staff data, apply an old price, or switch a
 feature on; no forced sign-out is needed.
 
-**Rollback.** 0.9.0 binaries have runtime 0.9.0, so no OTA can take them back to 0.8.0 code. Rollback is reinstalling
-the 0.8.0 build (Android versionCode 3 / iOS build 4 from expo.dev). Android refuses a lower versionCode over a higher
-one: **uninstall first** (first check that no booking is shown as still being checked and that the club workspace shows
-no unconfirmed payment or walk-in: uninstalling deletes those local records). On the iPhone, if installing the older build is refused, delete the app first, with the same check. The
-backend stays at 0149: the 0.8.0 app works on it (Main's promotion rehearsal runs the 0.8.0 suites at every stage).
-A JavaScript-only fault in 0.9.0 is rolled back with the update workflow's `rollback-to-previous` (BUILD-PROCEDURE
-§8.3).
+**Rollback (WS42, 15 Dec).** 0.9.0 has runtime 0.9.0, so no over-the-air update can bring back 0.8.0 code: going
+back means installing the 0.8.0 build again. What the staging channel serves 0.8.0 today: Android versionCode 3 / iOS
+build 4 **plus the 0.8.0 update Paul published on 12 Dec** (run 68, `31002d48`: date rollover and payment wording); a
+reinstalled 0.8.0 app downloads that update on its first or second start.
+
+- **Android (Galaxy A17):** Android refuses to install a lower versionCode over a higher one, so the 0.9.0 app must be
+  **uninstalled first**. Uninstalling deletes everything the app keeps on the phone: the sign-in (you must **sign in
+  again**), saved areas on this phone, the list/map choice, and any record of a reservation, walk-in or desk payment
+  whose answer had not arrived. Before uninstalling: open Bookings and the club workspace and check that nothing is
+  shown as still being checked; if something is, wait until it resolves. Bookings, games, messages and payments
+  themselves are on the server and are not lost.
+- **iPhone 11:** install the 0.8.0 build from its EAS page. If iOS refuses because a newer build is installed, delete the
+  app first; the same consequences and the same check apply.
+- **Backend:** nothing to undo. The 0.8.0 app works with the database at 0149 (Main's promotion rehearsal runs the 0.8.0
+  suites at every stage); 0.9.0-only features are simply not reachable from 0.8.0.
+- **A JavaScript-only fault in 0.9.0** (no native change): the update workflow's `rollback-to-previous` on the staging
+  channel, per its own authorization (BUILD-PROCEDURE §8.3).
+- **Signing:** the same EAS-managed keystore (Android) and the same ad hoc distribution (iOS) as 0.8.0, so 0.9.0 installs
+  over 0.8.0 without uninstalling, keeping the sign-in and local data.
 
 ## 8. Map, notifications, photos (WS28–WS32)
 
