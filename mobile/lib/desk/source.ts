@@ -105,6 +105,9 @@ export interface DeskSource {
    * never touched.
    */
   reopenCourt(clubId: string, blockId: string): Promise<Read<"removed" | "already_gone">>;
+  /** One closure of this club, read afresh for its details screen (15 Dec, WS6); null when it is no longer there or
+   *  not visible to this account. `weekly` is true when it is one date of a weekly closure (series), when known. */
+  closure(clubId: string, blockId: string): Promise<Read<(DeskBlock & { weekly: boolean | null }) | null>>;
   // ---- Main's 0.9.0 club contract (drafts 0140–0142)
   overview(clubId: string, day: string): Promise<Read<Overview>>;
   usage(clubId: string, from: string, to: string, court?: string | null, sport?: string | null): Promise<Read<UsageReport>>;
@@ -292,6 +295,17 @@ export function serverSource(db: RpcClient): DeskSource {
     paymentStates: (ids) => call("desk_payment_states", () => db.rpc("desk_payment_states", { p_bookings: ids }),
       (d) => Object.fromEntries(((d ?? []) as { booking_id: string; status: string; kind: string }[]).map((r) => [r.booking_id, { status: r.status, kind: r.kind }]))),
     closeCourt: (clubId, courtId, s, e, reason) => call("staff_block", () => db.rpc("staff_block", { p_club: clubId, p_court: courtId, p_start: s, p_end: e, p_reason: reason }), (d) => String(d)),
+    async closure(clubId, blockId) {
+      try {
+        const r = await sb.from("blocks").select("id, court_id, start_at, end_at, reason").eq("id", blockId).eq("club_id", clubId).maybeSingle();
+        if (r.error) return { kind: "error", message: r.error.message ?? "error" };
+        if (!r.data) return { kind: "ok", value: null, origin: "server" };
+        // series_id exists from the weekly-closure draft on; reading it separately keeps the details usable without it
+        const w = await sb.from("blocks").select("series_id").eq("id", blockId).maybeSingle();
+        const weekly = w.error ? null : !!(w.data as { series_id?: string | null } | null)?.series_id;
+        return { kind: "ok", value: { ...(r.data as DeskBlock), weekly }, origin: "server" };
+      } catch (e) { return { kind: "error", message: msg(e) }; }
+    },
     async reopenCourt(clubId, blockId) {
       try {
         const r = await sb.from("blocks").delete().eq("id", blockId).eq("club_id", clubId).select("id");

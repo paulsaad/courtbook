@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFollowingDay, useMinuteTick } from "../../../lib/days";
 import { usePullRefresh } from "../../../lib/pullRefresh";
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "../../../components/Text";
@@ -60,19 +60,9 @@ export default function Calendar() {
   const pull = usePullRefresh(() => Promise.all([q.refetch(), hoursQ.refetch(), marksQ.refetch()]));
   // Reopen a closure (any staff of the club, as closing; the database decides): asks first, then removes exactly that block and
   // reads the day again. A lost answer is never "not saved": the calendar re-read shows what happened.
-  const reopen = (cell: Cell, courtName: string) => {
-    const block = cell.block!;
-    Alert.alert(`Reopen ${courtName}?`, `${hm(cell.start)}–${hm(cell.end)}${block.reason ? ` · ${block.reason}` : ""}. The closure is removed and the time can be booked again.`, [
-      { text: "Keep it closed", style: "cancel" },
-      { text: "Reopen", onPress: async () => {
-        const r = await d.source.reopenCourt(club.club_id, block.id);
-        await q.refetch();
-        if (r.kind === "ok") Alert.alert(r.value === "removed" ? `${courtName} is open again` : "Already reopened", r.value === "removed" ? `${hm(cell.start)}–${hm(cell.end)} can be booked.` : "Someone removed this closure already.");
-        else if (r.kind === "error" && r.message === "forbidden") { Alert.alert("Not allowed", "This account can no longer change this club's calendar."); d.onRefusal("forbidden"); }
-        else Alert.alert("Couldn't confirm", "Check the calendar: it has been read again and shows whether the court is open.");
-      } },
-    ]);
-  };
+  // 15 Dec (WS6): a closure opens its details screen (court, date, time, reason, weekly or not), read afresh; Reopen is
+  // there, with its confirmation. Identifying the closure in full first keeps a mistaken tap on a small cell harmless.
+  const reopen = (cell: Cell) => router.push({ pathname: "/desk/closure", params: { id: cell.block!.id } });
   useEffect(() => { if (q.data?.kind === "error") d.onRefusal(q.data.message); }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // WS4: a week back and 60 days ahead; the strip scrolls and "More" opens the whole window at once
@@ -220,12 +210,24 @@ function CellView({ cell, courtName, tz, marks, top, h, onFree, onClosed, onBook
         {h > 50 && (cell.block?.reason || cell.reason) ? <Text variant="caption" style={{ color: color.ink }} numberOfLines={2}>{cell.block?.reason ?? cell.reason}</Text> : null}
       </>
     );
-    // 14 Dec (WS4/WS5 Journey A): a court closure (a block, not the opening hours) can be reopened from the phone by managers
-    // and owners, as on the website. Closed hours and closed dates are changed in Hours & closures.
+    // 14 Dec (WS4/WS5 Journey A): a court closure (a block, not the opening hours) can be reopened from the phone by any staff
+    // of the club, as on the website (Paul 14 Dec). Closed hours and closed dates are changed in Hours & closures.
     if (cell.block && !cell.past && onClosed) {
+      // 15 Dec (WS6): a visible cue that this closure opens (chevron on the title line, a hint line when there is room)
+      const tappable = (
+        <>
+          <View style={st.closedRow}>
+            <Text variant="caption" style={[st.closedTitle, { flex: 1 }]} numberOfLines={1}>▨ Closed</Text>
+            <Text style={st.closedMore} accessible={false}>›</Text>
+          </View>
+          {h > 50 && cell.block.reason ? <Text variant="caption" style={{ color: color.ink }} numberOfLines={h > 90 ? 2 : 1}>{cell.block.reason}</Text> : null}
+          {h > 70 ? <Text variant="caption" style={st.closedHint} numberOfLines={1}>Details and reopen</Text> : null}
+        </>
+      );
       return (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${cellLabel(cell, courtName, tz)}. Reopen this time`} onPress={() => onClosed(cell, courtName)}
-                   style={({ pressed }) => [box, st.closed, pressed && { opacity: 0.8 }]} testID={`closed-${hm(cell.start)}`}>{body}</Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${cellLabel(cell, courtName, tz)}. Closure details`} accessibilityHint="Shows the closure; you can reopen the time from there"
+                   onPress={() => onClosed(cell, courtName)}
+                   style={({ pressed }) => [box, st.closed, pressed && { opacity: 0.8 }]} testID={`closed-${hm(cell.start)}`}>{tappable}</Pressable>
       );
     }
     return (
@@ -273,6 +275,9 @@ const st = StyleSheet.create({
   cardState: { fontFamily: "Inter_600SemiBold", fontSize: 12, lineHeight: 16 },
   closed: { borderRadius: radius.sm, backgroundColor: color.track, borderLeftWidth: 6, borderLeftColor: color.ink, padding: 6 },
   closedTitle: { color: color.ink, fontFamily: "Inter_700Bold", fontSize: 13, lineHeight: 17 },
+  closedRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  closedMore: { color: color.emInk, fontFamily: "Inter_700Bold", fontSize: 18, lineHeight: 18 },
+  closedHint: { color: color.emInk, fontFamily: "Inter_600SemiBold" },
   past: { opacity: 0.5 },
   courtRow: { flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, padding: space.md, minHeight: 64, ...elevation.card },
 });

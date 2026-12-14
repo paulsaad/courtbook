@@ -629,6 +629,11 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       s.blocks.push({ id, club_id: club, court_id: court, start_at: start, end_at: end, reason });
       return ok(id);
     },
+    async closure(club, blockId) {
+      if (!member(club)) return fail("forbidden");
+      const b = s.blocks.find((x) => x.id === blockId && x.club_id === club);
+      return ok(b ? { id: b.id, court_id: b.court_id, start_at: b.start_at, end_at: b.end_at, reason: b.reason, weekly: !!(b as { series_id?: string }).series_id } : null);
+    },
     async reopenCourt(club, blockId) {
       if (!member(club)) return fail("forbidden");
       const i = s.blocks.findIndex((b) => b.id === blockId && b.club_id === club);

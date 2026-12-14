@@ -95,6 +95,11 @@ if (f1.length >= 6 && f2.length >= 3) {
   ok("P9 switching club: the manager (staff at both) with Tripoli selected cannot remove a Cedars closure; forbidden, not 'gone'", (await exists(bid)) && mx.kind === "error" && mx.message === "forbidden", errOf(mx));
   const dTri = await manager.day(TRIPOLI, dayFrom(D), dayFrom(addDay(D, 1)));
   ok("P9b ...and Tripoli's day lists no Cedars closure", dTri.kind === "ok" && !dTri.value.blocks.some((b) => b.id === bid), errOf(dTri));
+  // the details screen's read (15 Dec, WS6): staff see the closure in full; anyone else sees nothing
+  const det = await reception.closure(CEDARS, bid);
+  ok("D1 closure details for reception: this closure, its court, times and reason; weekly false", det.kind === "ok" && det.value?.id === bid && det.value.court_id === c1.id && det.value.reason === "Maintenance: net" && det.value.weekly === false, errOf(det));
+  const dp = await player.closure(CEDARS, bid), dt = await triRec.closure(CEDARS, bid), dw = await manager.closure(TRIPOLI, bid);
+  ok("D2 a player, another club's staff, and the right person with the wrong club selected: no details (null), never another club's closure", [dp, dt, dw].every((x) => x.kind === "ok" && x.value === null), [dp, dt, dw].map(errOf));
   const inv = await reception.reopenCourt(CEDARS, randomUUID());
   ok("P10 an invented closure id removes nothing and claims no removal", inv.kind !== "ok" || inv.value === "already_gone", errOf(inv));
   const bad = await reception.reopenCourt(CEDARS, "not-a-uuid");
@@ -149,6 +154,8 @@ if (f1.length >= 6 && f2.length >= 3) {
   const occ = sid ? await q(`select id from blocks where series_id = $1 order by start_at`, [sid]) : [];
   const recSer = await reception.blockSeries({ p_club: CEDARS, p_courts: [c2.id], p_isodow: dow, p_start: "13:00", p_end: "14:00", p_from: from, p_until: until, p_reason: "x", p_dry_run: false });
   ok("R9 weekly closures stay manager and up: a receptionist's series is refused", recSer.kind === "error" && /forbidden/.test(recSer.message), errOf(recSer));
+  const dser = occ.length === 3 ? await reception.closure(CEDARS, occ[1].id) : null;
+  ok("D3 closure details mark one date of a weekly closure as weekly", dser?.kind === "ok" && dser.value?.weekly === true, dser && errOf(dser));
   const one = occ.length === 3 ? await reception.reopenCourt(CEDARS, occ[1].id) : null;
   const left = sid ? (await q(`select count(*)::int n from blocks where series_id = $1`, [sid]))[0].n : -1;
   const [{ ended }] = sid ? await q(`select ended_from::text ended from block_series where id = $1`, [sid]) : [{ ended: "?" }];

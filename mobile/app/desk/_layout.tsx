@@ -16,6 +16,7 @@ export default function DeskLayout() {
         <Stack.Screen name="walk-in" options={{ title: "New booking", presentation: "modal" }} />
         <Stack.Screen name="booking/[id]" options={{ title: "Booking" }} />
         <Stack.Screen name="close" options={{ title: "Close a court", presentation: "modal" }} />
+        <Stack.Screen name="closure" options={{ title: "Closure" }} />
         <Stack.Screen name="money" options={{ title: "Today's money" }} />
         <Stack.Screen name="reports" options={{ title: "Reports" }} />
         <Stack.Screen name="settings" options={{ title: "Club settings" }} />
