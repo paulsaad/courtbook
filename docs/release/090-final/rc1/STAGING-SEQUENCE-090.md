@@ -43,7 +43,7 @@ Stage-compat, one stage per file (`p0136`…`p0149`, reference 0135), on the can
 | **0.9.0 app** (candidate) | `3e72d115` | at `p0149`: 0 / 0 / 0 / 0 (at 0135: 54 missing, by design) |
 
 Behavioural: the promotion rehearsal runs the 0.8.0 smoke and cancel suites after every one of the 14 files (59/59 on
-#484, 61/61 on #485).
+#484 with the post-S1 suites, smoke 58 and cancel 30; 61/61 on #485 with int's own deployed suites, smoke 62 and cancel 34 at every stage).
 
 - **Before step 20** staging runs the **old** website `e7209cba` against every intermediate stage: it must work at all of
   them (above). The **new** website needs 0149; the CI job `stage-compat` on #484 refuses it at 0135 **by design** (it
