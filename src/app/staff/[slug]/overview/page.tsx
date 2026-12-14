@@ -67,7 +67,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ slug:
                 <dl className="grid grid-cols-2 gap-4">
                   <Fig k="Cash collected" v={money(o.money.cash_cents)} />
                   <Fig k="Card at the desk" v={money(o.money.card_cents)} />
-                  <Fig k="Still owed (played today)" v={money(o.money.outstanding_today_cents)} warn={(o.money.outstanding_today_cents ?? 0) > 0} />
+                  <Fig k="Owed for completed bookings" v={money(o.money.outstanding_today_cents)} warn={(o.money.outstanding_today_cents ?? 0) > 0} />
                   <Fig k="Refunded at the desk" v={money(o.money.refunded_cents)} />
                 </dl>
               )}

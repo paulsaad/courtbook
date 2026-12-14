@@ -36,6 +36,10 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
   const session = ((sess ?? []) as { session_id: string; opened_at: string; float_cents: number; cash_in_cents: number }[])[0];
   const r = ((rep ?? []) as { cash_received_cents: number; card_received_cents: number; outstanding_cents: number; earned_cents: number; reserved_future_cents: number; waived_cents: number; refunds_at_club_cents: number }[])[0];
   const owing = rows.filter((x) => x.outstanding_cents > 0);
+  // WS4 (14 Dec): two different amounts, named differently. "Owed" = a completed booking (played, no-show, late
+  // cancellation) not paid in full — the summary card, club_period_report.outstanding_cents. "To collect" = an upcoming
+  // booking not paid yet — shown per booking only. Same database figures as before; only the words differ.
+  const upcoming = (x: Row) => x.status === "confirmed" && !x.played;
   // campaign III: one booking's money entries (0152 club_booking_ledger), with void and the owner's corrections
   const picked = qb && rows.find((x) => x.booking_id === qb);
   const led = picked ? await supabase.rpc("club_booking_ledger", { p_booking: picked.booking_id, p_limit: 50, p_offset: 0 }) : null;
@@ -56,9 +60,16 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
             <section aria-label="Day totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Stat label="Cash collected" value={money(r.cash_received_cents)} note="recorded this day" />
               <Stat label="Card at the desk" value={money(r.card_received_cents)} note="recorded this day" />
-              <Stat label="Still owed" value={money(r.outstanding_cents)} tone={r.outstanding_cents > 0 ? "warn" : "good"} note={`of this day's played, no-show and late-cancelled bookings${r.waived_cents ? ` · ${money(r.waived_cents)} waived` : ""}`} />
-              <Stat label="Earned" value={money(r.earned_cents)} note={`court price of bookings played, no-shows, late cancellations${r.reserved_future_cents ? ` · ${money(r.reserved_future_cents)} still to be played` : ""}`} />
+              <Stat label="Owed for completed bookings" value={money(r.outstanding_cents)} tone={r.outstanding_cents > 0 ? "warn" : "good"} note={`played, no-shows and late cancellations of this day, less what was paid; upcoming bookings are not counted here${r.waived_cents ? ` · ${money(r.waived_cents)} waived` : ""}`} />
+              <Stat label="Earned" value={money(r.earned_cents)} note={`court price of the completed bookings${r.reserved_future_cents ? ` · upcoming bookings of this day: ${money(r.reserved_future_cents)}, not earned yet` : ""}`} />
             </section>
+          )}
+          {r && (
+            <p data-testid="money-corrections" className="-mt-2 text-xs text-muted">
+              Cash and card are after corrections (voided entries subtracted).
+              {r.refunds_at_club_cents ? ` Refunds handed back at the club: ${money(r.refunds_at_club_cents)}.` : " No refunds handed back."}
+              {r.waived_cents ? ` Waived: ${money(r.waived_cents)}.` : ""} Drawer counts are under “Your cash drawer” and “End of day”.
+            </p>
           )}
           {!r && <p className="text-sm text-muted">Day totals are shown to managers and owners. You can record payments below.</p>}
 
@@ -83,9 +94,9 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
             </Card>
           )}
 
-          <Card title={`Still owed (${owing.length})`} aside={<span className="text-muted">record what the customer pays</span>}>
+          <Card title={`Not paid in full (${owing.length})`} aside={<span className="text-muted">owed for completed bookings, to collect for upcoming ones</span>}>
             <RecordedNotice>
-            {owing.length === 0 ? <Empty title="Nothing owed for this day">Every booking that owes something here has been paid, or there are no bookings.</Empty> : (
+            {owing.length === 0 ? <Empty title="Nothing to collect for this day">Every booking of this day has been paid in full, or there are no bookings.</Empty> : (
               <ul className="divide-y divide-grid">
                 {owing.map((x) => (
                   <li key={x.booking_id} className="grid gap-2 py-3 md:grid-cols-[1fr_auto] md:items-center">
@@ -93,7 +104,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
                       <p className="font-semibold">{x.customer ?? "Unnamed"} <span className="font-normal text-muted">· {x.court} · {hhmm(x.start_at, club.timezone)}–{hhmm(x.end_at, club.timezone)}</span></p>
                       <p className="text-muted">
                         {x.status === "no_show" ? "No-show" : x.status === "cancelled" ? "Cancelled late (inside the cut-off)" : x.played ? "Played" : "Not played yet"}
-                        {" · "}price {money(x.due_cents)}{x.paid_cents ? ` · paid ${money(x.paid_cents)}` : ""} · <b className="text-sand-deep">owes {money(x.outstanding_cents)}</b>
+                        {" · "}price {money(x.due_cents)}{x.paid_cents ? ` · paid ${money(x.paid_cents)}` : ""} · <b className="text-sand-deep">{upcoming(x) ? "to collect" : "owes"} {money(x.outstanding_cents)}</b>
                       </p>
                     </div>
                     <RecordPayment slug={slug} booking={x.booking_id} outstandingCents={x.outstanding_cents} ledgerRev={x.ledger_rev} label={`${x.customer ?? "booking"} ${hhmm(x.start_at, club.timezone)}`} request={randomUUID()} />
@@ -140,7 +151,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
                         <td className="pr-3 text-right tabular-nums">{money(x.due_cents)}</td>
                         <td className="pr-3 text-right tabular-nums">{money(x.paid_cents - x.refunded_cents)}</td>
                         <td className={`text-right tabular-nums ${x.outstanding_cents > 0 ? "font-semibold text-sand-deep" : x.refund_due_cents > 0 ? "font-semibold text-cedar" : ""}`}>
-                          {x.outstanding_cents > 0 ? `owes ${money(x.outstanding_cents)}` : x.refund_due_cents > 0 ? `refund ${money(x.refund_due_cents)}` : "settled"}
+                          {x.outstanding_cents > 0 ? `${upcoming(x) ? "to collect" : "owes"} ${money(x.outstanding_cents)}` : x.refund_due_cents > 0 ? `refund ${money(x.refund_due_cents)}` : "settled"}
                         </td>
                       </tr>
                     ))}
@@ -182,7 +193,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
                 ))}
             </div>
           </Card>
-          <p className="text-xs text-muted">Definitions: “owes” is the court price for a booking that is played, a no-show or cancelled inside the cut-off, less what was recorded here. Cancelled before the cut-off owes nothing. MatchSlot&apos;s fee is never collected at the desk. Recording a payment never charges a card or starts an online payment.</p>
+          <p className="text-xs text-muted">Definitions: “owes” is the court price of a completed booking (played, a no-show, or cancelled inside the cut-off) less what was recorded here; the summary card adds these up. “To collect” is the same for a booking that has not been played yet: it is not counted as owed until the booking time has passed. Cancelled before the cut-off owes nothing. MatchSlot&apos;s fee is never collected at the desk. Recording a payment never charges a card or starts an online payment.</p>
         </div>
       )}
     </PortalShell>
