@@ -985,25 +985,25 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         </div>
         {sports.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
-            <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All sports</Link>
+            <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All sports</Link>
             {sports.map((sp) => (
-              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
+              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
             ))}
           </div>
         )}
         {(view === "grid" || view === "list") && bySport.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3" aria-label="Show courts">
-            <Link href={q(date, view, sport)} aria-current={!oneCourt ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!oneCourt ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All courts</Link>
+            <Link href={q(date, view, sport)} aria-current={!oneCourt ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!oneCourt ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All courts</Link>
             {bySport.map((c) => (
-              <Link key={c.id} href={q(date, view, sport, c.id)} aria-current={oneCourt?.id === c.id ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${oneCourt?.id === c.id ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{c.name}</Link>
+              <Link key={c.id} href={q(date, view, sport, c.id)} aria-current={oneCourt?.id === c.id ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${oneCourt?.id === c.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>
             ))}
           </div>
         )}
         {view === "week" && courts.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
-            <Link href={q(date, "week", sport, "all")} className={`hidden min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 lg:block ${weekAll ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All courts</Link>
+            <Link href={q(date, "week", sport, "all")} className={`hidden min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 lg:block ${weekAll ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All courts</Link>
             {courts.map((c) => (
-              <Link key={c.id} href={q(date, "week", sport, c.id)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${weekCourt?.id === c.id ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{c.name}</Link>
+              <Link key={c.id} href={q(date, "week", sport, c.id)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${weekCourt?.id === c.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>
             ))}
           </div>
         )}
@@ -2086,7 +2086,7 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
         <div ref={lengthRef} className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Booking length">
           {bookOpts.map((n) => (
             <button type="button" key={n} role="radio" aria-checked={slots === n} onClick={() => { setWish(n); if (n !== slots) setTouched(true); }}
-                    className={`rounded-xl border py-2 text-sm ${slots === n ? "border-ink bg-ink text-white" : "border-grid"}`}>
+                    className={`rounded-xl border py-2 text-sm ${slots === n ? "border-turf bg-turf text-white" : "border-grid"}`}>
               {fmtDur(n * club.slot_minutes)}
             </button>
           ))}
