@@ -7,9 +7,9 @@ import { Empty, ErrorState, Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
 import { nativePush } from "../lib/push/native";
-import { askForPushAtMoment } from "../lib/push/prompt";
+import { PUSH_ENABLE_LABEL, PUSH_EXPLAIN_BODY, askForPushAtMoment } from "../lib/push/prompt";
 import { usePushPrefs, useSetPushPrefs, type PushPrefs } from "../lib/push/preferences";
-import { color, radius, space } from "../lib/theme";
+import { color, radius, space, elevation } from "../lib/theme";
 import { pushOn } from "../lib/push/switch";
 
 /** The one line Paul approved (plan §3.3): turning push off never touches what the app shows. */
@@ -57,8 +57,8 @@ export default function Notifications() {
         </View>
       ) : permission === "undetermined" ? (
         <View style={styles.card} testID="push-ask">
-          <Text variant="body">Get a notification when something needs you.</Text>
-          <Button label="Turn on notifications" onPress={() => void askForPushAtMoment().then(() => nativePush.permission().then(setPermission))} />
+          <Text variant="body">{PUSH_EXPLAIN_BODY}</Text>
+          <Button label={PUSH_ENABLE_LABEL} onPress={() => void askForPushAtMoment().then(() => nativePush.permission().then(setPermission))} />
         </View>
       ) : null}
       <View style={styles.card}>
@@ -83,6 +83,6 @@ export default function Notifications() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.lg, gap: space.lg },
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.md, gap: space.md },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.md, gap: space.md, ...elevation.card },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 56 },
 });

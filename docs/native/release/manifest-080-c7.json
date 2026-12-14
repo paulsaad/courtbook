@@ -1,0 +1,60 @@
+{
+  "manifestVersion": 1,
+  "commit": "4cc1d65a9ae6c748c8e88cc34ff7aef81524bc16",
+  "tree": "ac1e96513ac8cfeb9609be800f7218b8624b745b",
+  "base": "6c7e7190d52d84390f4ecb2068b1653e72e4f1e1",
+  "changes": [
+    "4cc1d65a MatchSlot 0.8.0 candidate 7 (Paul authorized 8 Dec): backend #374 6c7e7190 + native app/080-p0j fb4794c5 (mobile tree 5aa03c30)"
+  ],
+  "clean": true,
+  "target": {
+    "profile": "staging",
+    "channel": "staging",
+    "environment": "development",
+    "variant": "staging"
+  },
+  "version": "0.8.0",
+  "runtime": "0.8.0",
+  "identifiers": {
+    "android": "app.matchslot.mobile.staging",
+    "ios": "app.matchslot.mobile.staging",
+    "scheme": "matchslot-staging",
+    "name": "MatchSlot Staging",
+    "easProject": "e55084d2-3e65-4c58-aa2e-5529dcafc77f",
+    "updatesUrl": "https://u.expo.dev/e55084d2-3e65-4c58-aa2e-5529dcafc77f"
+  },
+  "nativeFingerprint": "f9a193d7365639b9fae1c5a6c9509c276b8f74ce",
+  "assets": {
+    "./assets/staging/icon.png": "cd75bd8a24fa4f3ed2669d2a2756180d42e53f96f0591b873eaf0829df293bfa",
+    "./assets/staging/android-icon-foreground.png": "f4ff2be148171baaf9e4b31671eb11991ca99d90bc7d19844a39e75ead445d48",
+    "./assets/staging/android-icon-background.png": "e476df4263b2e47bcf0c98592f388b9690a8c47904ff2c6b54e2f5698a02d3d3",
+    "./assets/staging/android-icon-monochrome.png": "f4ff2be148171baaf9e4b31671eb11991ca99d90bc7d19844a39e75ead445d48",
+    "./assets/staging/splash-icon.png": "1d7bcfe6a56af1f730790e087dfebbe1a03a7db3a39b557c501a5ec20f6c7da6"
+  },
+  "backend": {
+    "minMigration": "0132",
+    "contract": {
+      "doc": "docs/notifications/CONTRACT-080.md (rev 2) + #374 A1/A2",
+      "pr": 374,
+      "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd",
+      "revision": 2,
+      "_note": "the exact backend commit this native release is qualified on (Main's #374 head); the release manifest's --backend-contract check compares the stage pin with this sha. Replaced 0da9bf08 (PR 292), which no stage pins."
+    },
+    "functions": [
+      "my_booking",
+      "my_booking_payment",
+      "my_bookings_money",
+      "my_postable_bookings",
+      "my_booking_by_token",
+      "register_push_device",
+      "forget_push_device",
+      "push_preferences",
+      "set_push_preferences",
+      "mark_notices_read_v",
+      "booking_quote",
+      "reserve_quoted",
+      "my_payment_state"
+    ]
+  },
+  "evidence": null
+}

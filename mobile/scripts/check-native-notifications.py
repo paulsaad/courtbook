@@ -3,7 +3,12 @@
     python3 scripts/check-native-notifications.py <prebuild dir live> <prebuild dir staging> <prebuild dir staging+firebase fixture> [evidence dir]
 Prints ok/FAIL lines; exit 1 on any FAIL. With an evidence dir, writes sanitized excerpts (no keys) there.
 """
-import glob, json, plistlib, re, sys
+import glob, json, os, plistlib, re, sys
+
+# the release this tree builds: its runtime must be exactly this version, never one it supersedes (0.9.0 review, item 3)
+REQ = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "release", "requirements.json")))
+RELEASE = REQ["version"]
+assert RELEASE not in REQ.get("supersedes", []), "requirements.json lists its own version as superseded"
 from pathlib import Path
 
 MOBILE = Path(__file__).resolve().parent.parent
@@ -64,8 +69,8 @@ def main():
         chk(f"N5 {name}: iOS has the push entitlement (aps-environment)", "aps-environment" in I["ent"], list(I["ent"]))
         modes = I["info"].get("UIBackgroundModes", [])
         chk(f"N6 {name}: iOS declares no background mode (no 'fetch' from expo-task-manager, no 'remote-notification')", modes == [], modes)
-        chk(f"N7 {name}: Android and iOS runtime and update URL in the manifest (0.8.0 runtime; OTA isolation by runtime and channel)",
-            A["meta"].get("expo.modules.updates.EXPO_RUNTIME_VERSION") == app["version"] == "0.8.0" == I["runtime"] and A["meta"].get("expo.modules.updates.EXPO_UPDATE_URL") == app["updates"]["url"] == I["update_url"],
+        chk(f"N7 {name}: Android and iOS runtime and update URL in the manifest ({RELEASE} runtime from release/requirements.json; OTA isolation by runtime and channel)",
+            A["meta"].get("expo.modules.updates.EXPO_RUNTIME_VERSION") == app["version"] == RELEASE == I["runtime"] and A["meta"].get("expo.modules.updates.EXPO_UPDATE_URL") == app["updates"]["url"] == I["update_url"],
             {k: v for k, v in A["meta"].items() if "updates" in k})
         icon = A["meta_res"].get("com.google.firebase.messaging.default_notification_icon")
         chk(f"N8 {name}: notification icon: either unset (pending approval) or the gated monochrome resource", icon in (None, "@drawable/notification_icon"), icon)

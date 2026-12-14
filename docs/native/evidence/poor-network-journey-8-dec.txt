@@ -1,0 +1,78 @@
+# WS9 poor-network journey (e2e/journeys/poor-network.journey.tsx), stage 080q (#369 1995f5ef), local stack.
+# The phone REPORTS ONLINE; the local fault proxy drops every connection (no_connection) or loses one answer
+# (lose_response). App client settings (lib/query.ts). Times are the jest renderer on this machine, not a phone.
+
+## BEFORE the WS9 fixes (app/080-p0h at e95dffde)
+PN-1 first open, every request dropped -> time to a final state, requests, what the screen said
+  home           3.7 s  19 req  No connection
+  courts         3.6 s   9 req  No connection
+  bookings       3.6 s   5 req  No connection
+  games          3.6 s  15 req  "Couldn't load this / Something went wrong"     <- DEFECT 1 (wrong failure shown)
+  activity      24.4 s  18 req  "Loading activity" for 24 s, then No connection <- DEFECT 2 (stacked retries)
+  notifications  0.3 s   0 req  (push OFF: a fixed line, nothing to read)
+  messages       3.6 s   4 req  No connection
+  profile        0.6 s   6 req  "?" name and "Add the sports you play"          <- DEFECT 3 (failure shown as "no sports")
+PN-2 content shown, every refresh dropped: content kept on all 8 screens (Couldn't-refresh line on courts, bookings,
+     games, messages; activity and profile keep the content without a line)
+PN-3 one answer lost after the server acted: all 8 settle; no request more than 3 times
+
+## Causes
+DEFECT 1  components/StateView.tsx ErrorState classified its error again. The game screens (Games board, a club's
+          games, a game) pass gameFailure()'s already-classified result, which matches no pattern, so "No connection",
+          every game refusal ("This game is no longer open.") and an ended session ("Sign in again") all became
+          "Something went wrong. Try again." (with a Try again button even for an ended session).
+DEFECT 2  @supabase/postgrest-js 2.119 retries every GET 3 times (1 s, 2 s, 4 s) on a network error by default.
+          Under React Query's own retries (2, back-off 1 s, 2 s) a GET-based screen sent 3 x 4 = 12 requests and
+          showed "Loading" for 24 s on a dead network. RPC reads (POST) were not affected, which is why only
+          Activity (a GET on notifications) showed it among the main screens.
+DEFECT 3  Profile's sports card showed the "no sports yet" text when the read failed. Editing was never at risk
+          (my-details refuses to edit without its own successful read), but the screen said something untrue.
+
+## Fixes (app/080-p0h)
+1  ErrorState uses an already-classified failure as it is (isFailure); raw errors are still classified.
+   __tests__/errorStateFailure.test.tsx (5 tests; 4 fail without the fix).
+2  lib/supabase.ts createClient(..., { db: { retry: false } }): ONE retry layer for reads (React Query's,
+   shouldRetryRead: never auth or a refusal). Writes were never retried by the library (POST), so booking safety is
+   unchanged. The journey client (e2e/journeys/localSupabase.ts) mirrors it. __tests__/supabaseReadRetry.test.ts.
+3  Profile: "Couldn't load your sports just now. Check your connection." and an "Open sports" button when the read
+   failed with nothing cached.
+Journey: PN-1 now also requires a final state within 10 s; settle waits for React Query's back-off (qc.isFetching).
+
+## AFTER (24 of 24 pass)
+  PN-1 home 5437 ms 20 req ['No connection', 'No connection. Check your internet and try again.']
+  PN-2 home kept 34 / 35 ['Free times, today and the coming days']
+  PN-3 home 8 req most 2
+  PN-1 courts 3623 ms 8 req ['No connection', 'No connection. Check your internet and try again.']
+  PN-2 courts kept 84 / 86 ["Couldn't refresh · times as of #:#"]
+  PN-3 courts 7 req most 2
+  PN-1 bookings 3559 ms 3 req ['No connection', 'No connection. Check your internet and try again.']
+  PN-2 bookings kept 84 / 84 ["Couldn't refresh · bookings as of #:#"]
+  PN-3 bookings 3 req most 2
+  PN-1 games 3663 ms 14 req ['No connection', 'No connection. Check your internet and try again.']
+  PN-2 games kept 19 / 20 ["Couldn't refresh · games as of #:#"]
+  PN-3 games 6 req most 2
+  PN-1 activity 3568 ms 6 req ['No connection', 'No connection. Check your internet and try again.']
+  PN-2 activity kept 10 / 10 []
+  PN-3 activity 3 req most 2
+  PN-1 notifications 303 ms 0 req []
+  PN-2 notifications kept 2 / 2 []
+  PN-3 notifications 0 req most 0
+  PN-1 messages 5318 ms 5 req ['No connection', 'No connection. Check your internet and try again.']
+  PN-2 messages kept 10 / 10 ["Couldn't refresh your messages. Showing the last update."]
+  PN-3 messages 3 req most 2
+  PN-1 profile 3595 ms 16 req ["Couldn't load your sports just now. Check your connection."]
+  PN-2 profile kept 76 / 76 []
+  PN-3 profile 7 req most 1
+
+## Full-app check in the web preview (docs/native/img/ws9-dead-network-before-after.png)
+Every API request aborted while the browser reports online (scenes 90-92, e2e/screens). In the whole app the
+reachability model (lib/reachability.ts) turns repeated failures into "You're offline", which pauses reads; the journey's
+client has no such wrapper, so the journey covers the moments before that and a server that answers with errors.
+- Profile: before "Add the sports you play / Add sports" (a paused read shown as no sports); after "Couldn't load your
+  sports just now. Check your connection. / Open sports". The first fix covered only a failed read; the preview showed
+  the paused read, so the condition is now: no data AND (failed OR paused); "Loading your sports…" while it loads.
+- Activity: before "You're offline"; after "No connection … Try again" (the read now fails in ~3.5 s, before the offline
+  model pauses it). Same meaning under the same offline bar; Try again works.
+- Games: "You're offline" in both (the board pauses before its read fails).
+Preview build note: build-web.sh now runs `expo export --clear` — two preview copies at one path shared Metro's
+transform cache and the first "after" build silently contained the old Profile code.

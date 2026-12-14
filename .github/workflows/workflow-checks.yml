@@ -42,8 +42,32 @@ jobs:
         run: python3 .github/tests/staging-backup-proof-http.py
       - name: Which EAS environment, database and switches each app gets; nothing changed when refused
         run: bash .github/scripts/eas-app-env.test.sh
+      - name: Live and pilot crash reporting stays off unless LIVE_CRASH_REPORTING is exactly "on" (fake eas)
+        run: bash .github/tests/crash-reporting-env.test.sh
+      - name: An update is checked against the named, approved builds only (fake eas, fake fingerprint)
+        run: bash .github/tests/approved-build-gate.test.sh
+      - name: A mobile update's inputs are checked before anything runs
+        run: bash .github/tests/update-inputs.test.sh
+      - name: Rollback group is this channel's, one platform
+        run: bash .github/tests/rollback-group-check.test.sh
+      - name: Expo JSON shapes the update workflow reads (eas-cli 28.1.1)
+        run: bash .github/tests/eas-json-shapes.test.sh
       - name: An iOS pilot build needs valid App Store signing credentials (mocked answers)
         run: bash .github/tests/eas-credentials-check.test.sh
+      - name: The iOS provisioning profile must fit the app (synthetic profiles; entitlements, team, bundle, devices, certificate, expiry)
+        run: node --test .github/tests/ios-profile.test.mjs
+      - name: A stale recorded database stage is refused (Staging database run titles; both directions)
+        run: node --test .github/tests/stage-record-check.test.mjs
+      - name: checks_only never writes to EAS (static check of mobile-build.yml and the scripts it calls)
+        run: python3 .github/tests/checks-only.py
+      - name: Numbered database changes are enforced on the build and update paths (5 negative controls)
+        run: python3 .github/tests/numbered-stage.py
+      - name: database-stage decision (unknown stops a real build; only warns in checks_only)
+        run: bash .github/tests/stage-policy.sh
+      - name: OTA updates pass the same gates as builds, and never replace newer code (WS7)
+        run: |
+          python3 .github/tests/ota-workflow.py
+          node --test .github/tests/ota-order-check.test.mjs
       - name: The build's feature switches are read reliably (fake eas; failures, secret switches, formats)
         run: bash .github/tests/eas-build-env.test.sh
       - name: Deletion-retry probe never sends the real bearer before the final call (fake curl; protected, public, broken)

@@ -9,7 +9,7 @@ import { confirmBlock, FeedbackSheet, ReportSheet } from "../components/game/Saf
 import { useSession } from "../lib/session";
 import { currentBuild } from "../lib/buildInfo";
 import { afterBlockChange, blockPlayer, CONTACT_EMAIL, feedbackContext, reportContent, sendFeedback, useRecentPlayers, useSafety, type FeedbackKind, type RecentPlayer, PLAYER_REPORT_REASONS, reportArgs } from "../lib/safety";
-import { color, radius, space, TOUCH } from "../lib/theme";
+import { color, radius, space, TOUCH, elevation } from "../lib/theme";
 import { APP_NAME } from "../lib/brand";
 import { useAccountKey } from "../lib/accountKey";
 
@@ -107,7 +107,7 @@ function Row({ icon, title, sub, onPress, testID, last }: { icon: IconName; titl
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.md, paddingBottom: space.xxxl },
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 8 },
   rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line, paddingBottom: space.md },
   player: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH },

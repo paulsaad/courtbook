@@ -11,7 +11,7 @@ import { useSportName } from "../lib/sportNames";
 import { Button } from "../components/Button";
 import { gameWhen } from "../lib/gameFormat";
 import { usePullRefresh } from "../lib/pullRefresh";
-import { color, font, radius, space, TOUCH } from "../lib/theme";
+import { color, font, radius, space, TOUCH, elevation } from "../lib/theme";
 
 /**
  * Messages (device test 5 Dec, decision: a central inbox, like MATCHi): every game conversation this player can open,
@@ -102,9 +102,9 @@ const styles = StyleSheet.create({
   list: { padding: space.lg, paddingBottom: 48, flexGrow: 1 },
   sep: { height: space.sm },
   note: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.md },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
   rowUnread: { borderColor: "#BFDFCB" },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.red },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.redInk },   // unread: notification red (amendment 3)
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
   title: { fontFamily: font.regular, fontSize: 16, lineHeight: 21, color: color.ink },
   titleUnread: { fontFamily: font.semibold },

@@ -10,7 +10,7 @@ import { readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { render, screen } from "@testing-library/react-native";
 import { Brand, BrandLogo, WEBSITE_LOGO_RATIO } from "../components/Brand";
-import { color, font } from "../lib/theme";
+import { color, elevation, font } from "../lib/theme";
 import { FONTS } from "../lib/fonts";
 
 const ROOT = join(__dirname, "..");
@@ -78,27 +78,44 @@ describe("colours: the official palette, readable", () => {
     expect(color.night).toBe("#002A19");
     expect(color.red).toBe("#FF0000");
   });
-  it("text contrast holds: white on emerald, emerald on the page, small red text and badges (redInk) ≥ 4.5:1", () => {
+  it("text contrast holds: white on emerald, emerald on the page, notification red (redInk) on white and as a badge fill ≥ 4.5:1", () => {
     expect(contrast(color.onDark, color.cedar)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color.onDark, color.night)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color.cedarDeep, color.ground)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color.cedarDeep, color.cedarSoft)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color.emInk, color.cedarSoft)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color.redInk, color.card)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(color.redInk, color.ground)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color.onDark, color.redInk)).toBeGreaterThanOrEqual(4.5);
+    // amendment 3 (Paul, 13 Dec): notification red #D9252A is 4.4:1 on the page ground, so red TEXT is used on white
+    // surfaces only; the one red text style (PlayerSlots "last spot") sits inside a white game card
+    expect(contrast(color.redInk, color.ground)).toBeLessThan(4.5);
+    expect(readFileSync(join(ROOT, "components/PlayerSlots.tsx"), "utf8")).toMatch(/last: \{ color: color\.redInk \}/);
     // the signature red itself only for large bold text (≥ 3:1) and marks
     expect(contrast(color.red, color.ground)).toBeGreaterThanOrEqual(3);
   });
-  it("page background is the MatchSlot off-white #F7F8F5 (Paul, 3 Dec); text and status colours stay readable on it; cards keep a visible edge", () => {
-    expect(color.ground).toBe("#F7F8F5");
-    for (const c of [color.ink, color.muted, color.cedarDeep, color.redInk, color.danger, color.booked]) {
-      expect([c, contrast(c, color.ground) >= 4.5]).toEqual([c, true]);
+  it("A+ (amendment 1–3): cool neutral ground #F0F3F2; text and status colours stay readable on it and on white; cards are hairline + soft shadow", () => {
+    expect(color.ground).toBe("#F0F3F2");
+    expect(color.line).toBe("#E1E7E4");
+    expect(color.redInk).toBe("#D9252A");
+    for (const c of [color.ink, color.muted, color.ink3, color.cedarDeep, color.danger, color.booked]) {
+      expect([c, contrast(c, color.ground) >= 4.5, contrast(c, color.card) >= 4.5]).toEqual([c, true, true]);
     }
     expect(contrast(color.warnInk, color.warnSoft)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color.danger, color.dangerSoft)).toBeGreaterThanOrEqual(4.5);
-    // white cards barely differ from the page (1.07:1), so their edge is the hairline: darker than both card and page
+    expect(contrast(color.ok, color.okSoft)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color.requestedInk, color.requestedSoft)).toBeGreaterThanOrEqual(4.5);
+    // the hairline is still darker than both surfaces, but alone it is ~1.1:1 on the cooler ground: every card style
+    // that draws the hairline on white also carries the card shadow (amendment 2)
     expect(contrast(color.line, color.card)).toBeGreaterThan(contrast(color.card, color.ground));
-    expect(contrast(color.line, color.ground)).toBeGreaterThanOrEqual(1.25);
+    expect(elevation.card.shadowOpacity).toBeGreaterThan(0);
+    expect(elevation.card.elevation).toBeGreaterThanOrEqual(1);
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(join(d, e.name)) : /\.tsx$/.test(e.name) ? [join(d, e.name)] : []);
+    for (const f of ["app", "components"].flatMap((d) => walk(join(ROOT, d)))) {
+      for (const line of readFileSync(f, "utf8").split("\n").filter((l) => /^\s*(card|tile|row|panel|list|stats|club|courtRow): \{.*backgroundColor: color\.card.*borderColor: color\.line\b/.test(l))) {
+        expect([f, line.trim(), /elevation\.(card|floating)/.test(line)]).toEqual([f, line.trim(), true]);
+      }
+    }
   });
   it("the signature red is never small text: every text style that uses color.red is ≥ 18.7 px bold", () => {
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
@@ -113,18 +130,22 @@ describe("colours: the official palette, readable", () => {
 });
 
 describe("typography: Inter only", () => {
-  it("every family the app uses and loads is Inter; headings Bold, buttons SemiBold, labels Medium", () => {
+  it("every family the app uses and loads is Inter; titles and headings 600 (amendment 5), buttons and labels Medium; Bold only for the name MatchSlot and badge numbers", () => {
     for (const v of Object.values(font)) expect(v).toMatch(/^Inter_/);
     for (const k of Object.keys(FONTS)) expect(k).toMatch(/^Inter_/);
-    expect(font.display).toBe("Inter_700Bold");
-    expect(readFileSync(join(ROOT, "components/Button.tsx"), "utf8")).toMatch(/text: \{ fontFamily: font\.semibold/);
+    expect(font.displayHeavy).toBe("Inter_600SemiBold");
+    expect(font.display).toBe("Inter_600SemiBold");
+    expect(readFileSync(join(ROOT, "components/Button.tsx"), "utf8")).toMatch(/text: \{ fontFamily: font\.medium/);
     expect(readFileSync(join(ROOT, "components/Text.tsx"), "utf8")).toMatch(/label: \{ fontFamily: font\.medium/);
   });
-  it("font scaling is not disabled anywhere", () => {
+  it("font scaling is not disabled anywhere; only the brand lockup keeps a fixed size (shared spec §2: it is artwork)", () => {
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(join(d, e.name)) : /\.tsx?$/.test(e.name) ? [join(d, e.name)] : []);
     for (const f of ["app", "components"].flatMap((d) => walk(join(ROOT, d)))) {
-      expect([f, /allowFontScaling=\{false\}|allowFontScaling: false/.test(readFileSync(f, "utf8"))]).toEqual([f, false]);
+      const code = readFileSync(f, "utf8");
+      expect([f, /allowFontScaling=\{false\}|allowFontScaling: false/.test(code)]).toEqual([f, false]);
+      // a multiplier of 1 is the same as no scaling: allowed only for the lockup (components/Brand.tsx LOCKUP_FONT_SCALE)
+      if (!f.endsWith("components/Brand.tsx")) expect([f, /maxFontSizeMultiplier=\{1\}|LOCKUP_FONT_SCALE/.test(code)]).toEqual([f, false]);
     }
   });
 });

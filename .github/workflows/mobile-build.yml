@@ -14,6 +14,10 @@ on:
         type: choice
         options: ["android", "ios"]
         default: "android"
+      checks_only:
+        description: "Run every check up to the build, then stop (no cloud build is started or paid for)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,10 +35,27 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read   # WS2: read the Staging database workflow's run history (titles only); no secret
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: The recorded staging stage is not stale (Staging database run history; no secret)
+        if: inputs.app == 'staging'
+        env:
+          CHECKS_ONLY: ${{ inputs.checks_only && 'true' || 'false' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/workflows/staging-db.yml/runs?per_page=100" --jq '.workflow_runs' > "$RUNNER_TEMP/staging-runs.json"
+          rc=0; node .github/scripts/stage-record-check.mjs .github/tests/website-stage-compat/deployed-stages.txt "$RUNNER_TEMP/staging-runs.json" || rc=$?
+          # 11 Dec policy (docs/native/RELEASE-WORKFLOW-HARDENING-090.md §3): 0 consistent → go on; 1 stale → stop;
+          # 3 unknown → a checks_only run warns and goes on (it builds nothing); a real build STOPS. Uncertainty is never
+          # turned into a pass. Run history is evidence only: when Main's stage attestation (#412) is merged, the
+          # attestation (staging_meta.applied) is required instead, and the history check stays as an early warning.
+          if [ "$rc" = 0 ]; then exit 0; fi
+          if [ "$rc" = 3 ] && [ "$CHECKS_ONLY" = true ]; then echo "::warning::Stage record UNKNOWN from run history; checks_only builds nothing, so it goes on."; exit 0; fi
+          [ "$rc" = 3 ] && echo "::error::Stage record UNKNOWN from run history: a real build stops. Prove the stage first (staging-db stage attestation), then run again. Nothing was built."
+          exit 1
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
@@ -125,7 +146,9 @@ jobs:
           STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          LIVE_CRASH_REPORTING: ${{ vars.LIVE_CRASH_REPORTING }}   # live/pilot crash reporting: only "on" turns it on
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          CHECKS_ONLY: ${{ inputs.checks_only && 'true' || 'false' }}   # true: read only, nothing in EAS is written
         run: bash ../.github/scripts/eas-app-env.sh "${{ inputs.app }}"
 
       - name: Target matches the approved environment
@@ -135,9 +158,18 @@ jobs:
           TARGET_ENV: ${{ inputs.app == 'staging' && 'eas' || 'eas-live' }}
         run: bash ../.github/scripts/secret-guard.sh eas-in-job
 
-      - name: Signing credentials are in EAS (read only)
+      # WS2 (10 Dec, after #22): what the iOS build will ask Apple for, from the resolved config. No secret; local.
+      - name: iOS entitlements this app needs (from its config)
+        if: inputs.platform == 'ios'
+        run: |
+          VARIANT=$( [ "${{ inputs.app }}" = staging ] && echo staging || echo live )
+          node scripts/ios-entitlements.mjs "$VARIANT" > "$RUNNER_TEMP/ios-entitlements.json"
+          echo "Required iOS entitlements: $(cat "$RUNNER_TEMP/ios-entitlements.json")"
+
+      - name: Signing credentials are in EAS, and the iOS profile fits the app (read only)
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          IOS_REQUIRED_ENTITLEMENTS_FILE: ${{ runner.temp }}/ios-entitlements.json
         run: |
           BUNDLE=$( [ "${{ inputs.app }}" = staging ] && echo app.matchslot.mobile.staging || echo app.matchslot.mobile )
           node ../.github/scripts/eas-credentials-check.mjs "$BUNDLE" "${{ inputs.platform }}" "${{ inputs.app }}"
@@ -189,7 +221,18 @@ jobs:
       # deliberately — it was only ever needed to create the project, and a
       # workflow that can create projects can create the wrong one.
 
+      # Final review item 2 (11 Dec): the database changes this release needs are numbered migrations. The same rule
+      # runs again inside the EAS build (app.config.ts → config/buildGuard.js); here it stops before a build is paid for,
+      # and in checks_only it is reported, not skipped.
+      - name: The database changes this release needs are numbered migrations (refused while they are drafts)
+        run: node -e 'const {checkBackendStage}=require("./config/backendStage"); const r=checkBackendStage(require("./release/requirements.json")); console.log("numbered:", JSON.stringify(r))'
+
+      - name: Checks only (no build)
+        if: inputs.checks_only
+        run: echo "Every check passed. checks_only was chosen, so no cloud build was started."
+
       - name: Build
+        if: ${{ !inputs.checks_only }}
         run: |
           eas build \
             --platform ${{ inputs.platform }} \
@@ -198,6 +241,7 @@ jobs:
             --wait
 
       - name: Where to get the build
+        if: ${{ !inputs.checks_only }}
         run: |
           echo "Open expo.dev, go to the courtbook project, then Builds."
           if [ "${{ inputs.app }}" = pilot ] && [ "${{ inputs.platform }}" = ios ]; then
