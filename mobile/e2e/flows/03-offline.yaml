@@ -7,7 +7,7 @@ appId: app.matchslot.mobile.staging
 - openLink: "matchslot-staging://club/${E2E_CLUB}?date=${E2E_DATE}"
 - extendedWaitUntil: { visible: { id: "time-1[0-9]:00" }, timeout: 30000 }
 - tapOn: { id: "time-1[0-9]:00", index: 0 }
-- extendedWaitUntil: { visible: { id: "reserve-button", text: "Reserve court", enabled: true }, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: "reserve-button", text: "Reserve: you pay at the club", enabled: true }, timeout: 20000 }
 - setAirplaneMode: enabled
 - extendedWaitUntil: { visible: ".*You're offline.*", timeout: 20000 }
 - extendedWaitUntil: { visible: { id: "reserve-button", text: "Connect to the internet to reserve", enabled: false }, timeout: 20000 }
@@ -19,7 +19,7 @@ appId: app.matchslot.mobile.staging
 - assertNotVisible: ".*nothing was sent.*"
 - takeScreenshot: shots/10-offline
 - setAirplaneMode: disabled
-- extendedWaitUntil: { visible: { id: "reserve-button", text: "Reserve court", enabled: true }, timeout: 45000 }
+- extendedWaitUntil: { visible: { id: "reserve-button", text: "Reserve: you pay at the club", enabled: true }, timeout: 45000 }
 - extendedWaitUntil: { visible: "(Checked .*|Checking for changes…)", timeout: 30000 }
 - assertNotVisible: "Offline · times as of.*"
 - takeScreenshot: shots/11-back-online

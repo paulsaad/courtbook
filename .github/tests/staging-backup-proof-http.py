@@ -32,6 +32,15 @@ NAME = "courtbook-staging-20261209-0945"
 AZURE_401 = "Server failed to authenticate the request. Please refer to the information in the www-authenticate header."
 
 state = {"mode": "ok", "api_seen": [], "storage_seen": []}
+HEAD = "7" * 40
+sys.dont_write_bytecode = True  # no __pycache__ beside the script
+_spec = importlib.util.spec_from_file_location("proof", SCRIPT); PROOF = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(PROOF)
+BLOBS = {f: subprocess.check_output(["git", "-C", ROOT, "hash-object", f], text=True).strip() for f in PROOF.IMPLEMENTATION_FILES}
+C090_LINES = ["Backing up: staging (project pwznauyioqykdwodwpvx, aws-0-eu-central-1.pooler.supabase.com:5432, certificate and host name verified)",
+              "source TLS (verify-full): SSL connection (protocol: TLSv1.3",
+              "source stage: 135 applied, last 0135_push_token_possession.sql",
+              "RESTORE VERIFIED: every row count, data hash (public tables, accounts, storage records), security setting and schema fingerprint matches",
+              "encrypted file opens with the passphrase and holds: backup/ backup/counts.txt backup/data.sql backup/roles.sql backup/schema.sql backup/security.sql "]
 
 
 def now_iso(hours_ago: float) -> str:
@@ -68,7 +77,13 @@ class Api(Quiet):
                 return self.send(200, b"<html>maintenance</html>", "text/html")
             return self.send(200, json.dumps({"id": 25, "path": ".github/workflows/db-backup.yml", "event": "workflow_dispatch",
                                               "head_branch": "ops/080-staging-preflight", "status": "completed",
-                                              "conclusion": "success", "created_at": now_iso(1)}).encode())
+                                              "conclusion": "success", "created_at": now_iso(1), "head_sha": HEAD}).encode())
+        if p == f"/repos/o/r/git/trees/{HEAD}?recursive=1":   # the run's commit (c090: the reviewed implementation)
+            blobs = dict(BLOBS)
+            if mode == "c090changed":
+                blobs[".github/workflows/db-backup.yml"] = "e" * 40
+            return self.send(200, json.dumps({"sha": HEAD, "truncated": mode == "c090trunc",
+                                              "tree": [{"path": k, "type": "blob", "sha": v} for k, v in blobs.items()]}).encode())
         if p == "/repos/o/r/actions/runs/25/jobs?per_page=100":
             return self.send(200, json.dumps({"jobs": [{"id": 7}, {"id": 8}]}).encode())
         if p == "/repos/o/r/actions/runs/25/artifacts?per_page=100":
@@ -108,7 +123,8 @@ class Storage(Quiet):
         job = self.path.split("?")[0].split("/")[-1]
         if job == "7":
             kept = "" if mode == "nokept" else f"2026-12-09T09:58:01.1234567Z Kept: {NAME}.tar.gpg  sha256 {SHA}\n"
-            body = f"2026-12-09T09:50:00.0000000Z 173 checks, 0 different\n{kept}"
+            c090 = "".join(f"2026-12-09T09:5{i}:00.0000000Z {line}\n" for i, line in enumerate(C090_LINES)) if mode.startswith("c090") else ""
+            body = f"2026-12-09T09:50:00.0000000Z 173 checks, 0 different\n{c090}{kept}"
         else:
             body = "2026-12-09T09:59:00.0000000Z post job cleanup\n"
         return self.send(200, body.encode(), "text/plain")
@@ -142,6 +158,8 @@ def check(name, cond, detail=""):
 def run(mode, token=TOKEN, sha=SHA, api_url=None):
     state.update(mode=mode, api_seen=[], storage_seen=[])
     env = dict(BASE_ENV, GH_TOKEN=token, BACKUP_SHA256=sha)
+    if mode.startswith("c090"):
+        env["BACKUP_PURPOSE"] = "c090"
     if api_url:
         env["GITHUB_API_URL"] = api_url
     r = subprocess.run([sys.executable, "-I", SCRIPT], env=env, capture_output=True, text=True, timeout=60)
@@ -261,6 +279,21 @@ check("policy: the default API is https://api.github.com",
                      env={k: v for k, v in BASE_ENV.items() if k != "GITHUB_API_URL"}, capture_output=True, text=True)
       .stdout.strip() == "https://api.github.com")
 check("where(): never prints a query", bp._where(f"https://h.example/p?{SIG}") == "https://h.example/p")
+
+# 15 Dec (review of #491, finding 1): the 0136 use reads the run's commit tree with the token and binds the implementation.
+code, out = run("c090")
+tree_path = f"/repos/o/r/git/trees/{HEAD}?recursive=1"
+check("c090: the reviewed implementation at the run's commit: accepted", code == 0
+      and f"BACKUP_IMPLEMENTATION={HEAD} {PROOF.IMPLEMENTATION_DIGEST}" in out and "BACKUP_STAGE=135|" in out, out[-400:])
+check("c090: the commit tree was read from the API with the token, once",
+      [a for pth, a in state["api_seen"] if pth == tree_path] == [f"Bearer {TOKEN}"], state["api_seen"])
+clean("c090", out)
+code, out = run("c090changed")
+check("c090: the backup workflow differs at the run's commit: refused", code == 1 and "not the reviewed one" in out, out[-300:])
+code, out = run("c090trunc")
+check("c090: a truncated commit tree: refused", code == 1 and "could not be read whole" in out, out[-300:])
+code, out = run("ok")
+check("rel080 (no purpose): the commit tree is not read", code == 0 and all(pth != tree_path for pth, _ in state["api_seen"]))
 
 api.shutdown()
 storage.shutdown()

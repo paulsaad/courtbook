@@ -102,11 +102,12 @@ describe("player navigation", () => {
 });
 
 describe("staff and admin desktop bar", () => {
-  it("staff: calendar, payments, settings of that club, and a way back to the player side", () => {
+  it("staff (0.9.0): overview, calendar, bookings, money, payments, reports, settings of that club, and a way back to the player side", () => {
     const { container } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun Padel & Tennis Club" active="payments" />);
     expect(container.querySelector("header")!.className).toContain("lg:block");
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/", "/staff/batroun", "/staff/batroun/payments", "/staff/batroun/settings", "/me", "/profile"]);
+    expect(hrefs).toEqual(["/", "/staff/batroun/overview", "/staff/batroun", "/staff/batroun/bookings", "/staff/batroun/money",
+      "/staff/batroun/payments", "/staff/batroun/reports", "/staff/batroun/settings", "/me", "/profile"]);
     expect(screen.getByText("Payments").getAttribute("aria-current")).toBe("page");
   });
   it("admin (D9): phones get Dashboard and Profile only; desktop: Dashboard, the seven areas once each, and Profile", () => {
@@ -243,7 +244,7 @@ describe("Home header: one identity, one Sign in and one bell per screen size (v
   const src = readFileSync("src/app/page.tsx", "utf8") + readFileSync("src/components/HomeClient.tsx", "utf8");
   const top = readFileSync("src/components/TabBar.tsx", "utf8");
   it("the phone Home header has the lockup (emblem, MatchSlot, slogan) only below 1024 px; the desktop bar has its own", () => {
-    expect(src).toMatch(/<div className="lg:hidden"><HomeLockup \/><\/div>/);
+    expect(src).toMatch(/<div className="[^"]*\blg:hidden"><HomeLockup \/><\/div>/);
     expect(top).toMatch(/hidden h-24 [^"]*lg:block/);                                        // the top bar exists only from 1024 px
     expect(top).toMatch(/<BarLockup \/>/);
   });

@@ -1,17 +1,23 @@
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
+import { useMinuteTick } from "../../lib/days";
+import { BeforeStart } from "../../components/BeforeStart";
+import { ERRORS } from "../../shared/types";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useScreenNotices } from "../../lib/activity";
 import { SeenProvider, SeenRegion, useSeenScreen } from "../../lib/seenScreen";
 import { bookingRegion } from "../../lib/seenMap";
-import { askForPushAtMoment } from "../../lib/push/prompt";
+import { PushExplainer } from "../../components/PushExplainer";
 import { useEffect, useMemo, useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
-import { Ticket, TicketRow } from "../../components/Ticket";
+import { RescheduleProposal } from "../../components/RescheduleProposal";
+import { Ticket, TicketPill, TicketRow } from "../../components/Ticket";
+import { ClubLogo } from "../../components/ClubLogo";
+import { useClubLogos } from "../../lib/clubInfo";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { isNotOwner, NotYourBooking } from "../../components/NotYourBooking";
@@ -40,12 +46,14 @@ import { bookingCancelRow } from "../../lib/cancellationText";
  * cancelling goes through cancel_booking, which decides any refund. Wording matches the website.
  */
 export default function Booking() {
+  useMinuteTick();   // WS6: free-cancellation cutoff, upcoming and game posting follow the clock while open
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const p = useLocalSearchParams<{ id: string; new?: string; seen?: string; unverified?: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const q = useBooking(signedIn ? p.id : undefined);
   const b = q.data;
+  const logos = useClubLogos(b?.club_id ? [b.club_id] : []);   // A+ ticket: the club's logo (initials while it loads or without one)
   // 0.8.0 read rules (Option A): this booking's notices are read when the booking summary has been on screen (half
   // visible, 1 s, in front, same account), each as the exact version shown. Opening the screen alone marks nothing.
   const owner = session.status === "signed-in" ? session.session?.user?.id ?? null : null;
@@ -54,7 +62,7 @@ export default function Booking() {
   const seen = useSeenScreen({ notices: seenNotices, noticesOwner: screenNotices.data?.owner, readVia: "app-booking", scope: "booking" });
   // the first booking is a meaningful moment to ask for notifications (§3.3); asked only while the phone hasn't answered
   const justBooked = p.new === "1" && b?.status === "confirmed";
-  useEffect(() => { if (justBooked) void askForPushAtMoment(); }, [justBooked]);
+  // 13 Dec: the card explains before the system question (components/PushExplainer); nothing while push is off
   // What this booking says about money comes from ITS OWN payment record, never from the club's current payment mode
   // (review of #199, round 7, as the website): a club that later moves from fee_online to at_desk does not hide a paid
   // fee or a refund still owed on an earlier booking. No payment record (read successfully) = paid at the club.
@@ -152,6 +160,26 @@ export default function Booking() {
     : [];
   const { retry: payRetry, ...paid } = paymentRow(payRead, pay.data, { court: price, fee: Number(b.fee_usd ?? 0) }, clock(pay.dataUpdatedAt));
 
+  const cancelBox = (
+        <View style={styles.cancelBox}>
+      <Text variant="caption" style={{ textAlign: "center" }}>
+        {deskLike
+          ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`
+          : feeOnly
+            ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
+          : payUnknown ? `Free cancellation ends ${cutoffLabel}. We couldn't check this booking's payment.`
+          : freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start: no refund.`}
+      </Text>
+      {/* PR-9b: the notice asks the player to tell the club, so give them the way to */}
+      {atDesk && !freeCancel && b.club_id && <ClubContactAction clubId={b.club_id} clubName={b.club.name} />}
+      <Button
+        label={cancel.phase === "sending" ? "Cancelling…" : "Cancel booking"}
+        variant="danger"   // a destructive action (review, 4 Dec); it still asks first
+        busy={cancel.phase === "sending" || cancel.phase === "checking"}
+        onPress={confirmCancel}
+      />
+    </View>
+  );
   return (
     // The last line must clear the phone's navigation bar (Android draws the app behind it).
     <SeenProvider value={seen.ctx}>
@@ -160,9 +188,9 @@ export default function Booking() {
       {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {isNew && (
         <View style={styles.hero} accessibilityRole="header">
-          <View style={styles.tick}><Icon name="check" size={28} color={color.onDark} strokeWidth={2.6} /></View>
-          <Text variant="title">Court booked</Text>
-          <Text variant="secondary">
+          <View style={styles.tick}><Icon name="check" size={28} color={color.cedar} /></View>
+          <Text variant="title" style={{ textAlign: "center" }}>Court booked</Text>
+          <Text variant="secondary" style={{ textAlign: "center" }}>
             {/* #147: "paid" only when the payment says so; M12 Model 2: the fee is online, the court at the club */}
             {deskLike ? `Reservation confirmed. ${payAtClub}`
               : feeOnly ? `${pay.data?.status === "paid" ? "Booking fee paid." : "Reservation confirmed."} ${payAtClub}`
@@ -175,16 +203,20 @@ export default function Booking() {
           )}
         </View>
       )}
-
       {/* the booking summary: this booking's notices are read when it has been on screen (0.8.0 read rules) */}
       <SeenRegion names={["summary"]}>
       <Ticket
         date={formatInTimeZone(new Date(b.start_at), tz, "EEEE d MMMM")}
+        stub={{ weekday: formatInTimeZone(new Date(b.start_at), tz, "EEE").toUpperCase(), day: formatInTimeZone(new Date(b.start_at), tz, "d"), month: formatInTimeZone(new Date(b.start_at), tz, "MMM").toUpperCase() }}
         start={hhmm(b.start_at, tz)}
         end={hhmm(b.end_at, tz)}
+        place={b.club.name}
+        logo={<ClubLogo name={b.club.name} uri={b.club_id ? logos.data?.get(b.club_id) : null} size={36} testID="ticket-club-logo" />}
         sport={b.court ? { key: b.court.sport, label: sportLabel(b.court.sport) } : undefined}
+        // Confirmed as a pill; any other status is said once, in the Status row below (with its danger style when cancelled)
+        pills={b.status === "confirmed" ? <TicketPill label="Confirmed" tone="ok" icon={<Icon name="checkCircle" size={14} color={color.ok} />} /> : null}
       >
-        <TicketRow label="Club" value={b.club.name} />
+        {/* A+: the club is named in the ticket's summary (with its logo), so it is not repeated as a row */}
         <TicketRow label="Court" value={[b.court?.name, durationLabel(minutes)].filter(Boolean).join(" · ")} />
         {deskLike ? (
           // N5 (as the website's H9, #93): only a confirmed booking is paid at the club; a cancelled, no-show or expired
@@ -213,6 +245,9 @@ export default function Booking() {
         />
       </Ticket>
       </SeenRegion>
+      {/* Paul, 13 Dec: the notification card comes after the booking details, so the booking is what the person sees first */}
+      <PushExplainer when={justBooked} />
+      {b.status === "confirmed" ? <RescheduleProposal bookingId={b.id} tz={tz} /> : null}
 
       {!atDesk && payRetry && (
         <Button label="Try again" variant="quiet" onPress={() => void pay.refetch()} testID="payment-retry" />
@@ -230,7 +265,8 @@ export default function Booking() {
         {feeOnly && b.status === "pending" && payOffered && (
           <Button label="Pay booking fee" testID="booking-pay" onPress={() => router.push({ pathname: "/pay/[id]", params: { id: b.id } })} />
         )}
-        {isNew && <Button label="See it in Bookings" onPress={() => router.dismissTo("/bookings")} />}
+        {/* one primary action per area (Direction A): when the fee can be paid, that is it */}
+        {isNew && <Button label="See it in Bookings" variant={feeOnly && b.status === "pending" && payOffered ? "secondary" : "primary"} onPress={() => router.dismissTo("/bookings")} />}
         {upcoming && directions && (
           <Button label="Directions" variant="secondary" onPress={() => void Linking.openURL(directions)} />
         )}
@@ -244,25 +280,14 @@ export default function Booking() {
       {upcoming && cancel.phase === "uncertain" && (
         <Button label="Check now" variant="secondary" onPress={() => void cancel.check()} />
       )}
+      {/* 12 Dec: Cancel only until the start (the server refuses after it: booking_started); kept while a cancellation is
+          being sent or checked, so its outcome stays on screen */}
       {upcoming && cancel.phase !== "uncertain" && (
-        <View style={styles.cancelBox}>
-          <Text variant="caption" style={{ textAlign: "center" }}>
-            {deskLike
-              ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`
-              : feeOnly
-                ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
-              : payUnknown ? `Free cancellation ends ${cutoffLabel}. We couldn't check this booking's payment.`
-              : freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start: no refund.`}
-          </Text>
-          {/* PR-9b: the notice asks the player to tell the club, so give them the way to */}
-          {atDesk && !freeCancel && b.club_id && <ClubContactAction clubId={b.club_id} clubName={b.club.name} />}
-          <Button
-            label={cancel.phase === "sending" ? "Cancelling…" : "Cancel booking"}
-            variant="danger"   // a destructive action (review, 4 Dec); it still asks first
-            busy={cancel.phase === "sending" || cancel.phase === "checking"}
-            onPress={confirmCancel}
-          />
-        </View>
+        <BeforeStart startAt={b.start_at} after={cancel.phase === "sending" || cancel.phase === "checking" ? cancelBox : (
+          <Text variant="caption" style={{ textAlign: "center" }} testID="cancel-started">{ERRORS.booking_started}</Text>
+        )}>
+          {cancelBox}
+        </BeforeStart>
       )}
     </ScrollView>
     </SeenProvider>
@@ -272,9 +297,9 @@ export default function Booking() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.lg, paddingBottom: 48 },
-  hero: { alignItems: "flex-start", gap: 6, marginBottom: 4 },
+  hero: { alignItems: "center", gap: 6, marginBottom: 4 },   // A+: centred confirmation
   priceChanged: { fontFamily: font.semibold, fontSize: 15, lineHeight: 21, color: color.warnInk },
-  tick: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  tick: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center", marginBottom: 6 },
   problem: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
   pending: { fontFamily: font.semibold, fontSize: 15, color: color.warnInk },
   actions: { gap: 10 },

@@ -36,8 +36,9 @@ describe("the canonical standalone emblem (one for light grounds, one for dark; 
     const { EmblemMark, HomeLockup, BarLockup } = await import("./Brand");
     const { container } = render(<><EmblemMark height={78} tone="light" /><HomeLockup /><BarLockup /></>);
     const imgs = [...container.querySelectorAll("img")];
-    expect(imgs.map((i) => i.getAttribute("src"))).toEqual(["/brand/matchslot-emblem-light.png", "/brand/matchslot-emblem-dark.png", "/brand/matchslot-emblem-light.png"]);
-    expect(imgs.map((i) => [i.getAttribute("width"), i.getAttribute("height")])).toEqual([["92", "78"], ["118", "100"], ["92", "78"]]);   // original proportions
+    // Direction A+ (amendment 6): Home and the desktop bar both carry the light emblem at 64 on the light page
+    expect(imgs.map((i) => i.getAttribute("src"))).toEqual(["/brand/matchslot-emblem-light.png", "/brand/matchslot-emblem-light.png", "/brand/matchslot-emblem-light.png"]);
+    expect(imgs.map((i) => [i.getAttribute("width"), i.getAttribute("height")])).toEqual([["92", "78"], ["76", "64"], ["76", "64"]]);   // original proportions
     for (const i of imgs) expect(i.className).not.toMatch(/rounded/);
     expect(container.textContent).toContain("MatchSlot");
     expect(screen.getByText("Find, book, play")).toBeTruthy();   // a11y (WS11): read from visually hidden text, not aria-label on a span
@@ -60,10 +61,10 @@ describe("18+ and under 18 (corrected retention wording)", () => {
 
 describe("red roles (standards v1.2)", () => {
   const css = readFileSync("src/app/globals.css", "utf8");
-  it("Sign out: red text and outline on white; destructive: error red; one selected chip style: emerald", () => {
+  it("Sign out: red text and outline on white; destructive: error red; one selected chip style: emerald tint (A+)", () => {
     expect(css).toMatch(/\.btn-signout \{ background: #fff; color: var\(--color-cedar\); border: 1px solid var\(--color-cedar\); \}/);
     expect(css).toMatch(/\.btn-danger \{ background: #fff; color: var\(--color-danger\); border: 1px solid var\(--color-danger\); \}/);
-    expect(css).toMatch(/\.chip-on \{ background: var\(--color-turf\);/);
+    expect(css).toMatch(/\.chip-on \{ background: var\(--color-turf-soft\); color: var\(--color-turf-ink\);/);
   });
   it("Profile: Sign out is the outlined button; Delete account uses error red with an icon and the word Permanent", () => {
     const form = readFileSync("src/app/profile/ProfileForm.tsx", "utf8"), del = readFileSync("src/app/profile/DeleteAccount.tsx", "utf8");

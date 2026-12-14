@@ -299,7 +299,7 @@ describe("Activity (read-only)", () => {
   });
 });
 
-import { E2E_BOARD, E2E_SCREENS, e2eClient, e2eDetail } from "../lib/e2eGames";
+import { E2E_BOARD, E2E_SCREENS, e2eClient, e2eDetail } from "../lib/e2eGamesData";
 import { gameKeys } from "../lib/games";
 import { DEFAULT_FILTERS } from "../lib/gameFilters";
 

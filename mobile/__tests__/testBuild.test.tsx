@@ -59,3 +59,46 @@ describe("Profile screen source", () => {
     expect(src).not.toMatch(/Updates\.channel\s*!==?\s*"production"/);
   });
 });
+
+describe("connection faults (13 Dec): the staging app only", () => {
+  it("the live app on its internal preview channel: test tools yes, connection faults NO", () => {
+    withBuild("preview", "live");
+    expect(require("../lib/testBuild").TEST_BUILD).toBe(true);
+    expect(require("../lib/testFaults").faultsAvailable()).toBe(false);
+    expect(require("../lib/testFaults").setFault("answer-lost")).toBe(false);
+  });
+  it("the staging app: connection faults available", () => {
+    withBuild("staging", "staging");
+    expect(require("../lib/testFaults").faultsAvailable()).toBe(true);
+  });
+});
+
+describe("fixture-only fault: fail closed, off by default, the old mechanism unreachable (13 Dec, Paul item 2)", () => {
+  it.each([[null], ["unknown-variant"], [""]])("variant %p (cannot be determined): unavailable, setFault refused", (v) => {
+    withBuild("staging", v as string);
+    expect(require("../lib/testFaults").faultsAvailable()).toBe(false);
+    expect(require("../lib/testFaults").setFault("answer-lost")).toBe(false);
+  });
+  it.each([["development"], ["preview"], ["staging"]])("live app on any channel (%s), even a development build: unavailable", (channel) => {
+    withBuild(channel, "live", true);
+    expect(require("../lib/testFaults").faultsAvailable()).toBe(false);
+  });
+  it("off at start in the staging app; nothing is remembered between launches", () => {
+    withBuild("staging", "staging");
+    const f = require("../lib/testFaults");
+    expect(f.currentFault()).toBe("off");
+    const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../lib/testFaults.ts"), "utf8") as string;
+    expect(src).not.toMatch(/SecureStore|AsyncStorage|setItem/);         // memory only
+  });
+  it("the old mechanism (any test build, any account) is gone: no TEST_BUILD in the fault module, no other fault switch", () => {
+    const fs = require("node:fs"), path = require("node:path");
+    const src = fs.readFileSync(path.join(__dirname, "../lib/testFaults.ts"), "utf8") as string;
+    expect(src).not.toMatch(/TEST_BUILD|__DEV__/);
+    const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e: { name: string; isDirectory(): boolean }) =>
+      e.isDirectory() ? (["node_modules", "__tests__", "e2e"].includes(e.name) ? [] : walk(path.join(d, e.name))) : /\.(ts|tsx)$/.test(e.name) ? [path.join(d, e.name)] : []);
+    const users = ["app", "components", "lib"].flatMap((d) => walk(path.join(__dirname, "..", d)))
+      .filter((f) => /answer-lost|request-lost|withReserveFault|withLookupFault/.test(fs.readFileSync(f, "utf8")))
+      .map((f) => path.relative(path.join(__dirname, ".."), f)).sort();
+    expect(users).toEqual(["app/(tabs)/profile.tsx", "lib/pendingReservation.ts", "lib/testFaults.ts"]);
+  });
+});

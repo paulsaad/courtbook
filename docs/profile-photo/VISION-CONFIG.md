@@ -1,5 +1,10 @@
 # Google Cloud Vision (SafeSearch) for photo screening: configuration, quotas and cost controls
 
+> **Superseded for authentication (7 Dec).** The website no longer accepts an API key: `PHOTO_SCREENING_KEY` is not
+> read anywhere and must not be created. Screening authenticates only through Workload Identity Federation
+> (`VISION-AUTH.md` option D; `GCP-RUNBOOK.md` revision 2). The quota, cost and privacy reasoning below still holds;
+> the key steps (sections on creating, restricting and rotating a key) do not apply.
+
 Prepared 5 Dec for Paul's **separate authorization**. Nothing here is done. Uploads stay paused until screening is
 reviewed, configured and tested, and resuming them is its own approval.
 

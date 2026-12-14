@@ -120,6 +120,10 @@ export default function PrivacyPage() {
             (Near me stays on your device, see above). The only location information we receive is the approximate
             location (country and city) that Sentry works out for app error reports, described under “Error reports and
             server records”.</li>
+          <li><b>The app’s map</b> is drawn from map images that your phone downloads directly from OpenFreeMap, an
+            independent free map service (see “Who can see what”). Like any website, it receives your network (IP)
+            address and which area is on screen; when Near me centres the map, that area shows roughly where you are.
+            MatchSlot does not send it your position, your account or what you book.</li>
           <li>The app does not ask for access to your contacts, camera or microphone. If you add a profile photo, you choose
             one picture in your phone’s own photo picker; the app does not read the rest of your photo library.</li>
           <li>We show no advertising, use no advertising or analytics trackers, do not track you across other apps or
@@ -147,6 +151,11 @@ export default function PrivacyPage() {
             (Sign in with Apple), Sentry (error reports), and Expo (delivering app updates).{" "}
             <Pending kind="legal">Confirm the list, where each provider processes data, and the wording on transfers
             outside Lebanon.</Pending></li>
+          <li><b>OpenFreeMap</b> (openfreemap.org) supplies the app’s map images. It is not our service provider: your
+            phone asks it for the images directly. Its own privacy notice (openfreemap.org/privacy) says that its access
+            logs do not keep IP addresses, that its error logs may keep the IP address and the address requested, how
+            long it keeps its logs, that it uses no cookies, and that it may deliver the images through Cloudflare. The list of clubs and the club page work without the map.{" "}
+            <Pending kind="legal">Confirm how to describe an independent service the phone contacts directly.</Pending></li>
           <li><Pending kind="legal">When the law requires us to share information, for example with a court or the
             police.</Pending></li>
         </ul>

@@ -1,0 +1,76 @@
+{
+ "version": "dfx-090-club.1",
+ "status": "draft, local only; staging needs a reviewed workflow and Paul's authorization per load",
+ "requires": {
+  "drafts": "0.9.0 stage s7 or s8 (0141 club_money_day_visible, 0151 club_remove_guest_details, 0153 fixture marks)"
+ },
+ "generation": {
+  "name": "dfx-090-club.1-gN",
+  "T": "on the hour, 08:00-14:00 Asia/Beirut",
+  "one_live_generation": true
+ },
+ "accounts": {
+  "O": "club.owner.gN@courtbook.test",
+  "M": "club.manager.gN@courtbook.test",
+  "R-A": "club.reception.a.gN@courtbook.test",
+  "R-I": "club.reception.i.gN@courtbook.test",
+  "R2": "club.reception2.gN@courtbook.test",
+  "X-A": "club.revoked.a.gN@courtbook.test",
+  "X-I": "club.revoked.i.gN@courtbook.test",
+  "P-A": "club.player.a.gN@courtbook.test",
+  "P-I": "club.player.i.gN@courtbook.test"
+ },
+ "clubs": {
+  "Fixture Cedars gN": {
+   "slug": "fx-cedars-gN",
+   "grid": 30,
+   "minutes": [
+    60,
+    180
+   ],
+   "courts": [
+    "Padel 1",
+    "Padel 2",
+    "Padel 3",
+    "Padel 4",
+    "Tennis 1",
+    "Tennis 2",
+    "Squash"
+   ]
+  },
+  "Fixture Tripoli gN": {
+   "slug": "fx-tripoli-gN",
+   "grid": 60,
+   "minutes": [
+    60,
+    120
+   ],
+   "courts": [
+    "Tennis 1",
+    "Tennis 2"
+   ]
+  }
+ },
+ "lanes": {
+  "A": [
+   "Padel 1",
+   "Padel 2",
+   "Tennis 1"
+  ],
+  "I": [
+   "Padel 3",
+   "Padel 4",
+   "Tennis 2"
+  ]
+ },
+ "phones": "+44 7700 900 <gen%10><lane 0|1><record> (Ofcom drama range)",
+ "deviations": [
+  "B4 18:00-20:00 $72, two $36 cash entries (a double charge on $36 is refused: more_than_owed)",
+  "K7 spellings: +44, 0044, Arabic-Indic"
+ ],
+ "sha256": {
+  "load.sql": "b7644a0d0ced835ae3b9c91402dbecd27b13a32127f7a0ec63011f71a6a25a04",
+  "verify.sql": "400ca830c8d6a6dabe86f5f0f7710bf03e7416b2a80bf2fdd5aeac3b6eb3aadd",
+  "retire.sql": "db83f5c5a02f5e932808537fc94dea5bca1976034ce233c37b0371ce7811fc9b"
+ }
+}

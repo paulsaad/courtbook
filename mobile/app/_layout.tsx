@@ -26,6 +26,7 @@ import { WelcomeStep } from "../components/WelcomeStep";
 import { useOnline } from "../lib/online";
 import { currentFault, subscribeFault } from "../lib/testFaults";
 import { WindowInsetsContext, screenInsets } from "../lib/insets";
+import { useCovered } from "../lib/a11yCover";
 
 startCrashReporting();
 wireAppLifecycle();
@@ -62,6 +63,7 @@ export function Shell() {
       <WindowInsetsContext.Provider value={window}>
         <SafeAreaInsetsContext.Provider value={inner}>
           <View style={{ flex: 1 }} testID="screens">
+            <BehindCover>
             <Stack
               screenOptions={{
                 headerStyle: { backgroundColor: color.card },
@@ -95,7 +97,9 @@ export function Shell() {
               <Stack.Screen name="areas" options={{ title: "Where I play" }} />
               <Stack.Screen name="my-details" options={{ title: "Your details" }} />
               <Stack.Screen name="e2e-games" options={{ title: "" }} />
+              <Stack.Screen name="desk" options={{ headerShown: false }} />   {/* club mode (0.9.0 Track B): its own stack */}
             </Stack>
+            </BehindCover>
             <WelcomeStep />
             <AgeGate />
           </View>
@@ -135,3 +139,14 @@ function RootLayout() {
 }
 
 export default wrapRoot(RootLayout);
+
+/** WS9 (13 Dec): while the age gate or the welcome step covers the app, the screens behind are hidden from screen readers
+ *  on both platforms (Android needs importantForAccessibility; accessibilityViewIsModal is iOS only). */
+function BehindCover({ children }: { children: React.ReactNode }) {
+  const covered = useCovered();
+  return (
+    <View style={{ flex: 1 }} testID="behind-cover" importantForAccessibility={covered ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={covered}>
+      {children}
+    </View>
+  );
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { findSearchable } from "@/lib/club/findQuery";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -9,7 +10,8 @@ import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { bookingDate, clubLocalToUtc, dayBounds, hhmm, moveTarget, nextDayStart, nowMs, shiftDate, slotTimes, todayIn, toMin, weekStart } from "@/lib/time";
 import { explainBookingError } from "@/lib/report";
-import { deskBookingErrorText } from "@/lib/deskErrors";
+import { deskBookingErrorText, deskMarkErrorText } from "@/lib/deskErrors";
+import { handOff } from "./everyDateHandoff";
 import { blockErrorText, friendlyError, settlement, SETTLEMENT_TEXT, type Block, type Booking, type Club, type Court } from "@/lib/types";
 import { blockEndOptions, blockStartOptions, bookingSlotOptions, minToHhmm, pickSlots, type Busy } from "./durations";
 import { DESKTOP_QUERY, useDialog, useIsDesktop } from "@/components/useDialog";
@@ -20,6 +22,7 @@ import { DESK_UNCONFIRMED, DESK_UNREACHABLE, deskStateShown, landed, type Reader
 import { ALREADY_SAVED, DESK_UPDATE_REQUIRED, DISCARD_SAVED, DISCARD_UNKNOWN, PENDING_EXPIRED, REQUEST_CONFLICT, SAVED_AFTER_DROP, beginSubmission, bookWalkIn, deskScope, purgeForeign, readPending, requestLanded, resolveSubmission, type StoredPending } from "./walkInRequest";
 import { changedElsewhere, describeChange, type Current } from "./changed";
 import { moveBooking } from "./moveBooking";
+import { BookingNotes, ShortenPanel, shortenErrorText } from "./ReceptionPanels";
 import { sportLabel } from "@/lib/labels";
 
 type Props = { club: Club; courts: Court[]; bookings: Booking[]; blocks: Block[]; date: string; view: StaffView; sport: string | null; court: string | null; loadFailed?: boolean; sportNames: Record<string, string>;
@@ -28,7 +31,13 @@ type Props = { club: Club; courts: Court[]; bookings: Booking[]; blocks: Block[]
   /** Courts view: the time to show and focus on arrival (from the All courts week, Phase I-2c) */
   focusTime?: string | null;
   /** §4: the signed-in staff account; unconfirmed walk-ins are kept per club and per account in this browser */
-  staffId?: string };
+  staffId?: string;
+  /** B4 (0.9.0): drawn inside the club workspace, which has the club's navigation: no back link, no duplicate links,
+   *  and the full window height on desktop (no 4-rem staff bar above) */
+  inWorkspace?: boolean;
+  /** Paul's E3 (12 Dec): the member's rank at this club (3 owner, 2 manager, 1 reception); a checked-in booking is
+   *  cancelled only by a manager or the owner, with a reason */
+  memberRank?: number };
 
 export type StaffView = "now" | "grid" | "week" | "list";
 /** One active court's state at this moment: busy by a booking, an unexpired hold or a block.
@@ -81,10 +90,20 @@ async function withContacts(
   return paymentsByBooking(supabase as never, out);
 }
 
-export default function DayCalendar({ club, courts: allCourts, bookings: initialBookings, blocks: initialBlocks, date, view, sport, court: courtParam, loadFailed, sportNames, explicit = false, focusTime = null, staffId = "" }: Props) {
+/** R2: how often the workspace desk asks whether anything changed (desk_day_version, draft 0143). */
+export const LIVE_POLL_MS = 3000;
+/** a time outside the day's opening periods (0.9.0 hours): hatched, not bookable */
+const CLOSED_BG = "bg-[repeating-linear-gradient(135deg,var(--color-grid)_0_2px,transparent_2px_8px)] cursor-not-allowed";
+/** R4: a booking's desk marks (desk_marks, draft 0143) */
+export type Mark = { booking_id: string; arrived_at: string | null; no_show_at: string | null; no_show_undo_until: string | null };
+
+export default function DayCalendar({ club, courts: allCourts, bookings: initialBookings, blocks: initialBlocks, date, view, sport, court: courtParam, loadFailed, sportNames, explicit = false, focusTime = null, staffId = "", inWorkspace = false , memberRank}: Props) {
   // multi-sport clubs get a sport filter; single-sport clubs never see it
   const sports = [...new Set(allCourts.map((c) => c.sport))];
-  const courts = sport && sports.includes(sport) ? allCourts.filter((c) => c.sport === sport) : allCourts;
+  const bySport = sport && sports.includes(sport) ? allCourts.filter((c) => c.sport === sport) : allCourts;
+  // B4: Courts and List can show one court (the same court= the week uses); an unknown or other-sport court shows all
+  const oneCourt = (view === "grid" || view === "list") && courtParam ? bySport.find((c) => c.id === courtParam) ?? null : null;
+  const courts = oneCourt ? [oneCourt] : bySport;
   const [bookings, setBookings] = useState(initialBookings);
   const [blocks, setBlocks] = useState(initialBlocks);
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -137,6 +156,17 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   const returnTo = useRef<{ kind: "cell"; courtId: string; row: number } | { kind: "week"; day: string; time: string } | { kind: "search" } | null>(null);
   const savedFocus = useRef<{ courtId: string; day: string; time: string } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  // WS5 (14 Dec): the toolbar stays pinned while it is short. With large text on a phone it grew to 513 px (135 %) and
+  // 786 px (200 %) of an 844 px screen, covering the calendar it belongs to; then it scrolls with the page instead.
+  const headerRef = useRef<HTMLElement>(null);
+  const [pinHeader, setPinHeader] = useState(true);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const check = () => setPinHeader(el.getBoundingClientRect().height <= window.innerHeight * 0.4);
+    const ro = new ResizeObserver(check); ro.observe(el); window.addEventListener("resize", check); check();
+    return () => { ro.disconnect(); window.removeEventListener("resize", check); };
+  }, []);
   const weekRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // arriving from the All courts week: start on that time (first court)
@@ -305,6 +335,70 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
     return () => { alive = false; clearInterval(id); document.removeEventListener("visibilitychange", onVisible); };
   }, [view, isDesktop, isToday, club.id, reload]);
 
+  // R8 (0.9.0 workspace): "/" jumps to Find from anywhere on the calendar, unless someone is typing in a field
+  useEffect(() => {
+    if (!inWorkspace) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest("input, textarea, select, [contenteditable='true']"))) return;
+      if (!searchRef.current) return;
+      e.preventDefault();
+      searchRef.current.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [inWorkspace]);
+
+  // R2 (0.9.0 workspace): live across devices. Every 3 s while the page is visible, a one-row fingerprint of what this
+  // view shows (bookings, holds, blocks, arrivals, the latest money entry); when another desk or a player changes
+  // anything, the same quiet re-read as the 60-second refresh runs at once. A hint only: the database still decides
+  // every action, and the 60-second refresh above stays as the fallback (also when this read fails).
+  const seenVersion = useRef<string | null>(null);
+  // 0.9.0 hours (draft 0143): the day's opening periods; a time outside them is closed (disabled and marked)
+  const [dayHours, setDayHours] = useState<{ date: string; iv: { open_min: number | null; close_min: number | null }[] } | null>(null);
+  useEffect(() => {
+    if (!inWorkspace) return;
+    let alive = true;
+    void (async () => {
+      const { data, error } = await createClient().rpc("club_hours_on", { p_club: club.id, p_from: date, p_to: date });
+      if (alive && !error && Array.isArray(data)) setDayHours({ date, iv: data as { open_min: number | null; close_min: number | null }[] });
+    })();
+    return () => { alive = false; };
+  }, [inWorkspace, club.id, date]);
+  // R4 (0.9.0 workspace): arrivals and no-shows of the day, beside 0.8.0's desk_bookings (unchanged); re-read with the rows
+  const [marks, setMarks] = useState<Map<string, Mark>>(() => new Map());
+  useEffect(() => {
+    if (!inWorkspace) return;
+    let alive = true;
+    const { dayStart, dayEnd } = dayBounds(date, club.timezone);
+    void (async () => {
+      const { data, error } = await createClient().rpc("desk_marks", { p_club: club.id, p_from: dayStart, p_to: dayEnd });
+      if (alive && !error && Array.isArray(data)) setMarks(new Map((data as Mark[]).map((m) => [m.booking_id, m])));
+    })();
+    return () => { alive = false; };
+  }, [inWorkspace, club.id, club.timezone, date, bookings]);
+  useEffect(() => {
+    if (!inWorkspace) return;
+    let alive = true;
+    seenVersion.current = null;
+    const from = view === "week" ? dayBounds(wkStart, club.timezone).dayStart : dayBounds(date, club.timezone).dayStart;
+    const to = view === "week" ? nextDayStart(shiftDate(wkStart, 6), club.timezone).toISOString() : dayBounds(date, club.timezone).dayEnd;
+    const poll = async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const { data, error } = await createClient().rpc("desk_day_version", { p_club: club.id, p_from: from, p_to: to });
+      if (!alive || error || typeof data !== "string") return;
+      const changed = seenVersion.current !== null && seenVersion.current !== data;
+      seenVersion.current = data;
+      if (!changed) return;
+      if (viewRef.current === "week") { weekQuiet.current = true; setRefresh((n) => n + 1); }
+      else await reload(true);
+    };
+    void poll();
+    const id = setInterval(poll, LIVE_POLL_MS);
+    return () => { alive = false; clearInterval(id); };
+  }, [inWorkspace, club.id, club.timezone, date, view, wkStart, reload]);
+
   // week view: one query for the whole week, keyed so a stale answer can never be shown
   useEffect(() => {
     if (view !== "week" || !weekCourt) return;
@@ -467,6 +561,12 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   for (const k of blocks) if (gridItems[k.court_id]) { const p = place(k.start_at, k.end_at); gridItems[k.court_id].push({ kind: "block", k, row: p.row, end: p.row + p.span }); }
   for (const b of bookings) if (b.court_id && gridItems[b.court_id]) { const p = place(b.start_at, b.end_at); gridItems[b.court_id].push({ kind: "booking", b, row: p.row, end: p.row + p.span }); }
   const itemAt = (courtId: string, row: number) => gridItems[courtId]?.find((it) => it.row <= row && it.end > row) ?? null;
+  /** the slot at this row is outside the day's opening periods (only known in the workspace; else never) */
+  const closedRow = (row: number) => {
+    if (!dayHours || dayHours.date !== date) return false;
+    const start = openMin + row * club.slot_minutes, end = start + club.slot_minutes;
+    return !dayHours.iv.some((x) => x.open_min !== null && x.close_min !== null && start >= x.open_min && end <= x.close_min);
+  };
   const itemKey = (it: GridItem) => (it.kind === "booking" ? it.b.id : it.k.id);
   const firstRow = isToday && nowMin !== null ? Math.min(times.length - 1, Math.max(0, Math.floor((nowMin - openMin) / club.slot_minutes))) : 0;
   const active = { c: Math.min(cell?.c ?? 0, Math.max(0, courts.length - 1)), r: Math.min(cell?.r ?? firstRow, Math.max(0, times.length - 1)) };
@@ -480,7 +580,17 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
     return el && !el.disabled ? el : null;
   }
   function onGridKey(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // R8: N opens a new walk-in at the active time when it is free (the same as Enter on a free slot)
+    if ((e.key === "n" || e.key === "N") && inWorkspace && canAdd) {
+      const c = courts[active.c];
+      if (c && !itemAt(c.id, active.r) && !closedRow(active.r)) {
+        e.preventDefault();
+        if (openSheet({ kind: "add", courtId: c.id, time: times[active.r] })) returnTo.current = { kind: "cell", courtId: c.id, row: active.r };
+      }
+      return;
+    }
+    if (e.shiftKey) return;
     if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     const t = e.target as HTMLElement;
     if (t !== e.currentTarget && !t.closest("[data-cell],[data-item]")) return;
@@ -763,7 +873,20 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                 onCancel={(clubCaused) => run(() => createClient().rpc("club_cancel_booking", { p_booking: sheet.booking.id, p_club_caused: clubCaused }),
                   deskBookingErrorText, { find: (db) => landed.status(db, sheet.booking.id, "cancelled"), shows: "this booking as cancelled" })}
                 onNoShow={() => run(() => createClient().rpc("mark_no_show", { p_booking: sheet.booking.id }),
-                  undefined, { find: (db) => landed.status(db, sheet.booking.id, "no_show"), shows: "this booking as a no-show" })}
+                  deskMarkErrorText, { find: (db) => landed.status(db, sheet.booking.id, "no_show"), shows: "this booking as a no-show" })}
+                onShorten={inWorkspace ? (s0, e0, price, req) => run(() => createClient().rpc("shorten_booking", {
+                    p_booking: sheet.booking.id, p_start: s0, p_end: e0, p_expected_price: price,
+                    p_seen_start: sheet.booking.start_at, p_seen_end: sheet.booking.end_at, p_request: req }),
+                  shortenErrorText, { find: (db) => landed.moved(db, sheet.booking.id, sheet.booking.court_id!, s0, e0), shows: `this booking at ${hhmm(s0, club.timezone)}–${hhmm(e0, club.timezone)}` }) : undefined}
+                desk={inWorkspace ? {
+                  mark: marks.get(sheet.booking.id) ?? null,
+                  onArrived: () => run(() => createClient().rpc("mark_arrived", { p_booking: sheet.booking.id }), deskMarkErrorText),
+                  onUndoArrived: () => run(() => createClient().rpc("undo_arrived", { p_booking: sheet.booking.id }), deskMarkErrorText),
+                  onUndoNoShow: () => run(() => createClient().rpc("undo_no_show", { p_booking: sheet.booking.id }), deskMarkErrorText),
+                  canCancelArrived: (memberRank ?? 0) >= 2,
+                  onCancelArrived: (reason: string) => run(() => createClient().rpc("club_cancel_after_arrival", { p_booking: sheet.booking.id, p_reason: reason, p_request: crypto.randomUUID() }),
+                    deskBookingErrorText, { find: (db) => landed.status(db, sheet.booking.id, "cancelled"), shows: "this booking as cancelled" }),
+                } : undefined}
               />
             )}
 
@@ -771,7 +894,8 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
               <div className="flex flex-col gap-3">
                 <h2 className="text-lg font-semibold">{sheet.block.reason ?? "Blocked"}</h2>
                 <p className="text-sm text-muted">{courtName(sheet.block.court_id)} · {hhmm(sheet.block.start_at, club.timezone)}–{hhmm(sheet.block.end_at, club.timezone)}</p>
-                <button disabled={busy} onClick={() => run(() => createClient().from("blocks").delete().eq("id", sheet.block.id), undefined, { find: (db) => landed.blockGone(db, sheet.block.id), shows: "this block as removed" })} className={secondaryDanger}>Remove block</button>
+                <button disabled={busy} onClick={() => run(() => removeBlock(sheet.block.id), (m) => (m.includes(BLOCK_NOT_REMOVED) ? BLOCK_NOT_REMOVED_TEXT : friendlyError(m)),
+                  { find: (db) => blockGoneForMember(db, sheet.block.id, club.id), shows: "this block as removed" })} className={secondaryDanger}>Remove block</button>
               </div>
             )}
 
@@ -805,11 +929,11 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   return (
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col lg:max-w-[1600px] lg:flex-row">
       {/* desktop: the calendar column scrolls on its own beside the panel; phones: no wrapper box */}
-      <div className="contents lg:flex lg:h-[calc(100vh-4rem)] lg:min-w-0 lg:flex-1 lg:flex-col">
-      <header className="sticky top-0 z-10 bg-paper/95 backdrop-blur lg:static lg:shrink-0">
+      <div className={`contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col ${inWorkspace ? "lg:h-dvh" : "lg:h-[calc(100vh-4rem)]"}`}>
+      <header ref={headerRef} data-pinned={pinHeader ? "yes" : "no"} className={`${pinHeader ? "sticky top-0 z-10" : "relative"} bg-paper/95 backdrop-blur lg:static lg:shrink-0`}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pt-3 text-sm">
-          <Link href="/" className="text-muted">‹ {club.name}</Link>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">{/* on desktop these two are in the staff bar (WorkNav) */}<Link href={`/staff/${club.slug}/payments`} className="text-muted lg:hidden">Payments</Link><Link href={`/staff/${club.slug}/settings`} className="text-muted lg:hidden">Settings</Link><button onClick={() => openSheet({ kind: "close" })} className="text-danger">Close courts…</button></div>
+          {inWorkspace ? <span /> : <Link href="/" className="text-muted">‹ {club.name}</Link>}
+          <div className="flex flex-wrap gap-x-4 gap-y-1">{/* on desktop these two are in the staff bar (WorkNav); in the workspace, in its navigation */}{!inWorkspace && <><Link href={`/staff/${club.slug}/payments`} className="text-muted lg:hidden">Payments</Link><Link href={`/staff/${club.slug}/settings`} className="text-muted lg:hidden">Settings</Link></>}<button onClick={() => openSheet({ kind: "close" })} className="text-danger">Close courts…</button></div>
         </div>
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2 px-4 pb-3 pt-1">
           {view === "week" ? (
@@ -826,7 +950,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
               </div>
             </div>
           )}
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <Link href={nav(shiftDate(date, view === "week" ? -7 : -1))} aria-label={view === "week" ? "Previous week" : "Previous day"} className="grid h-10 w-10 place-items-center rounded-full border border-grid bg-white text-lg">‹</Link>
             <Link href={nav(todayIn(club.timezone))} className={`h-10 rounded-full px-3 text-sm leading-10 ${isToday ? "text-muted" : "border border-grid bg-white"}`}>{view === "week" ? "This week" : "Today"}</Link>
             <Link href={nav(shiftDate(date, view === "week" ? 7 : 1))} aria-label={view === "week" ? "Next week" : "Next day"} className="grid h-10 w-10 place-items-center rounded-full border border-grid bg-white text-lg">›</Link>
@@ -834,20 +958,25 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         </div>
         {/* wraps only when the switcher and the key do not fit side by side (360-px phones; W1) */}
         <div className="flex flex-wrap items-center justify-between gap-y-2 px-4 pb-2">
-          <div className="flex rounded-full border border-grid bg-white p-0.5 text-sm">
-            <Link href={q(todayIn(club.timezone), "now", sport)} className={`rounded-full px-4 py-1.5 ${view === "now" ? "bg-ink text-white" : ""}`}>Now</Link>
-            <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-ink text-white" : ""}`}>Courts</Link>
-            <Link href={q(date, "week", sport, weekCourt?.id)} className={`rounded-full px-4 py-1.5 ${view === "week" ? "bg-ink text-white" : ""}`}>Week</Link>
-            <Link href={q(date, "list", sport)} className={`rounded-full px-4 py-1.5 ${view === "list" ? "bg-ink text-white" : ""}`}>List</Link>
+          <div className="flex flex-wrap rounded-[22px] border border-grid bg-white p-0.5 text-sm">
+            {/* review 10 Dec: in the workspace the all-courts calendar comes first (it is where a workspace calendar opens) */}
+            {inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-turf text-white" : ""}`}>Courts</Link>}
+            <Link href={q(todayIn(club.timezone), "now", sport)} className={`rounded-full px-4 py-1.5 ${view === "now" ? "bg-turf text-white" : ""}`}>Now</Link>
+            {!inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-turf text-white" : ""}`}>Courts</Link>}
+            <Link href={q(date, "week", sport, weekCourt?.id)} className={`rounded-full px-4 py-1.5 ${view === "week" ? "bg-turf text-white" : ""}`}>Week</Link>
+            <Link href={q(date, "list", sport)} className={`rounded-full px-4 py-1.5 ${view === "list" ? "bg-turf text-white" : ""}`}>List</Link>
           </div>
-          <div className="flex items-center gap-3 text-xs text-muted">
+          {/* WS3 (14 Dec): wraps when the calendar column is narrow (1024 px with the sidebar and the side panel), instead of
+              running the key into the side panel */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
             {(view === "grid" || view === "list") && (
               <FindBooking
                 inputRef={searchRef} value={find} onChange={setFind} results={found} courtName={courtName} tz={club.timezone}
+                everyDateSlug={inWorkspace ? club.slug : undefined}
                 onOpen={(b) => { if (openSheet({ kind: "booking", booking: b })) returnTo.current = { kind: "search" }; }}
               />
             )}
-            <label className="hidden items-center gap-1.5 lg:flex">
+            <label className="hidden items-center gap-1.5 md:flex">
               <span className="sr-only">Go to date</span>
               <input type="date" value={date} aria-label="Go to date"
                 onChange={(e) => { const d = e.target.value; if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d !== date && confirmDiscard()) { addDirty.current = false; router.push(nav(d)); } }}
@@ -860,7 +989,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             {lastUpdated && <span className="hidden lg:inline" aria-live="polite">Updated {lastUpdated}</span>}
             {/* the colour key; desktop explains every state drawn (Phase I-2c), phones keep the short key */}
             {!weekAll && (
-              <span className="flex items-center gap-3 lg:text-[13px]">
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1 lg:text-[13px]">
                 <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-turf" />app</span>
                 <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-sand" />desk</span>
                 <span className="hidden items-center gap-1 lg:flex"><i className="inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-turf bg-white" />being paid</span>
@@ -873,17 +1002,25 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         </div>
         {sports.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
-            <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All sports</Link>
+            <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All sports</Link>
             {sports.map((sp) => (
-              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
+              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
+            ))}
+          </div>
+        )}
+        {(view === "grid" || view === "list") && bySport.length > 1 && (
+          <div className="flex gap-1.5 overflow-x-auto px-4 pb-3" aria-label="Show courts">
+            <Link href={q(date, view, sport)} aria-current={!oneCourt ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!oneCourt ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All courts</Link>
+            {bySport.map((c) => (
+              <Link key={c.id} href={q(date, view, sport, c.id)} aria-current={oneCourt?.id === c.id ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${oneCourt?.id === c.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>
             ))}
           </div>
         )}
         {view === "week" && courts.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
-            <Link href={q(date, "week", sport, "all")} className={`hidden min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 lg:block ${weekAll ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All courts</Link>
+            <Link href={q(date, "week", sport, "all")} className={`hidden min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 lg:block ${weekAll ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All courts</Link>
             {courts.map((c) => (
-              <Link key={c.id} href={q(date, "week", sport, c.id)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${weekCourt?.id === c.id ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{c.name}</Link>
+              <Link key={c.id} href={q(date, "week", sport, c.id)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${weekCourt?.id === c.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>
             ))}
           </div>
         )}
@@ -983,18 +1120,20 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                   {/* free slots; a slot under a booking or block is not a slot (disabled, hidden from keyboard and screen readers) */}
                   {times.map((t, i) => {
                     const covered = itemAt(c.id, i) !== null;
+                    const closed = !covered && closedRow(i);
                     return (
                       <button
                         key={t}
                         data-cell={`${c.id}:${i}`}
                         onClick={() => { if (openSheet({ kind: "add", courtId: c.id, time: t })) returnTo.current = { kind: "cell", courtId: c.id, row: i }; }}
                         onFocus={() => { if (active.c !== ci || active.r !== i) setCell({ c: ci, r: i }); }}
-                        disabled={!canAdd || covered}
+                        disabled={!canAdd || covered || closed}
                         aria-hidden={covered ? true : undefined}
+                        data-closed={closed ? "true" : undefined}
                         tabIndex={!covered && active.c === ci && active.r === i ? 0 : -1}
-                        aria-label={`Add booking ${c.name} ${t}`}
+                        aria-label={closed ? `${c.name} ${t}, closed` : `Add booking ${c.name} ${t}`}
                         data-past={isToday && nowMin !== null && openMin + (i + 1) * club.slot_minutes <= nowMin ? "true" : undefined}
-                        className={`absolute inset-x-0 border-t first:border-t-0 active:bg-slate-soft focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf ${i % labelEvery === 0 ? "border-grid" : "border-grid/50 border-dashed"} ${isToday && nowMin !== null && openMin + (i + 1) * club.slot_minutes <= nowMin ? PAST_BG_LG : ""}`}
+                        className={`absolute inset-x-0 border-t first:border-t-0 active:bg-slate-soft focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf ${i % labelEvery === 0 ? "border-grid" : "border-grid/50 border-dashed"} ${isToday && nowMin !== null && openMin + (i + 1) * club.slot_minutes <= nowMin ? PAST_BG_LG : ""} ${closed ? CLOSED_BG : ""}`}
                         style={{ top: i * ROW_PX, height: ROW_PX }}
                       />
                     );
@@ -1037,13 +1176,14 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                     const pending = b.status === "pending";
                     const who = b.guest_name ?? b.player_name ?? "Player";
                     const phone = b.contact_phone ?? b.guest_phone;
+                    const arrived = marks.get(b.id)?.arrived_at ?? null;
                     return (
                       <button key={id} {...common}
                         onClick={() => { if (openSheet({ kind: "booking", booking: b })) returnTo.current = { kind: "cell", courtId: c.id, row: it.row }; }}
-                        aria-label={`${pending ? "Paying…" : who}, ${range}, ${pending ? "being paid" : app ? "app booking" : "desk booking"}${phone ? `, ${phone}` : ""}${pending ? `, ${who}` : ""}, ${c.name}`}
+                        aria-label={`${pending ? "Paying…" : who}, ${range}, ${pending ? "being paid" : app ? "app booking" : "desk booking"}${phone ? `, ${phone}` : ""}${pending ? `, ${who}` : ""}${arrived ? ", arrived" : ""}, ${c.name}`}
                         aria-current={sheet?.kind === "booking" && sheet.booking.id === b.id ? "true" : undefined}
                         className={`absolute inset-x-1 overflow-hidden rounded-md border-l-4 px-2 py-1 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-turf lg:text-sm ${sheet?.kind === "booking" && sheet.booking.id === b.id ? "ring-2 ring-ink" : foundIds.has(b.id) ? "ring-2 ring-turf" : ""} ${pending ? "border-dashed border-turf bg-white" : app ? "border-turf bg-turf-soft" : "border-sand bg-sand-soft"}`}>
-                        <div className="truncate text-sm font-medium lg:text-[15px]">{pending ? "Paying…" : who}</div>{" "}
+                        <div className="truncate text-sm font-medium lg:text-[15px]">{arrived && <span aria-hidden="true" className="mr-1 font-bold text-turf" title="Arrived">✓</span>}{pending ? "Paying…" : who}</div>{" "}
                         <div className="text-muted">{range}<span className="hidden lg:inline"> · {pending ? "being paid" : app ? "app booking" : "desk booking"}</span></div>
                         {phone && <div className="hidden truncate text-muted lg:block">{phone}</div>}
                       </button>
@@ -1117,7 +1257,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate">{r.c.name ?? "Player"}</div>
-                <div className="text-sm"><span className="font-semibold uppercase tracking-wide">Cancelled</span>{r.c.cancelled_at ? ` · ${cancelledWhen(r.c.cancelled_at, date, club.timezone)}` : ""}</div>
+                <div className="truncate text-sm"><span className="font-semibold uppercase tracking-wide">Cancelled</span>{r.c.cancelled_at ? ` · ${cancelledWhen(r.c.cancelled_at, date, club.timezone)}` : ""}</div>
               </div>
             </li>
           ) : r.kind === "block" ? (
@@ -1143,7 +1283,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{r.b.guest_name ?? r.b.player_name ?? "Player"}</div>
-                  {r.b.guest_phone && <div className="text-sm text-muted">{r.b.guest_phone}</div>}
+                  {r.b.guest_phone && <div className="truncate text-sm text-muted">{r.b.guest_phone}</div>}
                 </div>
                 <span className="hidden shrink-0 text-sm text-muted lg:inline">{bookingType(r.b)}</span>
               </button>
@@ -1161,12 +1301,12 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
           not modal — the calendar stays usable; with nothing open it shows the Now summary or a hint. */}
       {(sheet || isDesktop) && (
         <div
-          className={isDesktop ? "sticky top-16 flex h-[calc(100vh-4rem)] w-[400px] shrink-0 flex-col border-l border-grid bg-white" : "fixed inset-0 z-20 flex items-end justify-center bg-ink/30"}
+          className={isDesktop ? `sticky flex w-[400px] shrink-0 flex-col border-l border-grid bg-white ${inWorkspace ? "top-0 h-dvh" : "top-16 h-[calc(100vh-4rem)]"}` : "fixed inset-0 z-20 flex items-end justify-center bg-ink/30"}
           onClick={isDesktop ? undefined : () => { if (!busy) { addDirty.current = false; setSheet(null); } }}
         >
           {sheet ? (
             <div ref={dialogRef} role="dialog" aria-modal={isDesktop ? "false" : "true"} aria-label={sheetTitle(sheet)}
-              className={isDesktop ? "flex min-h-0 flex-1 flex-col outline-none" : "sheet-enter w-full max-w-lg rounded-t-2xl bg-white px-5 pb-8 pt-3 shadow-2xl outline-none"}
+              className={isDesktop ? "flex min-h-0 flex-1 flex-col outline-none" : "sheet-enter max-h-[calc(100dvh-0.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl bg-white px-5 pb-8 pt-3 shadow-2xl outline-none"}
               onClick={(e) => e.stopPropagation()}>
               <div className={isDesktop ? "flex items-center justify-between border-b border-grid px-5 py-3" : "mx-auto mb-4 h-1 w-10 rounded-full bg-grid"}>
                 {isDesktop && <h2 className="text-lg font-semibold">{sheetTitle(sheet)}</h2>}
@@ -1290,11 +1430,15 @@ function closeMinutes(club: Club) {
 
 /** Find a booking on this day (desktop): name or phone, among the bookings already on screen. ↓ moves into the
  *  results, ↑/↓ between them, Enter or a click opens one, Esc clears. Enter in the box itself does nothing. */
-function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen }: {
+function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen, everyDateSlug }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
   value: string; onChange: (v: string) => void; results: Booking[];
   courtName: (id: string | null) => string; tz: string; onOpen: (b: Booking) => void;
+  /** R1 (0.9.0 workspace): the same name or phone on every date, from the database. Paul's P2: the name or phone is
+   *  handed to the Bookings page in memory (everyDateHandoff) and sent only in a POST body, never in an address */
+  everyDateSlug?: string;
 }) {
+  const router = useRouter();
   const listRef = useRef<HTMLUListElement>(null);
   const items = () => Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
   const shown = value.trim().length > 0;
@@ -1329,6 +1473,10 @@ function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen
               </button>
             </li>
           ))}
+          {everyDateSlug && findSearchable(value) && (
+            <li><button type="button" onClick={() => { handOff(everyDateSlug, value.trim()); router.push(`/staff/${everyDateSlug}/bookings`); }}
+              className="block w-full px-3 py-2 text-left font-semibold text-turf underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf">Search every date for “{value.trim()}”</button></li>
+          )}
         </ul>
       )}
     </div>
@@ -1495,7 +1643,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
 
           {times.map((t, i) => (
             <div key={t} className="contents">
-              <div className="sticky left-0 z-10 bg-paper pr-1 text-right text-[11px] text-muted lg:text-[13px]" style={{ height: rowPx, gridColumn: 1, gridRow: i + 2 }}>
+              <div className="sticky left-0 z-10 bg-paper pr-1 text-right text-[12px] text-muted lg:text-[13px]" style={{ height: rowPx, gridColumn: 1, gridRow: i + 2 }}>
                 {i % labelEvery === 0 ? t : ""}
               </div>
               {days.map((d, di) => {
@@ -1512,7 +1660,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
                             data-draft={inDraft ? "true" : undefined} data-past={past ? "true" : undefined}
                             className={`relative border-l focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf disabled:cursor-not-allowed ${inDraft ? "border-x-2 border-dashed border-draft bg-draft-soft" : `border-b border-grid/60 bg-white ${past ? PAST_BG_LG : ""}`} ${head ? "border-t-2" : ""} ${inDraft && m + club.slot_minutes === draft.endMin ? "border-b-2" : ""}`}
                             style={place}>
-                      {head && <span aria-hidden="true" className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[10px] font-semibold leading-tight text-draft">Not saved</span>}
+                      {head && <span aria-hidden="true" className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[12px] font-semibold leading-tight text-draft">Not saved</span>}
                     </button>
                   );
                 }
@@ -1536,7 +1684,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
                           className={`relative border-l border-grid/60 focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf lg:bg-transparent ${head ? "border-t" : ""} ${b.status === "pending" ? "border-dashed bg-sand/40" : b.source === "app" ? "bg-turf-soft" : "bg-sand"}`}
                           style={place}>
                     {head && (
-                      <span className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[10px] font-medium leading-tight lg:hidden">
+                      <span className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[12px] font-medium leading-tight lg:hidden">
                         {b.status === "pending" ? "pay…" : who(b).split(" ")[0]}
                       </span>
                     )}
@@ -1724,6 +1872,8 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
   const soon = bookings.filter((b) => Date.parse(b.start_at) > now && Date.parse(b.start_at) <= now + 3 * 3600_000);
   const later = bookings.filter((b) => Date.parse(b.start_at) > now + 3 * 3600_000);
   const shown = new Set(courts.map((c) => c.id));
+  const localNow = formatInTimeZone(new Date(now), club.timezone, "HH:mm");
+  const closedNow = localNow < club.open_time.slice(0, 5) || localNow >= club.close_time.slice(0, 5);
   const mine = (freeNow ?? []).filter((f) => shown.has(f.court_id));
   const free = mine.filter((f) => !f.busy);
   const name = (b: Booking) => (b.status === "pending" ? "Paying…" : b.guest_name ?? b.player_name ?? "Player");
@@ -1754,15 +1904,22 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
           <p className="text-sm text-muted">No active courts.</p>
         ) : (
           <>
-            <div className="text-lg font-bold">{free.length} of {mine.length} court{mine.length === 1 ? "" : "s"} free right now</div>
-            <p className="mt-0.5 text-xs text-muted">Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            {/* B4: outside opening hours "7 of 7 free" read as bookable; say the club is closed (the club's own clock) */}
+            {/* review 10 Dec: while the club is closed nothing is "free": no green court labels, just when it opens */}
+            {closedNow
+              ? <>
+                  <div className="text-lg font-bold">The club is closed now</div>
+                  <p className="mt-0.5 text-sm text-muted">Opens {localNow < club.open_time.slice(0, 5) ? "today" : "tomorrow"} at {club.open_time.slice(0, 5)} · open {club.open_time.slice(0, 5)}–{club.close_time.slice(0, 5)} · {mine.length} court{mine.length === 1 ? "" : "s"}</p>
+                </>
+              : <div className="text-lg font-bold">{free.length} of {mine.length} court{mine.length === 1 ? "" : "s"} free right now</div>}
+            {!closedNow && <p className="mt-0.5 text-xs text-muted">Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>}
+            {!closedNow && <div className="mt-2 flex flex-wrap gap-1.5">
               {mine.map((f) => (
                 <span key={f.court_id} className={`rounded-full border px-3 py-1 text-xs ${f.busy ? "border-grid bg-paper text-muted" : "border-turf bg-turf-soft text-turf"}`}>
                   {f.court_name}{f.busy ? ` · free ${f.free_at ? hhmm(f.free_at, club.timezone) : "later"}` : " · free"}
                 </span>
               ))}
-            </div>
+            </div>}
           </>
         )}
       </section>
@@ -1889,7 +2046,7 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
     }}>
       <h2 className="text-lg font-semibold">{heading}</h2>
       {asBlock ? (
-        <input key="reason" className={input} placeholder="Reason (optional)" aria-label="Block reason" value={reason} autoFocus
+        <input key="reason" className={input} placeholder="Reason, optional (no customer names)" aria-label="Block reason" value={reason} autoFocus
                onChange={(e) => setReason(e.target.value)} />
       ) : (
         <input key="name" className={input} placeholder="Name" aria-label="Customer name" required value={name} autoFocus
@@ -1946,7 +2103,7 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
         <div ref={lengthRef} className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Booking length">
           {bookOpts.map((n) => (
             <button type="button" key={n} role="radio" aria-checked={slots === n} onClick={() => { setWish(n); if (n !== slots) setTouched(true); }}
-                    className={`rounded-xl border py-2 text-sm ${slots === n ? "border-ink bg-ink text-white" : "border-grid"}`}>
+                    className={`rounded-xl border py-2 text-sm ${slots === n ? "border-turf bg-turf text-white" : "border-grid"}`}>
               {fmtDur(n * club.slot_minutes)}
             </button>
           ))}
@@ -1967,19 +2124,34 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
   );
 }
 
-function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel, onNoShow }: {
+/** the booking starts today, in the club's time zone */
+function startsToday(b: Booking, club: Club): boolean {
+  return bookingDate(b.start_at, club.timezone) === todayIn(club.timezone);
+}
+
+function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel, onNoShow, desk, onShorten }: {
   club: Club; courts: Court[]; booking: Booking; times: string[]; busy: boolean;
   onMove: (courtId: string, time: string, slots: number, price: number) => void;
+  /** WS6 (14 Dec, draft 0148): shorten inside the booking's own time; the server prices and refuses */
+  onShorten?: (start: string, end: string, expectedPrice: number, requestId: string) => void;
   onCancel: (clubCaused: boolean) => void;
   onNoShow: () => void;
+  /** R4 (0.9.0 workspace): check-in and undoing a no-show */
+  desk?: { mark: Mark | null; onArrived: () => void; onUndoArrived: () => void; onUndoNoShow: () => void;
+    /** E3: a checked-in booking's exceptional cancellation (manager or owner, a reason) */
+    canCancelArrived?: boolean; onCancelArrived?: (reason: string) => void };
 }) {
-  const [mode, setMode] = useState<"view" | "move" | "cancel">("view");
+  const [mode, setMode] = useState<"view" | "move" | "cancel" | "cancel_arrived" | "shorten">("view");
+  const [ended] = useState(() => new Date(b.end_at).getTime() <= Date.now());
+  const [arrivedReason, setArrivedReason] = useState("");
+  const checkedIn = Boolean(desk?.mark?.arrived_at) && b.status === "confirmed";
   const [courtId, setCourtId] = useState(b.court_id!);
   const [time, setTime] = useState(hhmm(b.start_at, club.timezone));
   const curSlots = Math.round((new Date(b.end_at).getTime() - new Date(b.start_at).getTime()) / 60000 / club.slot_minutes);
   const [wish, setWish] = useState(curSlots);
   const [clubCaused, setClubCaused] = useState(false);
   const [started] = useState(() => new Date(b.start_at).getTime() <= Date.now());
+  const [openedAt] = useState(() => Date.now());
   const court = courts.find((c) => c.id === b.court_id);
   const closeMin = closeMinutes(club);
   // the club's minimum to maximum, plus the booking's current length (always allowed to keep)
@@ -2014,9 +2186,47 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
 
       {mode === "view" && (
         <>
+          {desk && b.status === "confirmed" && startsToday(b, club) && (desk.mark?.arrived_at
+            ? <p className="flex items-center gap-2 text-sm"><span className="font-semibold text-turf">✓ Arrived {hhmm(desk.mark.arrived_at, club.timezone)}</span>
+                <button disabled={busy} onClick={desk.onUndoArrived} className="min-h-11 text-sm text-muted underline">Undo</button></p>
+            : <button disabled={busy} onClick={desk.onArrived} className={primary}>Arrived</button>)}
+          {desk && b.status === "no_show" && (
+            <p className="flex items-center gap-2 text-sm"><span className="font-semibold">No-show</span>
+              {desk.mark?.no_show_undo_until && Date.parse(desk.mark.no_show_undo_until) > openedAt
+                && <button disabled={busy} onClick={desk.onUndoNoShow} className="min-h-11 text-sm text-turf underline">Undo no-show (they came)</button>}</p>
+          )}
           <button disabled={busy} onClick={() => setMode("move")} className={secondary}>Move</button>
-          {started && <button disabled={busy} onClick={onNoShow} className={secondary}>Mark no-show</button>}
-          <button disabled={busy} onClick={() => setMode("cancel")} className={secondaryDanger}>Cancel booking</button>
+          {onShorten && !ended && b.status === "confirmed" && b.court_id && <button disabled={busy} onClick={() => setMode("shorten")} className={secondary}>Shorten</button>}
+          {started && !(desk?.mark?.arrived_at) && <button disabled={busy} onClick={onNoShow} className={secondary}>Mark no-show</button>}
+          {!checkedIn && <button disabled={busy} onClick={() => setMode("cancel")} className={secondaryDanger}>Cancel booking</button>}
+          {checkedIn && (desk?.canCancelArrived
+            ? <button disabled={busy} onClick={() => setMode("cancel_arrived")} className={secondaryDanger}>Cancel after check-in…</button>
+            : <p className="text-sm text-muted">Checked in: only a manager or the owner can cancel this booking, with a reason.</p>)}
+        </>
+      )}
+
+      {mode === "view" && desk && <BookingNotes bookingId={b.id} tz={club.timezone} />}
+
+      {mode === "shorten" && onShorten && (
+        <ShortenPanel booking={b} grid={club.slot_minutes} minMinutes={club.min_booking_minutes} tz={club.timezone} busy={busy}
+          onShorten={onShorten} onClose={() => setMode("view")} />
+      )}
+
+      {mode === "cancel_arrived" && (
+        <>
+          <p className="text-sm">The customer has checked in. Cancel only for a reason the club is responsible for: the customer then owes nothing, and anything they paid is owed back (the owner hands it back).</p>
+          <label className="flex items-center justify-between gap-2 text-sm">Reason
+            <select className={select} value={arrivedReason} onChange={(e) => setArrivedReason(e.target.value)}>
+              <option value="" disabled>Choose</option>
+              <option value="court_unusable">The court became unusable</option>
+              <option value="weather">Weather</option>
+              <option value="injury_or_emergency">Injury or emergency</option>
+              <option value="club_closed_unexpectedly">The club closed unexpectedly</option>
+              <option value="checked_in_in_error">Checked in by mistake</option>
+            </select>
+          </label>
+          <button disabled={busy || !arrivedReason} onClick={() => desk?.onCancelArrived?.(arrivedReason)} className="rounded-xl bg-danger py-3.5 font-medium text-white disabled:opacity-50">{busy ? "Cancelling…" : "Confirm cancellation"}</button>
+          <button disabled={busy} onClick={() => setMode("view")} className={backLink}>Back</button>
         </>
       )}
 
@@ -2071,6 +2281,28 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
       )}
     </div>
   );
+}
+
+/** WS7 (14 Dec): a removal the database refused under its row rules (a revoked member, another club) deletes nothing
+ *  and answers no error. Asking for the deleted row back makes that visible, so it is never reported as saved. Same
+ *  finding as Aux's reopen fix in #478. */
+const BLOCK_NOT_REMOVED = "block_not_removed";
+const BLOCK_NOT_REMOVED_TEXT = "The block was not removed. You may no longer have access to this club's calendar: reload the page.";
+async function removeBlock(id: string): Promise<{ error: { message: string } | null }> {
+  const { data, error } = await createClient().from("blocks").delete().eq("id", id).select("id");
+  if (error) return { error };
+  return Array.isArray(data) && data.length === 1 ? { error: null } : { error: { message: BLOCK_NOT_REMOVED } };
+}
+
+/** Not visible is not proof it is gone: staff read blocks only while they are staff (0068). A member removed from the
+ *  club sees nothing, so membership is read afresh before the calendar is said to show the block removed (as Aux's
+ *  #478 fix in the app). Not a member any more → null (unknown), so the refusal's own words are shown. */
+async function blockGoneForMember(db: Reader, blockId: string, clubId: string): Promise<boolean | null> {
+  const gone = await landed.blockGone(db, blockId);
+  if (gone !== true) return gone;
+  const { data, error } = await createClient().rpc("my_clubs", {});
+  if (error) return null;
+  return ((data ?? []) as { club_id: string }[]).some((m) => m.club_id === clubId) ? true : null;
 }
 
 type MoveQuote = { state: "idle" | "loading" | "failed" } | { state: "ready"; current: number; next: number; kind: "same" | "reprice" | "agreement" | "refused" };
@@ -2143,7 +2375,7 @@ function CloseSheet({ club, times, busy, onClose }: { club: Club; times: string[
           <select className={select} value={toShown} onChange={(e) => setTo(e.target.value)}>{toOptions.map((t) => <option key={t}>{t}</option>)}</select>
         </label>
       </div>
-      <input className={input} placeholder="Reason (holiday, tournament…)" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <input className={input} placeholder="Reason (holiday, tournament…; no customer names)" value={reason} onChange={(e) => setReason(e.target.value)} />
       <button type="submit" disabled={busy} className="rounded-xl bg-danger py-3.5 font-medium text-white disabled:opacity-50">{busy ? "Closing…" : "Close courts"}</button>
     </form>
   );

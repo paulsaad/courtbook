@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ReportFlagButton } from "../../components/ReportRow";
 import { Alert, View } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Button } from "../../components/Button";
@@ -19,7 +20,7 @@ import { SeenProvider, useSeenScreen } from "../../lib/seenScreen";
 import { gameRegion } from "../../lib/seenMap";
 import { haptic } from "../../lib/haptics";
 import { onScreen } from "../../lib/push/onScreen";
-import { askForPushAtMoment } from "../../lib/push/prompt";
+import { PushExplainer } from "../../components/PushExplainer";
 import type { ActionOutcome, GameAction } from "../../lib/gameActions";
 import { NOT_AVAILABLE, organiserActions } from "../../lib/gameState";
 import { color, space } from "../../lib/theme";
@@ -75,6 +76,7 @@ export default function GameScreen() {
   const [picking, setPicking] = useState(false);
   const [managing, setManaging] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [justJoined, setJustJoined] = useState(false);
   const [photoOf, setPhotoOf] = useState<{ profile_id: string; name: string | null } | null>(null);
   // foreground pushes: no banner for a join request of the game on screen (it is highlighted here instead), and
   // only while the game itself is in view: a sheet over it (manage, report, booking picker) or a blur clears it
@@ -119,7 +121,7 @@ export default function GameScreen() {
     const gen = cacheGeneration(); const o = await screen.actions.run(a);
     if (gen !== cacheGeneration()) return;
     report(o, gen);
-    if (a.kind === "join" && o.kind === "done") void askForPushAtMoment();   // a meaningful moment (§3.3), never at launch
+    if (a.kind === "join" && o.kind === "done") setJustJoined(true);   // a meaningful moment (§3.3): the explanation card first (13 Dec)
   };
   const handlers: DetailHandlers = {
     onOpenClub: d.club_id && d.status !== "cancelled" ? () => router.push({ pathname: "/club/[id]", params: { id: d.club_id!, name: d.club_name ?? "", tab: "info" } }) : undefined,
@@ -159,8 +161,11 @@ export default function GameScreen() {
 
   return page(
     <SeenProvider value={seen.ctx}>
+      {/* A+ (Paul, 13 Dec): Report is a flag button in the header as well as the full row at the end of the page */}
+      {handlers.onReport ? <Stack.Screen options={{ headerRight: () => <ReportFlagButton label="Report this game" onPress={() => setReporting(true)} testID="report-game-flag" /> }} /> : null}
       <GameDetailView key={id} sections={screen.sections} me={me} pendingCount={d.i_organize ? d.pending ?? 0 : null} handlers={handlers} notice={notice} photos={photos.data}
                       refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
+      <PushExplainer when={justJoined} />
       {nameGate.sheet}
       {SCREEN_FEATURES.writes && d.i_organize ? (
         <ManageSheet visible={managing} actions={organiserActions(d)} onClose={() => setManaging(false)}

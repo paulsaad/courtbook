@@ -119,3 +119,15 @@ export async function reportCoach(rpc: Rpc, coachId: string, reason: ReportReaso
     return error ? safetyError(error) : null;
   } catch (e) { return safetyError(e); }
 }
+
+/**
+ * Report a game (0074/0116 report_content kind 'game'; as the app's "Report this game", M3-S): any player who can see the
+ * game, except its organiser. The server refuses the organiser (bad_target) and a game the reporter cannot see.
+ */
+export async function reportGame(rpc: Rpc, matchId: string, reason: ReportReason, note: string): Promise<string | null> {
+  const n = note.trim().slice(0, REPORT_NOTE_MAX);
+  try {
+    const { error } = await rpc("report_content", { p_kind: "game", p_target: matchId, p_reason: reason, p_note: n === "" ? null : n });
+    return error ? safetyError(error) : null;
+  } catch (e) { return safetyError(e); }
+}

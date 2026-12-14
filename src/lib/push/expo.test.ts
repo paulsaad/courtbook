@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { EXPO_RECEIPTS_URL, EXPO_SEND_URL, PUSH_TEXTS, checkReceipts, classifyTickets, sendBatch, toExpoMessage, type Claimed } from "./expo";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ANDROID_CHANNEL_BY_TEXT, EXPO_RECEIPTS_URL, EXPO_SEND_URL, PUSH_TEXTS, checkReceipts, classifyTickets, sendBatch, toExpoMessage, type Claimed } from "./expo";
 
 const job = (id: number, o: Partial<Claimed> = {}): Claimed => ({
   job_id: id, token: `ExponentPushToken[tok-${id}-xxxxxxxx]`, platform: "ios", title: "MatchSlot", body: "You have a booking update.",
@@ -13,10 +15,36 @@ describe("toExpoMessage (D10 texts, TTL, collapse)", () => {
     expect(m).toEqual({ to: job(1).token, data: job(1).data, priority: "high", ttl: 86400, title: "MatchSlot", body: "You have a booking update.",
                         sound: "default", collapseId: "n:n1", tag: "n:n1", badge: 2 });
   });
-  it("Android: no badge in the message (the app sets it), a channel", () => {
+  it("Android: no badge in the message (the app sets it), and the channel of the text (Aux, #461)", () => {
     const m = toExpoMessage(job(1, { platform: "android" }));
     expect(m.badge).toBeUndefined();
-    expect(m.channelId).toBe("default");
+    expect(m.channelId).toBe("bookings");
+    const ch = (body: string) => toExpoMessage(job(1, { platform: "android", body })).channelId;
+    expect(ch("You have a new message.")).toBe("messages");
+    expect(ch("You have new messages.")).toBe("messages");
+    expect(ch("You have a game update.")).toBe("games");
+    expect(ch("You have a booking update.")).toBe("bookings");
+  });
+  it("Android: never the old 'default' channel; iOS, badge syncs and token challenges carry no channel", () => {
+    for (const body of PUSH_TEXTS) {
+      expect(toExpoMessage(job(1, { platform: "android", body })).channelId).not.toBe("default");
+      expect(toExpoMessage(job(1, { platform: "ios", body }))).not.toHaveProperty("channelId");
+    }
+    expect(toExpoMessage(sync(2, "android"))).not.toHaveProperty("channelId");
+    const v = job(3, { platform: "android", title: null, body: null, ttl: 600, collapse: null, badge: null, data: { v: 1, t: "v", i: "inst", n: "a".repeat(64) } });
+    expect(toExpoMessage(v)).not.toHaveProperty("channelId");
+  });
+  it("the mapping is total over the four texts and names only channels the app creates (mobile/lib/push/PushRoot.tsx)", () => {
+    expect(Object.keys(ANDROID_CHANNEL_BY_TEXT).sort()).toEqual([...PUSH_TEXTS].sort());
+    const src = readFileSync(join(__dirname, "..", "..", "..", "mobile", "lib", "push", "PushRoot.tsx"), "utf8");
+    const block = src.match(/ANDROID_CHANNELS = \[([\s\S]*?)\] as const;/);
+    expect(block).not.toBeNull();
+    const appIds = [...block![1].matchAll(/id: "([a-z]+)"/g)].map((x) => x[1]).sort();
+    expect(appIds).toEqual(["bookings", "games", "messages"]);
+    for (const c of Object.values(ANDROID_CHANNEL_BY_TEXT)) expect(appIds).toContain(c);
+  });
+  it("an Android alert whose text has no channel is refused, not sent to a fallback channel", () => {
+    expect(() => toExpoMessage(job(1, { platform: "android", body: "You have an update." }))).toThrow("push_text_refused");
   });
   it("0135: a token challenge is data-only (no title, body, sound or badge) with its own TTL; text on it is refused", () => {
     const v = job(3, { title: null, body: null, ttl: 600, collapse: null, badge: null, data: { v: 1, t: "v", i: "inst", n: "a".repeat(64) } });

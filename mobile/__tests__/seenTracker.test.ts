@@ -165,3 +165,15 @@ it("disposed (unmount): no timer, no send", async () => {
   await h.run();
   expect(h.sends).toHaveLength(0);
 });
+
+// WS48 (11 Dec): the account check at the moment of marking, on its own. In the case above, the screen's own update
+// (setRegion) cancels the timer first, so removing the check inside ok() went unnoticed. Here the account changes
+// with NO call on the tracker (the session changed elsewhere) and the running timer fires: nothing may be sent.
+it("account switch with no screen update: the running timer fires but sends nothing for the old account", async () => {
+  const h = harness();
+  h.t.setNotices([N("n1")]); h.t.setActive(true); h.t.setRegion("request:p1", 1);
+  expect(h.timers).toHaveLength(1);
+  h.setAccount("other");
+  await h.run();
+  expect(h.sends).toHaveLength(0);
+});
