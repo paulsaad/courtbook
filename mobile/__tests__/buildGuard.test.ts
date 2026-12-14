@@ -1,3 +1,4 @@
+import { realStage } from "./fixtures/releaseStage";
 import { checkBuildEnv, forbiddenFromRequirements } from "../config/buildGuard";
 
 const S = "https://pwznauyioqykdwodwpvx.supabase.co";
@@ -167,9 +168,12 @@ describe("app.config.ts with the guard (distributed EAS builds)", () => {
     return (mod.default ?? mod)({ config: base });
   };
   const ios = { EAS_BUILD: "true", EAS_BUILD_PLATFORM: "ios", EAS_BUILD_PROFILE: "staging", APP_VARIANT: "staging", EXPO_PUBLIC_SUPABASE_URL: S };
-  it("final review item 2: through app.config itself, today's un-numbered database changes refuse the build", () => {
+  it("final review item 2: through app.config itself, by the tree's stage: drafts refuse the build, the reviewed numbering resolves to the staging app", () => {
+    // 15 Dec (#487): the real tree is judged by its own release stage (a mixed tree throws in realStage)
     Object.assign(process.env, ios);
-    expect(() => load()).toThrow(/not numbered yet/);
+    if (realStage().state === "drafts") { expect(() => load()).toThrow(/not numbered yet/); return; }
+    const c = load();   // no mock: the real backend-stage check, against the real migrations folder
+    expect([c.ios.bundleIdentifier, c.android.package, c.version]).toEqual([IDS.staging, IDS.staging, require("../release/requirements.json").version]);
   });
   it("a correct iOS staging build resolves to the staging app (database changes taken as numbered)", () => {
     Object.assign(process.env, ios);
@@ -251,8 +255,10 @@ describe("final review item 2: distributed builds need numbered database changes
   const real = require("../release/requirements.json");
   const cfg = { version: real.version, runtimeVersion: { policy: "appVersion" }, ios: { bundleIdentifier: ids.staging }, android: { package: ids.staging } };
   const env = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "staging" };
-  it("today's requirements (drafts, numbered false): an EAS staging build is refused", () => {
-    expect(() => crc(cfg, env)).toThrow(/not numbered yet \(14 drafts/);
+  it("today's requirements, by the tree's stage: drafts (numbered false) refuse an EAS staging build; the reviewed numbering allows it", () => {
+    // 15 Dec (#487): the planted wrong numberings below stay refused in either state
+    if (realStage().state === "drafts") expect(() => crc(cfg, env)).toThrow(/not numbered yet \(14 drafts/);
+    else { expect(real.backend.stage.numbered).toBe(true); expect(() => crc(cfg, env)).not.toThrow(); }
   });
   it("the same with numbered drafts: allowed", () => {
     expect(crc(cfg, env, real.version, { backend: { minMigration: "0135", stage: withReview({ name: "s8", numbered: true, finalHardening: "internal_helper_grants", drafts: ["supabase/migrations/0136_a.sql", "supabase/migrations/0137_internal_helper_grants.sql"] }) } })).toBeNull();
@@ -307,7 +313,10 @@ describe("WS13 (12 Dec): harder numbered-database guard — inventory, names, du
     const real = require("../release/requirements.json");
     expect(real.backend.stage.finalHardening).toBe(H);
     expect(real.backend.stage.drafts[real.backend.stage.drafts.length - 1]).toContain(H);
-    expect(() => cbs13(real, { migrations: repoMigrations(pathWs13.join(__dirname, "..", "..")) })).toThrow(/not numbered yet/);
+    // 15 Dec (#487): by the tree's stage; numbered must pass the full guard with the repository REQUIRED (inventory,
+    // names, order, bytes, final hardening last)
+    if (realStage().state === "drafts") expect(() => cbs13(real, { migrations: repoMigrations(pathWs13.join(__dirname, "..", "..")) })).toThrow(/not numbered yet/);
+    else { const root = pathWs13.join(__dirname, "..", ".."); expect(cbs13(real, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0149" }); }
   });
   it("the repository's real migrations are read (sanity: 0135 is the numbered base and present)", () => {
     const list = repoMigrations(pathWs13.join(__dirname, "..", ".."))!;
@@ -377,10 +386,13 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
   const { sha256 } = require("../config/backendStage");
   const real = JSON.parse(fs.readFileSync(path.join(__dirname, "../release/requirements.json"), "utf8"));
   const repo = path.join(__dirname, "..", "..");
-  it("the drafts in this tree are the reviewed bytes, listed in the reviewed order (stage.drafts = reviewed drafts)", () => {
-    const st = real.backend.stage;
-    expect(st.reviewed.files.map((f: { draft: string }) => f.draft)).toEqual(st.drafts);
-    for (const f of st.reviewed.files) expect(sha256(fs.readFileSync(path.join(repo, f.draft)))).toBe(f.sha256);
+  it("the reviewed files in this tree are the reviewed bytes, listed in the reviewed order (drafts: stage.drafts = the drafts; numbered: = the migrations, no draft left)", () => {
+    // 15 Dec (#487): by the tree's stage (fixtures/releaseStage.ts), each file read where that stage keeps it
+    const st = real.backend.stage, rs = realStage();
+    const key = rs.state === "drafts" ? "draft" : "migration";
+    expect(st.reviewed.files.map((f: Record<string, string>) => f[key])).toEqual(st.drafts);
+    for (const f of st.reviewed.files) expect(sha256(fs.readFileSync(path.join(repo, f[key as "draft"])))).toBe(f.sha256);
+    if (rs.state === "numbered") for (const f of st.reviewed.files) expect(fs.existsSync(path.join(repo, f.draft))).toBe(false);
     expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 14 }, (_, i) => String(136 + i).padStart(4, "0")));
     expect(st.hardening.internal).toHaveLength(18);   // #441 b65541aa: 0144 also revokes phone_digits_match (Main, 12 Dec)
     expect(st.hardening.internal).toContain("phone_digits_match(text,text)");
@@ -389,7 +401,9 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     const root = tmpRoot();
     fs.mkdirSync(path.join(root, "supabase", "migrations"), { recursive: true });
     for (const f of fs.readdirSync(path.join(repo, "supabase", "migrations"))) fs.copyFileSync(path.join(repo, "supabase", "migrations", f), path.join(root, "supabase", "migrations", f));
-    for (const f of real.backend.stage.reviewed.files) fs.copyFileSync(path.join(repo, f.draft), path.join(root, f.migration));
+    // 15 Dec (#487): the reviewed bytes are read where the tree's stage keeps them (drafts or already numbered)
+    const rs = realStage();
+    for (const f of real.backend.stage.reviewed.files) fs.copyFileSync(path.join(repo, rs.path(f.draft)), path.join(root, f.migration));
     const req = JSON.parse(JSON.stringify(real));
     req.backend.stage.numbered = true;
     req.backend.stage.drafts = req.backend.stage.reviewed.files.map((f: { migration: string }) => f.migration);
@@ -398,7 +412,7 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     fs.appendFileSync(path.join(root, req.backend.stage.drafts[6]), "\n");
     expect(() => cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toThrow(/is not the reviewed file/);
     const own = JSON.parse(JSON.stringify(real)); own.backend.stage.numbered = true;
-    own.backend.stage.drafts = own.backend.stage.drafts.map((d: string) => d.replace("supabase/drafts/", "supabase/migrations/"));
+    own.backend.stage.drafts = own.backend.stage.reviewed.files.map((f: { draft: string }) => f.draft.replace("supabase/drafts/", "supabase/migrations/"));
     expect(() => cbs13(own, { migrations: null })).toThrow(/not in order|is missing|not the reviewed inventory/);
   });
 });
