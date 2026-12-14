@@ -82,7 +82,7 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
               <p className="mt-3 text-xs text-muted">How it works: you send the link yourself → they open it signed in → you confirm it is them. Until you confirm, they see nothing of the club.</p>
             </Card>
             <Card title="What each responsibility can do">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="What each responsibility can do (scrolls sideways on narrow screens)">
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-muted"><th className="py-1 font-medium"></th><th className="font-medium">Reception</th><th className="font-medium">Manager</th><th className="font-medium">Owner</th></tr></thead>
                 <tbody>
