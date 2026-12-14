@@ -1,12 +1,12 @@
-# MatchSlot 0.9.0: phone tests for Paul (Galaxy A17 and iPhone 11), revision 3 (15 Dec)
+# MatchSlot 0.9.0: phone tests for Paul (Galaxy A17 and iPhone 11), revision 4 (15 Dec)
 
-Revision 3 (WS36–WS38): the six sessions are regrouped into **chains**, where one booking or one closure serves several
-checks, so nothing automated is repeated by hand. Each row says whether it needs **both phones** (⇄) or **one** (1).
-Android-only and iPhone-only checks stay. About 4 h 15 min in total instead of 5 h, plus the two separately authorized
-sessions.
+Revision 4 (WS49–WS51): eight short **resumable** sessions. Each one ends at a clear stopping point and leaves nothing
+half-done on the phones, so they can be spread over several evenings. Nothing here repeats an automated database test:
+each row checks something only a real phone, a real network or a real person can show. Sessions 1–6 together take about
+**3 h 20 min**; 7 and 8 come only after their own authorization.
 
 **Start only after:** staging promoted to 0149, the staging website deployed, builds Android 4 and iOS 5 installed, the
-fixtures below loaded. Nothing in this plan is authorized yet.
+fixtures below loaded. Nothing in this plan is authorized yet. ⇄ = both phones; 1 = one phone.
 
 ## Accounts and fixtures (WS37; synthetic, loaded on staging only after authorization)
 
@@ -30,90 +30,110 @@ the content above differs from Main's fixture (e.g. a weekly closure, the suspen
 fixture or Paul creates it from the website in the session. The ids and emails are Main's; passwords are typed into
 the sign-in card, never written here.
 
-## Session 0: install and first run (20 min, 1 per phone)
+## Session 1 — Is it working? (first evening, 25 min, ⇄) — WS50
+
+Stop after this session if anything fails: report the row and stop; nothing else is worth testing until it passes.
 
 | ID | Phone | Do | Expected | PASS if |
 |---|---|---|---|---|
-| 0.1 | 1 each | Install over 0.8.0 from the EAS page | Profile, bottom: "MatchSlot Staging (test database)", 0.9.0, build 4 (A17) / 5 (iPhone), channel staging; STAGING badge on the logo | all values match |
-| 0.2 | 1 each | Still signed in from 0.8.0? Open Bookings | your 0.8.0 bookings are there; no sign-in needed | nothing lost |
-| 0.3 | 1 (A17) | Uninstall, reinstall, open | welcome; no permission question until you ask for one | no system prompt at start |
+| 1.1 | each | Open the app → Profile, scroll to the bottom | "MatchSlot Staging (test database)", version **0.9.0**, build **4** (A17) / **5** (iPhone), channel **staging**; STAGING badge on the logo | all match |
+| 1.2 | each | Sign in: A17 as P-A, iPhone as P-I (if 0.8.0 kept you signed in, stay) | Home with the logo, FIND • BOOK • PLAY, today's date | signed in |
+| 1.3 | each | Courts → Fixture Cedars | its courts and today's times; logo | the club opens |
+| 1.4 | A17 | Tomorrow → Court 1 → 10:00, 1 h → read the panel → **Reserve** | panel: court, date, 10:00–11:00, $20, "Reserve: you pay at the club"; then "Court booked" and the ticket | one booking |
+| 1.5 | iPhone | Cedars → tomorrow → pull down | 10:00 Court 1 "Not free" | agrees |
+| 1.6 | iPhone, then back | Sign out; sign in as **R**; Profile → Club workspace → Calendar → tomorrow (A17 stays as P-A) | P-A's booking at 10:00, Court 1 | same court and time |
+| 1.7 | A17 | Bookings → the booking → Cancel → Yes | CANCELLED | cancelled |
+| 1.8 | iPhone (R) | Watch the calendar (no tap) | 10:00 frees by itself within a few seconds | freed |
+| 1.9 | iPhone | More → Back to player mode → Cedars → tomorrow → pull down | 10:00 is free | available again |
 
-## Chain A: one booking, everywhere (60 min, ⇄)
+**Stopping point:** no booking left on either phone. Both apps proved: right build, right database, booking, cross-phone
+visibility, staff calendar, cancellation, release of availability.
 
-| ID | Phone | Do | Expected | PASS if |
-|---|---|---|---|---|
-| A1 | 1 P-A | Home at normal and largest text | emblem, MatchSlot, FIND • BOOK • PLAY at fixed size; other text wraps | nothing cut |
-| A2 | 1 P-A | Courts → Cedars → tomorrow → 10:00, 1 h → read the panel | court, date, time, length, $20, "Reserve: you pay at the club"; no booking fee | all shown |
-| A3 | ⇄ P-A + P-I | Both tap Reserve on 10:00 within a second | one phone: "Court booked" + ticket; the other: "just taken", fresh times | one booking only |
-| A4 | ⇄ P-I | Cedars → tomorrow (pull down to refresh) | 10:00 Court 1 now "Not free" | agrees |
-| A5 | ⇄ R | Club workspace → Calendar → tomorrow | the booking at 10:00 with P-A's name (updates by itself within a few seconds) | same court and time |
-| A6 | ⇄ website | staging site → staff calendar (R) and P-A's My bookings | the same booking | same |
-| A7 | 1 R | Open it → mark the arrival → Take a payment → Cash received $20 (Open my drawer first) | "Paid"; P-A's booking shows paid at the club after refresh | one payment |
-| A8 | 1 R | Void that payment with a reason | owed back to $20; both lines in the history | exactly one void |
-| A9 | ⇄ M | Find P-A by name → move to 11:00 (quote shown first) | P-A's phone shows 11:00 after refresh; the website too | same everywhere |
-| A10 | ⇄ P-A | Cancel the booking → Yes | CANCELLED; R's calendar frees 11:00 within a few seconds; P-I sees it free after refresh | freed everywhere |
-| A11 | 1 P-A | Airplane on → book 12:00 → wait 20 s → airplane off | "couldn't confirm yet", then booked once or "didn't go through", matching My bookings | never two |
-| A12 | 1 P-A | Book, send the app to the background 1 min, return | outcome shown, matches My bookings | one booking |
-
-## Chain B: closures and reopening (25 min, ⇄)
+## Session 2 — Booking, done properly (35 min, ⇄)
 
 | ID | Phone | Do | Expected | PASS if |
 |---|---|---|---|---|
-| B1 | 1 R | More → Close a court → Court 2 tomorrow 14:00–15:00 → Maintenance | "Court 2 is closed 14:00–15:00"; calendar shows it | closed |
-| B2 | ⇄ P-I | Cedars → tomorrow | 14:00 Court 2 "Not free" (players never see the reason) | cannot book |
-| B3 | 1 R | Walk-in at 14:00 Court 2 | refused | refused |
-| B4 | 1 R | Calendar → tap the closure → Reopen → Reopen | "Court 2 is open again"; tap Reopen again on a stale screen if you can | reopened once; a second try says already reopened |
-| B5 | ⇄ P-I | refresh → book 14:00 Court 2 | booked | one booking |
-| B6 | 1 O | Calendar → Monday 08:00 Court 3 (weekly closure) → Reopen that day only | that Monday reopens; the next Monday is still closed | one date only |
-| B7 | ⇄ X then Main | X opens the calendar on a closure; Main suspends X; X taps Reopen | "no longer has access"; the closure stays (O sees it) | blocked |
+| 2.1 | ⇄ | Both tap Reserve on the same free hour within a second | one "Court booked", the other "just taken" with fresh times | one booking |
+| 2.2 | A17 | Airplane on → Reserve → wait 20 s → airplane off | "couldn't confirm yet", then booked once or "didn't go through", matching Bookings | never two |
+| 2.3 | iPhone | Reserve, then **force-quit** the app at once; reopen | the outcome is shown (booked once, or nothing) and matches Bookings | no duplicate |
+| 2.4 | A17 | Book, background 1 min, return | outcome shown | one booking |
+| 2.5 | iPhone | Open a booking → Games tab → back → Cancel | cancels **that** booking (time and court on the confirmation) | right booking |
+| 2.6 | A17 | Club page: change date, then sport, then back to the first date → book | the panel shows the court, date and price of what you tapped last | right court, date, price |
 
-## Chain C: the owner's remote day and several clubs (30 min, 1 + website)
+**Stopping point:** cancel what you booked (Bookings).
 
-| ID | Phone | Do | Expected | PASS if |
-|---|---|---|---|---|
-| C1 | 1 O | Club workspace → Cedars | dark green header; logo and "Owner" | right club |
-| C2 | 1 O | Switch to Tripoli → back | Tripoli: initials instead of a logo, its own day; nothing from Cedars | no mixed data |
-| C3 | 1 O | Hours → special date next week closed → dry run | bookings that day listed first; saving keeps them | listed and kept |
-| C4 | 1 R | Money → Close my drawer with the right count (tap the confirm twice) | difference 0; closed once | one close |
-| C5 | 1 O | Reports → today | totals by person, the server's figures | matches the website's report |
-| C6 | 1 O | Back to the player app | player tabs; no staff screen left | clean |
+## Session 3 — Running a club from the phone (40 min, 1 + website) — WS51
 
-## Session D: games, chat, coaches (35 min, ⇄)
+Owner on the iPhone, receptionist on the A17. Players are not needed; the A17 switches back for 3.6.
 
 | ID | Phone | Do | Expected | PASS if |
 |---|---|---|---|---|
-| D1 | ⇄ P-I | P-A's game → Ask to join; P-A accepts | P-I is a player; "spots left" agrees on both | counts match |
-| D2 | ⇄ both | Game chat: English, Arabic, emoji; wifi off on one, send, wifi on | order kept; Arabic right-aligned in its bubble; delivered once (chat polls every few seconds) | once, in order |
-| D3 | 1 P-A | Report the game (flag) | the report sheet; sent | confirmed |
-| D4 | 1 P-I | Coaches → a coach → WhatsApp | opens on the coach's number; button above the phone's bar | opens |
+| 3.1 | iPhone (O) | Profile → Club workspace | "Choose a club": Fixture Cedars (Owner), Fixture Tripoli (Owner), each with logo or initials | both listed |
+| 3.2 | iPhone (O) | Cedars → Calendar → tomorrow | dark green header; courts as columns | right club |
+| 3.3 | A17 (R) | Calendar → a free time → walk-in "Test Guest" | the walk-in appears on the owner's phone within seconds | one walk-in |
+| 3.4 | A17 (R) | More → Close a court → Court 2 tomorrow 14:00–15:00 → Maintenance | "Court 2 is closed 14:00–15:00"; grey stripe with **›** in the calendar | closed |
+| 3.5 | A17 | Back to player mode → Cedars → tomorrow | 14:00 Court 2 "Not free" | unavailable |
+| 3.6 | A17 (R again) | Calendar → tap the closure (**›**) | the **Closure** screen: Court 2, date, 14:00–15:00, Maintenance; **Reopen this time** | details first |
+| 3.7 | A17 (R) | Reopen this time → **Reopen** | "Court 2 is open again"; back: the stripe is gone | reopened |
+| 3.8 | iPhone (O) | Calendar (no tap) | 14:00 Court 2 free within seconds | restored |
+| 3.9 | A17 (R) | Open the walk-in → mark the arrival → Take a payment → Card received $20 | "Paid"; Money entries: one line, recorded by you | one payment |
+| 3.10 | iPhone (O) | Money / Reports → today | the $20 card payment, under the receptionist's name | the server's figure |
+| 3.11 | A17 (R) | The payment → Void this payment → reason "test" | owed back to $20; two lines in the history | one void |
+| 3.12 | iPhone (O) | More → Switch club → Tripoli | Tripoli's day; nothing from Cedars | no mixed data |
+| 3.13 | iPhone (O) | More → Back to player mode | player tabs | clean |
+| 3.14 | website | staff calendar for Cedars tomorrow | the walk-in; no closure at 14:00 | same as the phones |
 
-## Session E: map (30 min, outdoors in North Lebanon if possible; 1 per phone: platform map engines differ)
+**Stopping point:** cancel the walk-in (club cancelled). Close the receptionist's drawer if one was opened.
+
+## Session 4 — Map (30 min, 1 per phone, outdoors in North Lebanon if possible)
 
 | ID | Phone | Do | Expected | PASS if |
 |---|---|---|---|---|
-| E1 | 1 each | Courts → Map | streets within 20 s; the credit line; markers | streets drawn |
-| E2 | 1 each | Zoom to Batroun, Al Mina, Tripoli | street names readable at the closest zoom; markers at the real clubs | matches reality |
-| E3 | 1 each | Tap a marker → See times and book | the right club | right club |
-| E4 | 1 each | Near me → Allow; then deny in system settings and retry | allowed: centred near you; denied: area chooser, no repeated prompt | as described |
-| E5 | 1 each | Airplane on → Map; background 5 min → return | the List with a note; return: no crash, map redraws | List usable |
+| 4.1 | each | Courts → Map | streets within 20 s; "© OpenStreetMap contributors", "© OpenMapTiles", "OpenFreeMap" credits; club markers | drawn |
+| 4.2 | each | Zoom into Tripoli, Al Mina, Batroun, Byblos | street names readable at the closest zoom; markers at the real clubs | matches reality |
+| 4.3 | each | Tap a marker → See times and book; back | the right club; back returns to the map where it was | right club |
+| 4.4 | each | Near me → Allow; then deny it in system settings and try again | allowed: centred near you; denied: area chooser, no repeated prompt; nothing asks for "always" | as described |
+| 4.5 | each | Airplane on → Courts → Map | the List with a note; booking still possible from the List | list usable |
+| 4.6 | each | Map open → background 5 min → return | no crash; the map redraws | redraws |
 
-## Session F: accessibility and resilience (35 min, 1 per phone)
+**Stopping point:** none needed.
+
+## Session 5 — Screen reader, large text, keyboard (35 min, 1 per phone)
 
 | ID | Phone | Do | Expected | PASS if |
 |---|---|---|---|---|
-| F1 | 1 each | Phone language Arabic → open | still English, left to right; Arabic names correct | no mirroring |
-| F2 | 1 each | TalkBack (A17) / VoiceOver (iPhone): Home, a booking, tab bar, close-court and reopen dialogs, a payment void | each control says what it does; dialogs take focus | all spoken |
-| F3 | 1 each | Largest text: booking panel, workspace calendar, money screen | nothing cut or overlapping; keyboard never covers the chat box | readable |
-| F4 | 1 A17 | Slow network (one bar): book, cancel, chat | "Loading…", then the result or "couldn't confirm"; no endless spinner | ends |
+| 5.1 | each | TalkBack (A17) / VoiceOver (iPhone): Home, a booking panel, the tab bar | each control says what it does; selected tab and day are announced | spoken |
+| 5.2 | each | Same, in the club workspace: a closure ("…Closure details"), the Closure screen, a payment void | names and the confirmation dialog are read; focus goes to the dialog | spoken |
+| 5.3 | each | Largest text: Home, booking panel, confirmation, coach card WhatsApp, calendar, money screen, the club picker | nothing cut or overlapping; the logo keeps its size | readable |
+| 5.4 | each | Game chat: type a long message; staff: Find a customer; walk-in name and phone; payment amount; Edit profile | the keyboard never covers the field being typed in or the Send button | never covered |
 
-## Sessions G and H: only after separate authorization
+**Stopping point:** turn the screen reader off.
 
-G (push, ⇄, 40 min): the card under the booking details ("Stay in the loop", **Enable notifications**, **Not now**);
-Not now does not come back; a cancellation by R arrives as "You have a booking update." with icon C on the A17 in the
-Bookings channel; game request, acceptance and a message in their channels; each tap opens the right screen; a
-notification about a deleted game or someone else's booking opens a safe screen, never their data; sign out → no more
-notifications; badge: iPhone number, A17 per launcher (record what you see). H (photos, 1 per phone, 20 min): add,
-waiting for approval, shown; rejected; replace; remove → initials; the system picker shows only the photo you choose.
+## Session 6 — Arabic (15 min, 1 per phone)
+
+| ID | Phone | Do | Expected | PASS if |
+|---|---|---|---|---|
+| 6.1 | each | Phone language Arabic → open the app | still English, left to right; tab bar not mirrored; prices and dates in Western digits | no mirroring |
+| 6.2 | each | Game chat in Arabic, and a message mixing Arabic and English | each message reads in its own direction inside its bubble | correct |
+| 6.3 | each | Coaches; a club with an Arabic name | names correct; initials from the name's own letters | correct |
+
+**Stopping point:** phone language back.
+
+## Session 7 — Notifications (after push is authorized; 40 min, ⇄)
+
+The card under the booking details ("Stay in the loop", **Enable notifications**, **Not now**); Not now does not come
+back by itself, and **Enable notifications** stays available later on the Activity screen (Profile → Activity, the
+bell); no system prompt before the card's button. A
+cancellation by R arrives as "You have a booking update." with icon C on the A17 (Bookings channel); game request,
+acceptance and a message in their channels; each tap opens the right screen; a notification about a deleted game or
+someone else's booking opens a safe screen, never their data; signing out stops them; badges: iPhone number, A17 per
+launcher (record what you see).
+
+## Session 8 — Profile photos (after photos are authorized; 20 min, 1 per phone)
+
+Add (the system picker shows only the chosen photo), waiting for approval, shown; rejected; replaced; removed → initials;
+airplane mode during upload → nothing half-saved; another account cannot change or remove yours (Main's server test,
+watched once).
 
 ## Cross-platform synchronisation (WS38)
 
