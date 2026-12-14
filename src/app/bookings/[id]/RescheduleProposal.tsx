@@ -1,6 +1,6 @@
 "use client";
 /**
- * WS6 (15 Dec): the club's proposed new time, on the player's booking page (draft 0149). The page keeps showing the
+ * WS6 (14 Dec): the club's proposed new time, on the player's booking page (draft 0149). The page keeps showing the
  * ORIGINAL time until the server answers "accepted"; after any answer the page is read again from the server.
  */
 import { useState } from "react";

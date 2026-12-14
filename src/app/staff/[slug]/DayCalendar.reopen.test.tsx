@@ -86,7 +86,7 @@ const view = (props: Partial<React.ComponentProps<typeof DayCalendar>> = {}) =>
   );
 
 
-/** WS7 (15 Dec): removing a block (reopening a court) is a direct delete under the database's row rules. A refused
+/** WS7 (14 Dec): removing a block (reopening a court) is a direct delete under the database's row rules. A refused
  *  delete removes nothing and answers no error; the page must never call that saved. */
 const block = { id: "k1", club_id: "club-1", court_id: "court-a", start_at: "2026-11-12T08:00:00.000Z", end_at: "2026-11-12T09:00:00.000Z", reason: "Maintenance", series_id: null };
 let deletes = 0;

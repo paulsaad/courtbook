@@ -108,7 +108,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
     const s = slotStartMs(t), e = s + club.slot_minutes * 60000;
     return (occ ?? []).some((o) => o.court_id === courtId && new Date(o.start_at).getTime() < e && new Date(o.end_at).getTime() > s);
   }
-  /** WS22 (15 Dec): a slot is called "Booked" only when every overlap is a booking; a staff block (closure, maintenance,
+  /** WS22 (14 Dec): a slot is called "Booked" only when every overlap is a booking; a staff block (closure, maintenance,
    *  event, …) has no reason the public may see, so it is "Unavailable". No identity and no new field: `kind` is already
    *  in public_occupancy and occupancy. */
   function takenWord(courtId: string, t: string): "Booked" | "Unavailable" {

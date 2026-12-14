@@ -947,7 +947,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         </div>
         {/* wraps only when the switcher and the key do not fit side by side (360-px phones; W1) */}
         <div className="flex flex-wrap items-center justify-between gap-y-2 px-4 pb-2">
-          <div className="flex rounded-full border border-grid bg-white p-0.5 text-sm">
+          <div className="flex flex-wrap rounded-[22px] border border-grid bg-white p-0.5 text-sm">
             {/* review 10 Dec: in the workspace the all-courts calendar comes first (it is where a workspace calendar opens) */}
             {inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-turf text-white" : ""}`}>Courts</Link>}
             <Link href={q(todayIn(club.timezone), "now", sport)} className={`rounded-full px-4 py-1.5 ${view === "now" ? "bg-turf text-white" : ""}`}>Now</Link>
@@ -2121,7 +2121,7 @@ function startsToday(b: Booking, club: Club): boolean {
 function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel, onNoShow, desk, onShorten }: {
   club: Club; courts: Court[]; booking: Booking; times: string[]; busy: boolean;
   onMove: (courtId: string, time: string, slots: number, price: number) => void;
-  /** WS6 (15 Dec, draft 0148): shorten inside the booking's own time; the server prices and refuses */
+  /** WS6 (14 Dec, draft 0148): shorten inside the booking's own time; the server prices and refuses */
   onShorten?: (start: string, end: string, expectedPrice: number, requestId: string) => void;
   onCancel: (clubCaused: boolean) => void;
   onNoShow: () => void;
@@ -2272,7 +2272,7 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
   );
 }
 
-/** WS7 (15 Dec): a removal the database refused under its row rules (a revoked member, another club) deletes nothing
+/** WS7 (14 Dec): a removal the database refused under its row rules (a revoked member, another club) deletes nothing
  *  and answers no error. Asking for the deleted row back makes that visible, so it is never reported as saved. Same
  *  finding as Aux's reopen fix in #478. */
 const BLOCK_NOT_REMOVED = "block_not_removed";

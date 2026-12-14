@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc: (fn: strin
 import RescheduleProposal from "./RescheduleProposal";
 import type { Proposal } from "@/lib/reschedule090";
 
-/** WS6 (15 Dec): the player's side of a club's proposed new time, on the website (0149). */
+/** WS6 (14 Dec): the player's side of a club's proposed new time, on the website (0149). */
 const p = (extra: Partial<Proposal> = {}): Proposal => ({ proposal_id: "p1", booking_id: "b1", club_name: "Batroun Padel", status: "open",
   from_court: "Padel 1", from_start: "2026-11-12T16:00:00.000Z", from_end: "2026-11-12T17:00:00.000Z",
   to_court: "Padel 2", to_start: "2026-11-12T17:00:00.000Z", to_end: "2026-11-12T18:00:00.000Z",
