@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
-import { generate, profileTarget, resolvedConfig, verify } from "./release-manifest.mjs";
+import { generate, lockfileProblems, profileTarget, resolvedConfig, verify } from "./release-manifest.mjs";
 
 const reviewed = generate({ profile: "staging", fingerprint: false });
 const now = { ...reviewed, clean: true };
@@ -102,4 +102,13 @@ test("drafts without migration numbers: verify refuses (fail closed); numbered: 
   assert.match(verify(none, { now: { ...now, backend: none.backend }, repoRoot: ROOT }).join(), /no reviewed migration inventory/);
   const r = JSON.parse(fs.readFileSync("release/requirements.json", "utf8"));
   assert.equal(r.backend.stage.numbered, false);   // today: drafts; this test is changed by the PR that numbers them
+});
+
+// 14 Dec (WS16): a fingerprint is taken only from a lockfile-exact node_modules
+test("lockfile problems: a package not in the lockfile, or at another version, refuses the fingerprint", () => {
+  const lock = { "node_modules/a": { version: "1.0.0" }, "node_modules/@s/b": { version: "2.0.0" } };
+  assert.deepEqual(lockfileProblems(lock, [{ path: "node_modules/a", version: "1.0.0" }, { path: "node_modules/@s/b", version: "2.0.0" }]), []);
+  const p = lockfileProblems(lock, [{ path: "node_modules/a", version: "1.0.1" }, { path: "node_modules/react-native-web", version: "0.21.4" }]);
+  assert.equal(p.length, 2);
+  assert.match(p.join(" "), /react-native-web/);
 });

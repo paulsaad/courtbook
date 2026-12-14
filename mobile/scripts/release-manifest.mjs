@@ -29,8 +29,48 @@ export function resolvedConfig(variant) {
   return JSON.parse(sh("npx", ["expo", "config", "--json", "--type", "public"], { env }));
 }
 
+/**
+ * 14 Dec (WS16): the native fingerprint reads node_modules, so a package installed by hand (the layout checks'
+ * react-native-web, a --no-save experiment) changes it without any change to the candidate (119de865 vs 8bc51445 on
+ * the same commit, 14 Dec; npm ls reported nothing, as react-native-web satisfies an optional peer). A fingerprint for a
+ * release decision is taken only when every installed package is in package-lock.json at its version. Otherwise it
+ * refuses: run npm ci in mobile/ first. (A hand-edited file inside a package is not detectable this way: the release
+ * fingerprint is the one the build workflow takes after its own npm ci.)
+ */
+export function lockfileProblems(lockPackages, installed) {
+  // installed: [{ path: "node_modules/x", version }] as found on disk; lockPackages: package-lock.json "packages"
+  const out = [];
+  for (const { path: p, version } of installed) {
+    const e = lockPackages[p];
+    if (!e) out.push(`not in the lockfile: ${p}`);
+    else if (e.version && version && e.version !== version) out.push(`version ${version} instead of ${e.version}: ${p}`);
+  }
+  return out;
+}
+function installedPackages(dir = path.join(mobile, "node_modules"), rel = "node_modules", out = []) {
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return out; }
+  for (const n of names) {
+    if (n.startsWith(".")) continue;
+    if (n.startsWith("@")) { for (const m of fs.readdirSync(path.join(dir, n))) visit(path.join(dir, n, m), `${rel}/${n}/${m}`); }
+    else visit(path.join(dir, n), `${rel}/${n}`);
+  }
+  function visit(d, r) {
+    let pj; try { pj = JSON.parse(fs.readFileSync(path.join(d, "package.json"), "utf8")); } catch { return; }
+    out.push({ path: r, version: pj.version ?? null });
+    installedPackages(path.join(d, "node_modules"), `${r}/node_modules`, out);
+  }
+  return out;
+}
+function assertLockfileExact() {
+  const lock = JSON.parse(fs.readFileSync(path.join(mobile, "package-lock.json"), "utf8")).packages ?? {};
+  const bad = lockfileProblems(lock, installedPackages());
+  if (bad.length) throw new Error(`node_modules does not match package-lock.json (${bad.length}: ${bad.slice(0, 3).join("; ")}): run npm ci in mobile/ before taking the native fingerprint`);
+}
+
 export function generate({ profile, base = null, evidence = null, fingerprint = true } = {}) {
   const target = profileTarget(profile);
+  if (fingerprint) assertLockfileExact();
   const cfg = resolvedConfig(target.variant);
   const approvals = JSON.parse(fs.readFileSync(path.join(mobile, "assets/artwork-approvals.json"), "utf8"));
   const assets = Object.fromEntries(Object.keys(approvals[target.variant === "staging" ? "staging" : "live"].files).map((f) => [f, sha256(f)]));
