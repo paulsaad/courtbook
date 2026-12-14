@@ -197,7 +197,9 @@ export default function Home() {
 
       {userId ? <View style={styles.tiles}><AreasTile userId={userId} /></View> : null}
 
-      {userId ? <AreasQuestionCard userId={userId} /> : null}
+      {/* 15 Dec (WS14): with an upcoming booking, the booking comes first and the areas question after it (it stays, as
+          approved, but no longer pushes the next booking below the fold); without one, the question keeps its place */}
+      {userId && !next ? <AreasQuestionCard userId={userId} /> : null}
 
       {userId ? (
         <View style={styles.section}>
@@ -225,6 +227,8 @@ export default function Home() {
           )}
         </View>
       ) : null}
+
+      {userId && next ? <AreasQuestionCard userId={userId} /> : null}
 
       {userId ? <GamesStrip /> : null}
       {userId ? <YourClubsRow userId={userId} /> : null}
