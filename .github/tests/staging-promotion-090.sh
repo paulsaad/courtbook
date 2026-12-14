@@ -103,7 +103,12 @@ echo "start: 0001–0135 recorded + seed, S1 closed, push off; $money0"
 
 step() { python3 -c "import sys,yaml; w=yaml.safe_load(open('.github/workflows/staging-db.yml')); r=[s['run'] for j in w['jobs'].values() for s in j['steps'] if s.get('name')==sys.argv[1]]; assert len(r)==1, sys.argv[1]; print(r[0])" "$1"; }
 APPLY_SRC=$(step "Apply exactly the migrations named")
-run_apply() { (env MIGRATIONS="$1" AUTHORIZE="$2" EXPECTED_SHA="${PIN-$REVIEWED}" bash -e -c "$APPLY_SRC") 2>&1; }
+# The placement job's backup proof (staging-backup-proof.py, tested on its own) is represented by its three outputs:
+# a verified backup started just after the last migration, unless BOK/BCREATED say otherwise (case G6).
+run_apply() { (env MIGRATIONS="$1" AUTHORIZE="$2" EXPECTED_SHA="${PIN-$REVIEWED}" BACKUP_OK="${BOK-true}" BACKUP_LINE="rehearsal backup" \
+  BACKUP_CREATED="${BCREATED-$(bstart)}" bash -e -c "$APPLY_SRC") 2>&1; }
+# a backup that started just after the last recorded migration (database clock: the cluster runs under libfaketime)
+bstart() { psql -At -d $S -c "select to_char((max(applied_at) + interval '1 second') at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from staging_meta.applied"; }
 phrase() { local f; f=$(ls supabase/migrations/${1}_*.sql); f=$(basename "$f" .sql); echo "apply $1 ${f:5} on staging" | sed 's/_/ /g'; }
 recorded() { psql -At -d $S -c "select count(*) from staging_meta.applied where name like '${1}\_%'"; }
 fp() { psql -At -d "$1" -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep -m1 '^schema ' | cut -d' ' -f2; }
@@ -128,6 +133,10 @@ cp supabase/migrations/0136_club_roles.sql $D/keep136; echo "-- one extra byte" 
 out=$(run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "differs from the reviewed manifest" && [ "$(recorded 0136)" = 0 ]
 ok "G5 a file that is not byte for byte the manifest's: refused before its preflight" $?
 cp $D/keep136 supabase/migrations/0136_club_roles.sql
+out=$(BOK=false run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "0136 needs a verified staging backup" && [ "$(recorded 0136)" = 0 ]
+ok "G6a 0136 without a verified staging backup: refused before its preflight, nothing applied" $?
+out=$(BCREATED=2000-01-01T00:00:00Z run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "applied after the backup started" && [ "$(recorded 0136)" = 0 ]
+ok "G6b 0136 with a backup older than the last applied migration: refused, nothing applied" $?
 # pinned to the reviewed commit (review of #458/#459): no pin, a pin to another commit, and a later commit that changes
 # the file AND the manifest together (consistent, so the byte check alone would pass) are all refused
 out=$(PIN= run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "needs expected_sha" && [ "$(recorded 0136)" = 0 ]
