@@ -45,7 +45,7 @@ export function BookingNotes({ bookingId, tz }: { bookingId: string; tz: string 
   const when = (iso: string) => `${formatInTimeZone(new Date(iso), tz, "d MMM")} ${hhmm(iso, tz)}`;
   const len = text.trim().length;
   return (
-    <section aria-labelledby={`notes-${bookingId}`} data-testid="booking-notes" className="flex flex-col gap-2 rounded-xl border border-grid p-3">
+    <section aria-labelledby={`notes-${bookingId}`} data-testid="booking-notes" className="flex min-w-0 flex-col gap-2 rounded-xl border border-grid p-3">
       <h3 id={`notes-${bookingId}`} className="text-sm font-semibold">Staff notes <span className="font-normal text-muted">(the player never sees them)</span></h3>
       {list === null && !readFailed && <p className="text-sm text-muted" role="status">Reading notes…</p>}
       {readFailed && <p className="text-sm text-muted" role="status">Couldn&apos;t read the notes.</p>}
@@ -67,7 +67,7 @@ export function BookingNotes({ bookingId, tz }: { bookingId: string; tz: string 
       )}
       <label className="text-sm" htmlFor={`note-new-${bookingId}`}>New staff note</label>
       <textarea id={`note-new-${bookingId}`} value={text} onChange={(e) => { setText(e.target.value); setMsg(null); }} rows={2} maxLength={NOTE_MAX + 50}
-        placeholder="For the staff only" className="rounded-xl border border-line-strong p-2 text-base" />
+        placeholder="For the staff only" className="w-full min-w-0 rounded-xl border border-line-strong p-2 text-base" />
       <p className={`text-xs ${len > NOTE_MAX ? "text-danger" : "text-subtle"}`}>{len} / {NOTE_MAX} · a note can&apos;t be edited; add a new one to correct it</p>
       {msg && <p role="alert" className="text-sm font-semibold">{msg}</p>}
       <button type="button" disabled={busy || len === 0 || len > NOTE_MAX} onClick={() => void add()} className={btn2}>{busy ? "Saving…" : "Add note"}</button>

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
-import { accept, decisionText, decline, statusText, type Decision, type Proposal, type Rpc } from "@/lib/reschedule090";
+import { decisionText, readAccept, readDecline, settle, statusText, type Decision, type Proposal } from "@/lib/reschedule090";
 
 export default function RescheduleProposal({ proposal: p, tz }: { proposal: Proposal; tz: string }) {
   const router = useRouter();
@@ -17,11 +17,10 @@ export default function RescheduleProposal({ proposal: p, tz }: { proposal: Prop
   const t = (iso: string) => formatInTimeZone(new Date(iso), tz, "EEE d MMM · HH:mm");
   const hm = (iso: string) => formatInTimeZone(new Date(iso), tz, "HH:mm");
   const money = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
-  const rpc: Rpc = (fn, a) => createClient().rpc(fn, a ?? {});
   const open = p.status === "open" && Date.parse(p.expires_at) > now && result === null;
   async function run(f: () => Promise<Decision>) { setBusy(true); const d = await f(); setResult(d); setBusy(false); router.refresh(); }
   return (
-    <section data-testid="reschedule-proposal" aria-labelledby="rp-title" className="flex flex-col gap-3 rounded-2xl border-2 border-cedar bg-card p-4">
+    <section data-testid="reschedule-proposal" aria-labelledby="rp-title" className="flex flex-col gap-3 rounded-2xl border-2 border-turf bg-card p-4">
       <h2 id="rp-title" className="font-semibold">{open ? `${p.club_name} proposes another time` : "The club's proposal"}</h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="text-sm">
@@ -39,11 +38,11 @@ export default function RescheduleProposal({ proposal: p, tz }: { proposal: Prop
         <>
           <p className="text-xs text-muted">Your booking stays as it is until you accept. The proposed time isn&apos;t held for you: if someone books it first, nothing changes. Open until {t(p.expires_at)}.</p>
           <button type="button" disabled={busy} className="btn btn-primary"
-            onClick={() => { if (window.confirm(`Move your booking?\n\nTo ${t(p.to_start)}–${hm(p.to_end)}, ${p.to_court}, ${money(p.price)}.`)) void run(() => accept(rpc, p.proposal_id)); }}>
+            onClick={() => { if (window.confirm(`Move your booking?\n\nTo ${t(p.to_start)}–${hm(p.to_end)}, ${p.to_court}, ${money(p.price)}.`)) void run(() => settle(() => createClient().rpc("accept_reschedule", { p_proposal: p.proposal_id }), readAccept)); }}>
             {busy ? "Sending…" : "Accept the new time"}
           </button>
           <button type="button" disabled={busy} className="btn btn-secondary"
-            onClick={() => { if (window.confirm("Decline the proposal?\n\nYour booking stays as it is.")) void run(() => decline(rpc, p.proposal_id)); }}>
+            onClick={() => { if (window.confirm("Decline the proposal?\n\nYour booking stays as it is.")) void run(() => settle(() => createClient().rpc("decline_reschedule", { p_proposal: p.proposal_id }), readDecline)); }}>
             Keep my booking
           </button>
         </>
