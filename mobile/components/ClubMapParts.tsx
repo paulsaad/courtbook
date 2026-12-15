@@ -150,13 +150,19 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 export const UNPLACED_SHOWN = 8;
 /** Above the map, kept to what changes what the player sees (13 Dec: the reading time moved under the map, so the map
  *  starts right under the folded filter bar): abroad, empty, and a one-line pointer to clubs listed under the map. */
-export function MapNotes({ placed, unplaced, outside }: { placed: number; unplaced: number; outside: boolean }) {
-  if (!outside && !(unplaced > 0 && placed > 0) && !(placed === 0 && unplaced === 0)) return null;
+export function MapNotes({ placed, unplaced, outside, loading = false }: { placed: number; unplaced: number; outside: boolean; loading?: boolean }) {
+  // 16 Dec (WS1): the map is always drawn; these lines say what it can and cannot show, above it
+  const none = !loading && placed === 0 && unplaced === 0;
+  const notYet = !loading && placed === 0 && unplaced > 0;
+  const some = !loading && placed > 0 && unplaced > 0;
+  if (!outside && !loading && !none && !notYet && !some) return null;
   return (
     <View style={styles.notes} testID="map-notes">
       {outside ? <Text variant="caption" testID="map-outside">You seem to be outside Lebanon, so the map shows all of Lebanon.</Text> : null}
-      {unplaced > 0 && placed > 0 ? <Text variant="caption" testID="map-unplaced-hint">{`${unplaced} ${unplaced === 1 ? "club isn't" : "clubs aren't"} on the map yet: listed under the map.`}</Text> : null}
-      {placed === 0 && unplaced === 0 ? <Text testID="map-empty">No clubs match these choices. Try another day, sport or area.</Text> : null}
+      {loading ? <Text variant="caption" testID="map-loading">Loading clubs for the map…</Text> : null}
+      {some ? <Text variant="caption" testID="map-unplaced-hint">{`${unplaced} ${unplaced === 1 ? "club isn't" : "clubs aren't"} on the map yet: listed under the map.`}</Text> : null}
+      {notYet ? <Text variant="caption" testID="map-none-placed">{`${unplaced === 1 ? "The club that matches isn't" : `The ${unplaced} clubs that match aren't`} on the map yet: listed under the map.`}</Text> : null}
+      {none ? <Text testID="map-empty">No clubs match these choices. Try another day, sport or area.</Text> : null}
     </View>
   );
 }
