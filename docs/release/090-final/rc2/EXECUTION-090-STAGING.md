@@ -1,6 +1,6 @@
 # 0.9.0 on staging: execution instructions (Main, 15 Dec)
 
-> **Revision 2 (15 Dec, review of revision 1).** The freeze waits for the successor pair that adds the stage attestation (`docs/release/STAGE-ATTESTATION-090.md` in that pair). Until it exists and is reviewed, every hash below that names #494/#495 (`936bf538`, `5ed3368a`) is replaced by the successor's. Steps 5 and 7 now follow the producer/consumer contract proposed to Aux. Runs are named by **run ID**, the number in the run's address (`…/actions/runs/<run ID>`), wherever a guard reads them. The **run number** (`#N` in the run list) is never used by a guard.
+> **Revision 2 (15 Dec, review of revision 1).** The freeze waits for the successor pair that adds the stage attestation (`docs/release/STAGE-ATTESTATION-090.md` in that pair). Until it exists and is reviewed, every hash below that names #494/#495 (`936bf538`, `5ed3368a`) is replaced by the successor's. Steps 5 and 7 follow the shared stage-attestation contract (version 3, the review's decisions of 15 Dec: 24 h, Main's record fields and artifact name, the digest over names and recorded commits). Runs are named by **run ID**, the number in the run's address (`…/actions/runs/<run ID>`), wherever a guard reads them. The **run number** (`#N` in the run list) is never used by a guard.
 
 **Nothing in this document is authorized or has been run.** Each step marked **AUTH** needs Paul's own separate "yes" in chat, or his own click in GitHub. A yes to one step is never a yes to the next. Payments, push notifications, photo uploads and anything on production (live database, live website, store apps) are **outside** this sequence.
 
@@ -95,7 +95,8 @@ Main then does exactly this, and nothing else:
    - `connected as postgres to postgres`
    - `staging marker present: t`
 4. **"Migrations on this branch not yet applied"** lists exactly 0136 … 0149, the 14 files of the manifest, and nothing else.
-5. **"Report"**: `migrations applied: … 0135_push_token_possession.sql`.
+5. **"Report"**: `migrations applied: 127 0001_… … 0135_push_token_possession.sql` (127 recorded at stage 0135: 0001–0135, the retired numbers have no file).
+6. **"Stage attestation"**: `STAGE ATTESTATION: staging=0135 contiguous=yes applied=127 …`.
 
 **If step 1 is red with "STAGING_DB_URL is not the staging project's Session pooler endpoint (…)".** The secret in the `staging-db` environment is not the exact Session pooler string. Fix the secret, never the workflow:
 1. Supabase → staging project → **Connect** → **Session pooler** → copy the URI.
@@ -202,10 +203,10 @@ Every one of these runs, even a red one, ends with the step **"Stage attestation
 
 1. **Paul runs `check`** (read only). Expected:
    - "Migrations on this branch not yet applied" shows `(none: every migration on this branch is applied; highest applied 0149)`;
-   - Report shows `… 0149_internal_helper_grants.sql`.
+   - Report shows `migrations applied: 141 … 0149_internal_helper_grants.sql` (141 at stage 0149: the 127, plus 0136–0149).
 2. **Paul runs `verify`** with `confirm_ref` = `pwznauyioqykdwodwpvx`. The API, smoke and cancel checks must all be green.
 3. **Paul runs `stage_attest`** (read only, environment `staging-db`). It must be green, and its step **"Stage attestation"** must show:
-   - `STAGE ATTESTATION: staging=0149 contiguous=yes applied=… applied_sha256=<64 hex> read_at=… run_id=<run ID> run_number=<#N>`;
+   - `STAGE ATTESTATION: staging=0149 contiguous=yes applied=141 applied_sha256=<64 hex> read_at=… run_id=<run ID> run_number=<#N>`;
    - in the run summary, the same values with `"ok": true`, `"read_only": "on"`, `"isolation": "repeatable read"`, `"project_ref": "pwznauyioqykdwodwpvx"`, and empty `gaps` and `unknown_names`.
 4. **Paul says:** `record staging 0149 from run <run ID of the stage_attest run>`
 5. **Main writes record 4.** One commit on `int/pilot-26nov-staging`, by fast-forward on the frozen numbered commit. It changes only `.github/tests/website-stage-compat/deployed-stages.txt`, replacing the single line `staging=0135` with exactly these three lines, in this order (the format agreed with Aux):
@@ -272,8 +273,9 @@ Only after step 5. The 0.9.0 website needs 0149; at 0135 it is refused by design
   - a staging-db run is still in progress;
   - a run that connected has no attestation;
   - the record is not CONSISTENT with the newest attestation;
-  - the newest attestation is older than **72 hours**.
-- **Before each build or update, Paul runs `stage_attest` once** (read only) if the last one is older than that.
+  - the newest attestation is older than **24 hours** (decision of 15 Dec);
+  - the newest staging-db run has no attestation, for example a run refused before it connected.
+- **Before the staging build campaign, and before any build or update more than 24 hours after the last one, Paul runs `stage_attest` once** (read only). It must be the newest staging-db run when the build starts.
 
 Builds still need their own authorization.
 
