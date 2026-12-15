@@ -12,7 +12,7 @@ cleanup() { [ -n "${MOCK:-}" ] && kill "$MOCK" 2>/dev/null; rm -rf "$TMP" "/tmp/
 trap cleanup EXIT
 ok() { n=$((n+1)); if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; FAILS=$((FAILS+1)); sed 's/^/        | /' "$TMP/last.out" 2>/dev/null | tail -6; fi; }
 q() { psql -X -At -d $S -c "$1" 2>&1; }
-DBL="postgresql://$PGUSER:$PGPASSWORD@127.0.0.1:5432/$S?sslmode=disable"
+DBL="postgresql://$PGUSER:$PGPASSWORD@127.0.0.1:${PGPORT:-5432}/$S?sslmode=disable"
 b64() { printf '%s' "$1" | base64 -w0 | tr '+/' '-_' | tr -d '='; }
 KEY_OK="$(b64 '{"alg":"HS256"}').$(b64 '{"ref":"pwznauyioqykdwodwpvx","role":"service_role"}').c2ln"
 API=https://pwznauyioqykdwodwpvx.supabase.co
@@ -30,7 +30,7 @@ V="revoke club fixture sessions on staging"; C="recover club fixture dfx-090-clu
 
 # ---- build: club090 made to look like staging
 psql -q -d postgres -c "drop database if exists $S" -c "create database $S template club090" >/dev/null || exit 2
-q "create schema staging_meta; create table staging_meta.applied (name text primary key, sha text, applied_at timestamptz default now()); insert into staging_meta.applied values ('0135_push_token_possession.sql', 'rehearsal')" >/dev/null
+q "create schema staging_meta; create table staging_meta.applied (name text primary key, sha text, applied_at timestamptz default now()); insert into staging_meta.applied values ('0135_push_token_possession.sql', 'rehearsal'), ('0149_internal_helper_grants.sql', 'rehearsal')" >/dev/null
 q "alter table auth.users add column if not exists email_confirmed_at timestamptz, add column if not exists created_at timestamptz default now(), add column if not exists encrypted_password text" >/dev/null
 q "create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade, created_at timestamptz default now());
    create table auth.refresh_tokens (id bigserial primary key, token text, user_id varchar(255), session_id uuid references auth.sessions(id) on delete cascade, revoked boolean default false)" >/dev/null
@@ -49,7 +49,18 @@ ok "R5 an edited load.sql (not the reviewed sha256): refused" $([ $rc -ne 0 ] &&
 q "update auth.users set email = 'club.owner.g1@courtbook.test' where id = '11111111-2222-4333-8444-555555555555'" >/dev/null
 run load "$L" "g1 $T0"; ok "R6 a real account already uses a fixture e-mail: refused before any sign-in" $(grep -q "another account already uses" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df09%'")" = 0 ] && echo 0 || echo 1)
 q "update auth.users set email = 'real.person@example.test' where id = '11111111-2222-4333-8444-555555555555'" >/dev/null
+# WS5 (13 Dec): an 0.8.0 device fixture account (dfx-080) still on the database: the 0.9.0 load is refused before any sign-in
+q "insert into auth.users (id, email, email_confirmed_at) values ('de00000a-0000-4000-8000-0000000000da', 'device.alpha@courtbook.test', now())" >/dev/null
+run load "$L" "g1 $T0"; ok "R7 an 0.8.0 device fixture account still exists: refused before any sign-in (the two never coexist)" $(grep -q "0.8.0 device fixture" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df09%'")" = 0 ] && echo 0 || echo 1)
+q "delete from auth.users where id = 'de00000a-0000-4000-8000-0000000000da'" >/dev/null
+# WS5 (13 Dec): a staging database part-way through the 0.9.0 promotion (0136–0148 recorded, not 0149): refused before
+# any sign-in (the drafts' functions exist from 0137 on, so the earlier check alone would have let the sign-ins happen)
+q "delete from staging_meta.applied where name = '0149_internal_helper_grants.sql'" >/dev/null
+run load "$L" "g1 $T0"; ok "R8 staging part-way through the promotion (0149 not recorded): refused before any sign-in" $(grep -q "not at the full 0.9.0 stage" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df09%'")" = 0 ] && echo 0 || echo 1)
+q "insert into staging_meta.applied values ('0149_internal_helper_grants.sql', 'rehearsal')" >/dev/null
 
+psql -X -At -F'|' -d $S -f docs/release/device-fixtures/ws5-090/fixture_census_090.sql | cut -d'|' -f1,3,4 > "$TMP/census.before"
+psql -X -q --csv -d $S -f docs/release/device-fixtures/census-v2/fixture_census_v2_090.sql > "$TMP/census2.before"
 # ---- load, verify, check
 run load "$L" "g1 $T0"; ok "L1 load g1: nine sign-ins through the API, one transaction, verify 40 checks passed" $([ $? -eq 0 ] && grep -q "checks passed" "$TMP/last.out" && [ "$(q "select count(*) from auth.users where id::text like 'df090100-%' and email_confirmed_at is not null")" = 9 ] && echo 0 || echo 1)
 run verify "" "g1 $T0"; ok "L2 verify alone (read only) passes" $([ $? -eq 0 ] && echo 0 || echo 1)
@@ -66,6 +77,16 @@ run revoke "$V" "g1"; ok "S1 revoke ends the nine sessions and their refresh tok
 q "insert into auth.sessions (user_id) select id from auth.users where id::text like 'df090100-%'" >/dev/null
 run retire "$R" "g1"; ok "T1 retire g1: no sign-in, no session left, clubs hidden" $([ $? -eq 0 ] && grep -q "retired (no sign-in, no session, clubs hidden)" "$TMP/last.out" && echo 0 || echo 1)
 ok "T2 everything outside the fixture identical after load and retire (bookings, ledger, clubs, accounts)" $([ "$(outside)" = "$OUT0" ] && echo 0 || echo 1)
+# WS5 (13 Dec): the read-only census Paul runs on staging (docs/release/device-fixtures/ws5-090/fixture_census_090.sql):
+# every public table's non-fixture rows (count and content hash) identical before the load and after the retirement
+CEN=docs/release/device-fixtures/ws5-090/fixture_census_090.sql
+psql -X -At -F'|' -d $S -f $CEN | cut -d'|' -f1,3,4 > "$TMP/census.after"
+ok "T2b census: every public table's other rows identical before load and after retire ($(wc -l < "$TMP/census.after") tables)" $(diff -q "$TMP/census.before" "$TMP/census.after" >/dev/null && echo 0 || { diff "$TMP/census.before" "$TMP/census.after" | head -4 > "$TMP/last.out"; echo 1; })
+# WS1 (13 Dec): census v2 (transitive ownership, schedule-aware) agrees: every difference explained
+psql -X -q --csv -d $S -f docs/release/device-fixtures/census-v2/fixture_census_v2_090.sql > "$TMP/census2.after"
+python3 -I docs/release/device-fixtures/census-v2/compare_census_v2.py "$TMP/census2.before" "$TMP/census2.after" > "$TMP/last.out" 2>&1; rc2=$?
+ok "T2c census v2: PASS before load / after retire, and the retired fixture is still counted (direct $(awk -F, '$1=="T"&&$2=="clubs"{print $3}' "$TMP/census2.after") clubs)" \
+  $([ $rc2 -eq 0 ] && [ "$(awk -F, '$1=="T"&&$2=="clubs"{print $3}' "$TMP/census2.after")" -ge 1 ] && echo 0 || echo 1)
 run retire "$R" "g1"; ok "T3 retiring again: nothing to do" $([ $? -eq 0 ] && echo 0 || echo 1)
 
 # ---- recovery: a load that fails after its sign-ins (here: the transaction refused by a planted conflict)

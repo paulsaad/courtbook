@@ -22,6 +22,7 @@ import { DESK_UNCONFIRMED, DESK_UNREACHABLE, deskStateShown, landed, type Reader
 import { ALREADY_SAVED, DESK_UPDATE_REQUIRED, DISCARD_SAVED, DISCARD_UNKNOWN, PENDING_EXPIRED, REQUEST_CONFLICT, SAVED_AFTER_DROP, beginSubmission, bookWalkIn, deskScope, purgeForeign, readPending, requestLanded, resolveSubmission, type StoredPending } from "./walkInRequest";
 import { changedElsewhere, describeChange, type Current } from "./changed";
 import { moveBooking } from "./moveBooking";
+import { BookingNotes, ShortenPanel, shortenErrorText } from "./ReceptionPanels";
 import { sportLabel } from "@/lib/labels";
 
 type Props = { club: Club; courts: Court[]; bookings: Booking[]; blocks: Block[]; date: string; view: StaffView; sport: string | null; court: string | null; loadFailed?: boolean; sportNames: Record<string, string>;
@@ -155,6 +156,17 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   const returnTo = useRef<{ kind: "cell"; courtId: string; row: number } | { kind: "week"; day: string; time: string } | { kind: "search" } | null>(null);
   const savedFocus = useRef<{ courtId: string; day: string; time: string } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  // WS5 (14 Dec): the toolbar stays pinned while it is short. With large text on a phone it grew to 513 px (135 %) and
+  // 786 px (200 %) of an 844 px screen, covering the calendar it belongs to; then it scrolls with the page instead.
+  const headerRef = useRef<HTMLElement>(null);
+  const [pinHeader, setPinHeader] = useState(true);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const check = () => setPinHeader(el.getBoundingClientRect().height <= window.innerHeight * 0.4);
+    const ro = new ResizeObserver(check); ro.observe(el); window.addEventListener("resize", check); check();
+    return () => { ro.disconnect(); window.removeEventListener("resize", check); };
+  }, []);
   const weekRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // arriving from the All courts week: start on that time (first court)
@@ -862,6 +874,10 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                   deskBookingErrorText, { find: (db) => landed.status(db, sheet.booking.id, "cancelled"), shows: "this booking as cancelled" })}
                 onNoShow={() => run(() => createClient().rpc("mark_no_show", { p_booking: sheet.booking.id }),
                   deskMarkErrorText, { find: (db) => landed.status(db, sheet.booking.id, "no_show"), shows: "this booking as a no-show" })}
+                onShorten={inWorkspace ? (s0, e0, price, req) => run(() => createClient().rpc("shorten_booking", {
+                    p_booking: sheet.booking.id, p_start: s0, p_end: e0, p_expected_price: price,
+                    p_seen_start: sheet.booking.start_at, p_seen_end: sheet.booking.end_at, p_request: req }),
+                  shortenErrorText, { find: (db) => landed.moved(db, sheet.booking.id, sheet.booking.court_id!, s0, e0), shows: `this booking at ${hhmm(s0, club.timezone)}–${hhmm(e0, club.timezone)}` }) : undefined}
                 desk={inWorkspace ? {
                   mark: marks.get(sheet.booking.id) ?? null,
                   onArrived: () => run(() => createClient().rpc("mark_arrived", { p_booking: sheet.booking.id }), deskMarkErrorText),
@@ -878,7 +894,8 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
               <div className="flex flex-col gap-3">
                 <h2 className="text-lg font-semibold">{sheet.block.reason ?? "Blocked"}</h2>
                 <p className="text-sm text-muted">{courtName(sheet.block.court_id)} · {hhmm(sheet.block.start_at, club.timezone)}–{hhmm(sheet.block.end_at, club.timezone)}</p>
-                <button disabled={busy} onClick={() => run(() => createClient().from("blocks").delete().eq("id", sheet.block.id), undefined, { find: (db) => landed.blockGone(db, sheet.block.id), shows: "this block as removed" })} className={secondaryDanger}>Remove block</button>
+                <button disabled={busy} onClick={() => run(() => removeBlock(sheet.block.id), (m) => (m.includes(BLOCK_NOT_REMOVED) ? BLOCK_NOT_REMOVED_TEXT : friendlyError(m)),
+                  { find: (db) => blockGoneForMember(db, sheet.block.id, club.id), shows: "this block as removed" })} className={secondaryDanger}>Remove block</button>
               </div>
             )}
 
@@ -913,7 +930,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col lg:max-w-[1600px] lg:flex-row">
       {/* desktop: the calendar column scrolls on its own beside the panel; phones: no wrapper box */}
       <div className={`contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col ${inWorkspace ? "lg:h-dvh" : "lg:h-[calc(100vh-4rem)]"}`}>
-      <header className="sticky top-0 z-10 bg-paper/95 backdrop-blur lg:static lg:shrink-0">
+      <header ref={headerRef} data-pinned={pinHeader ? "yes" : "no"} className={`${pinHeader ? "sticky top-0 z-10" : "relative"} bg-paper/95 backdrop-blur lg:static lg:shrink-0`}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pt-3 text-sm">
           {inWorkspace ? <span /> : <Link href="/" className="text-muted">‹ {club.name}</Link>}
           <div className="flex flex-wrap gap-x-4 gap-y-1">{/* on desktop these two are in the staff bar (WorkNav); in the workspace, in its navigation */}{!inWorkspace && <><Link href={`/staff/${club.slug}/payments`} className="text-muted lg:hidden">Payments</Link><Link href={`/staff/${club.slug}/settings`} className="text-muted lg:hidden">Settings</Link></>}<button onClick={() => openSheet({ kind: "close" })} className="text-danger">Close courts…</button></div>
@@ -933,7 +950,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
               </div>
             </div>
           )}
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <Link href={nav(shiftDate(date, view === "week" ? -7 : -1))} aria-label={view === "week" ? "Previous week" : "Previous day"} className="grid h-10 w-10 place-items-center rounded-full border border-grid bg-white text-lg">‹</Link>
             <Link href={nav(todayIn(club.timezone))} className={`h-10 rounded-full px-3 text-sm leading-10 ${isToday ? "text-muted" : "border border-grid bg-white"}`}>{view === "week" ? "This week" : "Today"}</Link>
             <Link href={nav(shiftDate(date, view === "week" ? 7 : 1))} aria-label={view === "week" ? "Next week" : "Next day"} className="grid h-10 w-10 place-items-center rounded-full border border-grid bg-white text-lg">›</Link>
@@ -941,15 +958,17 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         </div>
         {/* wraps only when the switcher and the key do not fit side by side (360-px phones; W1) */}
         <div className="flex flex-wrap items-center justify-between gap-y-2 px-4 pb-2">
-          <div className="flex rounded-full border border-grid bg-white p-0.5 text-sm">
+          <div className="flex flex-wrap rounded-[22px] border border-grid bg-white p-0.5 text-sm">
             {/* review 10 Dec: in the workspace the all-courts calendar comes first (it is where a workspace calendar opens) */}
-            {inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-ink text-white" : ""}`}>Courts</Link>}
-            <Link href={q(todayIn(club.timezone), "now", sport)} className={`rounded-full px-4 py-1.5 ${view === "now" ? "bg-ink text-white" : ""}`}>Now</Link>
-            {!inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-ink text-white" : ""}`}>Courts</Link>}
-            <Link href={q(date, "week", sport, weekCourt?.id)} className={`rounded-full px-4 py-1.5 ${view === "week" ? "bg-ink text-white" : ""}`}>Week</Link>
-            <Link href={q(date, "list", sport)} className={`rounded-full px-4 py-1.5 ${view === "list" ? "bg-ink text-white" : ""}`}>List</Link>
+            {inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-turf text-white" : ""}`}>Courts</Link>}
+            <Link href={q(todayIn(club.timezone), "now", sport)} className={`rounded-full px-4 py-1.5 ${view === "now" ? "bg-turf text-white" : ""}`}>Now</Link>
+            {!inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-turf text-white" : ""}`}>Courts</Link>}
+            <Link href={q(date, "week", sport, weekCourt?.id)} className={`rounded-full px-4 py-1.5 ${view === "week" ? "bg-turf text-white" : ""}`}>Week</Link>
+            <Link href={q(date, "list", sport)} className={`rounded-full px-4 py-1.5 ${view === "list" ? "bg-turf text-white" : ""}`}>List</Link>
           </div>
-          <div className="flex items-center gap-3 text-xs text-muted">
+          {/* WS3 (14 Dec): wraps when the calendar column is narrow (1024 px with the sidebar and the side panel), instead of
+              running the key into the side panel */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
             {(view === "grid" || view === "list") && (
               <FindBooking
                 inputRef={searchRef} value={find} onChange={setFind} results={found} courtName={courtName} tz={club.timezone}
@@ -970,7 +989,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             {lastUpdated && <span className="hidden lg:inline" aria-live="polite">Updated {lastUpdated}</span>}
             {/* the colour key; desktop explains every state drawn (Phase I-2c), phones keep the short key */}
             {!weekAll && (
-              <span className="flex items-center gap-3 lg:text-[13px]">
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1 lg:text-[13px]">
                 <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-turf" />app</span>
                 <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-sand" />desk</span>
                 <span className="hidden items-center gap-1 lg:flex"><i className="inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-turf bg-white" />being paid</span>
@@ -983,25 +1002,25 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         </div>
         {sports.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
-            <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All sports</Link>
+            <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All sports</Link>
             {sports.map((sp) => (
-              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
+              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
             ))}
           </div>
         )}
         {(view === "grid" || view === "list") && bySport.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3" aria-label="Show courts">
-            <Link href={q(date, view, sport)} aria-current={!oneCourt ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!oneCourt ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All courts</Link>
+            <Link href={q(date, view, sport)} aria-current={!oneCourt ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!oneCourt ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All courts</Link>
             {bySport.map((c) => (
-              <Link key={c.id} href={q(date, view, sport, c.id)} aria-current={oneCourt?.id === c.id ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${oneCourt?.id === c.id ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{c.name}</Link>
+              <Link key={c.id} href={q(date, view, sport, c.id)} aria-current={oneCourt?.id === c.id ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${oneCourt?.id === c.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>
             ))}
           </div>
         )}
         {view === "week" && courts.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
-            <Link href={q(date, "week", sport, "all")} className={`hidden min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 lg:block ${weekAll ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All courts</Link>
+            <Link href={q(date, "week", sport, "all")} className={`hidden min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 lg:block ${weekAll ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>All courts</Link>
             {courts.map((c) => (
-              <Link key={c.id} href={q(date, "week", sport, c.id)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${weekCourt?.id === c.id ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{c.name}</Link>
+              <Link key={c.id} href={q(date, "week", sport, c.id)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${weekCourt?.id === c.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>
             ))}
           </div>
         )}
@@ -1238,7 +1257,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate">{r.c.name ?? "Player"}</div>
-                <div className="text-sm"><span className="font-semibold uppercase tracking-wide">Cancelled</span>{r.c.cancelled_at ? ` · ${cancelledWhen(r.c.cancelled_at, date, club.timezone)}` : ""}</div>
+                <div className="truncate text-sm"><span className="font-semibold uppercase tracking-wide">Cancelled</span>{r.c.cancelled_at ? ` · ${cancelledWhen(r.c.cancelled_at, date, club.timezone)}` : ""}</div>
               </div>
             </li>
           ) : r.kind === "block" ? (
@@ -1264,7 +1283,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{r.b.guest_name ?? r.b.player_name ?? "Player"}</div>
-                  {r.b.guest_phone && <div className="text-sm text-muted">{r.b.guest_phone}</div>}
+                  {r.b.guest_phone && <div className="truncate text-sm text-muted">{r.b.guest_phone}</div>}
                 </div>
                 <span className="hidden shrink-0 text-sm text-muted lg:inline">{bookingType(r.b)}</span>
               </button>
@@ -1287,7 +1306,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         >
           {sheet ? (
             <div ref={dialogRef} role="dialog" aria-modal={isDesktop ? "false" : "true"} aria-label={sheetTitle(sheet)}
-              className={isDesktop ? "flex min-h-0 flex-1 flex-col outline-none" : "sheet-enter w-full max-w-lg rounded-t-2xl bg-white px-5 pb-8 pt-3 shadow-2xl outline-none"}
+              className={isDesktop ? "flex min-h-0 flex-1 flex-col outline-none" : "sheet-enter max-h-[calc(100dvh-0.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl bg-white px-5 pb-8 pt-3 shadow-2xl outline-none"}
               onClick={(e) => e.stopPropagation()}>
               <div className={isDesktop ? "flex items-center justify-between border-b border-grid px-5 py-3" : "mx-auto mb-4 h-1 w-10 rounded-full bg-grid"}>
                 {isDesktop && <h2 className="text-lg font-semibold">{sheetTitle(sheet)}</h2>}
@@ -1624,7 +1643,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
 
           {times.map((t, i) => (
             <div key={t} className="contents">
-              <div className="sticky left-0 z-10 bg-paper pr-1 text-right text-[11px] text-muted lg:text-[13px]" style={{ height: rowPx, gridColumn: 1, gridRow: i + 2 }}>
+              <div className="sticky left-0 z-10 bg-paper pr-1 text-right text-[12px] text-muted lg:text-[13px]" style={{ height: rowPx, gridColumn: 1, gridRow: i + 2 }}>
                 {i % labelEvery === 0 ? t : ""}
               </div>
               {days.map((d, di) => {
@@ -1641,7 +1660,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
                             data-draft={inDraft ? "true" : undefined} data-past={past ? "true" : undefined}
                             className={`relative border-l focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf disabled:cursor-not-allowed ${inDraft ? "border-x-2 border-dashed border-draft bg-draft-soft" : `border-b border-grid/60 bg-white ${past ? PAST_BG_LG : ""}`} ${head ? "border-t-2" : ""} ${inDraft && m + club.slot_minutes === draft.endMin ? "border-b-2" : ""}`}
                             style={place}>
-                      {head && <span aria-hidden="true" className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[10px] font-semibold leading-tight text-draft">Not saved</span>}
+                      {head && <span aria-hidden="true" className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[12px] font-semibold leading-tight text-draft">Not saved</span>}
                     </button>
                   );
                 }
@@ -1665,7 +1684,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
                           className={`relative border-l border-grid/60 focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf lg:bg-transparent ${head ? "border-t" : ""} ${b.status === "pending" ? "border-dashed bg-sand/40" : b.source === "app" ? "bg-turf-soft" : "bg-sand"}`}
                           style={place}>
                     {head && (
-                      <span className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[10px] font-medium leading-tight lg:hidden">
+                      <span className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[12px] font-medium leading-tight lg:hidden">
                         {b.status === "pending" ? "pay…" : who(b).split(" ")[0]}
                       </span>
                     )}
@@ -2084,7 +2103,7 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
         <div ref={lengthRef} className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Booking length">
           {bookOpts.map((n) => (
             <button type="button" key={n} role="radio" aria-checked={slots === n} onClick={() => { setWish(n); if (n !== slots) setTouched(true); }}
-                    className={`rounded-xl border py-2 text-sm ${slots === n ? "border-ink bg-ink text-white" : "border-grid"}`}>
+                    className={`rounded-xl border py-2 text-sm ${slots === n ? "border-turf bg-turf text-white" : "border-grid"}`}>
               {fmtDur(n * club.slot_minutes)}
             </button>
           ))}
@@ -2110,9 +2129,11 @@ function startsToday(b: Booking, club: Club): boolean {
   return bookingDate(b.start_at, club.timezone) === todayIn(club.timezone);
 }
 
-function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel, onNoShow, desk }: {
+function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel, onNoShow, desk, onShorten }: {
   club: Club; courts: Court[]; booking: Booking; times: string[]; busy: boolean;
   onMove: (courtId: string, time: string, slots: number, price: number) => void;
+  /** WS6 (14 Dec, draft 0148): shorten inside the booking's own time; the server prices and refuses */
+  onShorten?: (start: string, end: string, expectedPrice: number, requestId: string) => void;
   onCancel: (clubCaused: boolean) => void;
   onNoShow: () => void;
   /** R4 (0.9.0 workspace): check-in and undoing a no-show */
@@ -2120,7 +2141,8 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
     /** E3: a checked-in booking's exceptional cancellation (manager or owner, a reason) */
     canCancelArrived?: boolean; onCancelArrived?: (reason: string) => void };
 }) {
-  const [mode, setMode] = useState<"view" | "move" | "cancel" | "cancel_arrived">("view");
+  const [mode, setMode] = useState<"view" | "move" | "cancel" | "cancel_arrived" | "shorten">("view");
+  const [ended] = useState(() => new Date(b.end_at).getTime() <= Date.now());
   const [arrivedReason, setArrivedReason] = useState("");
   const checkedIn = Boolean(desk?.mark?.arrived_at) && b.status === "confirmed";
   const [courtId, setCourtId] = useState(b.court_id!);
@@ -2174,12 +2196,20 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
                 && <button disabled={busy} onClick={desk.onUndoNoShow} className="min-h-11 text-sm text-turf underline">Undo no-show (they came)</button>}</p>
           )}
           <button disabled={busy} onClick={() => setMode("move")} className={secondary}>Move</button>
+          {onShorten && !ended && b.status === "confirmed" && b.court_id && <button disabled={busy} onClick={() => setMode("shorten")} className={secondary}>Shorten</button>}
           {started && !(desk?.mark?.arrived_at) && <button disabled={busy} onClick={onNoShow} className={secondary}>Mark no-show</button>}
           {!checkedIn && <button disabled={busy} onClick={() => setMode("cancel")} className={secondaryDanger}>Cancel booking</button>}
           {checkedIn && (desk?.canCancelArrived
             ? <button disabled={busy} onClick={() => setMode("cancel_arrived")} className={secondaryDanger}>Cancel after check-in…</button>
             : <p className="text-sm text-muted">Checked in: only a manager or the owner can cancel this booking, with a reason.</p>)}
         </>
+      )}
+
+      {mode === "view" && desk && <BookingNotes bookingId={b.id} tz={club.timezone} />}
+
+      {mode === "shorten" && onShorten && (
+        <ShortenPanel booking={b} grid={club.slot_minutes} minMinutes={club.min_booking_minutes} tz={club.timezone} busy={busy}
+          onShorten={onShorten} onClose={() => setMode("view")} />
       )}
 
       {mode === "cancel_arrived" && (
@@ -2251,6 +2281,28 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
       )}
     </div>
   );
+}
+
+/** WS7 (14 Dec): a removal the database refused under its row rules (a revoked member, another club) deletes nothing
+ *  and answers no error. Asking for the deleted row back makes that visible, so it is never reported as saved. Same
+ *  finding as Aux's reopen fix in #478. */
+const BLOCK_NOT_REMOVED = "block_not_removed";
+const BLOCK_NOT_REMOVED_TEXT = "The block was not removed. You may no longer have access to this club's calendar: reload the page.";
+async function removeBlock(id: string): Promise<{ error: { message: string } | null }> {
+  const { data, error } = await createClient().from("blocks").delete().eq("id", id).select("id");
+  if (error) return { error };
+  return Array.isArray(data) && data.length === 1 ? { error: null } : { error: { message: BLOCK_NOT_REMOVED } };
+}
+
+/** Not visible is not proof it is gone: staff read blocks only while they are staff (0068). A member removed from the
+ *  club sees nothing, so membership is read afresh before the calendar is said to show the block removed (as Aux's
+ *  #478 fix in the app). Not a member any more → null (unknown), so the refusal's own words are shown. */
+async function blockGoneForMember(db: Reader, blockId: string, clubId: string): Promise<boolean | null> {
+  const gone = await landed.blockGone(db, blockId);
+  if (gone !== true) return gone;
+  const { data, error } = await createClient().rpc("my_clubs", {});
+  if (error) return null;
+  return ((data ?? []) as { club_id: string }[]).some((m) => m.club_id === clubId) ? true : null;
 }
 
 type MoveQuote = { state: "idle" | "loading" | "failed" } | { state: "ready"; current: number; next: number; kind: "same" | "reprice" | "agreement" | "refused" };

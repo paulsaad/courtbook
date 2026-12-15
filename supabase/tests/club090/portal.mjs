@@ -490,7 +490,7 @@ try {
     const after = Number(sql("select count(*) from club_ledger where kind = 'payment'"));
     ok("M1 reception: a double tap on Record (card) records ONE payment", after - before === 1, `${label}: ${after - before} new rows`);
     { const said = await page.locator('[role=status]').first().innerText().catch(() => "");
-      ok("M2 ...and the page says so above the list (the paid row has left it)", /Recorded\. Still owed on this booking: \$0\.00|Already recorded .*Nothing was added/.test(said), said); }
+      ok("M2 ...and the page says so above the list (the paid row has left it)", /Recorded\. Left to pay on this booking: \$0\.00|Already recorded .*Nothing was added/.test(said), said); }
     const cash = page.locator('form[aria-label^="Record a payment"]').first();
     await cash.locator("select").selectOption("cash"); await cash.getByRole("button", { name: "Record" }).click(); await page.waitForTimeout(1500);
     ok("M3 cash without an open drawer: refused by name, nothing recorded", (await page.locator("text=Open your cash drawer first").count()) >= 1 && Number(sql("select count(*) from club_ledger where kind = 'payment'")) === after);
@@ -574,7 +574,7 @@ try {
   // ---- who may open the workspace at all (URL and club id tampering)
   // "404" = the not-found page and nothing of the club: the app's root loading.tsx streams the shell first, so Next.js
   // answers HTTP 200 with the not-found page (noindex) — the same as every other not-found page in the app.
-  const cedarsWords = ["Cedars Sports Club", "Money at the desk", "Still owed", "Today's bookings", "Walk-in"];
+  const cedarsWords = ["Cedars Sports Club", "Money at the desk", "Owed for completed bookings", "Today's bookings", "Walk-in"];
   for (const [who, p, want] of [["player", "/staff/cedars/overview", 404], ["other", "/staff/cedars/overview", 404], ["other", "/staff/tripoli-tennis/overview", 200],
                                 ["admin", "/staff/cedars/overview", 404], ["player", "/staff/cedars/money", 404], ["manager", "/staff/tripoli-tennis/reports", 200]]) {
     const { ctx, page } = await as(who); const st = await go(page, p);

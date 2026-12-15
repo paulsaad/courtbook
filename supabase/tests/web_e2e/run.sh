@@ -84,10 +84,13 @@ WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
 export WEB_URL=http://127.0.0.1:$PORT
 fail=0
-for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games read_rules admin_layout price_acceptance route_access a11y_responsive club_onboarding}; do
+for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games read_rules admin_layout price_acceptance route_access a11y_responsive club_onboarding coach_contact weak_network}; do
   echo "== $j"
   node "supabase/tests/web_e2e/$j.mjs" || fail=1
 done
+# E2E_HOOK (local qualification only, never set in CI): a script run here, with the website and API up, e.g.
+# supabase/tests/web_e2e/price_qualify.sh (WS3, 13 Dec)
+if [ -n "${E2E_HOOK:-}" ]; then . "$E2E_HOOK" || fail=1; fi
 [ $fail = 0 ] || { echo "BROWSER JOURNEYS: FAIL"; exit 1; }
 control() {   # journey, function to take away, step that must fail (a fresh new player for the player journey)
   $PSQL -q -d "$API_DB" -At -c "select 'revoke execute on function ' || oid::regprocedure || ' from authenticated, public;' from pg_proc where proname = '$2'" \
@@ -114,6 +117,11 @@ if [ "${WITH_CONTROL:-}" = 1 ]; then
   control walkin_ids desk_request_outcome J2b   # Check must ask the database, never guess
   control player_booking reserve_quoted P4a     # 0130: the website books through reserve_quoted (book_at_desk inside it)
   control games join_match G2
+  # W-1 (#460): the old layout (button at the very bottom, under the tab bar) forced with a style: C2 must fail
+  echo "== CONTROL coach_contact: the button placed at the very bottom again; the journey must fail at C2"
+  out=$(COACH_CONTROL=1 node supabase/tests/web_e2e/coach_contact.mjs 2>&1); crc=$?
+  echo "$out" | grep -E "^FAIL" | head -3
+  if [ $crc != 0 ] && echo "$out" | grep -q "^FAIL C2 "; then echo "CONTROL coach_contact: caught"; else echo "CONTROL coach_contact NOT CAUGHT"; exit 1; fi
   control read_rules mark_notices_read_v R2
   # 0130: the server's price check, not the page, is what refuses the unseen price: without it the journey must fail
   $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 -c "create or replace function quote_money_equal(a jsonb, b jsonb) returns boolean language sql immutable as \$\$ select true \$\$" >/dev/null \

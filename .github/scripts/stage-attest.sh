@@ -1,54 +1,82 @@
 #!/usr/bin/env bash
-# Stage attestation, format v2 (Aux, 15 Dec; v1 was Main's #412). The staging database's migration stage READ FROM THE
-# DATABASE, never inferred from a workflow's success. For staging-db.yml (Main wires it): run at the end of EVERY run
-# that passed the endpoint/CA gates and connected (if: always()), and by the read-only check action.
-#   STAGE_PROJECT_REF=<ref the run's endpoint gate verified> stage-attest.sh <database url> <out.json>
-# Writes (docs/release/090/STAGE-RECORD-090.md):
-#   v 2; project_ref; stage (highest applied number or null); contiguous; gaps (branch files numbered at or below the
-#   stage that are not applied); unknown_names (applied names with no file on this branch); applied_count; applied
-#   (names); applied_names_sha256 = sha256 of the applied names sorted bytewise, each followed by "\n" (the build gate
-#   recomputes the same value from the build commit's migration file names); read_at (the database's clock, UTC);
-#   run_id, run_attempt, sha (full), action, workflow_ref from the workflow; producer_blob = the git blob id of this very
-#   file as it ran (review F1: the build gate requires the build's own stage-attest.sh blob).
-# The workflow uploads it as artifact stage-attestation-${{ github.run_id }}-${{ github.run_attempt }} (review F3: one
-# per attempt; the gate reads only the run's current attempt and requires run_attempt to match).
-# Read only: one repeatable-read, read-only transaction (the pooler ignores session settings, so it is explicit).
+# Staging stage attestation (format v2; brings #412 forward onto the approved 0.9.0 baseline, 15 Dec). The staging
+# database's migration stage, READ FROM THE DATABASE (staging_meta.applied), never inferred from a workflow's title or
+# success. staging-db.yml runs it at the end of every run that passed BOTH connection gates (the endpoint step and the
+# reviewed CA step), whatever happened in between, and alone for the read-only action stage_attest.
+#
+#   stage-attest.sh <database url> <out.json>
+#
+# ONE psql session, ONE explicitly read-only, repeatable-read transaction (an SQL statement, not PGOPTIONS, which the
+# Supabase pooler ignores): the transaction's own read-only flag and isolation, the database clock and every row of
+# staging_meta.applied come from the same snapshot. Nothing is written. Writes <out.json> in every case:
+#   ok              true only when the read succeeded inside a read-only transaction
+#   stage           highest 4-digit migration number recorded (e.g. "0149"), or null
+#   applied         every recorded name, in name order (C collation); applied_count
+#   applied_pairs   every recorded [name, sha] in that order (sha: the run's 7-character commit the apply step recorded)
+#   applied_sha256  sha256 of the lines "<name>|<sha>\n" in that order, recomputable from applied_pairs (decision 4 of
+#                   the review of 15 Dec: the shared digest; the stage record carries it)
+#   gaps            migration files of THIS checkout numbered at or below the stage that are not recorded (a partial
+#                   batch, a skipped number, an undo out of order); contiguous = no gap
+#   unknown_names   recorded names with no file in this checkout (applied from another branch, or renamed)
+#   read_at         the database's clock (UTC), from the same transaction
+#   project_ref     the ref the job's endpoint step parsed and validated (REF), for the consumer to compare
+#   run_id          GITHUB_RUN_ID: the run's API identity (its address: …/actions/runs/<run_id>); run_attempt
+#   run_number      GITHUB_RUN_NUMBER: the "#N" GitHub shows in the run list (for people, not for lookups)
+#   sha             GITHUB_SHA, the commit the run checked out; workflow_ref, ref, action, migrations: what ran
+#   producer        git blob ids of THIS script and of staging-db.yml as checked out and executed (decision 6: the
+#                   consumer compares them with the blobs at the run's head_sha and with the build's)
+# Exit 0 with one summary line; 1 (with ok=false and a reason in the file) when it could not read.
 set -uo pipefail
-db=${1:?database url}; out=${2:?out.json}; ref=${STAGE_PROJECT_REF:?the project ref the endpoint gate verified}
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/../.." && pwd); self="$here/$(basename "${BASH_SOURCE[0]}")"
-[[ "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ ]] || { echo "::error::stage attestation: GITHUB_RUN_ATTEMPT is not set"; exit 1; }
-rows=$(psql "$db" -X -q -At -F '|' -v ON_ERROR_STOP=1 <<'SQL' 2>&1
-start transaction isolation level repeatable read, read only;
-select 'marker', (to_regclass('staging_meta.applied') is not null)::text;
-select 'ro', current_setting('transaction_read_only');
-select 'read_at', to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
-select 'name', name from staging_meta.applied order by name collate "C";
-rollback;
+db=${1:?database url}; out=${2:?out.json}
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/../.." && pwd)
+raw=$(psql "$db" -X -q -At -F '|' -v ON_ERROR_STOP=1 <<'SQL' 2>&1
+begin transaction isolation level repeatable read, read only;
+select 'meta', current_setting('transaction_read_only'), current_setting('transaction_isolation'),
+       to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), (to_regclass('staging_meta.applied') is not null)::text;
+select 'row', name, coalesce(sha, '') from staging_meta.applied order by name collate "C";
+commit;
 SQL
-) || { echo "::error::stage attestation: the database could not be read ($(echo "$rows" | tail -1 | cut -c1-200))"; exit 1; }
-echo "$rows" | grep -q '^marker|true$' || { echo "::error::stage attestation: staging_meta.applied does not exist: not the staging database, or never initialised"; exit 1; }
-echo "$rows" | grep -q '^ro|on$' || { echo "::error::stage attestation: the read was not read only"; exit 1; }
-ROWS="$rows" REF="$ref" ROOT="$root" OUT="$out" SELF="$self" python3 -I - <<'PY'
-import hashlib, json, os, re
-rows = os.environ["ROWS"].splitlines()
-names = [r.split("|", 1)[1] for r in rows if r.startswith("name|")]
-read_at = next(r.split("|", 1)[1] for r in rows if r.startswith("read_at|"))
-files = sorted(f for f in os.listdir(os.path.join(os.environ["ROOT"], "supabase/migrations")) if re.fullmatch(r"[0-9]{4}_.+\.sql", f))
+); rc=$?
+RAW="$raw" RC="$rc" ROOT="$root" OUT="$out" python3 -I - <<'PY'
+import hashlib, json, os, re, sys
+env = os.environ
+def blob(p):   # the git blob id of a file as it is on disk (what ran), the same id git and the contents API give
+    try:
+        data = open(os.path.join(env["ROOT"], p), "rb").read()
+    except OSError:
+        return None
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+base = {"v": 2, "project_ref": env.get("REF", ""), "run_id": env.get("GITHUB_RUN_ID", ""),
+        "run_attempt": env.get("GITHUB_RUN_ATTEMPT", ""), "run_number": env.get("GITHUB_RUN_NUMBER", ""),
+        "sha": env.get("GITHUB_SHA", ""), "workflow_ref": env.get("GITHUB_WORKFLOW_REF", ""), "ref": env.get("GITHUB_REF_NAME", ""),
+        "producer": {p: blob(p) for p in (".github/scripts/stage-attest.sh", ".github/workflows/staging-db.yml")},
+        "action": env.get("ACTION", ""), "migrations": env.get("MIGRATIONS", "")}
+def refuse(reason):
+    json.dump({**base, "ok": False, "reason": reason}, open(env["OUT"], "w"), indent=1)
+    print(f"::error::stage attestation: {reason}")
+    sys.exit(1)
+lines = env["RAW"].splitlines()
+meta = [l.split("|") for l in lines if l.startswith("meta|")]
+if env["RC"] != "0" or len(meta) != 1:
+    last = (lines[-1] if lines else "no answer")[:200]
+    refuse("staging_meta.applied could not be read in one read-only transaction (not the staging database, or never "
+           f"initialised): {re.sub(r'postgres(ql)?://[^ ]*', '<address>', last)}")
+_, ro, iso, read_at, marker = meta[0]
+if ro != "on" or iso != "repeatable read":
+    refuse(f"the read was not a read-only repeatable-read transaction (read_only={ro}, isolation={iso})")
+rows = [l.split("|", 2)[1:] for l in lines if l.startswith("row|")]
+names = [n for n, _ in rows]
+files = sorted(f for f in os.listdir(os.path.join(env["ROOT"], "supabase/migrations")) if re.match(r"^[0-9]{4}_.*\.sql$", f))
 nums = sorted({n[:4] for n in names if re.match(r"^[0-9]{4}_", n)})
 stage = nums[-1] if nums else None
 gaps = [f for f in files if stage and f[:4] <= stage and f not in names]
 unknown = [n for n in names if n not in files]
-if len(set(names)) != len(names):
-    raise SystemExit("::error::stage attestation: staging_meta.applied lists a name twice")
-body = open(os.environ["SELF"], "rb").read()
-producer_blob = hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest()
-digest = hashlib.sha256("".join(f"{n}\n" for n in sorted(names, key=lambda s: s.encode())).encode()).hexdigest()
-a = {"v": 2, "project_ref": os.environ["REF"], "stage": stage, "contiguous": not gaps, "gaps": gaps, "unknown_names": unknown,
-     "applied_count": len(names), "applied_names_sha256": digest, "applied": names, "read_at": read_at,
-     "run_id": os.environ.get("GITHUB_RUN_ID", ""), "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""),
-     "sha": os.environ.get("GITHUB_SHA", ""), "action": os.environ.get("ACTION", ""), "workflow_ref": os.environ.get("GITHUB_WORKFLOW_REF", ""), "producer_blob": producer_blob}
-json.dump(a, open(os.environ["OUT"], "w"), indent=1)
-print(f"STAGE ATTESTATION v2: project {a['project_ref']} staging={stage or 'none'} contiguous={'yes' if not gaps else 'NO'} "
-      f"applied={len(names)} applied_names_sha256={digest} read_at={read_at}" + (f" gaps={' '.join(gaps)}" if gaps else "") +
-      (f" unknown={' '.join(unknown)}" if unknown else ""))
+a = {**base, "ok": True, "read_only": ro, "isolation": iso, "read_at": read_at, "stage": stage,
+     "contiguous": not gaps, "gaps": gaps, "unknown_names": unknown, "applied_count": len(names),
+     "applied_sha256": hashlib.sha256("".join(f"{n}|{s}\n" for n, s in rows).encode()).hexdigest(), "applied": names,
+     "applied_pairs": [[n, s] for n, s in rows]}
+json.dump(a, open(env["OUT"], "w"), indent=1)
+print(f"STAGE ATTESTATION: staging={stage or 'none'} contiguous={'yes' if not gaps else 'NO'} applied={len(names)} "
+      f"applied_sha256={a['applied_sha256']} read_at={read_at} run_id={base['run_id']} run_number={base['run_number']}"
+      + (f" gaps={' '.join(gaps)}" if gaps else "") + (f" unknown={' '.join(unknown)}" if unknown else ""))
 PY

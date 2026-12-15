@@ -54,15 +54,16 @@ type Page = (props: { params: Promise<Record<string, string>>; searchParams: Pro
  *  the risky actions disabled); failing one of those must NOT replace the page, and every other read must. */
 const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string>, string[]?][] = [
   ["home", () => import("./page"), {}],
-  ["my bookings", () => import("./me/page"), {}],
-  ["a booking", () => import("./bookings/[id]/page"), { id: "id-1" }],
+  ["my bookings", () => import("./me/page"), {}, ["rpc:my_reschedule_proposals"]],   // WS6: a failed read hides the notice; no booking changes until the player accepts
+  ["a booking", () => import("./bookings/[id]/page"), { id: "id-1" }, ["rpc:my_reschedule_proposals"]],   // WS6: the proposal box is optional (the booking is unchanged until accepted)
   ["a payment", () => import("./pay/[id]/page"), { id: "id-1" }],
   ["games board", () => import("./play/page"), {}],
   ["coaches", () => import("./coaches/page"), {}],
   ["a coach", () => import("./coaches/[id]/page"), { id: "id-1" }],
-  ["club info", () => import("./club/[slug]/info/page"), { slug: "batroun" }],
-  ["club coaches", () => import("./club/[slug]/coaches/page"), { slug: "batroun" }],
-  ["club games", () => import("./club/[slug]/matches/page"), { slug: "batroun" }],
+  // A+ (13 Dec): the club header's logo (club_media) is optional: initials without it
+  ["club info", () => import("./club/[slug]/info/page"), { slug: "batroun" }, ["from:club_media"]],
+  ["club coaches", () => import("./club/[slug]/coaches/page"), { slug: "batroun" }, ["from:club_media"]],
+  ["club games", () => import("./club/[slug]/matches/page"), { slug: "batroun" }, ["from:club_media"]],
   ["a game", () => import("./matches/[id]/page"), { id: "id-1" }],
   ["activity", () => import("./notifications/page"), {}],
   ["profile", () => import("./profile/page"), {}, ["rpc:my_photo"]],   // optional: the profile loads without photos

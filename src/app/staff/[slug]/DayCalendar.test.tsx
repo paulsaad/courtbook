@@ -1632,7 +1632,7 @@ describe("Phase I-2c: All courts week (desktop)", () => {
     await waitFor(() => expect(cell("18:30").textContent).toBe("1 free"));
     expect(cell("18:30").tagName).toBe("A");
     expect(cell("18:30").getAttribute("href")).toBe("/staff/batroun?date=2099-01-12&view=grid&sport=padel&time=18:30");
-    expect(screen.getByRole("link", { name: "All courts" }).className).toMatch(/bg-ink/);
+    expect(screen.getByRole("link", { name: "All courts" }).className).toMatch(/bg-turf/);   // selected: A+ emerald (approved 13 Dec; was black)
   });
 
   it("each count equals what the Courts view shows for that day and time", async () => {

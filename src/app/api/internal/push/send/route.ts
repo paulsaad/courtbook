@@ -3,12 +3,15 @@ import { bearerMatches } from "@/lib/deletion/request";
 import { report } from "@/lib/report";
 import { runPushSender, type PushDb } from "@/lib/push/sender";
 import type { Post } from "@/lib/push/expo";
+import { finishPushCheckIn, runHealthy, startPushCheckIn } from "@/lib/push/monitor";
 
 /**
  * 0124: the push sender (plan §3.6). GET with Authorization: Bearer CRON_SECRET, by a schedule that is NOT in
  * vercel.json yet: adding the one-minute schedule is part of push activation (docs/notifications/PUSH-SENDER.md).
  * Inert unless ALL of: PUSH_ENABLED = "1", EXPO_ACCESS_TOKEN, and the push_sender database credential are set. Answers
  * counts only; never a token, an id or a payload.
+ * Monitoring (0.9.0): once enabled, every run sends Sentry cron check-ins (src/lib/push/monitor.ts); a scheduler that
+ * stops calling this route shows up as a missed check-in. Disabled, nothing is sent.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -18,10 +21,16 @@ export async function GET(request: Request) {
   if (auth === "unset") return NextResponse.json({ error: "not_configured" }, { status: 503 });
   if (auth === "no") return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (process.env.PUSH_ENABLED !== "1") return NextResponse.json({ skipped: "disabled" });
+  // enabled: from here on the run is monitored (missed check-ins = the scheduler stopped)
+  const startedAt = Date.now();
+  const checkIn = startPushCheckIn();
   const expoToken = process.env.EXPO_ACCESS_TOKEN;
   const { createPushSenderClient } = await import("@/lib/push/client");
   const db = createPushSenderClient(10_000);
-  if (!expoToken || !db) return NextResponse.json({ error: "not_configured" }, { status: 503 });
+  if (!expoToken || !db) {
+    await finishPushCheckIn(checkIn, false, startedAt);
+    return NextResponse.json({ error: "not_configured" }, { status: 503 });
+  }
   const post: Post = async (url, body, signal) => {
     const res = await fetch(url, {
       method: "POST", signal,
@@ -32,6 +41,13 @@ export async function GET(request: Request) {
     try { json = await res.json(); } catch { json = null; }
     return { status: res.status, json };
   };
-  const run = await runPushSender(db as unknown as PushDb, post, (key, code) => report(key, "push", { code }));
-  return NextResponse.json(run);
+  let failures = 0;
+  try {
+    const run = await runPushSender(db as unknown as PushDb, post, (key, code) => { if (key === "pushRunFailed") failures++; return report(key, "push", { code }); });
+    await finishPushCheckIn(checkIn, runHealthy(run, failures), startedAt);
+    return NextResponse.json(run);
+  } catch (e) {
+    await finishPushCheckIn(checkIn, false, startedAt);
+    throw e;
+  }
 }

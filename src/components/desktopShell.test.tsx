@@ -244,7 +244,7 @@ describe("Home header: one identity, one Sign in and one bell per screen size (v
   const src = readFileSync("src/app/page.tsx", "utf8") + readFileSync("src/components/HomeClient.tsx", "utf8");
   const top = readFileSync("src/components/TabBar.tsx", "utf8");
   it("the phone Home header has the lockup (emblem, MatchSlot, slogan) only below 1024 px; the desktop bar has its own", () => {
-    expect(src).toMatch(/<div className="lg:hidden"><HomeLockup \/><\/div>/);
+    expect(src).toMatch(/<div className="[^"]*\blg:hidden"><HomeLockup \/><\/div>/);
     expect(top).toMatch(/hidden h-24 [^"]*lg:block/);                                        // the top bar exists only from 1024 px
     expect(top).toMatch(/<BarLockup \/>/);
   });

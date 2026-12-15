@@ -172,8 +172,8 @@ function Hours({ f, setF, busy, save }: { f: Settings; setF: SetF; busy: boolean
     <section className={section}>
       <h2 id="hours" className="scroll-mt-24 font-medium">Hours and booking rules</h2>
       <div className="flex gap-3">
-        <label className="flex flex-1 flex-col gap-1 text-sm">Opens<input className={input} type="time" step={1800} value={f.open} onChange={(e) => set("open", e.target.value)} /></label>
-        <label className="flex flex-1 flex-col gap-1 text-sm">Closes<input className={input} type="time" step={1800} value={f.close === "24:00" ? "23:59" : f.close} onChange={(e) => set("close", e.target.value === "23:59" ? "24:00" : e.target.value)} /></label>
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">Opens<input className={input} type="time" step={1800} value={f.open} onChange={(e) => set("open", e.target.value)} /></label>
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">Closes<input className={input} type="time" step={1800} value={f.close === "24:00" ? "23:59" : f.close} onChange={(e) => set("close", e.target.value === "23:59" ? "24:00" : e.target.value)} /></label>
       </div>
       {num("slot", "Grid step (minutes)", [30, 60, 90])}
       {num("min", "Players book at least (min)")}
@@ -348,7 +348,7 @@ function Prices({ clubId, courts, rules, busy, run, open, close }: { clubId: str
           <input aria-label="Price per hour in dollars" className={`${input} w-24`} inputMode="decimal" placeholder="$/h" required value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
         </div>
         <div className="flex gap-1">
-          {DAYS.map((d, i) => <button type="button" key={d} aria-label={`${d}, ${DAY_NAMES[i]}`} aria-pressed={!!(f.mask & (1 << i))} onClick={() => toggleDay(i)} className={`min-h-11 flex-1 rounded-lg border py-1.5 text-xs sm:min-h-0 ${f.mask & (1 << i) ? "border-ink bg-ink text-white" : "border-grid"}`}>{d}</button>)}
+          {DAYS.map((d, i) => <button type="button" key={d} aria-label={`${d}, ${DAY_NAMES[i]}`} aria-pressed={!!(f.mask & (1 << i))} onClick={() => toggleDay(i)} className={`min-h-11 flex-1 rounded-lg border py-1.5 text-xs sm:min-h-0 ${f.mask & (1 << i) ? "border-turf bg-turf text-white" : "border-grid"}`}>{d}</button>)}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <select aria-label="Which courts" className={`${input} flex-1`} value={f.court} onChange={(e) => setF({ ...f, court: e.target.value })}><option value="">All courts</option>{courts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
@@ -392,7 +392,7 @@ export function OnePrice({ clubId, hasWholeClub, busy, run, open, close }: { clu
           <div className="flex gap-1">
             {DAY_SHORT.map((d, k) => (
               <button type="button" key={d} aria-label={`${d}, peak ${i + 1} on ${DAY_NAMES[k]}`} aria-pressed={!!(p.days & (1 << k))} onClick={() => setPeak(i, { days: p.days ^ (1 << k) })}
-                className={`min-h-11 flex-1 rounded-lg border py-1.5 text-xs sm:min-h-0 ${p.days & (1 << k) ? "border-ink bg-ink text-white" : "border-grid"}`}>{d}</button>
+                className={`min-h-11 flex-1 rounded-lg border py-1.5 text-xs sm:min-h-0 ${p.days & (1 << k) ? "border-turf bg-turf text-white" : "border-grid"}`}>{d}</button>
             ))}
           </div>
           <button type="button" onClick={() => setPeaks(peaks.filter((_, j) => j !== i))} className={`${textBtn} self-start text-sm`}>Remove this peak</button>

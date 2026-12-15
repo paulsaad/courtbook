@@ -148,6 +148,15 @@ jobs:
             echo "storage.migrations rows|$(ver 'select count(*) from storage.migrations')"; } > /tmp/source-versions.txt
           sed 's/|/: source /' /tmp/source-versions.txt
           echo "$(grep -c '^rows ' /tmp/source.txt) tables counted; source Postgres $(grep '^other server major' /tmp/source.txt | cut -d'|' -f2)"
+          # staging only: the migration stage of the copy (staging_meta.applied, read only), for the 0.9.0 apply gate
+          # (staging-backup-proof.py with BACKUP_PURPOSE=c090 requires this line and the 0136 apply compares it with
+          # staging's stage at that moment). A migration landing between the dump and this read would change the schema
+          # fingerprint and fail the restore comparison below, so the line describes the kept copy.
+          if [ "$SOURCE" = staging ]; then
+            st=$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB_URL" -X -At -v ON_ERROR_STOP=1 -c "select count(*) || ' applied, last ' || coalesce(max(name), 'none') from staging_meta.applied where name ~ '^[0-9]{4}_[a-z0-9_]+[.]sql$'" 2>/dev/null) \
+              || st="unreadable"
+            echo "source stage: $st"
+          fi
 
       - name: Start a throwaway local Supabase (Postgres 17)
         run: |

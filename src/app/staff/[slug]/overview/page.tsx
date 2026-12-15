@@ -67,7 +67,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ slug:
                 <dl className="grid grid-cols-2 gap-4">
                   <Fig k="Cash collected" v={money(o.money.cash_cents)} />
                   <Fig k="Card at the desk" v={money(o.money.card_cents)} />
-                  <Fig k="Still owed (played today)" v={money(o.money.outstanding_today_cents)} warn={(o.money.outstanding_today_cents ?? 0) > 0} />
+                  <Fig k="Owed: played and no-shows today" v={money(o.money.outstanding_today_cents)} warn={(o.money.outstanding_today_cents ?? 0) > 0} />
                   <Fig k="Refunded at the desk" v={money(o.money.refunded_cents)} />
                 </dl>
               )}
@@ -80,7 +80,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ slug:
               <ul className="divide-y divide-grid">
                 {o.recent.map((r) => (
                   <li key={r.booking_id + r.event} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
-                    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${r.event === "cancelled" ? "bg-cedar-soft text-cedar" : "bg-turf-soft text-turf"}`}>
+                    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${r.event === "cancelled" ? "bg-cedar-soft text-[#A51C20]" : "bg-turf-soft text-turf"}`}>
                       {r.event === "cancelled" ? "Cancelled" : r.source === "staff" ? "Walk-in" : "App booking"}
                     </span>
                     <span className="font-medium">{r.customer ?? "Unnamed"}</span>

@@ -40,6 +40,19 @@ jobs:
         run: python3 .github/tests/staging-verify-steps.py
       - name: Staging backup proof over HTTP (redirected log downloads never carry the token; auth failures one line)
         run: python3 .github/tests/staging-backup-proof-http.py
+      - name: Staging backup proof for the 0136 apply (staging project, completed, restored and compared, encrypted whole, stage, age)
+        run: python3 .github/tests/staging-backup-proof-090.py
+      - name: 0136 backup proof against GitHub's real git trees answer for this commit (implementation binding)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash .github/tests/backup-proof-real-tree.sh "${{ github.event.pull_request.head.sha || github.sha }}"
+      - name: Staging database workflow, the whole run in order (endpoint and CA gates before any connection)
+        run: python3 .github/tests/staging-db-order.py
+      - name: Staging database workflow TLS (real handshakes with a throwaway local server and test CAs)
+        run: bash .github/tests/staging-db-tls.sh
+      - name: Staging stage attestation and stage record (throwaway local server; one read-only transaction; consistent, stale, unknown)
+        run: bash .github/tests/stage-attestation.sh
       - name: Which EAS environment, database and switches each app gets; nothing changed when refused
         run: bash .github/scripts/eas-app-env.test.sh
       - name: Live and pilot crash reporting stays off unless LIVE_CRASH_REPORTING is exactly "on" (fake eas)

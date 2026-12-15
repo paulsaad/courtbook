@@ -41,6 +41,9 @@ await q(`insert into auth.users (id, phone) values ($1,'+96170000001'),($2,'+961
 await q("update profiles set rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = any($1)", [[P1, P2, S1, S2, X]]);
 await q("insert into club_staff (club_id, profile_id) values ($1,$2),($1,$3) on conflict do nothing", [CLUB, S1, S2]);
 await q("insert into club_staff (club_id, profile_id) select id, $1 from clubs where slug = 'other' on conflict do nothing", [X]);
+// 0.9.0 (club roles, 0136; numbered or drafts): a new member is a receptionist. These staff stand for the pre-0.9.0 role
+// that held every club power, refunds included (S9), which at 0.9.0 is the owner's (0136: mark_refunded rank 3).
+if (await one("select to_regclass('public.club_access_log') is not null as v")) await q("update club_staff set role = 'owner' where profile_id = any($1)", [[S1, S2, X]]);
 let courtN = 0;
 const newCourt = async () => one("insert into courts (club_id, name, sport, sort) values ($1, $2, 'padel', 900) returning id", [CLUB, `zz-race-${++courtN}`]);
 const DAY = 3;

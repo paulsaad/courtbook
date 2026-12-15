@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # 0.9.0 review (11 Dec, item 1): every database function the native app calls (mobile/release/requirements.json
 # backend.functions, generated from the app's source) exists in public and is executable by 'authenticated' on the
-# given LOCAL database (default club090s8: built with DRAFT_0144=1, the hardened stage s8). Exit 1 on any miss.
+# given LOCAL database (default club090: run_all.sh's final stage, 0144 last). Exit 1 on any miss.
 # A negative control removes the grant from one function in a throwaway copy and must fail.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/app_functions.sh [dbname]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-PSQL=${PSQL:-psql}; DB=${1:-club090s8}
+PSQL=${PSQL:-psql}; DB=${1:-club090}
 case "$DB" in club090*) ;; *) echo "refusing: $DB"; exit 2;; esac
+# WS2 (14 Dec, rc1 run): the default was club090s8, a database built separately; run_all.sh tagged the result with the
+# stage of club090, which this suite did not read. It now reads club090 (run_all's final stage, 0144 last) by default and
+# names the schema it actually checked.
+$PSQL -X -q -d "$DB" -c "select 1" >/dev/null 2>&1 || { echo "needs $DB (build.sh)"; exit 2; }
+echo "app functions: database $DB, schema $($PSQL -X -At -d "$DB" -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep -m1 '^schema ' | cut -d' ' -f2)"
 check() {
   python3 -c 'import json;print("\n".join(json.load(open("mobile/release/requirements.json"))["backend"]["functions"]))' |
   while read -r fn; do

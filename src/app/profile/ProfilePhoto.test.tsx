@@ -12,6 +12,9 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc: async (fn:
   if (fn === "accept_photo_rules") { rulesAccepted = true; return { data: "2026-12-05T00:00:00Z", error: null }; }
   return { data: null, error: { message: "unexpected" } };
 } }) }));
+// these cases exercise an activated deployment (uploads open); the paused state has its own file
+// (ProfilePhoto.paused.test.tsx) — the module reads the setting once, at import
+vi.stubEnv("NEXT_PUBLIC_PHOTO_UPLOADS", "on");
 const { default: ProfilePhoto, PHOTO_TEXT, PHOTO_RULES } = await import("./ProfilePhoto");
 const { loadMyPhoto } = await import("@/lib/playerPhoto/myPhoto");
 const ME = "a0000000-0000-4000-8000-00000000000a";

@@ -20,6 +20,12 @@ done
 # EXTRA_MIGRATIONS: drafts not yet numbered (e.g. docs/favourites/sql/club_favourites.draft.sql), applied after
 # the folder so the whole suite can run against them. Empty by default.
 [ -n "${EXTRA_MIGRATIONS:-}" ] && echo "extra migrations: $EXTRA_MIGRATIONS"
+# WS2 (14 Dec): name the schema these checks qualify, before any seed or fixture: the release fingerprint is taken on the
+# same objects (supabase/tools/attest/schema_fingerprint.sql). EXPECT_FINGERPRINT set: a different schema stops here.
+CORE_FP=$($PSQL -X -At -d $DB -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep '^schema ' | cut -d' ' -f2)
+LAST=$(for f in $(ls supabase/migrations/*.sql | sort) ${EXTRA_MIGRATIONS:-}; do echo "$f"; done | tail -1)
+echo "core stage: schema $CORE_FP, last applied $(basename "$LAST")"
+if [ -n "${EXPECT_FINGERPRINT:-}" ] && [ "$CORE_FP" != "$EXPECT_FINGERPRINT" ]; then echo "STOP: schema $CORE_FP is not the expected $EXPECT_FINGERPRINT"; exit 1; fi
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/seed.sql || exit 1
 echo "migrations + seed: OK"
 # 0.9.0 drafts given as EXTRA_MIGRATIONS (club roles 0140, desk 0143): this suite's staff are pre-0.9.0 members, so they
@@ -28,7 +34,10 @@ echo "migrations + seed: OK"
 ROLES_090=$($PSQL -At -d $DB -c "select to_regclass('public.club_access_log') is not null")
 # 0144 (helper grants) among the drafts: next_free_slot, public since 0.7, is internal (only club_discovery calls it; no
 # app or website version ever did: git log -S over every branch), so anon no longer executes it.
-HELPERS_0144=$(echo "${EXTRA_MIGRATIONS:-}" | grep -c "0144_internal_helper_grants" || true)
+# The 0.9.0 stage is the same whether the 14 files are drafts (EXTRA_MIGRATIONS) or numbered 0136–0149 after the
+# promotion (14 Dec, rc2 numbered CI): both are detected from what is applied, never from the variable alone.
+HELPERS_0144=$( { echo "${EXTRA_MIGRATIONS:-}" | tr ' ' '\n'; ls supabase/migrations; } | grep -c "_internal_helper_grants\.sql" || true)
+STAGE_090_NUMBERED=$([ -e supabase/migrations/0136_club_roles.sql ] && echo 1 || true)
 roles090() { [ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "update club_staff set role = 'manager' where role = 'receptionist'" >/dev/null; return 0; }
 # SELFTEST=1: deliberately break a privacy rule to prove the suite fails (expect exit 1 with 82f/I9 failing)
 if [ -n "${SELFTEST:-}" ]; then $PSQL -q -d $DB -c "grant select (created_by) on towns to anon; grant select on notifications to anon;"; echo "SELFTEST: privacy deliberately broken"; fi
@@ -1223,6 +1232,11 @@ R1=$({ as_user $P2; echo "select payment_id from hold_slot('$CB','$COURT4', (cur
 R2=$({ as_user $P3; echo "select payment_id from hold_slot('$CB','$COURT4', (current_date + 11 + time '10:00') at time zone 'Asia/Beirut', (current_date + 11 + time '11:00') at time zone 'Asia/Beirut');"; } | $PSQL -At -d $DB | tail -1)
 # two legacy rows as the old code left them: owed back, no paid_at, one real gateway and one simulated
 $PSQL -q -d $DB -c "update payments set status='refund_due', provider='whish', provider_ref='legacy-whish', paid_at=null, collected=false where id='$R1'; update payments set status='refund_due', provider='simulated', provider_ref='legacy-sim', paid_at=null, collected=false where id='$R2';" >/dev/null
+# 14 Dec (rc2 numbered CI): re-applying 0055 also puts back its confirm_payment, older than the one in force (0105:
+# a fee-only payment needs an attempt). The whole-folder re-application (AL, below) used to put the newer one back
+# afterwards; at the 0.9.0 stage AL runs on a copy, so 0055's stayed here and payments/fee_online.sh tested it (A15).
+# The definition in force is kept and restored after these checks (data effects unchanged).
+$PSQL -At -d $DB -c "select pg_get_functiondef('confirm_payment(uuid,text,numeric)'::regprocedure)" > /tmp/courtbook_confirm_payment.sql; echo ";" >> /tmp/courtbook_confirm_payment.sql
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/0055_collection_evidence.sql >/dev/null 2>&1
 check service "103a a real gateway row is recovered as collected"     "select collected from payments where id='$R1';" "t"
 check service "103b without claiming a time it does not know"         "select paid_at is null from payments where id='$R1';" "t"
@@ -1230,6 +1244,9 @@ check service "103c a simulated row is not treated as money"          "select co
 { as_user $ADMIN; echo "select set_club_payment_mode('$CB','at_desk');"; } | $PSQL -q -d $DB >/dev/null
 check service "103d the real one can still be refunded in desk mode"  "update payments set status='refunded', refunded_at=now() where id='$R1'; select status from payments where id='$R1';" "refunded"
 denied service "103e the simulated one cannot"                        "update payments set status='refunded' where id='$R2';"
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -f /tmp/courtbook_confirm_payment.sql >/dev/null
+check service "103f the confirm_payment in force is back (a fee-only payment needs an attempt)" \
+  "select (position('use_payment_attempts' in pg_get_functiondef('confirm_payment(uuid,text,numeric)'::regprocedure)) > 0)::text" "true"
 $PSQL -q -d $DB -c "update clubs set payment_mode='simulated' where id='$CB';" >/dev/null
 
 echo "--- AJ. club images (Phase 11a)"
@@ -1573,10 +1590,13 @@ echo "--- AL. every migration from 0041 can be applied twice"
 # With EXTRA_MIGRATIONS (drafts), re-applying the folder would put back the folder's versions of the functions the drafts
 # replace (0140's rank gates), and everything after this section, the browser journeys included, would run on a mixture
 # of the two stages. So the re-application and its "afterwards" checks then run on a copy; this database is untouched.
+# Numbered (after the promotion): the same as with drafts. The re-application covers 0041–0135 only, on a copy. The 14
+# files 0136–0149 are applied once by design (staging records each one and refuses a second run; recovery is a forward
+# fix, docs/release/090-final/rc2/INTERRUPTED-PROMOTION-RECOVERY-090.md), exactly as the drafts were never re-applied here.
 RERUN_KEEP=
-if [ -n "${EXTRA_MIGRATIONS:-}" ]; then
+if [ -n "${EXTRA_MIGRATIONS:-}" ] || [ -n "$STAGE_090_NUMBERED" ]; then
   RERUN_KEEP=$DB; $PSQL -q -d postgres -c "drop database if exists ${DB}_rerun" -c "create database ${DB}_rerun template $DB" >/dev/null && DB=${DB}_rerun
-  echo "  (drafts given: the re-application runs on a copy, $DB)"
+  echo "  (0.9.0 stage: the re-application of 0041–0135 runs on a copy, $DB)"
 fi
 # What this asserts: re-application raises no error. It does NOT assert that a second application
 # leaves the data identical — a migration that rewrites rows would pass this and still change them.
@@ -1585,11 +1605,12 @@ RERUN_FAILS=""
 for f in $(ls supabase/migrations/*.sql | sort); do
   n=$(basename "$f")
   case "$n" in 00[0-3]*|0040_*) continue;; esac
+  [ -n "$STAGE_090_NUMBERED" ] && [ "${n:0:4}" \> 0135 ] && continue   # the 0.9.0 files: applied once (above)
   err=$($PSQL -d $DB -v ON_ERROR_STOP=1 -1 -f "$f" 2>&1 >/dev/null | grep -m1 ERROR)
   [ -n "$err" ] && RERUN_FAILS="$RERUN_FAILS\n    $n → $err"
 done
-if [ -z "$RERUN_FAILS" ]; then claim "106a re-applying 0041 onwards raises no error" 0
-else claim "106a re-applying 0041 onwards raises no error$(printf "$RERUN_FAILS")" 1; fi
+if [ -z "$RERUN_FAILS" ]; then claim "106a re-applying 0041 onwards (up to 0135 at the 0.9.0 stage) raises no error" 0
+else claim "106a re-applying 0041 onwards (up to 0135 at the 0.9.0 stage) raises no error$(printf "$RERUN_FAILS")" 1; fi
 # Succeeding is not the same as landing in the same place. 0056 grants table-level select on
 # club_media and 0057 takes it away again; applied in order the result is right, but only because
 # of the order. These two assert the end state rather than trusting it.
@@ -1614,7 +1635,7 @@ check service "106c and publication is still server-only afterwards"  "select co
 
 if [ -n "$RERUN_KEEP" ]; then
   DB=$RERUN_KEEP; $PSQL -q -d postgres -c "drop database if exists ${DB}_rerun" >/dev/null
-  check service "106h (drafts) this database kept the drafts' stage: payments_summary is still the owner's (0140 rank gate)" \
+  check service "106h (0.9.0) this database kept the 0.9.0 stage: payments_summary is still the owner's (0140 rank gate)" \
     "select (pg_get_functiondef('payments_summary'::regproc) like '%club_rank_at_least%')::text" "true"
 fi
 

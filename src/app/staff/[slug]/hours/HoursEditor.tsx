@@ -59,7 +59,7 @@ export default function HoursEditor({ clubId, timezone, today, slotMinutes, week
 
   return (
     <div className="space-y-5">
-      {message && <p role="status" className={`rounded-xl px-4 py-3 text-sm ${message.ok ? "bg-turf-soft text-turf" : "bg-cedar-soft text-cedar"}`}>{message.text}</p>}
+      {message && <p role="status" className={`rounded-xl px-4 py-3 text-sm ${message.ok ? "bg-turf-soft text-turf" : "bg-cedar-soft text-[#A51C20]"}`}>{message.text}</p>}
 
       {pending && (
         <section role="alertdialog" aria-label="Bookings outside the new hours" className="rounded-2xl border-2 border-sand bg-sand-soft p-4">
@@ -241,7 +241,7 @@ function RecurringBlocks({ clubId, timezone, today, times, courts, courtName, se
     <section aria-labelledby="rb-h" className={box}>
       <h2 id="rb-h" className="font-semibold">Recurring blocks</h2>
       <p className="mt-1 text-sm text-muted">The same courts blocked every week (academy, league night), up to 26 weeks. Checked first: if a booking or the club&apos;s hours are in the way, nothing is created.</p>
-      {msg && <p role="status" className={`mt-2 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-turf-soft text-turf" : "bg-cedar-soft text-cedar"}`}>{msg.text}</p>}
+      {msg && <p role="status" className={`mt-2 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-turf-soft text-turf" : "bg-cedar-soft text-[#A51C20]"}`}>{msg.text}</p>}
       {series.length > 0 && (
         <ul className="mt-2 divide-y divide-grid text-sm">
           {series.map((s) => (

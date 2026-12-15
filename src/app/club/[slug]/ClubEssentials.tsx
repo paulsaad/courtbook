@@ -3,6 +3,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { FACILITIES } from "@/components/facilities";
 import { sportLabel } from "@/lib/labels";
 import { mediaAlt, mediaUrl, type ClubMedia } from "@/lib/media";
+import ClubPhoto from "@/components/ClubPhoto";
 
 export type NextFree = { court_id: string; court: string; start_at: string };
 
@@ -33,21 +34,18 @@ export default function ClubEssentials({ slug, clubName, timezone, courts, sport
               <ul tabIndex={0} className="flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-1 focus-visible:outline-2 focus-visible:outline-turf lg:hidden [scrollbar-width:none]" aria-label="Photos">
                 {shown.map((m, i) => (
                   <li key={m.id} className="w-[86%] shrink-0 snap-center">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={mediaUrl(m)} alt={mediaAlt(m, clubName, i + 1)} loading={i === 0 ? "eager" : "lazy"} width={m.width ?? 800} height={m.height ?? 500}
+                    <ClubPhoto src={mediaUrl(m)} alt={mediaAlt(m, clubName, i + 1)} clubName={clubName} loading={i === 0 ? "eager" : "lazy"} width={m.width ?? 800} height={m.height ?? 500}
                       className="aspect-[16/10] w-full rounded-2xl border border-grid object-cover" />
                   </li>
                 ))}
               </ul>
               <div className={`hidden gap-2 lg:grid ${shown.length > 1 ? "lg:grid-cols-[2fr_1fr]" : ""}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={mediaUrl(shown[0])} alt={mediaAlt(shown[0], clubName, 1)} width={shown[0].width ?? 800} height={shown[0].height ?? 500}
+                <ClubPhoto src={mediaUrl(shown[0])} alt={mediaAlt(shown[0], clubName, 1)} clubName={clubName} width={shown[0].width ?? 800} height={shown[0].height ?? 500}
                   className={`w-full rounded-2xl border border-grid object-cover ${shown.length > 1 ? "aspect-[4/3] h-full" : "aspect-[16/7]"}`} />
                 {shown.length > 1 && (
                   <div className="grid gap-2">
                     {shown.slice(1, 3).map((m, i) => (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img key={m.id} src={mediaUrl(m)} alt={mediaAlt(m, clubName, i + 2)} loading="lazy" width={m.width ?? 400} height={m.height ?? 300}
+                      <ClubPhoto key={m.id} src={mediaUrl(m)} alt={mediaAlt(m, clubName, i + 2)} clubName={clubName} loading="lazy" width={m.width ?? 400} height={m.height ?? 300}
                         className="aspect-[4/3] h-full w-full rounded-2xl border border-grid object-cover" />
                     ))}
                   </div>
