@@ -1,0 +1,13 @@
+Controls 10b and 12a against the EXACT approved release (15 Dec, Main). Frozen = numbered #498 233947bbd94a274336884c8202bb41f18b8a0403 (tree 4697cca652fd69cd8d5994f3067a3f171ffd3d13).
+Gates: post-freeze-check.sh <frozen #498> <build> (after the freeze); post-freeze-check.sh <drafts #497> <promoted> and the
+freeze identity check (commit and tree must be exactly #498's) before the freeze.
+GENUINE  record 4 only                          after: rc=0 POST-FREEZE: PASS []
+10b-comment (with record 4)  after: rc=1 POST-FREEZE: FAIL [.github/workflows/mobile-build.yml ]  before: rc=1 POST-FREEZE: FAIL [.github/workflows/mobile-build.yml ]  identity: tree bab24174 refused
+10b-workflow-active (with record 4)  after: rc=1 POST-FREEZE: FAIL [.github/workflows/mobile-build.yml ]  before: rc=1 POST-FREEZE: FAIL [.github/workflows/mobile-build.yml ]  identity: tree 26de1536 refused
+10b-eas-active (with record 4)  after: rc=1 POST-FREEZE: FAIL [mobile/eas.json ]  before: rc=1 POST-FREEZE: FAIL [mobile/eas.json ]  identity: tree d0919318 refused
+12a-prep-doc (with record 4)  after: rc=1 POST-FREEZE: FAIL [docs/release/090-final/notes.md ]  before: rc=1 POST-FREEZE: FAIL [docs/release/090-final/notes.md ]  identity: tree 4a681c82 refused
+10b-comment (alone        )  after: rc=1 POST-FREEZE: FAIL [.github/tests/website-stage-compat/deployed-stages.txt .github/workflows/mobile-build.yml ]  before: rc=1 POST-FREEZE: FAIL [.github/tests/website-stage-compat/deployed-stages.txt .github/workflows/mobile-build.yml ]  identity: tree 06c88967 refused
+10b-workflow-active (alone        )  after: rc=1 POST-FREEZE: FAIL [.github/tests/website-stage-compat/deployed-stages.txt .github/workflows/mobile-build.yml ]  before: rc=1 POST-FREEZE: FAIL [.github/tests/website-stage-compat/deployed-stages.txt .github/workflows/mobile-build.yml ]  identity: tree 7c69243e refused
+10b-eas-active (alone        )  after: rc=1 POST-FREEZE: FAIL [.github/tests/website-stage-compat/deployed-stages.txt mobile/eas.json ]  before: rc=1 POST-FREEZE: FAIL [.github/tests/website-stage-compat/deployed-stages.txt mobile/eas.json ]  identity: tree 4670be86 refused
+12a-prep-doc (alone        )  after: rc=1 POST-FREEZE: FAIL [.github/tests/website-stage-compat/deployed-stages.txt docs/release/090-final/notes.md ]  before: rc=1 POST-FREEZE: FAIL [.github/tests/website-stage-compat/deployed-stages.txt docs/release/090-final/notes.md ]  identity: tree 42105974 refused
+check: the active workflow control sets the build job env to {'EXPO_PUBLIC_FEE_PAYMENTS': '1'} (a real setting, not a comment)

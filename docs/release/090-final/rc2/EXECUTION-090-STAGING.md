@@ -1,6 +1,6 @@
 # 0.9.0 on staging: execution instructions (Main, 15 Dec)
 
-> **Revision 2 (15 Dec, review of revision 1).** The freeze waits for the successor pair that adds the stage attestation (`docs/release/STAGE-ATTESTATION-090.md` in that pair). Until it exists and is reviewed, every hash below that names #494/#495 (`936bf538`, `5ed3368a`) is replaced by the successor's. Steps 5 and 7 follow the shared stage-attestation contract (version 3, the review's decisions of 15 Dec: 24 h, Main's record fields and artifact name, the digest over names and recorded commits). Runs are named by **run ID**, the number in the run's address (`…/actions/runs/<run ID>`), wherever a guard reads them. The **run number** (`#N` in the run list) is never used by a guard.
+> **Revision 3 (15 Dec): the approved pair.** The pair is #497/#498, accepted by the independent review and by Main. It adds the stage attestation to Final 3; the shared contract is `docs/release/STAGE-ATTESTATION-090.md` in that pair. Runs are named by **run ID**, the number in the run's address (`…/actions/runs/<run ID>`), wherever a guard reads them. The **run number** (`#N` in the run list) is never used by a guard.
 
 **Nothing in this document is authorized or has been run.** Each step marked **AUTH** needs Paul's own separate "yes" in chat, or his own click in GitHub. A yes to one step is never a yes to the next. Payments, push notifications, photo uploads and anything on production (live database, live website, store apps) are **outside** this sequence.
 
@@ -8,12 +8,17 @@
 
 | | Commit | Tree |
 |---|---|---|
-| Drafts #494 | `936bf5384857c638114e8614ae03d8ba6e96258f` | `96204adcaff43f29bb7fc83349d2c46bcb1765db` |
-| Numbered #495 (the release commit) | `5ed3368a3ea02c21ae12c381eb13ea61746206da` | `8f9c86e1e89dd8843c672b662b6b0f4851b8d4fe` |
+| Drafts #497 | `c625f7db90824d68f3d0cc49d00d108410386e5e` | `5a4018e1a0539a1b82e85840a7386f6bb34fbf4e` |
+| Numbered #498 (the release commit) | `233947bbd94a274336884c8202bb41f18b8a0403` | `4697cca652fd69cd8d5994f3067a3f171ffd3d13` |
+
+#494/#495 and every earlier candidate stay as they are; they are not part of this sequence.
 
 | Constant | Value |
 |---|---|
-| Aux release contract commit | `8ecb13091bfb8ee4250a2c0c3a4597f343437876` |
+| Release contract commit (`CONTRACT_REF`) | `498c31540cde48046d4b7bc2973195dd2baf1c2e` |
+| Stage attestation producer | `.github/scripts/stage-attest.sh`, blob `24b609dd554b8c09a9268553f77c1d4cdd0b0502` |
+| Staging workflow | `.github/workflows/staging-db.yml`, blob `a998c58218bb6836e333f0e04f23a1c49099ab8b` |
+| Trees unchanged from #495 | migrations `d6095cd4`, `src` `c7df44b1`, `mobile` `1ff96cec` |
 | Staging project ref | `pwznauyioqykdwodwpvx` |
 | Staging Session pooler | `aws-0-eu-central-1.pooler.supabase.com:5432` |
 | Reviewed Supabase CA (SHA-256) | `807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa` |
@@ -22,7 +27,7 @@
 | Native fingerprints | staging `8bc51445fe839a8fd6442c7787a03dbb27db6462`, pilot `76f56534835646eca7f6b8658f8260a99fa7c37a` |
 
 **Starting state:**
-- Integration branch `int/pilot-26nov-staging` is at `e7209cba`. It is an ancestor of `5ed3368a`, so the freeze is a fast-forward.
+- Integration branch `int/pilot-26nov-staging` is at `e7209cba`. It is an ancestor of `233947bb`, so the freeze is a fast-forward.
 - The staging database is at 0135.
 - `staging-web` (the staging website) is at `62c3fefb`.
 - Installed apps are 0.8.0.
@@ -51,31 +56,41 @@ These three must be true. **Stop if any is not:**
   - `NEXT_PUBLIC_PHOTO_UPLOADS` is absent or not `on`.
   - `NATIVE_PAYMENTS` is absent or not `1`.
   - `NEXT_PUBLIC_DESK_LEGACY_BOOKING` and `NEXT_PUBLIC_UNQUOTED_BOOKING` are absent or not `1`.
+- **expo.dev → the project → Environment variables** (environments used by the `eas` builds): `EXPO_PUBLIC_PUSH`, `EXPO_PUBLIC_FEE_PAYMENTS` and `EXPO_PUBLIC_PHOTO_UPLOADS` are absent or not `1`.
 - **Repository secrets:** none holds a database URL or key; those live only in environments.
+
+**What the release itself sets (checked on #498 on 15 Dec):**
+- **App code:** payments, push and photo uploads are on only when a build sets `EXPO_PUBLIC_FEE_PAYMENTS=1`, `EXPO_PUBLIC_PUSH=1` or `EXPO_PUBLIC_PHOTO_UPLOADS=1`.
+- **Website code:** they are on only when the deployment sets `NATIVE_PAYMENTS=1`, `PUSH_ENABLED=1` or `NEXT_PUBLIC_PHOTO_UPLOADS=on`.
+- **In the tree:** no `eas.json` profile, workflow, committed `.env` or `requirements.json` sets any of these.
+
+The only places they could be switched on are the Vercel and expo.dev settings above. That is why Paul checks them.
 
 If the branch rule does not admit the integration branch, adding it is a settings change that Paul decides and makes himself. Main never changes environments.
 
 ## Step 1: freeze and integration (AUTH 1)
 
-**Paul says:** `freeze 5ed3368a3ea02c21ae12c381eb13ea61746206da`
+**Paul says:** `freeze 233947bbd94a274336884c8202bb41f18b8a0403`
 
 Main then does exactly this, and nothing else:
 1. **Check before.**
    - `int/pilot-26nov-staging` on GitHub is still `e7209cba`.
-   - `e7209cba` is an ancestor of `5ed3368a`.
-   - `5ed3368a^{tree}` = `8f9c86e1…` and `936bf538^{tree}` = `96204adc…`.
+   - `e7209cba` is an ancestor of `233947bb`.
+   - `233947bb^{tree}` = `4697cca6…` and `c625f7db^{tree}` = `5a4018e1…`.
 2. **Fast-forward the branch to the release commit.** No merge commit, no rebase, so both reviewed commits keep their exact identities:
-   `git push origin 5ed3368a3ea02c21ae12c381eb13ea61746206da:refs/heads/int/pilot-26nov-staging`
+   `git push origin 233947bbd94a274336884c8202bb41f18b8a0403:refs/heads/int/pilot-26nov-staging`
    The ruleset refuses anything that is not a fast-forward.
-3. **Tag the frozen commit** `rel/0.9.0-staging-frozen` → `5ed3368a`, so the freeze has one name that never moves.
+3. **Tag the frozen commit** `rel/0.9.0-staging-frozen` → `233947bb`, so the freeze has one name that never moves.
 4. **Check after.**
-   - The branch head is `5ed3368a` and its tree is `8f9c86e1`.
-   - `post-freeze-check.sh 936bf538 5ed3368a`: PASS, 16 paths, all from the promotion.
-   - `CONTRACT_REF=8ecb1309 release-verify.sh 5ed3368a numbered --integrated`: PASS.
-   - CI on the branch: the same results as #495, all green.
+   - The branch head is `233947bb` and its tree is `4697cca6`.
+   - `post-freeze-check.sh c625f7db 233947bb`: PASS, 16 paths, all from the promotion.
+   - `CONTRACT_REF=498c3154 release-verify.sh 233947bb numbered --integrated`: PASS.
+   - CI on the branch: the same results as #498, all green.
+
+   All three checks were run on 15 Dec on the exact pair (not on the branch, which has not moved): PASS.
 
 **What Paul sees afterwards:**
-- #494 shows as merged.
+- #497 shows as merged. #498 stays open; its base is #497's branch.
 - Vercel shows "Canceled by Ignored Build Step" for both projects, because the commit subject starts `[no-deploy]`. **Nothing is deployed by the freeze.**
 
 **Stop if:** the branch moved since `e7209cba`, the push is refused, or any check fails. Then nothing more happens until Main reports.
@@ -150,7 +165,7 @@ Environment: `staging-backup`.
 | `migrations` | the one number, e.g. `0136` |
 | `authorize` | the phrase from the table below, exactly |
 | `confirm_ref` | `pwznauyioqykdwodwpvx` |
-| `expected_sha` | `5ed3368a3ea02c21ae12c381eb13ea61746206da` |
+| `expected_sha` | `233947bbd94a274336884c8202bb41f18b8a0403` |
 | `evidence` | **0136 only**: `<backup run ID> <sha256>` from step 3 |
 
 | # | `migrations` | `authorize` |
@@ -172,7 +187,7 @@ Environment: `staging-backup`.
 
 **What every run must show**, in this order:
 1. The three gate steps green (as in step 2).
-2. **0136 only:** the placement job prints `verified staging backup: run <n> …` and `BACKUP_IMPLEMENTATION=5ed3368a… f09b80fd…`.
+2. **0136 only:** the placement job prints `verified staging backup: run <n> …` and `BACKUP_IMPLEMENTATION=233947bb… f09b80fd…`.
 3. **0136 only:** the step **"0136: verified staging backup before anything is written"** is green, with the line `0136: verified staging backup ok, stage 135|0135_push_token_possession.sql`.
 4. `<n>: authorized, byte for byte the manifest's; running the preflight before applying`
 5. `c090_<n>_preflight.sql: every required check ok`
@@ -215,16 +230,17 @@ Every one of these runs, even a red one, ends with the step **"Stage attestation
    staging_attested_run_id=<that run ID>
    staging_applied_sha256=<the applied_sha256 that run attested>
    ```
-   Main takes both values from the run's own attestation artifact `stage-attestation-<run ID>-1`, not from a message. This commit is the **build commit**. Main then checks:
-   - `stage-record-verify.py` on the build commit's record, against that attestation: CONSISTENT;
-   - `post-freeze-check.sh <drafts commit> <build commit>` (Aux's, in the agreed version; its first argument is always the drafts commit, which it promotes itself): it admits exactly that replacement;
+   Main takes both values from that run's own attestation artifact, `stage-attestation-<run ID>-<its latest attempt>`, never from a message. Main writes the file with `python3 -I scripts/release/stage-record.py expected <frozen record> supabase/migrations <run ID> <applied_sha256>`. This commit is the **build commit**. Main then checks:
+   - the artifact: `ok` true, stage 0149, 141 names that are exactly the build's 141 migration files, contiguous, no unknown name, and the digest recomputed from its pairs equal to the one recorded;
+   - `post-freeze-check.sh 233947bb <build commit>`: PASS, with exactly that one path changed (this check recomputes the whole expected tree; any other byte fails);
+   - the build gate's own scripts (`stage-evidence-fetch.sh`, then `stage-attestation-check.mjs`) on the build commit, run read-only against GitHub's API: `proven`;
    - CI on the build commit: website and app stage-compat are now green at 0149.
 
 **Stop if:**
 - `check` shows anything other than 0149 with nothing pending;
 - any `verify` check is red;
 - the attestation is not `ok`, not 0149, or shows a gap or an unknown name;
-- the verifier is not CONSISTENT;
+- the artifact checks above fail, or the build gate does not say `proven`;
 - post-freeze admits anything else.
 
 ## Step 6: staging website deployment and acceptance (AUTH 6)
@@ -258,7 +274,7 @@ Only after step 5. The 0.9.0 website needs 0149; at 0135 it is refused by design
 ## Step 7: mobile build handoff to Aux (handoff only; no build is authorized)
 
 **Main sends Aux:**
-- the build commit and its tree, `post-freeze-check <drafts commit> <build>` PASS, and the contract commit;
+- the build commit and its tree, `post-freeze-check 233947bb <build>` PASS, and `CONTRACT_REF` `498c3154`;
 - the stage evidence: the `stage_attest` run ID named in the record, and its attestation artifact;
 - W and the `deployed_accept` run.
 
@@ -267,15 +283,22 @@ Only after step 5. The 0.9.0 website needs 0149; at 0135 it is refused by design
 - the native fingerprints equal the contract's;
 - preflight is 32/32.
 
-**The build guard** (Aux's `database-stage` job, as agreed in the contract):
-- It reads the staging-db run history only to find attestations, never titles or successes as the stage.
-- It stops a real build when:
-  - a staging-db run is still in progress;
-  - a run that connected has no attestation;
-  - the record is not CONSISTENT with the newest attestation;
-  - the newest attestation is older than **24 hours** (decision of 15 Dec);
-  - the newest staging-db run has no attestation, for example a run refused before it connected.
-- **Before the staging build campaign, and before any build or update more than 24 hours after the last one, Paul runs `stage_attest` once** (read only). It must be the newest staging-db run when the build starts.
+**The build guard** (Aux's `database-stage` job of `mobile-build.yml` and `mobile-update.yml`; contract §3). It decides only from the database's own attestations, never from titles or from whether a run was green. A real build or update goes on only when all of these hold:
+- **Nothing in flight:** no Staging database run anywhere is queued or in progress.
+- **Complete history:** every page of the run history was read.
+- **The runs examined:** the run named in the record, and the latest runs (newest by run ID, the latest-started attempt, the latest-finished attempt). Each must be:
+  - `staging-db.yml`, `workflow_dispatch`, on `int/pilot-26nov-staging`;
+  - at a commit that differs from the build commit in nothing but the stage record.
+
+  So **every Staging database run from the freeze on must run from `int/pilot-26nov-staging`**. A run from any other branch becomes "latest" and stops the build.
+- **The newest run's latest attempt has a valid attestation:**
+  - `ok`, read only, staging's project;
+  - exactly the build's 141 migrations, with the recorded digest;
+  - at most **24 hours** old.
+
+  A newest run with **no** attestation (for example one refused before it connected) or a **failed** read blocks builds **until a fresh `stage_attest` run succeeds**. Checked on 15 Dec, each case separately: no artifact, red or green → unverifiable; failed read → unverifiable; a fresh good `stage_attest` afterwards → proven; a fresh one whose read fails → still unverifiable.
+- **Before the staging build campaign, and before any build or update more than 24 hours after the last attestation, Paul runs `stage_attest` once** (read only). Nothing else runs in Staging database until the build has passed its gate.
+- **Build numbers.** Aux's next builds are Android 4 and iOS 5; the last was run #23. Paul confirms these on expo.dev before any build is authorized.
 
 Builds still need their own authorization.
 

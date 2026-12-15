@@ -1,0 +1,12 @@
+# REASON C1 newest run completed (red) without any artifact (refused before connecting) :: unverifiable :: latest run 50100000009: no stage attestation for its latest attempt (stage-attestation-50100000009-1)
+# REASON C2 newest run completed with ok false (its read failed) :: unverifiable :: latest run 50100000009: its attestation is a failed read (ok false: server certificate verify failed)
+# REASON C3 newest run completed (green) without an artifact :: unverifiable :: latest run 50100000009: no stage attestation for its latest attempt (stage-attestation-50100000009-1)
+# REASON C6 after C1, a fresh stage_attest run that itself failed to read: still unverifiable :: unverifiable :: latest run 50100000011: its attestation is a failed read (ok false: x)
+ok 92 - refused: C1 newest run completed (red) without any artifact (refused before connecting)
+ok 93 - refused: C2 newest run completed with ok false (its read failed)
+ok 94 - refused: C3 newest run completed (green) without an artifact
+ok 95 - proven: C4 after C1, a fresh stage_attest run succeeds with the same set: proven again
+ok 96 - proven: C5 after C2, a fresh stage_attest run succeeds with the same set: proven again
+ok 97 - refused: C6 after C1, a fresh stage_attest run that itself failed to read: still unverifiable
+# pass 97
+# fail 0
