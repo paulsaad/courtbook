@@ -1,0 +1,8 @@
+rc=0 python3 .github/tests/staging-db-order.py :: staging-db order: PASS (0 failure(s))
+rc=0 python3 .github/tests/staging-verify-steps.py :: PASS: 0 failure(s)
+rc=0 python3 .github/tests/staging-backup-proof-090.py :: staging-backup-proof (0.9.0 gate): 35 of 35 ok
+rc=0 python3 .github/tests/staging-backup-proof-http.py :: 72 passed, 0 failed
+rc=0 python3 .github/tests/backup-tls.py :: PASS: 0 failure(s)
+rc=0 python3 .github/tests/credential-environments.py :: OK: 15 workflows; every credential is read only inside its environment
+rc=0 bash .github/tests/credential-environments-mutations.sh :: 29 passed, 0 failed
+rc=0 python3 .github/tests/live-db-steps.py :: PASS: 0 failure(s)

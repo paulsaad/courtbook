@@ -1,0 +1,3 @@
+staging 8bc51445fe839a8fd6442c7787a03dbb27db6462
+pilot 76f56534835646eca7f6b8658f8260a99fa7c37a
+(nativeFingerprint from mobile/scripts/release-manifest.mjs generate; commit 5ed3368a, tree 8f9c86e1, clean; equal to the contract)

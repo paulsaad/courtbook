@@ -1,0 +1,10 @@
+C0 genuine numbered revision (must pass)                       release-verify: PASSED   post-freeze: PASSED    
+C1 requirements.json: one byte                                 release-verify: refused  post-freeze: refused   mobile/ tree (app code, native config, assets, lost-response, profiles);requirements.json sha256: 967414db2dfe (contract 8a15198705a3);
+C2 requirements.json edited AND contract rewritten to its sha  release-verify: refused  post-freeze: refused   the contract carried by the candidate (must be the reviewed one): ca35b;mobile/ tree (app code, native config, assets, lost-response, profiles);requirements.json sha256: 967414db2dfe (contract 8a15198705a3);
+C3 0135 (applied history): one byte                            release-verify: refused  post-freeze: refused   supabase/migrations tree: 36525f06f9ce (contract d6095cd4);0001–0135 applied digest: f439648b0639 (contract 9d690edf56c0);
+C4 0100 (applied history) deleted                              release-verify: refused  post-freeze: refused   supabase/migrations tree: 306478f947c7 (contract d6095cd4);0001–0135 applied digest: 39c2feb70eba (contract 9d690edf56c0);
+C5 extra migration 0150                                        release-verify: refused  post-freeze: refused   supabase/migrations tree: 9c480f9f63fb (contract d6095cd4);
+C6 0137 and 0138 contents swapped                              release-verify: refused  post-freeze: refused   supabase/migrations tree: 25bbc7379e03 (contract d6095cd4);
+C7 0136 renamed                                                release-verify: refused  post-freeze: refused   supabase/migrations tree: abf96e38e765 (contract d6095cd4);
+C8 0001-0135 digest literal edited in promote_090.sh           release-verify: refused  post-freeze: refused   0001–0135 digest: the contract's value is the one Main's promote_090.;
+C9 a draft put back next to the numbered files                 release-verify: refused  post-freeze: refused   supabase/drafts: 3702477ea5e5 (must be absent once numbered);

@@ -1,0 +1,18 @@
+{
+ "v": 2,
+ "project_ref": "pwznauyioqykdwodwpvx",
+ "run_id": "49600000133",
+ "run_attempt": "1",
+ "run_number": "419",
+ "sha": "1ee803c5601ba8cb89fce98df1adec8c35b9f7f0",
+ "workflow_ref": "",
+ "ref": "rehearsal",
+ "producer": {
+  ".github/scripts/stage-attest.sh": "24b609dd554b8c09a9268553f77c1d4cdd0b0502",
+  ".github/workflows/staging-db.yml": "a998c58218bb6836e333f0e04f23a1c49099ab8b"
+ },
+ "action": "apply",
+ "migrations": "0136",
+ "ok": false,
+ "reason": "staging_meta.applied could not be read in one read-only transaction (not the staging database, or never initialised): psql: error: connection to server at \"localhost\" (127.0.0.1), port 5433 failed: SSL error: certificate verify failed"
+}

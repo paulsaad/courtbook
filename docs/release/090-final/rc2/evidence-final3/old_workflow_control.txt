@@ -1,0 +1,2 @@
+old workflow, db.example.test:5432/postgres: psql started 2 times; TLS env: unset|unset 
+old workflow, aws-0-eu-central-1.pooler.supabase.com:5432/postgres?sslmode=disable: psql started 2 times; TLS env: unset|unset 

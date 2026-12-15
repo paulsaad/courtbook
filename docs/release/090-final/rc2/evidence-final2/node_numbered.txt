@@ -1,0 +1,7 @@
+# pass 12 # fail 0  scripts/check-api-origin.nodetest.mjs
+# pass 8 # fail 0  scripts/check-firebase.nodetest.mjs
+# pass 2 # fail 0  scripts/check-ios-push.nodetest.mjs
+# pass 9 # fail 0  scripts/check-legal-pages.nodetest.mjs
+# pass 16 # fail 0  scripts/check-store-artwork.nodetest.mjs
+# pass 16 # fail 0  scripts/release-checks.nodetest.mjs
+# pass 16 # fail 0  scripts/release-manifest.nodetest.mjs

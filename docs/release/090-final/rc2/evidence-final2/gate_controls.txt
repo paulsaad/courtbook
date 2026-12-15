@@ -1,0 +1,38 @@
+CAUGHT   promoted freeze: an edited 0135 after the freeze
+CAUGHT   promoted freeze: the live line changed
+1a   CAUGHT  extra unapproved migration 0150 (creates a table)                   ED:refused RV:refused PF:refused
+1b   CAUGHT  extra migration 0136 while still in the drafts state                ED:refused RV:refused
+1c   CAUGHT  extra draft 0154                                                    ED:refused RV:refused
+2a   CAUGHT  intended migration 0147 missing                                     ED:refused RV:refused PF:refused
+2b   CAUGHT  intended draft 0151 missing                                         ED:refused RV:refused
+3a   CAUGHT  historical 0135 modified (comment only)                             ED:refused RV:refused PF:refused
+3b   CAUGHT  historical 0001 modified                                            ED:refused RV:refused
+3c   CAUGHT  historical 0093 removed                                             ED:refused RV:refused PF:refused
+4a   CAUGHT  intended migration renamed (0141_booking_notes -> 0141_notes)       ED:refused RV:refused PF:refused
+4b   CAUGHT  intended migrations reordered (0142 and 0143 contents swapped)      ED:refused RV:refused PF:refused
+4c   CAUGHT  requirements: numbered list in another order                        ED:refused RV:refused PF:refused
+4d   CAUGHT  renumbered: helper grants 0149 -> 0150 (a gap)                      ED:refused RV:refused PF:refused
+5a   CAUGHT  one byte changed in migration 0140                                  ED:refused RV:refused PF:refused
+5b   CAUGHT  one byte changed in draft 0145                                      ED:refused RV:refused
+5c   CAUGHT  draft 0145 edited AND its reviewed sha256 rewritten to match        ED:refused RV:refused
+6a   CAUGHT  unexpected app code: new mobile/lib/extra.ts                        ED:refused RV:refused
+6b   CAUGHT  app code edited inside an allowed file (calendar.tsx)               RV:refused
+6c   CAUGHT  new file in an allowed test folder (mobile/e2e/journeys)            RV:refused
+7a   CAUGHT  native configuration: app.json changed                              ED:refused RV:refused
+7b   CAUGHT  native dependency: package.json changed                             ED:refused RV:refused
+8    CAUGHT  protected lost-response file mobile/lib/testFaults.ts edited        ED:refused RV:refused
+9    CAUGHT  recorded database fingerprint changed in requirements.json          ED:refused RV:refused
+10a  CAUGHT  push switched on in an eas.json profile                             ED:refused RV:refused
+10b  CAUGHT  payments switched on in a workflow, line ends in # check            ED:refused
+10c  CAUGHT  photo uploads switched on by a committed mobile/.env                ED:refused RV:refused
+10d  CAUGHT  requirements approvedFeatures.push = true                           ED:refused RV:refused
+11a  CAUGHT  intended change missing: Home order reverted                        ED:refused RV:refused
+11b  CAUGHT  intended change missing: closure details screen removed             ED:refused RV:refused
+12a  CAUGHT  preparation-only document added (docs/release/090-final)            ED:refused
+12b  CAUGHT  preparation-only screen added (mobile/app/screens-harness.tsx)      ED:refused RV:refused
+12c  CAUGHT  after freeze: live line of deployed-stages changed                  ED:refused PF:refused
+12d  CAUGHT  after freeze: an unrelated document added                           PF:refused
+13a  CAUGHT  app code edited AND the contract's mobile tree rewritten to the new tree  RV:refused
+13b  CAUGHT  contract's reviewed digest rewritten (nothing else)                 RV:refused
+13c  CAUGHT  Main's manifest and P12's table disagree (manifest row edited)      ED:refused RV:refused
+CONTROLS: 37 of 37 caught (FP not run: --with-fp)

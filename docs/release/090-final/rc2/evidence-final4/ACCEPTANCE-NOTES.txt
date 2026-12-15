@@ -1,0 +1,32 @@
+Main's acceptance checks on the approved pair, 15 Dec. Drafts #497 c625f7db (tree 5a4018e1); numbered #498 233947bb (tree 4697cca6);
+CONTRACT_REF 498c3154.
+
+1. Aux's three changes to Main's files (#496 1d535907 -> c625f7db). Byte-identical: stage-attest.sh, staging-db.yml,
+   staging-promotion-090.sh, stage-attestation.sh, staging-db-order.py, staging-backup-proof.py.
+   - workflow-run.py: opt-in --interpolate-run and --var, boolean inputs, working-directory, expression environment.
+     staging-db.yml has no boolean input, working-directory, vars or expression environment, so its runs are unchanged
+     (the rehearsal below confirms: 112/112).
+   - workflow-checks.yml: the retired stage-record-check test replaced by stage-attestation-check.test.mjs. Main's four
+     steps remain (backup-proof-real-tree, staging-db-order, staging-db-tls, stage-attestation).
+   - STAGE-ATTESTATION-090.md §3: Aux's stricter consumer rules (whole-revision provenance, re-derived inventory,
+     attempt-aware latest evidence, complete history), adopted by the review. Accepted.
+2. Promotion reproduces the pair: promote_090.sh + number-stage.mjs on c625f7db gives tree 4697cca6 exactly.
+   release-verify (CONTRACT_REF=498c3154): drafts PASS, numbered PASS. post-freeze-check c625f7db 233947bb: PASS, 16 paths.
+3. The rehearsal (rehearsal-c625f7db.txt) runs on c625f7db. It covers the backup gate (G6a-d, W7a-e), 0136-0149 in
+   sequence (A0136/W8 through the whole workflow, then 0137-0149, W9: 0149 committed, then a later check fails),
+   attestation production (W1b, W2-W3 b, W7b, W8b, W9, W10) and the stage record (W11a, W11b). 112/112.
+4. Switches in #498: none set in eas.json profiles, workflows, a committed .env, or requirements.json. App code: on only
+   at =1. Website code: NATIVE_PAYMENTS=1, PUSH_ENABLED=1, NEXT_PUBLIC_PHOTO_UPLOADS=on. Remote settings (Vercel,
+   expo.dev) cannot be seen here: Paul's step-0 check.
+   Control 10b as written appends a COMMENT line. It does not show that a real payment activation is refused.
+5. 10b/12a against the exact approved release (controls_10b_12a.txt). Each planted change on #498 (with or without
+   record 4) is refused by post-freeze-check from #498 and from #497, and by the freeze identity check (its tree is not
+   4697cca6). Record 4 alone: PASS. Two ACTIVE payment settings are included (build job env
+   EXPO_PUBLIC_FEE_PAYMENTS="1"; eas.json staging profile). What this shows: any byte outside record 4 is refused by
+   exact tree identity. It is not a payment-specific guard, and none is claimed.
+6. The conservative rule (conservative_rule.txt; throwaway cases on Aux's own harness, not committed). Newest run with
+   no artifact (red or green): unverifiable. Failed read: unverifiable. A fresh good stage_attest afterwards: proven.
+   A fresh stage_attest whose read fails: still unverifiable.
+7. CI (ci_jobs.txt). Numbered 233947bb: all jobs green. Drafts c625f7db: green except the two stage-compat jobs at
+   0135 (73 and 54 missing, 0 regressions), as on #494. Aux's whole mobile-build.yml simulation with fake EAS
+   (build-workflow-run.sh, 23/23) is a local harness, not in CI; accepted as the mobile-side evidence, as directed.

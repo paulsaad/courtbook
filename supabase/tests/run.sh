@@ -20,6 +20,12 @@ done
 # EXTRA_MIGRATIONS: drafts not yet numbered (e.g. docs/favourites/sql/club_favourites.draft.sql), applied after
 # the folder so the whole suite can run against them. Empty by default.
 [ -n "${EXTRA_MIGRATIONS:-}" ] && echo "extra migrations: $EXTRA_MIGRATIONS"
+# WS2 (14 Dec): name the schema these checks qualify, before any seed or fixture: the release fingerprint is taken on the
+# same objects (supabase/tools/attest/schema_fingerprint.sql). EXPECT_FINGERPRINT set: a different schema stops here.
+CORE_FP=$($PSQL -X -At -d $DB -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep '^schema ' | cut -d' ' -f2)
+LAST=$(for f in $(ls supabase/migrations/*.sql | sort) ${EXTRA_MIGRATIONS:-}; do echo "$f"; done | tail -1)
+echo "core stage: schema $CORE_FP, last applied $(basename "$LAST")"
+if [ -n "${EXPECT_FINGERPRINT:-}" ] && [ "$CORE_FP" != "$EXPECT_FINGERPRINT" ]; then echo "STOP: schema $CORE_FP is not the expected $EXPECT_FINGERPRINT"; exit 1; fi
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/seed.sql || exit 1
 echo "migrations + seed: OK"
 # 0.9.0 drafts given as EXTRA_MIGRATIONS (club roles 0140, desk 0143): this suite's staff are pre-0.9.0 members, so they

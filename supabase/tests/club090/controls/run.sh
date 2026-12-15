@@ -89,6 +89,9 @@ E="DURATION=60" run sustained money invariants
 run test nogate '*'
 run test blockfree '*'
 run test cancelcount '*'
+run closure_permissions_ws7 recdelete C2 C11
+run closure_permissions_ws7 anyone C5 C6
+run closure_permissions_ws7 series1 C8 C10
 for c in generic selfowner guard od3 exempt demo; do
   case $c in generic) ids=S9;; selfowner) ids=P1;; guard) ids=D3;; od3) ids=F1;; exempt) ids="X1 X2";; demo) ids="X3 X4";; esac
   run setup_boundaries $c $ids
