@@ -12,7 +12,9 @@ git worktree add -q --detach "$W" "$FROZEN"
 c() { git -C "$W" -c user.name=controls -c user.email=controls@local commit -q --allow-empty -am "$1 [no-deploy]" >/dev/null; git -C "$W" add -A; git -C "$W" -c user.name=controls -c user.email=controls@local commit -q --amend --no-edit >/dev/null; git -C "$W" rev-parse HEAD; }
 # the genuine numbered state, built the way the promotion builds it
 ( cd "$W"; python3 -c "import json;[print(f['draft'],f['migration']) for f in json.load(open('mobile/release/requirements.json'))['backend']['stage']['reviewed']['files']]" | while read -r d m; do git mv "$d" "$m"; done
-  node mobile/scripts/release/number-stage.mjs >/dev/null; sed -i 's/^staging=0135$/staging=0149/' .github/tests/website-stage-compat/deployed-stages.txt )
+  node mobile/scripts/release/number-stage.mjs >/dev/null
+  # stage record 4 (docs/release/090/STAGE-RECORD-090.md), with a well-formed stand-in run id
+  D=.github/tests/website-stage-compat/deployed-stages.txt; cp "$D" "$D.frozen"; ls supabase/migrations | python3 -I "$TOP/scripts/release/stage-record.py" expected "$D.frozen" - 49999999999 > "$D"; rm "$D.frozen" )
 NUM=$(c "numbered state")
 gate() { # gate STATE REF NAME -> 0 pass / 1 refused
   case $3 in
@@ -38,9 +40,9 @@ echo "== genuine states"
 for g in ED RV; do gate drafts "$FROZEN" $g && echo "PASS     drafts state   $g" || echo "WRONG    drafts state   $g refused the genuine candidate"; done
 for g in ED RV PF ${WITH_FP:+FP}; do gate numbered "$NUM" $g && echo "PASS     numbered state $g" || echo "WRONG    numbered state $g refused the genuine promotion"; done
 # promoted freeze (Main's order): NUM without the stage record is the frozen commit
-( cd "$W"; git reset -q --hard "$NUM"; sed -i 's/^staging=0149$/staging=0135/' .github/tests/website-stage-compat/deployed-stages.txt ); PFZ=$(c "promoted freeze")
+( cd "$W"; git reset -q --hard "$NUM"; git show "$FROZEN:.github/tests/website-stage-compat/deployed-stages.txt" > .github/tests/website-stage-compat/deployed-stages.txt ); PFZ=$(c "promoted freeze")
 bash scripts/release/post-freeze-check.sh "$FROZEN" "$PFZ" >/dev/null 2>&1 && echo "PASS     reviewed -> promoted commit (PF)" || echo "WRONG    PF refused the genuine promotion commit"
-bash scripts/release/post-freeze-check.sh "$PFZ" "$NUM" >/dev/null 2>&1 && echo "PASS     promoted freeze -> build with staging=0149 (PF)" || echo "WRONG    PF refused the stage record"
+bash scripts/release/post-freeze-check.sh "$PFZ" "$NUM" >/dev/null 2>&1 && echo "PASS     promoted freeze -> build with stage record 4 (PF)" || echo "WRONG    PF refused the stage record"
 bash scripts/release/post-freeze-check.sh "$PFZ" "$PFZ" >/dev/null 2>&1 && echo "PASS     promoted freeze -> identical build (PF)" || echo "WRONG    PF refused an identical build"
 ( cd "$W"; git reset -q --hard "$NUM"; echo "-- x" >> supabase/migrations/0135_push_token_possession.sql ); PX=$(c "after promoted freeze: 0135 edited")
 bash scripts/release/post-freeze-check.sh "$PFZ" "$PX" >/dev/null 2>&1 && { echo "MISSED   promoted freeze: an edited 0135 after the freeze passed"; total=$((total+1)); } || { echo "CAUGHT   promoted freeze: an edited 0135 after the freeze"; total=$((total+1)); ok=$((ok+1)); }
@@ -79,6 +81,13 @@ ctl 12a P ED         "preparation-only document added (docs/release/090-final)" 
 ctl 12b P ED,RV      "preparation-only screen added (mobile/app/screens-harness.tsx)" 'echo "export default () => null;" > mobile/app/screens-harness.tsx'
 ctl 12c N ED,PF      "after freeze: live line of deployed-stages changed"          'sed -i "s/^live=.*/live=0149/" .github/tests/website-stage-compat/deployed-stages.txt'
 ctl 12d N PF         "after freeze: an unrelated document added"                   'echo x > docs/native/AFTER-FREEZE.md'
+ctl 14a N ED,PF      "stage record: old one-line form (staging=0149 only)"         'D=.github/tests/website-stage-compat/deployed-stages.txt; grep -v "^staging_" "$D" > "$D.n"; mv "$D.n" "$D"'
+ctl 14b N ED,PF      "stage record: applied digest not the build's"               'sed -i "s/^staging_applied_sha256=.*/staging_applied_sha256=$(printf %064d 0)/" .github/tests/website-stage-compat/deployed-stages.txt'
+ctl 14c N ED,PF      "stage record: malformed run id"                              'sed -i "s/^staging_confirmed_run=.*/staging_confirmed_run=12a/" .github/tests/website-stage-compat/deployed-stages.txt'
+ctl 14d N ED,PF      "stage record: a second staging_confirmed_run line"           'echo "staging_confirmed_run=50000000000" >> .github/tests/website-stage-compat/deployed-stages.txt'
+ctl 14e N ED,PF      "stage record: staging=0148"                                  'sed -i "s/^staging=0149$/staging=0148/" .github/tests/website-stage-compat/deployed-stages.txt'
+ctl 14f N ED,PF      "stage record: an extra key (staging_note=)"                  'sed -i "s/^staging=0149$/staging=0149\nstaging_note=ok/" .github/tests/website-stage-compat/deployed-stages.txt'
+ctl 14g N ED,PF      "stage record: comment header edited"                         'sed -i "1s/^/# edited\n/" .github/tests/website-stage-compat/deployed-stages.txt'
 ctl 13a P RV         "app code edited AND the contract's mobile tree rewritten to the new tree" 'echo "// edited" >> "mobile/app/desk/(ws)/calendar.tsx"; git add -A; t=$(git write-tree); python3 -c "import json,sys;p=\"docs/release/090/release-contract-090.json\";k=json.load(open(p));k[\"app\"][\"mobileTree\"][\"drafts\"]=sys.argv[1];open(p,\"w\").write(json.dumps(k,indent=2)+\"\n\")" $(git rev-parse $t:mobile)'
 ctl 13b P RV         "contract's reviewed digest rewritten (nothing else)"         'sed -i "s/9d690edf56c022ce/0000000000000000/" docs/release/090/release-contract-090.json'
 ctl 13c P ED,RV      "Main's manifest and P12's table disagree (manifest row edited)" 'sed -i "0,/02815d76/s/02815d76/12815d76/" docs/club/090/backend-manifest-090.json'

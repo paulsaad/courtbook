@@ -84,11 +84,11 @@
     },
     {
       "path": ".github/tests/website-stage-compat/deployed-stages.txt",
-      "by": "whoever records the staging migration (after A5 applies it)",
+      "by": "Paul or Main, after A5 applies 0136-0149 and the Staging database run that applied it succeeded with its stage attestation: python3 scripts/release/stage-record.py expected <frozen record> supabase/migrations <run id>",
       "old": "staging=0135 (sha256 502fcf1914900116…)",
-      "new": "staging=0149 (sha256 10db71dfca10437b…)",
-      "why": "mobile-build.yml database-stage job refuses a build until staging is recorded at 0149",
-      "functional": "CI record only"
+      "new": "staging=0135 replaced by exactly three lines: staging=0149, staging_applied_sha256=51129c2435fc11a0f7de5e596be818f82723d57efb5d453f0c5ebd3a259375ee (sha256 of the 141 migration names, sorted bytewise, each followed by a newline), staging_confirmed_run=<the GitHub run id of that Staging database run>; format docs/release/090/STAGE-RECORD-090.md",
+      "why": "the record names the database state and the run that proved it; the build and update gates (stage-attestation-check.mjs) accept a staging build only when that run's attestation artifact, and a successful attestation of the latest Staging database run no older than 24 h, both show exactly this applied set on project pwznauyioqykdwodwpvx, written by this commit's staging-db.yml",
+      "functional": "CI record only; no database credential reaches EAS or mobile CI"
     }
   ],
   "switchesOff": [
@@ -102,5 +102,5 @@
   },
   "_buildTree": "The build tree is never written here in advance for the branch that holds this file (it would name itself): post-freeze-check.sh recomputes it from the frozen ref.",
   "_binding": "release-verify.sh never trusts the contract in the tree it checks: it reads it from CONTRACT_REF (an immutable reviewed commit the reviewer records), refuses if the candidate carries a different contract blob, and cross-checks the reviewed table against P12 and the 0001–0135 digest against Main's promote_090.sh independently of the contract.",
-  "freezeOrder": "Proposed with Main (15 Dec): promote in git first (14 git mv + release_set.sh + requirements.json numbered; verified by promote_090.sh verify and post-freeze-check.sh <reviewed> <promoted>), freeze THAT commit, then the only allowed later change is deployed-stages.txt staging=0135 -> 0149, made after the staging migration is applied and verified (a record written before would let the build guard pass early). post-freeze-check.sh <frozen> <build> checks exactly that."
+  "freezeOrder": "Agreed with Main (15 Dec): promote in git first (14 git mv + release_set.sh + requirements.json numbered; verified by promote_090.sh verify and post-freeze-check.sh <reviewed> <promoted>), freeze THAT commit, then the only allowed later change is record 4: the single line staging=0135 replaced by the three lines of STAGE-RECORD-090.md, made after the staging migration is applied and attested (a record written before would name no attested run). post-freeze-check.sh <frozen> <build> recomputes the exact expected tree (the digest from the build's migration names, the run id the only free value, a well-formed id of 6+ digits) and accepts only that tree or the frozen tree itself; that the run id names a real, successful, attested run is proven by the build gate, not by the tree check."
 }

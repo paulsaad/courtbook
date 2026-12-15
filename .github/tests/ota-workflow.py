@@ -25,6 +25,8 @@ co = next((s for s in steps if str(s.get("uses", "")).startswith("actions/checko
 if co.get("with", {}).get("fetch-depth") != 0: p.append("the update job's checkout is shallow (the order check needs history)")
 ds = jobs.get("database-stage", {}).get("steps", [])
 if not any("mobile-stage-compat/run.sh" in (s.get("run") or "") for s in ds): p.append("database-stage does not run the stage-compatibility check")
-if not any("stage-record-check.mjs" in (s.get("run") or "") and "Nothing was built" in (s.get("run") or "") or "stage-record-check.mjs" in (s.get("run") or "") for s in ds): p.append("database-stage does not run the stage-record check")
+# 15 Dec: the stage is proven by the database's attestation (stage-attestation-check.mjs), never by run history
+if not any("stage-attestation-check.mjs" in (s.get("run") or "") and "stage-evidence-fetch.sh" in (s.get("run") or "") for s in ds): p.append("database-stage does not run the stage attestation gate")
+if any("stage-record-check.mjs" in (s.get("run") or "") for s in ds): p.append("database-stage still decides on run history (stage-record-check.mjs)")
 if p: print("\n".join("FAIL " + x for x in p)); sys.exit(1)
 print(f"ota-workflow: {len(steps)} update steps; database stage, build guard, fingerprint and order checks all precede Publish")
