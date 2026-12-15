@@ -57,42 +57,54 @@ staging_applied_sha256=<64 lower-case hex: that run's applied_sha256>
 
 ## 3. Consumer (Aux): the `database-stage` job of `mobile-build.yml` and `mobile-update.yml`
 
-It uses the workflow token only (`actions: read`, `contents: read`; no database credential).
+The consumer is `.github/scripts/stage-attestation-check.mjs`, fed by `.github/scripts/stage-evidence-fetch.sh`. It uses the workflow token only (`actions: read`, `contents: read`; no database credential). Retired: `stage-record-check.mjs` and `stage-record-verify.py`.
+
+The independent review of 15 Dec kept three of Aux's rules that are stronger than the first draft of this section: whole-revision provenance (3), the exact inventory re-derived from the pairs (5), and attempt-aware selection of the latest evidence (2, 4). They are part of this contract.
 
 **A real build or update goes on only when all of these hold.**
-1. **Record.** The record has exactly the three lines above, each once, typed. `staging` equals the build's highest migration number.
-2. **The named run and the latest staging-db run** (newest by run ID) are each:
-   - this repository's `staging-db.yml`, `workflow_dispatch`, on `int/pilot-26nov-staging`;
-   - at their **latest attempt**, and that attempt is `completed` (decision 7).
+1. **Record.** The record has exactly the three lines of §2, each once, typed, in that order. `staging` equals the build's highest migration number. No other `staging*` key; `staging_confirmed_run` is refused.
+2. **History, the named run and the latest runs.**
+   - **The whole history is read:** every page of the workflow's runs. The number of runs read equals GitHub's `total_count`, and no run appears twice. Otherwise: unverifiable or contradicted.
+   - **No staging-db run anywhere is queued or in progress:** unverifiable.
+   - **The runs examined:** the named run, the newest run by run ID, and the run whose latest attempt **started** last. A rerun of an old run therefore counts as the latest evidence and must itself be proven.
+   - **Each examined run's detail agrees with its history entry:** the same commit, workflow, branch and event, or contradicted; the same attempt and status, or unverifiable (it changed while being read).
+   - **Each examined run** is this repository's `staging-db.yml`, `workflow_dispatch`, on `int/pilot-26nov-staging`, at its **latest attempt**, and that attempt is `completed`.
 
-   A conclusion of success or failure does not matter (decision 8). A run or attempt still queued or in progress: unverifiable.
-3. **Producer binding (decision 6).** At each run's `head_sha`:
-   - the blobs of `staging-db.yml` and `stage-attest.sh` (contents API) equal the build's own blobs;
-   - they equal the attestation's `producer` blob ids.
-4. **The artifact** `stage-attestation-<run ID>-<that latest attempt>` exists, with:
-   - `v: 2`, `ok: true`;
+   A conclusion of success or failure does not matter (decision 8).
+3. **Provenance (decision 6, whole revision).**
+   - Each examined run's commit (`head_sha`, fetched with its trees only) differs from the build commit in **nothing but the stage record**. So the workflow, the producer, the endpoint and CA gates, the migrations, preflights and manifest it executed are all the build's. In particular, the blobs of `staging-db.yml` and `stage-attest.sh` at `head_sha` equal the build's.
+   - The attestation's `producer` blob ids equal the build's.
+   - The build's own `staging-db.yml` runs `bash .github/scripts/stage-attest.sh` and keeps `stage-attestation-${{ github.run_id }}-${{ github.run_attempt }}`.
+4. **The artifact** `stage-attestation-<run ID>-<that run's latest attempt>` exists, with:
+   - `v: 2`, `ok: true` (`ok: false` or no artifact: unverifiable);
    - `read_only` `on`, `isolation` `repeatable read`;
    - `run_id`, `run_attempt` and `sha` equal to that run's;
-   - `project_ref` `pwznauyioqykdwodwpvx`.
+   - `project_ref` `pwznauyioqykdwodwpvx`;
+   - `read_at` not before that attempt started.
 
    An artifact only for an older attempt does not count (decision 7).
-5. **Inventory (decision 5).** In each attestation:
-   - `applied` equals `[n for n, _ in applied_pairs]`;
-   - no duplicates;
-   - `applied_count` equals its length;
-   - the names are **exactly** the build commit's `supabase/migrations/NNNN_*.sql` names: no missing, no extra;
-   - `contiguous` is true; `gaps` and `unknown_names` are empty;
-   - `applied_sha256` recomputed from `applied_pairs` equals the stated value;
+5. **Inventory (decision 5), re-derived, never trusted.** In each attestation:
+   - `applied_pairs` is a list of `[name, sha]`: names `^[0-9]{4}_[a-z0-9_]+\.sql$`, shas lower-case hex, no duplicate name, in C order;
+   - `applied` equals their names; `applied_count` equals their number;
+   - `stage`, `gaps`, `contiguous` and `unknown_names` equal what the pairs imply;
+   - the names are **exactly** the build commit's `supabase/migrations/NNNN_*.sql` names (no missing, no extra);
+   - `applied_sha256` recomputed from the pairs equals the stated value;
    - `stage` equals `staging`.
-6. **The named run's attestation** has `applied_sha256` equal to `staging_applied_sha256`. The latest run's has the same value (nothing changed since).
-7. **Age (decision 1).** The latest attestation's `read_at` is at most **24 h** old and not in the future.
+6. **The named run's attestation** has `applied_sha256` equal to `staging_applied_sha256`. Each latest run's has the same value (nothing changed since).
+7. **Age (decision 1).** Each latest run's `read_at` is at most **24 h** old and not in the future.
 
 **Outcomes:**
 - **Proven (0):** go on.
-- **Contradicted (1):** the evidence disagrees, or was not written by the reviewed producer. Stops always.
-- **Unverifiable (3):** evidence missing, incomplete, in progress, or too old. Stops a real build or update; `checks_only` warns.
+- **Contradicted (1):** the evidence disagrees, or was not written by the reviewed producer and revision. Stops always.
+- **Unverifiable (3):** evidence missing, incomplete, in progress, a failed read, or too old. Stops a real build or update; `checks_only` warns.
 
 Titles are never evidence.
+
+**Tests.**
+- `.github/tests/stage-attestation-check.test.mjs`: every rule, each planted defect asserted against its own reason.
+- `.github/tests/stage-policy.sh`: the real job step of both workflows on a real git history, with a stub `gh`.
+- `.github/tests/stage-attest-local.sh <ref>`: THE producer on a local database, decided by THE consumer.
+- `.github/tests/build-workflow-run.sh`: the whole `mobile-build.yml` run, with fake EAS operations (§4).
 
 ## 4. Proof before integration (WS4)
 

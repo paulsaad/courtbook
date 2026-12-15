@@ -69,13 +69,13 @@ jobs:
         run: bash .github/tests/eas-credentials-check.test.sh
       - name: The iOS provisioning profile must fit the app (synthetic profiles; entitlements, team, bundle, devices, certificate, expiry)
         run: node --test .github/tests/ios-profile.test.mjs
-      - name: A stale recorded database stage is refused (Staging database run titles; both directions)
-        run: node --test .github/tests/stage-record-check.test.mjs
+      - name: The database stage gate (shared contract §3; every rule, genuine and planted evidence)
+        run: node --test .github/tests/stage-attestation-check.test.mjs
       - name: checks_only never writes to EAS (static check of mobile-build.yml and the scripts it calls)
         run: python3 .github/tests/checks-only.py
       - name: Numbered database changes are enforced on the build and update paths (5 negative controls)
         run: python3 .github/tests/numbered-stage.py
-      - name: database-stage decision (unknown stops a real build; only warns in checks_only)
+      - name: database-stage job of mobile-build.yml and mobile-update.yml on a real git history (stub gh; every stop)
         run: bash .github/tests/stage-policy.sh
       - name: OTA updates pass the same gates as builds, and never replace newer code (WS7)
         run: |

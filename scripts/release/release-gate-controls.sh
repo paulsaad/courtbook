@@ -13,8 +13,8 @@ c() { git -C "$W" -c user.name=controls -c user.email=controls@local commit -q -
 # the genuine numbered state, built the way the promotion builds it
 ( cd "$W"; python3 -c "import json;[print(f['draft'],f['migration']) for f in json.load(open('mobile/release/requirements.json'))['backend']['stage']['reviewed']['files']]" | while read -r d m; do git mv "$d" "$m"; done
   node mobile/scripts/release/number-stage.mjs >/dev/null
-  # stage record 4 (docs/release/090/STAGE-RECORD-090.md), with a well-formed stand-in run id
-  D=.github/tests/website-stage-compat/deployed-stages.txt; cp "$D" "$D.frozen"; ls supabase/migrations | python3 -I "$TOP/scripts/release/stage-record.py" expected "$D.frozen" - 49999999999 > "$D"; rm "$D.frozen" )
+  # stage record 4 (docs/release/STAGE-ATTESTATION-090.md §2), with a well-formed stand-in run ID and digest
+  D=.github/tests/website-stage-compat/deployed-stages.txt; cp "$D" "$D.frozen"; ls supabase/migrations | python3 -I "$TOP/scripts/release/stage-record.py" expected "$D.frozen" - 49999999999 "$(printf 'ab%.0s' $(seq 32))" > "$D"; rm "$D.frozen" )
 NUM=$(c "numbered state")
 gate() { # gate STATE REF NAME -> 0 pass / 1 refused
   case $3 in
@@ -82,12 +82,14 @@ ctl 12b P ED,RV      "preparation-only screen added (mobile/app/screens-harness.
 ctl 12c N ED,PF      "after freeze: live line of deployed-stages changed"          'sed -i "s/^live=.*/live=0149/" .github/tests/website-stage-compat/deployed-stages.txt'
 ctl 12d N PF         "after freeze: an unrelated document added"                   'echo x > docs/native/AFTER-FREEZE.md'
 ctl 14a N ED,PF      "stage record: old one-line form (staging=0149 only)"         'D=.github/tests/website-stage-compat/deployed-stages.txt; grep -v "^staging_" "$D" > "$D.n"; mv "$D.n" "$D"'
-ctl 14b N ED,PF      "stage record: applied digest not the build's"               'sed -i "s/^staging_applied_sha256=.*/staging_applied_sha256=$(printf %064d 0)/" .github/tests/website-stage-compat/deployed-stages.txt'
-ctl 14c N ED,PF      "stage record: malformed run id"                              'sed -i "s/^staging_confirmed_run=.*/staging_confirmed_run=12a/" .github/tests/website-stage-compat/deployed-stages.txt'
-ctl 14d N ED,PF      "stage record: a second staging_confirmed_run line"           'echo "staging_confirmed_run=50000000000" >> .github/tests/website-stage-compat/deployed-stages.txt'
+ctl 14b N ED,PF      "stage record: digest not 64 lower-case hex"                  'sed -i "s/^staging_applied_sha256=ab/staging_applied_sha256=AB/" .github/tests/website-stage-compat/deployed-stages.txt'
+ctl 14c N ED,PF      "stage record: malformed run ID"                              'sed -i "s/^staging_attested_run_id=.*/staging_attested_run_id=12a/" .github/tests/website-stage-compat/deployed-stages.txt'
+ctl 14d N ED,PF      "stage record: a second staging_attested_run_id line"         'echo "staging_attested_run_id=50000000000" >> .github/tests/website-stage-compat/deployed-stages.txt'
 ctl 14e N ED,PF      "stage record: staging=0148"                                  'sed -i "s/^staging=0149$/staging=0148/" .github/tests/website-stage-compat/deployed-stages.txt'
 ctl 14f N ED,PF      "stage record: an extra key (staging_note=)"                  'sed -i "s/^staging=0149$/staging=0149\nstaging_note=ok/" .github/tests/website-stage-compat/deployed-stages.txt'
 ctl 14g N ED,PF      "stage record: comment header edited"                         'sed -i "1s/^/# edited\n/" .github/tests/website-stage-compat/deployed-stages.txt'
+ctl 14h N ED,PF      "stage record: retired staging_confirmed_run form"            'sed -i "s/^staging_attested_run_id=/staging_confirmed_run=/" .github/tests/website-stage-compat/deployed-stages.txt'
+ctl 14i N ED,PF      "stage record: run ID and digest lines swapped"               'python3 -c "import sys;p=sys.argv[1];l=open(p).read().split(chr(10));i=[k for k,x in enumerate(l) if x.startswith(\"staging_attested_run_id=\")][0];l[i],l[i+1]=l[i+1],l[i];open(p,\"w\").write(chr(10).join(l))" .github/tests/website-stage-compat/deployed-stages.txt'
 ctl 13a P RV         "app code edited AND the contract's mobile tree rewritten to the new tree" 'echo "// edited" >> "mobile/app/desk/(ws)/calendar.tsx"; git add -A; t=$(git write-tree); python3 -c "import json,sys;p=\"docs/release/090/release-contract-090.json\";k=json.load(open(p));k[\"app\"][\"mobileTree\"][\"drafts\"]=sys.argv[1];open(p,\"w\").write(json.dumps(k,indent=2)+\"\n\")" $(git rev-parse $t:mobile)'
 ctl 13b P RV         "contract's reviewed digest rewritten (nothing else)"         'sed -i "s/9d690edf56c022ce/0000000000000000/" docs/release/090/release-contract-090.json'
 ctl 13c P ED,RV      "Main's manifest and P12's table disagree (manifest row edited)" 'sed -i "0,/02815d76/s/02815d76/12815d76/" docs/club/090/backend-manifest-090.json'

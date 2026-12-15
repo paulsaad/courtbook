@@ -1,35 +1,38 @@
 #!/usr/bin/env node
-// Database stage gate for real builds and updates (Aux, 15 Dec; replaces stage-record-check.mjs in the gates).
-// Paul, 10 Dec: workflow history is never the proof of the staging stage; the database is. The proof is the stage
-// attestation that every "Staging database" run writes after reading staging_meta.applied (stage-attest.sh, format v2,
-// docs/release/090/STAGE-RECORD-090.md). This check reads that attestation with the build's own read-only token
-// (actions: read, contents: read): no database credential ever reaches mobile CI or EAS.
+// Database stage gate for real builds and updates: the one consumer of the shared contract
+// docs/release/STAGE-ATTESTATION-090.md (version 3, §3). The proof of the staging stage is the attestation the reviewed
+// staging-db.yml keeps after reading staging_meta.applied (Main's producer, .github/scripts/stage-attest.sh), never
+// a run's title, success or failure. Read here with the build's own read-only token (actions: read, contents: read):
+// no database credential ever reaches mobile CI or EAS.
 //
 // A real build or update goes on only if ALL of these hold (otherwise it stops; nothing is built):
-//  R  the stage record (deployed-stages.txt) is exactly: staging=<the build's highest migration>,
-//     staging_applied_sha256=<sha256 of the build's migration file names>, staging_confirmed_run=<run id>, each once
-//  W  the build's own staging-db.yml runs the reviewed producer (.github/scripts/stage-attest.sh) and uploads
+//  R  record (§2): exactly staging=<the build's highest migration>, staging_attested_run_id=<run ID>,
+//     staging_applied_sha256=<64 lower-case hex>, each once, in that order; no other staging* key
+//  W  the build's own staging-db.yml runs .github/scripts/stage-attest.sh and keeps
 //     stage-attestation-${{ github.run_id }}-${{ github.run_attempt }}
-//  A  the confirming run (staging_confirmed_run) and the LATEST staging-db activity (the run whose current attempt
-//     started last, over ALL runs: a rerun of an old run counts) are each: this repository's
-//     .github/workflows/staging-db.yml, workflow_dispatch, on the release branch, current attempt completed with success;
-//     no staging-db run is still queued or running
-//  B  (review F1) each ran exactly the reviewed revision: its commit differs from the build commit in nothing but the
-//     stage record file (every script, certificate, migration, preflight and manifest the workflow uses is the build's),
-//     and the attestation's producer_blob is the build's stage-attest.sh blob
-//  T  (review F3) the attestation is the CURRENT attempt's: artifact stage-attestation-<id>-<run_attempt of the run>,
-//     and its run_id, run_attempt and sha are that run's
-//  E  (review F2) the applied list is re-derived, never trusted: names only, well formed, no duplicates; its count,
-//     digest, stage, gaps and unknown names are recomputed and must equal what it declares; the set must be exactly
-//     the build's migrations; the project is staging; the digest equals the record's
-//  F  the latest attestation was read from the database at most MAX_AGE_HOURS ago (default 24) and not in the future
-// Exit 0 = proven; 1 = contradicted or tampered (stops checks_only too); 3 = missing, stale or unverifiable (a
-// checks_only run warns and goes on: it builds nothing; a real build or update stops).
+//  H  history is complete and consistent: every page of the workflow's runs was read (count = total_count), no run
+//     listed twice; the named run and the latest are in that list and their detail agrees with it
+//  A  the named run and the LATEST runs (the newest by run ID, and the run whose latest attempt started last: an old
+//     run re-run counts) are each this repository's staging-db.yml, workflow_dispatch, on the release branch, at their
+//     latest attempt, completed (any conclusion: decision 8); no staging-db run anywhere is queued or in progress
+//  B  provenance: each run's commit differs from the build commit in nothing but the stage record (workflow, producer,
+//     gates, CA, migrations, preflights, manifest all the build's), and the attestation's producer blobs are the
+//     build's stage-attest.sh and staging-db.yml (decision 6)
+//  T  the artifact is stage-attestation-<run ID>-<latest attempt> (decision 3/7); v 2, ok true, read_only on,
+//     isolation repeatable read; run_id, run_attempt, sha are the run's; project is staging; read_at is not before
+//     that attempt started
+//  E  inventory (decision 5), re-derived, never trusted: applied_pairs are [name, sha] with well-formed names, no
+//     duplicate, in C order; applied = their names; applied_count, stage, gaps, contiguous and unknown_names are what
+//     the pairs imply; the names are EXACTLY the build's migrations; applied_sha256 recomputed from the pairs equals
+//     the stated value
+//  D  the named run's applied_sha256 is the record's; each latest run's is the same (nothing changed since)
+//  F  each latest run's read_at is at most MAX_AGE_HOURS (24) old and not in the future (decision 1)
+// Exit 0 = proven; 1 = contradicted (stops checks_only too); 3 = unverifiable: missing, incomplete, in progress, failed
+// read (ok false) or too old (a checks_only run warns and goes on: it builds nothing; a real build or update stops).
 //
 //   node stage-attestation-check.mjs <deployed-stages.txt> <evidence dir>
-// <evidence dir> is filled by stage-evidence-fetch.sh (with gh and git) or by a test: runs.json (all the workflow's
-// runs), run-<id>.json, attestation-<id>.json, revdiff-<id>.txt (paths that differ between the run's commit and the
-// build commit; absent = could not be compared), build.json (the build's facts).
+// <evidence dir> (stage-evidence-fetch.sh, or a test): build.json, runs.json, runs-meta.json, run-<id>.json,
+// attestation-<id>.json (latest attempt only), revdiff-<id>.txt (absent = could not be compared).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -41,134 +44,148 @@ export const WORKFLOW_PATH = ".github/workflows/staging-db.yml";
 export const RECORD_PATH = ".github/tests/website-stage-compat/deployed-stages.txt";
 export const PRODUCER_PATH = ".github/scripts/stage-attest.sh";
 export const ARTIFACT_EXPR = "stage-attestation-${{ github.run_id }}-${{ github.run_attempt }}";
+export const RECORD_KEYS = ["staging", "staging_attested_run_id", "staging_applied_sha256"];
 const NAME_RE = /^[0-9]{4}_[a-z0-9_]+\.sql$/;
+const PAIR_SHA_RE = /^[0-9a-f]{0,40}$/;
 const byteCmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const started = (r) => Date.parse(r?.run_started_at ?? r?.created_at ?? "") || 0;
-/** the latest staging-db activity: the run whose current attempt started last (ties: the higher id) */
-export const latestRun = (runs) => [...(runs ?? [])].sort((a, b) => started(b) - started(a) || Number(b.id) - Number(a.id))[0];
+const hours = (ms) => ms / 3.6e6;
 
-/** review F2: everything about the applied list, re-derived from the list itself and the build's files */
-export function checkApplied(a, buildMigrations) {
-  const contra = [], unver = [];
-  const ap = a.applied;
-  if (!Array.isArray(ap) || ap.some((n) => typeof n !== "string")) return { contra: ["applied is not a list of names"], unver };
-  const bad = ap.filter((n) => !NAME_RE.test(n));
-  if (bad.length) contra.push(`applied has malformed names: ${bad.slice(0, 3).join(" ")}`);
-  const dups = [...new Set(ap.filter((n, i) => ap.indexOf(n) !== i))];
-  if (dups.length) contra.push(`applied lists names twice: ${dups.join(" ")}`);
-  if (a.applied_count !== ap.length) contra.push(`applied_count ${a.applied_count} is not the length of applied (${ap.length})`);
-  const own = namesDigest(ap);
-  if (a.applied_names_sha256 !== own) contra.push(`applied_names_sha256 ${a.applied_names_sha256} is not the digest of its own applied list (${own})`);
-  const stage = [...ap].sort(byteCmp).at(-1)?.slice(0, 4) ?? null;
-  if (a.stage !== stage) contra.push(`stage ${a.stage} is not the highest applied number (${stage})`);
-  const files = new Set(buildMigrations), set = new Set(ap);
-  const unknown = [...set].filter((n) => !files.has(n)).sort(byteCmp);
-  const gaps = buildMigrations.filter((f) => stage && f.slice(0, 4) <= stage && !set.has(f)).sort(byteCmp);
-  const same = (x, y) => JSON.stringify([...(x ?? [])].sort(byteCmp)) === JSON.stringify(y);
-  if (!same(a.unknown_names, unknown)) contra.push(`unknown_names [${(a.unknown_names ?? []).join(" ")}] is not what applied implies [${unknown.join(" ")}]`);
-  if (!same(a.gaps, gaps) || a.contiguous !== (gaps.length === 0)) contra.push(`gaps/contiguous [${(a.gaps ?? []).join(" ")}]/${a.contiguous} is not what applied implies [${gaps.join(" ")}]`);
-  if (contra.length) return { contra, unver };
-  if (unknown.length) return { contra: [`applied migrations this build does not have: ${unknown.join(" ")}`], unver };
-  if (gaps.length) return { contra, unver: [`the database is not at a clean stage (gaps: ${gaps.join(" ")})`] };
-  const want = [...buildMigrations].sort(byteCmp);
-  if (JSON.stringify([...ap].sort(byteCmp)) !== JSON.stringify(want)) contra.push(`the applied set (${ap.length}, stage ${stage}) is not exactly this build's ${want.length} migrations`);
-  return { contra, unver };
-}
-
-/** sha256 of the migration file names, sorted bytewise, one per line, each ending in "\n" (the same as the producer's) */
-export const namesDigest = (names) => createHash("sha256").update([...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map((n) => `${n}\n`).join("")).digest("hex");
+/** the shared digest (contract §1, decision 4): sha256 of "<name>|<sha>\n" over the pairs, in their order */
+export const pairsDigest = (pairs) => createHash("sha256").update(pairs.map(([n, s]) => `${n}|${s}\n`).join("")).digest("hex");
+/** the newest run by run ID, and the run whose latest attempt started last (ties: the higher ID) */
+export const newestById = (runs) => [...(runs ?? [])].sort((a, b) => Number(b.id) - Number(a.id))[0];
+export const latestStarted = (runs) => [...(runs ?? [])].sort((a, b) => started(b) - started(a) || Number(b.id) - Number(a.id))[0];
 
 export function parseRecord(text) {
   const out = { problems: [] };
   const lines = text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
-  for (const k of ["staging", "staging_applied_sha256", "staging_confirmed_run"]) {
-    const hits = lines.filter((l) => l.startsWith(`${k}=`));
+  const st = lines.filter((l) => l.startsWith("staging"));
+  for (const k of RECORD_KEYS) {
+    const hits = st.filter((l) => l.startsWith(`${k}=`));
     if (hits.length !== 1) { out.problems.push(`${k}= appears ${hits.length} times (exactly once required)`); continue; }
     out[k] = hits[0].slice(k.length + 1);
   }
+  const other = st.filter((l) => !RECORD_KEYS.some((k) => l.startsWith(`${k}=`)));
+  if (other.length) out.problems.push(`unexpected staging lines: ${other.join(", ")} (staging_confirmed_run is retired)`);
+  if (!other.length && st.length === 3 && st.some((l, i) => !l.startsWith(`${RECORD_KEYS[i]}=`))) out.problems.push(`the staging lines are not in the order ${RECORD_KEYS.join(", ")}`);
   if (out.staging !== undefined && !/^\d{4}$/.test(out.staging)) out.problems.push(`staging=${out.staging} is not a 4-digit stage`);
-  if (out.staging_applied_sha256 !== undefined && !/^[0-9a-f]{64}$/.test(out.staging_applied_sha256)) out.problems.push("staging_applied_sha256 is not 64 lowercase hex characters");
-  if (out.staging_confirmed_run !== undefined && !/^[1-9]\d{5,}$/.test(out.staging_confirmed_run)) out.problems.push("staging_confirmed_run is not a GitHub run id");
-  const unknown = lines.filter((l) => l.startsWith("staging") && !/^(staging|staging_applied_sha256|staging_confirmed_run)=/.test(l));
-  if (unknown.length) out.problems.push(`unexpected staging lines: ${unknown.join(", ")}`);
+  if (out.staging_attested_run_id !== undefined && !/^[1-9]\d{5,}$/.test(out.staging_attested_run_id)) out.problems.push("staging_attested_run_id is not a GitHub run ID");
+  if (out.staging_applied_sha256 !== undefined && !/^[0-9a-f]{64}$/.test(out.staging_applied_sha256)) out.problems.push("staging_applied_sha256 is not 64 lower-case hex characters");
   return out;
 }
 
-const hours = (ms) => ms / 3.6e6;
+/** decision 5: the inventory, re-derived from the pairs and the build's files (never from the declared values) */
+export function checkInventory(a, buildMigrations) {
+  const contra = [];
+  const pairs = a.applied_pairs;
+  if (!Array.isArray(pairs) || pairs.some((p) => !Array.isArray(p) || p.length !== 2 || typeof p[0] !== "string" || typeof p[1] !== "string")) return [`applied_pairs is not a list of [name, sha]`];
+  const names = pairs.map(([n]) => n);
+  const bad = pairs.filter(([n, s]) => !NAME_RE.test(n) || !PAIR_SHA_RE.test(s)).map(([n]) => n);
+  if (bad.length) contra.push(`applied_pairs has malformed entries: ${bad.slice(0, 3).join(" ")}`);
+  const dups = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+  if (dups.length) contra.push(`applied_pairs lists names twice: ${dups.join(" ")}`);
+  if (JSON.stringify(names) !== JSON.stringify([...names].sort(byteCmp))) contra.push("applied_pairs is not in name (C) order");
+  if (!Array.isArray(a.applied) || JSON.stringify(a.applied) !== JSON.stringify(names)) contra.push("applied is not exactly the names of applied_pairs");
+  if (a.applied_count !== pairs.length) contra.push(`applied_count ${a.applied_count} is not the number of pairs (${pairs.length})`);
+  const own = pairsDigest(pairs);
+  if (a.applied_sha256 !== own) contra.push(`applied_sha256 ${a.applied_sha256} is not the digest of its own pairs (${own})`);
+  const stage = [...names].sort(byteCmp).at(-1)?.slice(0, 4) ?? null;
+  if (a.stage !== stage) contra.push(`stage ${a.stage} is not the highest recorded number (${stage})`);
+  const files = new Set(buildMigrations), set = new Set(names);
+  const unknown = [...set].filter((n) => !files.has(n)).sort(byteCmp);
+  const gaps = buildMigrations.filter((f) => stage && f.slice(0, 4) <= stage && !set.has(f)).sort(byteCmp);
+  const same = (x, y) => Array.isArray(x) && JSON.stringify([...x].sort(byteCmp)) === JSON.stringify(y);
+  if (!same(a.unknown_names, unknown)) contra.push(`unknown_names is not what the pairs imply [${unknown.join(" ")}]`);
+  if (!same(a.gaps, gaps) || a.contiguous !== (gaps.length === 0)) contra.push(`gaps/contiguous is not what the pairs imply [${gaps.join(" ")}]`);
+  if (!contra.length && JSON.stringify([...names].sort(byteCmp)) !== JSON.stringify([...buildMigrations].sort(byteCmp)))
+    contra.push(`the recorded set (${names.length}, stage ${stage}${gaps.length ? `, gaps ${gaps.join(" ")}` : ""}${unknown.length ? `, unknown ${unknown.join(" ")}` : ""}) is not exactly this build's ${buildMigrations.length} migrations`);
+  return contra;
+}
 
 /**
  * The decision, from facts only (no network): { status: "proven" | "contradicted" | "unverifiable", reasons: [] }.
- * build = { repo, migrations: [names], producerBlob, wiring: { producer, artifact } }, runs = all staging-db runs,
- * runInfo[id] = run object (current attempt), attestation[id] = the current attempt's artifact JSON or null,
- * revDiff[id] = paths that differ between the run's commit and the build commit, or null if not comparable.
+ * build = { repo, migrations, producer: { [path]: blob }, wiring: { producer, artifact } }; runs = every listed run;
+ * runsMeta = { total_count }; runInfo[id] = the run's detail; attestation[id] = its latest attempt's artifact JSON or
+ * null; revDiff[id] = paths differing between its commit and the build commit, or null.
  */
-export function evaluate({ recordText, build, runs, runInfo, attestation, revDiff, now = Date.now(), maxAgeHours = 24 }) {
+export function evaluate({ recordText, build, runs, runsMeta, runInfo, attestation, revDiff, now = Date.now(), maxAgeHours = 24 }) {
   const contra = [], unver = [];
   const rec = parseRecord(recordText);
   for (const p of rec.problems) contra.push(`stage record: ${p}`);
   const top = [...build.migrations].sort(byteCmp).at(-1)?.slice(0, 4);
-  const want = namesDigest(build.migrations);
   if (rec.staging !== undefined && rec.staging !== top) contra.push(`stage record: staging=${rec.staging}, but this build's highest migration is ${top}`);
-  if (rec.staging_applied_sha256 !== undefined && rec.staging_applied_sha256 !== want) contra.push(`stage record: staging_applied_sha256 is not the sha256 of this build's ${build.migrations.length} migration names (${want})`);
-  // W: the build's own workflow must produce attempt-bound attestations with the reviewed producer
+  // W
   if (!build.wiring?.producer) contra.push(`this build's staging-db.yml does not run ${PRODUCER_PATH}`);
-  if (!build.wiring?.artifact) contra.push(`this build's staging-db.yml does not upload ${ARTIFACT_EXPR}`);
-  if (!/^[0-9a-f]{40}$/.test(build.producerBlob ?? "")) contra.push(`this build has no ${PRODUCER_PATH}`);
+  if (!build.wiring?.artifact) contra.push(`this build's staging-db.yml does not keep ${ARTIFACT_EXPR}`);
+  for (const p of [PRODUCER_PATH, WORKFLOW_PATH]) if (!/^[0-9a-f]{40}$/.test(build.producer?.[p] ?? "")) contra.push(`this build has no ${p}`);
+  // H
+  const list = Array.isArray(runs) ? runs : [];
+  const ids = list.map((r) => String(r?.id));
+  if (!Array.isArray(runs) || !Number.isInteger(runsMeta?.total_count)) unver.push("the Staging database run history could not be read");
+  else if (list.length !== runsMeta.total_count) unver.push(`the Staging database run history is incomplete: ${list.length} runs read, GitHub counts ${runsMeta.total_count}`);
+  if (new Set(ids).size !== ids.length) contra.push("the Staging database run history lists a run twice");
+  const busy = list.filter((r) => r?.status !== "completed");
+  if (busy.length) unver.push(`Staging database run(s) not finished: ${busy.map((r) => `${r.id} attempt ${r.run_attempt} ${r.status}`).join(", ")}; wait, then run stage_attest`);
 
   const checkRun = (id, label) => {
     const r = runInfo[id];
+    const listed = list.find((x) => String(x?.id) === String(id));
     if (!r) { unver.push(`${label} run ${id}: not found`); return null; }
+    if (!listed) { unver.push(`${label} run ${id}: not in the Staging database run history`); return null; }
     const bad = [];
-    if (String(r.id) !== String(id)) bad.push(`the run object is run ${r.id}`);
+    if (String(r.id) !== String(id)) bad.push(`the detail is run ${r.id}`);
     if (r.repository?.full_name !== build.repo) bad.push(`another repository (${r.repository?.full_name})`);
     if (r.path !== WORKFLOW_PATH) bad.push(`another workflow (${r.path})`);
     if (r.event !== "workflow_dispatch") bad.push(`event ${r.event}`);
     if (r.head_branch !== RELEASE_BRANCH) bad.push(`branch ${r.head_branch}`);
-    if (!Number.isInteger(r.run_attempt) || r.run_attempt < 1) bad.push(`run_attempt ${r.run_attempt} unreadable`);
+    if (!Number.isInteger(r.run_attempt) || r.run_attempt < 1) bad.push(`run_attempt ${JSON.stringify(r.run_attempt)} unreadable`);
+    for (const k of ["head_sha", "path", "head_branch", "event"]) if (listed[k] !== r[k]) bad.push(`its ${k} in the history (${listed[k]}) differs from its detail (${r[k]})`);
+    if (listed.repository?.full_name !== r.repository?.full_name) bad.push("its repository in the history differs from its detail");
     if (bad.length) { contra.push(`${label} run ${id}: ${bad.join(", ")}`); return null; }
-    if (r.status !== "completed" || r.conclusion !== "success") { unver.push(`${label} run ${id} attempt ${r.run_attempt}: ${r.status}/${r.conclusion ?? "-"} (only a successful current attempt's attestation is accepted)`); return null; }
-    // B (F1): the run executed exactly the reviewed revision
+    if (listed.run_attempt !== r.run_attempt || listed.status !== r.status) { unver.push(`${label} run ${id}: changed while it was being read (attempt ${listed.run_attempt}/${r.run_attempt}, ${listed.status}/${r.status}); run this again`); return null; }
+    if (r.status !== "completed") { unver.push(`${label} run ${id} attempt ${r.run_attempt}: ${r.status} (only a completed latest attempt's attestation counts)`); return null; }
+    // B
     const d = revDiff[id];
     if (!Array.isArray(d)) { unver.push(`${label} run ${id}: its commit ${r.head_sha} could not be compared with this build`); return null; }
     const other = d.filter((f) => f !== RECORD_PATH);
     if (other.length) { contra.push(`${label} run ${id}: it ran commit ${r.head_sha}, which differs from this build in ${other.length} file(s) besides the stage record: ${other.slice(0, 5).join(", ")}${other.length > 5 ? ", …" : ""}`); return null; }
-    // T (F3): the current attempt's own attestation
+    // T
     const a = attestation[id];
-    if (!a) { unver.push(`${label} run ${id}: no stage attestation for its current attempt (stage-attestation-${id}-${r.run_attempt})`); return null; }
+    if (!a) { unver.push(`${label} run ${id}: no stage attestation for its latest attempt (stage-attestation-${id}-${r.run_attempt})`); return null; }
     const ab = [];
     if (a.v !== 2) ab.push(`format v${a.v} (v2 required)`);
     if (String(a.run_id) !== String(id)) ab.push(`it names run ${a.run_id}`);
-    if (String(a.run_attempt) !== String(r.run_attempt)) ab.push(`it is from attempt ${a.run_attempt}, the run's current attempt is ${r.run_attempt}`);
+    if (String(a.run_attempt) !== String(r.run_attempt)) ab.push(`it is from attempt ${a.run_attempt}, the run's latest attempt is ${r.run_attempt}`);
     if (a.sha !== r.head_sha) ab.push(`it names commit ${a.sha}, the run ran ${r.head_sha}`);
     if (a.project_ref !== STAGING_REF) ab.push(`project ${a.project_ref}`);
-    if (a.producer_blob !== build.producerBlob) ab.push(`written by producer ${a.producer_blob ?? "(unnamed)"}, this build's is ${build.producerBlob}`);
+    for (const p of [PRODUCER_PATH, WORKFLOW_PATH]) if (a.producer?.[p] !== build.producer?.[p]) ab.push(`${p} as executed was ${a.producer?.[p] ?? "(not named)"}, this build's is ${build.producer?.[p]}`);
     if (ab.length) { contra.push(`${label} run ${id} attestation: ${ab.join(", ")}`); return null; }
-    // E (F2)
-    const ap = checkApplied(a, build.migrations);
-    for (const x of ap.contra) contra.push(`${label} run ${id} attestation: ${x}`);
-    for (const x of ap.unver) unver.push(`${label} run ${id}: ${x}`);
-    if (ap.contra.length || ap.unver.length) return null;
+    if (a.ok !== true) { unver.push(`${label} run ${id}: its attestation is a failed read (ok ${a.ok}: ${String(a.reason ?? "").slice(0, 160)})`); return null; }
+    const tx = [];
+    if (a.read_only !== "on") tx.push(`read_only ${a.read_only}`);
+    if (a.isolation !== "repeatable read") tx.push(`isolation ${a.isolation}`);
+    const t = Date.parse(a.read_at);
+    if (typeof a.read_at !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(a.read_at) || !Number.isFinite(t)) tx.push("unreadable read_at");
+    else if (t < started(r) - 5 * 60e3) tx.push(`read_at ${a.read_at} is before its latest attempt started (${r.run_started_at})`);
+    else if (t - now > 5 * 60e3) tx.push(`read_at ${a.read_at} is in the future`);
+    if (tx.length) { contra.push(`${label} run ${id} attestation: ${tx.join(", ")}`); return null; }
+    // E
+    const inv = checkInventory(a, build.migrations);
+    if (inv.length) { for (const x of inv) contra.push(`${label} run ${id} attestation: ${x}`); return null; }
     if (a.stage !== rec.staging) contra.push(`${label} run ${id}: the database is at ${a.stage}, the record says ${rec.staging}`);
-    if (a.applied_names_sha256 !== rec.staging_applied_sha256) contra.push(`${label} run ${id}: the database's applied set (${a.applied_names_sha256}) is not the record's`);
-    return a;
+    // D
+    if (a.applied_sha256 !== rec.staging_applied_sha256) contra.push(`${label} run ${id}: its applied set (${a.applied_sha256}) is not the record's (${rec.staging_applied_sha256})`);
+    return { a, t };
   };
 
   if (!rec.problems.length) {
-    const busy = (runs ?? []).filter((r) => r.status !== "completed");
-    if (busy.length) unver.push(`Staging database run(s) not finished: ${busy.map((r) => `${r.id} attempt ${r.run_attempt} ${r.status}`).join(", ")}; wait, then run "check"`);
-    checkRun(rec.staging_confirmed_run, "confirming");
-    const latest = latestRun(runs);
-    if (!latest) unver.push("no Staging database run found");
-    else {
-      if (String(latest.id) !== rec.staging_confirmed_run && started(runInfo[rec.staging_confirmed_run]) > started(latest)) contra.push(`the record's run ${rec.staging_confirmed_run} started after the latest listed activity (run ${latest.id})`);
-      const a = checkRun(String(latest.id), "latest");
-      if (a) {
-        const t = Date.parse(a.read_at);
-        if (typeof a.read_at !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(a.read_at) || !Number.isFinite(t)) contra.push(`latest run ${latest.id} attestation: unreadable read_at`);
-        else if (t - now > 5 * 60e3) contra.push(`latest run ${latest.id} attestation: read_at ${a.read_at} is in the future`);
-        else if (t < started(latest) - 5 * 60e3) contra.push(`latest run ${latest.id} attestation: read_at ${a.read_at} is before its current attempt started (${latest.run_started_at})`);
-        else if (hours(now - t) > maxAgeHours) unver.push(`latest run ${latest.id}: the database was read ${hours(now - t).toFixed(1)} h ago (at most ${maxAgeHours} h); run "Staging database" with action check, then build again`);
-      }
+    const namedRes = checkRun(rec.staging_attested_run_id, "named");
+    const latest = [...new Map([newestById(list), latestStarted(list)].filter(Boolean).map((r) => [String(r.id), r])).values()];
+    if (!latest.length) unver.push("no Staging database run found");
+    for (const l of latest) {
+      const res = String(l.id) === rec.staging_attested_run_id ? namedRes : checkRun(String(l.id), "latest");
+      if (res && hours(now - res.t) > maxAgeHours) unver.push(`latest run ${l.id}: the database was read ${hours(now - res.t).toFixed(1)} h ago (at most ${maxAgeHours} h); run "Staging database" with action stage_attest, then build again`);
     }
   }
   return { status: contra.length ? "contradicted" : unver.length ? "unverifiable" : "proven", reasons: [...new Set([...contra, ...unver])] };
@@ -180,18 +197,26 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [recFile, dir] = process.argv.slice(2);
   if (!recFile || !dir) { console.error("usage: stage-attestation-check.mjs <deployed-stages.txt> <evidence dir>"); process.exit(2); }
   const build = readJson(path.join(dir, "build.json"));
-  const runs = readJson(path.join(dir, "runs.json")) ?? [];
   if (!build) { console.log("::error::stage gate: no build facts"); process.exit(2); }
-  const ids = new Set([String(latestRun(runs)?.id ?? ""), (readFileSync(recFile, "utf8").match(/^staging_confirmed_run=(\d+)$/m) || [])[1] ?? ""].filter(Boolean));
+  const runs = readJson(path.join(dir, "runs.json"));
+  const runsMeta = readJson(path.join(dir, "runs-meta.json"));
+  const recordText = readFileSync(recFile, "utf8");
+  const named = (recordText.match(/^staging_attested_run_id=(\d+)$/m) || [])[1];
+  const list = Array.isArray(runs) ? runs : [];
+  const ids = new Set([named, newestById(list)?.id, latestStarted(list)?.id].filter(Boolean).map(String));
   const runInfo = {}, attestation = {}, revDiff = {};
   for (const id of ids) {
-    runInfo[id] = readJson(path.join(dir, `run-${id}.json`));
+    runInfo[id] = readJson(path.join(dir, `run-${id}.json`)) ?? undefined;
     attestation[id] = existsSync(path.join(dir, `attestation-${id}.json`)) ? readJson(path.join(dir, `attestation-${id}.json`)) : null;
     revDiff[id] = existsSync(path.join(dir, `revdiff-${id}.txt`)) ? readFileSync(path.join(dir, `revdiff-${id}.txt`), "utf8").split("\n").filter(Boolean) : null;
   }
-  const r = evaluate({ recordText: readFileSync(recFile, "utf8"), build, runs, runInfo, attestation, revDiff, maxAgeHours: Number(process.env.MAX_AGE_HOURS || 24) });
-  if (r.status === "proven") { console.log(`Database stage PROVEN by its attestation: staging=${build.migrations.map((m) => m.slice(0, 4)).sort().at(-1)}, ${build.migrations.length} migrations, applied set ${namesDigest(build.migrations)}.`); process.exit(0); }
+  const r = evaluate({ recordText, build, runs, runsMeta, runInfo, attestation, revDiff, maxAgeHours: Number(process.env.MAX_AGE_HOURS || 24) });
+  if (r.status === "proven") {
+    const rec = parseRecord(recordText);
+    console.log(`Database stage PROVEN by its attestation: staging=${rec.staging}, ${build.migrations.length} migrations, applied set ${rec.staging_applied_sha256}, attested by run ${rec.staging_attested_run_id}.`);
+    process.exit(0);
+  }
   for (const x of r.reasons) console.log(`::error::${x}`);
-  console.log(r.status === "contradicted" ? "Stage CONTRADICTED: the evidence disagrees with this build or was not written by the reviewed workflow." : "Stage UNVERIFIABLE: the evidence is missing, failed or too old.");
+  console.log(r.status === "contradicted" ? "Stage CONTRADICTED: the evidence disagrees with this build or was not written by the reviewed producer." : "Stage UNVERIFIABLE: the evidence is missing, incomplete, in progress, a failed read or too old.");
   process.exit(r.status === "contradicted" ? 1 : 3);
 }

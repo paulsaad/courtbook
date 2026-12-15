@@ -79,7 +79,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          # 15 Dec (docs/release/090/STAGE-RECORD-090.md): the stage is proven by the attestation the reviewed
+          # Shared contract docs/release/STAGE-ATTESTATION-090.md §3: the stage is proven by the attestation the reviewed
           # staging-db.yml writes after reading staging_meta.applied, never by run titles or history. Read here with this
           # job's read-only token; no database credential exists in mobile CI or EAS.
           bash .github/scripts/stage-evidence-fetch.sh .github/tests/website-stage-compat/deployed-stages.txt "$RUNNER_TEMP/stage-evidence"

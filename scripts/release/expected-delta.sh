@@ -11,7 +11,7 @@
 #      The reviewed table is read from P12 (never from the candidate) and must equal Main's manifest row for row.
 #      requirements.json may differ from P12 only in stage.drafts/stage.numbered (numbered state: the reviewed names in
 #      order, true); deployed-stages.txt only in its staging lines (numbered state only: staging=0135 replaced by exactly
-#      record 4, staging=0149 + staging_applied_sha256 + staging_confirmed_run, scripts/release/stage-record.py);
+#      record 4, staging=0149 + staging_attested_run_id + staging_applied_sha256, scripts/release/stage-record.py);
 #   3. the four lost-response files are the accepted ones (docs/release/ws7/verify-lost-response-files.sh);
 #   4. the feature switches are off where a build reads them (eas.json, workflows) and the approved assets are pinned.
 set -u
@@ -99,7 +99,7 @@ mobile/e2e/__pycache__/ios-pick.cpython-313.pyc
 .github/tests/stage-policy.sh
 .github/tests/ota-workflow.py
 scripts/release/stage-record.py
-docs/release/090/STAGE-RECORD-090.md
+docs/release/STAGE-ATTESTATION-090.md
 '
 # whole folders of test journeys (test code only; never in a release bundle: check-release-excludes.sh)
 ALLOWED_DIRS='mobile/e2e/club090/ mobile/e2e/journeys/ mobile/e2e/payments-db/ mobile/e2e/device-states/'
@@ -148,16 +148,16 @@ elif got == numbered:
     st = reqC.get("backend", {}).get("stage", {})
     if st.get("numbered") is not True or st.get("drafts") != [r["migration"] for r in rows]: bad.append("requirements.json: stage.drafts is not the reviewed names in order, or numbered is not true")
     if strip(reqC) != strip(reqP): bad.append("requirements.json: something other than stage.drafts / stage.numbered differs from P12")
-    # 15 Dec: stage record 4 (docs/release/090/STAGE-RECORD-090.md), recomputed by scripts/release/stage-record.py: the
-    # line staging=0135 becomes exactly staging=0149 + staging_applied_sha256=<from C's migration names> +
-    # staging_confirmed_run=<a run id>; the run id is the only free value
-    rid = [l.split("=", 1)[1] for l in dC if l.startswith("staging_confirmed_run=")]
-    rid = rid[0] if len(rid) == 1 and re.fullmatch(r"[1-9][0-9]{5,}", rid[0]) else "100000000"
+    # stage record 4 (docs/release/STAGE-ATTESTATION-090.md §2), recomputed by scripts/release/stage-record.py: the line
+    # staging=0135 becomes exactly staging=<C's highest migration> + staging_attested_run_id=<run ID> +
+    # staging_applied_sha256=<64 hex>; those two typed values are the only free bytes
+    vals = subprocess.run(["python3", "-I", "scripts/release/stage-record.py", "values", "/dev/stdin"], input="\n".join(dC).encode(), capture_output=True).stdout.decode().split()
+    vals = vals if len(vals) == 2 else ["100000000", "0" * 64]
     names = "\n".join(n.rsplit("/", 1)[-1] for n in run("ls-tree", "--name-only", C, "supabase/migrations/").stdout.decode().split())
     import tempfile
     with tempfile.NamedTemporaryFile("w", delete=False) as fh: fh.write("\n".join(dP) + "\n"); fpath = fh.name
-    exp = subprocess.run(["python3", "-I", "scripts/release/stage-record.py", "expected", fpath, "-", rid], input=names.encode(), capture_output=True).stdout.decode().splitlines()
-    if dC not in (dP, exp): bad.append("deployed-stages.txt: only stage record 4 is allowed (staging=0149, the recomputed staging_applied_sha256, one staging_confirmed_run run id)")
+    exp = subprocess.run(["python3", "-I", "scripts/release/stage-record.py", "expected", fpath, "-", *vals], input=names.encode(), capture_output=True).stdout.decode().splitlines()
+    if dC not in (dP, exp): bad.append("deployed-stages.txt: only stage record 4 is allowed (staging=0149, one staging_attested_run_id, one staging_applied_sha256, in that order)")
     if not bad: print("backend    numbered: exactly the 14 reviewed drafts moved to 0136–0149, byte for byte; nothing else under supabase/drafts or supabase/migrations")
 else:
     extra = [f"{st} {p}" for st, p in got if (st, p) not in numbered]; miss = [f"{st} {p}" for st, p in numbered if (st, p) not in got]

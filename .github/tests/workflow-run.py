@@ -11,6 +11,12 @@ current directory). Used by the staging rehearsal to test the WHOLE staging-db.y
          [--env K=V]...        (the runner's own environment for every step: PATH, GITHUB_API_URL, test plumbing)
          [--github k=v]...     (github.<k>: sha, ref_name, repository, token, run_id, run_number, run_attempt)
          [--artifacts <dir>]   (actions/upload-artifact steps copy their path to <dir>/<name>; without it they are skipped)
+         [--var K=V]...        (vars.<K>, repository variables)
+         [--interpolate-run]   (expand ${{ }} inside run: scripts as GitHub does before the shell sees them; opt-in, so
+                                the staging rehearsal's runs are unchanged. Aux, 15 Dec, for the whole mobile-build.yml)
+  Also as on GitHub (no effect on staging-db.yml, which has none of them): workflow_dispatch inputs of type boolean are
+  booleans; a step's working-directory, or the job's defaults.run.working-directory, is the step's directory; a job's
+  environment: may be an expression.
 
 Prints each step as it runs (ran/skipped, outcome) and writes a JSON report: jobs, steps (name, id, ran, outcome),
 outputs. Exit 0 when every job succeeded, 1 otherwise. Never reads the caller's environment beyond HOME and LANG.
@@ -37,11 +43,16 @@ def parse_kv(items):
 
 args = sys.argv[1:]
 wf_path = args[0]
-opts = {"--input": [], "--secret": [], "--env-secret": [], "--env": [], "--github": []}
+opts = {"--input": [], "--secret": [], "--env-secret": [], "--env": [], "--github": [], "--var": []}
 report_path = None
 artifacts_dir = None
+interpolate_run = False
 i = 1
 while i < len(args):
+    if args[i] == "--interpolate-run":
+        interpolate_run = True
+        i += 1
+        continue
     if args[i] == "--report":
         report_path = args[i + 1]
     elif args[i] == "--artifacts":
@@ -49,7 +60,7 @@ while i < len(args):
     else:
         opts[args[i]].append(args[i + 1])
     i += 2
-INPUTS, SECRETS, BASE, GH = (parse_kv(opts[k]) for k in ("--input", "--secret", "--env", "--github"))
+INPUTS, SECRETS, BASE, GH, VARS = (parse_kv(opts[k]) for k in ("--input", "--secret", "--env", "--github", "--var"))
 # an environment's secrets are readable only by a job that names that environment (as on GitHub)
 ENV_SECRETS = {}
 for it in opts["--env-secret"]:
@@ -59,6 +70,8 @@ W = yaml.safe_load(open(wf_path))
 ON = W.get("on", W.get(True))
 for name, spec in (ON.get("workflow_dispatch") or {}).get("inputs", {}).items():
     INPUTS.setdefault(name, "" if spec.get("default") is None else str(spec.get("default")))
+    if spec.get("type") == "boolean":   # a boolean input is a boolean in expressions (`!inputs.x`), as on GitHub
+        INPUTS[name] = str(INPUTS[name]).lower() == "true"
 WORKSPACE = os.getcwd()
 GITHUB = {"workspace": WORKSPACE, "sha": "0" * 40, "ref_name": "rehearsal", "ref": "refs/heads/rehearsal",
           "repository": "o/r", "token": "rehearsal-token", "event_name": "workflow_dispatch",
@@ -95,6 +108,8 @@ class Ctx:
             return {**SECRETS, **ENV_SECRETS.get(self.environment, {})}.get(parts[1], "")
         if root == "github":
             return GITHUB.get(parts[1], "")
+        if root == "vars":
+            return VARS.get(parts[1], "")
         if root == "runner":
             return {"temp": RUNNER_TEMP, "os": "Linux"}.get(parts[1], "")
         if root == "steps":
@@ -275,6 +290,8 @@ for jn in order:
     needs = [needs] if isinstance(needs, str) else needs
     envname = job.get("environment")
     envname = envname.get("name") if isinstance(envname, dict) else envname
+    if isinstance(envname, str) and "${{" in envname:
+        envname = interpolate(envname, Ctx(needs=done))
     jctx = Ctx(needs=done, environment=envname)
     upstream_failed = any(done[n]["result"] != "success" for n in needs)
     jctx.failed = upstream_failed
@@ -321,7 +338,9 @@ for jn in order:
         out_f, env_f, sum_f, script = (os.path.join(tmp, f"{jn}.{n}.{x}") for x in ("out", "env", "summary", "sh"))
         for f in (out_f, env_f, sum_f):
             open(f, "w").close()
-        open(script, "w").write(st["run"])
+        open(script, "w").write(interpolate(st["run"], ctx) if interpolate_run else st["run"])
+        wd = st.get("working-directory") or ((job.get("defaults") or {}).get("run") or {}).get("working-directory") or "."
+        cwd = os.path.normpath(os.path.join(WORKSPACE, interpolate(wd, ctx)))
         env = {"HOME": os.environ.get("HOME", "/tmp"), "LANG": os.environ.get("LANG", "C.UTF-8"), "CI": "true",
                "GITHUB_ACTIONS": "true", "GITHUB_WORKSPACE": WORKSPACE, "GITHUB_SHA": GITHUB["sha"],
                "GITHUB_REF": GITHUB["ref"], "GITHUB_REF_NAME": GITHUB["ref_name"], "GITHUB_REPOSITORY": GITHUB["repository"],
@@ -331,7 +350,7 @@ for jn in order:
         env.update(job_env)
         env.update(genv)
         env.update({k: interpolate(v, ctx) for k, v in (st.get("env") or {}).items()})
-        p = subprocess.run(["bash", "-e", script], cwd=WORKSPACE, env=env)
+        p = subprocess.run(["bash", "-e", script], cwd=cwd, env=env)
         outcome = "success" if p.returncode == 0 else "failure"
         genv.update(read_kv_file(env_f))
         steps[sid] = {"outcome": outcome, "conclusion": outcome, "outputs": read_kv_file(out_f)}
