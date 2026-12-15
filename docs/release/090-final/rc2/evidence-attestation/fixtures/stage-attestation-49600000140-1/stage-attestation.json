@@ -4,8 +4,13 @@
  "run_id": "49600000140",
  "run_attempt": "1",
  "run_number": "420",
- "workflow_sha": "6c07f3a689a127ae48def019e612c498ee357d54",
+ "sha": "1ee803c5601ba8cb89fce98df1adec8c35b9f7f0",
+ "workflow_ref": "",
  "ref": "rehearsal",
+ "producer": {
+  ".github/scripts/stage-attest.sh": "24b609dd554b8c09a9268553f77c1d4cdd0b0502",
+  ".github/workflows/staging-db.yml": "a998c58218bb6836e333f0e04f23a1c49099ab8b"
+ },
  "action": "apply",
  "migrations": "0136",
  "ok": false,

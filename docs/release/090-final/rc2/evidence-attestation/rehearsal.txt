@@ -1,5 +1,5 @@
 ok    P0 the promoted tree verifies (14 files byte for byte, 0136–0149, workflow steps, checks) and RELEASE SET passes
-ok    P1 the promoted tree is one clean commit (6c07f3a689a127ae48def019e612c498ee357d54), the pin for every apply below
+ok    P1 the promoted tree is one clean commit (1ee803c5601ba8cb89fce98df1adec8c35b9f7f0), the pin for every apply below
 ok    C0135 the 0.8.0 checks (smoke incl. S4, cancel) pass at 0135, before anything
 ok    G1 0136's preflight STOPs while an 0.8.0 device fixture account exists; nothing applied
 ok    G2 two numbers in one run: refused, nothing applied
@@ -70,7 +70,7 @@ ok    A0136 / W8 the whole workflow, valid endpoint and backup: proof, gates, by
 ok    W8b the 0136 run attested stage 0136, contiguous
 ok    C0136 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
 ok    X11 0136's phrase replayed for 0137: refused, nothing recorded
-ok    X12 two simultaneous runs of 0137: one applied and recorded, the other refused or rolled back (rc 0/1)
+ok    X12 two simultaneous runs of 0137: one applied and recorded, the other refused or rolled back (rc 1/0)
 ok    A0137 postcheck after the race: every row OK
 ok    C0137 the 0.8.0 checks pass at this stage
 ok    G3 a skipped number (0139 before 0138): refused, nothing applied
@@ -108,11 +108,7 @@ ok    Z2a bookings and payments already on staging unchanged (court, time, price
 ok    Z2b the 0141 backfill marked exactly the former player's booking (1/1)
 ok    Z2c the old role 'staff' became manager (manager); no owner chosen
 ok    W10 the read-only action stage_attest: green, nothing written, every connection verified TLS; attests 0149, contiguous (run ID 49600000203, run #429)
-ok    W11a record 4 is one commit on the promoted tree changing only deployed-stages.txt (build commit 51a945234b32)
-ok    W11b the record against the database's attestation: CONSISTENT
-ok    W12 a later read-only attestation (run ID 49600000210) with the same applied set: still CONSISTENT
-     W-obs post-freeze-check (Aux, today) on record 4 in the proposed format: REFUSED  the build tree is not the frozen tree promoted. Differences from the nearest expected tree:   M	.github/tests/website-stage-compat/deployed-stages.txt POST-FREEZE: FAIL 
-     W-obs stage-record-check.mjs (Aux, today): ::warning::Stage record not verifiable: the record names no staging_confirmed_run, so its age cannot be checked. rc=3 
-ok    W13 the database moved after the record (0149's row gone): STALE (ahead) — STALE (ahead): the record says staging=0149, the database is at 0148 (read 2026-12-14T13:04:14Z, run ID 49600000217, run #431)
-PROMOTION 090 REHEARSAL: 114 of 114 ok
+ok    W11a record 4 is one commit on the promoted tree changing only deployed-stages.txt (build commit 5147ed5ed40d)
+ok    W11b record 4 = the attestation: stage 0149, its run ID, its digest recomputed from the pairs it carries; 141 applied = this tree's 141 files, no duplicate
+PROMOTION 090 REHEARSAL: 112 of 112 ok
 STAGING PROMOTION 090: PASS

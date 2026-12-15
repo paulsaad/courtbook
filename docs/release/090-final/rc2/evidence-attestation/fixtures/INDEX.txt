@@ -1,16 +1,14 @@
-Stage attestations kept by the rehearsal's whole-workflow runs (Main's #496 at 1cc2404e). Consumer fixtures for Aux.
-run_id | run_number | action | migrations | ok | stage | contiguous | applied_sha256 | read_at (database clock, faked)
-49600000007 | 401 | check |  | True | 0135 | True | fb7265a53d82 | 2026-12-14T13:00:25Z
-49600000133 | 419 | apply | 0136 | False | None | None |  | None
-49600000140 | 420 | apply | 0136 | False | None | None |  | None
-49600000147 | 421 | apply | 0136 | True | 0135 | True | fb7265a53d82 | 2026-12-14T13:00:43Z
-49600000154 | 422 | apply | 0136 | True | 0135 | True | fb7265a53d82 | 2026-12-14T13:00:48Z
-49600000161 | 423 | apply | 0136 | True | 0135 | True | fb7265a53d82 | 2026-12-14T13:00:53Z
-49600000168 | 424 | apply | 0136 | True | 0135 | True | fb7265a53d82 | 2026-12-14T13:00:58Z
-49600000175 | 425 | apply | 0136 | True | 0135 | True | fb7265a53d82 | 2026-12-14T13:01:03Z
-49600000182 | 426 | apply | 0136 | True | 0135 | True | fb7265a53d82 | 2026-12-14T13:01:09Z
-49600000189 | 427 | apply | 0136 | True | 0136 | True | 4c6a69cf85f2 | 2026-12-14T13:01:15Z
-49600000196 | 428 | apply | 0149 | True | 0149 | True | 351ae561b5d5 | 2026-12-14T13:03:38Z
-49600000203 | 429 | stage_attest |  | True | 0149 | True | 351ae561b5d5 | 2026-12-14T13:04:00Z
-49600000210 | 430 | stage_attest |  | True | 0149 | True | 351ae561b5d5 | 2026-12-14T13:04:07Z
-49600000217 | 431 | stage_attest |  | True | 0148 | True | c428ee6a6ccd | 2026-12-14T13:04:14Z
+Stage attestations (contract v3) kept by the rehearsal's whole-workflow runs (Main's #496 at 1d535907). Consumer fixtures for Aux.
+run_id | attempt | run_number | action | migrations | ok | stage | applied_count | contiguous | applied_sha256 | read_at (database clock, faked)
+49600000007 | 1 | 401 | check |  | True | 0135 | 127 | True | fb7265a53d82 | 2026-12-14T13:00:25Z
+49600000133 | 1 | 419 | apply | 0136 | False | None | None | None |  | None
+49600000140 | 1 | 420 | apply | 0136 | False | None | None | None |  | None
+49600000147 | 1 | 421 | apply | 0136 | True | 0135 | 127 | True | fb7265a53d82 | 2026-12-14T13:00:44Z
+49600000154 | 1 | 422 | apply | 0136 | True | 0135 | 127 | True | fb7265a53d82 | 2026-12-14T13:00:49Z
+49600000161 | 1 | 423 | apply | 0136 | True | 0135 | 127 | True | fb7265a53d82 | 2026-12-14T13:00:55Z
+49600000168 | 1 | 424 | apply | 0136 | True | 0135 | 127 | True | fb7265a53d82 | 2026-12-14T13:01:00Z
+49600000175 | 1 | 425 | apply | 0136 | True | 0135 | 127 | True | fb7265a53d82 | 2026-12-14T13:01:07Z
+49600000182 | 1 | 426 | apply | 0136 | True | 0135 | 127 | True | fb7265a53d82 | 2026-12-14T13:01:12Z
+49600000189 | 1 | 427 | apply | 0136 | True | 0136 | 128 | True | 1cdd1ea5ddd4 | 2026-12-14T13:01:19Z
+49600000196 | 1 | 428 | apply | 0149 | True | 0149 | 141 | True | 300636986e32 | 2026-12-14T13:03:48Z
+49600000203 | 1 | 429 | stage_attest |  | True | 0149 | 141 | True | 300636986e32 | 2026-12-14T13:04:12Z
