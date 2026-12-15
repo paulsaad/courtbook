@@ -1,0 +1,15 @@
+ok   supabase/migrations/0136_club_roles.sql 02815d7638d60532 draft byte-identical
+ok   supabase/migrations/0137_club_money.sql 4832cba1c7265f6a draft byte-identical
+ok   supabase/migrations/0138_club_portal_reads.sql e669c8b32eb8f23a draft byte-identical
+ok   supabase/migrations/0139_club_desk.sql 94ec49c1bea5a293 draft byte-identical
+ok   supabase/migrations/0140_first_owner.sql 341b88c2f42b5679 draft byte-identical
+ok   supabase/migrations/0141_booking_notes.sql f83a1fb9762ea30a draft byte-identical
+ok   supabase/migrations/0142_late_arrival.sql 213f1795b0efa98d draft byte-identical
+ok   supabase/migrations/0143_staff_close.sql f072ba514603265c draft byte-identical
+ok   supabase/migrations/0144_shorten_booking.sql ea2453cb5dd8a97e draft byte-identical
+ok   supabase/migrations/0145_reschedule_proposals.sql 2849b392b7d3ac68 draft byte-identical
+ok   supabase/migrations/0146_club_customers.sql a6620ccc544dfb96 draft byte-identical
+ok   supabase/migrations/0147_desk_history.sql 6b5305202b3e99df draft byte-identical
+ok   supabase/migrations/0148_club_onboarding.sql fa80714706c8fa11 draft byte-identical
+ok   supabase/migrations/0149_internal_helper_grants.sql 6fdf089f1b0ddb3b draft byte-identical
+14 of 14 migration files: sha256 equals the manifest at 5ed3368a; each equals its draft at 936bf538

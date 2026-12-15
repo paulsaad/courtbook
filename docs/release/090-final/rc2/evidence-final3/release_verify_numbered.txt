@@ -1,0 +1,14 @@
+contract  ba8948d6ce40 from 8ecb1309
+same     the contract carried by the candidate (must be the reviewed one): ba8948d6ce40
+same     Main's manifest at the candidate = P12's reviewed table (14 rows, order, sha256)
+same     0001–0135 digest: the contract's value is the one Main's promote_090.sh enforces
+same     mobile/ tree (app code, native config, assets, lost-response, profiles): 1ff96ceca119
+same     supabase/migrations tree: d6095cd4bd51
+same     supabase/drafts: absent
+same     Main's manifest blob: 4760ef80ca64
+same     requirements.json sha256: 8a15198705a3
+same     0001–0135 applied digest: 9d690edf56c0
+same     integrated src tree (Main + privacy text): c7df44b13cf8
+note     integrated buildTree not pinned yet in the contract
+         LOST-RESPONSE FILES at 5ed3368a: UNCHANGED — the 13 Dec acceptance carries over
+RELEASE VERIFY (numbered): PASS

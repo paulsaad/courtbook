@@ -1,0 +1,25 @@
+ok    O1a the endpoint gate and the CA gate are the staging job's first steps (after the checkout)
+ok    O1b no step before them starts psql
+ok    O1c every step that runs after a failure and can connect requires both gates' ok
+ok    O1d the 0136 backup step comes before the first statement that changes the database
+ok    O1e the job connects with verify-full and the reviewed CA
+ok    O2a another host, the project's ref still in the string: refused by the first step, no psql started
+ok    O2b the direct host: refused by the first step, no psql started
+ok    O2c the live project: refused by the first step, no psql started
+ok    O2d the transaction pooler port: refused by the first step, no psql started
+ok    O2e a host= parameter: refused by the first step, no psql started
+ok    O2f two hosts: refused by the first step, no psql started
+ok    O2g another database: refused by the first step, no psql started
+ok    O2h sslmode=require in the string: refused by the first step, no psql started
+ok    O2i sslmode=disable in the string: refused by the first step, no psql started
+ok    O2j sslrootcert= in the string: refused by the first step, no psql started
+ok    O2k no secret: refused by the first step, no psql started
+ok    O3a the job's TLS mode weakened to require: refused by the first step, no psql started
+ok    O3b the job's trust root another file: refused by the first step, no psql started
+ok    O3c the job's STAGING_REF another project: refused by the first step, no psql started
+ok    O3d a host address in the environment (PGHOSTADDR): refused by the first step, no psql started
+ok    O3e a connection service in the environment (PGSERVICE): refused by the first step, no psql started
+ok    O4a the CA file missing: refused by the CA step, no psql started
+ok    O4b another CA in its place: refused by the CA step, no psql started
+ok    O5 a valid endpoint: both gates pass; the first psql (Connect) runs with verify-full and the reviewed CA's path
+staging-db order: PASS (0 failure(s))

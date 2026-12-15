@@ -1,0 +1,4 @@
+GitHub's answer: keys ['sha', 'tree', 'truncated', 'url'], 3249 entries, truncated False, sha 5ed3368a3ea02c21ae12c381eb13ea61746206da
+ok    the real tree of 5ed3368a3ea0 gives the reviewed implementation: BACKUP_IMPLEMENTATION=5ed3368a3ea02c21ae12c381eb13ea61746206da f09b80fdab407715832b14a1a65ad62cd04e089a5f5a3e9c60c0b07e01b5d154
+ok    the same answer with db-backup.yml's blob changed: refused
+ok    the same answer for another commit: refused (the tree must name the run's commit)

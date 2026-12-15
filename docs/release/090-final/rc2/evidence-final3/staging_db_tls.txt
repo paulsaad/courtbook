@@ -1,0 +1,16 @@
+throwaway server on port 26988; server certificate: CN=localhost, SAN localhost only, issued by the test CA
+ok    CA check: the reviewed CA with its fingerprint is accepted
+ok    CA check: another CA (fingerprint differs) is refused
+ok    CA check: an individual server certificate is refused, even with its own fingerprint pinned
+ok    CA check: a file with two certificates is refused
+ok    CA check: a missing file is refused
+ok    CA check: no pinned fingerprint is refused
+ok    CA check: an unreadable file is refused
+ok    verify-full, reviewed CA, matching host name: connected over verified TLS
+ok    verify-full, server certificate not issued by the trusted CA: refused
+ok    verify-full, trusted CA but host name not on the certificate (127.0.0.1): refused
+ok    verify-full, trust file missing: refused
+ok    verify-full, the server's own certificate as trust root (not a CA): refused
+ok    sslmode=require in the string skips the host name check (connects to a name not on the certificate), so the first step (backup-target.py) refuses it
+ok    sslmode=verify-ca in the string: the same host name gap, also refused by the first step (backup-target.py)
+PASS: 0 failure(s)
