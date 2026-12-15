@@ -295,18 +295,24 @@ xid() { psql -At -d $S -c "select txid_snapshot_xmax(txid_current_snapshot())"; 
 tlsconns() { grep -c "connection authorized: .*SSL enabled" $D/log; }
 # wf <label> [workflow file] -- [runner options]: runs the whole workflow; sets WRC, WCONN (psql started), WTLS (TLS
 # connections that reached the server), WXID (transaction ids assigned), WOUT (output), WREP (report)
+RUNID=49600000000; RUNNO=400; mkdir -p $D/artifacts
 wf() {
   local label=$1 file=$2; shift 3
+  RUNID=$((RUNID + 7)); RUNNO=$((RUNNO + 1)); WRUNID=$RUNID; WRUNNO=$RUNNO   # an API run ID and a run number never coincide
   : > $D/shim.log; local x0 t0; x0=$(xid); t0=$(tlsconns)
   WOUT=$(env -i HOME=$D LANG=C.UTF-8 python3 "$ROOT/.github/tests/workflow-run.py" "$file" --report $D/wf.json \
     --env PATH="$D/bin:/usr/local/bin:/usr/bin:/bin" --env GITHUB_API_URL="http://127.0.0.1:$APORT" \
     --env SHIM_REMOTE="$REMOTE" --env SHIM_LOCAL="postgresql://postgres@localhost:$PORT/$S" --env SHIM_LOG=$D/shim.log \
     --env SHIM_TRUST="${TRUST-$D/tls/ca.crt}" --github sha="$REVIEWED" --github repository=o/r --github token=rehearsal-token \
     --env-secret "staging-db:STAGING_DB_URL=${URL-$REMOTE}" --env-secret "staging-db:STAGING_SUPABASE_URL=https://pwznauyioqykdwodwpvx.supabase.co" \
-    --env-secret staging-db:STAGING_ANON_KEY=rehearsal-anon --env-secret staging-db:STAGING_SERVICE_ROLE_KEY=rehearsal-service "$@" 2>&1); WRC=$?
+    --env-secret staging-db:STAGING_ANON_KEY=rehearsal-anon --env-secret staging-db:STAGING_SERVICE_ROLE_KEY=rehearsal-service \
+    --artifacts $D/artifacts --github run_id=$WRUNID --github run_number=$WRUNNO "$@" 2>&1); WRC=$?
   sleep 0.3; WCONN=$(grep -c . $D/shim.log); WTLS=$(( $(tlsconns) - t0 )); WXID=$(( $(xid) - x0 ))
   echo "$WOUT" > "$LOGS/W-$label.txt"; cp $D/wf.json "$LOGS/W-$label.json" 2>/dev/null
 }
+# the attestation this run kept (empty when it kept none)
+att() { local f=$D/artifacts/stage-attestation-$WRUNID-1/stage-attestation.json; [ -f $f ] && echo $f; }
+afield() { python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2]))" "$1" "$2"; }
 step_ran() { python3 -c "import json,sys; r=json.load(open('$D/wf.json')); print(' '.join('1' if s['ran'] and s['outcome']=='success' else ('F' if s['ran'] else '0') for s in r['jobs']['staging']['steps'] if s['name']==sys.argv[1]))" "$1"; }
 failed_at() { python3 -c "import json; r=json.load(open('$D/wf.json')); print([s['name'] for s in r['jobs']['staging']['steps'] if s['outcome']=='failure'][0])"; }
 APPLY136=(--input action=apply --input migrations=0136 --input "authorize=$(phrase 0136)" --input expected_sha=$REVIEWED
@@ -344,6 +350,8 @@ wf W1 $WF -- --input action=check
 [ $WRC = 0 ] && [ $WCONN -ge 3 ] && [ $WTLS = $WCONN ] && [ $WXID = 0 ] && ! grep -qv "^verify-full|$W/.github/certs/supabase-ca.crt|yes$" $D/shim.log \
   && [ "$(step_ran Report)" = 1 ] && echo "$WOUT" | grep -q "TLS (verify-full): SSL connection"
 ok "W1 'check' as before: succeeds; $WCONN connections, every one verify-full with the reviewed CA's path and over verified TLS ($WTLS); nothing written" $?
+a=$(att); [ -n "$a" ] && [ "$(afield $a ok)" = True ] && [ "$(afield $a stage)" = 0135 ] && [ "$(afield $a run_id)" = $WRUNID ] && [ "$(afield $a run_number)" = $WRUNNO ] && [ "$(afield $a read_only)" = on ]
+ok "W1b 'check' kept a stage attestation (#412 forward): staging_meta.applied read only, stage 0135, named by run ID $WRUNID (run #$WRUNNO)" $?
 for c in "W2a another host, the project's ref still in the string|postgresql://postgres.pwznauyioqykdwodwpvx:pw@db.example.test:5432/postgres" \
          "W2b the direct host|postgresql://postgres.pwznauyioqykdwodwpvx:pw@db.pwznauyioqykdwodwpvx.supabase.co:5432/postgres" \
          "W2c the live project|postgresql://postgres.lgujfbwunokobjxlvpuf:pw@aws-1-eu-central-1.pooler.supabase.com:5432/postgres" \
@@ -355,6 +363,7 @@ for c in "W2a another host, the project's ref still in the string|postgresql://p
   label=${c%%|*}; URL=${c#*|} wf "${label%% *}" $WF -- "${APPLY136[@]}"
   [ $WRC != 0 ] && [ "$(failed_at)" = "Refuse anything but staging" ] && [ $WCONN = 0 ] && [ $WTLS = 0 ] && [ $WXID = 0 ] && [ "$(recorded 0136)" = 0 ] && [ "$(step_ran Report)" = 0 ]
   ok "$label (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report" $?
+  [ -z "$(att)" ]; ok "${label%% *}b … and no stage attestation was taken or kept (it may not connect either)" $?
 done
 mutate $D/wf-ref.yml "w['jobs']['staging']['env']['STAGING_REF'] = 'abcdefghijklmnopqrst'"
 wf W3d $D/wf-ref.yml -- "${APPLY136[@]}"
@@ -398,6 +407,7 @@ for c in "W7a evidence names another sha256||4242 000000000000000000000000000000
   [ $WRC != 0 ] && [ "$(failed_at)" = "0136: verified staging backup before anything is written" ] && [ $WXID = 0 ] && [ "$(recorded 0136)" = 0 ] \
     && [ "$(step_ran 'Refuse a database that is not ours to initialise')" = 0 ] && ! grep -qv "^verify-full|$W/.github/certs/supabase-ca.crt|yes$" $D/shim.log
   ok "$label: refused before the first write ($WCONN read-only connections, verified TLS); nothing written, 0136 not recorded" $?
+  a=$(att); [ -n "$a" ] && [ "$(afield $a stage)" = 0135 ] && [ "$(afield $a ok)" = True ]; ok "${label%% *}b … and the run still attested the untouched stage (0135) after its failure" $?
 done
 scenario
 # W7 control: the same refused proof with the 0136 backup step removed (the order before this review): the job writes
@@ -424,6 +434,7 @@ for n in $(seq 136 149); do n=0$n
       && [ "$(step_ran '0136: verified staging backup before anything is written')" = 1 ] && [ "$(step_ran Report)" = 1 ] \
       && [ "$(echo "$WOUT" | grep -c 'every required check ok')" -ge 2 ] && echo "$WOUT" | grep -q "verified staging backup: run 4242"
     ok "A0136 / W8 the whole workflow, valid endpoint and backup: proof, gates, byte check, preflight, applied, postcheck, recorded, Report; $WCONN connections, all verified TLS" $?
+    a=$(att); [ -n "$a" ] && [ "$(afield $a stage)" = 0136 ] && [ "$(afield $a contiguous)" = True ]; ok "W8b the 0136 run attested stage 0136, contiguous" $?
     [ $WRC = 0 ] || { echo "$WOUT" | grep -E "::error::|FAIL|STOP|failure" | head -12; }
     compat $n; ok "C$n the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage" $?
     continue
@@ -479,6 +490,19 @@ for n in $(seq 136 149); do n=0$n
     ok "I3 0149 with an unreviewed client function on the target: refused as a whole, it is named, stage stays 0148" $?
     psql -q -d $S -c "drop function public.zz_unreviewed_drift()" >/dev/null
   fi
+  if [ $n = 0149 ]; then
+    # W9 (WS1, 15 Dec): 0149 through the WHOLE workflow; it commits, then a later step of the same run fails (here the
+    # API-credential check, given a wrong API address). The run is red, the migration is recorded, and the attestation,
+    # taken after the failure, reads 0149 from the database: a red run is never read as "nothing changed".
+    wf W9 $WF -- "${APPLY136[@]/0136/0149}" --input "authorize=$(phrase 0149)" --input evidence= \
+      --env-secret "staging-db:STAGING_SUPABASE_URL=https://wrong-project.supabase.co"
+    a=$(att); [ $WRC != 0 ] && [ "$(recorded 0149)" = 1 ] && [ "$(failed_at)" = "API credentials are staging's (api)" ] \
+      && [ -n "$a" ] && [ "$(afield $a stage)" = 0149 ] && [ "$(afield $a contiguous)" = True ] && [ "$(afield $a ok)" = True ]
+    ok "W9 0149 committed, then a later check failed: the run is red, 0149 is recorded, and its attestation reads 0149" $?
+    [ "$(echo "$WOUT" | grep -c 'every required check ok')" -ge 2 ]; ok "A0149 (in W9) byte check, preflight ok, applied, postcheck ok, recorded" $?
+    compat $n; ok "C$n the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage" $?
+    continue
+  fi
   out=$(run_apply $n "$(phrase $n)"); rc=$?; echo "$out" > "$LOGS/apply-$n.txt"
   [ $rc = 0 ] && [ "$(echo "$out" | grep -c 'every required check ok')" -ge 2 ] && [ "$(recorded $n)" = 1 ]
   ok "A$n '$(phrase $n)': byte check, preflight ok, applied, postcheck ok, recorded" $?
@@ -495,6 +519,32 @@ echo "     manifest local_build (main cluster, no data): $(python3 -c "import js
 bf=$(psql -At -d $S -c "select count(*) filter (where customer_removed_at is not null) || '/' || count(*) filter (where guest_name = 'Former player') from bookings")
 [ "$bf" = "1/1" ]; ok "Z2b the 0141 backfill marked exactly the former player's booking ($bf)" $?
 r=$(psql -At -d $S -c "select string_agg(distinct role, ',') from club_staff"); [ "$r" = manager ]; ok "Z2c the old role 'staff' became manager ($r); no owner chosen" $?
+
+# --- W10–W13 (WS1/WS4, 15 Dec): recording the verified stage from the database's own attestation
+wf W10 $WF -- --input action=stage_attest
+A10=$(att); [ $WRC = 0 ] && [ $WXID = 0 ] && [ -n "$A10" ] && [ "$(afield $A10 stage)" = 0149 ] && [ "$(afield $A10 ok)" = True ] && [ "$(afield $A10 contiguous)" = True ] \
+  && [ "$(step_ran 'Refuse a database that is not ours to initialise')" = 0 ] && ! grep -qv "^verify-full|$W/.github/certs/supabase-ca.crt|yes$" $D/shim.log
+ok "W10 the read-only action stage_attest: green, nothing written, every connection verified TLS; attests 0149, contiguous (run ID $WRUNID, run #$WRUNNO)" $?
+R10=$WRUNID; DIG=$(afield $A10 applied_sha256)
+# record 4 on the promoted tree, in the format proposed to Aux (STAGE-ATTESTATION-CONTRACT-090.md): the stage, the run
+# ID whose attestation shows it, and that attestation's applied set; nothing else in the commit
+sed -i "s/^staging=0135$/staging=0149\nstaging_attested_run_id=$R10\nstaging_applied_sha256=$DIG/" .github/tests/website-stage-compat/deployed-stages.txt
+git -c user.name=rehearsal -c user.email=rehearsal@example.test commit -qam "rehearsal: record 4 (staging=0149, attested run $R10)" >/dev/null
+BUILD=$(git rev-parse HEAD); [ "$(git diff --name-only $REVIEWED $BUILD)" = .github/tests/website-stage-compat/deployed-stages.txt ]
+ok "W11a record 4 is one commit on the promoted tree changing only deployed-stages.txt (build commit ${BUILD:0:12})" $?
+python3 - $A10 <<'PYP'; ok "W11b record 4 = the attestation: stage 0149, its run ID, its digest recomputed from the pairs it carries; 141 applied = this tree's 141 files, no duplicate" $?
+import hashlib, json, os, re, sys
+a = json.load(open(sys.argv[1]))
+rec = dict(l.split("=", 1) for l in open(".github/tests/website-stage-compat/deployed-stages.txt").read().split("\n") if l and not l.startswith("#"))
+pairs = a["applied_pairs"]; names = [n for n, _ in pairs]
+files = sorted(f for f in os.listdir("supabase/migrations") if re.fullmatch(r"[0-9]{4}_.+\.sql", f))
+d = hashlib.sha256("".join(f"{n}|{s}\n" for n, s in pairs).encode()).hexdigest()
+assert d == a["applied_sha256"] == rec["staging_applied_sha256"] and rec["staging_attested_run_id"] == str(a["run_id"]) and rec["staging"] == a["stage"] == "0149"
+assert len(names) == len(set(names)) == 141 and sorted(names) == files, (len(names), len(files))
+PYP
+# The build gate itself (Aux's consumer) on this record and these attestations runs once both halves are integrated.
+git reset -q --hard "$REVIEWED"
+cp -r $D/artifacts "$LOGS/artifacts"   # the attestations this rehearsal kept (consumer fixtures)
 echo "PROMOTION 090 REHEARSAL: $((N - FAILS)) of $N ok"
 [ $FAILS = 0 ] && echo "STAGING PROMOTION 090: PASS" || echo "STAGING PROMOTION 090: FAIL"
 exit $FAILS
