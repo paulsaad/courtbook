@@ -46,7 +46,7 @@ The staging job (`staging-db.yml`) now runs in this order.
 5. **`Migrations on this branch not yet applied (read only)`.**
 6. **`0136: verified staging backup before anything is written`.** This step is new.
    - It runs for `apply`, and only acts when `migrations` names 0136.
-   - It runs `c090-backup-gate.sh`, with the same checks and messages as before: proof ok, start time, nothing applied since, stage equal. All its queries are read-only transactions.
+   - It runs `c090-backup-gate.sh`, with the same checks and messages as before: proof ok, start time, nothing applied since, stage equal. Its only queries are two `SELECT` reads (the read-only `PGOPTIONS` setting is in force locally but ignored by Supabase's pooler; see `EXECUTION-090-STAGING.md`).
 7. **`Refuse a database that is not ours to initialise`.** This step holds the job's first write, the marker DDL.
 8. **`Apply exactly the migrations named`.** For 0136 it runs the same gate script again. The apply step's own endpoint check is removed, because step 2 now covers the whole job.
 
