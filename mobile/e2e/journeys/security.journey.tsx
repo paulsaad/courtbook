@@ -11,11 +11,10 @@ import { F, net, serviceInsert, show, texts } from "./fixtures";
 import { device } from "./messagingHelpers";
 import Booking from "../../app/booking/[id]";
 import Chat from "../../app/chat/[id]";
-import { beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const E = (n: number) => `e${n}000000-0000-4000-8000-0000000000e${n}`;
 const G = "9e000000-0000-4000-8000-0000000000e1";
-const at = (days: number, hh: string) => { return beirutAt(new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10), Number(hh.slice(0, 2)), Number(hh.slice(3, 5))).toISOString(); };
+const at = (days: number, hh: string) => { const d = new Date(Date.now() + days * 86400_000); return `${d.toISOString().slice(0, 10)}T${hh}:00+02:00`; };
 
 beforeAll(async () => {
   await serviceInsert("matches", [{ id: G, club_id: F.club, sport: "padel", organizer_id: E(1), start_at: at(5, "19:00"), end_at: at(5, "20:30"), players_needed: 2, join_mode: "open", note: "Security chat" }]);

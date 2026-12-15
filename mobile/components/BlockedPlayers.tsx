@@ -3,7 +3,7 @@ import { Alert, StyleSheet, Text, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "./Button";
 import { afterBlockChange, unblockPlayer, useBlockedPlayers } from "../lib/safety";
-import { color, radius, space, text, MAX_FONT_SCALE, elevation } from "../lib/theme";
+import { color, radius, space, text, MAX_FONT_SCALE } from "../lib/theme";
 import { AlertText } from "./Text";
 
 /**
@@ -45,7 +45,7 @@ export function BlockedPlayers() {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
   name: { ...text.label, color: color.ink, flex: 1 },
   muted: { ...text.caption, color: color.muted },

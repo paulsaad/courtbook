@@ -29,19 +29,16 @@ export function Emblem({ width, dark = false }: { width: number; dark?: boolean 
 }
 
 /**
- * Home header lockup (Direction A+ revision 2, amendment 6, Paul 13 Dec): the standalone emblem at 64, MatchSlot 24
- * Inter Bold in emerald, and the official slogan FIND • BOOK • PLAY at the standard's 12 px with 0.18 em tracking and
- * #FF0000 separators. The lockup is artwork: it keeps this size at every text size (shared spec §2), so it never
- * crowds the header icons; all other text follows the phone's text size.
+ * Home header (approved 4 Dec, reference for the website): the standalone emblem at 120 dp, then MatchSlot (Inter Bold,
+ * emerald) above the official slogan FIND • BOOK • PLAY (SemiBold capitals, red separators). Keep these proportions.
  */
-export const LOCKUP = { emblem: 64, name: 24, slogan: 12 } as const;
-/** Brand artwork does not scale with text size (shared spec §2 / §8): the multiplier for the lockup's own text. */
-export const LOCKUP_FONT_SCALE = 1;
+/** The slogan grows with the phone's text size only this far; above 1.3 the brand is stacked anyway. */
+export const SLOGAN_MAX_SCALE = 1.3;
 
-export function HomeBrand({ size = LOCKUP.emblem, actions }: { size?: number; actions?: ReactNode }) {
-  // Only very narrow screens stack the name under the emblem; text size no longer does, because the lockup is fixed.
-  const { width } = useWindowDimensions();
-  const stacked = width < 340;
+export function HomeBrand({ size = 120, actions }: { size?: number; actions?: ReactNode }) {
+  // Narrow screens and large text stack the name under the emblem; the emblem itself keeps its size (review, 4 Dec).
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale >= 1.3;
   // Home header icons (device test 5 Dec): in the brand's top-right corner, not on a row of their own. The name and
   // slogan sit under them, bottom-aligned with the emblem, so nothing overlaps at any width. The logo is unchanged.
   // Stacked (narrow or large text): a compact row above the centred emblem, which has no free corner there.
@@ -53,10 +50,10 @@ export function HomeBrand({ size = LOCKUP.emblem, actions }: { size?: number; ac
     <View style={[styles.homeRow, beside && styles.homeRowUnderActions, stacked && styles.homeStacked]} accessible accessibilityRole="header" accessibilityLabel={`${APP_NAME}. Find, book, play.`} testID={stacked ? "home-brand-stacked" : "home-brand"}>
       <Emblem width={size} />
       <View style={[{ flexShrink: 1, gap: 6 }, beside && styles.textUnderActions, stacked && styles.homeStackedText]} testID="home-brand-text">
-        <Text style={[styles.name, stacked && { textAlign: "center" }]} maxFontSizeMultiplier={LOCKUP_FONT_SCALE}>{APP_NAME}</Text>
+        <Text style={[styles.name, stacked && { textAlign: "center" }]}>{APP_NAME}</Text>
         {/* the slogan's separators are red marks (graphics), not red text */}
         <View style={[styles.sloganRow, stacked && { justifyContent: "center" }]} accessible={false} testID="home-slogan">
-          <Text style={styles.slogan} maxFontSizeMultiplier={LOCKUP_FONT_SCALE}>FIND</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={LOCKUP_FONT_SCALE}>BOOK</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={LOCKUP_FONT_SCALE}>PLAY</Text>
+          <Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>FIND</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>BOOK</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>PLAY</Text>
         </View>
         {appVariant === "staging" && (
           <View style={[styles.staging, { alignSelf: stacked ? "center" : "flex-start" }]} accessibilityLabel="Staging app, test database"><Text style={styles.stagingText}>STAGING</Text></View>
@@ -105,21 +102,21 @@ export function BrandLogo({ size = 120 }: { size?: number }) {
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
   logo: { borderRadius: 10, backgroundColor: color.night },
-  homeRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  homeRow: { flexDirection: "row", alignItems: "center", gap: 16 },
   // Stacked (narrow or large text, review 4 Dec): emblem, name and slogan centred on one vertical axis, evenly spaced.
   // header icons (44 pt) in the top-right corner; the name starts below them (44 + 8)
   actionsCorner: { position: "absolute", top: 0, right: 0, zIndex: 1 },
   actionsRow: { flexDirection: "row", justifyContent: "flex-end", marginBottom: 4 },
   homeRowUnderActions: { alignItems: "flex-end" },
-  textUnderActions: { paddingTop: 0, paddingRight: 104 },   // the column stops short of the two 44 pt icons (96 + 8)
+  textUnderActions: { paddingTop: 52 },
   homeStacked: { flexDirection: "column", alignItems: "center", alignSelf: "stretch", gap: 12 },
   homeStackedText: { alignItems: "center" },
-  name: { fontFamily: font.bold, fontSize: LOCKUP.name, lineHeight: 28, letterSpacing: -0.3, color: color.cedar },   // the only Bold text besides badge numbers
+  name: { fontFamily: font.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: color.cedar },
   // One line, always (iPhone test, 5 Dec): a wrapping row let iOS shrink the text column to the name's width and break
   // FIND / BOOK / PLAY onto separate lines. Narrow screens and large text use the stacked layout, which has the room.
-  sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "nowrap", columnGap: 6 },
-  slogan: { fontFamily: font.semibold, fontSize: LOCKUP.slogan, lineHeight: 16, letterSpacing: LOCKUP.slogan * 0.18, marginRight: -LOCKUP.slogan * 0.18, color: color.cedar },   // 12 px, 0.18 em (standards v1.2)
-  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: color.red },   // brand red: graphics only
+  sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "nowrap", columnGap: 10 },
+  slogan: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 2.9, marginRight: -2.9, color: color.cedar },
+  dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: color.red },
   staging: { backgroundColor: color.warnSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
   stagingText: { fontFamily: font.bold, fontSize: 12, letterSpacing: 0.8, color: color.warnInk },
 });

@@ -17,7 +17,6 @@ import { unless, when } from "../journeys/caps";
 import Club from "../../app/club/[id]";
 import Pay from "../../app/pay/[id]";
 import Booking from "../../app/booking/[id]";
-import { beirutDay, beirutAt, beirutDateOf } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 // the provider's page, "opened in the system browser": the player pays there, then comes back to the app
 const mockPaid: string[] = [];
@@ -32,8 +31,8 @@ jest.mock("expo-linking", () => ({ ...jest.requireActual("expo-linking"), create
 const CLUB = "cf000000-0000-4000-8000-0000000000cf";
 const COURT = "cf400000-0000-4000-8000-0000000000cf";
 const ME = "f4000000-0000-4000-8000-0000000000f4";
-const at = (day: number, hh: number) => { const d = beirutDay(day); return beirutAt(d, hh); };
-const beirutDate = (d: Date) => beirutDateOf(d);
+const at = (day: number, hh: number) => { const d = new Date(Date.now() + 2 * 3600_000 + day * 86400_000).toISOString().slice(0, 10); return new Date(`${d}T${String(hh).padStart(2, "0")}:00:00+02:00`); };
+const beirutDate = (d: Date) => new Date(d.getTime() + 2 * 3600_000).toISOString().slice(0, 10);
 let alerts: { title: string; message?: string; buttons: { text?: string; style?: string; onPress?: () => void }[] }[] = [];
 
 beforeAll(async () => {

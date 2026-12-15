@@ -14,7 +14,7 @@ it("the OFF page: the line, no switches, no 'Turn on', no push_preferences read,
   await render(<QueryClientProvider client={qc}><Notifications /></QueryClientProvider>);
   expect(screen.getByText(PUSH_OFF_TEXT)).toBeTruthy();
   expect(screen.queryByTestId("push-pref-messages")).toBeNull();
-  expect(screen.queryByText("Enable notifications")).toBeNull();
+  expect(screen.queryByText("Turn on notifications")).toBeNull();
   expect(supabase.rpc).not.toHaveBeenCalled();
   const native = (jest.requireMock("../lib/push/native") as { nativePush: { permission: jest.Mock; ask: jest.Mock } }).nativePush;
   expect(native.permission).not.toHaveBeenCalled();

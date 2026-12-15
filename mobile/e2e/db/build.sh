@@ -16,14 +16,6 @@ extra=$(python3 - "$stage" <<'PY'
 import json, sys
 p = json.load(open("mobile/e2e/db/pins.json"))["stages"].get(sys.argv[1])
 if not isinstance(p, list): print("ERR " + (p or "unknown stage")); sys.exit(0)
-# 13 Dec: a "manifest" stage (090m) builds THIS tree's drafts and only if every byte is the reviewed manifest's (Aux found
-# that 090s8 pins the drafts of 27f50c49, older than the reviewed backend): same files, same order, same sha256.
-if any(x.get("manifest") for x in p):
-    import hashlib
-    m = json.load(open("docs/club/090/backend-manifest-090.json"))["files"]
-    if [x["file"] for x in p] != [f["draft"] for f in m]: print("ERR the manifest stage's files differ from docs/club/090/backend-manifest-090.json"); sys.exit(0)
-    for f in m:
-        if hashlib.sha256(open(f["draft"], "rb").read()).hexdigest() != f["sha256"]: print("ERR " + f["draft"] + " is not the reviewed byte content (manifest sha256)"); sys.exit(0)
 print(" ".join(("LOCAL:" if x.get("local") else x["sha"] + ":") + x["file"] for x in p))
 PY
 )

@@ -14,11 +14,9 @@
       "./assets/staging/android-icon-foreground.png": "f4ff2be148171baaf9e4b31671eb11991ca99d90bc7d19844a39e75ead445d48",
       "./assets/staging/android-icon-background.png": "e476df4263b2e47bcf0c98592f388b9690a8c47904ff2c6b54e2f5698a02d3d3",
       "./assets/staging/android-icon-monochrome.png": "f4ff2be148171baaf9e4b31671eb11991ca99d90bc7d19844a39e75ead445d48",
-      "./assets/staging/splash-icon.png": "1d7bcfe6a56af1f730790e087dfebbe1a03a7db3a39b557c501a5ec20f6c7da6",
-      "./assets/staging/notification-icon.png": "6845908b717fc3fa2bff9bbe9ac15a3cce46f231fb894ac653ed22094efda209"
+      "./assets/staging/splash-icon.png": "1d7bcfe6a56af1f730790e087dfebbe1a03a7db3a39b557c501a5ec20f6c7da6"
     },
-    "approvalNote": "Artwork approval only, exactly as shown in stg_preview.png: no border, charcoal #1F2328, centred white STG, no decoration. Not authorization to merge or to run a native build.",
-    "notificationIconNote": "Android notification icon C (clock ring and its time slot, from the approved emblem; white on transparent, 96 px), approved by Paul on 13 Dec 2026 for both apps; staging uses its own byte-identical copy under assets/staging/. The launcher icon is unchanged. Artwork approval only: not authorization to build or to activate push."
+    "approvalNote": "Artwork approval only, exactly as shown in stg_preview.png: no border, charcoal #1F2328, centred white STG, no decoration. Not authorization to merge or to run a native build."
   },
   "live": {
     "design": "Official MatchSlot branding, V3 lineage (Paul, 3 Dec 2026). App icon: 02_iOS/MatchSlot_iOS.png byte for byte. Android adaptive (refined 3 Dec): two layers from that icon. Foreground: its artwork unmixed from its own background gradient (artwork pixels unchanged; its own glow and shadow kept as partial transparency), scaled 0.536 into the 66 dp safe zone. Background: the icon's own extracted background gradient, scaled so the original square fills the 72 dp visible area, as in the approved Android previews; #003922 (the icon's edge colour) is the fallback colour. Splash: 05_Splash/MatchSlot_Splash.png cropped around the composition (iOS) and padded square at native scale for Android 12+, on #002A1A (the splash's own background). Exports and every operation: brand/exports.py; inventory: brand/INVENTORY.md.",
@@ -34,10 +32,8 @@
       "./assets/android-icon-foreground.png": "e7dc146419a67ab20a99aaf7c0bb2ff005df12c3909833baa6a413eb309a8465",
       "./assets/android-adaptive-background.png": "3b435cd946c16e0de902a6f30616e12cddc266506c840ad6164b4979279f5694",
       "./assets/splash-matchslot.png": "f906d6a41fe3cdb28d5ddc479e748b5e63bd18e57fbee134c768717881f7c839",
-      "./assets/splash-matchslot-android.png": "f114569c0a953ea28440f79dfc4c8724440e1a5bf0edef9afff996345a5d4de7",
-      "./assets/notification-icon.png": "6845908b717fc3fa2bff9bbe9ac15a3cce46f231fb894ac653ed22094efda209"
+      "./assets/splash-matchslot-android.png": "f114569c0a953ea28440f79dfc4c8724440e1a5bf0edef9afff996345a5d4de7"
     },
-    "approvalNote": "Final visual acceptance of the MatchSlot artwork implementation given by Paul on 3 Dec 2026, from the platform previews (brand/previews: android-vs-approved, android-tagline-detail, android-adaptive-live, ios-and-play-icons, splash, splash-vs-approved, app-screens) at #200 head 4cf04ffe; recorded with exactly these files and checksums. Retained, not waived: the Android parallax/clipping check and the physical-device acceptance on the Galaxy A17 and the iPhone (launcher icon under the device's own mask, splash, icon in Settings and the store previews). Artwork approval only: not authorization to merge, build, deploy or submit.",
-    "notificationIconNote": "Android notification icon C (clock ring and its time slot, from the approved emblem; white on transparent, 96 px), approved by Paul on 13 Dec 2026 for both apps. The launcher icon is unchanged. Artwork approval only: not authorization to build or to activate push."
+    "approvalNote": "Final visual acceptance of the MatchSlot artwork implementation given by Paul on 3 Dec 2026, from the platform previews (brand/previews: android-vs-approved, android-tagline-detail, android-adaptive-live, ios-and-play-icons, splash, splash-vs-approved, app-screens) at #200 head 4cf04ffe; recorded with exactly these files and checksums. Retained, not waived: the Android parallax/clipping check and the physical-device acceptance on the Galaxy A17 and the iPhone (launcher icon under the device's own mask, splash, icon in Settings and the store previews). Artwork approval only: not authorization to merge, build, deploy or submit."
   }
 }

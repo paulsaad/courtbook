@@ -8,13 +8,9 @@
  *    "nothing owed"; an unreadable row is an error, never zero;
  *  - the notice kind booking_cancelled_platform shows one of its two fixed texts and opens the player's bookings.
  */
-// 0.9.0 reschedule proposals (draft 0149) have their own tests (rescheduleUI); this file tests the screen around them
-jest.mock("../components/RescheduleProposal", () => ({ RescheduleProposal: () => null }));
-jest.mock("../components/ProposalsBanner", () => ({ ProposalsBanner: () => null }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: "b1" }) , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
-// useQuery: the A+ ticket's club logo read (initials while it has no answer)
-jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }), useQuery: () => ({ data: undefined, isPending: true }) }));
+jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
 // the booking screen marks its notices read (useMarkGameRead): not what this test is about
 jest.mock("../lib/activity", () => ({ ...jest.requireActual("../lib/activity"), useMarkGameRead: jest.fn(), useScreenNotices: () => ({ data: undefined }) }));
 jest.mock("../lib/seenScreen", () => jest.requireActual("./fixtures/seenOff"));

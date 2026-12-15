@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Find a game, book a court and play: sports courts, players and coaches in Lebanon.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f0f3f2",
+    background_color: "#f7f8f5",
     theme_color: "#063d30",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },

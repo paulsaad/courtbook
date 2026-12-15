@@ -56,53 +56,9 @@ MUTANTS=(
 LATER=(supabase/migrations/0108_closed_account_fee_payments.sql supabase/migrations/0109_m12_late_charges_release_actor.sql supabase/migrations/0132_payment_state.sql supabase/migrations/0133_legacy_booking_expand.sql)
 MUTANTS=("X0 no-op control (must NOT be caught)|-- Lock order everywhere: club (share)|-- Lock order everywhere: club (share)" "${MUTANTS[@]}")
 fresh() { $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null; }
-# 0.9.0 (14 Dec, rc2 numbered CI): 0136 rewrote the gates of mark_refunded, payments_summary, payments_list, refunds_due
-# and club_balances in place, and 0149 revoked internal helpers; neither can be loaded again. Reloading 0105 (and the
-# files after it) put back 0105's ungated functions and grants, so even the no-op control X0 failed. At the 0.9.0 stage
-# each mutant is therefore made in the one function definition in force (pg_get_functiondef in courtbook_test) that
-# contains the text, and only that function is replaced in the copy; nothing else is reloaded.
-STAGE090=$($PSQL -At -d courtbook_test -c "select to_regclass('public.club_access_log') is not null")
-inforce() {   # $1 = mutated SQL file to write; FROM/TO in the environment; prints the function's name, exit 1 unless exactly one
-  local defs; defs=$(mktemp /tmp/m0105d.XXXXXX)
-  # psql substitutes :'from' only in what it reads, not in -c
-  echo "select p.oid::regprocedure::text || chr(1) || pg_get_functiondef(p.oid) || chr(2) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and position(:'from' in pg_get_functiondef(p.oid)) > 0;" \
-    | $PSQL -X -At -d courtbook_test -v from="$(printf '%b' "$FROM")" > "$defs"
-  python3 - "$defs" "$1" <<'PYM'
-import os, sys
-f = os.environ['FROM'].replace('\\n', '\n'); t = os.environ['TO'].replace('\\n', '\n')
-items = [x for x in open(sys.argv[1]).read().split('\x02') if '\x01' in x]
-if len(items) != 1: sys.exit(1)
-name, body = items[0].lstrip('\n').split('\x01', 1)
-if body.count(f) != 1: sys.exit(1)
-open(sys.argv[2], 'w').write(body.replace(f, t) + ';\n'); print(name)
-PYM
-  local rc=$?; rm -f "$defs"; return $rc
-}
 caught=0; total=0
 for m in "${MUTANTS[@]}"; do
   name=${m%%|*}; rest=${m#*|}; from=${rest%%|*}; to=${rest#*|}
-  if [ "$STAGE090" = t ]; then
-    # two texts are not in any function in force: X0's is a file comment (outside every function), and M5's rule was
-    # rewritten by 0114/0127 (club or platform). The same mutation is made on the text in force.
-    case "$name" in
-      X0*) from="  if p.kind = 'fee_only' then raise exception 'courtbook_fee_refund'; end if;"; to="$from";;   # mark_refunded, unchanged
-      M5*) from="    if p_cause not in ('club', 'platform') then return false; end if;"; to="";;                # settle_payment_on_cancel
-    esac
-    tmp=$(mktemp /tmp/m0105.XXXXXX); chmod 644 "$tmp"
-    target=$(FROM="$from" TO="$to" inforce "$tmp") || { echo "  MUTANT NOT APPLIED: $name (not exactly one function in force contains it)"; status=FAIL; rm -f "$tmp"; continue; }
-    fresh
-    $PSQL -q -d $T -v ON_ERROR_STOP=1 -1 -f "$tmp" >/dev/null 2>&1 || { echo "  MUTANT DID NOT LOAD: $name ($target)"; status=FAIL; rm -f "$tmp"; continue; }
-    mo=$(suite)
-    hit=no; echo "$mo" | grep -qE "^(FAIL|psql)|ERROR" && hit=yes
-    if [[ "$name" == X0* ]]; then
-      if [ $hit = no ]; then echo "  ok      $name (in force: $target)"; else echo "  FAIL    $name was caught: the harness itself fails ($(echo "$mo" | grep -m1 -E '^FAIL|ERROR' | cut -c1-90))"; status=FAIL; fi
-    else
-      total=$((total+1))
-      if [ $hit = yes ]; then caught=$((caught+1)); echo "  caught  $name in force: $target ($(echo "$mo" | grep -m1 '^FAIL' | cut -c1-70))"
-      else echo "  MISSED  $name (in force: $target)"; status=FAIL; fi
-    fi
-    rm -f "$tmp"; continue
-  fi
   target=""
   for f in supabase/migrations/0133_legacy_booking_expand.sql supabase/migrations/0132_payment_state.sql supabase/migrations/0109_m12_late_charges_release_actor.sql supabase/migrations/0108_closed_account_fee_payments.sql "$MIG"; do   # newest first
     [ -f "$f" ] || continue

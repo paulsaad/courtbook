@@ -8,11 +8,10 @@ import Game from "../../app/game/[id]";
 import { signIn, supabase } from "./localSupabase";
 import { device } from "./messagingHelpers";
 import { F, alerts, dbRows, dbUntil, net, serviceInsert, serviceUpdate, show, texts } from "./fixtures";
-import { beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const E = (n: number) => `e${n}000000-0000-4000-8000-0000000000e${n}`;
 const L = (n: number) => `9c000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
-const at = (days: number, hh: string) => { return beirutAt(new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10), Number(hh.slice(0, 2)), Number(hh.slice(3, 5))).toISOString(); };
+const at = (days: number, hh: string) => { const d = new Date(Date.now() + days * 86400_000); return `${d.toISOString().slice(0, 10)}T${hh}:00+02:00`; };
 const game = (n: number, extra: object) => ({ id: L(n), club_id: "c0000000-0000-4000-8000-00000000000c", sport: "padel", organizer_id: E(1),
   start_at: at(4, "17:00"), end_at: at(4, "18:30"), players_needed: 2, join_mode: "open", note: `Lifecycle ${n}`, ...extra });
 type MP = { profile_id: string; status: string };

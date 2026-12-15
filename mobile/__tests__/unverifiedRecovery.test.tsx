@@ -4,16 +4,12 @@
  * nothing can start a payment and nothing claims "booked"; the same booking opened from Bookings behaves as usual.
  * The matching itself (court, not just club; payment model; amounts; identifiers) is tested in reservation.test.tsx.
  */
-// 0.9.0 reschedule proposals (draft 0149) have their own tests (rescheduleUI); this file tests the screen around them
-jest.mock("../components/RescheduleProposal", () => ({ RescheduleProposal: () => null }));
-jest.mock("../components/ProposalsBanner", () => ({ ProposalsBanner: () => null }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 const mockParams: { current: Record<string, string> } = { current: { id: "b1" } };
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams.current, useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
 // WS2 (8 Dec): the per-account record of unverified recoveries, as the screen reads it
 const mockMark: { current: unknown } = { current: { kind: "read", mark: null } };
-// useQuery: the A+ ticket's club logo read (initials while it has no answer)
-jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }), useQuery: () => ({ data: undefined, isPending: true }) }));
+jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
 const mockClear = jest.fn();
 jest.mock("../lib/useUnverifiedMark", () => ({ useUnverifiedMark: () => ({ read: mockMark.current, clear: mockClear }) }));
 // the booking screen marks its notices read (useMarkGameRead): not what this test is about
@@ -63,7 +59,7 @@ it("unverified, a held fee booking: the notice, the server's details, and NO Pay
   await show(held(), { id: "b1", unverified: "1" });
   expect(screen.getByTestId("booking-unverified").props.children).toBe(UNVERIFIED_RECOVERY);
   expect(screen.queryByTestId("booking-pay")).toBeNull();
-  expect(screen.getAllByText(/Court 2/).length).toBeGreaterThan(0);   // the server's court: in the ticket's summary line and its Court row
+  expect(screen.getByText(/Court 2/)).toBeTruthy();
 });
 
 it("unverified and confirmed: no 'booked' moment (no See it in Bookings / Done), the notice stays", async () => {

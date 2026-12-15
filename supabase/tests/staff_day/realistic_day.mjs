@@ -39,9 +39,6 @@ await q("update profiles set rules_accepted_at = now(), age_confirmed_at = now()
 await q("update profiles set name = n from (values ($1::uuid, 'Rami'), ($2::uuid, 'Lea'), ($3::uuid, 'Omar')) v(id, n) where profiles.id = v.id", [P1, P2, P3]);
 await q("insert into club_staff (club_id, profile_id) values ($1,$2),($1,$3) on conflict do nothing", [CLUB, S1, S2]);
 await q("insert into club_staff (club_id, profile_id) select id, $1 from clubs where slug = 'other' on conflict do nothing", [X]);
-// 0.9.0 (club roles, 0136; numbered or drafts): a new member is a receptionist; these pre-0.9.0 desk staff get 0136's
-// rule for existing members (manager), as supabase/tests/run.sh does (roles090). Closing the club is a manager's (rank 2).
-if (await one("select to_regclass('public.club_access_log') is not null as v")) await q("update club_staff set role = 'manager' where profile_id = any($1)", [[S1, S2, X]]);
 const court = async (name, sport) => one("insert into courts (club_id, name, sport, sort) values ($1, $2, $3, 950) returning id", [CLUB, name, sport]);
 const C1 = await court("zz Day Padel 1", "padel"), C2 = await court("zz Day Padel 2", "padel"), C3 = await court("zz Day Tennis 1", "tennis"), C4 = await court("zz Day Tennis 2", "tennis");
 const DAYN = 4;

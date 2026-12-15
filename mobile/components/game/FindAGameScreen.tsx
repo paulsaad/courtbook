@@ -1,5 +1,3 @@
-import { useOnNewDay, useToday } from "../../lib/days";
-import { BEIRUT } from "../../lib/queries";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
@@ -23,7 +21,7 @@ import { useOnline } from "../../lib/online";
 import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
 import { GameBanner } from "./GameBanner";
 import { SUSPENDED_TEXT, SUSPENDED_TITLE, useSafety } from "../../lib/safety";
-import { color, elevation, font, radius, space, TOUCH } from "../../lib/theme";
+import { color, font, radius, space, TOUCH } from "../../lib/theme";
 
 const WHEN: { key: When; label: string }[] = [
   { key: "today", label: "Today" },
@@ -50,10 +48,6 @@ export default function FindAGame() {
   const boardSports = useSports();   // active sports, alphabetical (admin-managed catalogue)
   const [areaOpen, setAreaOpen] = useState(false);
   const board = useFindGames(filters, { signedIn });
-  // Date rollover (12 Dec): "Today" means the Beirut day; at midnight (or on return to the foreground) the board is read
-  // again and its day labels are redrawn, so yesterday's "Today" is never left on screen.
-  const today = useToday(BEIRUT);
-  useOnNewDay(today, () => { void board.refetch(); });
   const pull = usePullRefresh(() => board.refetch());   // spinner for a pull only (lib/pullRefresh.ts)
   const levels = useMyLevels({ signedIn });
   const areas = useAreas({ signedIn });
@@ -84,7 +78,7 @@ export default function FindAGame() {
           <Chip label={areaLabel(areas.data, filters.governorate, filters.district)} onPress={() => setAreaOpen(true)}
                 icon={<Icon name="pin" size={16} color={color.muted} />} />
           <Chip label={myLevel != null ? `My level (${myLevel})` : "My level"} selected={filters.myLevel}
-                icon={<Icon name="check" size={16} color={filters.myLevel ? color.emInk : color.muted} />}
+                icon={<Icon name="check" size={16} color={filters.myLevel ? color.onDark : color.muted} strokeWidth={2.2} />}
                 onPress={() => set({ myLevel: !filters.myLevel })} />
         </View>
         {active > 0 ? (
@@ -122,7 +116,7 @@ export default function FindAGame() {
             <Text style={styles.guestTitle} accessibilityRole="header">Find players at your level</Text>
             <Text style={styles.guestBody}>Sign in to see games that need players near you, with the time, club and level of each one.</Text>
             {["Join open games, or ask the organizer", "Chat with the group", "Post your own game"].map((t) => (
-              <View key={t} style={styles.guestPoint}><Icon name="check" size={18} color={color.cedar} /><Text style={styles.guestPointText}>{t}</Text></View>
+              <View key={t} style={styles.guestPoint}><Icon name="check" size={18} color={color.onDarkMuted} strokeWidth={2.4} /><Text style={styles.guestPointText}>{t}</Text></View>
             ))}
             <Pressable accessibilityRole="button" onPress={() => router.push("/sign-in")} testID="games-sign-in"
                        style={({ pressed }) => [styles.guestButton, pressed && { opacity: 0.9 }]}>
@@ -199,15 +193,14 @@ const styles = StyleSheet.create({
   postAction: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: TOUCH, paddingHorizontal: space.lg, borderRadius: 999, backgroundColor: color.cedar },
   postActionText: { fontFamily: font.semibold, fontSize: 15, color: color.onDark },
   guest: { padding: space.xl, paddingTop: 0, gap: space.lg },
-  // Direction A+ (13 Dec): a white card (was night green)
-  guestHero: { backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, alignItems: "flex-start", ...elevation.card },
-  guestTitle: { fontFamily: font.semibold, fontSize: 22, lineHeight: 28, color: color.ink },
-  guestBody: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.muted },
+  guestHero: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.md, alignItems: "flex-start" },
+  guestTitle: { fontFamily: font.bold, fontSize: 24, lineHeight: 29, color: color.onDark },
+  guestBody: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.onDarkMuted },
   guestPoint: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  guestPointText: { fontFamily: font.regular, fontSize: 15, color: color.ink, flexShrink: 1 },
-  guestButton: { alignSelf: "stretch", minHeight: 52, borderRadius: radius.button, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", marginTop: space.sm },
-  guestButtonText: { fontFamily: font.medium, fontSize: 16, color: color.onDark },
-  browse: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  guestPointText: { fontFamily: font.regular, fontSize: 15, color: color.onDark, flexShrink: 1 },
+  guestButton: { alignSelf: "stretch", minHeight: 52, borderRadius: radius.md, backgroundColor: color.card, alignItems: "center", justifyContent: "center", marginTop: space.sm },
+  guestButtonText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
+  browse: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
   page: { flex: 1, backgroundColor: color.ground },
   list: { paddingBottom: 48 },
   header: { gap: space.md, paddingTop: space.sm, paddingBottom: space.md },

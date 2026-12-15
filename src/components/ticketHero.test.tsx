@@ -8,23 +8,17 @@ const { Ticket, TicketRow } = await import("./Ticket");
 const { GameHero, gameStatusLabel, NO_COURT } = await import("./GameHero");
 
 /** Review 3 Dec (website visual review): the website follows the app's approved hierarchy on four player screens. */
-describe("booking ticket (Direction A+, approved 13 Dec; as the app's)", () => {
-  it("an emerald stub with weekday, day and month; notches; the start time and 'to <end>'; the details below; no red edge", () => {
+describe("booking ticket (as the app's Ticket)", () => {
+  it("date on the band, the start time large, 'to <end>' on its own line, the details below; red edge and perforation", () => {
     render(<Ticket date="Saturday 5 December" start="18:00" end="19:30" sport="Padel"><TicketRow label="Club" value="Batroun" last /></Ticket>);
     expect(screen.getByTestId("ticket-start").textContent).toBe("18:00");
-    expect(screen.getByTestId("ticket-end").textContent).toBe("to\u00a019:30");
-    const stub = screen.getByTestId("ticket-date");
-    expect(stub.className).toMatch(/\bbg-turf\b/);
-    expect([...stub.querySelectorAll("span")].map((x) => x.textContent)).toEqual(["Sat", "5", "Dec"]);
-    expect(screen.getByText("Saturday 5 December").className).toBe("sr-only");   // the full date is read, the stub is not
-    expect(screen.getByTestId("ticket-perforation").querySelectorAll("span").length).toBe(2);
-    expect(screen.getByTestId("ticket").querySelector(".bg-signature")).toBeNull();
+    expect(screen.getByTestId("ticket-start").className).toMatch(/text-\[50px\]/);
+    expect(screen.getByTestId("ticket-end").textContent).toBe("to 18:00".replace("18:00", "19:30"));
+    expect(screen.getByTestId("ticket-date").textContent).toBe("Saturday 5 December");
+    expect(screen.getByTestId("ticket-perforation")).toBeTruthy();
+    expect(screen.getByTestId("ticket").querySelector(".bg-signature")).toBeTruthy();
+    expect(screen.getByTestId("ticket").querySelector(".bg-night")).toBeTruthy();
     expect(screen.getByText("Batroun")).toBeTruthy();
-  });
-  it("stubParts: a long date splits into weekday, day and month; anything else stays whole", async () => {
-    const { stubParts } = await import("./Ticket");
-    expect(stubParts("Tuesday 22 December")).toEqual(["Tue", "22", "Dec"]);
-    expect(stubParts("Today")).toEqual(["Today", "", ""]);
   });
   it("a cancelled status is a badge in words, not colour alone", () => {
     render(<Ticket date="d" start="10:00"><TicketRow label="Status" value="Cancelled" danger last /></Ticket>);
@@ -59,13 +53,13 @@ describe("game header (as the app's GameHero)", () => {
 
 describe("home actions (as the app's home)", () => {
   const src = readFileSync("src/components/HomeClient.tsx", "utf8");
-  it("Book a court, Find a game and Find a coach, in that order, as three tiles (Direction A+, 13 Dec)", () => {
+  it("Book a court is the one dominant card (emerald fill), then Find a game and Find a coach (visual design v1)", () => {
     const book = src.indexOf('data-testid="home-book-a-court"'), gameAt = src.indexOf('data-testid="home-find-a-game"'), coach = src.indexOf('data-testid="home-coaches"');
     expect(book).toBeGreaterThan(0);
     expect(book).toBeLessThan(gameAt);
     expect(gameAt).toBeLessThan(coach);
-    expect(src).toMatch(/data-testid="home-book-a-court" className=\{tile\}/);
-    // A+: a light header; no dark hero and no red rule on Home
-    expect(src).not.toMatch(/border-signature|bg-night/);
+    expect(src).toMatch(/data-testid="home-book-a-court"\s+className="[^"]*\bbg-turf\b/);
+    // the red brand rule sits under the dark hero, not on the card (red is never a card border)
+    expect(src).toMatch(/border-b-\[3px\] border-signature bg-night/);
   });
 });

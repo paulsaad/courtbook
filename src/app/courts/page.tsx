@@ -4,7 +4,6 @@ import { createClient } from "@/lib/supabase/server";
 import { loadRefDataChecked as loadRefData } from "@/lib/refData";
 import { todayIn } from "@/lib/time";
 import CourtsDay from "./CourtsDay";
-import { realOnlinePaymentReady } from "@/lib/payments/onlineReady";
 import { fetchDayPage } from "./availability";
 import type { SheetClub } from "./BookSheet";
 
@@ -26,12 +25,12 @@ export default async function CourtsPage({ searchParams }: { searchParams: Promi
     // the first page of clubs (0129), or the old call's rows on a database before it
     fetchDayPage(supabase, { date, sport: null, gov: null, district: null, query: sp.q ?? "" }),
     // back from sign-in on a slot: that court's club, which may not be on the first page
-    back ? supabase.from("courts").select("clubs(id, name, slug, slot_minutes, min_booking_minutes, max_booking_minutes, service_fee_usd, hold_minutes, cancel_cutoff_hours, timezone, is_demo)")
+    back ? supabase.from("courts").select("clubs(id, name, slug, slot_minutes, min_booking_minutes, max_booking_minutes, service_fee_usd, hold_minutes, cancel_cutoff_hours, timezone)")
       .eq("id", sp.court!).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const rc = (resumeClub.data as { clubs: Record<string, unknown> | null } | null)?.clubs ?? null;
   const club: SheetClub | null = rc ? { id: String(rc.id), name: String(rc.name), slug: String(rc.slug), slot_minutes: Number(rc.slot_minutes), min_minutes: Number(rc.min_booking_minutes),
-    max_minutes: Number(rc.max_booking_minutes), service_fee_usd: Number(rc.service_fee_usd), hold_minutes: Number(rc.hold_minutes), cancel_cutoff_hours: Number(rc.cancel_cutoff_hours), timezone: String(rc.timezone), is_demo: rc.is_demo === true } : null;
+    max_minutes: Number(rc.max_booking_minutes), service_fee_usd: Number(rc.service_fee_usd), hold_minutes: Number(rc.hold_minutes), cancel_cutoff_hours: Number(rc.cancel_cutoff_hours), timezone: String(rc.timezone) } : null;
   const resume = back ? { at: sp.at!, court: sp.court!, dur: sp.dur ? Number(sp.dur) : null, club } : null;
-  return <CourtsDay areas={ref.areas} sports={ref.sports} today={today} date={date} query={sp.q ?? ""} initial={first ?? []} initialError={!first} signedIn={!!user} resume={resume} realOnline={realOnlinePaymentReady()} />;
+  return <CourtsDay areas={ref.areas} sports={ref.sports} today={today} date={date} query={sp.q ?? ""} initial={first ?? []} initialError={!first} signedIn={!!user} resume={resume} />;
 }

@@ -31,7 +31,6 @@ const cases = [
   { name: "iPhone 15, text ×1.6", w: 393, h: 852, scale: 1.6 },
 ];
 const times = [["19:30", "21:00"], ["08:00", "11:00"]]; // UTC → 21:30–23:00 and 10:00–13:00 in Beirut
-const SHOWN = { "19:30": "21:30–23:00", "08:00": "10:00–13:00" };   // what the ticket must show, whole
 
 const overlap = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
@@ -71,23 +70,20 @@ for (const c of cases) for (const [s, e] of times) {
     return route.fulfill({ json: [] });
   });
   await page.goto("http://localhost:8099/booking/b1?new=1");
-  // Direction A+ ticket (13 Dec): the time range is one text beside the emerald stub, with the club logo at its right.
-  // It must be whole (both times, never cut), clear of the stub and of the logo, inside the screen, and above the
-  // hairline where the booking's rows start.
-  await page.getByTestId("ticket-time").waitFor({ timeout: 20000 });
+  await page.getByTestId("ticket-end").waitFor({ timeout: 20000 });
   await page.waitForTimeout(500);
-  const time = await page.getByTestId("ticket-time").boundingBox();
-  const stub = await page.getByTestId("ticket-stub").boundingBox();
-  const logo = await page.getByTestId("ticket-logo").boundingBox();
-  const card = await page.getByTestId("ticket").boundingBox();
-  const timeText = (await page.getByTestId("ticket-time").innerText()).replace(/\s+/g, "");
-  const clipped = await page.getByTestId("ticket-time").evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
-  const ok = timeText === SHOWN[s] && !clipped && !overlap(time, stub) && !overlap(time, logo) && time.x >= stub.x + stub.width
-    && time.x + time.width <= Math.min(c.w, card.x + card.width) && time.x + time.width <= logo.x - 4;
-  const wrapped = time.height > 40;
+  const start = await page.getByTestId("ticket-start").boundingBox();
+  const end = await page.getByTestId("ticket-end").boundingBox();
+  const mark = await page.getByTestId("ticket-mark").boundingBox();
+  const perf = await page.getByTestId("ticket-separator").boundingBox();
+  const endText = await page.getByTestId("ticket-end").innerText();
+  // Clear of the marking, of each other, of the screen edge, and wholly above the red separator line.
+  const ok = !overlap(end, mark) && !overlap(start, mark) && !overlap(start, end) && end.x + end.width <= c.w &&
+    end.y + end.height <= perf.y + 0.5 && end.x + end.width <= mark.x - 8;
+  const wrapped = end.y >= start.y + start.height - 2;
   const file = `${process.env.SHOTS ?? "/tmp"}/ticket-${c.w}-${c.scale}-${s.replace(":", "")}.png`;
-  await page.screenshot({ path: file, clip: { x: 0, y: 0, width: c.w, height: Math.min(c.h, card.y + card.height + 40) } });
-  console.log(`${c.name}, ${timeText}${clipped ? " [clipped]" : ""}${timeText === SHOWN[s] ? "" : " [text differs]"}: ${ok ? "OK" : "OVERLAP OR CUT"}${wrapped ? " (wraps at the dash)" : " (one line)"}; time right ${Math.round(time.x + time.width)} vs logo ${Math.round(logo.x)}, left ${Math.round(time.x)} vs stub right ${Math.round(stub.x + stub.width)}`);
+  await page.screenshot({ path: file, clip: { x: 0, y: 0, width: c.w, height: Math.min(c.h, mark.y + mark.height + 120) } });
+  console.log(`${c.name}, ${endText}: ${ok ? "OK" : "OVERLAP"}${wrapped ? " (end time on its own line)" : " (end time beside the start)"}; end bottom ${Math.round(end.y + end.height)} vs separator ${Math.round(perf.y)}, end right ${Math.round(end.x + end.width)} vs marking ${Math.round(mark.x)}`);
   if (!ok) failures++;
   await ctx.close();
 }

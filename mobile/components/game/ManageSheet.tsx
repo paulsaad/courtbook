@@ -29,7 +29,7 @@ export function ManageSheet({ visible, actions, onPick, onClose }: { visible: bo
         {rows.map((a) => {
           const ink = a.kind === "cancel" ? color.danger : color.ink;
           return a.enabled ? (
-            <Pressable key={a.kind} accessibilityRole="button" onPress={() => onPick(a.kind)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.panel }]}>
+            <Pressable key={a.kind} accessibilityRole="button" onPress={() => onPick(a.kind)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: "#F7F4ED" }]}>
               <Text style={[styles.label, { color: ink }]}>{LABEL[a.kind]}</Text>
               <Icon name="chevronRight" size={20} color={color.muted} />
             </Pressable>
@@ -52,6 +52,6 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: color.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.xl, paddingTop: space.lg },
   close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -space.md },
-  row: { minHeight: TOUCH + 8, flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xl, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: color.rule },
+  row: { minHeight: TOUCH + 8, flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xl, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: "#EEEAE1" },
   label: { flex: 1, fontFamily: font.semibold, fontSize: 16 },
 });

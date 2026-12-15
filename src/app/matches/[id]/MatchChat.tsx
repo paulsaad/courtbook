@@ -303,7 +303,7 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
                       <button type="button" onClick={() => { setMenuFor(null); setBlocking(x); }} className="min-h-9 text-sm font-medium text-danger">Block {x.name ?? "this player"}</button>
                     </div>
                   )}
-                  <div className={`mt-0.5 flex items-center justify-end gap-2 text-[12px] ${mine && !x.deleted ? "text-white/75" : "text-muted"}`}>
+                  <div className={`mt-0.5 flex items-center justify-end gap-2 text-[11px] ${mine && !x.deleted ? "text-white/75" : "text-muted"}`}>
                     {!x.deleted && mine && <button onClick={() => removeMessage(x.id)} className="underline underline-offset-2">Delete</button>}
                     <span>{formatInTimeZone(new Date(x.created_at), tz, "HH:mm")}</span>
                   </div>

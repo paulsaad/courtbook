@@ -26,15 +26,14 @@ import { BOOKING_UNAVAILABLE, fetchQuote, matchesShown, priceChangeText, sameQuo
 import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/paymentState";
 import { afterReserve, reservableInApp } from "../../lib/feePayment";
 import { useSession } from "../../lib/session";
-import { MESSAGES, useReservation, type Selection } from "../../lib/reservation";
+import { useReservation, type Selection } from "../../lib/reservation";
 import { feeOnlineNote, joinParts, timeRange, unit } from "../../lib/panelText";
-import { ONLINE_PAYMENT_UNAVAILABLE } from "../../lib/reserveButton";
 import { reserveButton } from "../../lib/reserveButton";
 import { useOnline } from "../../lib/online";
 import { haptic } from "../../lib/haptics";
 import { missingForBooking, useMyProfile } from "../../lib/myProfile";
 import { bookingDays, dateLeftWindow, shortDate, useToday } from "../../lib/days";
-import { color, font, radius, space, elevation } from "../../lib/theme";
+import { color, font, radius, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { APP_NAME } from "../../lib/brand";
 
@@ -358,7 +357,7 @@ export default function Club() {
   const fee = feeClub ? clubPay.data!.fee! : 0;
   const held = !!activeHold.data && res.phase === "idle";
   const reserveBtn = reserveButton({
-    phase: res.phase, signedIn: session.status === "signed-in", online, blocked: !!res.blockedBy || res.damaged,
+    phase: res.phase, signedIn: session.status === "signed-in", online, blocked: !!res.blockedBy,
     modePending: mode.isPending, atDesk: atDesk || (feeClub && fee === 0), feeOnline: feeClub && fee > 0, held,
     priceKnown: shown !== null && shown.price !== null, // the panel renders only when shown exists
   });
@@ -519,7 +518,7 @@ export default function Club() {
                 <Text variant="caption">{atDesk || feeClub ? "pay at the club" : "court price"}</Text>
               </View>
             </View>
-            {res.damaged ? <DamagedCheck res={res} /> : res.problem ? (
+            {res.problem ? (
               <Text style={res.phase === "idle" && !res.blockedBy ? styles.problem : styles.pending} accessibilityRole="alert" accessibilityLiveRegion="polite">{res.problem}</Text>
             ) : held && session.status === "signed-in" ? (
               <View style={{ gap: 8 }}>
@@ -529,14 +528,11 @@ export default function Club() {
             ) : detailsProblem ? (
               <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite" testID="details-problem">{detailsProblem}</Text>
             ) : atDesk || (feeClub && fee === 0) ? (
-              // shared spec §6 (A+, the website's footnote): the active contract in one line
-              <Text variant="caption" testID="pay-at-club-note">{atDesk
-                ? ["Confirmed straight away", "nothing is paid through the app", ...(cutoff !== null ? [`free cancellation until ${cutoff} h before`] : [])].join(" · ")
-                : `Nothing is charged in the app.${cutoff !== null ? ` Free cancellation up to ${cutoff} h before.` : ""}`}</Text>
+              <Text variant="caption">Nothing is charged in the app.{cutoff !== null ? ` Free cancellation up to ${cutoff} h before.` : ""}</Text>
             ) : feeClub ? (
               <Text variant="caption">{feeOnlineNote(money(fee), clubPay.data?.holdMinutes)}</Text>
             ) : mode.isSuccess ? (
-              <Text variant="caption" testID="online-payment-unavailable">{ONLINE_PAYMENT_UNAVAILABLE}</Text>
+              <Text variant="caption">This club takes payment in the app. That arrives in the next update. Reserve it on the website for now.</Text>
             ) : null}
           </ScrollView>
           <Button
@@ -548,45 +544,6 @@ export default function Club() {
           />
         </View>
       )}
-    </View>
-  );
-}
-
-/**
- * Review 10 Dec: an earlier attempt's record can't be read, so before reserving again the player's bookings are read
- * fresh from MatchSlot (after a wait for any late commit) and shown; only then can the player confirm. Offline, a
- * failed read or a cached list unlock nothing.
- */
-export function DamagedCheck({ res }: { res: ReturnType<typeof useReservation> }) {
-  const [say, setSay] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const review = res.damagedReview;
-  const check = async () => {
-    setBusy(true); setSay(null);
-    try {
-      const r = await res.reviewDamaged();
-      setSay(r === "wait" ? MESSAGES.damagedWait : r === "offline" ? MESSAGES.damagedOffline : r === "failed" ? MESSAGES.damagedFailed : null);
-    } finally { setBusy(false); }
-  };
-  const confirm = async () => {
-    setBusy(true);
-    try { if (!(await res.acknowledgeDamaged())) setSay("Please check your bookings again first."); } finally { setBusy(false); }
-  };
-  const upcoming = (review?.rows ?? []).filter((b) => b.status !== "cancelled" && Date.parse(b.end_at ?? b.start_at) > Date.now());
-  return (
-    <View style={{ gap: 8 }} testID="reservation-damaged">
-      <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite">{res.problem}</Text>
-      {say ? <Text variant="caption" accessibilityRole="alert">{say}</Text> : null}
-      {review ? (
-        <View style={{ gap: 4 }} testID="reservation-damaged-review">
-          <Text variant="caption">{upcoming.length === 0 ? "MatchSlot shows no upcoming booking for you." : `MatchSlot shows ${upcoming.length} upcoming booking${upcoming.length === 1 ? "" : "s"}:`}</Text>
-          {/* every upcoming booking is listed (none hidden) before the player can confirm they reviewed them */}
-          {[...upcoming].sort((a, b) => a.start_at.localeCompare(b.start_at)).map((b) => (
-            <Text key={b.id} variant="caption" testID="reservation-damaged-row">{b.club_name} · {new Date(b.start_at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</Text>
-          ))}
-          <Button label="I've reviewed my bookings" variant="secondary" busy={busy} onPress={() => void confirm()} testID="reservation-damaged-ack" />
-        </View>
-      ) : <Button label="Check my bookings" variant="secondary" busy={busy} onPress={() => void check()} testID="reservation-damaged-check" />}
     </View>
   );
 }
@@ -642,7 +599,7 @@ const styles = StyleSheet.create({
   // Three columns: 3 × 31.5% + two 8 pt gaps fit a 335 pt row (iPhone SE). At 31.8% they did not,
   // and the SE showed two columns with an empty third.
   cell: { width: "31.5%" },
-  panel: { backgroundColor: color.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderTopWidth: 1, borderColor: color.line, paddingHorizontal: 20, paddingTop: 14, gap: 10, ...elevation.card },
+  panel: { backgroundColor: color.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderTopWidth: 1, borderColor: color.line, paddingHorizontal: 20, paddingTop: 14, gap: 10 },
   courtBlock: { gap: 6 },
   courtChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   summaryRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", gap: 12 },

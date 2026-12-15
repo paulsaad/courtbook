@@ -41,18 +41,6 @@ describe("club page time grid: every slot has a name (screen readers)", () => {
     expect((screen.getByRole("button", { name: "Padel 1, 17:30, too short to book" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("WS22: a staff block (closure, event …) is 'unavailable', never 'booked'; a slot over both is 'unavailable'", () => {
-    const occ = [...(OCC as unknown as object[]),
-      { court_id: "k1", start_at: at("20:00"), end_at: at("21:00"), kind: "block" },
-      { court_id: "k1", start_at: at("21:00"), end_at: at("22:00"), kind: "booking" }, { court_id: "k1", start_at: at("21:00"), end_at: at("21:30"), kind: "block" }] as never;
-    render(<PlayerGrid signedIn={false} club={club} courts={COURTS} occ={occ} occError={false} date={tomorrow} hold={null} preselect={null} sportNames={{ padel: "Padel" }} />);
-    expect(screen.getByRole("button", { name: "Padel 1, 18:00, booked" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Padel 1, 20:00, unavailable" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Padel 1, 20:00, booked" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Padel 1, 21:00, unavailable" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Padel 1, 21:30, booked" })).toBeTruthy();
-  });
-
   it("the chosen slot is pressed and says 'selected'", () => {
     show();
     fireEvent.click(screen.getByRole("button", { name: "Padel 1, 10:00, free" }));

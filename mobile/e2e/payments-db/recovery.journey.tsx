@@ -27,7 +27,6 @@ import { payGate } from "../../lib/payGate";
 import { fetchMyBooking, fetchMyPayment } from "../../lib/myBookings";
 import { admin, fault, gw, startServer, stopServer, sweep } from "./server";
 import { verifyAndRecord } from "@/lib/payments/attempts";
-import { beirutDay, beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const CLUB = "cf000000-0000-4000-8000-0000000000cf";
 const COURT = (n: number) => `cf${n}00000-0000-4000-8000-0000000000cf`;
@@ -53,8 +52,8 @@ function phone(id: string): Phone {
   return { ...s, ctl };
 }
 const slot = (day: number, hh: number, court: number) => {
-  const d = beirutDay(day);
-  const start = beirutAt(d, hh);
+  const d = new Date(Date.now() + 2 * 3600_000 + day * 86400_000).toISOString().slice(0, 10);
+  const start = new Date(`${d}T${String(hh).padStart(2, "0")}:00:00+02:00`);
   return { court: COURT(court), start, end: new Date(start.getTime() + 3600_000) };
 };
 async function quoteFor(s: ReturnType<typeof slot>): Promise<Quote> {

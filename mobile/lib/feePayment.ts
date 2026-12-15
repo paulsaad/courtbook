@@ -211,7 +211,7 @@ const RETRY_FINAL: Record<string, string> = {
   attempts_exhausted: "Three payment attempts were used for this hold. Release it and reserve again to try once more.",
   not_payable: "This booking can't be paid any more.",
   wrong_payment_mode: "This club no longer takes the fee in the app. Open the booking for details.",
-  payments_not_configured: "Online payment isn't available at the moment. Nothing was charged.",
+  payments_not_configured: "Payments are not available in the app right now. Nothing was charged.",
   // review 3 Dec (round 4): "nothing was charged" only where the server's evidence says nothing reached a provider
   gateway_error: "The payment provider couldn't start the payment, so no payment page was opened. Tap Check payment to see where your payment stands, or try again.",
   not_found: "This payment isn't one of yours.",

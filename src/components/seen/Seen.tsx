@@ -123,7 +123,7 @@ export function SeenZone({ zones, as, className, children, label = true, testId 
   return (
     <Tag ref={ref} data-seen-zone={key} data-seen-new={isNew ? "true" : undefined} data-testid={testId}
       className={`${className ?? ""}${isNew ? " seen-new relative" : ""}`.trim()}>
-      {isNew && label && <span className="pointer-events-none absolute -top-2 left-3 z-10 rounded-full bg-turf px-2 py-0.5 text-[12px] font-bold uppercase tracking-[0.04em] text-white">New</span>}
+      {isNew && label && <span className="pointer-events-none absolute -top-2 left-3 z-10 rounded-full bg-turf px-2 py-0.5 text-[11px] font-bold uppercase tracking-[0.04em] text-white">New</span>}
       {children}
     </Tag>
   );

@@ -18,11 +18,6 @@ P1=11111111-1111-1111-1111-111111111111; P2=22222222-2222-2222-2222-222222222222
 ADMIN=33333333-3333-3333-3333-333333333333
 q()  { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 as() { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "set role authenticated; set request.jwt.claim.sub = '$1'" -c "$2" 2>&1; }
-# 0149 (0.9.0, internal helper grants): unread_conversation_count is the server's; players read the number through
-# unread_notice_counts (website src/lib/noticeCounts.ts, app mobile/lib/conversations.ts). At that stage the reference
-# count is taken as the server for the player's id, which is what unread_notice_counts runs (14 Dec, rc2 numbered CI).
-H0149=$(ls supabase/migrations | grep -c "_internal_helper_grants\.sql" || true)
-uc() { if [ "$H0149" != 0 ]; then $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "set role service_role; set request.jwt.claim.sub = '$1'" -c "select unread_conversation_count()" 2>&1; else as "$1" "select unread_conversation_count()"; fi; }
 status=0; n=0
 ok() { n=$((n + 1)); echo "ok   $1"; }
 bad() { n=$((n + 1)); echo "FAIL $1${2:+: $2}"; status=1; }
@@ -132,7 +127,7 @@ q "delete from match_players where match_id = '$J' and profile_id = '$P3'" >/dev
 say $J $P2 "while away 1" >/dev/null; say $J $P1 "while away 2" >/dev/null
 has "J1 while away: no access, no count" "$(as $P3 "select count(*) from my_conversations(100) where match_id = '$J'")|$(as $P3 "select * from mark_conversation_read('$J', 99)")" "^0|.*no_access"
 q "insert into match_players (match_id, profile_id, status) values ('$J', '$P3', 'accepted')" >/dev/null   # rejoined: joined_at = now()
-expect "J2 rejoined with the old cursor: what was written before rejoining is history, not unread" "$(as $P3 "select unread from my_conversations(100) where match_id = '$J'")|$(q "select read_seq from conversation_reads where profile_id = '$P3' and match_id = '$J'")|$(uc $P3)" "f|$j1|$(as $P3 "select count(*) from my_conversations(100) where unread")"
+expect "J2 rejoined with the old cursor: what was written before rejoining is history, not unread" "$(as $P3 "select unread from my_conversations(100) where match_id = '$J'")|$(q "select read_seq from conversation_reads where profile_id = '$P3' and match_id = '$J'")|$(as $P3 "select unread_conversation_count()")" "f|$j1|$(as $P3 "select count(*) from my_conversations(100) where unread")"
 j5=$(say $J $P2 "after rejoining")
 expect "J3 a message after rejoining is unread; reading it clears it" "$(as $P3 "select unread from my_conversations(100) where match_id = '$J'")|$(as $P3 "select read_seq || '/' || unread from mark_conversation_read('$J', $j5)")" "t|$j5/false"
 expect "J4 the history is still readable after rejoining (all five messages)" "$(as $P3 "select count(*) from conversation_messages('$J')")" "5"

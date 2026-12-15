@@ -6,7 +6,7 @@ import { Button } from "./Button";
 import { FavouriteHeart } from "./FavouriteHeart";
 import { favouritesShown, useFavourites, useFavouriteClubRows } from "../lib/favourites";
 import { useDismissQuestion, usePlayingPrefs } from "../lib/playing";
-import { color, font, radius, space, elevation } from "../lib/theme";
+import { color, font, radius, space } from "../lib/theme";
 
 /**
  * Home, signed in (0087/0088):
@@ -63,10 +63,10 @@ export function YourClubsRow({ userId }: { userId: string }) {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: space.md, padding: space.lg, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  card: { gap: space.md, padding: space.lg, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
   row: { flexDirection: "row", gap: space.md },
   section: { gap: space.md },
-  club: { flexDirection: "row", alignItems: "center", gap: space.sm, width: 240, paddingLeft: space.lg, paddingVertical: space.sm, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
-  clubName: { fontFamily: font.semibold, fontSize: 16, color: color.ink },
+  club: { flexDirection: "row", alignItems: "center", gap: space.sm, width: 240, paddingLeft: space.lg, paddingVertical: space.sm, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
+  clubName: { fontFamily: font.bold, fontSize: 16, color: color.ink },
   error: { color: color.danger },
 });

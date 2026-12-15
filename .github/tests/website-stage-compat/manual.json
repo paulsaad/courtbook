@@ -376,24 +376,6 @@
      "p_report"
     ],
     "admin": false
-   },
-   {
-    "kind": "rpc",
-    "fn": "admin_block_coach",
-    "keys": [
-     "p_profile",
-     "p_reason"
-    ],
-    "admin": false
-   },
-   {
-    "kind": "rpc",
-    "fn": "admin_unblock_coach",
-    "keys": [
-     "p_profile",
-     "p_reason"
-    ],
-    "admin": false
    }
   ]
  },

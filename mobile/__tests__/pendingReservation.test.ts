@@ -6,14 +6,6 @@ import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
 import { CALL_TIMEOUT_MS } from "../lib/reserve";
 import { MESSAGES, PendingReservations, ownerBoundLookup, QUIET_MS, RECHECK_MS, SEND_WINDOW_MS, SERVER_STATEMENT_TIMEOUT_MS, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
 
-// 15 Dec (Jest open-handle finding, WS16): every store this file makes is disposed after each test. A store holding an
-// unresolved attempt re-checks every 30 s (lib/pendingReservation.ts schedule); the app keeps ONE store for its whole
-// lifetime, but these tests make many, and an undisposed one kept the Jest process alive indefinitely.
-const madeStores: PendingReservations[] = [];
-class TrackedStore extends PendingReservations { constructor(d: ConstructorParameters<typeof PendingReservations>[0]) { super(d); madeStores.push(this); } }
-afterEach(() => { for (const s of madeStores.splice(0)) s.dispose(); });
-
-
 /**
  * The unresolved-reservation store on its own, with a fake phone storage, a fake database and a
  * clock under the test's control. Each requirement from the 2026-11-14 review has a test here.
@@ -66,7 +58,7 @@ function world() {
     disk, db, deps, reserveCalls, lookups, lookupAuth,
     authLost: () => authLost,
     failWrites: (v: boolean) => { failWrites = v; },
-    store: () => (latest = new TrackedStore(deps)),
+    store: () => (latest = new PendingReservations(deps)),
     reserveAuth,
     sessionAs: (id: string | null) => { sessionOverride = { id }; },
     tick: (ms: number) => { clock += ms; },
@@ -344,29 +336,13 @@ describe("6 — cleared only when the outcome is established", () => {
     expect(await s.submit(sel("k9|18:00|60", "club-2"), "u1")).toBe("sent");
   });
 
-  test("an unreadable stored attempt is KEPT and blocks a new reservation until the player has checked (review 10 Dec)", async () => {
+  test("an unreadable stored attempt is discarded rather than crashing the app", async () => {
     const w = world();
     w.disk.set(storageKey("u1"), "{not json");
     const s = w.store();
     await s.setUser("u1");
     expect(s.mine()).toBeNull();
-    expect(s.getState().damaged).toBe(true);
-    expect(w.disk.get(storageKey("u1"))).toBe("{not json");          // not removed: it may hold a committed booking
-    w.onReserve(async () => { throw new Error("must not send"); });
-    expect(await s.submit(sel(), "u1")).toBe("blocked");
-    expect(w.reserveCalls).toHaveLength(0);
-    expect(s.getState().notice).toEqual({ clubId: "club", message: MESSAGES.damaged });
-    expect(await s.acknowledgeDamaged("u1")).toBe(false);             // nothing reviewed yet
-    w.tick(SEND_WINDOW_MS + QUIET_MS);
-    expect(await s.reviewDamaged("u1")).toBe("failed");              // this world has no bookings read: nothing unlocks
-    expect(w.disk.get(storageKey("u1"))).toBe("{not json");
-    (w.deps as { readMyBookings?: unknown }).readMyBookings = async () => [];
-    expect(await s.reviewDamaged("u1")).toBe("ready");
-    expect(await s.acknowledgeDamaged("u1")).toBe(true);
     expect(w.disk.has(storageKey("u1"))).toBe(false);
-    expect(s.getState().damaged).toBe(false);
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
-    expect(await s.submit(sel(), "u1")).toBe("sent");
   });
 });
 

@@ -23,7 +23,7 @@ import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/payment
 import { RELEASE_TOO_LATE, TEST_MODE_NOTE, payView, releaseOutcome, startProblem, type PaymentStatus } from "../../lib/feePayment";
 import { gatedView, payGate } from "../../lib/payGate";
 import { useUnverifiedMark } from "../../lib/useUnverifiedMark";
-import { color, font, radius, space, elevation } from "../../lib/theme";
+import { color, font, radius, space } from "../../lib/theme";
 import { APP_NAME } from "../../lib/brand";
 import { diagnose } from "../../lib/diagnostics";
 
@@ -87,7 +87,7 @@ export default function Pay() {
       setProblem("Your sign-in expired. Sign in again; your hold and any payment are kept.");
       void recoverFromAuthFailure();
     } else if (r.kind === "refused") {
-      setProblem(r.error === "payments_not_configured" ? "Online payment isn't available at the moment. Nothing was charged." : "This payment couldn't be checked.");
+      setProblem(r.error === "payments_not_configured" ? "Payments are not available in the app right now. Nothing was charged." : "This payment couldn't be checked.");
     } else if (r.kind === "offline") {
       if (!quiet) setProblem("You're offline. Reconnect, then tap Check payment.");
     } else if (r.kind === "unknown") {
@@ -136,8 +136,8 @@ export default function Pay() {
     // Model 1 (court and fee online) and any payment this version does not handle: the website, as before
     return (
       <Empty
-        title={b.status === "confirmed" ? "Court booked" : "Payment can't be completed in the app"}
-        body={b.status === "confirmed" ? "This booking is confirmed." : "This booking's payment can't be completed in the app. Check it in Bookings, or contact the club."}
+        title={b.status === "confirmed" ? "Court booked" : "Finish this booking on the website"}
+        body={b.status === "confirmed" ? "This booking is confirmed." : `This booking's payment isn't handled in the app yet. Open ${APP_NAME} on the website to finish it.`}
         action="See booking"
         onAction={() => router.replace({ pathname: "/booking/[id]", params: { id: b.id } })}
       />
@@ -319,6 +319,6 @@ const styles = StyleSheet.create({
   problem: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
   pending: { fontFamily: font.semibold, fontSize: 15, color: color.warnInk },
   actions: { gap: 10 },
-  conditions: { gap: 8, padding: space.lg, borderRadius: radius.md, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  conditions: { gap: 8, padding: space.lg, borderRadius: radius.md, backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
   terms: { gap: 6, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color.line, borderRadius: radius.md },
 });

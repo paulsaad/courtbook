@@ -218,7 +218,7 @@ for cfg in "${cfgs[@]}"; do
       echo "::group::large text $name $fs"
       if (cd "$OUT" && maestro test "${envs[@]}" -e "SUFFIX=${name}-text${fs}" ../flows/large-text-panel.yaml); then
         adb shell dumpsys window > "$OUT/window-$fs.txt"
-        { dumpui "$OUT/panel-$fs.xml" && python3 e2e/check_reachable.py "$OUT/panel-$fs.xml" "$OUT/window-$fs.txt" "$dpi" "reserve $name text $fs" "Reserve: you pay at the club"; } || status=1
+        { dumpui "$OUT/panel-$fs.xml" && python3 e2e/check_reachable.py "$OUT/panel-$fs.xml" "$OUT/window-$fs.txt" "$dpi" "reserve $name text $fs" "Reserve court"; } || status=1
         if (cd "$OUT" && maestro test "${envs[@]}" -e "SUFFIX=${name}-text${fs}" ../flows/large-text-reserve.yaml); then
           echo "large text $name $fs: PASS"
         else echo "::error::large-text reserve $name $fs failed"; onscreen "reserve-$fs"; status=1; fi

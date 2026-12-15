@@ -6,7 +6,7 @@ import {
   CLOSE_FAILED, closeMyAccount, legacyRequestText, passwordAndClose, REAUTH_TEXT, REAUTH_UNREACHABLE, sendReauthCode, verifyAndClose,
   CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE, type CloseResult,
 } from "../lib/accountClosing";
-import { color, font, radius, space, text, MAX_FONT_SCALE, elevation } from "../lib/theme";
+import { color, font, radius, space, text, MAX_FONT_SCALE } from "../lib/theme";
 import {
   appleDeletionOn, deleteWithApple, deleteWithFallback, MISMATCH_TEXT, REVOCATION_NOTE, UNKNOWN_TEXT,
   type AppleDeletionOutcome,
@@ -182,10 +182,10 @@ export function DeleteAccount() {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
   body: { ...text.body, color: color.ink },
   muted: { ...text.caption, color: color.muted },
   problem: { ...text.caption, color: color.danger },
-  password: { minHeight: 48, borderWidth: 1, borderColor: color.line2, borderRadius: radius.md, paddingHorizontal: space.md, fontSize: 16, color: color.ink, backgroundColor: color.card },
-  input: { minHeight: 48, borderWidth: 1, borderColor: color.line2, borderRadius: radius.md, paddingHorizontal: space.md, fontFamily: font.semibold, fontSize: 20, letterSpacing: 4, color: color.ink, backgroundColor: color.card },
+  password: { minHeight: 48, borderWidth: 1, borderColor: color.line, borderRadius: radius.md, paddingHorizontal: space.md, fontSize: 16, color: color.ink, backgroundColor: color.card },
+  input: { minHeight: 48, borderWidth: 1, borderColor: color.line, borderRadius: radius.md, paddingHorizontal: space.md, fontFamily: font.semibold, fontSize: 20, letterSpacing: 4, color: color.ink, backgroundColor: color.card },
 });

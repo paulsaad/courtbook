@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import type { ReactNode } from "react";
 import { Text } from "../Text";
-import { color, radius, space, elevation } from "../../lib/theme";
+import { color, radius, space } from "../../lib/theme";
 
 /**
  * One white section of the game screens (approved Stitch exports 26–30): an uppercase heading with
@@ -24,7 +24,7 @@ export function GameSection({ title, note, children, testID }: { title: string; 
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
   head: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md, rowGap: space.xs },
   titleRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexShrink: 1 },
   tick: { width: 3, height: 16, borderRadius: 2, backgroundColor: color.cedar },   // red is kept to the agreed roles (standards v1)

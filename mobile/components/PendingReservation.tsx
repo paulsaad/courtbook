@@ -146,6 +146,6 @@ const styles = StyleSheet.create({
   done: { backgroundColor: color.cedarSoft, borderColor: "#B9DCC6" },
   ended: { backgroundColor: color.card, borderColor: color.line },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontFamily: font.semibold, fontSize: 16, lineHeight: 21, color: color.ink },
+  title: { fontFamily: font.bold, fontSize: 16, lineHeight: 21, color: color.ink },
   close: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
 });

@@ -1,5 +1,4 @@
 import { type ReactNode } from "react";
-import { initials } from "../../lib/profile";
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -10,7 +9,7 @@ import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
 import { nameOf, useSports } from "../../lib/sports";
 import { OFFLINE_BODY, coachesAt, priceLine, sportsLine, useCoaches, type CoachRow } from "../../lib/coaches";
-import { color, font, radius, space, TOUCH, elevation } from "../../lib/theme";
+import { color, font, radius, space, TOUCH } from "../../lib/theme";
 import { APP_NAME } from "../../lib/brand";
 
 /**
@@ -62,7 +61,7 @@ export function CoachListRow({ c, sportsText }: { c: CoachRow; sportsText: strin
                accessibilityHint="Opens the coach"
                onPress={() => router.push({ pathname: "/coaches/[id]", params: { id: c.coach_id, club: c.club_id } })}
                style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]} testID={`coach-${c.coach_id}-${c.club_id}`}>
-      <View style={styles.avatar}><Text style={styles.initial}>{initials(name)}</Text></View>
+      <View style={styles.avatar}><Text style={styles.initial}>{name.slice(0, 1).toUpperCase()}</Text></View>
       <View style={styles.middle}>
         <Text style={styles.name}>{name}</Text>
         {sportsText ? <Text variant="secondary">{sportsText}</Text> : null}
@@ -78,9 +77,9 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   list: { padding: space.lg, paddingBottom: 48, flexGrow: 1 },
   sep: { height: space.sm },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
-  initial: { fontFamily: font.semibold, fontSize: 17, color: color.cedarDeep },
+  initial: { fontFamily: font.bold, fontSize: 17, color: color.cedarDeep },
   middle: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontFamily: font.semibold, fontSize: 16, color: color.ink },
   price: { fontFamily: font.semibold, fontSize: 15, color: color.ink },

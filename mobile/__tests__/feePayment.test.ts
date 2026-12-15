@@ -72,7 +72,7 @@ describe("the reserve button with fee payments", () => {
     expect(reserveButton({ ...ready, feeOnline: true })).toEqual({ label: "Reserve and pay fee", disabled: false });
   });
   it("fee_online off (or any other mode): the website, disabled", () => {
-    expect(reserveButton({ ...ready, feeOnline: false })).toEqual({ label: "Online payment not available", disabled: true });
+    expect(reserveButton({ ...ready, feeOnline: false })).toEqual({ label: "Reserve on the website for now", disabled: true });
   });
   it("a held court waiting for its fee blocks another reservation (hold_slot would end it), at any club and any mode", () => {
     for (const r of [{ ...ready, atDesk: true }, { ...ready, feeOnline: true }])

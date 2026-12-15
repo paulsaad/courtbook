@@ -14,14 +14,13 @@ import { reserveAsShown } from "./quoted";
 import { noticeTarget } from "../../lib/activity";
 import Booking from "../../app/booking/[id]";
 import Bookings from "../../app/(tabs)/bookings";
-import { beirutDay, beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const CLUB = "c7000000-0000-4000-8000-0000000000c7";
 const K1 = "c7100000-0000-4000-8000-0000000000c7", K2 = "c7200000-0000-4000-8000-0000000000c7";
 const STAFF = "50000000-0000-4000-8000-000000000005";
 const P = (n: 7 | 8 | 9) => `a${n}000000-0000-4000-8000-0000000000a${n}`;
 const token = (id: string) => jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] });
-const at = (ahead: number, hh: number, mm = 0) => { const d = beirutDay(ahead); return beirutAt(d, hh, mm); };
+const at = (ahead: number, hh: number, mm = 0) => { const d = new Date(Date.now() + 2 * 3600_000 + ahead * 86400_000).toISOString().slice(0, 10); return new Date(`${d}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+02:00`); };
 async function book(who: string, court: string, start: Date, mins = 60) {
   const r = await reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId: CLUB, courtId: court, start, end: new Date(start.getTime() + mins * 60_000) }, { auth: { token: token(who) } });
   if (r.kind !== "reserved") throw new Error(JSON.stringify(r));

@@ -1,3 +1,0 @@
-
-checks: 404, failures: 0
-SUITE OK

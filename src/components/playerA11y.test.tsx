@@ -86,15 +86,3 @@ describe("WhatsApp button on the coach page", () => {
     expect(contrast(text!, "#25D366")).toBeGreaterThanOrEqual(4.5);
   });
 });
-
-describe("tab matching (found in the A+ acceptance screenshots, 13 Dec)", () => {
-  it("Messages (/messages) is not the Bookings tab; /me and booking pages are", async () => {
-    const { TABS, DESKTOP_LINKS } = await import("./TabBar");
-    const bookings = TABS.find((t) => t.label === "Bookings")!, desk = DESKTOP_LINKS.find((t) => t.label === "Bookings")!;
-    for (const m of [bookings.match, desk.match]) {
-      expect(m("/messages")).toBe(false);
-      expect(m("/me")).toBe(true);
-      expect(m("/bookings/abc")).toBe(true);
-    }
-  });
-});

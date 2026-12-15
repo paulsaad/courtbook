@@ -14,8 +14,8 @@ cd "$(dirname "$0")/../../.."
 fail=0
 say() { printf '%-4s %s\n' "$1" "$2"; [ "$1" = ok ] || fail=1; }
 nums=$(ls supabase/migrations/*.sql | xargs -n1 basename | cut -c1-4)
-expected=$( (seq -f '%04g' 1 93; seq -f '%04g' 99 112; seq -f '%04g' 114 119; seq -f '%04g' 121 130; seq -f '%04g' 132 149) )
-[ "$nums" = "$expected" ] && say ok "migrations are exactly 0001–0093, 0099–0112, 0114–0119, 0121–0130, 0132–0149 ($(echo "$nums" | wc -l | tr -d ' ') files)" \
+expected=$( (seq -f '%04g' 1 93; seq -f '%04g' 99 112; seq -f '%04g' 114 119; seq -f '%04g' 121 130; echo 0132; echo 0133; echo 0134; echo 0135) )
+[ "$nums" = "$expected" ] && say ok "migrations are exactly 0001–0093, 0099–0112, 0114–0119, 0121–0130, 0132–0135 ($(echo "$nums" | wc -l | tr -d ' ') files)" \
   || say FAIL "migration set differs: $(diff <(echo "$expected") <(echo "$nums") | grep '^[<>]' | tr '\n' ' ')"
 [ "$(ls supabase/migrations | cut -c1-4 | sort | uniq -d)" = "" ] && say ok "no migration number is used twice" || say FAIL "a migration number is used twice"
 ls supabase/migrations | grep -qE '^009[4-8]' && say FAIL "a retired payment migration (0094–0098) is on this branch" || say ok "no 0094–0098 file"
@@ -41,7 +41,7 @@ grep -q "interval '30 days'" supabase/migrations/0101_player_photos.sql && grep 
   && say ok "review corrections present: I-1 (table tennis inactive), I-2 (30 days), I-3 (release guard)" || say FAIL "a #108 review correction is missing"
 grep -q "photo_uploads_paused" supabase/migrations/0111_photo_preapproval.sql && say ok "0111 carries the upload hold (it lands held)" || say FAIL "0111 has no upload hold"
 # ---- 0.8.0 (8 Dec): the later steps
-ls supabase/migrations | grep -qE '^01(20|31)_|legacy_booking_restrict' && say FAIL "a retired number (0120, 0131) or the staged legacy restrict is in the folder" || say ok "no 0120 or 0131 file; the legacy restrict is not in the folder"
+ls supabase/migrations | grep -qE '^01(20|31|36)_' && say FAIL "a retired (0120, 0131) or staged (0136) number is in the folder" || say ok "no 0120, 0131 or 0136 file in the folder"
 [ -f supabase/staged/0136_legacy_booking_restrict.sql ] && [ -f supabase/staged/0136_down.sql ] && say ok "0136 restrict is staged with its undo" || say FAIL "0136 is not staged as expected"
 missing=""
 for n in 0115 0116 0118 0119 0121 0122 0123 0124 0125 0127 0128 0129 0130 0132 0133 0134 0135; do [ -f supabase/rollback/${n}_down.sql ] || missing="$missing ${n}_down"; done
@@ -56,8 +56,5 @@ done
 [ -z "$missing" ] && say ok "read-only preflight and postcheck for every step 0115–0133 and the legacy switch" || say FAIL "check files missing:$missing"
 for m in 0127 0128 0129 0130 0132 0133; do grep -q "$m) need='^" .github/workflows/staging-db.yml || { say FAIL "staging-db.yml has no reviewed step for $m"; break; }; done
 grep -q "0127) need='^0126_'" .github/workflows/staging-db.yml && say ok "staging workflow: 0127–0133 each have their own step, 0127 after 0126" || say FAIL "staging workflow 0.8.0 B steps missing"
-missing=""; for n in $(seq 136 149); do for k in preflight postcheck; do [ -f supabase/live/c090_0${n}_$k.sql ] || missing="$missing c090_0${n}_$k"; done; done
-[ -z "$missing" ] && say ok "read-only preflight and postcheck for every 0.9.0 step 0136–0149 (28 files)" || say FAIL "0.9.0 check files missing:$missing"
-bash supabase/tools/promotion/promote_090.sh verify >/dev/null && say ok "0.9.0 promotion: every file byte for byte the manifest's" || say FAIL "0.9.0 promotion verify failed (promote_090.sh verify)"
 [ $fail = 0 ] && echo "RELEASE SET: PASS" || echo "RELEASE SET: FAIL"
 exit $fail

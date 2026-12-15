@@ -64,10 +64,6 @@ create function pg_temp.charges(pay uuid) returns text language sql as $$
 insert into auth.users (id, phone) select pg_temp.u(n), '+9617661000' || lpad(n::text, 2, '0') from generate_series(1, 30) n;
 update profiles set rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id in (select pg_temp.u(n) from generate_series(1, 30) n);
 insert into club_staff (club_id, profile_id) values (pg_temp.club(), pg_temp.u(29));   -- u29: the club's desk
--- 0.9.0 (club roles, 0136; numbered or drafts): the club's money (refund queue, badge, mark_refunded) is the owner's, so
--- u29 is the owner there: the strongest club role must still never see or refund CourtBook's fee.
-do $$ begin if to_regclass('public.club_access_log') is not null then
-  update club_staff set role = 'owner' where club_id = pg_temp.club() and profile_id = pg_temp.u(29); end if; end $$;
 update profiles set roles = '{player,admin}' where id = pg_temp.u(30);                  -- u30: CourtBook admin
 insert into courts (id, club_id, name, sport, sort) select pg_temp.c(n), pg_temp.club(), 'zz-fee-' || n, 'padel', 920 + n from generate_series(1, 6) n;
 insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label)
@@ -377,10 +373,7 @@ from bookings b join payments p on p.booking_id = b.id where b.id = pg_temp.bk('
 select pg_temp.keep('f_staff_mark', pg_temp.r(pg_temp.u(29), format('select mark_refunded(%L)::text', pg_temp.py('c_club'))));
 select pg_temp.keep('f_admin_mark', pg_temp.r(pg_temp.u(30), format('select mark_refunded(%L)::text', pg_temp.py('c_club'))));
 insert into t values ('F1 club staff cannot mark CourtBook''s fee refunded (nor can mark_refunded be used for it at all)',
-  pg_temp.got('f_staff_mark') = 'ERR courtbook_fee_refund'
-  -- 0.9.0 (WS23): the club's money is for its members only, never an admin: refused before the fee is looked at
-  and pg_temp.got('f_admin_mark') = case when to_regclass('public.club_access_log') is not null then 'ERR forbidden' else 'ERR courtbook_fee_refund' end,
-  pg_temp.got('f_staff_mark') || ' / ' || pg_temp.got('f_admin_mark'));
+  pg_temp.got('f_staff_mark') = 'ERR courtbook_fee_refund' and pg_temp.got('f_admin_mark') = 'ERR courtbook_fee_refund', pg_temp.got('f_staff_mark') || ' / ' || pg_temp.got('f_admin_mark'));
 select pg_temp.keep('f_staff_q', pg_temp.r(pg_temp.u(29), $$select count(*)::text from refunds_due() where payment_id in (select id from payments where kind = 'fee_only')$$));
 select pg_temp.keep('f_staff_badge', pg_temp.r(pg_temp.u(29), format('select refunds_due::text from payments_summary(current_date) where club_id = %L', pg_temp.club())));
 select pg_temp.keep('f_staff_fq', pg_temp.r(pg_temp.u(29), $$select count(*)::text from fee_refunds_due()$$));

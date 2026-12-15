@@ -42,19 +42,6 @@ class FakeSocket {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// 15 Dec (Jest open-handle finding): this is the one test that builds a REAL realtime client and then tears it down.
-// realtime-js keeps two timers past disconnect(): its 10 s disconnect fallback (phoenix/socketAdapter.js), and a deferred
-// "disconnect when no channels" timer when a channel removal finishes after the disconnect. In the app the client lives
-// for the app's lifetime, so neither matters there; here they kept a Jest worker from exiting. The timers this FILE
-// started are recorded and the ones still pending are cleared after it (the test itself also waits for the removal and
-// awaits the disconnect first).
-const fileTimers = new Set<ReturnType<typeof setTimeout>>();
-const realSetTimeout = global.setTimeout, realClearTimeout = global.clearTimeout;
-beforeAll(() => {
-  global.setTimeout = ((fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => { const t = realSetTimeout(fn, ms, ...a); fileTimers.add(t); return t; }) as typeof setTimeout;
-});
-afterAll(() => { global.setTimeout = realSetTimeout; for (const t of fileTimers) realClearTimeout(t); fileTimers.clear(); });
-
 it("inactive → active within 300 ms while the leave answer takes 2 s: the new channel joins, one channel open, no loop", async () => {
   readLog.clear();
   const client = new RealtimeClient("ws://fake.local/realtime/v1", {
@@ -92,6 +79,5 @@ it("inactive → active within 300 ms while the leave answer takes 2 s: the new 
   expect(sent.filter((m) => m.event === "phx_join")).toHaveLength(2);    // exactly two joins: no re-join loop
   expect(readLog.entries().filter((e) => e.ev === "realtime-retry")).toHaveLength(0);
   w();
-  for (let i = 0; i < 100 && client.getChannels().length > 0; i++) await wait(10);   // the removal finishes first
-  await client.disconnect();
+  client.disconnect();
 }, 15_000);

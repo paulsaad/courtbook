@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { ReportFlagButton, ReportRow } from "../../components/ReportRow";
 import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
@@ -14,7 +13,7 @@ import { nameOf, useSports } from "../../lib/sports";
 import { shortDate } from "../../lib/days";
 import { todayIn } from "../../shared/time";
 import { OFFLINE_BODY, levelsLine, pickClub, priceLine, sportsLine, useCoach, useCoachWeek, weekRows, whatsappLink } from "../../lib/coaches";
-import { color, font, radius, space, TOUCH, elevation } from "../../lib/theme";
+import { color, font, radius, space, TOUCH } from "../../lib/theme";
 import { supabase } from "../../lib/supabase";
 import { ReportSheet } from "../../components/game/SafetySheets";
 import { reportArgs, reportContent } from "../../lib/safety";
@@ -38,10 +37,6 @@ export default function Coach() {
   const me = useProfileName(userId);
   const [chosen, setChosen] = useState<string | undefined>(clubParam);
   const [openFailed, setOpenFailed] = useState(false);
-  // 13 Dec (Paul item 4): the scroll area ends above the WhatsApp footer at its real height (large text, the error line), so
-  // "Report this coach" and the last week rows are never left under it. The footer already stops above the phone's
-  // navigation bar or home indicator: the root layout pads every stacked screen (lib/insets.ts).
-  const [footerH, setFooterH] = useState(120);
   const [reporting, setReporting] = useState(false);
   const [reportFor, setReportFor] = useState(userId);   // the sheet belongs to the account that opened it
   if (reportFor !== userId) { setReportFor(userId); setReporting(false); }
@@ -73,9 +68,7 @@ export default function Coach() {
   const sportsText = sportsLine(card.sports, (s) => nameOf(s, sports));
   return page(name,
     <View style={{ flex: 1 }}>
-      {/* A+ (Paul, 13 Dec): Report is a flag button in the header as well as the full row; never on one's own coach page */}
-      {myCoach.data !== id ? <Stack.Screen options={{ headerRight: () => <ReportFlagButton label="Report this coach" onPress={() => setReporting(true)} testID="report-coach-flag" /> }} /> : null}
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: footerH + space.lg }]} testID="coach-page">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 120 }]} testID="coach-page">
         <View style={styles.head}>
           <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{name}</Text>
           <Text style={styles.price}>{priceLine(card.price_usd)}</Text>
@@ -109,12 +102,14 @@ export default function Coach() {
         ) : null}
         {/* #267 (0116): any signed-in player may report a coach; never on one's own coach page. Admins are told at once. */}
         {myCoach.data !== id ? (
-          <ReportRow label="Report this coach" onPress={() => setReporting(true)} testID="report-coach" />
+          <Pressable accessibilityRole="button" onPress={() => setReporting(true)} hitSlop={6} style={styles.reportLink} testID="report-coach">
+            <Text variant="secondary">Report this coach</Text>
+          </Pressable>
         ) : null}
       </ScrollView>
       <ReportSheet key={`report-coach-${userId}`} visible={reporting} what={name} onClose={() => setReporting(false)}
                    onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("coach", id, a.reason, a.note))?.message ?? null; }} />
-      <View style={[styles.footer, { paddingBottom: space.md }]} onLayout={(e) => setFooterH(Math.ceil(e.nativeEvent.layout.height))} testID="coach-footer">
+      <View style={[styles.footer, { paddingBottom: space.md }]}>
         {openFailed ? <Text variant="secondary" style={styles.noNumber} accessibilityRole="alert" testID="coach-whatsapp-failed">{OPEN_FAILED}</Text> : null}
         {link ? <Button label="Message on WhatsApp" busy={nameLoading} onPress={() => void contact()} testID="coach-whatsapp" />
           : <Text variant="secondary" style={styles.noNumber} testID="coach-no-number">{NO_NUMBER}</Text>}
@@ -130,7 +125,7 @@ const styles = StyleSheet.create({
   price: { fontFamily: font.semibold, fontSize: 18, color: color.ink },
   clubs: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   reportLink: { alignSelf: "flex-start", minHeight: TOUCH, justifyContent: "center" },
-  card: { gap: space.sm, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  card: { gap: space.sm, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
   dayRow: { flexDirection: "row", alignItems: "flex-start", gap: space.md, paddingVertical: space.xs, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
   day: { width: 96 },
   times: { flex: 1, flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.xs },

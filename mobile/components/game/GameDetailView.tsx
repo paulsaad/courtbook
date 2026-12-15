@@ -1,5 +1,4 @@
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
-import { ReportRow } from "../ReportRow";
 import type React from "react";
 import { useRef } from "react";
 import { levelLabel } from "@shared/levels";
@@ -190,7 +189,9 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
         ) : null}
 
         {sections.some((x) => x.kind === "report") && handlers.onReport ? (
-          <ReportRow label="Report this game" onPress={handlers.onReport} testID="report-game" />
+          <Pressable accessibilityRole="button" onPress={handlers.onReport} style={styles.reportLink} hitSlop={6} testID="report-game">
+            <Text variant="secondary">Report this game</Text>
+          </Pressable>
         ) : null}
       </ScrollView>
 
@@ -328,32 +329,32 @@ const styles = StyleSheet.create({
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxxl },
   organiserStrip: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.cedarSoft, borderWidth: 1, borderColor: "#BFDFCB" },
   organiserDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.cedar },
-  organiserStripText: { flex: 1, minWidth: 160, fontFamily: font.semibold, fontSize: 14, letterSpacing: 0.6, textTransform: "uppercase", color: color.cedarDeep },
-  request: { gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: color.rule },
+  organiserStripText: { flex: 1, minWidth: 160, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.6, textTransform: "uppercase", color: color.cedarDeep },
+  request: { gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: "#EEEAE1" },
   requestNew: { borderLeftWidth: 3, borderLeftColor: color.cedar, paddingLeft: space.sm },
   newLabel: { alignSelf: "flex-start", fontFamily: font.semibold, fontSize: 12, color: color.cedarDeep, backgroundColor: color.cedarSoft, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.sm, overflow: "hidden" },
   decide: { flexDirection: "row", gap: space.sm },
   names: { gap: 0 },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: color.rule, minHeight: TOUCH },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: "#EEEAE1", minHeight: TOUCH },
   personText: { flex: 1, gap: 2 },
   who: { flexDirection: "row", alignItems: "center", gap: space.md },
   reportPhoto: { alignSelf: "flex-start", minHeight: 32, justifyContent: "center" },
   reportPhotoText: { textDecorationLine: "underline" },
   person: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
   tag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: color.cedarSoft },
-  tagText: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.5, textTransform: "uppercase", color: color.cedarDeep },
+  tagText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.5, textTransform: "uppercase", color: color.cedarDeep },
   remove: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: "center", paddingHorizontal: space.sm },
   removeText: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
-  privacy: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.panel },
+  privacy: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: "#F7F4ED" },
   quote: { borderLeftWidth: 2, borderLeftColor: color.cedar, paddingLeft: space.md, paddingVertical: space.xs },
   quoteText: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },   // not italic: see lib/fonts.ts
   detailsCard: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, paddingHorizontal: space.lg },
-  detailRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md, rowGap: space.xs, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: color.rule, minHeight: TOUCH },
+  detailRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md, rowGap: space.xs, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: "#EEEAE1", minHeight: TOUCH },
   lastRow: { borderBottomWidth: 0 },
   detailValue: { flexShrink: 1, textAlign: "right" },
   link: { justifyContent: "space-between" },
   linkText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
-  choice: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: color.panel, minHeight: TOUCH },
+  choice: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: "#F7F4ED", minHeight: TOUCH },
   choiceLabel: { fontFamily: font.semibold, fontSize: 16, lineHeight: 21 },
   bar: { backgroundColor: color.card, borderTopWidth: 1, borderTopColor: color.line, paddingHorizontal: space.lg, paddingTop: space.sm },
   barRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md },

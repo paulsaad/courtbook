@@ -10,9 +10,6 @@ import type { OpenMatch } from "@/components/Discover";
 import { agendaPill, type AgendaRow } from "@/lib/agenda";
 import { gameTitle } from "@/lib/noticeText";
 import { nextHeading } from "@/lib/labels";
-import { TicketCard } from "@/components/Ticket";
-import HowItWorks from "@/components/HowItWorks";
-import { realOnlinePaymentReady } from "@/lib/payments/onlineReady";
 
 const TZ = "Asia/Beirut";
 
@@ -25,8 +22,7 @@ export default async function Home() {
     // Signed out: the same Home; the phone tab bar's last tab and the desktop bar's button are Sign in (decision A)
     return (
       <main className="flex min-h-screen flex-col">
-        <HomeClient areas={ref.areas} sports={ref.sports} initialMatches={[]} signedIn={false} notice={<InstallHint />}
-          next={<HowItWorks payAtClub={!realOnlinePaymentReady()} />} />
+        <HomeClient areas={ref.areas} sports={ref.sports} initialMatches={[]} signedIn={false} notice={<InstallHint />} />
       </main>
     );
   }
@@ -42,19 +38,18 @@ export default async function Home() {
 
   const next = nx && (() => {
     const tz = nx.timezone ?? TZ;
-    const time = `${formatInTimeZone(new Date(nx.start_at), tz, "HH:mm")}${nx.end_at ? `–${formatInTimeZone(new Date(nx.end_at), tz, "HH:mm")}` : ""}`;
+    const when = `${formatInTimeZone(new Date(nx.start_at), tz, "EEE d MMM")} · ${formatInTimeZone(new Date(nx.start_at), tz, "HH:mm")}${nx.end_at ? `–${formatInTimeZone(new Date(nx.end_at), tz, "HH:mm")}` : ""}`;
     const [status, pillCls] = agendaPill(nx);   // the app's words (Aux, 4 Dec): Confirmed, You're organising, Joined, Requested
-    // Direction A+ (13 Dec): the next booking or game as the booking ticket (emerald date stub)
     return (
-      <section className="flex flex-col gap-3" aria-labelledby="home-next-h">
-        <h2 id="home-next-h" className="text-[18px] font-semibold lg:text-[22px]">{nextHeading(nx.kind)}</h2>
-        <Link href={nx.kind === "booking" ? `/bookings/${nx.id}` : `/matches/${nx.id}`} data-testid="home-next"
-          className="rounded-[18px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
-          <TicketCard date={formatInTimeZone(new Date(nx.start_at), tz, "EEEE d MMMM")} time={time}
-            title={`${(nx.kind === "booking" ? nx.title : gameTitle(nx.title)) ?? (nx.kind === "booking" ? "Court" : "Game")} · ${nx.club_name}`}
-            pill={status} pillClass={pillCls} />
-        </Link>
-      </section>
+      <Link href={nx.kind === "booking" ? `/bookings/${nx.id}` : `/matches/${nx.id}`} data-testid="home-next"
+        className="card flex flex-col gap-2 p-4 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf lg:gap-3 lg:p-7">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">{nextHeading(nx.kind)}</h2>
+          <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${pillCls}`}>{status}</span>
+        </div>
+        <div className="text-[19px] font-bold lg:text-[28px]">{when}</div>
+        <div className="text-[14px] text-muted lg:text-[16px]">{(nx.kind === "booking" ? nx.title : gameTitle(nx.title)) ?? (nx.kind === "booking" ? "Court" : "Game")} · {nx.club_name}</div>
+      </Link>
     );
   })();
 

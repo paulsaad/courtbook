@@ -29,7 +29,7 @@ export function AreaSheet({ visible, areas, governorate, district, onChoose, onC
   const insets = useWindowInsets();   // a Modal: its own window, over the bars
   const Row = ({ label, selected, indent = false, onPress }: { label: string; selected: boolean; indent?: boolean; onPress: () => void }) => (
     <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
-               style={({ pressed }) => [styles.row, indent && styles.indent, pressed && { backgroundColor: color.panel }]}>
+               style={({ pressed }) => [styles.row, indent && styles.indent, pressed && { backgroundColor: "#F7F4ED" }]}>
       <Text style={[styles.rowText, indent && styles.rowTextSub, selected && styles.rowTextOn]}>{label}</Text>
       {selected ? <Icon name="check" size={20} color={color.cedar} strokeWidth={2.4} /> : null}
     </Pressable>
@@ -66,9 +66,9 @@ const styles = StyleSheet.create({
   sheet: { maxHeight: "75%", backgroundColor: color.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: space.sm },
   close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -space.md },
-  row: { minHeight: TOUCH, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, paddingHorizontal: space.xl, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.rule },
+  row: { minHeight: TOUCH, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, paddingHorizontal: space.xl, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: "#EEEAE1" },
   indent: { paddingLeft: space.xl + space.lg },
   rowText: { flex: 1, fontFamily: font.semibold, fontSize: 16, color: color.ink },
   rowTextSub: { fontFamily: font.regular, color: color.ink },
-  rowTextOn: { fontFamily: font.semibold, color: color.cedarDeep },
+  rowTextOn: { fontFamily: font.bold, color: color.cedarDeep },
 });

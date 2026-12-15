@@ -31,7 +31,6 @@ import { paymentPost } from "../../lib/payments";
 import { when } from "../journeys/caps";
 import { admin, gw, startServer, stopServer } from "./server";
 import { verifyAndRecord } from "@/lib/payments/attempts";
-import { beirutDay, beirutAt, beirutHM } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const SEED = Number(process.env.STRESS_SEED ?? 7);
 const ITER = Number(process.env.STRESS_ITER ?? 4);
@@ -56,8 +55,8 @@ let slotNo = 0;
 function freshSlot(minutes = 60) {
   const n = slotNo++;
   const k = 1 + (n % 4), day = 2 + Math.floor(n / 4) % 27, hh = 9 + 4 * (Math.floor(n / 108) % 3);
-  const d = beirutDay(day);
-  const start = beirutAt(d, hh);
+  const d = new Date(Date.now() + 2 * 3600_000 + day * 86400_000).toISOString().slice(0, 10);
+  const start = new Date(`${d}T${String(hh).padStart(2, "0")}:00:00+02:00`);
   return { start, end: new Date(start.getTime() + minutes * 60_000), k };
 }
 /** Another window on the same court as `w` (skips windows of other courts; they stay unused). */
@@ -255,7 +254,7 @@ scenario("ST-06 a reservation while staff creates a walk-in", async () => {
 
 scenario("ST-07 the price changes while the reservation is sent: booked at the accepted price, or asked again; never another amount", async () => {
   const sl = freshSlot(), { start, end } = sl, court = DCOURT(sl.k), q = await quote(court, start, end);
-  const label = `stress-${SEED}-${slotNo}`, hh = beirutHM(start), he = beirutHM(end);
+  const label = `stress-${SEED}-${slotNo}`, hh = new Date(start.getTime() + 2 * 3600_000).toISOString().slice(11, 16), he = new Date(end.getTime() + 2 * 3600_000).toISOString().slice(11, 16);
   const [r] = await Promise.all([
     book(players()[0], DESK, court, start, end, q),
     admin().from("price_rules").insert({ club_id: DESK, court_id: court, start_time: hh, end_time: he, price_usd: 30 + 1 + Math.floor(rnd() * 20), label }),
@@ -266,7 +265,7 @@ scenario("ST-07 the price changes while the reservation is sent: booked at the a
 
 scenario("ST-08 a price rule deleted while the reservation is sent", async () => {
   const sl = freshSlot(), { start, end } = sl, court = DCOURT(sl.k);
-  const label = `stress-del-${SEED}-${slotNo}`, hh = beirutHM(start), he = beirutHM(end);
+  const label = `stress-del-${SEED}-${slotNo}`, hh = new Date(start.getTime() + 2 * 3600_000).toISOString().slice(11, 16), he = new Date(end.getTime() + 2 * 3600_000).toISOString().slice(11, 16);
   await admin().from("price_rules").insert({ club_id: DESK, court_id: court, start_time: hh, end_time: he, price_usd: 44, label });
   const q = await quote(court, start, end);
   const [r] = await Promise.all([book(players()[0], DESK, court, start, end, q), admin().from("price_rules").delete().eq("label", label)]);
@@ -333,7 +332,7 @@ scenario("ST-14 the hold ends while the player is on the way to Pay: no attempt,
 
 scenario("ST-15 the price changed after the player saw it and before they confirmed (no race): never booked at an amount the player did not accept", async () => {
   const sl = freshSlot(), { start, end } = sl, court = DCOURT(sl.k), q = await quote(court, start, end);
-  const label = `stress-stale-${SEED}-${slotNo}`, hh = beirutHM(start), he = beirutHM(end);
+  const label = `stress-stale-${SEED}-${slotNo}`, hh = new Date(start.getTime() + 2 * 3600_000).toISOString().slice(11, 16), he = new Date(end.getTime() + 2 * 3600_000).toISOString().slice(11, 16);
   const up = rnd() < 0.5;
   await admin().from("price_rules").insert({ club_id: DESK, court_id: court, start_time: hh, end_time: he, price_usd: up ? 30 + 5 + Math.floor(rnd() * 30) : 5 + Math.floor(rnd() * 20), label });
   const r = await book(players()[0], DESK, court, start, end, q);

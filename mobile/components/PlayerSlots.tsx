@@ -29,8 +29,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 4 },
   dot: { alignItems: "center", justifyContent: "center" },
   open: { borderWidth: 1.5, borderStyle: "dashed", borderColor: color.cedar },
-  initials: { fontFamily: font.semibold, fontSize: 12, color: color.onDark },
-  count: { marginLeft: 6, fontFamily: font.semibold, fontSize: 14, color: color.ink },
+  initials: { fontFamily: font.bold, fontSize: 11, color: color.onDark },
+  count: { marginLeft: 6, fontFamily: font.bold, fontSize: 14, color: color.ink },
   last: { color: color.redInk },
   full: { color: color.muted },
 });

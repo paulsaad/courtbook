@@ -30,7 +30,6 @@ import { paymentPost } from "../../lib/payments";
 import { rpcFor } from "../../lib/gameActions";
 import { sweepOpenAttempts, verifyAndRecord } from "@/lib/payments/attempts";
 import { admin, gw, startServer, stopServer } from "./server";
-import { beirutDay, beirutHM } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const SEED = Number(process.env.SIM_SEED ?? 7), DAYS = Number(process.env.SIM_DAYS ?? 4);
 const OUT = join(__dirname, "..", "journeys", "out", `sim-${SEED}.json`);
@@ -69,7 +68,7 @@ const phone = (who: string) => {
   }
   return phones.get(who)!;
 };
-const beirutDate = (ahead: number) => beirutDay(ahead);
+const beirutDate = (ahead: number) => new Date(Date.now() + 2 * 3600_000 + ahead * 86400_000).toISOString().slice(0, 10);
 
 beforeAll(async () => {
   onlineManager.setOnline(true);
@@ -255,8 +254,8 @@ async function stress(d: number, did: Log, inc: (k: string, n?: number) => void,
     if (at) {
       const seen = await fetchQuote(at.court, at.start, end(at.start), tok(who));          // what the player was shown
       const q = seen.kind === "ok" ? seen.quote.court_price : NaN;
-      const beirut = beirutHM(at.start);
-      const { data: rule, error: re } = await service().from("price_rules").insert({ club_id: club, court_id: at.court, start_time: beirut, end_time: beirutHM(new Date(at.start.getTime() + 3600_000)), price_usd: Number(q) + 7, label: `Sim change ${d}` }).select("id").single();
+      const beirut = new Date(at.start.getTime() + 2 * 3600_000).toISOString().slice(11, 16);
+      const { data: rule, error: re } = await service().from("price_rules").insert({ club_id: club, court_id: at.court, start_time: beirut, end_time: new Date(at.start.getTime() + 2 * 3600_000 + 3600_000).toISOString().slice(11, 16), price_usd: Number(q) + 7, label: `Sim change ${d}` }).select("id").single();
       if (re) err(`S2 rule: ${re.message}`);
       else {
         const r = await reserve({ token: randomUUID(), mode: club === DESK ? "at_desk" : "fee_online", clubId: club, courtId: at.court, start: at.start, end: end(at.start),

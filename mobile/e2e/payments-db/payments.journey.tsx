@@ -23,7 +23,6 @@ import * as A11Y from "../journeys/a11y";
 import { fetchQuote, type Quote } from "../../lib/quote";
 import { verifyAndRecord } from "@/lib/payments/attempts";
 import { admin, fault, gw, reconcile, served, startServer, stopServer, sweep } from "./server";
-import { beirutDay, beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const CLUB = "cf000000-0000-4000-8000-0000000000cf";
 const COURT = (n: number) => `cf${n}00000-0000-4000-8000-0000000000cf`;
@@ -55,8 +54,8 @@ let slot = 0;
 async function hold(who: string, at?: { court: number; day: number; hh: number }) {
   const n = slot++;
   const c = at ?? { court: 1 + (n % 4), day: 2 + Math.floor(n / 16), hh: 9 + Math.floor(n / 4) % 4 * 3 };
-  const d = beirutDay(c.day);
-  const start = beirutAt(d, c.hh), end = new Date(start.getTime() + 60 * 60_000);
+  const d = new Date(Date.now() + 2 * 3600_000 + c.day * 86400_000).toISOString().slice(0, 10);
+  const start = new Date(`${d}T${String(c.hh).padStart(2, "0")}:00:00+02:00`), end = new Date(start.getTime() + 60 * 60_000);
   const r = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(c.court), start, end }, { auth: { token: token(who) } });
   if (r.kind !== "reserved") throw new Error(`hold: ${JSON.stringify(r)}`);
   return { bookingId: r.value.bookingId, paymentId: r.value.paymentId!, start, end, court: COURT(c.court) };
@@ -372,7 +371,7 @@ test("UI the payment screen on the real database: after a lost Pay answer it ope
 const showQuote = async (court: string, start: Date, end: Date) => { const q = await fetchQuote(court, start, end); if (q.kind !== "ok") throw new Error(q.kind); return q.quote; };
 const reserveWith = (who: string, court: string, start: Date, end: Date, quote: Quote) =>
   reserve({ token: randomUUID(), mode: quote.payment_mode, clubId: CLUB, courtId: court, start, end, quote }, { auth: { token: token(who) } });
-const at = (day: number, hh: number) => { const d = beirutDay(day); const s = beirutAt(d, hh); return [s, new Date(s.getTime() + 3600_000)] as const; };
+const at = (day: number, hh: number) => { const d = new Date(Date.now() + 2 * 3600_000 + day * 86400_000).toISOString().slice(0, 10); const s = new Date(`${d}T${String(hh).padStart(2, "0")}:00:00+02:00`); return [s, new Date(s.getTime() + 3600_000)] as const; };
 const rowsAt = (court: string, start: Date) => dbRows(`bookings?court_id=eq.${court}&start_at=eq.${encodeURIComponent(start.toISOString())}&select=id`);
 
 test("P-17 P0 fee-only change between seeing and reserving: price_changed with the full new quote, no hold and no payment row; accepting it holds at exactly that fee", async () => {

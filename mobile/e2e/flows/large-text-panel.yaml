@@ -9,7 +9,7 @@ appId: app.matchslot.mobile.staging
 - scrollUntilVisible: { element: { id: "time-.*" }, direction: DOWN, timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 5000 }   # the list may still be moving after the scroll
 - tapOn: { id: "time-.*", index: 0 }
-- extendedWaitUntil: { visible: { id: "reserve-button", text: "Reserve: you pay at the club", enabled: true }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: "reserve-button", text: "Reserve court", enabled: true }, timeout: 30000 }
 - assertVisible: { id: "booking-details" }
 # Each detail in panel order; at 200 % text the details are taller than the panel, so scroll the
 # panel's own list (not the page) until each one is in view.
@@ -28,5 +28,5 @@ appId: app.matchslot.mobile.staging
     commands:
       - swipe: { from: { id: "booking-details" }, direction: UP, duration: 600 }
 - assertVisible: "Nothing is charged in the app\\..*Free cancellation up to \\d+ h before\\."
-- assertVisible: { id: "reserve-button", text: "Reserve: you pay at the club", enabled: true }
+- assertVisible: { id: "reserve-button", text: "Reserve court", enabled: true }
 - takeScreenshot: shots/sizes/panel-end-${SUFFIX}

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text as RNText, View } from "react-native";
 import { useWindowInsets } from "../lib/insets";
 import { Image } from "expo-image";
@@ -9,12 +8,11 @@ import { AlertText, Text } from "./Text";
 import { initials } from "../lib/profile";
 import { color, font, radius, space, MAX_FONT_SCALE } from "../lib/theme";
 import {
-  acceptPhotoRules, liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, photoKeys, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
+  acceptPhotoRules, liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
   type Prepared, type RemoveDeps, type UploadDeps,
 } from "../lib/playerPhoto";
 import { deleteTemp, pickSquarePhoto } from "../lib/photoPicker";
 import { supabase } from "../lib/supabase";
-import { PHOTOS_UNAVAILABLE, photoUploadsOn } from "../lib/photoSwitch";
 
 /**
  * B3: my own picture on Profile (initials when none), in the existing round frame. With pre-approval (0111) the owner
@@ -54,12 +52,11 @@ export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
   const close = () => { if (!busy) setOpen(false); };
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={photoUploadsOn() ? (has ? PHOTO_TEXT.openChange : PHOTO_TEXT.openAdd) : has ? "Profile photo. Remove your photo" : "Profile photo"}
+      <Pressable accessibilityRole="button" accessibilityLabel={has ? PHOTO_TEXT.openChange : PHOTO_TEXT.openAdd}
                  onPress={() => setOpen(true)} hitSlop={8} testID="profile-photo-open"
                  style={({ pressed }) => [styles.avatarButton, pressed && { opacity: 0.85 }]}>
         <MyPhoto userId={userId} name={name} style={avatarStyle} />
-        {/* the camera mark offers a photo: shown only while uploads are on (Paul, 13 Dec: off until activation) */}
-        {photoUploadsOn() ? <View style={styles.camera} testID="profile-photo-camera"><Icon name="camera" size={15} color={color.cedar} strokeWidth={2} /></View> : null}
+        <View style={styles.camera} testID="profile-photo-camera"><Icon name="camera" size={15} color={color.cedar} strokeWidth={2} /></View>
       </Pressable>
       <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
         <View style={styles.backdrop}>
@@ -108,7 +105,6 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
 }) {
   const mine = useMyPhoto(userId);
   const me = mine.data;
-  const client = useQueryClient();
   const changed = usePhotoChanged();
   // what is happening now, said on the button at once (device test 5 Dec: taps seemed to do nothing for seconds)
   const [busy, setBusy] = useState<"opening" | "preparing" | "upload" | "remove" | null>(null);
@@ -139,7 +135,7 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
   const removeTemp = cleanup ?? deleteTemp;
 
   async function choose() {
-    if (running.current || !photoUploadsOn()) return;   // no upload path at all while uploads are off
+    if (running.current) return;
     running.current = true;
     const who = userId;
     const live = begin();
@@ -149,11 +145,7 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
       setBusy("opening");
       // Not confirmed yet (still loading, a failed read, or a server without moderation): read it again now, and open
       // the picker only on a fresh, successful "moderation on". Otherwise say so at once (5 Dec: never a silent tap).
-      // canUpload is this render's view; a refresh that failed a moment ago may not have re-rendered yet (CI race,
-      // 11 Dec). The query cache's own latest state is read too, at the tap: both must say "moderation on".
-      const latest = client.getQueryState(photoKeys.mine(userId ?? ""));
-      const cachedOk = latest?.status === "success" && (latest.data as { preapproval?: boolean } | undefined)?.preapproval === true;
-      if (!canUpload || !cachedOk) {
+      if (!canUpload) {
         const fresh = await mine.refetch();
         if (!live()) return;
         if (fresh.isError || fresh.data?.preapproval !== true) { setBusy(null); setSaid({ ok: false, text: PHOTO_TEXT.uploadsUnavailable }); return; }
@@ -231,19 +223,14 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
       {preview ? (
         <View style={styles.previewRow}>
           {chosen ? (
-            <View style={[preview.style, styles.preview, { overflow: "hidden" }]} accessible accessibilityRole="image" accessibilityLabel="The photo you chose, not yet saved" testID="photo-chosen">
+            <View style={[preview.style, styles.preview, { overflow: "hidden" }]} testID="photo-chosen">
               <Image source={{ uri: chosen }} style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} contentFit="cover" cachePolicy="memory" />
             </View>
           ) : <MyPhoto userId={userId} name={preview.name} style={[preview.style, styles.preview]} />}
         </View>
       ) : null}
-      {photoUploadsOn() ? (
-        <PhotoButton label={has ? PHOTO_TEXT.change : PHOTO_TEXT.add} busy={busy === "opening" || busy === "preparing" || busy === "upload"}
-                     disabled={!!busy} onPress={() => void choose()} testID="photo-choose" />
-      ) : (
-        // 0.9.0 (Paul, 13 Dec): uploads off until staging qualification and activation; the website says the same words
-        <Text variant="secondary" style={styles.statusLine} testID="photo-unavailable">{PHOTOS_UNAVAILABLE}</Text>
-      )}
+      <PhotoButton label={has ? PHOTO_TEXT.change : PHOTO_TEXT.add} busy={busy === "opening" || busy === "preparing" || busy === "upload"}
+                   disabled={!!busy} onPress={() => void choose()} testID="photo-choose" />
       {has ? <Button label={PHOTO_TEXT.remove} variant="danger" busy={busy === "remove"} disabled={!!busy} onPress={confirmRemove} testID="photo-remove" /> : null}
       {working ? <Text variant="secondary" style={styles.statusLine} accessibilityLiveRegion="polite" testID="photo-working">{working}</Text>
         : said ? (said.ok
@@ -266,7 +253,7 @@ function PhotoButton({ label, busy, disabled, onPress, testID }: { label: string
 }
 
 const styles = StyleSheet.create({
-  initials: { fontFamily: font.display, fontSize: 22, color: color.cedarDeep },   // A+: initials on the emerald tint
+  initials: { fontFamily: font.display, fontSize: 20, color: color.onDark },
   avatarButton: { width: 64, height: 64, justifyContent: "center", alignItems: "center" },
   // The camera mark: white disc on the avatar's lower right, readable on the green header and on a photo.
   camera: { position: "absolute", right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: color.card, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: color.night },

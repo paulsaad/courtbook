@@ -61,37 +61,25 @@ export function Slogan({ className = "" }: { className?: string }) {
   return <span className={`whitespace-nowrap font-semibold uppercase ${className}`}><span className="sr-only">Find, book, play</span><span aria-hidden="true">FIND {dot} BOOK {dot} PLAY</span></span>;
 }
 
-/** The desktop top bar's identity: emblem 64 high and MatchSlot at 24 (A+ amendment 6), one identity per screen. */
+/** The desktop top bar's identity: emblem 78 high and MatchSlot at 28, one identity per screen. */
 export function BarLockup() {
   return (
-    <span className="flex items-center gap-3 text-turf">
-      <EmblemMark height={64} tone="light" />
-      <span className="text-[24px] font-[700] leading-none tracking-[-0.015em]">MatchSlot</span>
+    <span className="flex items-center gap-3.5 text-turf">
+      <EmblemMark height={78} tone="light" />
+      <span className="text-[28px] font-bold leading-none tracking-[-0.02em]">MatchSlot</span>
     </span>
   );
 }
 
-/** The phone Home header (Direction A+, on the light page): emblem 64 high, MatchSlot at 24 Bold, FIND • BOOK • PLAY at
- *  the standard's 12 px beneath. Brand artwork: fixed pixel sizes, so the lockup does not grow with the text size. */
+/** The phone Home header (on dark emerald): emblem 100 high, MatchSlot at 30, the slogan beneath (the chosen variant). */
 export function HomeLockup() {
   return (
-    <span className="flex items-center gap-2.5 text-turf">
-      <EmblemMark height={64} tone="light" />
-      <span className="flex flex-col gap-[6px]">
-        <span className="text-[24px] font-[700] leading-none tracking-[-0.015em]">MatchSlot</span>
-        <Slogan className="text-[12px] leading-none tracking-[0.18em]" />
+    <span className="flex items-center gap-3.5 text-white">
+      <EmblemMark height={100} tone="dark" className="-my-1" />
+      <span className="flex flex-col gap-[9px]">
+        <span className="text-[30px] font-bold leading-none tracking-[-0.02em]">MatchSlot</span>
+        <Slogan className="text-[12px] leading-none tracking-[0.24em]" />
       </span>
-    </span>
-  );
-}
-
-/** Staff, admin and the coach workspace bars (A+): the light emblem at 36 and MatchSlot at 18; one identity per bar. */
-export function CompactLockup({ narrowEmblemOnly = false }: { narrowEmblemOnly?: boolean }) {
-  return (
-    <span className="flex items-center gap-2 text-turf">
-      <EmblemMark height={36} tone="light" />
-      {/* a crowded phone bar (admin: Dashboard and Profile beside it) shows the emblem alone below 380 px */}
-      <span className={`text-[18px] font-[700] leading-none tracking-[-0.015em] ${narrowEmblemOnly ? "max-[379px]:sr-only" : ""}`}>MatchSlot</span>
     </span>
   );
 }

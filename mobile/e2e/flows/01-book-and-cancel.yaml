@@ -26,9 +26,9 @@ appId: app.matchslot.mobile.staging
 - hideKeyboard
 - scrollUntilVisible: { element: { id: "staging-sign-in" } }
 - tapOn: { id: "staging-sign-in" }
-- extendedWaitUntil: { visible: "Reserve: you pay at the club", timeout: 30000 }
+- extendedWaitUntil: { visible: "Reserve court", timeout: 30000 }
 - takeScreenshot: shots/04-ready
-- tapOn: "Reserve: you pay at the club"
+- tapOn: "Reserve court"
 - extendedWaitUntil: { visible: "Court booked", timeout: 60000 }
 - takeScreenshot: shots/05-booked
 - scrollUntilVisible: { element: "Cancel booking" }

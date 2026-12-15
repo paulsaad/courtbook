@@ -9,7 +9,6 @@ import { randomUUID } from "node:crypto";
 import { fetchActivity, fetchUnreadCounts, noticeTarget } from "../../lib/activity";
 import { paymentBlock } from "../../lib/paymentState";
 import { when } from "../journeys/caps";
-import { beirutDay, beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const DA = "de00000a-0000-4000-8000-0000000000da", DB = "de00000b-0000-4000-8000-0000000000db", DC = "de00000c-0000-4000-8000-0000000000dc";
 afterEach(() => signIn(null));
@@ -77,8 +76,8 @@ when("0132")("DS-5 same-payment (session C-2/C-4/C-5): Charlie's attempt ended b
   expect(await paymentBlock(DC)).toMatchObject({ kind: "blocked", state: "unresolved", holdEnded: false });
   expect(await paymentBlock(DC, (pay as { id: string }).id)).toMatchObject({ kind: "blocked", state: "unresolved" });
   const at = (court: string, hh: string) => {
-    const d = beirutDay(6);
-    const s = beirutAt(d, Number(hh.slice(0, 2)), Number(hh.slice(3, 5))); return { court, s, e: new Date(s.getTime() + 3600_000) };
+    const d = new Date(Date.now() + 2 * 3600_000 + 6 * 86400_000).toISOString().slice(0, 10);
+    const s = new Date(`${d}T${hh}:00+02:00`); return { court, s, e: new Date(s.getTime() + 3600_000) };
   };
   const auth = { auth: { token: jwt({ sub: DC, role: "authenticated" }) } };
   // A new FEE hold for Charlie is refused by rule P (proven on the real payment flow: payments-db P-20, P0A-1). It is not

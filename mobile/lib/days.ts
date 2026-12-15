@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { shiftDate, todayIn } from "@shared/time";
 import type { Day } from "../components/DateStrip";
@@ -33,51 +33,6 @@ export function useToday(tz: string): string {
     return () => { sub.remove(); clearInterval(tick); };
   }, [tz]);
   return today;
-}
-
-/**
- * WS6 (13 Dec): re-renders the calling screen at every minute boundary while it is mounted, and at once on the return to
- * the foreground. For screens that compute "now" states during render (in progress, late, free now, which check-in
- * actions apply): without it a reception screen left open kept the states of its last render, because useToday only
- * re-renders when the DATE changes and an unchanged poll answer re-renders nothing. Display only: the server decides.
- * Returns the current minute (ms, floored), so a render can use one consistent "now".
- */
-export function useMinuteTick(): number {
-  const [m, setM] = useState(() => Math.floor(Date.now() / 60_000) * 60_000);
-  useEffect(() => {
-    let t: ReturnType<typeof setTimeout>;
-    const read = () => setM(Math.floor(Date.now() / 60_000) * 60_000);
-    const arm = () => { t = setTimeout(() => { read(); arm(); }, 60_000 - (Date.now() % 60_000) + 50); };
-    arm();
-    const sub = AppState.addEventListener("change", (s) => { if (s === "active") read(); });
-    return () => { clearTimeout(t); sub.remove(); };
-  }, []);
-  return m;
-}
-
-/** Runs `fn` each time `today` changes after the first read (date rollover, 12 Dec): e.g. re-read figures that are
- *  "for today", so yesterday's answer is never shown as today's. */
-export function useOnNewDay(today: string, fn: () => void): void {
-  const seen = useRef(today);
-  useEffect(() => { if (today !== seen.current) { seen.current = today; fn(); } }, [today]);   // eslint-disable-line react-hooks/exhaustive-deps
-}
-
-/**
- * A screen's selected day that follows the date (date rollover, 12 Dec): when today changes (midnight while open, or the
- * return to the foreground), a selection that was on the old today moves to the new today; on a screen that offers no
- * past days, a selection that has become past moves to today too. Any other day the person chose stays.
- */
-export function useFollowingDay(tz: string, initial: string | null, allowPast: boolean): [string, (d: string) => void, string] {
-  const today = useToday(tz);
-  const [day, setDay] = useState(initial ?? today);
-  const seen = useRef(today);
-  useEffect(() => {
-    const was = seen.current;
-    if (was === today) return;
-    seen.current = today;
-    setDay((d) => (d === was || (!allowPast && d < today) ? today : d));
-  }, [today, allowPast]);
-  return [day, setDay, today];
 }
 
 /** Whether a selected date is no longer offered: before today, or after the window's end once the club's own window

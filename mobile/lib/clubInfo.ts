@@ -50,7 +50,7 @@ export type InfoPriceRule = { start_time: string; end_time: string; price_usd: n
 export type InfoMedia = { id: string; kind: "cover" | "logo" | "gallery"; path: string | null; external_url: string | null; caption: string | null; sort: number; width: number | null; height: number | null };
 
 export type ClubContact = { contact_phone: string | null; contact_email: string | null };
-export type ClubInfo = { club: ClubInfoRow; courts: InfoCourt[]; rules: InfoPriceRule[]; gallery: InfoMedia[]; logo?: string | null; contact: ClubContact | null };
+export type ClubInfo = { club: ClubInfoRow; courts: InfoCourt[]; rules: InfoPriceRule[]; gallery: InfoMedia[]; contact: ClubContact | null };
 
 /** 0081 added the club's phone and email. Read on their own: before the columns exist the answer is "no contact". */
 export function contactFrom(r: { data: unknown; error: { code?: string; message?: string } | null }): ClubContact | null {
@@ -77,7 +77,7 @@ export function useClubInfo(clubId: string | null) {
         supabase.from("clubs").select(CLUB_FIELDS).eq("id", clubId!).eq("active", true).single(),
         supabase.from("courts").select("id, name, sport, surface").eq("club_id", clubId!).eq("active", true).order("sort"),
         supabase.from("price_rules").select("start_time, end_time, price_usd, label, court_id, weekday_mask").eq("club_id", clubId!).order("start_time"),
-        supabase.from("club_media").select("id, kind, path, external_url, caption, sort, width, height").eq("club_id", clubId!).in("kind", ["gallery", "logo"]).order("sort"),   // WS3: the logo too
+        supabase.from("club_media").select("id, kind, path, external_url, caption, sort, width, height").eq("club_id", clubId!).eq("kind", "gallery").order("sort"),
       ]);
       for (const r of [club, courts, rules, media]) if (r.error) throw r.error;
       const contact = contactFrom(await supabase.from("clubs").select("contact_phone, contact_email").eq("id", clubId!).single());
@@ -85,8 +85,7 @@ export function useClubInfo(clubId: string | null) {
         club: club.data as unknown as ClubInfoRow,
         courts: (courts.data ?? []) as InfoCourt[],
         rules: (rules.data ?? []) as InfoPriceRule[],
-        gallery: ((media.data ?? []) as InfoMedia[]).filter((m) => m.kind === "gallery"),
-        logo: imageUrl(((media.data ?? []) as InfoMedia[]).find((m) => m.kind === "logo") ?? null),
+        gallery: (media.data ?? []) as InfoMedia[],
         contact,
       };
     },
@@ -112,31 +111,6 @@ export function useClubCovers(clubIds: string[]) {
     },
   });
 }
-
-/**
- * Club logos for a list of clubs, by club id (13 Dec, WS3). Clubs upload a logo on the website (club_media kind 'logo',
- * one per club, readable by everyone: "club_media: read"), but until now no app screen asked for it, so no logo ever
- * showed. One read for the whole list; clubs without a logo are absent (the screens draw the club's initials).
- */
-export function useClubLogos(clubIds: string[]) {
-  const ids = [...new Set(clubIds)].sort();
-  return useQuery({
-    queryKey: ["club-logos", ids.join(",")],
-    enabled: ids.length > 0,
-    staleTime: 10 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("club_media").select("club_id, path, external_url").eq("kind", "logo").in("club_id", ids);
-      if (error) throw error;
-      const out = new Map<string, string>();
-      for (const r of (data ?? []) as { club_id: string; path: string | null; external_url: string | null }[]) {
-        const u = imageUrl(r);
-        if (u) out.set(r.club_id, u);
-      }
-      return out;
-    },
-  });
-}
-
 
 /**
  * Where to fetch an image. Stored images live in the public club-media bucket; a cover that predates

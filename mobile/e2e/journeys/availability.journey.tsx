@@ -19,14 +19,13 @@ import { reserve } from "../../lib/reserve";
 import { reserveAsShown } from "./quoted";
 import type { DaySlot } from "../../lib/courts";
 import Booking from "../../app/booking/[id]";
-import { beirutDay, beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const CLUB = "c7000000-0000-4000-8000-0000000000c7";
 const NAME = "Synthetic Availability Club";
 const K1 = "c7100000-0000-4000-8000-0000000000c7";
 const P = (n: 7 | 8 | 9) => `a${n}000000-0000-4000-8000-0000000000a${n}`;
 const token = (id: string) => jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] });
-
+const beirutDay = (ahead: number) => new Date(Date.now() + 2 * 3600_000 + ahead * 86400_000).toISOString().slice(0, 10);
 const wrapper = ({ children }: { children: ReactNode }) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
@@ -182,7 +181,7 @@ when("order")("AV-6 §5 frozen listing on the real server: pages of one id; a cl
 when("0130")("AV-4 the price changes between what the player saw and the booking: the booking keeps the database's price, and the booking screen says it changed", async () => {
   signIn(P(7));
   const date = beirutDay(5);
-  const start = beirutAt(date, 10), end = new Date(start.getTime() + 60 * 60_000);
+  const start = new Date(`${date}T10:00:00+02:00`), end = new Date(start.getTime() + 60 * 60_000);
   const { data: seen } = await supabase.rpc("quote_price", { p_court: K1, p_start: start.toISOString(), p_end: end.toISOString() });
   expect(Number(seen)).toBe(25);
   await serviceInsert("price_rules", [{ club_id: CLUB, court_id: K1, start_time: "09:00", end_time: "12:00", price_usd: 40, label: "Changed" }]);

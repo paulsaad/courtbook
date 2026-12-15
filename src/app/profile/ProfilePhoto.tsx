@@ -29,11 +29,6 @@ export const PHOTO_RULES = {
  * initials. "Not approved" is shown only for the declined version: a new upload or a removal clears it.
  * Before 0111 the server answers without "state" and the photo is public at once, as before.
  */
-/** Uploads are open only when this deployment says so (`NEXT_PUBLIC_PHOTO_UPLOADS=on`, set at photo activation together
- *  with the database's `photo_uploads_paused = off`). Unset: the page states that photos are not available yet. */
-export const PHOTO_UPLOADS_OPEN = process.env.NEXT_PUBLIC_PHOTO_UPLOADS === "on";
-export const PHOTO_UNAVAILABLE = "Profile photos are not available yet.";
-
 export default function ProfilePhoto({ userId, initials, approved: approved0, pending: pending0 = null, declined: declined0 = null }:
   { userId: string; initials: string; approved: number | null; pending?: number | null; declined?: number | null }) {
   const [approved, setApproved] = useState(approved0);
@@ -101,7 +96,7 @@ export default function ProfilePhoto({ userId, initials, approved: approved0, pe
     }
   }
 
-  const ring = "h-28 w-28 rounded-full border-4 border-white shadow-[0_0_0_1px_#e1e7e4]";
+  const ring = "h-28 w-28 rounded-full border-4 border-white shadow-[0_0_0_1px_#e6e8e5]";
   const has = approved != null || pending != null;
   return (
     <div className="flex flex-col items-center gap-2">
@@ -112,21 +107,16 @@ export default function ProfilePhoto({ userId, initials, approved: approved0, pe
         // eslint-disable-next-line @next/next/no-img-element
         <img src={photoUrl(userId, approved)} alt="Your photo" width={112} height={112} className={`${ring} bg-grid object-cover`} />
       ) : (
-        <span className={`${ring} flex items-center justify-center bg-turf-soft text-[40px] font-semibold text-turf-ink`} aria-hidden="true">{initials}</span>
+        <span className={`${ring} flex items-center justify-center bg-turf text-[40px] font-extrabold text-white`} aria-hidden="true">{initials}</span>
       )}
       {pending != null && <p role="status" className="text-center text-sm font-medium text-ink">{PHOTO_TEXT.pending}</p>}
       {pending == null && declined != null && <p role="status" className="text-center text-sm font-medium text-cedar">{PHOTO_TEXT.declined}</p>}
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
-      {/* 0.9.0 (Paul, 13 Dec): while uploads are switched off the page says so instead of offering a button that can
-          only fail. Switched on together with the database setting when photo activation is authorized. */}
-      {!PHOTO_UPLOADS_OPEN && !has && <p role="status" className="text-center text-sm text-muted" data-testid="photo-unavailable">{PHOTO_UNAVAILABLE}</p>}
       <div className="flex gap-2">
-        {PHOTO_UPLOADS_OPEN && (
-          <button type="button" disabled={busy} onClick={() => void choose()} className="chip">
-            {busy ? "Saving…" : has ? "Change photo" : "Add a photo"}
-          </button>
-        )}
+        <button type="button" disabled={busy} onClick={() => void choose()} className="chip">
+          {busy ? "Saving…" : has ? "Change photo" : "Add a photo"}
+        </button>
         {has && <button type="button" disabled={busy} onClick={() => void remove()} className="chip text-cedar">Remove</button>}
       </div>
       {rules === "show" && (

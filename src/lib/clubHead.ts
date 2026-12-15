@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClubHead } from "@/app/club/[slug]/ClubHeader";
 import { allLoaded } from "./load";
 import { sportLabel } from "@/lib/labels";
-import { mediaUrl } from "@/lib/media";
 
 /** Header data for the club pages: town, sports (from active courts), price band. */
 export async function loadClubHead(supabase: SupabaseClient, club: { id: string; name: string; slug: string; open_time: string; close_time: string; location_url: string | null; town_id: string | null; is_demo?: boolean | null; lat?: number | string | null; lng?: number | string | null }): Promise<ClubHead> {
@@ -13,10 +12,6 @@ export async function loadClubHead(supabase: SupabaseClient, club: { id: string;
     supabase.from("price_rules").select("price_usd").eq("club_id", club.id),
     supabase.from("sports").select("code, name_en"),
   ]), "this club");
-  // the club's logo (A+, parity with the app): optional; a failed read leaves the initials
-  const logoRead = await supabase.from("club_media").select("path, external_url").eq("club_id", club.id).eq("kind", "logo").order("sort").limit(1)
-    .then((r) => r, () => ({ data: null }));
-  const logoRow = ((logoRead.data ?? []) as { path: string | null; external_url: string | null }[])[0];
   const names = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((s) => [s.code, s.name_en]));
   const prices = ((rules ?? []) as { price_usd: number }[]).map((r) => Number(r.price_usd));
   const t = town as unknown as { name_en: string; districts: { name_en: string } | null } | null;
@@ -27,6 +22,5 @@ export async function loadClubHead(supabase: SupabaseClient, club: { id: string;
     sports: ((sports ?? []) as string[]).map((c) => sportLabel(c, names.get(c))),
     priceMin: prices.length ? Math.min(...prices) : null, priceMax: prices.length ? Math.max(...prices) : null,
     is_demo: club.is_demo ?? false,
-    logo: logoRow && (logoRow.path || logoRow.external_url) ? mediaUrl(logoRow) : null,
   };
 }

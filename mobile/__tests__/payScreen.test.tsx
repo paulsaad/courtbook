@@ -157,8 +157,7 @@ it("a demo club's simulated provider is labelled as test mode", async () => {
 it("a Model 1 (court and fee online) payment is not handled here: the website", async () => {
   held("simulated", "court_and_fee");
   await open();
-  expect(screen.getByText("Payment can't be completed in the app")).toBeTruthy();
-  expect(screen.queryByText(/website/)).toBeNull();
+  expect(screen.getByText("Finish this booking on the website")).toBeTruthy();
   expect(mockServer.sent).toEqual([]);
 });
 

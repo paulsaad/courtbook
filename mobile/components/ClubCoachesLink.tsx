@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { coachesAt, useCoaches } from "../lib/coaches";
-import { color, font, radius, space, TOUCH, elevation } from "../lib/theme";
+import { color, font, radius, space, TOUCH } from "../lib/theme";
 
 /**
  * On a club's Info tab: "Coaches at this club" when the club has approved coaches (signed-in players only, as the
@@ -33,7 +33,7 @@ export function ClubCoachesLink({ clubId, signedIn }: { clubId: string; signedIn
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: space.lg, paddingTop: space.md },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
   title: { fontFamily: font.semibold, fontSize: 16, color: color.ink },
 });

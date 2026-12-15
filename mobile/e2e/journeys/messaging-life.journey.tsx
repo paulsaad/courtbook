@@ -7,11 +7,10 @@ import { screen, waitFor } from "@testing-library/react-native";
 import { noticeTarget } from "../../lib/activity";
 import { msgs, openChat, say, seeText, device } from "./messagingHelpers";
 import { net, serviceInsert, serviceUpdate, texts } from "./fixtures";
-import { beirutAt } from "../beirut";   // club time, DST-safe (14 Dec, T2)
 
 const E = (n: number) => `e${n}000000-0000-4000-8000-0000000000e${n}`;
 const G = "9d000000-0000-4000-8000-0000000000d1";
-const at = (days: number, hh: string) => { return beirutAt(new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10), Number(hh.slice(0, 2)), Number(hh.slice(3, 5))).toISOString(); };
+const at = (days: number, hh: string) => { const d = new Date(Date.now() + days * 86400_000); return `${d.toISOString().slice(0, 10)}T${hh}:00+02:00`; };
 const LONG = "Synthetic Alexandra-Marie Haddad-Khoury Abi-Nader of Batroun North";
 
 beforeAll(async () => {

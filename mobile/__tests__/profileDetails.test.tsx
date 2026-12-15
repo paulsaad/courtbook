@@ -33,7 +33,7 @@ jest.mock("../lib/buildInfo", () => ({ currentBuild: () => [] }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "live" }));
 jest.mock("../lib/activity", () => ({ useActivity: () => ({ data: [] }), unreadCount: () => 0, badgeText: () => null }));
 jest.mock("../lib/safety", () => ({ useSafety: () => ({ available: false }) }));
-jest.mock("../lib/testFaults", () => ({ FAULT_LABEL: {}, currentFault: () => "off", faultRefusal: () => null, faultsAvailable: () => false, setFault: jest.fn(), subscribeFault: () => () => {} }));
+jest.mock("../lib/testFaults", () => ({ FAULT_LABEL: {}, currentFault: () => "off", faultsAvailable: () => false, setFault: jest.fn(), subscribeFault: () => () => {} }));
 jest.mock("../lib/crash", () => ({ E2E_PROBES: false, crashNatively: jest.fn(), sendPrivacyProbe: jest.fn(), sendTestReport: jest.fn() }));
 jest.mock("../components/BlockedPlayers", () => ({ BlockedPlayers: () => null }));
 jest.mock("../components/DeleteAccount", () => { const { Text } = jest.requireActual("react-native"); return { DeleteAccount: () => <Text>Delete my account</Text> }; });
