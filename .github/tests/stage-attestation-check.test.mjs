@@ -3,7 +3,7 @@
 // PROVEN; every single planted defect must not be, each for its intended reason (SHOW_REASONS=1 prints them).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { evaluate, pairsDigest, newestById, latestStarted, STAGING_REF, RELEASE_BRANCH, WORKFLOW_PATH, RECORD_PATH, PRODUCER_PATH } from "../scripts/stage-attestation-check.mjs";
+import { evaluate, pairsDigest, newestById, latestStarted, latestFinished, STAGING_REF, RELEASE_BRANCH, WORKFLOW_PATH, RECORD_PATH, PRODUCER_PATH } from "../scripts/stage-attestation-check.mjs";
 
 const NOW = Date.parse("2026-12-16T10:00:00Z");
 const MIG = ["0001_init.sql", "0135_push_token_possession.sql", "0136_club_roles.sql", "0149_internal_helper_grants.sql"];
@@ -94,9 +94,13 @@ refused("rerun: an OLD run re-run today on an old revision", (g) => addRun(g, "5
 refused("rerun: an OLD run re-run today whose read shows 0136 (the database moved)", (g) => { const p = PAIRS.slice(0, 3); addRun(g, "50000000001", { run_attempt: 2, run_started_at: "2026-12-16T09:30:00Z" }, att("50000000001", { run_attempt: "2", read_at: "2026-12-16T09:31:00Z", applied_pairs: p, applied: p.map(([n]) => n), applied_count: 3, applied_sha256: pairsDigest(p), stage: "0136" })); }, "contradicted");
 refused("rerun: the newest run by ID has no artifact, an older run re-run later is fresh and good", (g) => { addRun(g, LATER, {}, null); addRun(g, "50000000001", { run_attempt: 2, run_started_at: "2026-12-16T09:30:00Z" }, att("50000000001", { run_attempt: "2", read_at: "2026-12-16T09:31:00Z" })); }, "unverifiable", /50100000009: no stage attestation/);
 refused("rerun: an OLD run re-run today, attempt still in progress", (g) => addRun(g, "50000000001", { run_attempt: 2, status: "in_progress", conclusion: null, run_started_at: "2026-12-16T09:30:00Z" }, null), "unverifiable", /not finished/);
+refused("rerun: an OLD run re-run that STARTED before the named run but FINISHED after it, on an old revision", (g) => addRun(g, "50000000001", { run_attempt: 2, run_started_at: "2026-12-16T07:50:00Z", updated_at: "2026-12-16T09:40:00Z", head_sha: "a".repeat(40) }, att("50000000001", { run_attempt: "2", sha: "a".repeat(40), read_at: "2026-12-16T09:39:00Z" }), [".github/workflows/staging-db.yml"]), "contradicted", /latest run 50000000001: it ran commit/);
+refused("rerun: an OLD run re-run that started before the named run, finished after it, and read 0136", (g) => { const p = PAIRS.slice(0, 3); addRun(g, "50000000001", { run_attempt: 2, run_started_at: "2026-12-16T07:50:00Z", updated_at: "2026-12-16T09:40:00Z" }, att("50000000001", { run_attempt: "2", read_at: "2026-12-16T09:39:00Z", applied_pairs: p, applied: p.map(([n]) => n), applied_count: 3, applied_sha256: pairsDigest(p), stage: "0136" })); }, "contradicted", /latest run 50000000001 attestation/);
+ok("an OLD run re-run that started before and finished after the named run, on this revision with the same set", (g) => addRun(g, "50000000001", { run_attempt: 2, run_started_at: "2026-12-16T07:50:00Z", updated_at: "2026-12-16T09:40:00Z" }, att("50000000001", { run_attempt: "2", read_at: "2026-12-16T09:39:00Z" })));
 test("latest = newest by ID, and the attempt that started last", () => {
   assert.equal(String(newestById([run(APPLY), run(NAMED), run("40000000001")]).id), NAMED);
   assert.equal(String(latestStarted([run(NAMED), run("40000000001", { run_started_at: "2026-12-16T09:00:00Z", run_attempt: 2 })]).id), "40000000001");
+  assert.equal(String(latestFinished([run(NAMED, { updated_at: "2026-12-16T08:00:00Z" }), run("40000000001", { run_started_at: "2026-12-16T07:00:00Z", updated_at: "2026-12-16T09:00:00Z" })]).id), "40000000001");
 });
 
 // --- B provenance (whole revision + producer blobs)

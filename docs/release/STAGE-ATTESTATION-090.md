@@ -66,7 +66,7 @@ The independent review of 15 Dec kept three of Aux's rules that are stronger tha
 2. **History, the named run and the latest runs.**
    - **The whole history is read:** every page of the workflow's runs. The number of runs read equals GitHub's `total_count`, and no run appears twice. Otherwise: unverifiable or contradicted.
    - **No staging-db run anywhere is queued or in progress:** unverifiable.
-   - **The runs examined:** the named run, the newest run by run ID, and the run whose latest attempt **started** last. A rerun of an old run therefore counts as the latest evidence and must itself be proven.
+   - **The runs examined:** the named run, the newest run by run ID, the run whose latest attempt **started** last, and the run whose latest attempt **finished** last (`updated_at`). A rerun of an old run therefore counts as the latest evidence, however it overlapped the others, and must itself be proven.
    - **Each examined run's detail agrees with its history entry:** the same commit, workflow, branch and event, or contradicted; the same attempt and status, or unverifiable (it changed while being read).
    - **Each examined run** is this repository's `staging-db.yml`, `workflow_dispatch`, on `int/pilot-26nov-staging`, at its **latest attempt**, and that attempt is `completed`.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The WHOLE mobile-build.yml, run locally with fake EAS operations (shared contract docs/release/STAGE-ATTESTATION-090.md
 # §3–§4; review of 15 Dec: "execute the actual integrated build workflow with fake EAS operations").
-#   bash .github/tests/build-workflow-run.sh [--only <scenario>]...
+#   [KEEP_LOGS=<dir>] bash .github/tests/build-workflow-run.sh [--only <scenario>]...
 # Run from a CLEAN checkout of the FROZEN commit (promoted, numbered, stage record still staging=0135), with lockfile-
 # exact node_modules at the root and in mobile/ and a local PostgreSQL. Never touches GitHub, EAS, Expo, a website,
 # staging or live. It leaves the checkout at the frozen commit.
@@ -58,6 +58,7 @@ mkdir -p "$work/att"
 produce "$work/att/apply.json" $APPLY 1 "$FROZEN" apply
 produce "$work/att/named.json" $NAMED 1 "$FROZEN" stage_attest
 produce "$work/att/named2.json" $NAMED 2 "$FROZEN" stage_attest
+sleep 2   # the reruns below read the database after the named run did (a later database clock)
 produce "$work/att/old2.json" $OLD 2 "$FROZEN^" check
 pg -d stage_wf -c "delete from staging_meta.applied where name >= '0137'" >/dev/null
 produce "$work/att/at0136.json" $OLD 2 "$FROZEN" check
@@ -148,9 +149,11 @@ esac
 SH
 cat > "$B/npm" <<SH
 #!/usr/bin/env bash
-# npm ci: verify the installed tree is exactly the lockfile (version per path), instead of reinstalling it
-if [ "\${1:-}" = ci ]; then
-  python3 -I - "\$PWD" <<'PY'
+# npm ci: the installed tree must be exactly the lockfile (version per path). Where node_modules is installed it is
+# verified, not reinstalled. Where there is none (check-bundle.sh's isolated copy of mobile/), and package-lock.json is
+# byte for byte a workspace lockfile whose installed tree verifies, that tree is hard-linked in: the same files a fresh
+# npm ci would write, without the disk space. Anything else fails.
+verify() { python3 -I - "\$1" <<'PY2'
 import json, sys, os
 d = sys.argv[1]
 lock = json.load(open(os.path.join(d, "package-lock.json")))["packages"]
@@ -160,14 +163,24 @@ missing = [p for p, v in lock.items() if p and not v.get("optional") and not v.g
 if bad: sys.exit(f"npm ci (verified): {len(bad)} installed packages are not the lockfile's: {bad[:5]}")
 if missing: sys.exit(f"npm ci (verified): {len(missing)} lockfile packages are not installed: {missing[:5]}")
 print(f"npm ci (verified, not reinstalled): {len(hidden)} installed packages = package-lock.json in {d}")
-PY
-  exit \$?
+PY2
+}
+if [ "\${1:-}" = ci ]; then
+  if [ -d node_modules ]; then verify "\$PWD"; exit \$?; fi
+  for src in "$root" "$root/mobile"; do
+    if cmp -s package-lock.json "\$src/package-lock.json" && verify "\$src" >/dev/null; then
+      cp -al "\$src/node_modules" node_modules && verify "\$PWD" && echo "npm ci (lockfile byte-identical to \$src): its verified tree hard-linked in"; exit \$?
+    fi
+  done
+  echo "npm ci shim: no verified tree for this lockfile; a real install is needed" >&2; exit 1
 fi
 exec "$REAL_NPM" "\$@"
 SH
 cat > "$B/sudo" <<SH
 #!/usr/bin/env bash
-exec "$REAL_SUDO" env "PATH=\$PATH" "\$@"
+# sudo's own options first (-u postgres …), then the command with this PATH (so systemctl below is found)
+opts=(); while [ \$# -gt 0 ] && [ "\${1#-}" != "\$1" ]; do case "\$1" in -u|-g) opts+=("\$1" "\$2"); shift 2;; *) opts+=("\$1"); shift;; esac; done
+exec "$REAL_SUDO" "\${opts[@]}" env "PATH=\$PATH" "\$@"
 SH
 cat > "$B/systemctl" <<'SH'
 #!/usr/bin/env bash
@@ -193,16 +206,22 @@ globalThis.fetch = async (input, init) => {
 JS
 
 # ---- 4. scenarios -------------------------------------------------------------------------------------------------
-fixture() { # fixture NAME [python edits] → fixture dir. Genuine: the red apply run 30 min ago, the named stage_attest run 10 min ago
+fixture() { # fixture NAME [python edits] → fixture dir. Genuine: the red apply run and the named stage_attest run, each started
+            # one minute before its own attestation's read_at (the producer's database clock)
   local f=$work/fix-$1; mkdir -p "$f"
   python3 -I - "$f" "$work/att" "$FROZEN" "${2:-}" <<'PY'
 import json, sys, datetime
 f, att, frozen, edit = sys.argv[1:5]
 now = datetime.datetime.now(datetime.timezone.utc); iso = lambda m: (now - datetime.timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:%SZ")
 A = lambda n: json.load(open(f"{att}/{n}.json"))
-def run(i, sha, m, **kw): return {"id": int(i), "repository": {"full_name": "paulsaad/courtbook"}, "path": ".github/workflows/staging-db.yml", "event": "workflow_dispatch",
-    "head_branch": "int/pilot-26nov-staging", "status": "completed", "conclusion": "success", "head_sha": sha, "run_attempt": 1, "run_started_at": iso(m), **kw}
-runs = {"50100000001": run("50100000001", frozen, 30, conclusion="failure"), "50100000005": run("50100000005", frozen, 10)}
+def before(a, m=1):  # m minutes before an attestation's read_at
+    t = datetime.datetime.strptime(a["read_at"], "%Y-%m-%dT%H:%M:%SZ") - datetime.timedelta(minutes=m)
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+def plus(t, m): return (datetime.datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ") + datetime.timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:%SZ")
+def run(i, sha, start, **kw): return {"id": int(i), "repository": {"full_name": "paulsaad/courtbook"}, "path": ".github/workflows/staging-db.yml", "event": "workflow_dispatch",
+    "head_branch": "int/pilot-26nov-staging", "status": "completed", "conclusion": "success", "head_sha": sha, "run_attempt": 1, "run_started_at": start,
+    "updated_at": plus(start, 2), **kw}
+runs = {"50100000001": run("50100000001", frozen, before(A("apply"), 2), conclusion="failure"), "50100000005": run("50100000005", frozen, before(A("named")))}
 atts = {"stage-attestation-50100000001-1": A("apply"), "stage-attestation-50100000005-1": A("named")}
 detail = {}; page_size, total_extra, drop_pages = 100, 0, 0
 exec(edit)
@@ -214,7 +233,7 @@ for i, r in runs.items(): json.dump({**r, **detail.get(i, {})}, open(f"{f}/run-{
 for n, a in atts.items(): json.dump(a, open(f"{f}/{n}.json", "w"))
 PY
   echo "$f"; }
-scenario() { # scenario NAME BUILD_COMMIT FIXDIR WANT(build|stop)
+scenario() { # scenario NAME BUILD_COMMIT FIXDIR WANT(build|stop) [the reason a stop must give (extended regex)]
   if [ ${#ONLY[@]} -gt 0 ] && [[ ! " ${ONLY[*]} " =~ " $1 " ]]; then return; fi
   local log=$work/run-$1; mkdir -p "$log"
   git checkout -q --detach "$2"
@@ -237,28 +256,30 @@ scenario() { # scenario NAME BUILD_COMMIT FIXDIR WANT(build|stop)
       pass=$((pass+1)); echo "ok   $1: reached the fake eas build once (android, staging profile) [$res; ${secs}s]"; echo "       ↳ $why"
     else fail=$((fail+1)); echo "FAIL $1: wanted the build [rc $rc; eas build calls $builds; $res]"; grep -E '^\s+-- failure|::error::' "$log/out.txt" | head -8 | sed 's/^/     /'; fi
   else
-    if [ $rc != 0 ] && [ "$builds" = 0 ] && [[ "$res" == *"database-stage=failure"* ]] && [[ "$res" == *"build=skipped"* ]]; then
+    if [ $rc != 0 ] && [ "$builds" = 0 ] && [[ "$res" == *"database-stage=failure"* ]] && [[ "$res" == *"build=skipped"* ]] && { [ -z "${5:-}" ] || grep -qE "::error::.*($5)" "$log/out.txt"; }; then
       pass=$((pass+1)); echo "ok   $1: stopped in database-stage; build job never ran; no eas build [$res]"; echo "       ↳ $why"
-    else fail=$((fail+1)); echo "FAIL $1: wanted a stop [rc $rc; eas build calls $builds; $res]"; grep -E '::error::' "$log/out.txt" | head -4 | sed 's/^/     /'; fi
+    else fail=$((fail+1)); echo "FAIL $1: wanted a stop${5:+ for: $5} [rc $rc; eas build calls $builds; $res]"; grep -E '::error::' "$log/out.txt" | head -4 | sed 's/^/     /'; fi
   fi
-  cp "$log/out.txt" "$work/../build-workflow-$1.log" 2>/dev/null || true
+  if [ -n "${KEEP_LOGS:-}" ]; then mkdir -p "$KEEP_LOGS"; cp "$log/out.txt" "$KEEP_LOGS/$1.log"; cp "$log/eas.log" "$KEEP_LOGS/$1.eas.log"; cp "$log/report.json" "$KEEP_LOGS/$1.report.json" 2>/dev/null; fi
   git checkout -q --detach "$FROZEN"; }
 N="atts['stage-attestation-50100000005-1']"; RN="runs['50100000005']"
 scenario genuine         "$BUILD"        "$(fixture genuine)" build
-scenario decision8_red   "$BUILD_APPLY"  "$(fixture red "del runs['50100000005'], atts['stage-attestation-50100000005-1']; runs['50100000001']['run_started_at']=iso(12)")" build
-scenario no_artifact     "$BUILD"        "$(fixture noart "del $N")" stop
-scenario pairs_tampered  "$BUILD"        "$(fixture tamper "$N['applied_pairs'][140][1]='0000000'")" stop
-scenario failed_read     "$BUILD"        "$(fixture okfalse "$N=A('okfalse'); $RN['conclusion']='failure'")" stop
-scenario stale_30h       "$BUILD"        "$(fixture stale "$RN['run_started_at']=iso(1800); runs['50100000001']['run_started_at']=iso(1900)")" stop
-scenario older_rerun_old_revision "$BUILD" "$(fixture oldrev "runs['50000000001']=run('50000000001', frozen + '^', 2, run_attempt=2); runs['50000000001']['head_sha']=__import__('subprocess').run(['git','rev-parse',frozen+'^'],capture_output=True,text=True).stdout.strip(); atts['stage-attestation-50000000001-2']=A('old2'); atts['stage-attestation-50000000001-2']['sha']=runs['50000000001']['head_sha']")" stop
-scenario older_rerun_db_moved "$BUILD"   "$(fixture oldmoved "runs['50000000001']=run('50000000001', frozen, 2, run_attempt=2); atts['stage-attestation-50000000001-2']=A('at0136')")" stop
-scenario newest_without_evidence "$BUILD" "$(fixture newest "runs['50100000009']=run('50100000009', frozen, 5); runs['50000000001']=run('50000000001', frozen, 2, run_attempt=2); atts['stage-attestation-50000000001-2']=A('named2'); atts['stage-attestation-50000000001-2'].update(run_id='50000000001')")" stop
-scenario stale_attempt   "$BUILD"        "$(fixture attempt "$RN.update(run_attempt=2, run_started_at=iso(5))")" stop
-scenario history_incomplete "$BUILD"     "$(fixture lost "page_size = 1; drop_pages = 1")" stop
-scenario history_inconsistent "$BUILD"   "$(fixture incons "detail['50100000005'] = {'head_sha': '$BADPROD'}")" stop
-scenario run_in_progress "$BUILD"        "$(fixture busy "runs['50100000009']=run('50100000009', frozen, 1, status='in_progress', conclusion=None)")" stop
-scenario other_producer  "$BUILD"        "$(fixture prod "$RN['head_sha']='$BADPROD'; $N['sha']='$BADPROD'")" stop
-scenario unrelated_change "$BUILD_EXTRA" "$(fixture genuine2)" stop
-scenario untrue_digest   "$BUILD_BADDIG" "$(fixture genuine3)" stop
+scenario decision8_red   "$BUILD_APPLY"  "$(fixture red "del runs['50100000005'], atts['stage-attestation-50100000005-1']")" build
+scenario no_artifact     "$BUILD"        "$(fixture noart "del $N")" stop 'no stage attestation for its latest attempt \(stage-attestation-50100000005-1\)'
+scenario pairs_tampered  "$BUILD"        "$(fixture tamper "$N['applied_pairs'][140][1]='0000000'")" stop 'is not the digest of its own pairs'
+scenario failed_read     "$BUILD"        "$(fixture okfalse "$N=A('okfalse'); $RN['conclusion']='failure'")" stop 'is a failed read'
+# the database clock cannot be moved here: this attestation's read_at (only) is set 30 h back, and its run started before
+scenario stale_30h       "$BUILD"        "$(fixture stale "$N['read_at']=iso(1800); $RN['run_started_at']=iso(1801); runs['50100000001']['run_started_at']=iso(1900)")" stop 'was read 30\.[0-9] h ago'
+scenario older_rerun_old_revision "$BUILD" "$(fixture oldrev "o=__import__('subprocess').run(['git','rev-parse',frozen+'^'],capture_output=True,text=True).stdout.strip(); a=A('old2'); a['sha']=o; runs['50000000001']=run('50000000001', o, before(a, 1/60), run_attempt=2); atts['stage-attestation-50000000001-2']=a")" stop 'latest run 50000000001: it ran commit [0-9a-f]+, which differs from this build'
+scenario older_rerun_overlapping "$BUILD" "$(fixture overlap "o=__import__('subprocess').run(['git','rev-parse',frozen+'^'],capture_output=True,text=True).stdout.strip(); a=A('old2'); a['sha']=o; runs['50000000001']=run('50000000001', o, before(A('named'), 3), run_attempt=2, updated_at=plus(a['read_at'], 1)); atts['stage-attestation-50000000001-2']=a")" stop 'latest run 50000000001: it ran commit [0-9a-f]+, which differs from this build'
+scenario older_rerun_db_moved "$BUILD"   "$(fixture oldmoved "a=A('at0136'); runs['50000000001']=run('50000000001', frozen, before(a, 1/60), run_attempt=2); atts['stage-attestation-50000000001-2']=a")" stop 'latest run 50000000001 attestation: the recorded set \(128, stage 0136\)'
+scenario newest_without_evidence "$BUILD" "$(fixture newest "a=A('named2'); a['run_id']='50000000001'; runs['50100000009']=run('50100000009', frozen, before(A('named'), -0.5)); runs['50000000001']=run('50000000001', frozen, before(a), run_attempt=2); atts['stage-attestation-50000000001-2']=a")" stop 'latest run 50100000009: no stage attestation for its latest attempt'
+scenario stale_attempt   "$BUILD"        "$(fixture attempt "$RN.update(run_attempt=2)")" stop 'no stage attestation for its latest attempt \(stage-attestation-50100000005-2\)'
+scenario history_incomplete "$BUILD"     "$(fixture lost "page_size = 1; drop_pages = 1")" stop 'run history is incomplete'
+scenario history_inconsistent "$BUILD"   "$(fixture incons "detail['50100000005'] = {'head_sha': '$BADPROD'}")" stop 'head_sha in the history .* differs from its detail'
+scenario run_in_progress "$BUILD"        "$(fixture busy "runs['50100000009']=run('50100000009', frozen, iso(0), status='in_progress', conclusion=None)")" stop 'not finished: 50100000009'
+scenario other_producer  "$BUILD"        "$(fixture prod "$RN['head_sha']='$BADPROD'; $N['sha']='$BADPROD'")" stop 'besides the stage record: .github/scripts/stage-attest.sh'
+scenario unrelated_change "$BUILD_EXTRA" "$(fixture genuine2)" stop 'besides the stage record: docs/AFTER-FREEZE.md'
+scenario untrue_digest   "$BUILD_BADDIG" "$(fixture genuine3)" stop 'is not the record.s \(abab'
 echo "build-workflow-run: $pass ok, $fail failed"
 [ "$fail" = 0 ]

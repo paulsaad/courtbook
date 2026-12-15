@@ -12,8 +12,8 @@
 //     stage-attestation-${{ github.run_id }}-${{ github.run_attempt }}
 //  H  history is complete and consistent: every page of the workflow's runs was read (count = total_count), no run
 //     listed twice; the named run and the latest are in that list and their detail agrees with it
-//  A  the named run and the LATEST runs (the newest by run ID, and the run whose latest attempt started last: an old
-//     run re-run counts) are each this repository's staging-db.yml, workflow_dispatch, on the release branch, at their
+//  A  the named run and the LATEST runs (the newest by run ID, the run whose latest attempt started last and the run
+//     whose latest attempt finished last: an old run re-run counts, however its attempt overlapped the others) are each this repository's staging-db.yml, workflow_dispatch, on the release branch, at their
 //     latest attempt, completed (any conclusion: decision 8); no staging-db run anywhere is queued or in progress
 //  B  provenance: each run's commit differs from the build commit in nothing but the stage record (workflow, producer,
 //     gates, CA, migrations, preflights, manifest all the build's), and the attestation's producer blobs are the
@@ -56,6 +56,9 @@ export const pairsDigest = (pairs) => createHash("sha256").update(pairs.map(([n,
 /** the newest run by run ID, and the run whose latest attempt started last (ties: the higher ID) */
 export const newestById = (runs) => [...(runs ?? [])].sort((a, b) => Number(b.id) - Number(a.id))[0];
 export const latestStarted = (runs) => [...(runs ?? [])].sort((a, b) => started(b) - started(a) || Number(b.id) - Number(a.id))[0];
+const updated = (r) => Date.parse(r?.updated_at ?? "") || 0;
+/** the run whose latest attempt finished last: an old run re-run that started before the named run but ended after it */
+export const latestFinished = (runs) => [...(runs ?? [])].sort((a, b) => updated(b) - updated(a) || Number(b.id) - Number(a.id))[0];
 
 export function parseRecord(text) {
   const out = { problems: [] };
@@ -181,7 +184,7 @@ export function evaluate({ recordText, build, runs, runsMeta, runInfo, attestati
 
   if (!rec.problems.length) {
     const namedRes = checkRun(rec.staging_attested_run_id, "named");
-    const latest = [...new Map([newestById(list), latestStarted(list)].filter(Boolean).map((r) => [String(r.id), r])).values()];
+    const latest = [...new Map([newestById(list), latestStarted(list), latestFinished(list)].filter(Boolean).map((r) => [String(r.id), r])).values()];
     if (!latest.length) unver.push("no Staging database run found");
     for (const l of latest) {
       const res = String(l.id) === rec.staging_attested_run_id ? namedRes : checkRun(String(l.id), "latest");
@@ -203,7 +206,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const recordText = readFileSync(recFile, "utf8");
   const named = (recordText.match(/^staging_attested_run_id=(\d+)$/m) || [])[1];
   const list = Array.isArray(runs) ? runs : [];
-  const ids = new Set([named, newestById(list)?.id, latestStarted(list)?.id].filter(Boolean).map(String));
+  const ids = new Set([named, newestById(list)?.id, latestStarted(list)?.id, latestFinished(list)?.id].filter(Boolean).map(String));
   const runInfo = {}, attestation = {}, revDiff = {};
   for (const id of ids) {
     runInfo[id] = readJson(path.join(dir, `run-${id}.json`)) ?? undefined;

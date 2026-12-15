@@ -6,8 +6,8 @@
 # Run from the checkout of the build commit. Anything that cannot be fetched is left out: the check then answers
 # "unverifiable" (never a pass).
 #   runs.json, runs-meta.json  EVERY staging-db run (all pages) and GitHub's total_count, to prove nothing was missed
-#   run-<id>.json            the named run (staging_attested_run_id), the newest run by ID and the run whose latest
-#                            attempt started last (an old run re-run today)
+#   run-<id>.json            the named run (staging_attested_run_id), the newest run by ID, and the runs whose latest
+#                            attempt started last and finished last (an old run re-run, however it overlapped)
 #   revdiff-<id>.txt         paths that differ between that run's commit and the build commit (its commit is fetched
 #                            without file contents; only trees are compared)
 #   attestation-<id>.json    the LATEST attempt's artifact only: stage-attestation-<id>-<run_attempt>
@@ -53,6 +53,8 @@ if m: out.add(m.group(1))
 if r:
     out.add(str(max(r, key=lambda x: int(x["id"]))["id"]))
     out.add(str(max(r, key=lambda x: (t(x), int(x["id"])))["id"]))
+    u = lambda x: datetime.fromisoformat((x.get("updated_at") or "1970-01-01T00:00:00Z").replace("Z", "+00:00")).timestamp()
+    out.add(str(max(r, key=lambda x: (u(x), int(x["id"])))["id"]))
 print(" ".join(sorted(out)))
 PY
 )
