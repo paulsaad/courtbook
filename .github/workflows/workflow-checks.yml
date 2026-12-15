@@ -51,6 +51,8 @@ jobs:
         run: python3 .github/tests/staging-db-order.py
       - name: Staging database workflow TLS (real handshakes with a throwaway local server and test CAs)
         run: bash .github/tests/staging-db-tls.sh
+      - name: Staging stage attestation and stage record (throwaway local server; one read-only transaction; consistent, stale, unknown)
+        run: bash .github/tests/stage-attestation.sh
       - name: Which EAS environment, database and switches each app gets; nothing changed when refused
         run: bash .github/scripts/eas-app-env.test.sh
       - name: Live and pilot crash reporting stays off unless LIVE_CRASH_REPORTING is exactly "on" (fake eas)

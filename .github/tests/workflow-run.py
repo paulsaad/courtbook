@@ -9,7 +9,8 @@ current directory). Used by the staging rehearsal to test the WHOLE staging-db.y
   python3 .github/tests/workflow-run.py <workflow.yml> --report <file.json> [--input k=v]... [--secret K=V]...
          [--env-secret <environment>:K=V]...
          [--env K=V]...        (the runner's own environment for every step: PATH, GITHUB_API_URL, test plumbing)
-         [--github k=v]...     (github.<k>: sha, ref_name, repository, token)
+         [--github k=v]...     (github.<k>: sha, ref_name, repository, token, run_id, run_number, run_attempt)
+         [--artifacts <dir>]   (actions/upload-artifact steps copy their path to <dir>/<name>; without it they are skipped)
 
 Prints each step as it runs (ran/skipped, outcome) and writes a JSON report: jobs, steps (name, id, ran, outcome),
 outputs. Exit 0 when every job succeeded, 1 otherwise. Never reads the caller's environment beyond HOME and LANG.
@@ -38,10 +39,13 @@ args = sys.argv[1:]
 wf_path = args[0]
 opts = {"--input": [], "--secret": [], "--env-secret": [], "--env": [], "--github": []}
 report_path = None
+artifacts_dir = None
 i = 1
 while i < len(args):
     if args[i] == "--report":
         report_path = args[i + 1]
+    elif args[i] == "--artifacts":
+        artifacts_dir = args[i + 1]
     else:
         opts[args[i]].append(args[i + 1])
     i += 2
@@ -57,7 +61,8 @@ for name, spec in (ON.get("workflow_dispatch") or {}).get("inputs", {}).items():
     INPUTS.setdefault(name, "" if spec.get("default") is None else str(spec.get("default")))
 WORKSPACE = os.getcwd()
 GITHUB = {"workspace": WORKSPACE, "sha": "0" * 40, "ref_name": "rehearsal", "ref": "refs/heads/rehearsal",
-          "repository": "o/r", "token": "rehearsal-token", "event_name": "workflow_dispatch"}
+          "repository": "o/r", "token": "rehearsal-token", "event_name": "workflow_dispatch",
+          "run_id": "1000001", "run_number": "1", "run_attempt": "1"}
 GITHUB.update(GH)
 
 # ---- expressions ------------------------------------------------------------------------------------------------
@@ -90,6 +95,8 @@ class Ctx:
             return {**SECRETS, **ENV_SECRETS.get(self.environment, {})}.get(parts[1], "")
         if root == "github":
             return GITHUB.get(parts[1], "")
+        if root == "runner":
+            return {"temp": RUNNER_TEMP, "os": "Linux"}.get(parts[1], "")
         if root == "steps":
             st = self.steps.get(parts[1])
             if st is None:
@@ -260,6 +267,8 @@ for jn in W["jobs"]:
 report = {"jobs": {}}
 done = {}
 tmp = tempfile.mkdtemp(prefix="wfrun.")
+RUNNER_TEMP = os.path.join(tmp, "runner-temp")
+os.makedirs(RUNNER_TEMP)
 for jn in order:
     job = W["jobs"][jn]
     needs = job.get("needs") or []
@@ -288,6 +297,22 @@ for jn in order:
             rows.append({"name": name, "id": st.get("id"), "ran": False, "outcome": "skipped"})
             print(f"   -- skipped  {name}")
             continue
+        if "uses" in st and st["uses"].startswith("actions/upload-artifact") and artifacts_dir:
+            w_ = {k: interpolate(v, ctx) for k, v in (st.get("with") or {}).items()}
+            src, dst = w_.get("path", ""), os.path.join(artifacts_dir, w_.get("name", "artifact"))
+            if os.path.isfile(src):
+                os.makedirs(dst, exist_ok=True)
+                import shutil
+                shutil.copy(src, dst)
+                outcome = "success"
+            else:
+                outcome = "failure" if w_.get("if-no-files-found", "warn") == "error" else "success"
+            steps[sid] = {"outcome": outcome, "conclusion": outcome, "outputs": {}}
+            rows.append({"name": name, "id": st.get("id"), "ran": True, "outcome": outcome, "artifact": w_.get("name")})
+            print(f"   -- {outcome:8} {name} (artifact {w_.get('name')})")
+            if outcome != "success":
+                failed = True
+            continue
         if "uses" in st:
             steps[sid] = {"outcome": "success", "conclusion": "success", "outputs": {}}
             rows.append({"name": name, "id": st.get("id"), "ran": False, "outcome": "uses (not run here)"})
@@ -300,7 +325,8 @@ for jn in order:
         env = {"HOME": os.environ.get("HOME", "/tmp"), "LANG": os.environ.get("LANG", "C.UTF-8"), "CI": "true",
                "GITHUB_ACTIONS": "true", "GITHUB_WORKSPACE": WORKSPACE, "GITHUB_SHA": GITHUB["sha"],
                "GITHUB_REF": GITHUB["ref"], "GITHUB_REF_NAME": GITHUB["ref_name"], "GITHUB_REPOSITORY": GITHUB["repository"],
-               "RUNNER_TEMP": tmp, "GITHUB_OUTPUT": out_f, "GITHUB_ENV": env_f, "GITHUB_STEP_SUMMARY": sum_f}
+               "RUNNER_TEMP": RUNNER_TEMP, "GITHUB_RUN_ID": GITHUB["run_id"], "GITHUB_RUN_NUMBER": GITHUB["run_number"],
+               "GITHUB_RUN_ATTEMPT": GITHUB["run_attempt"], "GITHUB_OUTPUT": out_f, "GITHUB_ENV": env_f, "GITHUB_STEP_SUMMARY": sum_f}
         env.update(BASE)
         env.update(job_env)
         env.update(genv)

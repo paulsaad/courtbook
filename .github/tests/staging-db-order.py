@@ -47,14 +47,25 @@ os.chmod(f"{T}/bin/psql", 0o755)
 def run(url=REMOTE, wf=WF, extra=()):
     rec = f"{T}/rec.txt"
     open(rec, "w").close()
+    shutil.rmtree(f"{T}/artifacts", ignore_errors=True)
     p = subprocess.run([sys.executable, ".github/tests/workflow-run.py", wf, "--report", f"{T}/r.json",
                         "--input", "action=apply", "--input", "migrations=0136", "--input", "confirm_ref=pwznauyioqykdwodwpvx",
                         "--env", f"PATH={T}/bin:/usr/local/bin:/usr/bin:/bin", "--env", f"REC={rec}",
-                        "--env", "GITHUB_API_URL=http://127.0.0.1:9", "--env-secret", f"staging-db:STAGING_DB_URL={url}", *extra],
+                        "--env", "GITHUB_API_URL=http://127.0.0.1:9", "--env-secret", f"staging-db:STAGING_DB_URL={url}",
+                        "--artifacts", f"{T}/artifacts", "--github", "run_id=49999999999", *extra],
                        capture_output=True, text=True, env={"HOME": T, "PATH": os.environ["PATH"], "LANG": "C.UTF-8"})
     r = json.load(open(f"{T}/r.json"))
     failed = [s["name"] for s in r["jobs"]["staging"]["steps"] if s["outcome"] == "failure"]
+    global LAST
+    LAST = r
     return p.returncode, failed[0] if failed else None, open(rec).read().splitlines(), p.stdout
+
+
+def attested():  # did the attestation step run, and which artifacts were kept
+    st = {s["name"]: s for s in LAST["jobs"]["staging"]["steps"]}
+    a = st.get("Stage attestation (read only, every run that connected)", {})
+    arts = sorted(os.listdir(f"{T}/artifacts")) if os.path.isdir(f"{T}/artifacts") else []
+    return a.get("ran", False), arts
 
 
 def mutate(fn):
@@ -100,6 +111,8 @@ cases = [
 for label, url in cases:
     rc, at, rec, out = run(url=url)
     check(f"{label}: refused by the first step, no psql started", rc != 0 and at == "Refuse anything but staging" and rec == [], (rc, at, rec))
+    if label.startswith("O2a"):
+        check("O6a a refused endpoint: the stage attestation does not run and keeps nothing (it cannot connect)", attested() == (False, []), attested())
 for label, fn, extra in [
     ("O3a the job's TLS mode weakened to require", lambda w: w["jobs"]["staging"]["env"].__setitem__("PGSSLMODE", "require"), ()),
     ("O3b the job's trust root another file", lambda w: w["jobs"]["staging"]["env"].__setitem__("PGSSLROOTCERT", "/etc/ssl/certs/ca-certificates.crt"), ()),
@@ -115,6 +128,7 @@ try:
     os.remove(CA)
     rc, at, rec, out = run()
     check("O4a the CA file missing: refused by the CA step, no psql started", rc != 0 and at == "Reviewed Supabase CA certificate" and rec == [], (rc, at, rec))
+    check("O6b a refused CA: the stage attestation does not run and keeps nothing", attested() == (False, []), attested())
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", f"{T}/k", "-out", CA, "-days", "2",
                     "-subj", "/CN=other CA", "-addext", "basicConstraints=critical,CA:TRUE"], capture_output=True, check=True)
     rc, at, rec, out = run()
@@ -125,6 +139,12 @@ finally:
 rc, at, rec, out = run()
 check("O5 a valid endpoint: both gates pass; the first psql (Connect) runs with verify-full and the reviewed CA's path",
       at == "Connect (read only)" and rec and all(r == f"verify-full|{ROOT}/{CA}" for r in rec), (at, rec))
+ran, arts = attested()
+art = f"{T}/artifacts/stage-attestation-49999999999-1/stage-attestation.json"
+a = json.load(open(art)) if os.path.isfile(art) else {}
+check("O6c both gates passed but the database could not be read: the attestation still runs after the failure, keeps its "
+      "artifact named by the run ID, and records ok=false (a failed read is evidence, never a stage)",
+      ran and arts == ["stage-attestation-49999999999-1"] and a.get("ok") is False and a.get("run_id") == "49999999999", (ran, arts, a))
 shutil.rmtree(T, ignore_errors=True)
 print(f"staging-db order: {'PASS' if fails == 0 else 'FAIL'} ({fails} failure(s))")
 sys.exit(1 if fails else 0)
