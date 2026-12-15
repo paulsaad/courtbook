@@ -30,6 +30,25 @@ STAGE = "source stage: 135 applied, last 0135_push_token_possession.sql"
 VERIFIED = "RESTORE VERIFIED: every row count, data hash (public tables, accounts, storage records), security setting and schema fingerprint matches"
 ENC = "encrypted file opens with the passphrase and holds: backup/ backup/counts.txt backup/data.sql backup/roles.sql backup/schema.sql backup/security.sql "
 KEPT = f"Kept: {NAME}.tar.gpg  sha256 {SHA}"
+HEAD = "7" * 40   # the backup run's commit
+
+
+def _proof_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("proof", SCRIPT); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+PROOF = _proof_module()
+# the blobs of the reviewed implementation in THIS tree (git hash-object of the checked-out files)
+BLOBS = {p: subprocess.check_output(["git", "-C", ROOT, "hash-object", p], text=True).strip() for p in PROOF.IMPLEMENTATION_FILES}
+
+
+def tree_json(blobs=None, sha=HEAD, truncated=False, other="1" * 40):
+    b = dict(BLOBS if blobs is None else blobs)
+    entries = [{"path": p, "type": "blob", "sha": v} for p, v in b.items()]
+    entries.append({"path": "src/app/page.tsx", "type": "blob", "sha": other})   # any other file
+    return {"sha": sha, "truncated": truncated, "tree": entries}
 
 
 def log(**change):
@@ -41,7 +60,7 @@ def log(**change):
 
 
 def run_json(**change):
-    r = {"id": 4242, "path": ".github/workflows/db-backup.yml", "event": "workflow_dispatch",
+    r = {"id": 4242, "path": ".github/workflows/db-backup.yml", "event": "workflow_dispatch", "head_sha": HEAD,
          "head_branch": "int/pilot-26nov-staging", "status": "completed", "conclusion": "success",
          "created_at": (NOW - datetime.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")}
     r.update(change)
@@ -52,19 +71,42 @@ ARTS = [{"name": NAME, "expired": False, "expires_at": "2027-01-13T09:00:00Z"}]
 results = []
 
 
-def case(name, want_ok, expect, run=None, logs=None, arts=None, sha=SHA, purpose="c090"):
+def case(name, want_ok, expect, run=None, logs=None, arts=None, sha=SHA, purpose="c090", tree=None):
     d = tempfile.mkdtemp()
     for f, v in (("run.json", json.dumps(run or run_json())), ("log.txt", logs if logs is not None else log()),
-                 ("arts.json", json.dumps(ARTS if arts is None else arts))):
+                 ("arts.json", json.dumps(ARTS if arts is None else arts)), ("tree.json", json.dumps(tree or tree_json()))):
         open(os.path.join(d, f), "w").write(v)
     env = dict(os.environ, BACKUP_SHA256=sha, BACKUP_PURPOSE=purpose)
     p = subprocess.run([sys.executable, "-I", SCRIPT, "--run-json", f"{d}/run.json", "--log", f"{d}/log.txt",
-                        "--artifacts-json", f"{d}/arts.json", "--now", NOW.isoformat()], env=env, capture_output=True, text=True)
+                        "--artifacts-json", f"{d}/arts.json", "--now", NOW.isoformat(), "--tree-json", f"{d}/tree.json"],
+                       env=env, capture_output=True, text=True)
     out = p.stdout + p.stderr
     good = (p.returncode == 0) == want_ok and expect in out
     results.append(good)
     print(("ok  " if good else "FAIL") + f"  {name}" + ("" if good else f"\n      exit {p.returncode}: {out.strip()[:300]}"))
 
+
+# the reviewed implementation (15 Dec, review of #491 finding 1)
+import hashlib
+tree_digest = hashlib.sha256("".join(f"{BLOBS[p]} {p}\n" for p in sorted(PROOF.IMPLEMENTATION_FILES)).encode()).hexdigest()
+ok0 = tree_digest == PROOF.IMPLEMENTATION_DIGEST
+results.append(ok0)
+print(("ok  " if ok0 else "FAIL") + "  P0 IMPLEMENTATION_DIGEST is the digest of this tree's backup implementation (change the files, change the constant)"
+      + ("" if ok0 else f"\n      tree {tree_digest} vs constant {PROOF.IMPLEMENTATION_DIGEST}"))
+one = sorted(BLOBS)[0]
+case("P1 any branch, the reviewed implementation at the run's commit: accepted (no reliance on the branch name)", True,
+     f"BACKUP_IMPLEMENTATION={HEAD} {PROOF.IMPLEMENTATION_DIGEST}", run=run_json(head_branch="any/new-branch"))
+case("P2 an allow-listed branch, but one implementation file changed at that commit: refused", False,
+     "not the reviewed one", tree=tree_json({**BLOBS, one: "0" * 40}))
+case("P3 the backup workflow itself changed at that commit: refused", False,
+     "not the reviewed one", tree=tree_json({**BLOBS, ".github/workflows/db-backup.yml": "e" * 40}))
+case("P4 an implementation file missing at that commit: refused", False,
+     "lacks", tree=tree_json({k: v for k, v in BLOBS.items() if k != one}))
+case("P5 a file outside the implementation changed: accepted (the binding is narrow)", True,
+     "BACKUP_IMPLEMENTATION=", tree=tree_json(other="2" * 40))
+case("P6 the file list was truncated: refused", False, "could not be read whole", tree=tree_json(truncated=True))
+case("P7 the file list is another commit's: refused", False, "could not be read whole", tree=tree_json(sha="8" * 40))
+case("P8 the run names no commit: refused", False, "names no commit", run=run_json(head_sha=None))
 
 # accepted
 case("A1 complete staging backup at stage 0135, 2 h old: accepted, stage handed on", True,
@@ -85,7 +127,7 @@ case("D4 two 'Backing up' lines: refused", False, "has 2 'Backing up",
 case("C1 run failed: refused", False, "did not succeed", run=run_json(conclusion="failure"))
 case("C2 run still in progress: refused", False, "did not succeed", run=run_json(status="in_progress", conclusion=None))
 case("C3 started by a push, not by hand: refused", False, "not started by hand", run=run_json(event="push"))
-case("C4 from an unreviewed branch: refused", False, "not started by hand", run=run_json(head_branch="feature/x"))
+case("C4 from any branch, rel080 use (branch allow-list unchanged): refused", False, "not started by hand from a reviewed branch", run=run_json(head_branch="feature/x"), purpose="")
 case("C5 another workflow: refused", False, "is not the 'Database backup (verified)' workflow", run=run_json(path=".github/workflows/x.yml"))
 case("C6 artifact expired: refused", False, "no longer holds the artifact", arts=[dict(ARTS[0], expired=True)])
 case("C7 no Kept line (keep_staging not ticked): refused", False, "has 0 'Kept: courtbook-staging-", logs=log(kept=None))

@@ -29,6 +29,8 @@ def runs(step, action, apply_ok=True, failed=False, complete=True):
     c = c.replace("inputs.action", repr(action))
     c = c.replace("steps.apply.outcome == 'success'", repr(apply_ok))
     c = c.replace("steps.complete.outputs.complete == 'true'", repr(apply_ok and complete))
+    # the endpoint and CA gates (the job's first steps, review of #492/#493): this map is of runs where both passed
+    c = c.replace("steps.target.outputs.ok == 'true'", "True").replace("steps.ca.outputs.ok == 'true'", "True")
     explicit = bool(re.search(r"\b(always|failure|success|cancelled)\(\)", c))
     c = c.replace("always()", "True").replace("failure()", repr(failed)).replace("success()", repr(not failed))
     c = c.replace("cancelled()", "False").replace("&&", " and ").replace("||", " or ").replace("!", " not ")

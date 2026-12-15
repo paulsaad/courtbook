@@ -6,6 +6,7 @@ jest.mock("@sentry/react-native", () => ({ init: jest.fn(), wrap: (c: unknown) =
 jest.mock("expo-updates", () => ({ updateId: "upd-1" }));
 jest.mock("expo-application", () => ({ applicationId: "app.matchslot.mobile.staging", nativeApplicationVersion: "0.9.0", nativeBuildVersion: "1" }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
+import { realStage } from "./fixtures/releaseStage";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { CUSTOMER_PAGE, serverSource, type RpcClient } from "../lib/desk/source";
@@ -88,7 +89,8 @@ describe("#435 round 2 (WS3): money outside the reader's 93-club-day window", ()
 
 describe("#435 round 2: every club_overview money state the server sends has its own words on the overview", () => {
   it("the states in draft 0142 (club_overview) are each handled by name; outside_money_window is never called 'not recorded'", () => {
-    const sql = fs.readFileSync(path.join(__dirname, "../../supabase/drafts/0142_club_portal_reads.sql"), "utf8");
+    // 15 Dec (#487): the reviewed file, read where the tree's stage keeps it (numbered: 0138_club_portal_reads.sql)
+    const sql = fs.readFileSync(path.join(__dirname, "../..", realStage().path("supabase/drafts/0142_club_portal_reads.sql")), "utf8");
     const states = [...new Set([...sql.matchAll(/'money', jsonb_build_object\('state', '([a-z_]+)'/g)].map((m) => m[1]))];
     const more = [...sql.matchAll(/jsonb_build_object\('state', '([a-z_]+)'\)/g)].map((m) => m[1]);
     const all = [...new Set([...states, ...more, "recorded"])];

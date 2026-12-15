@@ -13,7 +13,8 @@ The run named by BACKUP_RUN_ID must be, in this repository:
 Prints what it checked and the run's start time (BACKUP_CREATED=<ISO> on the last line, for the database check that no
 migration was applied after it), never a secret. Exit 1 with one reason otherwise.
 
-BACKUP_PURPOSE=c090 (the 0136 apply, 14 Dec) additionally requires, in the same run's log:
+BACKUP_PURPOSE=c090 (the 0136 apply, 14 Dec) does not use the branch allow-list: the run's own commit must hold exactly the
+reviewed backup implementation (IMPLEMENTATION_DIGEST, 15 Dec). It additionally requires, in the same run's log:
   - exactly one "Backing up: staging (project pwznauyioqykdwodwpvx, …" line (backup-target.py: the staging project's
     Session pooler, certificate and host name verified) and no "Backing up: live";
   - exactly one "RESTORE VERIFIED: …" line, before the Kept line (the copy was restored and compared);
@@ -23,9 +24,11 @@ BACKUP_PURPOSE=c090 (the 0136 apply, 14 Dec) additionally requires, in the same 
     for the apply step to compare with staging's stage at that moment.
 Workflow use: GH_TOKEN, REPO, BACKUP_RUN_ID, BACKUP_SHA256 from the environment (GITHUB_API_URL, set by the runner,
               defaults to https://api.github.com). The token is sent to the GitHub API only (see get()).
-Test use:     --run-json <file> --log <file> --artifacts-json <file> [--now <ISO time>]   (no network)
+Test use:     --run-json <file> --log <file> --artifacts-json <file> [--now <ISO time>] [--tree-json <file>]   (no network)
+              (--tree-json: the git trees API answer for the run's commit; needed with BACKUP_PURPOSE=c090)
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -41,6 +44,14 @@ VERIFIED = re.compile(r"^RESTORE VERIFIED: ", re.M)
 ENCRYPTED = re.compile(r"^encrypted file opens with the passphrase and holds: (.*)$", re.M)
 STAGE = re.compile(r"^source stage: (.*)$", re.M)
 STAGE_OK = re.compile(r"(\d+) applied, last (\d{4}_[a-z0-9_]+\.sql)")
+# 15 Dec (independent review of #491, finding 1): for the 0136 gate (BACKUP_PURPOSE=c090) the backup run is bound to the
+# reviewed IMPLEMENTATION, not to a branch name: the git blobs of the backup workflow and every file it runs, read from
+# the run's own commit (head_sha, immutable) through the git trees API, must give exactly this digest
+# (sha256 of the "<blob> <path>" lines, sorted by path). A branch can be renamed, recreated or pushed to; a commit's
+# blobs cannot. .github/tests/staging-backup-proof-090.py recomputes the digest from the tree under test, so any change to
+# these files fails CI until this constant is changed in the same reviewed change.
+IMPLEMENTATION_FILES = ['.github/certs/supabase-ca.crt', '.github/scripts/backup-restore-precheck.py', '.github/scripts/backup-target.py', '.github/scripts/db-security-detail.sql', '.github/scripts/db-security-restore.sql', '.github/scripts/db-snapshot.sql', '.github/scripts/live-ca-check.sh', '.github/workflows/db-backup.yml']
+IMPLEMENTATION_DIGEST = "f09b80fdab407715832b14a1a65ad62cd04e089a5f5a3e9c60c0b07e01b5d154"
 KEEP_BRANCHES = {"int/pilot-26nov-staging", "ops/080-staging-preflight", "ops/staging-backup-keep", "main"}
 
 
@@ -76,12 +87,34 @@ def decide_c090(logs: str, run_id) -> str:
     return f"BACKUP_STAGE={m.group(1)}|{m.group(2)}"
 
 
-def decide(run: dict, logs: str, artifacts: list, want_sha: str, now: datetime.datetime, max_age_h: float) -> str:
+def decide_implementation(run: dict, tree: dict) -> str:
+    """0136 gate: the run's commit holds exactly the reviewed backup implementation (IMPLEMENTATION_DIGEST)."""
+    head = str(run.get("head_sha") or "")
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        fail(f"run {run.get('id')} names no commit (head_sha).")
+    if tree.get("sha") != head or tree.get("truncated") is not False:
+        fail(f"the file list of run {run.get('id')}'s commit {head[:12]} could not be read whole.")
+    blobs = {e.get("path"): e.get("sha") for e in tree.get("tree", []) if e.get("type") == "blob"}
+    missing = [p for p in IMPLEMENTATION_FILES if not re.fullmatch(r"[0-9a-f]{40}", str(blobs.get(p) or ""))]
+    if missing:
+        fail(f"run {run.get('id')}'s commit {head[:12]} lacks {', '.join(missing)}.")
+    got = hashlib.sha256("".join(f"{blobs[p]} {p}\n" for p in sorted(IMPLEMENTATION_FILES)).encode()).hexdigest()
+    if got != IMPLEMENTATION_DIGEST:
+        fail(f"run {run.get('id')} ran a backup implementation that is not the reviewed one (commit {head[:12]}, "
+             f"implementation {got[:12]}, reviewed {IMPLEMENTATION_DIGEST[:12]}).")
+    return f"BACKUP_IMPLEMENTATION={head} {got}"
+
+
+def decide(run: dict, logs: str, artifacts: list, want_sha: str, now: datetime.datetime, max_age_h: float, tree: dict | None = None) -> str:
     if not re.fullmatch(r"[0-9a-f]{64}", want_sha or ""):
         fail("backup_sha256 must be the 64-character sha256 from the backup run's Kept line (lower case).")
     if run.get("path") != ".github/workflows/db-backup.yml":
         fail(f"run {run.get('id')} is not the 'Database backup (verified)' workflow.")
-    if run.get("event") != "workflow_dispatch" or run.get("head_branch") not in KEEP_BRANCHES:
+    if os.environ.get("BACKUP_PURPOSE") == "c090":
+        # bound to the reviewed implementation at the run's own commit (decide_implementation), not to the branch name
+        if run.get("event") != "workflow_dispatch":
+            fail(f"run {run.get('id')} was not started by hand (event {run.get('event')}).")
+    elif run.get("event") != "workflow_dispatch" or run.get("head_branch") not in KEEP_BRANCHES:
         fail(f"run {run.get('id')} was not started by hand from a reviewed branch (event {run.get('event')}, branch {run.get('head_branch')}).")
     if run.get("status") != "completed" or run.get("conclusion") != "success":
         fail(f"run {run.get('id')} did not succeed ({run.get('status')}/{run.get('conclusion')}).")
@@ -102,7 +135,7 @@ def decide(run: dict, logs: str, artifacts: list, want_sha: str, now: datetime.d
         fail(f"run {run.get('id')} no longer holds the artifact {name} (expired or missing).")
     extra = ""
     if os.environ.get("BACKUP_PURPOSE") == "c090":
-        extra = "\n" + decide_c090(logs, run.get("id"))
+        extra = "\n" + decide_implementation(run, tree or {}) + "\n" + decide_c090(logs, run.get("id"))
     return (f"verified staging backup: run {run.get('id')} ({age_h:.1f} h ago, branch {run.get('head_branch')}), {name}.tar.gpg, "
             f"sha256 {sha}, artifact kept until {art[0].get('expires_at')}\nBACKUP_CREATED={created.isoformat()}{extra}")
 
@@ -190,6 +223,7 @@ def main() -> None:
         artifacts = json.load(open(args[args.index("--artifacts-json") + 1]))
         if "--now" in args:
             now = datetime.datetime.fromisoformat(args[args.index("--now") + 1].replace("Z", "+00:00"))
+        tree = json.load(open(args[args.index("--tree-json") + 1])) if "--tree-json" in args else None
     else:
         token, repo = os.environ["GH_TOKEN"], os.environ["REPO"]
         run_id = os.environ.get("BACKUP_RUN_ID", "")
@@ -202,7 +236,10 @@ def main() -> None:
             logs += get(f"{API}/repos/{repo}/actions/jobs/{job['id']}/logs", token, raw=True, what=f"job {job['id']} log")
         logs = "\n".join(re.sub(r"^\S+Z ", "", line) for line in logs.split("\n"))
         artifacts = get(api + "/artifacts?per_page=100", token, what=f"run {run_id} artifacts").get("artifacts", [])
-    print(decide(run, logs, artifacts, want.strip().lower(), now, max_age))
+        tree = None
+        if os.environ.get("BACKUP_PURPOSE") == "c090" and re.fullmatch(r"[0-9a-f]{40}", str(run.get("head_sha") or "")):
+            tree = get(f"{API}/repos/{repo}/git/trees/{run['head_sha']}?recursive=1", token, what=f"run {run_id}'s commit tree")
+    print(decide(run, logs, artifacts, want.strip().lower(), now, max_age, tree))
 
 
 if __name__ == "__main__":

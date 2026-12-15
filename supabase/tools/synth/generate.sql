@@ -71,7 +71,10 @@ select pg_temp.sid('club', c), null::uuid, 127, '00:00'::time, '17:00'::time, 15
 union all
 select pg_temp.sid('club', c), null::uuid, 127, '17:00'::time, '23:59'::time, 25 + 5 * pg_temp.h('peve', c, 4), 'evening' from generate_series(1, :clubs) c;
 insert into club_staff (club_id, profile_id, role)
-select pg_temp.sid('club', 1 + (n - 1) / :staff_per_club), pg_temp.sid('staff', n), case when (n - 1) % :staff_per_club = 0 then 'manager' else 'staff' end
+-- 0.9.0 (club roles, 0136: owner, manager, receptionist): the first of each club is a manager, the rest receptionists;
+-- before 0.9.0 (manager, staff) as before. Same people and order either way, so the data stays deterministic.
+select pg_temp.sid('club', 1 + (n - 1) / :staff_per_club), pg_temp.sid('staff', n), case when (n - 1) % :staff_per_club = 0 then 'manager'
+         when to_regclass('public.club_access_log') is not null then 'receptionist' else 'staff' end
   from generate_series(1, :clubs * :staff_per_club) n;
 insert into coaches (profile_id, sports, price_usd, bio, active)
 select pg_temp.sid('coach', n), array[(array['padel', 'tennis', 'squash'])[1 + pg_temp.h('csport', n, 3)]]::sport[], 20 + 5 * pg_temp.h('cprice', n, 5),
