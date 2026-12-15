@@ -1,0 +1,148 @@
+/**
+ * Campaign C2/C3 (16 Dec): a small stand-in for PostgREST so the app's REAL client code (lib/desk/source.ts, lib/...)
+ * runs against a REAL local PostgreSQL built from this tree's migrations. LOCAL ONLY: the tests that use it are skipped
+ * unless LOCAL_DB names a scratch database (never staging or production; the name must start with "club090" or "aux").
+ *
+ * What it reproduces of PostgREST (the parts the app relies on):
+ * - rpc(fn, args): named arguments, each cast to the parameter's type; the caller is `authenticated` with
+ *   request.jwt.claim.sub = the account (or `anon` without an account), in one transaction per call, so RLS, grants,
+ *   SECURITY DEFINER checks and deferred constraints (checked at COMMIT, e.g. last_owner) all apply.
+ *   Answer: setof → array of rows; a composite → one object; a scalar/jsonb → the value. Error → { message, code }.
+ * - from(table).select(cols).eq/lt/gt/order/single/maybeSingle, and delete().eq().select(): a plain SELECT/DELETE
+ *   under RLS as the same caller.
+ * - a "network" switch: `cut` makes the next calls fail before or AFTER reaching the database (a lost answer: the
+ *   transaction commits, the app gets a network error), to test uncertainty handling against real state.
+ */
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const pg = require(process.env.PG_MODULE ? `${process.env.PG_MODULE}/pg` : "/tmp/pgdeps/node_modules/pg");
+
+type Err = { message: string; code?: string; details?: string; hint?: string };
+type Answer = { data: unknown; error: Err | null };
+type Sig = { names: string[]; types: string[]; defaults: number; set: boolean; composite: boolean };
+export type Cut = "none" | "before" | "after";
+
+export function dbName(): string | null {
+  const n = process.env.LOCAL_DB;
+  if (!n) return null;
+  if (!/^(club090|aux)[a-z0-9_]*$/.test(n)) throw new Error(`refusing LOCAL_DB=${n}: scratch databases only`);
+  return n;
+}
+
+export class LocalDb {
+  pool: InstanceType<typeof pg.Pool>;
+  private sigs = new Map<string, Sig[]>();
+  constructor(database: string) {
+    this.pool = new pg.Pool({ host: "/var/run/postgresql", user: process.env.PGUSER ?? "root", database, max: 8 });
+  }
+  async end() { await this.pool.end(); }
+  async sql<T = Record<string, unknown>>(text: string, params: unknown[] = []): Promise<T[]> {
+    return (await this.pool.query(text, params)).rows as T[];
+  }
+  /** A fresh scratch copy of `template` named `name` (dropped first). */
+  static async copy(template: string, name: string): Promise<LocalDb> {
+    if (!/^(club090|aux)[a-z0-9_]*$/.test(name)) throw new Error("scratch names only");
+    const admin = new pg.Client({ host: "/var/run/postgresql", user: process.env.PGUSER ?? "root", database: "postgres" });
+    await admin.connect();
+    await admin.query(`select pg_terminate_backend(pid) from pg_stat_activity where datname = $1`, [name]);
+    await admin.query(`drop database if exists ${name}`);
+    await admin.query(`create database ${name} template ${template}`);
+    await admin.end();
+    return new LocalDb(name);
+  }
+  static async drop(name: string) {
+    const admin = new pg.Client({ host: "/var/run/postgresql", user: process.env.PGUSER ?? "root", database: "postgres" });
+    await admin.connect();
+    await admin.query(`select pg_terminate_backend(pid) from pg_stat_activity where datname = $1`, [name]);
+    await admin.query(`drop database if exists ${name}`);
+    await admin.end();
+  }
+  private async sig(fn: string): Promise<Sig[]> {
+    if (!this.sigs.has(fn)) {
+      const r = await this.sql<{ names: string[] | null; types: string[]; defaults: number; set: boolean; composite: boolean }>(
+        `select p.proargnames as names, array(select format_type(t, null) from unnest(p.proargtypes) t) as types,
+                p.pronargdefaults as defaults, p.proretset as set, (ty.typtype = 'c') as composite
+           from pg_proc p join pg_namespace s on s.oid = p.pronamespace join pg_type ty on ty.oid = p.prorettype
+          where s.nspname = 'public' and p.proname = $1`, [fn]);
+      this.sigs.set(fn, r.map((x) => ({ names: (x.names ?? []).slice(0, x.types.length), types: x.types, defaults: x.defaults, set: x.set, composite: x.composite })));
+    }
+    return this.sigs.get(fn)!;
+  }
+  /** One caller's client (the shape of supabase-js the app uses). `sub` null = signed out (anon). */
+  client(sub: string | null, net: { cut: Cut; calls: number } = { cut: "none", calls: 0 }) {
+    const db = this;
+    async function run(text: string, params: unknown[]): Promise<Answer> {
+      net.calls++;
+      if (net.cut === "before") return Promise.reject(new TypeError("Network request failed"));
+      const c = await db.pool.connect();
+      try {
+        await c.query("begin");
+        if (sub) { await c.query("set local role authenticated"); await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [sub]); }
+        else await c.query("set local role anon");
+        const r = await c.query(text, params);
+        await c.query("commit");
+        if (net.cut === "after") throw Object.assign(new TypeError("Network request failed"), { landed: true });
+        return { data: r, error: null };
+      } catch (e) {
+        if ((e as { landed?: boolean }).landed) throw e;
+        await c.query("rollback").catch(() => {});
+        const pe = e as { message: string; code?: string; detail?: string; hint?: string };
+        return { data: null, error: { message: pe.message, code: pe.code, details: pe.detail, hint: pe.hint } };
+      } finally { c.release(); }
+    }
+    return {
+      async rpc(fn: string, args: Record<string, unknown> = {}): Promise<Answer> {
+        const sigs = await db.sig(fn);
+        const keys = Object.keys(args).filter((k) => args[k] !== undefined);
+        const s = sigs.find((g) => keys.every((k) => g.names.includes(k)) && g.names.slice(0, g.names.length - g.defaults).every((n) => keys.includes(n)));
+        // PostgREST's answer for a function it cannot match: PGRST202 (the app reads this as "not deployed")
+        if (!s) return { data: null, error: { code: "PGRST202", message: `Could not find the function public.${fn}(${keys.join(", ")}) in the schema cache` } };
+        const params = keys.map((k) => { const v = args[k]; const t = s.types[s.names.indexOf(k)]; return t === "jsonb" || t === "json" ? JSON.stringify(v) : v; });
+        const list = keys.map((k, i) => `${k} => $${i + 1}::${s.types[s.names.indexOf(k)]}`).join(", ");
+        const text = s.set || s.composite ? `select * from public.${fn}(${list})` : `select public.${fn}(${list}) as v`;
+        const r = await run(text, params);
+        if (r.error) return r;
+        const rows = (r.data as { rows: Record<string, unknown>[] }).rows.map(numbers);
+        return { data: s.set ? rows : s.composite ? rows[0] ?? null : rows[0]?.v ?? null, error: null };
+      },
+      from(table: string) { return new Query(run, table); },
+    };
+  }
+}
+
+/** PostgREST sends numeric/bigint as JSON numbers; pg gives strings. */
+function numbers(row: Record<string, unknown>) {
+  const o: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) o[k] = typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) && v.length < 16 ? Number(v) : v instanceof Date ? v.toISOString() : v;
+  return o;
+}
+
+class Query implements PromiseLike<Answer> {
+  private where: string[] = []; private params: unknown[] = []; private ord = ""; private one: "" | "single" | "maybe" = "";
+  private cols = "*"; private del = false; private ret = false;
+  constructor(private run: (t: string, p: unknown[]) => Promise<Answer>, private table: string) {}
+  select(cols = "*") { if (this.del) this.ret = true; else this.cols = cols; return this; }
+  delete() { this.del = true; return this; }
+  private op(c: string, o: string, v: unknown) { this.params.push(v); this.where.push(`${c} ${o} $${this.params.length}`); return this; }
+  eq(c: string, v: unknown) { return this.op(c, "=", v); }
+  lt(c: string, v: unknown) { return this.op(c, "<", v); }
+  gt(c: string, v: unknown) { return this.op(c, ">", v); }
+  order(c: string, o?: { ascending?: boolean }) { this.ord = ` order by ${c}${o?.ascending === false ? " desc" : ""}`; return this; }
+  single() { this.one = "single"; return this; }
+  maybeSingle() { this.one = "maybe"; return this; }
+  then<A, B>(ok?: ((v: Answer) => A | PromiseLike<A>) | null, bad?: ((e: unknown) => B | PromiseLike<B>) | null): PromiseLike<A | B> {
+    const w = this.where.length ? ` where ${this.where.join(" and ")}` : "";
+    const text = this.del ? `delete from public.${this.table}${w}${this.ret ? " returning *" : ""}` : `select ${this.cols} from public.${this.table}${w}${this.ord}`;
+    return this.run(text, this.params).then((r) => {
+      if (r.error) return r;
+      const rows = (r.data as { rows: Record<string, unknown>[] }).rows.map(numbers);
+      if (this.one === "single") return rows.length === 1 ? { data: rows[0], error: null } : { data: null, error: { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" } };
+      if (this.one === "maybe") return { data: rows[0] ?? null, error: null };
+      return { data: rows, error: null };
+    }).then(ok, bad);
+  }
+}
+
+export const CED = "c9000000-0000-4000-8000-0000000c0001";
+export const TRI = "c9000000-0000-4000-8000-0000000c0002";
+export const U = (n: number) => `c9000000-0000-4000-8000-00000000a00${n}`;
+export const PEOPLE = { owner: U(1), manager: U(2), receptionist: U(3), otherClubStaff: U(4), admin: U(5), player: U(6) };
