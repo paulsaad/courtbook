@@ -1,0 +1,118 @@
+ok    P0 the promoted tree verifies (14 files byte for byte, 0136–0149, workflow steps, checks) and RELEASE SET passes
+ok    P1 the promoted tree is one clean commit (6c07f3a689a127ae48def019e612c498ee357d54), the pin for every apply below
+ok    C0135 the 0.8.0 checks (smoke incl. S4, cancel) pass at 0135, before anything
+ok    G1 0136's preflight STOPs while an 0.8.0 device fixture account exists; nothing applied
+ok    G2 two numbers in one run: refused, nothing applied
+ok    G4 a wrong phrase: refused, nothing applied
+ok    G5 a file that is not byte for byte the manifest's: refused before its preflight
+ok    G6a 0136 without a verified staging backup: refused before its preflight, nothing applied
+ok    G6b 0136 with a backup older than the last applied migration: refused, nothing applied
+ok    G6c 0136 with a backup recorded at another migration stage: refused, nothing applied
+ok    G6d 0136 with a backup that recorded no stage (older backup workflow): refused, nothing applied
+ok    G6 no expected_sha: refused, nothing applied
+ok    G7 expected_sha = a commit that is not the promotion: refused, nothing applied
+ok    G8 file and manifest changed together in a later commit (the byte check alone passes): refused by the pin, nothing applied
+ok    X1 wrong start stage (0135 not recorded): 0136 refused, nothing recorded, schema unchanged
+ok    X2 a number beyond the reviewed set (0150, planted in the folder): refused, nothing recorded
+ok    X3 two files numbered 0136 (a duplicate): refused, nothing recorded
+ok    X4 the right bytes under another name: refused (not the manifest's file), nothing recorded
+ok    X5 a missing file (0137 absent from the folder): refused, nothing recorded
+ok    X6 the right phrase with a trailing space: refused (exact match only)
+ok    X7 the phrase naming another environment ('… on live'): refused
+ok    X8 file and manifest edited together (the byte check alone passes): refused by the pin to the reviewed commit, nothing written
+ok    X9 after X1–X8 the rehearsal database and the promoted tree are exactly as before (fingerprint, verify)
+ok    X10 the first gate: the live project's address refused, an address without a project ref refused
+ok    W0 order in the YAML: endpoint gate, CA gate, then every step that connects; 0136 backup before the first write
+ok    W1 'check' as before: succeeds; 10 connections, every one verify-full with the reviewed CA's path and over verified TLS (10); nothing written
+ok    W1b 'check' kept a stage attestation (#412 forward): staging_meta.applied read only, stage 0135, named by run ID 49600000007 (run #401)
+ok    W2a another host, the project's ref still in the string (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W2ab … and no stage attestation was taken or kept (it may not connect either)
+ok    W2b the direct host (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W2bb … and no stage attestation was taken or kept (it may not connect either)
+ok    W2c the live project (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W2cb … and no stage attestation was taken or kept (it may not connect either)
+ok    W2d the transaction pooler port (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W2db … and no stage attestation was taken or kept (it may not connect either)
+ok    W2e a host= parameter (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W2eb … and no stage attestation was taken or kept (it may not connect either)
+ok    W2f two hosts (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W2fb … and no stage attestation was taken or kept (it may not connect either)
+ok    W2g another database (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W2gb … and no stage attestation was taken or kept (it may not connect either)
+ok    W2h a placeholder password (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W2hb … and no stage attestation was taken or kept (it may not connect either)
+ok    W3a sslmode=require in the string (weaker than the job's verify-full) (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W3ab … and no stage attestation was taken or kept (it may not connect either)
+ok    W3b sslmode=disable in the string (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W3bb … and no stage attestation was taken or kept (it may not connect either)
+ok    W3c sslrootcert= in the string (apply 0136, valid backup): refused by the first step; 0 connections started, 0 reached the server, nothing written, no Report
+ok    W3cb … and no stage attestation was taken or kept (it may not connect either)
+ok    W3d the job's STAGING_REF names another project than the endpoint's: refused, 0 connections, nothing written
+ok    W4a the job's TLS mode weakened to require: refused before any connection, nothing written
+ok    W4b the job's trust root is not the reviewed CA file: refused before any connection
+ok    W4c a host address in the environment (PGHOSTADDR): refused before any connection
+ok    W5a the CA file missing: refused by the CA step, 0 connections, nothing written, no Report
+ok    W5b another CA in its place: refused (not the reviewed fingerprint), 0 connections
+ok    W6a the server's certificate is not issued by the trusted CA: the first handshake fails, 0 connections reach the server, nothing written
+ok    W6b the certificate's host name does not match (reached by address): the handshake fails, nothing reaches the server or is written
+ok    W7a evidence names another sha256: refused before the first write (10 read-only connections, verified TLS); nothing written, 0136 not recorded
+ok    W7ab … and the run still attested the untouched stage (0135) after its failure
+ok    W7b the backup's commit runs another backup implementation: refused before the first write (10 read-only connections, verified TLS); nothing written, 0136 not recorded
+ok    W7bb … and the run still attested the untouched stage (0135) after its failure
+ok    W7c the backup recorded another stage: refused before the first write (12 read-only connections, verified TLS); nothing written, 0136 not recorded
+ok    W7cb … and the run still attested the untouched stage (0135) after its failure
+ok    W7d the backup is 13 h old: refused before the first write (10 read-only connections, verified TLS); nothing written, 0136 not recorded
+ok    W7db … and the run still attested the untouched stage (0135) after its failure
+ok    W7e no evidence typed: refused before the first write (10 read-only connections, verified TLS); nothing written, 0136 not recorded
+ok    W7eb … and the run still attested the untouched stage (0135) after its failure
+ok    W7 control: without that step (the order before this review) the same refused proof still writes (1 transaction ids) before the apply refuses
+ok    A0136 / W8 the whole workflow, valid endpoint and backup: proof, gates, byte check, preflight, applied, postcheck, recorded, Report; 25 connections, all verified TLS
+ok    W8b the 0136 run attested stage 0136, contiguous
+ok    C0136 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    X11 0136's phrase replayed for 0137: refused, nothing recorded
+ok    X12 two simultaneous runs of 0137: one applied and recorded, the other refused or rolled back (rc 0/1)
+ok    A0137 postcheck after the race: every row OK
+ok    C0137 the 0.8.0 checks pass at this stage
+ok    G3 a skipped number (0139 before 0138): refused, nothing applied
+ok    A0138 'apply 0138 club portal reads on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0138 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    I1 0139 cut in the middle of its transaction: reported rolled back, not recorded, schema unchanged
+ok    A0139 'apply 0139 club desk on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0139 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0140 'apply 0140 first owner on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0140 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0141 'apply 0141 booking notes on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0141 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0142 'apply 0142 late arrival on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0142 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0143 'apply 0143 staff close on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0143 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0144 'apply 0144 shorten booking on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0144 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0145 'apply 0145 reschedule proposals on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0145 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    I2 0146 answer lost after its COMMIT: reported IS APPLIED (committed, recorded)
+ok    I2b re-running 0146 is refused (already applied) and changes nothing
+ok    A0146 postcheck (run separately after the lost answer): every row OK
+ok    C0146 the 0.8.0 checks pass at this stage
+ok    A0147 'apply 0147 desk history on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0147 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    A0148 'apply 0148 club onboarding on staging': byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0148 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    I3 0149 with an unreviewed client function on the target: refused as a whole, it is named, stage stays 0148
+ok    W9 0149 committed, then a later check failed: the run is red, 0149 is recorded, and its attestation reads 0149
+ok    A0149 (in W9) byte check, preflight ok, applied, postcheck ok, recorded
+ok    C0149 the 0.8.0 checks (smoke incl. S4, cancel) pass at this stage
+ok    Z1 the end schema equals a straight build of the promoted tree (ae0d9b0491245be5e59a8613edd449c6)
+ok    Z2a bookings and payments already on staging unchanged (court, time, price, player, status) by the 14 files
+ok    Z2b the 0141 backfill marked exactly the former player's booking (1/1)
+ok    Z2c the old role 'staff' became manager (manager); no owner chosen
+ok    W10 the read-only action stage_attest: green, nothing written, every connection verified TLS; attests 0149, contiguous (run ID 49600000203, run #429)
+ok    W11a record 4 is one commit on the promoted tree changing only deployed-stages.txt (build commit 51a945234b32)
+ok    W11b the record against the database's attestation: CONSISTENT
+ok    W12 a later read-only attestation (run ID 49600000210) with the same applied set: still CONSISTENT
+     W-obs post-freeze-check (Aux, today) on record 4 in the proposed format: REFUSED  the build tree is not the frozen tree promoted. Differences from the nearest expected tree:   M	.github/tests/website-stage-compat/deployed-stages.txt POST-FREEZE: FAIL 
+     W-obs stage-record-check.mjs (Aux, today): ::warning::Stage record not verifiable: the record names no staging_confirmed_run, so its age cannot be checked. rc=3 
+ok    W13 the database moved after the record (0149's row gone): STALE (ahead) — STALE (ahead): the record says staging=0149, the database is at 0148 (read 2026-12-14T13:04:14Z, run ID 49600000217, run #431)
+PROMOTION 090 REHEARSAL: 114 of 114 ok
+STAGING PROMOTION 090: PASS

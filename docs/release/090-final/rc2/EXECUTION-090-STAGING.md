@@ -1,5 +1,7 @@
 # 0.9.0 on staging: execution instructions (Main, 15 Dec)
 
+> **Revision 2 (15 Dec, review of revision 1).** The freeze waits for the successor pair that adds the stage attestation (`docs/release/STAGE-ATTESTATION-090.md` in that pair). Until it exists and is reviewed, every hash below that names #494/#495 (`936bf538`, `5ed3368a`) is replaced by the successor's. Steps 5 and 7 now follow the producer/consumer contract proposed to Aux. Runs are named by **run ID**, the number in the run's address (`…/actions/runs/<run ID>`), wherever a guard reads them. The **run number** (`#N` in the run list) is never used by a guard.
+
 **Nothing in this document is authorized or has been run.** Each step marked **AUTH** needs Paul's own separate "yes" in chat, or his own click in GitHub. A yes to one step is never a yes to the next. Payments, push notifications, photo uploads and anything on production (live database, live website, store apps) are **outside** this sequence.
 
 ## The approved baseline (independent review, 15 Dec)
@@ -133,7 +135,7 @@ Environment: `staging-backup`.
 1. Download the artifact from the run page.
 2. On your Mac, in Terminal, run `shasum -a 256 ~/Downloads/<file>.tar.gpg`. It must print the same 64 characters as the Kept line.
 3. Keep the file in your own storage.
-4. Send Main the **run number** (from the run's address) and the **sha256**. Those two values are the `evidence` for 0136. The passphrase never goes into chat.
+4. Send Main the **run ID** (the long number at the end of the run's address, `…/actions/runs/<run ID>`; not the `#N` in the run list) and the **sha256**. Those two values are the `evidence` for 0136. The passphrase never goes into chat.
 
 **Stop if:** the run failed, any line above is missing, or the sha256 differs. Then take a new backup.
 
@@ -148,7 +150,7 @@ Environment: `staging-backup`.
 | `authorize` | the phrase from the table below, exactly |
 | `confirm_ref` | `pwznauyioqykdwodwpvx` |
 | `expected_sha` | `5ed3368a3ea02c21ae12c381eb13ea61746206da` |
-| `evidence` | **0136 only**: `<backup run number> <sha256>` from step 3 |
+| `evidence` | **0136 only**: `<backup run ID> <sha256>` from step 3 |
 
 | # | `migrations` | `authorize` |
 |---|---|---|
@@ -178,7 +180,9 @@ Environment: `staging-backup`.
 8. `demo seed applied (idempotent)`
 9. **0149 only:** nothing is pending, so the same run continues with the API, booking-protection (smoke) and cancellation checks. All must be green.
 
-Then send Main the run number. Wait for Main's "OK <n>" before starting the next file.
+Then send Main the run's address (it contains the run ID). Wait for Main's "OK <n>" before starting the next file.
+
+Every one of these runs, even a red one, ends with the step **"Stage attestation (read only, every run that connected)"**. It reads what the database itself has recorded. If a run goes red **after** its migration committed, the attestation shows that number as applied. Main reads it before saying OK or giving the next step.
 
 **Stop rules.** Stop at the first red line, never re-run a red step unread, and read `INTERRUPTED-PROMOTION-RECOVERY-090.md`:
 
@@ -200,16 +204,27 @@ Then send Main the run number. Wait for Main's "OK <n>" before starting the next
    - "Migrations on this branch not yet applied" shows `(none: every migration on this branch is applied; highest applied 0149)`;
    - Report shows `… 0149_internal_helper_grants.sql`.
 2. **Paul runs `verify`** with `confirm_ref` = `pwznauyioqykdwodwpvx`. The API, smoke and cancel checks must all be green.
-3. **Paul says:** `record staging 0149 run <number of the 0149 apply run>`
-4. **Main writes record 4.** One commit on `int/pilot-26nov-staging`, by fast-forward on `5ed3368a`. It changes only `.github/tests/website-stage-compat/deployed-stages.txt`:
-   - `staging=0149`
-   - `staging_confirmed_run=<that run number>`
-
-   This commit is the **build commit**. Main then checks:
-   - `post-freeze-check.sh 5ed3368a <build commit>` admits exactly that one path;
+3. **Paul runs `stage_attest`** (read only, environment `staging-db`). It must be green, and its step **"Stage attestation"** must show:
+   - `STAGE ATTESTATION: staging=0149 contiguous=yes applied=… applied_sha256=<64 hex> read_at=… run_id=<run ID> run_number=<#N>`;
+   - in the run summary, the same values with `"ok": true`, `"read_only": "on"`, `"isolation": "repeatable read"`, `"project_ref": "pwznauyioqykdwodwpvx"`, and empty `gaps` and `unknown_names`.
+4. **Paul says:** `record staging 0149 from run <run ID of the stage_attest run>`
+5. **Main writes record 4.** One commit on `int/pilot-26nov-staging`, by fast-forward on the frozen numbered commit. It changes only `.github/tests/website-stage-compat/deployed-stages.txt`, replacing the single line `staging=0135` with exactly these three lines, in this order (the format agreed with Aux):
+   ```
+   staging=0149
+   staging_attested_run_id=<that run ID>
+   staging_applied_sha256=<the applied_sha256 that run attested>
+   ```
+   Main takes both values from the run's own attestation artifact `stage-attestation-<run ID>-1`, not from a message. This commit is the **build commit**. Main then checks:
+   - `stage-record-verify.py` on the build commit's record, against that attestation: CONSISTENT;
+   - `post-freeze-check.sh <drafts commit> <build commit>` (Aux's, in the agreed version; its first argument is always the drafts commit, which it promotes itself): it admits exactly that replacement;
    - CI on the build commit: website and app stage-compat are now green at 0149.
 
-**Stop if:** `check` shows anything other than 0149 with nothing pending, any `verify` check is red, or post-freeze admits more than that path.
+**Stop if:**
+- `check` shows anything other than 0149 with nothing pending;
+- any `verify` check is red;
+- the attestation is not `ok`, not 0149, or shows a gap or an unknown name;
+- the verifier is not CONSISTENT;
+- post-freeze admits anything else.
 
 ## Step 6: staging website deployment and acceptance (AUTH 6)
 
@@ -242,8 +257,8 @@ Only after step 5. The 0.9.0 website needs 0149; at 0135 it is refused by design
 ## Step 7: mobile build handoff to Aux (handoff only; no build is authorized)
 
 **Main sends Aux:**
-- the build commit and its tree, `post-freeze-check 5ed3368a <build>` PASS, and the contract `8ecb1309`;
-- the staging stage proof: the `check` run at 0149 and the 0149 apply run number;
+- the build commit and its tree, `post-freeze-check <drafts commit> <build>` PASS, and the contract commit;
+- the stage evidence: the `stage_attest` run ID named in the record, and its attestation artifact;
 - W and the `deployed_accept` run.
 
 **Aux confirms on the build commit:**
@@ -251,13 +266,16 @@ Only after step 5. The 0.9.0 website needs 0149; at 0135 it is refused by design
 - the native fingerprints equal the contract's;
 - preflight is 32/32.
 
-**Known stop.** Aux's build workflow refuses a real build when the stage record cannot be verified from run history (`stage-record-check.mjs`: "unknown" means stop). The approved `staging-db.yml` gives its runs no title, so the history cannot show what a run applied. **The first real EAS build will therefore stop at "Stage record UNKNOWN", by design.** It must not be weakened.
+**The build guard** (Aux's `database-stage` job, as agreed in the contract):
+- It reads the staging-db run history only to find attestations, never titles or successes as the stage.
+- It stops a real build when:
+  - a staging-db run is still in progress;
+  - a run that connected has no attestation;
+  - the record is not CONSISTENT with the newest attestation;
+  - the newest attestation is older than **72 hours**.
+- **Before each build or update, Paul runs `stage_attest` once** (read only) if the last one is older than that.
 
-Paul decides how to close it, after this sequence:
-- (a) Review and integrate the stage attestation, #412: run titles plus a read of `staging_meta.applied`. This is a separate post-freeze workflow change with its own review. Aux's contract and post-freeze check must then admit it.
-- (b) Defer native builds.
-
-Until then: no EAS build and no OTA update.
+Builds still need their own authorization.
 
 ## Outside this authorization
 

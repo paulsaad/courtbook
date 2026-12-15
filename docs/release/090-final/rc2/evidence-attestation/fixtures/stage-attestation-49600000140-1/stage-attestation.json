@@ -1,0 +1,13 @@
+{
+ "v": 2,
+ "project_ref": "pwznauyioqykdwodwpvx",
+ "run_id": "49600000140",
+ "run_attempt": "1",
+ "run_number": "420",
+ "workflow_sha": "6c07f3a689a127ae48def019e612c498ee357d54",
+ "ref": "rehearsal",
+ "action": "apply",
+ "migrations": "0136",
+ "ok": false,
+ "reason": "staging_meta.applied could not be read in one read-only transaction (not the staging database, or never initialised): psql: error: connection to server at \"127.0.0.1\", port 5433 failed: server certificate for \"localhost\" (and 1 other name) does not match host name \"127.0.0.1\""
+}
