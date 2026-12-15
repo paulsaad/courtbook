@@ -190,13 +190,18 @@ try {
   await page.waitForTimeout(2500);
   await online(ctx);
   const staffRows = q(`select count(*) from club_staff where profile_id = '${STAFF}' and club_id = '${CLUB}'`);
+  // 15 Dec (#500): restore the member's ROLE too. Re-inserting without it made the demo club's manager a receptionist
+  // (the column's default) for every journey after this one (route_access saw a receptionist as "desk").
+  const hasRole = q("select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'club_staff' and column_name = 'role'") === "1";
+  const staffRole = staffRows === "1" && hasRole ? q(`select role from club_staff where profile_id = '${STAFF}' and club_id = '${CLUB}'`) : "";
   q(`delete from club_staff where profile_id = '${STAFF}' and club_id = '${CLUB}'`);
   await page.reload({ waitUntil: "networkidle" }).catch(() => {});
   await checkAll(page).catch(() => {});
   if (await page.getByRole("button", { name: "Book it now" }).count()) await page.getByRole("button", { name: "Book it now" }).click().catch(() => {});
   await page.waitForTimeout(1500);
   check(named("Walk-in J8") === "0", "J8 the receptionist lost access before retrying: the stored submission books nothing", named("Walk-in J8"));
-  if (staffRows === "1") q(`insert into club_staff (club_id, profile_id) values ('${CLUB}', '${STAFF}') on conflict do nothing`);
+  if (staffRows === "1") q(staffRole ? `insert into club_staff (club_id, profile_id, role) values ('${CLUB}', '${STAFF}', '${staffRole}') on conflict do nothing`
+                                      : `insert into club_staff (club_id, profile_id) values ('${CLUB}', '${STAFF}') on conflict do nothing`);
   await page.evaluate((k) => localStorage.removeItem(k), SKEY);
 
   // ---- J9 double click -----------------------------------------------------------------------------------------------
