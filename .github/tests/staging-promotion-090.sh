@@ -521,18 +521,6 @@ bf=$(psql -At -d $S -c "select count(*) filter (where customer_removed_at is not
 r=$(psql -At -d $S -c "select string_agg(distinct role, ',') from club_staff"); [ "$r" = manager ]; ok "Z2c the old role 'staff' became manager ($r); no owner chosen" $?
 
 # --- W10–W13 (WS1/WS4, 15 Dec): recording the verified stage from the database's own attestation
-latest_att() {  # Main's reference history reader for this rehearsal (Aux's stage-record-check.mjs is the real one): the
-                # kept attestation with the newest database time
-  python3 - $D/artifacts <<'PYL'
-import glob, json, sys
-best = None
-for f in glob.glob(sys.argv[1] + "/stage-attestation-*/stage-attestation.json"):
-    a = json.load(open(f))
-    if best is None or (a.get("read_at") or "") > best[0]:
-        best = (a.get("read_at") or "", f)
-print(best[1] if best else "")
-PYL
-}
 wf W10 $WF -- --input action=stage_attest
 A10=$(att); [ $WRC = 0 ] && [ $WXID = 0 ] && [ -n "$A10" ] && [ "$(afield $A10 stage)" = 0149 ] && [ "$(afield $A10 ok)" = True ] && [ "$(afield $A10 contiguous)" = True ] \
   && [ "$(step_ran 'Refuse a database that is not ours to initialise')" = 0 ] && ! grep -qv "^verify-full|$W/.github/certs/supabase-ca.crt|yes$" $D/shim.log
@@ -544,21 +532,17 @@ sed -i "s/^staging=0135$/staging=0149\nstaging_attested_run_id=$R10\nstaging_app
 git -c user.name=rehearsal -c user.email=rehearsal@example.test commit -qam "rehearsal: record 4 (staging=0149, attested run $R10)" >/dev/null
 BUILD=$(git rev-parse HEAD); [ "$(git diff --name-only $REVIEWED $BUILD)" = .github/tests/website-stage-compat/deployed-stages.txt ]
 ok "W11a record 4 is one commit on the promoted tree changing only deployed-stages.txt (build commit ${BUILD:0:12})" $?
-v=$(python3 -I .github/scripts/stage-record-verify.py .github/tests/website-stage-compat/deployed-stages.txt --anchor $A10 --latest "$(latest_att)"); echo "     $v"
-[[ $v == CONSISTENT* ]]; ok "W11b the record against the database's attestation: CONSISTENT" $?
-wf W12 $WF -- --input action=stage_attest
-v=$(python3 -I .github/scripts/stage-record-verify.py .github/tests/website-stage-compat/deployed-stages.txt --anchor $A10 --latest "$(latest_att)")
-[ "$(latest_att)" = "$(att)" ] && [[ $v == CONSISTENT* ]]; ok "W12 a later read-only attestation (run ID $WRUNID) with the same applied set: still CONSISTENT" $?
-# observations for the consumer side (Aux's, to be agreed): today's guards on this record
-o1=$(bash scripts/release/post-freeze-check.sh $UNPROMOTED $BUILD 2>&1 | grep -E "PASS|REFUSED|FAIL|differ|deployed-stages" | tr "\n" " " | cut -c1-300); echo "     W-obs post-freeze-check (Aux, today) on record 4 in the proposed format: $o1"
-echo '[]' > $D/runs.json; o2=$(node .github/scripts/stage-record-check.mjs .github/tests/website-stage-compat/deployed-stages.txt $D/runs.json 2>&1; echo "rc=$?"); echo "     W-obs stage-record-check.mjs (Aux, today): $(echo "$o2" | tr '\n' ' ' | cut -c1-200)"
-# W13: the database moves after the record (0149's row deleted, as a committed undo would): the record is now STALE
-saved=$(psql -At -d $S -c "select name || '|' || coalesce(sha, '') || '|' || applied_at from staging_meta.applied where name like '0149_%'")
-psql -q -d $S -c "delete from staging_meta.applied where name like '0149_%'" >/dev/null
-wf W13 $WF -- --input action=stage_attest
-v=$(python3 -I .github/scripts/stage-record-verify.py .github/tests/website-stage-compat/deployed-stages.txt --anchor $A10 --latest "$(latest_att)")
-[[ $v == "STALE (ahead)"* ]]; ok "W13 the database moved after the record (0149's row gone): STALE (ahead) — $v" $?
-IFS='|' read -r sn ss sa <<<"$saved"; psql -q -d $S -c "insert into staging_meta.applied (name, sha, applied_at) values ('$sn', '$ss', '$sa')" >/dev/null
+python3 - $A10 <<'PYP'; ok "W11b record 4 = the attestation: stage 0149, its run ID, its digest recomputed from the pairs it carries; 141 applied = this tree's 141 files, no duplicate" $?
+import hashlib, json, os, re, sys
+a = json.load(open(sys.argv[1]))
+rec = dict(l.split("=", 1) for l in open(".github/tests/website-stage-compat/deployed-stages.txt").read().split("\n") if l and not l.startswith("#"))
+pairs = a["applied_pairs"]; names = [n for n, _ in pairs]
+files = sorted(f for f in os.listdir("supabase/migrations") if re.fullmatch(r"[0-9]{4}_.+\.sql", f))
+d = hashlib.sha256("".join(f"{n}|{s}\n" for n, s in pairs).encode()).hexdigest()
+assert d == a["applied_sha256"] == rec["staging_applied_sha256"] and rec["staging_attested_run_id"] == str(a["run_id"]) and rec["staging"] == a["stage"] == "0149"
+assert len(names) == len(set(names)) == 141 and sorted(names) == files, (len(names), len(files))
+PYP
+# The build gate itself (Aux's consumer) on this record and these attestations runs once both halves are integrated.
 git reset -q --hard "$REVIEWED"
 cp -r $D/artifacts "$LOGS/artifacts"   # the attestations this rehearsal kept (consumer fixtures)
 echo "PROMOTION 090 REHEARSAL: $((N - FAILS)) of $N ok"

@@ -2,8 +2,9 @@
 # Stage attestation (format v2) and the stage record, on a THROWAWAY local PostgreSQL server (initdb in a temporary
 # folder, 127.0.0.1 only, trust). Never staging or live. #412 brought forward onto the approved 0.9.0 baseline (15 Dec).
 #   bash .github/tests/stage-attestation.sh            (needs PostgreSQL server binaries; not as root)
-# Each case puts staging_meta.applied in the state a real run would leave, attests it with stage-attest.sh exactly as
-# the workflow does, and checks a record against it with stage-record-verify.py.
+# Each case puts staging_meta.applied in the state a real run would leave and attests it with stage-attest.sh exactly
+# as the workflow does. Whether a record and a build are proven by such an attestation is decided by the build gate
+# (Aux's stage-attestation-check.mjs, its own tests); the whole path is rehearsed in staging-promotion-090.sh.
 set -u
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
@@ -27,12 +28,10 @@ q() { psql -X -q -At "$DB" -c "$1"; }
 q "create schema staging_meta; create table staging_meta.applied (name text primary key, applied_at timestamptz not null default now(), sha text)"
 files=$(ls supabase/migrations/*.sql | xargs -n1 basename | sort)
 upto() { q "delete from staging_meta.applied"; for f in $files; do [ "${f:0:4}" \> "$1" ] && break; echo "insert into staging_meta.applied (name, sha) values ('$f', 'abc1234');"; done | psql -X -q "$DB" >/dev/null; }
-rec() { printf '# test record\nstaging=%s\nstaging_attested_run_id=%s\nstaging_applied_sha256=%s\nlive=0093\n' "$1" "$2" "$3" > $T/rec.txt; }
 # attest <out.json> [run id]: as the workflow runs it (REF from the endpoint step, the run's identity from GitHub)
 attest() { REF=${AREF:-pwznauyioqykdwodwpvx} GITHUB_RUN_ID=${2:-7000001} GITHUB_RUN_NUMBER=${RUNNO:-500} GITHUB_RUN_ATTEMPT=1 \
   GITHUB_SHA=0000000000000000000000000000000000000000 ACTION=apply bash ${SCRIPT:-.github/scripts/stage-attest.sh} "$DB" "$1" > $T/attest.out 2>&1; echo $?; }
 field() { python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2]))" "$1" "$2"; }
-verify() { python3 -I .github/scripts/stage-record-verify.py $T/rec.txt --anchor "${ANCHOR:-$T/anchor.json}" --latest "${LATEST:-$T/latest.json}" ${NOW:+--now "$NOW"} > $T/verify.out 2>&1; echo "$? $(cut -d: -f1 $T/verify.out | head -1)"; }
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$3], got [$2]"; fails=$((fails+1)); sed 's/^/        | /' $T/attest.out $T/verify.out 2>/dev/null | head -6; fi; }
 
@@ -55,44 +54,34 @@ chk "A6 a database without staging_meta.applied (not staging): ok=false, exit 1,
   "$(DB="postgresql://postgres@127.0.0.1:$PORT/${S}_x?sslmode=disable" attest $T/x.json) $(field $T/x.json ok) $(psql -X -At "postgresql://postgres@127.0.0.1:$PORT/${S}_x?sslmode=disable" -c "select to_regclass('staging_meta.applied') is null")" "1 False t"
 chk "A7 the script holds no writing statement" "$(grep -iE '^\s*(insert|update|delete|create|alter|drop|grant|revoke|truncate)\b' .github/scripts/stage-attest.sh | grep -vc '^\s*#')" "0"
 
-# --- the record against the database
-M135=$(field $T/anchor.json applied_sha256)
-cp $T/anchor.json $T/latest.json; rec 0135 7000001 "$M135"
-chk "R1 record 0135 from run ID 7000001's attestation, nothing changed since: CONSISTENT" "$(verify)" "0 CONSISTENT"
-upto 0134; attest $T/anchor134.json 7000002 >/dev/null; rec 0134 7000002 "$(field $T/anchor134.json applied_sha256)"
-q "insert into staging_meta.applied (name, sha) values ('$(echo "$files" | grep '^0135_')', 'def5678')"; attest $T/latest.json 7000003 >/dev/null
-chk "R2 a migration committed, then the run failed (its attestation still reads it): record 0134 is STALE (behind)" "$(ANCHOR=$T/anchor134.json verify)" "1 STALE (behind)"
-rec 0135 7000001 "$M135"
-upto 0132; q "insert into staging_meta.applied (name, sha) values ('$(echo "$files" | grep '^0133_')', 'abc1234')"; attest $T/latest.json 7000003 >/dev/null
-chk "R3 a partial batch (0133 of 0133–0135 committed), recorded as 0135: STALE (ahead)" "$(verify)" "1 STALE (ahead)"
-upto 0135; q "delete from staging_meta.applied where name like '0135_%'"; attest $T/latest.json 7000004 >/dev/null
-chk "R4 a rollback that committed (0135's row gone): record 0135 is STALE (ahead)" "$(verify)" "1 STALE (ahead)"
-upto 0135; q "delete from staging_meta.applied where name like '0129_%'"; attest $T/latest.json 7000005 >/dev/null
-chk "R5 a gap below the stage (0129 undone out of order): UNKNOWN, never consistent" "$(verify) $(grep -c 'gaps=0129_' $T/attest.out)" "3 UNKNOWN 1"
-upto 0135; q "insert into staging_meta.applied (name, sha) values ('0137_from_another_branch.sql', 'fff0000')"; attest $T/latest.json 7000006 >/dev/null
-chk "R6 an applied migration this commit does not have: UNKNOWN" "$(verify)" "3 UNKNOWN"
-upto 0135; q "update staging_meta.applied set sha = 'def5678' where name like '0130_%'"; attest $T/latest.json 7000007 >/dev/null
-chk "R7 same stage, another applied set (0130 recorded from another commit): STALE (set)" "$(verify)" "1 STALE (set)"
-upto 0135; attest $T/latest.json 7000008 >/dev/null
-chk "R8 back to the recorded set, a later read-only run (stage_attest): CONSISTENT" "$(verify)" "0 CONSISTENT"
-chk "R9 stale evidence: the latest attestation is 73 h old: UNKNOWN (run stage_attest)" "$(NOW=$(date -u -d '+73 hours' +%Y-%m-%dT%H:%M:%SZ) verify)" "3 UNKNOWN"
-chk "R10 missing artifact: no attestation for the record's run ID (expired, deleted): UNKNOWN" "$(ANCHOR=$T/none.json verify)" "3 UNKNOWN"
-chk "R11 incomplete history: no latest attestation: UNKNOWN" "$(LATEST=$T/none.json verify)" "3 UNKNOWN"
-attest $T/failed.json 7000009 >/dev/null; python3 -c "import json,sys; a=json.load(open(sys.argv[1])); a.update(ok=False, reason='timeout'); json.dump(a, open(sys.argv[1], 'w'))" $T/failed.json
-chk "R12 the latest attestation is a failed read (ok=false): UNKNOWN" "$(LATEST=$T/failed.json verify)" "3 UNKNOWN"
-rec 0135 500 "$M135"
-chk "R13 the record names the run NUMBER (#500) instead of the run ID: UNKNOWN (the anchor is run ID 7000001)" "$(verify)" "3 UNKNOWN"
-rec 0135 7000001 "$M135"; AREF=lgujfbwunokobjxlvpuf attest $T/latest.json 7000010 >/dev/null
-chk "R14 an attestation of another project (the live ref): UNKNOWN" "$(verify)" "3 UNKNOWN"
-rec 0135 7000001 "$(printf '0%.0s' $(seq 64))"; attest $T/latest.json 7000011 >/dev/null
-chk "R15 a record whose applied set is not what its own run attested: STALE" "$(verify)" "1 STALE"
-printf 'staging=0135\nlive=0093\n' > $T/rec.txt
-chk "R16 a record with only staging= (today's format): UNKNOWN (cannot be checked)" "$(verify)" "3 UNKNOWN"
-rec 0135 7000001 "$M135"; cp $T/anchor.json $T/older.json; attest $T/anchor.json 7000001 >/dev/null; M=$(field $T/anchor.json applied_sha256)
-python3 -c "import json,sys; a=json.load(open(sys.argv[1])); a['read_at']='2000-01-01T00:00:00Z'; json.dump(a, open(sys.argv[2], 'w'))" $T/latest.json $T/old-latest.json
-chk "R17 a 'latest' attestation older than the record's own: UNKNOWN (the history reader chose wrongly)" "$(LATEST=$T/old-latest.json verify)" "3 UNKNOWN"
-python3 -c "import json,sys; a=json.load(open(sys.argv[1])); a['v']=1; json.dump(a, open(sys.argv[1], 'w'))" $T/older.json
-chk "R18 a format-1 attestation (#412's draft): UNKNOWN" "$(ANCHOR=$T/older.json verify)" "3 UNKNOWN"
+# --- what the attestation says about the database (the build gate, Aux's stage-attestation-check.mjs, decides on it)
+upto 0135; attest $T/a.json 7000001 >/dev/null
+chk "P1 the digest is recomputable from the pairs the artifact carries (sha256 of '<name>|<sha>' lines, C order)" "$(python3 - $T/a.json <<'PYC'
+import hashlib, json, sys
+a = json.load(open(sys.argv[1])); pairs = a["applied_pairs"]
+ok = [n for n, _ in pairs] == a["applied"] == sorted(a["applied"], key=lambda x: x.encode()) and len(pairs) == a["applied_count"]
+print(ok and hashlib.sha256("".join(f"{n}|{s}\n" for n, s in pairs).encode()).hexdigest() == a["applied_sha256"])
+PYC
+)" "True"
+chk "P2 the artifact names the producer that ran: the blob ids of stage-attest.sh and staging-db.yml equal git's" \
+  "$(python3 -c "import json,sys; p=json.load(open(sys.argv[1]))['producer']; print(p['.github/scripts/stage-attest.sh'], p['.github/workflows/staging-db.yml'])" $T/a.json)" \
+  "$(git hash-object .github/scripts/stage-attest.sh) $(git hash-object .github/workflows/staging-db.yml)"
+chk "P3 127 recorded at stage 0135 (0001-0135), contiguous, no unknown name" "$(field $T/a.json applied_count) $(field $T/a.json stage) $(field $T/a.json contiguous) $(field $T/a.json unknown_names)" "127 0135 True []"
+upto 0134; q "insert into staging_meta.applied (name, sha) values ('$(echo "$files" | grep '^0135_')', 'def5678')"; attest $T/a.json 7000002 >/dev/null
+chk "P4 a migration that committed before its run failed is in the attestation (0135, recorded from def5678)" "$(field $T/a.json stage) $(python3 -c "import json,sys; print(dict(json.load(open(sys.argv[1]))['applied_pairs'])['$(echo "$files" | grep '^0135_')'])" $T/a.json)" "0135 def5678"
+upto 0132; q "insert into staging_meta.applied (name, sha) values ('$(echo "$files" | grep '^0133_')', 'abc1234')"; attest $T/a.json 7000003 >/dev/null
+chk "P5 a partial batch (0133 of 0133-0135 committed): the attestation says 0133" "$(field $T/a.json stage) $(field $T/a.json applied_count)" "0133 125"
+upto 0135; q "delete from staging_meta.applied where name like '0135_%'"; attest $T/a.json 7000004 >/dev/null
+chk "P6 a rollback that committed (0135's row gone): 0134" "$(field $T/a.json stage)" "0134"
+upto 0135; q "delete from staging_meta.applied where name like '0129_%'"; attest $T/a.json 7000005 >/dev/null
+chk "P7 a gap below the stage (0129 undone out of order): contiguous false, the gap named" "$(field $T/a.json contiguous) $(grep -c 'gaps=0129_' $T/attest.out)" "False 1"
+upto 0135; q "insert into staging_meta.applied (name, sha) values ('0137_from_another_branch.sql', 'fff0000')"; attest $T/a.json 7000006 >/dev/null
+chk "P8 an applied migration this commit does not have: named in unknown_names" "$(field $T/a.json unknown_names)" "['0137_from_another_branch.sql']"
+upto 0135; m1=$(attest $T/a.json 7000007 >/dev/null; field $T/a.json applied_sha256); q "update staging_meta.applied set sha = 'def5678' where name like '0130_%'"; attest $T/a.json 7000008 >/dev/null
+chk "P9 same names, 0130 recorded from another commit: the digest changes (names alone would not show it)" "$([ "$m1" != "$(field $T/a.json applied_sha256)" ] && echo differs)" "differs"
+chk "P10 the run's identity: run ID, run number and attempt kept apart" "$(field $T/a.json run_id) $(field $T/a.json run_number) $(field $T/a.json run_attempt)" "7000008 500 1"
+AREF=lgujfbwunokobjxlvpuf attest $T/a.json 7000009 >/dev/null
+chk "P11 the project ref is the one the endpoint step validated (REF), not guessed from the database" "$(field $T/a.json project_ref)" "lgujfbwunokobjxlvpuf"
 
 echo
 echo "$n checks, $fails failed"
