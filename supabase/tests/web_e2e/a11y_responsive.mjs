@@ -170,6 +170,24 @@ try {
       await page.close();
     }
   }
+  { // Page 8 (14 Dec): arriving on a club page must not scroll the page. Centring the chosen date used scrollIntoView,
+    // which also scrolled the window (107 px at 1440, 186 at 1024, 211 at 390): the club name arrived under the sticky
+    // site header. The chosen date must still be centred inside its own strip.
+    const far = q("select to_char(current_date + 12, 'YYYY-MM-DD')");
+    for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h } }); const page = await ctx.newPage(); current = page;
+      await page.goto(`${WEB}/club/batroun?date=${far}`, { waitUntil: "networkidle" }); await page.waitForTimeout(800);
+      const a = await page.evaluate(() => {
+        const hdr = [...document.querySelectorAll("header")].find((e) => ["sticky", "fixed"].includes(getComputedStyle(e).position));
+        const hb = hdr ? hdr.getBoundingClientRect().bottom : 0; const t = document.querySelector("h1").getBoundingClientRect();
+        const on = document.querySelector("[data-on=true]"); const strip = on?.parentElement; const o = on?.getBoundingClientRect(); const sr = strip?.getBoundingClientRect();
+        return { scrollY: Math.round(scrollY), headerBottom: Math.round(hb), titleTop: Math.round(t.top), dateInStrip: !!o && o.left >= sr.left - 1 && o.right <= sr.right + 1 };
+      });
+      check(a.scrollY === 0 && a.titleTop >= a.headerBottom && a.dateInStrip,
+        `club page at ${w} px, a date 12 days ahead: arrives at the top, the club name below the site header, the chosen date visible in its strip`, JSON.stringify(a));
+      await ctx.close();
+    }
+  }
   for (const c of Object.values(bigs)) await c.close();
 } catch (e) {
   bad("journey stopped", String(e?.message ?? e).split("\n").slice(0, 4).join(" "));

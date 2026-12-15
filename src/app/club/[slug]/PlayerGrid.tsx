@@ -99,8 +99,12 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
   }, [date, initialDate, occError, tick, club.id, club.timezone, signedIn]);
 
   useEffect(() => {
-    const el = stripRef.current?.querySelector<HTMLElement>("[data-on=true]");
-    el?.scrollIntoView({ inline: "center", block: "nearest" });
+    // Centre the chosen date inside the strip only. scrollIntoView also scrolled the page, so the club name arrived
+    // under the sticky site header (page 8, 14 Dec).
+    const strip = stripRef.current; const el = strip?.querySelector<HTMLElement>("[data-on=true]");
+    if (!strip || !el) return;
+    const s = strip.getBoundingClientRect(), e = el.getBoundingClientRect();
+    strip.scrollLeft += e.left + e.width / 2 - (s.left + s.width / 2);
   }, [date]);
 
   function slotStartMs(t: string) { return clubLocalToUtc(date, t, club.timezone).getTime(); }

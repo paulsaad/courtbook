@@ -48,6 +48,9 @@ insert into auth.users (id, phone) values ('$P1','+96172130001'), ('$P2','+96172
 update profiles set name = 'zz p ' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
  where id in ('$P1','$P2','$P3','$P4','$P5','$STAFF');
 insert into club_staff (club_id, profile_id) select id, '$STAFF' from clubs where slug = 'batroun';
+-- 0.9.0 (club roles, 0136; numbered or drafts): a new member is a receptionist; this pre-0.9.0 staff member changes
+-- prices (Q16), which is a manager's at 0.9.0 (set_club_base_prices rank 2): 0136's rule for existing members.
+update club_staff set role = 'manager' where profile_id = '$STAFF' and exists (select 1 from pg_class where oid = to_regclass('public.club_access_log'));
 update clubs set max_upcoming_bookings = 20, booking_window_days = 30, payment_mode = 'simulated', service_fee_usd = 1 where slug = 'batroun';
 SQL
 CLUB=$($PSQL -At -d $DB -c "select id from clubs where slug = 'batroun'")
