@@ -120,13 +120,22 @@ jobs:
     env:
       DB: ${{ secrets.STAGING_DB_URL }}
       LIVE_REF: lgujfbwunokobjxlvpuf
-      # the staging project: the 0136 apply requires its database connection to name it (the backup proof requires
-      # the backup to be of the same project)
+      # the staging project: the job's database connection must be exactly its Session pooler endpoint (the backup
+      # proof requires the backup to be of the same project)
       STAGING_REF: pwznauyioqykdwodwpvx
+      # 15 Dec (review of #492/#493, F2): every connection of this job is verified TLS, as in db-backup.yml and
+      # live-db.yml: the server's certificate must chain to the reviewed Supabase CA (checked by the step "Reviewed
+      # Supabase CA certificate" before the first connection) and carry the host name. A weaker sslmode in the
+      # connection string would override this; the first step refuses any sslmode there but verify-full.
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/.github/certs/supabase-ca.crt
     steps:
       - uses: actions/checkout@v4
 
+      # 15 Dec (review of #492/#493, F1): the endpoint is checked here, before anything connects; no later step runs
+      # if it fails (the Report step, which runs even after a failure, requires this step's ok as well).
       - name: Refuse anything but staging
+        id: target
         run: |
           if [ -z "$DB" ]; then
             echo "::error::Secret STAGING_DB_URL is not set (Settings → Secrets and variables → Actions)."; exit 1
@@ -139,14 +148,42 @@ jobs:
           if [ -z "$ref" ]; then
             echo "::error::Could not read a project ref from STAGING_DB_URL (expected the Session pooler form postgresql://postgres.<ref>:...)."; exit 1
           fi
+          # The connection string is parsed, not searched (review of #491, finding 2). The validator db-backup.yml runs on
+          # the staging secret (backup-target.py, part of the reviewed backup implementation the 0136 proof binds) must
+          # accept it as exactly staging's Session pooler endpoint: one host, staging's pooler host, port 5432, user
+          # postgres.<staging ref>, database postgres, no parameter but sslmode=verify-full; its answer must name this
+          # job's STAGING_REF. Values are never printed.
+          ep=$(SOURCE=staging URL="$DB" python3 -I .github/scripts/backup-target.py) && case "$ep" in *"(project ${STAGING_REF:-unset}, "*) ;; *) false ;; esac \
+            || { echo "::error::STAGING_DB_URL is not the staging project's Session pooler endpoint (${STAGING_REF:-unset}): ${ep#::error::}"; exit 1; }
+          # verified TLS for every connection (job env, F2); and nothing in the environment may send libpq elsewhere (the
+          # string names host, port, user and database; libpq would still take a host address or a service from these)
+          [ "${PGSSLMODE:-}" = verify-full ] && [ "${PGSSLROOTCERT:-}" = "$GITHUB_WORKSPACE/.github/certs/supabase-ca.crt" ] \
+            || { echo "::error::this job must connect with PGSSLMODE=verify-full and the reviewed CA ($GITHUB_WORKSPACE/.github/certs/supabase-ca.crt). Nothing was done."; exit 1; }
+          for v in PGHOSTADDR PGSERVICE PGSERVICEFILE; do
+            [ -z "${!v:-}" ] || { echo "::error::$v is set in this job's environment: the connection string alone names the database. Nothing was done."; exit 1; }
+          done
           echo "Branch ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}"
           echo "Target project ref: $ref"
           echo "Target host: $host"
+          echo "${ep/#Backing up: staging/Target: staging Session pooler}"
           echo "Live project ref:   $LIVE_REF (refused)"
           echo "REF=$ref" >> "$GITHUB_ENV"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      # the trust root for verify-full: exactly the reviewed Supabase CA (the same check as db-backup.yml and live-db.yml)
+      - name: Reviewed Supabase CA certificate
+        id: ca
+        run: |
+          bash .github/scripts/live-ca-check.sh
+          echo "ok=true" >> "$GITHUB_OUTPUT"
 
       - name: Connect (read only)
         run: |
+          # TLS as psql itself reports it for this session (verify-full, so the server's certificate and host name are
+          # already checked); refuse if not encrypted. psql up to 17 prints "SSL connection (protocol: …", psql 18 a row.
+          tls=$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -c '\conninfo' 2>&1 | grep -ioE 'SSL connection \(protocol: [^,)]*|SSL Connection *\| *true' | head -1 || true)
+          [ -n "$tls" ] || { echo "::error::The connection is not encrypted (psql reports no SSL connection). Nothing was done."; exit 1; }
+          echo "TLS (verify-full): $tls"
           psql "$DB" -v ON_ERROR_STOP=1 -At -F ' ' <<'SQL'
           select 'connected as', current_user, 'to', current_database(), '— PostgreSQL', current_setting('server_version');
           select 'public tables:', count(*) from pg_tables where schemaname = 'public';
@@ -163,6 +200,21 @@ jobs:
           else : > /tmp/applied.txt; fi
           echo "Branch ${GITHUB_REF_NAME}: migrations not yet applied on staging:"
           bash .github/scripts/staging-plan.sh pending supabase/migrations /tmp/applied.txt
+
+      # 15 Dec (review of #492/#493, F1): for 0136 the verified backup is checked here, before the job's first statement
+      # that changes the database (the marker initialisation in the next step). Read-only queries only. The apply step
+      # checks it again (the same script) right before 0136's preflight.
+      - name: "0136: verified staging backup before anything is written"
+        if: inputs.action == 'apply'
+        env:
+          MIGRATIONS: ${{ inputs.migrations }}
+          BACKUP_OK: ${{ needs.placement.outputs.backup_ok }}
+          BACKUP_LINE: ${{ needs.placement.outputs.backup_line }}
+          BACKUP_CREATED: ${{ needs.placement.outputs.backup_created }}
+          BACKUP_STAGE: ${{ needs.placement.outputs.backup_stage }}
+        run: |
+          if ! printf '%s\n' "$MIGRATIONS" | tr ', ' '\n\n' | grep -qx 0136; then echo "this run does not name 0136: nothing to check here"; exit 0; fi
+          bash .github/scripts/c090-backup-gate.sh
 
       - name: Refuse a database that is not ours to initialise
         if: inputs.action == 'apply'
@@ -474,24 +526,9 @@ jobs:
             # <sha256>' of a kept, restore-verified staging backup at most 12 h old (the placement job checked it with
             # staging-backup-proof.py), taken after the last applied migration. Later files rely on that backup.
             if [ "$mig_c" = 0136 ]; then
-              # 15 Dec (review of #491, finding 2): the connection string is parsed, not searched for a substring. The same
-              # validator that db-backup.yml ran on this same secret (backup-target.py, part of the reviewed backup
-              # implementation the proof binds) must accept it as exactly staging's Session pooler endpoint: scheme, one
-              # host equal to staging's pooler host, port 5432, user postgres.<staging ref>, database postgres, no other
-              # parameter but sslmode=verify-full; and its answer must name this job's STAGING_REF. Values are never printed.
-              ep=$(SOURCE=staging URL="$DB" python3 -I .github/scripts/backup-target.py) && case "$ep" in *"(project ${STAGING_REF:-unset}, "*) ;; *) false ;; esac \
-                || { echo "::error::0136: this job's database is not the staging project's Session pooler endpoint (${STAGING_REF:-unset}) that the backup proof requires (${ep#::error::}). Nothing was applied."; exit 1; }
-              [ "${BACKUP_OK:-}" = true ] || { echo "::error::0136 needs a verified staging backup: evidence must be '<backup run id> <sha256>' of a kept staging backup at most 12 h old (${BACKUP_LINE:-not checked}). Nothing was applied."; exit 1; }
-              echo "$BACKUP_CREATED" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' || { echo "::error::0136: the backup's start time is unknown. Nothing was applied."; exit 1; }
-              after_b=$(psql "$DB" -X -At -c "select count(*) from staging_meta.applied where applied_at >= '$BACKUP_CREATED'::timestamptz") \
-                || { echo "::error::0136: staging_meta.applied could not be read. Nothing was applied."; exit 1; }
-              [ "$after_b" = 0 ] || { echo "::error::0136: a migration was applied after the backup started ($BACKUP_CREATED); take a new backup. Nothing was applied."; exit 1; }
-              # the backup's recorded stage must be staging's stage now (same filter as db-backup.yml), i.e. 0135
-              now_stage=$(psql "$DB" -X -At -c "select count(*) || '|' || coalesce(max(name), 'none') from staging_meta.applied where name ~ '^[0-9]{4}_[a-z0-9_]+[.]sql$'") \
-                || { echo "::error::0136: staging's stage could not be read. Nothing was applied."; exit 1; }
-              [ -n "${BACKUP_STAGE:-}" ] && [ "$BACKUP_STAGE" = "$now_stage" ] \
-                || { echo "::error::0136: the backup's stage (${BACKUP_STAGE:-not recorded}) is not staging's stage now ($now_stage); take a new backup. Nothing was applied."; exit 1; }
-              echo "0136: verified staging backup ok, stage $now_stage ($BACKUP_LINE)"
+              # the endpoint was checked by the job's first step ("Refuse anything but staging", before any connection)
+              # and the backup by "0136: verified staging backup before anything is written"; checked again here
+              bash .github/scripts/c090-backup-gate.sh || exit 1
             fi
             echo "$mig_c: authorized, byte for byte the manifest's; running the preflight before applying"
             bash .github/scripts/run-check.sh "$DB" "$pre_c" status \
@@ -1220,7 +1257,8 @@ jobs:
           echo "::error::The migration(s) named ARE applied and recorded (the apply step and its postcheck passed); a check after it failed (see the red step above). Nothing was undone. Undoing needs its own approved undo run."
 
       - name: Report
-        if: always()
+        # never against an address the first step refused, or before the reviewed CA is in place (review of #492/#493, F1)
+        if: always() && steps.target.outputs.ok == 'true' && steps.ca.outputs.ok == 'true'
         run: |
           psql "$DB" -At -F ' ' <<'SQL'
           select 'migrations applied:', count(*), coalesce(min(name), '-'), '…', coalesce(max(name), 'none') from staging_meta.applied;
