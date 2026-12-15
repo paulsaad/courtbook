@@ -3,6 +3,9 @@
  * of #194 (3 Dec): cached visibility is never shown while the read is not allowed, an open game or chat re-reads within a
  * bounded time, and a block re-reads at once.
  */
+// The upload path itself stays qualified for activation: these tests run with uploads ON (0.9.0 ships them OFF,
+// photoUploadsOff.test.tsx).
+process.env.EXPO_PUBLIC_PHOTO_UPLOADS = "1";
 const mockRpc = jest.fn<Promise<{ data: unknown; error: unknown }>, [string, unknown?]>();
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...(a as [string])), auth: { getSession: jest.fn() } } }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
@@ -162,6 +165,22 @@ describe("Profile with pre-approval", () => {
     mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo" ? { data: null, error: { code: "08006", message: "offline" } } : { data: null, error: null }));
     await act(async () => { await client.refetchQueries({ queryKey: ["my-photo"] }); });
     await tap();
+    expect(pick).not.toHaveBeenCalled();
+    expect(screen.getByTestId("photo-problem").props.children).toBe(PHOTO_TEXT.uploadsUnavailable);
+  });
+  // 11 Dec (CI flake on 457708e8, review item 4): the tap's handler can belong to a render from BEFORE the failed refresh
+  // (React had not re-rendered yet). Deterministic reproduction: keep that render's handler, fail the refresh, call it.
+  // Before the fix the picker opened (the stale render said "moderation on"); now the cache's latest state is read too.
+  it("round 4 (race): a handler from before the failed refresh does not open the picker", async () => {
+    server([row({ state: "approved", approved_version: 5 })]);
+    const client = qc();
+    const pick = jest.fn(async () => null);
+    await render(<QueryClientProvider client={client}><ProfilePhotoActions userId="A" pick={pick} cleanup={() => {}} /></QueryClientProvider>);
+    const b = await screen.findByTestId("photo-choose");
+    const stale = b.props.onClick ?? b.props.onPress;                // this render's closure: canUpload true
+    mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo" ? { data: null, error: { code: "08006", message: "offline" } } : { data: null, error: null }));
+    await client.refetchQueries({ queryKey: ["my-photo"] }).catch(() => {});   // outside act: no re-render forced
+    await act(async () => { await stale(); });
     expect(pick).not.toHaveBeenCalled();
     expect(screen.getByTestId("photo-problem").props.children).toBe(PHOTO_TEXT.uploadsUnavailable);
   });

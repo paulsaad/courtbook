@@ -499,5 +499,65 @@
     "admin": false
    }
   ]
+ },
+ {
+  "file": "components/RescheduleProposal.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "0981aa2b2f1eddeb"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/reschedule.ts",
+  "why": "const rpc: Rpc = (fn, a) => supabase.rpc(fn, a ?? {}), passed to fetchProposals / accept / decline (lib/reschedule.ts, draft 0149)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_reschedule_proposals",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "accept_reschedule",
+    "keys": [
+     "p_proposal"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "decline_reschedule",
+    "keys": [
+     "p_proposal"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "components/ProposalsBanner.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "0981aa2b2f1eddeb"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/reschedule.ts",
+  "why": "const rpc: Rpc = (fn, a) => supabase.rpc(fn, a ?? {}), passed to fetchProposals (lib/reschedule.ts, draft 0149)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_reschedule_proposals",
+    "keys": [],
+    "admin": false
+   }
+  ]
  }
 ]

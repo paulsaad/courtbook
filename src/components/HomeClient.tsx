@@ -11,7 +11,8 @@ import { AreasQuestion, SavedAreaChips } from "./SavedAreas";
 import FavouriteClubsRow from "./FavouriteClubsRow";
 import { areaFromPrefs, prefsFromArea, usePlaying } from "@/lib/playing";
 import type { PlayingArea } from "@/lib/places";
-import { IconCalendar, IconChevron, IconChevronDown, IconPin, IconRacket, IconSearch, IconUsers } from "./Icons";
+import { IconChevronDown, IconCoach, IconPin, IconSearch, IconUsers } from "./Icons";
+import { SportIcon } from "./SportIcon";
 import { HomeLockup, Slogan } from "./Brand";
 import type { OpenMatch } from "./Discover";
 import { fitLabel, rangeLabel } from "@/lib/levels";
@@ -62,69 +63,65 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
   };
   const pickArea = (a: PlayingArea | null) => update({ ...prefs, ...prefsFromArea(a) });
 
-  // Website visual design v1 (approved 4 Dec): a dark-emerald hero with the red brand rule beneath. Phone: the Home
-  // header carries the identity (emblem 100, MatchSlot, FIND • BOOK • PLAY). Desktop: the top bar carries it, so the hero
-  // opens with the slogan. Then Book a court (the one dominant card), Find a game and Find a coach, as in the app.
-  const secondary = "card flex min-h-[72px] items-center gap-3.5 p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf lg:min-h-[100px] lg:px-6";
-  const iconDot = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-turf-soft lg:h-12 lg:w-12";
+  // Direction A+ (approved 13 Dec): a light header on the cool page. Phone: the compact identity (emblem 64, MatchSlot,
+  // FIND • BOOK • PLAY) with the Bell and Messages buttons beside it (TabBar), then the supporting line and the search.
+  // Desktop: the top bar carries the identity, so the header opens with the slogan. Then three action tiles (Book a
+  // court, Find a game, Find a coach), the next booking as a ticket, games, clubs.
+  const tile = "card flex min-h-[112px] flex-col items-center justify-center gap-2.5 px-2 py-4 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf lg:min-h-[132px] lg:flex-row lg:justify-start lg:gap-4 lg:px-6 lg:text-left";
+  const iconTile = "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-turf-soft text-turf";
   const container = "mx-auto w-full max-w-md px-5 md:max-w-2xl lg:max-w-[1200px] lg:px-10";
 
   return (
     <div className="flex flex-col">
-      <section className="border-b-[3px] border-signature bg-night text-white" data-testid="home-hero">
-        <div className={`${container} grid gap-8 pb-6 pt-[50px] lg:grid-cols-[minmax(0,1fr)_420px] lg:items-center lg:gap-16 lg:pb-[72px] lg:pt-16`}>
+      <section data-testid="home-hero">
+        <div className={`${container} grid gap-6 pb-2 pt-4 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-center lg:gap-16 lg:pb-6 lg:pt-12`}>
           <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
-            <div className="lg:hidden"><HomeLockup /></div>
-            <Slogan className="hidden text-[16px] tracking-[0.26em] lg:block" />
-            <div className="flex flex-col gap-2 lg:gap-4">
-              <h1 className="text-[28px] font-bold leading-[1.12] tracking-[-0.02em] lg:text-[56px] lg:leading-[1.04]">Your game. Your court. <br className="hidden lg:block" />Your time.</h1>
-              <p className="text-[15px] text-[#b9d6c7] lg:text-[17px] lg:text-white/85">
+            {/* the Bell and Messages buttons sit fixed at the top right (TabBar); below 360 px wide (large text) the lockup
+                moves under them instead of beside them, so nothing overlaps */}
+            <div className="min-h-[64px] pr-[112px] max-[359px]:pr-0 max-[359px]:pt-[52px] lg:hidden"><HomeLockup /></div>
+            <Slogan className="hidden text-[14px] tracking-[0.22em] text-turf lg:block" />
+            <div className="flex flex-col gap-1.5 lg:gap-4">
+              <h1 className="text-[27px] font-semibold leading-[1.15] tracking-[-0.022em] lg:text-[52px] lg:leading-[1.05]">Your game. Your court. <br className="hidden lg:block" />Your time.</h1>
+              <p className="text-[15px] text-muted lg:text-[17px]">
                 <span className="lg:hidden">Courts, players and coaches across Lebanon.</span>
                 <span className="hidden lg:inline">Discover courts, find players and connect with coaches across Lebanon.</span>
               </p>
             </div>
-            <div className="flex items-center gap-1.5 rounded-2xl bg-white p-1.5 text-ink lg:max-w-[640px]">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-[14px] border border-grid bg-white p-1.5 text-ink shadow-[var(--shadow-card)] lg:max-w-[640px]">
+              <form role="search" onSubmit={(e) => { e.preventDefault(); window.location.href = `/courts?q=${encodeURIComponent(q.trim())}`; }} className="flex min-w-[9rem] flex-1 items-center gap-2 pl-2">
+                <IconSearch size={20} className="shrink-0 text-subtle" />
+                <input name="q" aria-label="Search clubs or towns" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Club or town" className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-subtle" />
+                <button className="hidden h-11 rounded-[14px] bg-turf px-6 text-[15px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf lg:block">Search</button>
+              </form>
               <AreaPicker areas={areas} value={{ gov: prefs.gov, district: prefs.district }} onChange={(a) => update({ ...prefs, gov: a.gov, district: a.district, town: null, townName: null })}
                 trigger={(open, label) => (
-                  <button type="button" onClick={open} aria-label={`Area: ${prefs.townName ?? label}. Change`} className="flex h-11 max-w-[50%] shrink-0 items-center gap-1.5 rounded-xl border border-[#d5ded8] bg-[#f2f6f3] px-3 text-[15px] font-semibold focus-visible:outline-2 focus-visible:outline-turf">
-                    <IconPin size={18} className="shrink-0 text-signature" /><span className="truncate">{prefs.townName ?? label}</span><IconChevronDown size={16} className="shrink-0 text-turf" />
+                  <button type="button" onClick={open} aria-label={`Area: ${prefs.townName ?? label}. Change`} className="ml-auto flex h-11 max-w-full shrink-0 items-center gap-1.5 rounded-[10px] border border-grid bg-surface-2 px-3 text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-turf">
+                    <IconPin size={18} filled className="shrink-0 text-cedar" /><span className="truncate">{prefs.townName ?? label}</span><IconChevronDown size={16} className="shrink-0 text-turf" />
                   </button>
                 )} />
-              <form role="search" onSubmit={(e) => { e.preventDefault(); window.location.href = `/courts?q=${encodeURIComponent(q.trim())}`; }} className="flex min-w-0 flex-1 items-center gap-2 pl-2">
-                <IconSearch size={20} className="hidden shrink-0 text-muted sm:block" />
-                <input name="q" aria-label="Search clubs or towns" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Clubs or towns" className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted" />
-                <button className="hidden h-11 rounded-xl bg-turf px-6 text-[15px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf lg:block">Search</button>
-              </form>
             </div>
           </div>
           {next && <div className="hidden lg:block">{next}</div>}
         </div>
       </section>
 
-      <div className={`${container} flex flex-col gap-5 py-5 lg:gap-12 lg:py-12`}>
+      <div className={`${container} flex flex-col gap-6 py-5 lg:gap-12 lg:py-12`}>
         {notice}
         <div className="-mx-5 empty:hidden lg:mx-0"><SavedAreaChips prefs={playing.prefs} govs={areas} current={areaFromPrefs(prefs)} onPick={pickArea} /></div>
 
-        <div className="flex flex-col gap-3 lg:grid lg:grid-cols-3 lg:gap-6" data-testid="home-actions">
-          <Link href="/courts" data-testid="home-book-a-court"
-            className="flex min-h-[72px] items-center gap-3.5 rounded-2xl bg-turf p-4 text-white shadow-[var(--shadow-card)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf lg:min-h-[100px] lg:rounded-[20px] lg:px-6">
-            <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/10 lg:flex"><IconCalendar size={24} /></span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-[20px] font-bold leading-tight">Book a court</span>
-              <span className="text-[14px] text-[#cfe6d8]">Free times, today and this week</span>
-            </span>
-            <IconChevron size={22} className="shrink-0 lg:hidden" />
+        <div className="grid grid-cols-3 gap-3 lg:gap-6" data-testid="home-actions">
+          <Link href="/courts" data-testid="home-book-a-court" className={tile}>
+            <span className={iconTile}><SportIcon sport="padel" size={26} /></span>
+            <span className="flex min-w-0 flex-col gap-0.5"><span className="text-[15px] font-semibold leading-tight text-ink lg:text-[20px]">Book a court</span><span className="hidden text-[14px] text-muted lg:block">Free times, today and this week</span></span>
           </Link>
-          <div className="grid grid-cols-2 gap-3 lg:contents">
-            <Link href="/play" className={secondary} data-testid="home-find-a-game">
-              <span className={`${iconDot} hidden lg:flex`}><IconUsers size={24} className="text-turf" /></span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span className="text-[17px] font-bold leading-tight text-ink lg:text-[20px]">Find a game</span><span className="text-[13px] text-muted lg:text-[14px]">Players wanted</span></span>
-            </Link>
-            <Link href="/coaches" className={secondary} data-testid="home-coaches">
-              <span className={`${iconDot} hidden lg:flex`}><IconRacket size={24} className="text-turf" /></span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span className="text-[17px] font-bold leading-tight text-ink lg:text-[20px]">Find a coach</span><span className="text-[13px] text-muted lg:text-[14px]">Lessons at your club</span></span>
-            </Link>
-          </div>
+          <Link href="/play" className={tile} data-testid="home-find-a-game">
+            <span className={iconTile}><IconUsers size={26} /></span>
+            <span className="flex min-w-0 flex-col gap-0.5"><span className="text-[15px] font-semibold leading-tight text-ink lg:text-[20px]">Find a game</span><span className="hidden text-[14px] text-muted lg:block">Players wanted</span></span>
+          </Link>
+          <Link href="/coaches" className={tile} data-testid="home-coaches">
+            <span className={iconTile}><IconCoach size={26} /></span>
+            <span className="flex min-w-0 flex-col gap-0.5"><span className="text-[15px] font-semibold leading-tight text-ink lg:text-[20px]">Find a coach</span><span className="hidden text-[14px] text-muted lg:block">Lessons at your club</span></span>
+          </Link>
         </div>
 
         {next && <div className="lg:hidden">{next}</div>}
@@ -135,7 +132,7 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
 
         {signedIn && (
           <section className="flex flex-col gap-3 lg:gap-5">
-            <div className="flex items-baseline justify-between"><h2 className="text-[18px] font-bold lg:text-[24px]">Games that need players</h2><Link href="/play" className="text-sm font-semibold text-turf">See all<span className="hidden lg:inline"> games</span></Link></div>
+            <div className="flex items-baseline justify-between"><h2 className="text-[18px] font-semibold lg:text-[24px]">Games that need players</h2><Link href="/play" className="text-sm font-semibold text-turf">See all<span className="hidden lg:inline"> games</span></Link></div>
             {failed ? (
               <p role="alert" className="card p-5 text-center text-sm text-danger">
                 Couldn&apos;t load open games for this area.{" "}
@@ -152,9 +149,9 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
                   return (
                     <Link key={m.match_id} href={`/matches/${m.match_id}`} className="card flex min-w-[250px] flex-col gap-1.5 p-4 lg:min-w-0 lg:p-6">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-turf">{sportName(m.sport)}</span>
+                        <span className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-turf"><SportIcon sport={m.sport} size={16} />{sportName(m.sport)}</span>
                         {m.i_joined ? <span className="text-[12px] font-semibold text-turf">You&apos;re in</span>
-                          : <span className={`flex items-center gap-1.5 text-[12px] font-semibold ${urgent ? "text-cedar" : "text-muted"}`}>{urgent && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-signature" />}{spots === 0 ? "Full" : urgent ? "1 spot left" : `${spots} spots open`}</span>}
+                          : <span className={`flex items-center gap-1.5 text-[12px] font-semibold ${urgent ? "text-cedar" : "text-muted"}`}>{urgent && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cedar" />}{spots === 0 ? "Full" : urgent ? "1 spot left" : `${spots} spots open`}</span>}
                       </div>
                       <div className="text-[17px] font-bold lg:text-[20px]">{formatInTimeZone(new Date(m.start_at), TZ, "EEE d MMM · HH:mm")}</div>
                       <div className="text-[14px] text-muted">{m.club_name}{m.town ? `, ${m.town}` : ""}</div>

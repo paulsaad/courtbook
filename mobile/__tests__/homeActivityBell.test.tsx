@@ -101,5 +101,6 @@ it("the Home slogan is one row that never wraps, with its text growth capped", a
   await render(<HomeBrand />);
   const { StyleSheet } = jest.requireActual("react-native");
   expect(StyleSheet.flatten(screen.getByTestId("home-slogan").props.style).flexWrap).toBe("nowrap");
-  for (const w of ["FIND", "BOOK", "PLAY"]) expect(screen.getByText(w).props.maxFontSizeMultiplier).toBe(1.3);
+  // A+ (shared spec §2/§8): the lockup is artwork and keeps its size at every text size
+  for (const w of ["FIND", "BOOK", "PLAY"]) expect(screen.getByText(w).props.maxFontSizeMultiplier).toBe(1);
 });

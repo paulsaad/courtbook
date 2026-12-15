@@ -277,7 +277,7 @@ try {
   record("S3b", "the desk is told the time is no longer free", /taken|no longer free|already|booked|not free|isn.t free|someone/i.test(said), said.slice(0, 160));
   // S4 move
   await page.goto(cal, settled); await grid.waitFor();
-  await page.getByRole("button", { name: new RegExp(`^zz dep walk-in, ${COURT_NAME}, `) }).first().click();
+  await page.getByRole("button", { name: new RegExp(`^zz dep walk-in, .*, ${COURT_NAME}$`) }).first().click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "Move" }).click();
   await sheet.getByLabel("Start").selectOption(T3);
@@ -295,12 +295,12 @@ try {
   const blocks = () => sql(`select count(*) from blocks where court_id = '${COURT}' and reason = 'zz dep repair'`);
   record("S5a", `a block at ${T4} is recorded`, await waitFor(() => blocks() === "1"));
   await page.goto(cal, settled); await grid.waitFor();
-  await page.getByRole("button", { name: new RegExp(`^zz dep repair, ${COURT_NAME}, .*blocked$`) }).first().click();
+  await page.getByRole("button", { name: new RegExp(`^zz dep repair, .*, ${COURT_NAME}, blocked$`) }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove block" }).click();
   record("S5b", "removing it deletes it", await waitFor(() => blocks() === "0"));
   // S6 cancel
   await page.goto(cal, settled); await grid.waitFor();
-  await page.getByRole("button", { name: new RegExp(`^zz dep walk-in, ${COURT_NAME}, `) }).first().click();
+  await page.getByRole("button", { name: new RegExp(`^zz dep walk-in, .*, ${COURT_NAME}$`) }).first().click();
   const cs = page.getByRole("dialog");
   await cs.getByRole("button", { name: "Cancel booking" }).click();
   await cs.getByRole("button", { name: "Confirm cancellation" }).click();

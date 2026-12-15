@@ -1,0 +1,12 @@
+ok    A1 a new visitor sees the areas (governorate > district) to choose from
+ok    A2 choosing the district and padel lists the published club, with free courts
+ok    A3 an unpublished club in the same district is never offered
+ok    A3b searching by name finds it, still not the hidden one
+ok    A4 the chosen court is free at 10:00 on the chosen day (discovery and club page agree)
+ok    A5 the price and how to pay are shown: the club's price, paid at the desk
+FAIL  A6 the player books (the app's own reserve()): confirmed at once  [{"kind":"refused","failure":{"kind":"refused","message":"Couldn't confirm the price. Nothing was booked. Try again.","reason":"quote_required"}}]
+FAIL  A7 in the database: an app booking, the club's price, no CourtBook fee, no CourtBook payment  [null]
+FAIL  A8 the club's calendar shows it, with the player's name, to be paid at the desk  []
+FAIL  A9 availability updates everywhere: not offered in discovery, busy on the club page  []
+FAIL  A10 another player cannot book the same slot: a named refusal, nothing created  [{"kind":"refused","failure":{"kind":"refused","message":"Couldn't confirm the price. Nothing was booked. Try again.","reason":"quote_required"}}]
+FAIL  A11 the player's bookings list shows it  []

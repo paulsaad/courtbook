@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { Wordmark } from "./Brand";
+import { CompactLockup } from "./Brand";
 
 type Item = { href: string; label: string; key: string };
 type Props =
-  | { area: "staff"; slug: string; clubName: string; active: "calendar" | "payments" | "settings" }
+  | { area: "staff"; slug: string; clubName: string; active: "calendar" | "payments" | "settings" | "overview" | "bookings" | "money" | "reports" }
   | { area: "admin"; active: "dashboard" | "clubs" | "payments" | "reports" | "photos" | "deletions" | "sports" | "notices" };
 
 /**
@@ -29,8 +29,13 @@ export default async function WorkNav(props: Props) {
 export function WorkNavBar(props: Props & { openReports?: number | null }) {
   const items: Item[] = props.area === "staff"
     ? [
+        // 0.9.0 club workspace (proposal): the calendar keeps its full-width page; the other sections are in the portal
+        { key: "overview", label: "Overview", href: `/staff/${props.slug}/overview` },
         { key: "calendar", label: "Calendar", href: `/staff/${props.slug}` },
+        { key: "bookings", label: "Bookings", href: `/staff/${props.slug}/bookings` },
+        { key: "money", label: "Money", href: `/staff/${props.slug}/money` },
         { key: "payments", label: "Payments", href: `/staff/${props.slug}/payments` },
+        { key: "reports", label: "Reports", href: `/staff/${props.slug}/reports` },
         { key: "settings", label: "Settings", href: `/staff/${props.slug}/settings` },
       ]
     : [
@@ -51,7 +56,7 @@ export function WorkNavBar(props: Props & { openReports?: number | null }) {
       // dashboard's cards are the navigation there. Static, so it never covers the page.
       <header className="border-b border-grid bg-white lg:hidden">
         <nav aria-label="Admin" className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-4">
-          <Link href="/" aria-label="MatchSlot home" className="mr-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><Wordmark size={18} /></Link>
+          <Link href="/" aria-label="MatchSlot home" className="mr-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><CompactLockup narrowEmblemOnly /></Link>
           <Link href="/admin" aria-current={props.active === "dashboard" ? "page" : undefined}
             className="inline-flex min-h-11 items-center rounded-xl border border-grid px-3 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-turf">Dashboard</Link>
           <Link href="/profile" className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-[#5f6663] focus-visible:outline-2 focus-visible:outline-turf">Profile</Link>
@@ -60,15 +65,14 @@ export function WorkNavBar(props: Props & { openReports?: number | null }) {
     )}
     <header className="fixed inset-x-0 top-0 z-20 hidden h-16 border-b border-grid bg-white/95 backdrop-blur lg:block">
       <nav aria-label={props.area === "staff" ? "Club staff" : "Admin"} className="mx-auto flex h-16 max-w-[1600px] items-center gap-1 px-6">
-        <Link href="/" aria-label="MatchSlot home" className="mr-4 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><Wordmark size={20} /></Link>
+        <Link href="/" aria-label="MatchSlot home" className="mr-4 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><CompactLockup /></Link>
         {title && <span className="mr-4 max-w-[320px] truncate border-l border-grid pl-4 text-[15px] font-semibold text-ink" title={title}>{title}</span>}
         {items.map((i) => {
           const on = i.key === props.active;
           return (
             <Link key={i.key} href={i.href} aria-current={on ? "page" : undefined}
-              className={`relative flex h-16 items-center px-3 text-[15px] focus-visible:outline-2 focus-visible:-outline-offset-8 focus-visible:outline-turf ${on ? "font-bold text-ink" : "font-medium text-[#5f6663] hover:text-ink"}`}>
+              className={`relative flex h-16 items-center px-3 text-[15px] focus-visible:outline-2 focus-visible:-outline-offset-8 focus-visible:outline-turf ${on ? "font-semibold text-turf" : "font-medium text-[#5f6663] hover:text-ink"}`}>
               {i.label}
-              {on && <span className="absolute inset-x-3 bottom-0 h-[3px] rounded-full bg-cedar" />}
             </Link>
           );
         })}

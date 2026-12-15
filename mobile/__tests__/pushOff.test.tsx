@@ -150,9 +150,10 @@ it("static audit: every path to the OS permission, a token, registration or a ch
   for (const d of ["app", "components", "lib"]) walk(join(root, d));
   // each of these files was read: their calls sit behind pushOn() (PushRoot: registerNow, onProof, the task, PushRootOn;
   // prompt: askForPushAtMoment; notifications screen: the OFF page) or are the call sites of those guarded functions
-  // (booking and game screens call askForPushAtMoment); device.ts is the queue PushRoot drives
+  // (13 Dec: the explanation card, components/PushExplainer, calls askForPushAtMoment at the booking and game moments;
+  // it renders only when pushExplainerDue() is true, which needs pushOn()); device.ts is the queue PushRoot drives
   // (lib/crash.ts only lists function NAMES for scrubbing crash-report URLs; it calls nothing)
-  expect(hits.sort()).toEqual(["app/booking/[id].tsx", "app/game/[id].tsx", "app/notifications.tsx", "lib/crash.ts", "lib/push/PushRoot.tsx", "lib/push/device.ts", "lib/push/prompt.ts"]);
+  expect(hits.sort()).toEqual(["app/notifications.tsx", "components/PushExplainer.tsx", "lib/crash.ts", "lib/push/PushRoot.tsx", "lib/push/device.ts", "lib/push/prompt.ts"]);
 });
 
 describe("push OFF cleanup never claims what did not happen (WS2, 8 Dec)", () => {

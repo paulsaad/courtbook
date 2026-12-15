@@ -14,7 +14,7 @@ appId: app.matchslot.mobile.staging
 - scrollUntilVisible: { element: { id: "time-1[0-9]:30" }, direction: DOWN, timeout: 30000, centerElement: true }
 - waitForAnimationToEnd: { timeout: 5000 }   # the list may still be moving after the scroll
 - tapOn: { id: "time-1[0-9]:30", index: 0 }
-- extendedWaitUntil: { visible: { id: "reserve-button", text: "Reserve court", enabled: true }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: "reserve-button", text: "Reserve: you pay at the club", enabled: true }, timeout: 30000 }
 - tapOn: { id: "reserve-button" }
 - extendedWaitUntil: { visible: { id: "reserve-button", text: "Check now", enabled: true }, timeout: 90000 }
 # The message about the unconfirmed booking is in view without scrolling by hand.

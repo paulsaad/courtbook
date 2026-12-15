@@ -38,20 +38,20 @@ export function Button({ label, variant = "primary", busy = false, disabled, onP
 }
 
 const styles = StyleSheet.create({
-  base: { minHeight: TOUCH + 6, borderRadius: radius.md + 2, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
+  base: { minHeight: TOUCH + 4, borderRadius: radius.button, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
   primary: { backgroundColor: color.cedar },
-  secondary: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
+  secondary: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line2 },
   quiet: { backgroundColor: "transparent" },
   dark: { backgroundColor: color.night },
   // Destructive actions (as the website's btn-danger): an outlined button in the error red; the final confirmation solid.
   danger: { backgroundColor: color.card, borderWidth: 1.5, borderColor: color.danger },
   dangerSolid: { backgroundColor: color.danger },
   inactive: { opacity: 0.5 },
-  disabled: { backgroundColor: color.line },
+  disabled: { backgroundColor: color.track },
   pressed: { opacity: 0.85 },
-  text: { fontFamily: font.semibold, fontSize: 17 },   // buttons: Inter SemiBold (brand)
+  text: { fontFamily: font.medium, fontSize: 16 },   // buttons: Inter Medium 500 (shared spec §2 Label)
   textOnPrimary: { color: color.onDark },
   textPlain: { color: color.ink },
   textDanger: { color: color.danger },
-  textDisabled: { color: color.muted },
+  textDisabled: { color: color.ink3 },
 });

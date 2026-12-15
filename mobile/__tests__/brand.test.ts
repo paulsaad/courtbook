@@ -59,7 +59,7 @@ describe("MatchSlot in the app (B2)", () => {
 
   it("the location permission text names MatchSlot", () => {
     const loc = JSON.stringify(appJson.expo.plugins);
-    expect(loc).toContain("MatchSlot uses your approximate location");
+    expect(loc).toContain("Allow MatchSlot to use your approximate location");   // wording approved by Paul, 12 Dec
     expect(loc).not.toContain("CourtBook");
   });
 });

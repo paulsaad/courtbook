@@ -225,3 +225,21 @@ describe("Reports (admin), 0082 moderation readiness", () => {
     expect(calls).toContainEqual({ fn: "clear_old_report_text", args: { p_days: 180 } });
   });
 });
+
+describe("Reports (admin), coach listing block (coach audit C-3, 0153)", () => {
+  it("a coach report offers hiding and restoring the listing, each with a reason", async () => {
+    render(<ReportsBoard status="open" reports={[report({ target_kind: "coach", match_id: null, message_id: null })]} unavailable={false} failed={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hide coach listing" }));
+    fireEvent.change(screen.getByLabelText(/Why hide Sami's coach listing/), { target: { value: "fake profile" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Hide coach listing" }).at(-1)!);
+    await waitFor(() => expect(calls).toContainEqual({ fn: "admin_block_coach", args: { p_profile: "p2", p_reason: "fake profile" } }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore coach listing" }));
+    fireEvent.change(screen.getByLabelText(/Why restore Sami's coach listing/), { target: { value: "verified" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Restore coach listing" }).at(-1)!);
+    await waitFor(() => expect(calls).toContainEqual({ fn: "admin_unblock_coach", args: { p_profile: "p2", p_reason: "verified" } }));
+  });
+  it("other reports do not offer it", () => {
+    render(<ReportsBoard status="open" reports={[report()]} unavailable={false} failed={false} />);
+    expect(screen.queryByRole("button", { name: "Hide coach listing" })).toBeNull();
+  });
+});

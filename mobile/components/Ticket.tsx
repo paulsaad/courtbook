@@ -1,55 +1,86 @@
 import { StyleSheet, View } from "react-native";
 import type { ReactNode } from "react";
 import { Text } from "./Text";
-import { CourtLines } from "./CourtLines";
 import { SportMark } from "./SportMark";
-import { color, font, radius } from "../lib/theme";
+import { color, font, radius, elevation } from "../lib/theme";
 
 /**
- * A booking, drawn as a ticket: a dark band with the date and the time set like a
- * scoreboard, a thin continuous red line, then the details on white. The details are passed in as rows so the
- * payment and cancellation wording always comes from the booking itself, never from this component.
+ * A booking, drawn as the Direction A+ ticket (revision 2, approved by Paul 13 Dec; shared spec §5): an emerald stub
+ * with the weekday, the day number and the month, two notches where the stub meets the body, and a white body with the
+ * time (600), the court and club, the club's logo and the status pills. The booking's details (payment, cancellation)
+ * follow under a hairline as rows, passed in by the screen, so their wording always comes from the booking itself,
+ * never from this component.
  *
- * The time range has a column of its own and the court marking a fixed column beside it, in a plain
- * row with nothing wrapping and nothing aligned on baselines: the start time on one line, "to <end>"
- * always on the line below. Nothing can be drawn over the times at any width or text size. (The
- * previous layout put both times in one wrapping, baseline-aligned row; on the iPhone the end time
- * was partly hidden on the iPhone although a browser build laid it out correctly — Paul's test,
- * 2026-11-14. Baseline alignment inside a wrapping row is where the phone's layout engine and the
- * browser's differ, so that combination is gone rather than tuned.)
- *
- * The start time is display-size (60 pt, 3–4× body text). It follows the phone's text size only up
- * to TICKET_TIME_MAX_SCALE and stays on one line: at 1.6× on a 360 dp phone it was ~96 px and broke
- * inside the number ("08:0 / 0", F7, 18 Nov). The sport pill grows with its text instead of clipping it.
+ * Kept from the device tests: the time is one text (no wrapping, baseline-aligned row of separate times, the iPhone
+ * overlap of 14 Nov), it may wrap at the dash at large text instead of being cut, and screen readers get the full date
+ * and times in one label.
  */
-export const TICKET_TIME_MAX_SCALE = 1.2;
-export function Ticket({ date, start, end, sport, children }: { date: string; start: string; end?: string; sport?: { key: string; label: string }; children: ReactNode }) {
+export const TICKET_TIME_MAX_SCALE = 1.4;
+export type TicketStub = { weekday: string; day: string; month: string };
+
+/** "Saturday 19 December" → SAT / 19 / DEC, for callers that only have the long date. */
+export function stubFromDate(date: string): TicketStub {
+  const parts = date.trim().split(/\s+/);
+  const day = parts.find((p) => /^\d{1,2}$/.test(p)) ?? "";
+  const i = parts.indexOf(day);
+  return { weekday: (parts[0] ?? "").slice(0, 3).toUpperCase(), day, month: (parts[i + 1] ?? "").slice(0, 3).toUpperCase() };
+}
+
+export function Ticket({ date, start, end, sport, place, logo, pills, stub, children }: {
+  date: string; start: string; end?: string;
+  sport?: { key: string; label: string };
+  /** "Padel 1 · Cedars Sports Club" */
+  place?: string;
+  logo?: ReactNode;
+  pills?: ReactNode;
+  stub?: TicketStub;
+  children?: ReactNode;
+}) {
+  const s = stub ?? stubFromDate(date);
   return (
-    <View style={styles.card} accessibilityLabel={`${date}, ${start}${end ? ` to ${end}` : ""}`}>
-      <View style={styles.band}>
-        <View style={styles.bandTop}>
-          <Text style={styles.date}>{date.toUpperCase()}</Text>
-          {sport ? (
-            <View style={styles.sport} testID="ticket-sport">
-              <SportMark sport={sport.key} size={16} color={color.onDarkMuted} />
-              <Text style={styles.sportText}>{sport.label}</Text>
+    <View style={styles.card} accessibilityLabel={`${date}, ${start}${end ? ` to ${end}` : ""}`} testID="ticket">
+      <View style={styles.head}>
+        <View style={styles.stub} testID="ticket-stub" accessible={false} importantForAccessibility="no-hide-descendants">
+          <Text style={styles.stubDay} maxFontSizeMultiplier={1.2}>{s.weekday}</Text>
+          <Text style={styles.stubNum} maxFontSizeMultiplier={1.2}>{s.day}</Text>
+          <Text style={styles.stubDay} maxFontSizeMultiplier={1.2}>{s.month}</Text>
+        </View>
+        <View style={styles.main} testID="ticket-times">
+          <View style={styles.topRow}>
+            <Text style={styles.time} testID="ticket-time" maxFontSizeMultiplier={TICKET_TIME_MAX_SCALE} numberOfLines={2}>
+              {end ? `${start}–${end}` : start}
+            </Text>
+            {logo ? <View style={styles.logo} testID="ticket-logo">{logo}</View> : null}
+          </View>
+          {place ? <Text variant="secondary" numberOfLines={2}>{place}</Text> : null}
+          {sport || pills ? (
+            <View style={styles.pills}>
+              {sport ? (
+                <View style={styles.pill} testID="ticket-sport">
+                  <SportMark sport={sport.key} size={14} color={color.cedarDeep} />
+                  <Text style={styles.pillText}>{sport.label}</Text>
+                </View>
+              ) : null}
+              {pills}
             </View>
           ) : null}
         </View>
-        <View style={styles.bottomRow}>
-          <View style={styles.times} testID="ticket-times">
-            <Text style={styles.start} testID="ticket-start" maxFontSizeMultiplier={TICKET_TIME_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{start}</Text>
-            {end ? <Text style={styles.end} testID="ticket-end">to {end}</Text> : null}
-          </View>
-          <View style={styles.mark} testID="ticket-mark" accessible={false} importantForAccessibility="no-hide-descendants">
-            <CourtLines inline width={64} height={52} opacity={0.22} />
-          </View>
-        </View>
+        {/* the two notches where the stub meets the body: page-coloured half circles, decorative */}
+        <View style={[styles.notch, styles.notchTop]} accessible={false} testID="ticket-notch" />
+        {children ? null : <View style={[styles.notch, styles.notchBottom]} accessible={false} />}
       </View>
-      {/* Exactly one thin continuous red line, edge to edge, between the band and the details (Paul, device tests 5 Dec:
-          no notches, no perforation, no doubled red rule; it replaces the 4 px brand rule that sat under the band). */}
-      <View style={styles.separator} accessible={false} testID="ticket-separator" />
-      <View style={styles.body}>{children}</View>
+      {children ? <View style={styles.body}>{children}</View> : null}
+    </View>
+  );
+}
+
+/** A status or detail pill on the ticket (icon + words; never colour alone). */
+export function TicketPill({ label, tone = "neutral", icon }: { label: string; tone?: "ok" | "neutral" | "danger"; icon?: ReactNode }) {
+  const t = tone === "ok" ? [color.okSoft, color.ok] : tone === "danger" ? [color.dangerSoft, color.danger] : [color.surface2, color.muted];
+  return (
+    <View style={[styles.pill, { backgroundColor: t[0], borderColor: tone === "neutral" ? color.line : t[0] }]} testID="ticket-pill">
+      {icon}
+      <Text style={[styles.pillText, { color: t[1] }]}>{label}</Text>
     </View>
   );
 }
@@ -60,7 +91,7 @@ export function TicketRow({ label, value, note, last = false, tone }: { label: s
       <Text variant="secondary">{label}</Text>
       <View style={styles.rowValue}>
         {tone === "danger"
-          // the approved status style (cc45baf): cancelled in danger red, in words, on its soft fill — as in Bookings
+          // the approved status style: cancelled in the error colour, in words, on its soft fill (as in Bookings)
           ? <View style={styles.badge} testID="status-badge"><Text style={styles.badgeText}>{value.toUpperCase()}</Text></View>
           : <Text variant="strong" style={{ textAlign: "right" }}>{value}</Text>}
         {note ? <Text variant="caption" style={{ textAlign: "right" }}>{note}</Text> : null}
@@ -69,25 +100,27 @@ export function TicketRow({ label, value, note, last = false, tone }: { label: s
   );
 }
 
+const STUB = 84, NOTCH = 14;
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.xl, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, overflow: "hidden" },
-  // No overflow clipping: nothing floats in the band any more, and a text the phone measures a little
-  // larger than expected must show in full rather than be cut off at the perforation.
-  band: { backgroundColor: color.night, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 },
-  bandTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  date: { flexShrink: 1, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.8, color: color.onDarkMuted },   // red only in the agreed roles (standards v1),
-  sport: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 28, paddingVertical: 3, paddingHorizontal: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.10)" },
-  sportText: { fontFamily: font.bold, fontSize: 13, color: color.onDark },
-  separator: { height: 2, backgroundColor: color.red },
-  bottomRow: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 4 },
-  times: { flex: 1, minWidth: 0 },
-  mark: { width: 64, height: 52, flexShrink: 0 },
-  start: { fontFamily: font.score, fontSize: 50, lineHeight: 54, color: color.onDark },   // Inter is ~25% wider than the former narrow face (3 Dec)
-  end: { fontFamily: font.scoreSemi, fontSize: 26, lineHeight: 30, color: color.onDarkMuted },
-  body: { paddingHorizontal: 20, paddingVertical: 4 },
+  card: { borderRadius: radius.card, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, overflow: "hidden", ...elevation.floating },
+  head: { flexDirection: "row", alignItems: "stretch" },
+  stub: { width: STUB, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", paddingVertical: 16, gap: 2 },
+  stubDay: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 1, color: color.onDarkMuted },
+  stubNum: { fontFamily: font.semibold, fontSize: 30, lineHeight: 34, color: color.onDark },
+  main: { flex: 1, minWidth: 0, paddingHorizontal: 16, paddingVertical: 14, gap: 4 },
+  topRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  time: { flex: 1, minWidth: 0, fontFamily: font.semibold, fontSize: 20, lineHeight: 26, color: color.ink, fontVariant: ["tabular-nums"] },
+  logo: { flexShrink: 0 },
+  pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
+  pill: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 26, paddingVertical: 3, paddingHorizontal: 8, borderRadius: radius.statusPill, borderWidth: 1, borderColor: color.cedarSoft, backgroundColor: color.cedarSoft },
+  pillText: { fontFamily: font.medium, fontSize: 12, color: color.emInk },
+  notch: { position: "absolute", left: STUB - NOTCH / 2, width: NOTCH, height: NOTCH, borderRadius: NOTCH / 2, backgroundColor: color.ground },
+  notchTop: { top: -NOTCH / 2 },
+  notchBottom: { bottom: -NOTCH / 2 },
+  body: { paddingHorizontal: 16, paddingVertical: 2, borderTopWidth: 1, borderTopColor: color.line },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, paddingVertical: 12 },
-  rowRule: { borderBottomWidth: 1, borderBottomColor: "#EEEAE1" },
+  rowRule: { borderBottomWidth: 1, borderBottomColor: color.rule },
   rowValue: { flexShrink: 1, alignItems: "flex-end" },
-  badge: { backgroundColor: color.dangerSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-  badgeText: { fontFamily: font.semibold, fontSize: 13, letterSpacing: 0.6, color: color.danger },
+  badge: { backgroundColor: color.dangerSoft, borderRadius: radius.statusPill, paddingHorizontal: 8, paddingVertical: 4 },
+  badgeText: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.6, color: color.danger },
 });

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PushExplainerCard } from "../components/PushExplainerCard";
 import { Redirect } from "expo-router";
 import { TEST_BUILD } from "../lib/testBuild";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -52,7 +53,7 @@ function DesignPreview() {
       <Text variant="caption">Captions at 13 points, the smallest text in the app.</Text>
 
       <Section title="Buttons">
-        <Button label="Reserve court" onPress={() => {}} />
+        <Button label="Reserve: you pay at the club" onPress={() => {}} />
         <Button label="Directions" variant="secondary" onPress={() => {}} />
         <Button label="Reserving…" busy onPress={() => {}} />
       </Section>
@@ -94,12 +95,13 @@ function DesignPreview() {
       </Section>
 
       <Section title="Ticket">
-        <Ticket date="Saturday 14 November" start="18:30" end="20:00" sport={{ key: "padel", label: "Padel" }}>
-          <TicketRow label="Club" value="Sample Padel Club" />
-          <TicketRow label="Court" value="Court 2 · Padel · 1 h 30" />
+        <Ticket date="Saturday 14 November" start="18:30" end="20:00" place="Sample Padel Club" sport={{ key: "padel", label: "Padel" }}>
+          <TicketRow label="Court" value="Court 2 · 1 h 30" />
           <TicketRow label="Payment" value="$30 at the club" note="Nothing was charged in the app" />
           <TicketRow label="Cancellation" value="Free until Sat 12:30" note="6 hours before you play" last />
         </Ticket>
+        {/* the notification card as it sits under the booking details (push builds only; here inert, nothing is asked) */}
+        <PushExplainerCard onEnable={() => {}} onLater={() => {}} />
       </Section>
     </ScrollView>
   );

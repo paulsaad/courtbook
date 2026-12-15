@@ -63,8 +63,11 @@ begin
   create temp table if not exists fx_row (tbl regclass, key text, primary key (tbl, key)) on commit drop;
   create temp table if not exists fx_ids (key text primary key) on commit drop;   -- uuid ids of fixture rows
   truncate fx_row; truncate fx_ids;
-  insert into fx_row select 'auth.users'::regclass, id::text from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_';
-  insert into fx_row select 'public.clubs'::regclass, id::text from clubs where id::text like 'de0000c_-0000-4000-8000-0000000000c_';
+  -- seeds: the five accounts and two clubs that exist (fixture-ids.sql); their ids are fixture ids even once deleted,
+  -- so a value naming a deleted fixture account (a column without a foreign key) is still found
+  insert into fx_row select 'auth.users'::regclass, u.id::text from auth.users u where u.id in (select id from pg_temp.fx_accounts());
+  insert into fx_row select 'public.clubs'::regclass, c.id::text from clubs c where c.id in (select pg_temp.fx_club_ids());
+  insert into fx_ids select id::text from pg_temp.fx_accounts() union select x::text from pg_temp.fx_club_ids() x on conflict do nothing;
   loop
     rounds := rounds + 1; added := 0;
     insert into fx_ids select r.key from fx_row r join pg_attribute a on a.attrelid = r.tbl and a.attname = 'id' and a.atttypid = 'uuid'::regtype

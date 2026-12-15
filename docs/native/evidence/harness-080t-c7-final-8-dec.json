@@ -1,0 +1,355 @@
+{
+  "stage": "080t",
+  "pins": "080t",
+  "at": "2026-12-08T17:55:22.256Z",
+  "results": [
+    {
+      "fn": "book_at_desk",
+      "check": "A books pay-at-club through the app's reserve()",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "my_booking",
+      "check": "A reads A's booking (owner field checked)",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "my_booking",
+      "check": "A asks for B's booking → null (same as missing)",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "my_booking",
+      "check": "staff of the club asks for B's booking → null (M1)",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "my_booking_payment",
+      "check": "A reads A's payment (or none)",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "my_booking_payment",
+      "check": "A reads the payment of A's online hold (owner and booking fields checked)",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "my_booking_payment",
+      "check": "B asks for A's payment → null",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "my_bookings_money",
+      "check": "A reads money for [A's, B's] → only A's row",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "my_postable_bookings",
+      "check": "A's postable list contains A's confirmed booking only",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "my_booking_by_token",
+      "check": "B4 lost answer: A recovers exactly the held booking by token",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "my_booking_by_token",
+      "check": "B4: B cannot recover A's booking by A's token",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "cancel_booking",
+      "check": "B cannot cancel A's booking",
+      "status": "PASS",
+      "cause": "answer not_found"
+    },
+    {
+      "fn": "cancel_booking",
+      "check": "club staff cannot cancel B's booking through the player path (0126: owner only)",
+      "status": "PASS",
+      "cause": "answer not_found"
+    },
+    {
+      "fn": "unread_notice_counts",
+      "check": "A's counts answer has the fields the app reads",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "mark_notices_read_v",
+      "check": "accepts p_read_via (else the app falls back without it, PGRST202)",
+      "status": "PASS",
+      "cause": "args: p_items jsonb, p_read_via text"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "present",
+      "status": "PASS",
+      "cause": "p_installation uuid, p_token text, p_platform text, p_build text, p_rotate boolean, p_current_secret text"
+    },
+    {
+      "fn": "forget_push_device",
+      "check": "present",
+      "status": "PASS",
+      "cause": "p_installation uuid, p_device_secret text"
+    },
+    {
+      "fn": "push_preferences",
+      "check": "present",
+      "status": "PASS",
+      "cause": "OUT messages boolean, OUT games boolean, OUT bookings boolean"
+    },
+    {
+      "fn": "set_push_preferences",
+      "check": "present",
+      "status": "PASS",
+      "cause": "p_messages boolean, p_games boolean, p_bookings boolean, OUT messages boolean, OUT games boolean, OUT bookings boolean"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "A's first bind (rotate): a 64-hex secret, badge and g parse",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "register_push_device",
+      "check": "A's heartbeat with proof: device_secret null, parses",
+      "status": "PASS",
+      "cause": "{\"device_secret\":null,\"badge\":1,\"g\":2}"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "B without proof is refused with installation_bound (the app's isInstallationBound)",
+      "status": "PASS",
+      "cause": "installation_bound"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "B with the pending forget's secret as proof takes the installation over",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "forget_push_device",
+      "check": "A's late forget with its old secret parses as 'stale' (B's binding untouched)",
+      "status": "PASS",
+      "cause": "\"stale\""
+    },
+    {
+      "fn": "forget_push_device",
+      "check": "B's own forget parses as 'forgotten'",
+      "status": "PASS",
+      "cause": "\"forgotten\""
+    },
+    {
+      "fn": "push_preferences",
+      "check": "one object {messages, games, bookings} parses",
+      "status": "PASS",
+      "cause": "{\"messages\":true,\"games\":true,\"bookings\":true}"
+    },
+    {
+      "fn": "set_push_preferences",
+      "check": "the answer is the saved state",
+      "status": "PASS",
+      "cause": "{\"messages\":false,\"games\":true,\"bookings\":true}"
+    },
+    {
+      "fn": "push_preferences",
+      "check": "A's change is not B's (per account)",
+      "status": "PASS",
+      "cause": "{\"messages\":true,\"games\":true,\"bookings\":true}"
+    },
+    {
+      "fn": "push_delivery",
+      "check": "PO-a delivery is OFF by default",
+      "status": "PASS",
+      "cause": "value=off"
+    },
+    {
+      "fn": "push_delivery",
+      "check": "PO-b a player (API), the service role and the sender role cannot switch delivery on",
+      "status": "PASS",
+      "cause": "{\"api\":\"42501\",\"service_role\":\"push_delivery_owner_only\",\"push_sender\":\"permission denied for table app_settings\"}"
+    },
+    {
+      "fn": "claim_push_work",
+      "check": "PO-c delivery OFF: nothing is handed to any sender (the job stays queued, not marked sent)",
+      "status": "PASS",
+      "cause": "{\"handed\":0,\"stillPending\":1}"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "PO-d delivery OFF: a contested claim issues no challenge (no silent push, no ledger entry); the holder stays live",
+      "status": "PASS",
+      "cause": "{\"claim\":\"push_disabled\",\"ch\":0,\"vq\":0,\"led\":0,\"holder\":{\"disabled_at\":null,\"token_proven\":true}}"
+    },
+    {
+      "fn": "confirm_push_token",
+      "check": "PO-e delivery OFF: a direct confirm with a guessed nonce changes nothing",
+      "status": "PASS",
+      "cause": "{\"conf\":\"push_disabled\",\"after\":{\"disabled_at\":null,\"token_proven\":true}}"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "PO-f delivery OFF: registration refused on every path (new device, own token refresh, stale secret) and nothing stored; unregister still works",
+      "status": "PASS",
+      "cause": "{\"newDev\":\"push_disabled\",\"refresh\":\"push_disabled\",\"stale\":\"push_disabled\",\"kept\":true,\"forgot\":\"forgotten\"}"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "WS6 (P-801 proof): B claims A's token 5x: A never paused, A's queue kept, B held for proof, one live row (A)",
+      "status": "PASS",
+      "cause": ""
+    },
+    {
+      "fn": "register_push_device",
+      "check": "WS6: B cannot take A's installation with the token alone (installation_bound)",
+      "status": "PASS",
+      "cause": "installation_bound"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "WS6: a guessed secret is refused",
+      "status": "PASS",
+      "cause": "installation_bound"
+    },
+    {
+      "fn": "forget_push_device",
+      "check": "WS6: B cannot forget A's installation without A's secret ('stale', row kept)",
+      "status": "PASS",
+      "cause": "\"stale\""
+    },
+    {
+      "fn": "register_push_device",
+      "check": "WS6 residual closed (P-801 proof): after B's claim A is NOT paused",
+      "status": "PASS",
+      "cause": "A disabled_reason=null"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "WS7 (P-801 proof): attacker claims A's token every 10 min for 24 h: A reachable all day",
+      "status": "PASS",
+      "cause": "A reachable 1440 of 1440 min (100.0%)"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "WS7 race: register vs forget vs the other account's claim vs token refresh, concurrently",
+      "status": "PASS",
+      "cause": "{\"liveRows\":[{\"token\":\"ExponentPushToken[ws7-race-6817d2d9]\",\"n\":1}],\"owners\":[{\"installation\":\"4e94396a-310e-4bec-bd83-c566075d4dae\",\"profile_id\":\"52c781e4-73c1-4dc6-8139-96a2b1c437ac\"}]}"
+    },
+    {
+      "fn": "confirm_push_token",
+      "check": "P1 handover: C waits (A untouched), the challenge is data-only {v,t,i,n}, C's app answers → 'proven', A paused, A's queue dropped, C live",
+      "status": "PASS",
+      "cause": "{\"proof\":\"pending\",\"before\":null,\"silent\":true,\"ans\":\"proven\",\"after\":\"token_moved\",\"qA\":0,\"live\":[{\"installation\":\"b82a6ec9-dbd2-4e16-9634-0bedd6ff6b35\",\"profile_id\":\"2a873a93-0b2c-425b-9180-9795021dbeca\"}]}"
+    },
+    {
+      "fn": "confirm_push_token",
+      "check": "P2 hostile replay: the challenge names B so A's phone ignores it; guessed/foreign answers 'mismatch', expired 'expired'; A live",
+      "status": "PASS",
+      "cause": "{\"ignoredOnA\":true,\"tries\":[\"mismatch\",\"mismatch\",\"mismatch\",\"expired\"],\"live\":[{\"installation\":\"84472ff2-f012-47ae-9150-1814369f09c2\",\"profile_id\":\"3128da86-b469-4d01-aad8-8a758120c10e\"}]}"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "P3a 4 claims from one installation: one challenge sent to the owner's phone",
+      "status": "PASS",
+      "cause": "challenges delivered 1"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "P3b 8 claims from fresh installations in an hour: at most 3 challenges reach the owner's phone (3/token, 5/account)",
+      "status": "PASS",
+      "cause": "{\"delivered\":3,\"answers\":[\"pending\",\"pending\",\"pending\",\"limited\",\"limited\",\"limited\",\"limited\",\"limited\"]}"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "P3c 9 claims of one token by 3 accounts from fresh installations: at most 3 challenges reach the owner's phone",
+      "status": "PASS",
+      "cause": "delivered 3"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "P7 account switch on one installation: A forgotten, B bound and proven at once (no challenge), nothing of A's queued",
+      "status": "PASS",
+      "cause": "{\"f7s\":\"forgotten\",\"proof\":null,\"owner\":\"B\",\"left7s\":0}"
+    },
+    {
+      "fn": "confirm_push_token",
+      "check": "P4 concurrent answer, owner heartbeat, hostile claim and dispatch: at most one live row",
+      "status": "PASS",
+      "cause": "[{\"installation\":\"b48d5c87-2320-4045-b445-d877d25f3a32\",\"profile_id\":\"2a873a93-0b2c-425b-9180-9795021dbeca\"}]"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "P4b after C proved the token, a heartbeat of A's installation with that token does not make A live again",
+      "status": "PASS",
+      "cause": "{\"p4b\":\"proven\",\"live\":[\"C\"]}"
+    },
+    {
+      "fn": "claim_push_work",
+      "check": "P5 nothing of B's reaches the token while unproven; a withdrawn claim leaves no challenge",
+      "status": "PASS",
+      "cause": "{\"sent\":0,\"skipped\":\"unproven\",\"left5\":0}"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "P6 token refresh keeps the owner proven and live; a claim outliving its holder proves itself; a deleted row leaves no challenge",
+      "status": "PASS",
+      "cause": "{\"refreshed\":true,\"again\":\"pending\",\"ans7\":\"proven\",\"freed\":true,\"orphan\":0}"
+    },
+    {
+      "fn": "confirm_push_token",
+      "check": "P8a duplicate confirmation: the second identical answer changes nothing (one live owner)",
+      "status": "PASS",
+      "cause": "{\"first8a\":\"proven\",\"second8a\":\"not_pending\",\"live\":1}"
+    },
+    {
+      "fn": "confirm_push_token",
+      "check": "P8b an expired challenge proves nothing; the owner stays the only live row",
+      "status": "PASS",
+      "cause": "{\"ans8b\":\"expired\",\"live\":[\"owner\"]}"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "P8c lost secret: the same account recovers its own installation (new secret); another account with a wrong secret is refused and cannot forget it",
+      "status": "PASS",
+      "cause": "{\"recovered\":true,\"other8c\":\"installation_bound\",\"forget8c\":\"stale\",\"owner\":true}"
+    },
+    {
+      "fn": "register_push_device",
+      "check": "P8d reinstall (new installation, same account and token): at most one live row, never another account's",
+      "status": "PASS",
+      "cause": "{\"ans8d\":\"no challenge\",\"live\":1}"
+    },
+    {
+      "fn": "claim_push_work",
+      "check": "P8e after a transfer, the old owner's queued notice never reaches the token",
+      "status": "PASS",
+      "cause": "{\"ans8e\":\"proven\",\"sent\":0}"
+    },
+    {
+      "fn": "confirm_push_token",
+      "check": "P8f concurrent transfer: two claimants answer together; at most one live row on the token",
+      "status": "PASS",
+      "cause": "{\"both\":[\"proven\",\"proven\"],\"live\":0,\"rows\":[{\"who\":\"O\",\"disabled_reason\":\"token_moved\",\"token_proven\":false,\"enabled\":false},{\"who\":\"Y\",\"disabled_reason\":\"token_moved\",\"token_proven\":false,\"enabled\":false},{\"who\":\"Z\",\"disabled_reason\":\"token_moved\",\"token_proven\":true,\"enabled\":false}]}"
+    }
+  ],
+  "summary": {
+    "PASS": 57,
+    "FAIL": 0,
+    "UNAVAILABLE": 0,
+    "EXPECTED": 0
+  }
+}

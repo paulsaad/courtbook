@@ -66,6 +66,18 @@ it("permission turned off in the phone's settings: the stored binding is forgott
   expect(mockKv.has("push.forget")).toBe(false);
 });
 
+it("PQ-24 refused at first, allowed later in the phone's settings: the next return to the app binds this phone and sets the badge (no reinstall)", async () => {
+  mockNative.permission.mockResolvedValueOnce("denied").mockResolvedValue("granted");
+  mockNative.token.mockResolvedValue("ExponentPushToken[x]");
+  mockRpc.mockImplementation((fn: string) => Promise.resolve(fn === "register_push_device" ? { data: { device_secret: SA, badge: 4, g: 1 }, error: null } : { data: "stale", error: null }));
+  await registerNow(); await flush();                                   // refused: nothing bound, no badge
+  expect(mockRpc.mock.calls.some((c) => c[0] === "register_push_device")).toBe(false);
+  expect(badges).toEqual([]);
+  await registerNow(); await flush();                                   // the app comes back to the front after Settings
+  expect(mockRpc.mock.calls.filter((c) => c[0] === "register_push_device")).toHaveLength(1);
+  expect(badges).toEqual([4]);
+});
+
 it("a bind applies its badge for the owner; a switch before the answer: no badge, and the binding is forgotten", async () => {
   mockNative.permission.mockResolvedValue("granted");
   mockNative.token.mockResolvedValue("ExponentPushToken[x]");

@@ -31,6 +31,18 @@ http.createServer((req, res) => {
   req.on("data", (c) => (raw += c));
   req.on("end", () => {
     try {
+      const u0 = new URL(req.url, "http://x");
+      if (req.method === "POST" && u0.pathname === "/auth/v1/token" && u0.searchParams.get("grant_type") === "password") {
+        // a password sign-in (anon key): refused for a banned account; makes a session; expires_in from 'expires:<n>'
+        const body = raw ? JSON.parse(raw) : {};
+        const row = sql("select id || ',' || (coalesce(banned_until, now() - interval '1 second') > now())::text from auth.users where lower(email) = lower(:'v0')", String(body.email || ""));
+        if (!req.headers.apikey || !row) return send(res, 400, { msg: "invalid login" });
+        const [uid, banned] = row.split(",");
+        if (banned === "true") return send(res, 400, { msg: "user is banned" });
+        sql("insert into auth.sessions (user_id) values (:'v0'::uuid)", uid);
+        const m = mode().match(/^expires:(\d+)$/);
+        return send(res, 200, { access_token: "rehearsal", token_type: "bearer", expires_in: m ? Number(m[1]) : 3600 });
+      }
       if (mode() === "refuse-key" || req.headers.apikey !== KEY || req.headers.authorization !== `Bearer ${KEY}`) return send(res, 401, { msg: "invalid key" });
       const u = new URL(req.url, "http://x");
       const m = u.pathname.match(/^\/auth\/v1\/admin\/users(?:\/([0-9a-f-]{36}))?$/);
@@ -52,8 +64,8 @@ http.createServer((req, res) => {
         return reply(200, { id: body.id, email: body.email });
       }
       if (req.method === "PUT" && id) {
-        sql("update auth.users set email = :'v1', email_confirmed_at = coalesce(email_confirmed_at, case when :'v2' = 'true' then now() end), encrypted_password = 'set' where id = :'v0'::uuid",
-          id, body.email, String(body.email_confirm));
+        sql("update auth.users set email = :'v1', email_confirmed_at = coalesce(email_confirmed_at, case when :'v2' = 'true' then now() end), encrypted_password = 'set', banned_until = case when :'v3' = 'none' then null else banned_until end where id = :'v0'::uuid",
+          id, body.email, String(body.email_confirm), String(body.ban_duration || ""));
         return reply(200, { id, email: body.email });
       }
       if (req.method === "DELETE" && id) {

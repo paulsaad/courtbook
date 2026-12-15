@@ -2,7 +2,7 @@ export type AgendaRow = { kind: "booking" | "match"; id: string; start_at: strin
 
 /** Status pill, the same words as the app (Paul, 4 Dec): Confirmed, You're organising, Joined, Requested, Cancelled, No-show. */
 export function agendaPill(r: AgendaRow): [string, string] {
-  const cancelled = "bg-cedar-soft text-cedar", requested = "bg-sand-soft text-[#6b5214]", ok = "bg-turf-soft text-turf";
+  const cancelled = "bg-cedar-soft text-[#A51C20]", requested = "bg-sand-soft text-[#6b5214]", ok = "bg-turf-soft text-turf-ink";
   if (r.kind === "booking") return r.status === "confirmed" ? ["Confirmed", ok] : r.status === "no_show" ? ["No-show", "bg-slate-soft text-muted"] : ["Cancelled", cancelled];
   if (r.status === "cancelled") return ["Cancelled", cancelled];
   if (r.role === "organizer") return ["You're organising", ok];
