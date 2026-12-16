@@ -1,0 +1,86 @@
+[
+ {
+  "screen": "desk/walk-in",
+  "state": "error",
+  "before": "Opening the desk Opening the desk \u2026",
+  "after": "Couldn't open this club It couldn't be read just now. Try again in a m"
+ },
+ {
+  "screen": "desk/walk-in",
+  "state": "offline",
+  "before": "Opening the desk Opening the desk \u2026",
+  "after": "You're offline Connect to the internet, then try again. Try again Try "
+ },
+ {
+  "screen": "desk/close",
+  "state": "error",
+  "before": "Loading Loading \u2026",
+  "after": "Couldn't open this club It couldn't be read just now. Try again in a m"
+ },
+ {
+  "screen": "desk/close",
+  "state": "offline",
+  "before": "Loading Loading \u2026",
+  "after": "You're offline Connect to the internet, then try again. Try again Try "
+ },
+ {
+  "screen": "desk/(ws)/overview",
+  "state": "error",
+  "before": "CS Owner \u00b7 today 16 / 12 This club has no courts yet Add courts, openi",
+  "after": "CS Owner \u00b7 today 16 / 12 Couldn't open this club It couldn't be read j"
+ },
+ {
+  "screen": "desk/(ws)/overview",
+  "state": "offline",
+  "before": "CS Owner \u00b7 today 16 / 12 This club has no courts yet Add courts, openi",
+  "after": "CS Owner \u00b7 today 16 / 12 You're offline Connect to the internet, then "
+ },
+ {
+  "screen": "desk/(ws)/calendar",
+  "state": "error",
+  "before": "Couldn't open this club.",
+  "after": "Couldn't open this club It couldn't be read just now. Try again in a m"
+ },
+ {
+  "screen": "desk/(ws)/calendar",
+  "state": "offline",
+  "before": "Couldn't open this club.",
+  "after": "You're offline Connect to the internet, then try again. Try again Try "
+ },
+ {
+  "screen": "desk/settings",
+  "state": "error",
+  "before": "Couldn't read the club.",
+  "after": "Couldn't open this club It couldn't be read just now. Try again in a m"
+ },
+ {
+  "screen": "desk/settings",
+  "state": "offline",
+  "before": "Couldn't read the club.",
+  "after": "You're offline Connect to the internet, then try again. Try again Try "
+ },
+ {
+  "screen": "desk/booking/[id]",
+  "state": "error",
+  "before": "Booking not available It may have been moved or cancelled, or it isn't",
+  "after": "Couldn't open this booking It couldn't be read just now. Try again in "
+ },
+ {
+  "screen": "desk/booking/[id]",
+  "state": "offline",
+  "before": "Booking not available It may have been moved or cancelled, or it isn't",
+  "after": "You're offline Connect to the internet, then try again. Try again Try "
+ },
+ {
+  "screen": "desk/closure",
+  "state": "error",
+  "before": "This closure is no longer there Someone may have reopened it already. ",
+  "after": "Couldn't open this closure It couldn't be read just now. Try again in "
+ },
+ {
+  "screen": "desk/closure",
+  "state": "offline",
+  "before": "This closure is no longer there Someone may have reopened it already. ",
+  "after": "You're offline Connect to the internet, then try again. Try again Try "
+ }
+]
