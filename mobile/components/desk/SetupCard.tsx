@@ -31,6 +31,11 @@ export function SetupCard() {
         <Text variant="caption" testID="setup-card-count">
           {sm.missing.length ? `${sm.missing.length} required item${sm.missing.length > 1 ? "s" : ""} to do · ${sm.done} done` : `Every required item is in place · ${sm.done} done`}
         </Text>
+        {sm.missing[0]?.route ? (
+          <Button label={`Next: ${sm.missing[0].label}`} onPress={() => router.push(sm.missing[0].route as never)} testID="setup-card-next" />
+        ) : null}
+        {!sm.missing.length && (state === "approved" || state === "unpublished") && club.rank === "owner"
+          ? <Text variant="caption" testID="setup-card-publish">Approved by MatchSlot: publish it from the checklist.</Text> : null}
         <Button label="Open the setup checklist" variant="secondary" onPress={() => router.push("/desk/settings")} testID="setup-card-open" />
       </View>
     </Card>

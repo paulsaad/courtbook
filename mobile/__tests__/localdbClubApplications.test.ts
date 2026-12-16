@@ -10,7 +10,8 @@ jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("
 import { LocalDb, dbName, PEOPLE, U } from "./fixtures/localdb/pgrest";
 import { readMyApplications, saveApplication, submitApplication, withdrawApplication, newRequestId, ApplicationError, type ClubApplication, type ApplicationFields } from "../lib/clubApplications";
 import { serverSource, type RpcClient } from "../lib/desk/source";
-import { addCourt, setCourtActive, setBasePrices, saveVenue, saveContact, publishClub, readCourts, saveLocation } from "../lib/desk/manage";
+import { addCourt, setCourtActive, setBasePrices, saveVenue, saveContact, publishClub, readCourts, saveLocation, saveSettings, readClubProfile, readPriceRules, updateCourt } from "../lib/desk/manage";
+import { formFrom } from "../app/desk/prices";
 
 const TEMPLATE = dbName();
 const d = TEMPLATE ? describe : describe.skip;
@@ -180,10 +181,25 @@ d("0151 v2 through the app's client", () => {
       parking: true, changing: true, showers: false, rental: true, cafe: false, floodlights: true, water: true })).toMatchObject({ ok: true });
     expect(await saveContact(me, club, "+961 70 555 444", "club@example.test")).toMatchObject({ ok: true });
     expect(await saveLocation(me, club, { lat: 48.85, lng: 2.35 })).toMatchObject({ ok: false });         // outside Lebanon
+    expect(await saveLocation(me, club, { lat: 48.85, lng: 2.35 })).toMatchObject({ code: "bad_point" });
     expect(await saveLocation(me, club, { lat: 34.2553, lng: 35.6586 })).toMatchObject({ ok: true });
+    // 16 Dec screens: what the phone reads back is what it wrote (Arabic kept exactly), and the booking rules change alone
+    expect(await saveVenue(me, club, { description: "ملعبان للبادل", arrival: "", address: "البترون، الطريق العام",
+      parking: true, changing: true, showers: false, rental: true, cafe: false, floodlights: true, water: true })).toMatchObject({ ok: true });
+    const prof = await readClubProfile(me, club);
+    expect(prof.ok && [prof.value.description, prof.value.address, prof.value.contact_phone, prof.value.lat, prof.value.parking]).toEqual(["ملعبان للبادل", "البترون، الطريق العام", "+961 70 555 444", 34.2553, true]);
+    expect(await saveSettings(me, club, { slot_minutes: 30, min_booking_minutes: 60, max_booking_minutes: 45 })).toMatchObject({ ok: false, code: "bad_settings" });
+    expect(await saveSettings(me, club, { cancel_cutoff_hours: 12 })).toMatchObject({ ok: true });
+    const after = await readClubProfile(me, club);
+    expect(after.ok && [after.value.cancel_cutoff_hours, after.value.lat, after.value.town_id]).toEqual([12, 34.2553, TOWN]);
+    const rules = await readPriceRules(me, club);
+    expect(rules.ok && formFrom(rules.value)).toEqual({ base: "30", peaks: [{ start: "18:00", end: "23:00", price: "40", days: 127 }] });
+    expect(await setBasePrices(me, club, 30, [{ start: "18:00", end: "22:00", price: 40, days: 31 }, { start: "20:00", end: "23:00", price: 45, days: 1 }])).toMatchObject({ code: "peaks_overlap" });
     const courts = await readCourts(me, club);
     expect(courts.ok && courts.value.map((c) => [c.name, c.active])).toEqual([["Court 1", true], ["Court 2", true]]);
+    expect(await updateCourt(db.client(PL) as unknown as RpcClient, courts.ok ? courts.value[0].id : "", { name: "Mine" })).toMatchObject({ ok: false, code: "forbidden" });
     expect(await setCourtActive(me, courts.ok ? courts.value[1].id : "", false)).toMatchObject({ ok: true });
+    expect(await updateCourt(me, courts.ok ? courts.value[0].id : "", { name: "الملعب 1", surface: "Glass" })).toMatchObject({ ok: true });
     const pl = db.client(PL) as unknown as RpcClient;
     expect(await addCourt(pl, club, { name: "Mine", sport: "padel", surface: null })).toMatchObject({ ok: false });
     expect(await publishClub(pl, club, true)).toMatchObject({ ok: false, code: "forbidden" });

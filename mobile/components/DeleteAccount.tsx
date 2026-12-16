@@ -51,9 +51,9 @@ export function DeleteAccount() {
   useEffect(() => {
     let live = true;
     supabase.rpc("my_account_deletion").then(({ data, error }) => { if (live) setMine(error ? undefined : ((data as Mine) ?? null)); });
-    // only when the switch is on: with it off, this screen makes exactly the calls it made before E1
+    // on iOS unless the kill switch is set ("0"): then this screen makes exactly the calls it made before E1
     if (process.env.EXPO_PUBLIC_APPLE_DELETION !== "0" && Platform.OS === "ios") {
-      supabase.auth.getUser().then(({ data }) => {
+      Promise.resolve().then(() => supabase.auth.getUser()).then(({ data }) => {   // never throws into the render
         if (live) setAppleOn(appleDeletionOn(process.env.EXPO_PUBLIC_APPLE_DELETION, Platform.OS, data.user) && !!nativeAppleDeletionDeps());
       }).catch(() => undefined);
     }

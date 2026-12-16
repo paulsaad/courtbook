@@ -81,7 +81,7 @@ export const ROUTE_SEGMENTS = new Set([
   // 0.9.0 club workspace (app/desk)
   "desk", "overview", "calendar", "find", "more", "walk-in", "close", "closure", "money", "reports", "settings", "hours", "staff-close", "team", "join",
   // 16 Dec: self-service club registration
-  "register-club", "club-applications",
+  "register-club", "club-applications", "club-info", "prices",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",

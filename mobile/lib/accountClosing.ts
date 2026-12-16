@@ -27,8 +27,7 @@ export const CONFIRM_TEXT =
   "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
   "levels, favourite clubs, saved playing areas and chat messages are deleted. Records a club or the law needs, such as " +
   "past bookings and payments, are kept " +
-  "without your name. If you work at a club, your roles there end; if you are a club's only owner, your account is " +
-  "closed now and MatchSlot hands the club to a new owner or hides it. The club's bookings and records stay.";
+  "without your name.";
 export const CLOSED_TITLE = "Your account is closed.";
 export const CLOSED_TEXT =
   "We're processing the deletion of your data. You've been signed out. Records a club or the law needs us to keep, " +

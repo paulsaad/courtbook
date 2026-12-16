@@ -92,6 +92,10 @@ describe("cancellation, outages and the fallback", () => {
     expect(await deleteWithFallback(f.d, "intent-for-A")).toEqual({ kind: "closed", revocation: "skipped" });
     expect(f.posts[0]).toEqual({ path: "/api/account/apple-delete", token: "token-A-main", body: { method: "fallback", intent: "intent-for-A" } });
   });
+  it("16 Dec: a website without the route (404 at the intent): the existing deletion flow is used; no Apple sheet", async () => {
+    const f = fake({ intent: { status: 404, body: null } });
+    expect(await deleteWithApple(f.d)).toEqual({ kind: "not_configured" });
+  });
   it("the server feature off (503 at the intent): the existing deletion flow is used; no Apple sheet", async () => {
     const f = fake({ intent: { status: 503, body: { error: "not_configured" } } });
     expect(await deleteWithApple(f.d)).toEqual({ kind: "not_configured" });

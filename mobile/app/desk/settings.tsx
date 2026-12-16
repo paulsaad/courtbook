@@ -10,13 +10,18 @@ import { Loading } from "../../components/StateView";
 import { Card, NotYet, Row, SampleBanner, SectionTitle } from "../../components/desk/ui";
 import { deskKey, useDesk } from "../../lib/desk/context";
 import { offers } from "../../lib/desk/access";
+import { Field, Outcome } from "../../components/desk/form";
+import { publishClub, type Done } from "../../lib/desk/manage";
+import type { RpcClient } from "../../lib/desk/source";
+import { supabase } from "../../lib/supabase";
 import { NO_OWNER_TEXT, onboardingLines, setupStatus, setupSummary, websiteFor } from "../../lib/desk/setup";
 import { useSportName } from "../../lib/sportNames";
 import { space } from "../../lib/theme";
 
 /**
- * Club settings on the phone: everything readable by every rank; edits stay on the website until Main's C1 moves
- * courts and prices behind database functions (D6). The phone never writes these tables directly.
+ * Club settings on the phone: everything readable by every rank. Since 16 Dec (Paul's decision 3) managers and owners
+ * change courts, prices, club information and booking rules here (Manage the club), through the website's own calls;
+ * owners publish and hide an approved club. The database decides every change again.
  */
 function Settings() {
   const d = useDesk();
@@ -34,7 +39,17 @@ function Settings() {
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-settings">
       {d.useSample ? <SampleBanner /> : null}
-      {offers(club.rank, "settings_edit") ? <NotYet title="Courts and prices: on the website for now" body="Hours, special days and recurring closures can be changed here (Hours & closures). Courts, prices and photos are changed on the website." /> : null}
+      {manager ? (
+        <>
+          <SectionTitle>Manage the club</SectionTitle>
+          <Card style={{ padding: 0 }}>
+            <Row label="Courts" detail="Add, rename, take out of service" onPress={() => router.push("/desk/courts")} testID="manage-courts" />
+            <Row label="Prices" detail="Price per hour and busy-hour prices" onPress={() => router.push("/desk/prices")} testID="manage-prices" />
+            <Row label="Club information" detail="Description, facilities, contact, map point, booking rules" onPress={() => router.push("/desk/club-info")} testID="manage-info" />
+            <Row label="Hours & closures" detail="Weekly hours, special days, recurring closures" onPress={() => router.push("/desk/hours")} last />
+          </Card>
+        </>
+      ) : null}
       {manager ? (
         <>
           <SectionTitle>Setup</SectionTitle>
@@ -43,8 +58,8 @@ function Settings() {
             const web = websiteFor(club.slug, "setup");
             const row = (l: (typeof sm.missing)[number], i: number, a: unknown[]) => (
               <Row key={l.key} last={i === a.length - 1} testID={`setup-${l.key}`} label={`${l.required ? "✕" : "–"} ${l.label}`}
-                detail={[l.detail, l.where === "phone" ? "change it in Hours & closures" : "change it on the website"].filter(Boolean).join(" · ")}
-                onPress={l.where === "phone" ? () => router.push("/desk/hours") : undefined} />
+                detail={[l.detail, l.route ? "tap to change it" : l.key === "owner" ? "assigned by MatchSlot" : l.key === "name" ? "changed by MatchSlot" : null].filter(Boolean).join(" · ")}
+                onPress={l.route ? () => router.push(l.route as never) : undefined} />
             );
             return (
               <>
@@ -60,8 +75,9 @@ function Settings() {
                       </>
                     );
                   })()}
-                  <Text variant="caption">MatchSlot approves a club and makes it visible once everything required is in place. The phone shows the checklist; changes are made on the website.</Text>
-                  {web ? <Button variant="secondary" label="Open club setup on the website" onPress={() => void Linking.openURL(web)} testID="setup-website" /> : null}
+                  <Text variant="caption">MatchSlot approves the club. Once everything required is in place, the owner publishes it here.</Text>
+                  {club.rank === "owner" ? <Publish state={onb.data.value[0].state} missing={sm.missing.length} onDone={() => void onb.refetch()} /> : null}
+                  {web ? <Button variant="quiet" label="Open club setup on the website" onPress={() => void Linking.openURL(web)} testID="setup-website" /> : null}
                 </Card>
                 {onb.data.value.some((r) => r.item === "owner" && !r.ok && r.required) ? <NotYet title="No owner yet" body={NO_OWNER_TEXT} /> : null}
                 {sm.missing.length ? <Card style={{ padding: 0 }}>{sm.missing.map(row)}</Card> : null}
@@ -82,10 +98,50 @@ function Settings() {
       </Card>
       <SectionTitle>{`Courts (${courts.length})`}</SectionTitle>
       <Card style={{ padding: 0 }}>
-        {courts.length === 0 ? <View style={{ padding: space.lg }}><Text variant="secondary">No courts yet. Add them on the website.</Text></View> :
+        {courts.length === 0 ? <View style={{ padding: space.lg }}><Text variant="secondary">{manager ? "No courts yet. Add them in Manage the club, Courts." : "No courts yet."}</Text></View> :
           courts.map((k, i) => <Row key={k.id} label={k.name} detail={sportName(k.sport)} last={i === courts.length - 1} />)}
       </Card>
     </ScrollView>
+  );
+}
+
+/**
+ * Publish / hide (owner, 0151 v2 owner_publish_club): offered once MatchSlot approved the club. The database checks every
+ * required item again at that moment and says what is missing; hiding asks for a short reason and keeps bookings valid.
+ */
+function Publish({ state, missing, onDone }: { state: string; missing: number; onDone: () => void }) {
+  const d = useDesk();
+  const club = d.club!;
+  const [reason, setReason] = useState("");
+  const [hiding, setHiding] = useState(false);
+  const [out, setOut] = useState<Done | null>(null);
+  const [busy, setBusy] = useState(false);
+  const approved = state === "approved" || state === "unpublished";
+  if (d.useSample || !(approved || state === "published")) return null;
+  const go = async (published: boolean) => {
+    setBusy(true);
+    try {
+      const r = await publishClub(supabase as unknown as RpcClient, club.club_id, published, published ? undefined : reason.trim());
+      setOut(r);
+      if (r.ok) { setHiding(false); setReason(""); onDone(); }
+    } finally { setBusy(false); }
+  };
+  return (
+    <View style={{ gap: space.sm }} testID="publish">
+      {approved ? (
+        <>
+          {missing ? <Text variant="caption">Complete the required items below, then publish.</Text> : null}
+          <Button label="Publish: make the club visible to players" busy={busy} disabled={missing > 0} onPress={() => void go(true)} testID="publish-on" />
+        </>
+      ) : hiding ? (
+        <>
+          <Field label="Why are you hiding the club?" value={reason} onChangeText={setReason} maxLength={200} placeholder="Closed for renovation" testID="publish-reason" />
+          <Button variant="secondary" label="Hide the club from players" busy={busy} disabled={reason.trim().length < 3} onPress={() => void go(false)} testID="publish-off" />
+          <Text variant="caption">Bookings already made stay valid. You can publish again later.</Text>
+        </>
+      ) : <Button variant="secondary" label="Hide the club from players" onPress={() => setHiding(true)} testID="publish-hide" />}
+      {out ? <Outcome done={out} testID="publish-outcome" /> : null}
+    </View>
   );
 }
 

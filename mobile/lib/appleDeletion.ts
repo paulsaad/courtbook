@@ -67,7 +67,9 @@ export async function startAppleDeletion(d: AppleDeletionDeps): Promise<{ intent
   const original = await d.mainSession();
   if (!original) return { kind: "refused", message: FAILED };
   const a = await d.post("/api/account/apple-delete/intent", original.accessToken);
-  if (a?.status === 503) return { kind: "not_configured" };
+  // 503: the website has no Apple key yet; 404: a website without the route. Nothing was changed either way, so the
+  // existing deletion runs (16 Dec: the Apple path is on by default and must never block a deletion)
+  if (a?.status === 503 || a?.status === 404) return { kind: "not_configured" };
   const intent = intentOf(a);
   return intent ? { intent, original } : { kind: "refused", message: FAILED };
 }

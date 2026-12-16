@@ -27,6 +27,11 @@ const WORDS: Record<string, string> = {
   bad_peaks: "Check the busy-hour prices: each needs a start before its end.",
   peak_outside_hours: "A busy-hour price is outside the club's opening hours. Change the hours or the time.",
   bad_hours: "Set the opening hours first.",
+  peaks_overlap: "Two busy-hour prices overlap on the same day. Change one of them.",
+  bad_point: "The map point must be in Lebanon. Move the map and try again.",
+  bad_value: "One of the values isn't accepted. Check the lengths and try again.",
+  bad_town: "Choose the town again.",
+  bad_settings: "Check the booking rules: lengths must fit the time grid, and the shortest must not be longer than the longest.",
   bad_contact: "Check the phone number and e-mail.",
   club_not_ready: "Not everything required is in place yet. Complete the checklist, then publish.",
   club_not_approved: "MatchSlot hasn't approved this club yet.",
@@ -38,8 +43,11 @@ const WORDS: Record<string, string> = {
 function refused(error: unknown): { ok: false; code: string; text: string } {
   const e = (error ?? {}) as { message?: string; code?: string };
   const msg = e.message ?? "";
-  let code = e.code === "23505" ? "duplicate_name" : e.code === "42501" ? "forbidden"
-    : Object.keys(WORDS).find((k) => msg === k || msg.startsWith(k + ":") || msg.startsWith(k + " ")) ?? (msg.includes("Network request failed") ? "network" : "unknown");
+  // a check constraint (23514): name what to fix by the constraint's subject, never the database's wording
+  const cn = /constraint "([a-z0-9_]+)"/.exec(msg)?.[1] ?? "";   // the constraint's own name, never the rest of the sentence
+  const check = e.code === "23514" ? (/contact/.test(cn) ? "bad_contact" : /_(lat|lng)_|map_point/.test(cn) ? "bad_point" : /booking|slot|hold|window|cutoff/.test(cn) ? "bad_settings" : "bad_value") : null;
+  let code = check ?? (e.code === "23505" ? "duplicate_name" : e.code === "42501" ? "forbidden"
+    : Object.keys(WORDS).find((k) => msg === k || msg.startsWith(k + ":") || msg.startsWith(k + " ")) ?? (msg.includes("Network request failed") ? "network" : "unknown"));
   if (code === "unknown" && /row-level security/i.test(msg)) code = "forbidden";
   const detail = code === "club_not_ready" && msg.includes(":") ? ` Missing: ${msg.slice(msg.indexOf(":") + 1).trim()}.` : "";
   return { ok: false, code, text: (WORDS[code] ?? "Couldn't save. Try again.") + detail };
@@ -92,18 +100,48 @@ export function publishClub(c: RpcClient, club: string, published: boolean, reas
 }
 
 /**
- * Where the club is (town and exact map point; the readiness check needs both since 0089). The website's call
- * (update_club_settings) also carries the booking rules, so the phone reads them first and sends them back unchanged.
+ * The booking rules and where the club is go through the website's one call (update_club_settings), which carries all of
+ * them: the phone reads the club's current values, changes only what the person changed, and sends the rest back as read.
  */
-type Settings = { open_time: string; close_time: string; slot_minutes: number; min_booking_minutes: number; max_booking_minutes: number;
+export type ClubSettings = { open_time: string; close_time: string; slot_minutes: number; min_booking_minutes: number; max_booking_minutes: number;
   cancel_cutoff_hours: number; hold_minutes: number; booking_window_days: number; location_url: string | null; town_id: string | null; lat: number | null; lng: number | null };
-export async function saveLocation(c: RpcClient, club: string, loc: { town_id?: string | null; lat: number; lng: number }): Promise<Done> {
-  const cur = await guard(() => (table(c, "clubs").select("open_time, close_time, slot_minutes, min_booking_minutes, max_booking_minutes, cancel_cutoff_hours, hold_minutes, booking_window_days, location_url, town_id, lat, lng")
-    .eq("id", club) as unknown as { order(c: string): PromiseLike<{ data: unknown; error: unknown }> }).order("id"), (d) => (d as Settings[])[0]);
+const SETTINGS = "open_time, close_time, slot_minutes, min_booking_minutes, max_booking_minutes, cancel_cutoff_hours, hold_minutes, booking_window_days, location_url, town_id, lat, lng";
+const one = (c: RpcClient, t: string, cols: string, club: string) =>
+  (table(c, t).select(cols).eq("id", club) as unknown as { order(c: string): PromiseLike<{ data: unknown; error: unknown }> }).order("id");
+export async function saveSettings(c: RpcClient, club: string, patch: Partial<ClubSettings>): Promise<Done> {
+  const cur = await guard(() => one(c, "clubs", SETTINGS, club), (d) => (d as ClubSettings[])[0]);
   if (!cur.ok) return cur;
   if (!cur.value) return refused({ message: "forbidden" });
-  const s = cur.value;
+  const s = { ...cur.value, ...patch };
   return guard(() => c.rpc("update_club_settings", { p_club: club, p_open: s.open_time, p_close: s.close_time, p_slot: s.slot_minutes, p_min: s.min_booking_minutes,
     p_max: s.max_booking_minutes, p_cutoff: s.cancel_cutoff_hours, p_hold: s.hold_minutes, p_window: s.booking_window_days, p_location: s.location_url,
-    p_town: loc.town_id === undefined ? s.town_id : loc.town_id, p_lat: loc.lat, p_lng: loc.lng }), () => null);
+    p_town: s.town_id, p_lat: s.lat, p_lng: s.lng }), () => null);
 }
+/** Where the club is: the map point (and town); the readiness check needs both since 0089. */
+export function saveLocation(c: RpcClient, club: string, loc: { town_id?: string | null; lat: number; lng: number }): Promise<Done> {
+  return saveSettings(c, club, { lat: loc.lat, lng: loc.lng, ...(loc.town_id !== undefined ? { town_id: loc.town_id } : {}) });
+}
+
+/** What the owner edits on the phone, read in one go (the club row is readable by its staff). */
+export type ClubProfile = Venue & ClubSettings & { name: string; contact_phone: string; contact_email: string };
+export async function readClubProfile(c: RpcClient, club: string): Promise<Done<ClubProfile>> {
+  type Row = Record<string, unknown>;
+  const r = await guard(() => one(c, "clubs", `name, description, arrival_notes, address, has_parking, has_changing_rooms, has_showers, has_equipment_rental, has_cafe, has_floodlights, has_drinking_water, contact_phone, contact_email, ${SETTINGS}`, club), (d) => (d as Row[])[0]);
+  if (!r.ok) return r;
+  if (!r.value) return refused({ message: "forbidden" });
+  const x = r.value;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  return { ok: true, value: {
+    ...(x as unknown as ClubSettings), name: str(x.name), contact_phone: str(x.contact_phone), contact_email: str(x.contact_email),
+    description: str(x.description), arrival: str(x.arrival_notes), address: str(x.address), parking: !!x.has_parking, changing: !!x.has_changing_rooms,
+    showers: !!x.has_showers, rental: !!x.has_equipment_rental, cafe: !!x.has_cafe, floodlights: !!x.has_floodlights, water: !!x.has_drinking_water,
+  } };
+}
+/** The club's whole-club prices as they are now: the base (the most common price) and the other prices by time. */
+export type PriceRule = { weekday_mask: number; start_time: string; end_time: string; price_usd: number; court_id: string | null };
+export function readPriceRules(c: RpcClient, club: string): Promise<Done<PriceRule[]>> {
+  return guard(() => table(c, "price_rules").select("weekday_mask, start_time, end_time, price_usd, court_id").eq("club_id", club).order("start_time"),
+    (d) => ((d as PriceRule[]) ?? []).filter((r) => r.court_id == null).map((r) => ({ ...r, price_usd: Number(r.price_usd) })));
+}
+export const DAY_SHORT = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];   // bit 0 = Monday, as the website and the database
+export function daysText(mask: number): string { return mask === 127 ? "every day" : DAY_SHORT.filter((_, i) => mask & (1 << i)).join(" "); }
