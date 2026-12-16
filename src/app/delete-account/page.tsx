@@ -56,9 +56,13 @@ export default function DeleteAccountInfo() {
           <li><b>Kept without your name:</b> past bookings and payments, because clubs and MatchSlot must keep them for their
             accounts <Pending kind="legal">for the period the law requires</Pending>; refunds already owed to you are still paid.</li>
           <li><b>Kept for safety:</b> reports about content or players, as required to handle abuse, then cleared on schedule.</li>
+          <li><b>Club applications:</b> one still open is withdrawn; your name, phone and verification details are erased
+            from every application. The record that a club was approved, when and why, is kept without them.</li>
         </ul>
       </section>
-      <p className="text-sm text-muted">Club staff and admins: ask the club (or MatchSlot) to remove your role first.</p>
+      <p className="text-sm text-muted">Club staff and admins: ask the club (or MatchSlot) to remove your role first. A club
+        owner writes to {CONTACT} first: we agree with you how the club continues (for example a hand-over to another
+        owner), so its bookings and records stay intact, and then delete the account.</p>
       <LegalLinks current="/delete-account" />
     </main>
   );

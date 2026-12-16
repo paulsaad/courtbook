@@ -34,6 +34,15 @@ jget() { echo "$1" | sed -n "s/.*\"$2\": *\"\{0,1\}\([^\",}]*\).*/\1/p"; }
 # ---------------------------------------------------------------- A: the applicant
 R=$(save "$P1" null 1 "$S1"); APP=$(jget "$R" id)
 ok "A1 step 1 creates a draft; the answer lists what is still missing" "$( [ -n "$APP" ] && has "$R" '"status": "draft"' && has "$R" applicant_name && echo yes)" "$R"
+RQ=$(db "select gen_random_uuid()")
+R1=$(save "$P3" null 1 "{\"request_id\":\"$RQ\",\"kind\":\"new_club\",\"country\":\"LB\",\"club_name\":\"Retry Club\",\"sports\":[\"padel\"]}")
+R2=$(save "$P3" null 1 "{\"request_id\":\"$RQ\",\"kind\":\"new_club\",\"country\":\"LB\",\"club_name\":\"Retry Club\",\"sports\":[\"padel\"]}")
+ok "A1b a first save repeated with the same request id (lost answer) continues the same draft" \
+   "$(is "$(jget "$R1" id)" "$(jget "$R2" id)" && is "$(db "select count(*) from club_applications where applicant = '$P3'")" 1 && echo yes)" "$R1 / $R2"
+RQ2=$(save "$X" null 1 "{\"request_id\":\"$RQ\",\"kind\":\"new_club\",\"country\":\"LB\",\"club_name\":\"Other\",\"sports\":[\"padel\"]}")
+ok "A1c another person's request id never reaches that draft" "$( [ "$(jget "$RQ2" id)" != "$(jget "$R1" id)" ] && echo yes)" "$RQ2"
+db "delete from club_application_events where application_id in (select id from club_applications where applicant in ('$P3', '$X'))" >/dev/null 2>&1
+db "set session_replication_role = replica; delete from club_application_events where application_id in (select id from club_applications where applicant in ('$P3', '$X')); delete from club_applications where applicant in ('$P3', '$X')" >/dev/null
 db "insert into club_countries values ('SY', 'Syria', false, 'Asia/Damascus', '+963', 32, 37, 35, 42)" >/dev/null
 R=$(save "$P2" null 1 '{"kind":"new_club","country":"SY","club_name":"X Club","sports":["padel"]}')
 ok "A2 a country that is not enabled is refused" "$(has "$R" country_not_available && echo yes)" "$R"
@@ -73,6 +82,9 @@ ok "B1 a player cannot list or decide applications" \
    "$(has "$(as "$X" "select count(*) from admin_club_applications()")" forbidden && has "$(as "$X" "select admin_decide_club_application('$APP', 'approve', 'ok', 1, 'official_page_code')")" forbidden && echo yes)" "allowed"
 R=$(as "$ADM" "select admin_club_application('$APP')")
 ok "B2 MatchSlot sees the application with its verification details and history" "$(has "$R" 'official_page_code' && has "$R" '"events"' && has "$R" applicant_account_email && echo yes)" "${R:0:200}"
+as "$ADM" "select admin_club_application('$APP')" >/dev/null; as "$ADM2" "select admin_club_application('$APP')" >/dev/null
+V=$(db "select string_agg(actor::text, ',' order by id) from club_application_events where application_id = '$APP' and action = 'viewed'")
+ok "B2b each admin's opening is recorded, once per 10 minutes (no repeat rows)" "$(is "$V" "$ADM,$ADM2" && echo yes)" "$V"
 R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', '   ', 1, 'official_page_code')")
 ok "B3 a reason is required" "$(has "$R" reason_required && echo yes)" "$R"
 R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', 'checked', 1, null)")

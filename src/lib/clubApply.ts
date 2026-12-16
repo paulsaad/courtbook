@@ -8,6 +8,9 @@ export type ApplicationStatus = "draft" | "submitted" | "changes_requested" | "a
 export type Relationship = "owner" | "co_owner" | "authorized_manager";
 export type VerificationMethod = "registration_number" | "official_page_code" | "club_phone_callback" | "other";
 
+/** Countries the form offers (club_countries; Lebanon only for the pilot). */
+export const COUNTRY_NAME: Record<string, string> = { LB: "Lebanon" };
+
 export const STATUS_LABEL: Record<ApplicationStatus, string> = {
   draft: "Draft",
   submitted: "Under review",

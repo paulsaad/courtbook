@@ -84,6 +84,8 @@ create table if not exists club_applications (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   erased_at timestamptz,
+  -- a client's id for the first save: a retry after a lost answer finds the same application (Aux's #510 design)
+  request_id uuid,
   check ((lat is null) = (lng is null)),
   check ((kind = 'claim') = (target_club is not null)),
   check (status <> 'approved' or club_id is not null),
@@ -95,6 +97,7 @@ create or replace function club_name_key(p text) returns text language sql immut
 revoke all on function club_name_key(text) from public, anon, authenticated;
 alter table club_applications add column if not exists name_key text generated always as (club_name_key(club_name)) stored;
 -- one open application per applicant per club name and country (a double click or a second tab cannot open two)
+create unique index if not exists club_applications_request on club_applications (applicant, request_id) where request_id is not null;
 create unique index if not exists club_applications_one_open
   on club_applications (applicant, country, name_key) where status in ('draft', 'submitted', 'changes_requested') and name_key is not null;
 create unique index if not exists club_applications_one_open_claim
@@ -115,7 +118,7 @@ create table if not exists club_application_events (
   actor uuid references profiles(id),
   actor_kind text not null check (actor_kind in ('applicant', 'admin', 'system')),
   action text not null check (action in ('created', 'updated', 'submitted', 'withdrawn', 'changes_requested', 'approved',
-                                         'rejected', 'club_created', 'owner_assigned', 'notified', 'notify_failed', 'erased')),
+                                         'rejected', 'club_created', 'owner_assigned', 'notified', 'notify_failed', 'erased', 'viewed')),
   revision int,
   reason text check (char_length(reason) <= 600)
 );
@@ -227,6 +230,10 @@ begin
   if me is null then raise exception 'not_authenticated'; end if;
   if club_powers_barred(me) then raise exception 'account_restricted'; end if;
   if p_step not in (1, 2, 3) or p_data is null or jsonb_typeof(p_data) <> 'object' then raise exception 'bad_value'; end if;
+  if p_id is null and p_data ? 'request_id' then   -- a repeated first save (lost answer, double tap) continues the same application
+    begin t := (p_data ->> 'request_id')::uuid; exception when invalid_text_representation then raise exception 'bad_value'; end;
+    select id into p_id from club_applications where applicant = me and request_id = t;
+  end if;
   if p_id is null then
     if p_step <> 1 then raise exception 'bad_value'; end if;
     if (select count(*) from club_applications where applicant = me and status in ('draft', 'submitted', 'changes_requested')) >= 3 then
@@ -235,7 +242,7 @@ begin
     if (select count(*) from club_applications where applicant = me and created_at > now() - interval '1 day') >= 10 then
       raise exception 'too_many_applications_today';
     end if;
-    insert into club_applications (applicant) values (me) returning * into a;
+    insert into club_applications (applicant, request_id) values (me, nullif(p_data ->> 'request_id', '')::uuid) returning * into a;
     perform club_app_log(a.id, 'applicant', 'created');
   else
     select * into a from club_applications where id = p_id and applicant = me for update;
@@ -394,6 +401,11 @@ begin
   if not club_app_admin() then raise exception 'forbidden'; end if;
   select * into a from club_applications where id = p_id and status <> 'draft';
   if not found then raise exception 'not_found'; end if;
+  -- WS5: who opened the verification details is recorded (personal data), at most once per admin per 10 minutes
+  if not exists (select 1 from club_application_events where application_id = a.id and action = 'viewed'
+                  and actor = auth.uid() and at > now() - interval '10 minutes') then
+    perform club_app_log(a.id, 'admin', 'viewed');
+  end if;
   select u.email into email from auth.users u where u.id = a.applicant;
   return to_jsonb(a) - 'name_key'
     || jsonb_build_object(

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Governorate, Sport, Town } from "@/lib/geo";
 import { RELATIONSHIP_LABEL, STEPS, VERIFICATION, applyError, missingLabels, stepData, stepOf, stepProblems, type Relationship } from "@/lib/clubApply";
@@ -26,6 +26,7 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
 }) {
   const router = useRouter();
   const [v, setV] = useState<ApplicationForm>(initial);
+  const requestId = useRef<string | null>(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : null);
   const [step, setStep] = useState<1 | 2 | 3 | 4>(initial.id && initial.status === "changes_requested" ? 4 : 1);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<Record<string, string>>({});
@@ -46,7 +47,10 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
     if (Object.keys(p).length) return false;
     setBusy(true);
     try {
-      const { data, error: e } = await createClient().rpc("club_application_save", { p_id: v.id, p_step: n, p_data: stepData(n, v as unknown as Record<string, unknown>) });
+      const data0 = stepData(n, v as unknown as Record<string, unknown>);
+      // the first save carries this form's request id: a retry after a lost answer continues the same application
+      const p_data = v.id || !requestId.current ? data0 : { ...data0, request_id: requestId.current };
+      const { data, error: e } = await createClient().rpc("club_application_save", { p_id: v.id, p_step: n, p_data });
       if (e) { setError(applyError(e)); return false; }
       const r = data as { id: string; status: string; revision: number; missing: string | null };
       setV((o) => ({ ...o, id: r.id, status: r.status, revision: r.revision }));

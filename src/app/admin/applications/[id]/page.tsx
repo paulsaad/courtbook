@@ -3,7 +3,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
 import WorkNav from "@/components/WorkNav";
-import { RELATIONSHIP_LABEL, STATUS_LABEL, VERIFICATION, type ApplicationStatus, type Relationship } from "@/lib/clubApply";
+import { sportList } from "@/lib/labels";
+import { COUNTRY_NAME, RELATIONSHIP_LABEL, STATUS_LABEL, VERIFICATION, type ApplicationStatus, type Relationship } from "@/lib/clubApply";
 import DecisionPanel from "./DecisionPanel";
 
 export const metadata = { title: "Club application · MatchSlot admin" };
@@ -14,7 +15,7 @@ type Notice = { status: string; attempts: number; last_error: string | null; sen
 const when = (s: string | null | undefined) => (s ? new Date(s).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" }) : "-");
 const ACTION: Record<string, string> = { created: "Started", updated: "Edited", submitted: "Sent to MatchSlot", withdrawn: "Withdrawn", changes_requested: "Changes requested",
   approved: "Approved", rejected: "Not approved", club_created: "Club created (unpublished)", owner_assigned: "Applicant made owner", notified: "Email to MatchSlot delivered",
-  notify_failed: "Email to MatchSlot failed", erased: "Applicant's details erased (account deleted)" };
+  notify_failed: "Email to MatchSlot failed", erased: "Applicant's details erased (account deleted)", viewed: "Opened by an admin" };
 
 /** One application for MatchSlot's decision (Paul's brief WS5). The email only links here: deciding always needs a
  *  signed-in admin on this page. Reading it is recorded by the database (verification details are personal data). */
@@ -57,7 +58,7 @@ export default async function AdminApplication({ params }: { params: Promise<{ i
         <div className="flex flex-col gap-5">
           <section className="card p-4" aria-labelledby="c-h"><h2 id="c-h" className="mb-3 font-semibold">Club</h2>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              {row("Country", s("country"))}{row("Sports", ((a.sports as string[]) ?? []).join(", ") || "-")}
+              {row("Country", COUNTRY_NAME[String(a.country)] ?? s("country"))}{row("Sports", sportList(a.sports as string[]) || "-")}
               {row("Town", s("town"))}{row("Address", s("address"))}
               {row("Map point", a.lat ? <a className="text-turf underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${a.lat},${a.lng}`}>{String(a.lat)}, {String(a.lng)}</a> : "-")}
               {row("Club phone", s("phone"))}{row("Club email", s("email"))}{row("Website", s("website"))}{row("Social", s("social"))}
