@@ -19,6 +19,7 @@ FNS=$(grep -ohE '^create or replace function [a-z_0-9]+' $FILES3 | awk '{print $
 TABLES="'cash_sessions','club_ledger','club_access_log','club_invitations','club_ownership_transfers'"
 PLAYER=c9000000-0000-4000-8000-00000000a006; REC=c9000000-0000-4000-8000-00000000a003; CED=c9000000-0000-4000-8000-0000000c0001
 
+chk "A0 the three drafts' functions are read (numbered 0136-0138): $(echo "$FNS" | tr -cd , | wc -c | awk '{print $1+1}') names" "$( [ "$(echo "$FNS" | tr -cd , | wc -c)" -ge 20 ] && echo yes)" "yes"
 chk "A1 every draft function that is SECURITY DEFINER pins its search_path" \
   "$(q "select coalesce(string_agg(proname, ','), 'none') from pg_proc where proname in ('$FNS') and prosecdef and not coalesce(proconfig::text like '%search_path=%', false)")" "none"
 chk "A2 no draft function is executable by anon" \
