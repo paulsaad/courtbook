@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ownerNotice, NO_OWNER_TEXT, NO_ELIGIBLE_OWNER_TEXT } from "../lib/desk/setup";
-import { CLOSE_MESSAGES } from "../lib/accountClosing";
+import { CLOSE_MESSAGES, HANDOVER_TEXT } from "../lib/accountClosing";
 
 const web = (p: string) => readFileSync(join(__dirname, "../..", p), "utf8");
 const quoted = (src: string, key: string) => new RegExp(`${key}: "([^"]+)"`).exec(src)?.[1];
@@ -21,6 +21,13 @@ describe("owner eligibility wording (0151, 16 Dec night)", () => {
 
   it("staff_role on account deletion says the same as the website (N-1)", () => {
     expect(CLOSE_MESSAGES.staff_role).toBe(quoted(web("src/app/profile/DeleteAccount.tsx"), "staff_role"));
+  });
+
+  it("the hand-over text after a sole owner's deletion says the same as the website (club hidden, bookings stay)", () => {
+    const site = /export const HANDOVER_TEXT =\s*"([^"]+)"/.exec(web("src/lib/deletion/copy.ts"))?.[1];
+    expect(HANDOVER_TEXT).toBe(site);
+    expect(HANDOVER_TEXT).toMatch(/hidden and takes no new bookings/);
+    expect(HANDOVER_TEXT).not.toMatch(/keeps working/);
   });
 
   it("owner notice: none when the owner row is fine or not required", () => {

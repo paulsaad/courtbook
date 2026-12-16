@@ -11,7 +11,8 @@
 --    and the normal deletion runs at once. Bookings, payments and drawer records stay with the club, without the name
 --    (0086's rules, unchanged);
 --  * the SOLE owner of a club: the account is closed for activity now ('held', reason 'ownership_handover'), and one
---    handover per club is opened for MatchSlot. The club keeps working (its staff, bookings and money are untouched).
+--    handover per club is opened for MatchSlot. The club is hidden meanwhile (16 Dec late night: no new booking without an
+--    owner who can run it); its staff, bookings and money are untouched.
 --    MatchSlot assigns a verified new owner or hides the club; when the last handover is resolved, the person's roles
 --    end and the deletion continues by itself (any other hold, such as a legal hold, still applies). Nothing about the
 --    club is deleted;
@@ -116,6 +117,13 @@ begin
     out := close_account_internal(p_subject, p_via);                     -- the normal path, now that no role remains
     return out || jsonb_build_object('handovers', 0);
   end if;
+  -- 16 Dec late night (Paul): while the hand-over waits, the club has no owner who can run it (this one is closing), so it
+  -- is hidden now, as for a suspension: no new booking; bookings, staff and records stay; nothing republishes it later
+  -- (the new owner, or this owner after cancelling, publishes it). Before the deletion row, like the role changes above
+  -- (the lock-out refuses this person's writes once it exists); the members locks are already held, in club order.
+  for m in select unnest(sole) as club_id order by 1 loop
+    perform club_hide_without_owner(m.club_id, 'automatic: no eligible owner (the last owner is closing their account)', p_subject);
+  end loop;
   insert into account_deletions (subject_id, requested_via, status, closing_at, held_reason, next_attempt_at)
   values (p_subject, p_via, 'held', now(), 'ownership_handover', now()) returning * into d;
   insert into club_ownership_handovers (club_id, from_profile, deletion_id) select unnest(sole), p_subject, d.id;
@@ -371,7 +379,7 @@ begin
   select * into c from clubs where id = p_club for no key update;
   if not found or not c.active then return false; end if;
   if not exists (select 1 from club_staff where club_id = p_club and role = 'owner') then return false; end if;   -- clubs without owners (in service before 0.9.0, demo) are not this rule's
-  if club_operational_owner_exists(p_club) then return false; end if;
+  if club_operational_owner_exists(p_club, p_subject) then return false; end if;   -- p_subject: the owner being suspended (already barred) or closing (barred once the deletion row exists)
   perform set_config('club090.onboarding_write', 'on', true);
   update clubs set active = false, unpublished_at = now(), unpublished_reason = left(p_reason, 300) where id = p_club;
   perform set_config('club090.onboarding_write', 'off', true);
@@ -379,7 +387,7 @@ begin
   values (auth.uid(), 'system', p_club, p_subject, 'club_unpublished', null, null, left(p_reason, 300));
   -- and in the administrators' moderation log, next to the suspension that caused it
   insert into moderation_log (admin_id, action, profile_id, note)
-  values (auth.uid(), 'club_hidden', p_subject, left(c.name || ' (' || p_club || '): ' || p_reason, 1000));
+  values (case when is_admin() then auth.uid() end, 'club_hidden', p_subject, left(c.name || ' (' || p_club || '): ' || p_reason, 1000));   -- the admin who acted, else none (an owner closing the account)
   return true;
 end $$;
 revoke all on function club_hide_without_owner(uuid, text, uuid) from public, anon, authenticated;

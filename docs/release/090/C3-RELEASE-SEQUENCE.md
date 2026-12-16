@@ -16,8 +16,8 @@ Prepared 16 Dec (night) by Main.
 | Deployed now: installed app builds | from `58318699` (Android 4, iOS 5) | native fingerprints android `858f6a5aacd2` / ios `36abc53a4268` |
 | Recovery point | #508 `cand/090-c1` `e4af0b019d349bb47bf1e74c6d1fad0392f43a64` | kept |
 | **C** | the final combined candidate (Aux), after c3 `3e4abf58` and c4 `06bc1154`: c4 + #511's N-1/N-2/N-4 corrections and maintained tests + Aux's `check:shared` fix. Its exact commit and tree are filled in when Main's qualification of it passes | the release candidate |
-| Stage s9 files | 0150 `9e349544…`, 0151 **`ffedaefe…`**, 0152 **`1683355f…`**, 0153 **`a67a9b10…`** | 0151/0152 changed on 16 Dec night (N-2, N-4); 0151/0153 again for the moderation policy |
-| Schema after s9 | **`5ed71fcdcbb7ae57fe6b5468ba62fddf`** (was `e7a9c2c0`, before that `d9213db5`); 286 client-callable functions, 3 more service-role helpers; reviewed list `docs/club/090/s9-permissions-reviewed.txt` | |
+| Stage s9 files | 0150 `9e349544…`, 0151 **`ca32a0a0…`**, 0152 **`1683355f…`**, 0153 **`a67a9b10…`** | 0151/0152 changed on 16 Dec night (N-2, N-4); 0151/0153 again for the moderation policy |
+| Schema after s9 | **`5cccb8f848906d0a61a639596593ae17`** (was `5ed71fcd`, `e7a9c2c0`, before that `d9213db5`); 286 client-callable functions, 3 more service-role helpers; reviewed list `docs/club/090/s9-permissions-reviewed.txt` | |
 
 ## Preconditions (all must hold; no action)
 - P1. ChatGPT or the independent reviewer has reviewed C (final head) with no blocker.

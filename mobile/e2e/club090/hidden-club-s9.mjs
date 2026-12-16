@@ -108,6 +108,29 @@ const quote3 = await asUser(P2).rpc("booking_quote", { p_court: B2.court_id, p_s
 const re2 = await asUser(P2).rpc("reserve_quoted", { p_court: B2.court_id, p_start: B2.start_at.toISOString(), p_end: B2.end_at.toISOString(), p_token: randomUUID(), p_quote: Array.isArray(quote3.data) ? quote3.data[0] : quote3.data });
 ok("H20 control: the same slot books again once published (H8's refusal was the hiding)", !re2.error, { e: re2.error, quote: quote3.data });
 
+
+// ---- Paul's deletion boundary check (Main's 0151 fix): the sole owner of Tripoli closes the account from the phone; the
+// deletion is held for a hand-over and the club is hidden at once (no owner who can run it), with the same guarantees
+const TRIPOLI = "c9000000-0000-4000-8000-0000000c0002", SOLE = U(2);   // fixture: Tripoli's only owner (also Cedars' manager)
+const [tb] = await q(`select id, court_id, start_at, end_at from bookings where club_id = $1 and status = 'confirmed' and player_id is not null
+  and start_at > now() + interval '3 days' order by start_at limit 1`, [TRIPOLI]);
+const tBefore = (await q(`select active from clubs where id = $1`, [TRIPOLI]))[0].active;
+const tq = await asUser(P2).rpc("booking_quote", { p_court: tb.court_id, p_start: tb.end_at.toISOString(), p_end: new Date(tb.end_at.getTime() + 3600e3).toISOString() });
+const close = await asUser(SOLE).rpc("close_my_account", { p_via: "app" });
+const tAfter = (await q(`select active, unpublished_reason from clubs where id = $1`, [TRIPOLI]))[0];
+ok("H21 the sole owner closes from the app: held for a hand-over (handovers 1), Tripoli hidden at once (last owner closing)", tBefore === true && !close.error
+  && Number(close.data?.handovers) === 1 && tAfter.active === false && /^automatic: no eligible owner \(the last owner is closing their account\)/.test(tAfter.unpublished_reason ?? ""), { e: close.error, d: close.data, tAfter });
+const tr = await asUser(P2).rpc("reserve_quoted", { p_court: tb.court_id, p_start: tb.end_at.toISOString(), p_end: new Date(tb.end_at.getTime() + 3600e3).toISOString(), p_token: randomUUID(), p_quote: Array.isArray(tq.data) ? tq.data[0] : tq.data });
+const tq2 = await asUser(P2).rpc("booking_quote", { p_court: tb.court_id, p_start: tb.end_at.toISOString(), p_end: new Date(tb.end_at.getTime() + 3600e3).toISOString() });
+ok("H22 no new booking at Tripoli during the hold: the price check and the booking both answer club_not_found ('This club is not available.')", !!tq.data && !tq.error
+  && /club_not_found/.test(errText(tr.error)) && classify(tr.error).message === "This club is not available."
+  && /club_not_found/.test(errText(tq2.error)) && classify(tq2.error).message === "This club is not available.", { quoteBefore: tq.error, booking: tr.error, quoteAfter: tq2.error ?? tq2.data });
+const [{ player_id: TP }] = await q(`select player_id from bookings where id = $1`, [tb.id]);
+const tmb = await fetchMyBooking((a) => asUser(TP).rpc("my_booking", { p_booking: a.p_booking }), TP, tb.id).catch((e) => e);
+ok("H23 the player still opens the existing Tripoli booking", tmb && tmb.status === "confirmed" && tmb.club.name.length > 0, tmb);
+const trd = await desk(U(4)).day(TRIPOLI, new Date(tb.start_at.getTime() - 3600e3).toISOString(), new Date(tb.end_at.getTime() + 3600e3).toISOString());
+ok("H24 Tripoli's receptionist still sees it on the desk", trd.kind === "ok" && trd.value.bookings.some((b) => b.id === tb.id), trd.kind);
+
 console.log(`\nhidden-club-s9: ${pass} passed, ${fail} failed`);
 await db.end();
 process.exit(fail ? 1 : 0);
