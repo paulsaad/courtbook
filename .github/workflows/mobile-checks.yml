@@ -36,20 +36,10 @@ jobs:
         run: |
           python3 -m pip install --quiet --disable-pip-version-check pillow==12.3.0
           python3 e2e/photos/make_fixtures.py /tmp/matchslot-photo-fixtures
-      # Paul (16 Dec): the localdb suites (the app's own calls on a REAL database at s8 + this tree's s9 0150–0153) run here,
-      # never skipped. A local PostgreSQL, the pg driver, a superuser role for the runner, and the s8 template.
-      - name: Local PostgreSQL and the localdb template (s8 + fixture; each suite applies s9 itself)
-        working-directory: .
-        run: |
-          sudo systemctl start postgresql.service
-          sudo -u postgres psql -Atc "select version()"
-          sudo -u postgres createuser -s "$(whoami)" 2>/dev/null || true
-          mkdir -p /tmp/pgdeps && (cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
-          PSQL="sudo -u postgres psql" bash mobile/__tests__/fixtures/localdb/build-template.sh club090_aux
-          echo "PGUSER=$(whoami)" >> "$GITHUB_ENV"
+      # the localdb suites run in their own job below (the reviewed PostgreSQL of the database jobs); here every other suite
       - name: Unit tests
-        env: { REQUIRE_HISTORY: "1", REQUIRE_PHOTO_FIXTURES: "1", LOCAL_DB: club090_aux, PG_MODULE: /tmp/pgdeps/node_modules }
-        run: npm test -- --ci
+        env: { REQUIRE_HISTORY: "1", REQUIRE_PHOTO_FIXTURES: "1" }
+        run: npm test -- --ci --testPathIgnorePatterns /node_modules/ /__tests__/fixtures/ /__tests__/localdb
       # Test-run clean-up (throwaway PostgreSQL): the demo club's payment mode is restored only from the
       # run's own record (P1); only the run's own account is deleted; one shared concurrency group.
       - name: Staging clean-up regression tests
@@ -84,6 +74,40 @@ jobs:
       # would have caught the 0.2.0 iOS build failure before a build was spent on it.
       - name: Release bundling, as EAS runs it (iOS and Android, mobile/ only)
         run: npm run check:bundle
+
+  # Paul (16 Dec): the localdb suites (the app's own calls on a REAL database: the s8 template + this tree's s9 0150–0153)
+  # RUN in CI, never skipped. Same runner image and PostgreSQL as the database jobs (ubuntu-24.04, PostgreSQL 16), whose
+  # schema fingerprints the template is proven against. Without LOCAL_DB, CI fails them (fixtures/localdb/pgrest.ts).
+  localdb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Local PostgreSQL, the pg driver, and the s8 template (schema proven ae0d9b04)
+        working-directory: .
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -Atc "select version()"
+          sudo -u postgres createuser -s "$(whoami)"
+          mkdir -p /tmp/pgdeps && (cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          PSQL="sudo -u postgres psql" bash mobile/__tests__/fixtures/localdb/build-template.sh club090_aux
+          echo "PGUSER=$(whoami)" >> "$GITHUB_ENV"
+      - name: The localdb suites on the real database (s9 applied by each suite from this tree)
+        env: { LOCAL_DB: club090_aux, PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          set -o pipefail
+          npx jest --ci --runInBand __tests__/localdb 2>&1 | tee /tmp/localdb.log
+          # a run where any localdb test was skipped is a failure (they must run here)
+          if grep -Eq "Tests:.* skipped" /tmp/localdb.log; then echo "::error::localdb tests were skipped"; exit 1; fi
 
   # Phone-size layout checks in a browser build with faked data (scripts/layout): times never under
   # the booking panel, ticket times clear of the court marking and above the perforation, Info tab
