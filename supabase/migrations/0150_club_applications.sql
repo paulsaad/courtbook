@@ -44,7 +44,7 @@ alter table club_countries enable row level security;
 drop policy if exists "club_countries: read" on club_countries;
 create policy "club_countries: read" on club_countries for select using (true);
 revoke all on club_countries from anon, authenticated;
-grant select on club_countries to anon, authenticated;
+grant select on club_countries to authenticated;   -- signed-in only: the public tables (core I7) stay as they are
 
 alter table clubs add column if not exists country text not null default 'LB' references club_countries(code);
 
