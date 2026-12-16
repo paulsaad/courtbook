@@ -33,7 +33,7 @@ export type ApplicationFields = Partial<{
 }>;
 
 /** The client the calls go through: the app's supabase by default, a test's own signed-in client otherwise. Every call
- *  is written `c.rpc("literal name", { literal keys })`, so the stage-compatibility checker reads each one directly. */
+ *  names its function and keys literally on the client object, so the stage-compatibility checker reads each one. */
 export type RpcClient = { rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }> };
 const defaultRpc: RpcClient = supabase as unknown as RpcClient;
 type TownNames = (ids: string[]) => Promise<Map<string, string>>;
