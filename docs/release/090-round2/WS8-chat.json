@@ -1,0 +1,119 @@
+[
+ {
+  "round": 1,
+  "seed": 808,
+  "seconds": 42,
+  "seeded": 1150,
+  "total": 1231,
+  "sends": 81,
+  "sent": 81,
+  "refused": 0,
+  "lostAnswers": 16,
+  "retries": 19,
+  "reads": 486,
+  "staleAnswersNotApplied": 15,
+  "oldestDroppedByFullReadWindow": 1,
+  "fullReadShows": 1000,
+  "u1": {
+   "first": [
+    {
+     "read_seq": 1231,
+     "unread": false
+    }
+   ],
+   "late": [
+    {
+     "read_seq": 1231,
+     "unread": false
+    }
+   ],
+   "stored": 1231
+  },
+  "c1": {
+   "cancel": "done",
+   "sendAfter": "failed",
+   "readAfter": "no_access",
+   "stored": 0
+  },
+  "lostDetail": [],
+  "violations": []
+ },
+ {
+  "round": 2,
+  "seed": 809,
+  "seconds": 41,
+  "seeded": 1150,
+  "total": 1231,
+  "sends": 81,
+  "sent": 81,
+  "refused": 0,
+  "lostAnswers": 11,
+  "retries": 16,
+  "reads": 494,
+  "staleAnswersNotApplied": 22,
+  "oldestDroppedByFullReadWindow": 0,
+  "fullReadShows": 1000,
+  "u1": {
+   "first": [
+    {
+     "read_seq": 1231,
+     "unread": false
+    }
+   ],
+   "late": [
+    {
+     "read_seq": 1231,
+     "unread": false
+    }
+   ],
+   "stored": 1231
+  },
+  "c1": {
+   "cancel": "done",
+   "sendAfter": "failed",
+   "readAfter": "no_access",
+   "stored": 0
+  },
+  "lostDetail": [],
+  "violations": []
+ },
+ {
+  "round": 3,
+  "seed": 810,
+  "seconds": 42,
+  "seeded": 1150,
+  "total": 1231,
+  "sends": 81,
+  "sent": 81,
+  "refused": 0,
+  "lostAnswers": 11,
+  "retries": 14,
+  "reads": 502,
+  "staleAnswersNotApplied": 15,
+  "oldestDroppedByFullReadWindow": 0,
+  "fullReadShows": 1000,
+  "u1": {
+   "first": [
+    {
+     "read_seq": 1231,
+     "unread": false
+    }
+   ],
+   "late": [
+    {
+     "read_seq": 1231,
+     "unread": false
+    }
+   ],
+   "stored": 1231
+  },
+  "c1": {
+   "cancel": "done",
+   "sendAfter": "failed",
+   "readAfter": "no_access",
+   "stored": 0
+  },
+  "lostDetail": [],
+  "violations": []
+ }
+]

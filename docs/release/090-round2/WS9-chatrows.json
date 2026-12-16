@@ -1,0 +1,22 @@
+{
+ "50": {
+  "current": 13.9,
+  "once": 5.9,
+  "oneLabel": 0
+ },
+ "200": {
+  "current": 21.1,
+  "once": 7.1,
+  "oneLabel": 0
+ },
+ "1000": {
+  "current": 102.3,
+  "once": 33.8,
+  "oneLabel": 0
+ },
+ "1230": {
+  "current": 168.5,
+  "once": 47.2,
+  "oneLabel": 0
+ }
+}

@@ -1,0 +1,1201 @@
+{
+ "fixture": {
+  "booking": "6adac0a0-0e9a-42a3-8b03-5d1054358ede",
+  "court": "c9000000-0000-4000-8000-00000000d103",
+  "day": "2026-12-17"
+ },
+ "rows": [
+  {
+   "fn": "accept_club_invitation",
+   "sent": [
+    "p_token"
+   ],
+   "contract": "ok",
+   "sql": "select accept_club_invitation(p_token => 'matrix')",
+   "anon": "GATED: permission denied for function accept_club_invitation",
+   "player": "through: invitation_invalid",
+   "other_club_staff": "through: invitation_invalid",
+   "revoked_staff": "through: invitation_invalid",
+   "receptionist": "through: invitation_invalid",
+   "demoted_to_receptionist": "through: invitation_invalid",
+   "manager": "through: invitation_invalid",
+   "owner": "through: invitation_invalid",
+   "platform_admin": "through: invitation_invalid"
+  },
+  {
+   "fn": "add_booking_note",
+   "sent": [
+    "p_body",
+    "p_booking",
+    "p_request"
+   ],
+   "contract": "ok",
+   "sql": "select add_booking_note(p_body => 'matrix', p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede', p_request => gen_random_uuid())",
+   "anon": "GATED: permission denied for function add_booking_note",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "areas",
+   "sent": [],
+   "contract": "ok",
+   "sql": "select areas()",
+   "anon": "through: ok",
+   "player": "through: ok",
+   "other_club_staff": "through: ok",
+   "revoked_staff": "through: ok",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "booking_notes_list",
+   "sent": [
+    "p_booking"
+   ],
+   "contract": "ok",
+   "sql": "select booking_notes_list(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede')",
+   "anon": "GATED: permission denied for function booking_notes_list",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "booking_quote",
+   "sent": [
+    "p_court",
+    "p_end",
+    "p_start"
+   ],
+   "contract": "ok",
+   "sql": "select booking_quote(p_court => 'c9000000-0000-4000-8000-00000000d103', p_end => '2026-12-17 19:00:00+00'::timestamptz, p_start => '2026-12-17 18:00:00+00'::timestamptz)",
+   "anon": "through: ok",
+   "player": "through: ok",
+   "other_club_staff": "through: ok",
+   "revoked_staff": "through: ok",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "close_cash_session",
+   "sent": [
+    "p_counted_cents",
+    "p_note",
+    "p_session"
+   ],
+   "contract": "ok",
+   "sql": "select close_cash_session(p_counted_cents => 100::bigint, p_note => 'matrix', p_session => null)",
+   "anon": "GATED: permission denied for function close_cash_session",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: not_found",
+   "demoted_to_receptionist": "through: not_found",
+   "manager": "through: not_found",
+   "owner": "through: not_found",
+   "platform_admin": "through: not_found"
+  },
+  {
+   "fn": "club_booking_attendance",
+   "sent": [
+    "p_booking"
+   ],
+   "contract": "ok",
+   "sql": "select club_booking_attendance(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede')",
+   "anon": "GATED: permission denied for function club_booking_attendance",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_booking_contacts",
+   "sent": [
+    "p_bookings",
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select club_booking_contacts(p_bookings => null, p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "GATED: permission denied for function club_booking_contacts",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_booking_ledger",
+   "sent": [
+    "p_booking",
+    "p_limit",
+    "p_offset"
+   ],
+   "contract": "ok",
+   "sql": "select club_booking_ledger(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede', p_limit => 5::integer, p_offset => 0::integer)",
+   "anon": "GATED: permission denied for function club_booking_ledger",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: not_found"
+  },
+  {
+   "fn": "club_bookings_outside_hours_list",
+   "sent": [
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select club_bookings_outside_hours_list(p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "GATED: permission denied for function club_bookings_outside_hours_list",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_cancel_booking",
+   "sent": [
+    "p_booking",
+    "p_club_caused"
+   ],
+   "contract": "ok",
+   "sql": "select club_cancel_booking(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede', p_club_caused => false)",
+   "anon": "GATED: permission denied for function club_cancel_booking",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: not_found"
+  },
+  {
+   "fn": "club_courts_free_now",
+   "sent": [
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select club_courts_free_now(p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "GATED: permission denied for function club_courts_free_now",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_customer_bookings",
+   "sent": [
+    "p_club",
+    "p_customer",
+    "p_limit",
+    "p_offset"
+   ],
+   "contract": "ok",
+   "sql": "select club_customer_bookings(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_customer => '+96170999001', p_limit => 5::integer, p_offset => 0::integer)",
+   "anon": "GATED: permission denied for function club_customer_bookings",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: bad_customer",
+   "demoted_to_receptionist": "through: bad_customer",
+   "manager": "through: bad_customer",
+   "owner": "through: bad_customer",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "club_customers",
+   "sent": [
+    "p_club",
+    "p_limit",
+    "p_offset",
+    "p_search"
+   ],
+   "contract": "ok",
+   "sql": "select club_customers(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_limit => 5::integer, p_offset => 0::integer, p_search => 'a')",
+   "anon": "GATED: permission denied for function club_customers",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_date_exceptions",
+   "sent": [
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select club_date_exceptions(p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "GATED: permission denied for function club_date_exceptions",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_discovery",
+   "sent": [
+    "p_district",
+    "p_governorate",
+    "p_query",
+    "p_sport"
+   ],
+   "contract": "ok",
+   "sql": "select club_discovery(p_district => 'matrix', p_governorate => 'matrix', p_query => 'a', p_sport => null::sport)",
+   "anon": "through: ok",
+   "player": "through: ok",
+   "other_club_staff": "through: ok",
+   "revoked_staff": "through: ok",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_find_bookings",
+   "sent": [
+    "p_club",
+    "p_limit",
+    "p_offset",
+    "p_search"
+   ],
+   "contract": "ok",
+   "sql": "select club_find_bookings(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_limit => 5::integer, p_offset => 0::integer, p_search => 'a')",
+   "anon": "GATED: permission denied for function club_find_bookings",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: search_too_short",
+   "demoted_to_receptionist": "through: search_too_short",
+   "manager": "through: search_too_short",
+   "owner": "through: search_too_short",
+   "platform_admin": "through: search_too_short"
+  },
+  {
+   "fn": "club_hours_on",
+   "sent": [
+    "p_club",
+    "p_from",
+    "p_to"
+   ],
+   "contract": "ok",
+   "sql": "select club_hours_on(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_from => '2026-12-17'::date, p_to => ('2026-12-17'::date + 1))",
+   "anon": "through: ok",
+   "player": "through: ok",
+   "other_club_staff": "through: ok",
+   "revoked_staff": "through: ok",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_hours_week",
+   "sent": [
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select club_hours_week(p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "through: ok",
+   "player": "through: ok",
+   "other_club_staff": "through: ok",
+   "revoked_staff": "through: ok",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_invitations_list",
+   "sent": [
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select club_invitations_list(p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "GATED: permission denied for function club_invitations_list",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_money_day",
+   "sent": [
+    "p_club",
+    "p_day"
+   ],
+   "contract": "ok",
+   "sql": "select club_money_day(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_day => '2026-12-17'::date)",
+   "anon": "GATED: permission denied for function club_money_day",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "club_onboarding_status",
+   "sent": [
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select club_onboarding_status(p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "GATED: permission denied for function club_onboarding_status",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: not_found",
+   "demoted_to_receptionist": "through: not_found",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_overview",
+   "sent": [
+    "p_club",
+    "p_day"
+   ],
+   "contract": "ok",
+   "sql": "select club_overview(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_day => '2026-12-17'::date)",
+   "anon": "GATED: permission denied for function club_overview",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_period_report",
+   "sent": [
+    "p_club",
+    "p_from",
+    "p_to"
+   ],
+   "contract": "ok",
+   "sql": "select club_period_report(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_from => '2026-12-17'::date, p_to => ('2026-12-17'::date + 1))",
+   "anon": "GATED: permission denied for function club_period_report",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "club_period_totals",
+   "sent": [
+    "p_club",
+    "p_from",
+    "p_to"
+   ],
+   "contract": "ok",
+   "sql": "select club_period_totals(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_from => '2026-12-17'::date, p_to => ('2026-12-17'::date + 1))",
+   "anon": "GATED: permission denied for function club_period_totals",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "club_readiness",
+   "sent": [
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select club_readiness(p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "GATED: permission denied for function club_readiness",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_recent_guests",
+   "sent": [
+    "p_club",
+    "p_query"
+   ],
+   "contract": "ok",
+   "sql": "select club_recent_guests(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_query => 'a')",
+   "anon": "GATED: permission denied for function club_recent_guests",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_remove_member",
+   "sent": [
+    "p_club",
+    "p_subject"
+   ],
+   "contract": "ok",
+   "sql": "select club_remove_member(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_subject => null)",
+   "anon": "GATED: permission denied for function club_remove_member",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: not_found",
+   "demoted_to_receptionist": "through: not_found",
+   "manager": "through: not_found",
+   "owner": "through: not_found",
+   "platform_admin": "through: not_found"
+  },
+  {
+   "fn": "club_set_hours",
+   "sent": [
+    "p_ack_bookings",
+    "p_club",
+    "p_dates",
+    "p_dry_run",
+    "p_weekly"
+   ],
+   "contract": "ok",
+   "sql": "select club_set_hours(p_ack_bookings => 1::integer, p_club => 'c9000000-0000-4000-8000-0000000c0001', p_dates => '{}'::jsonb, p_dry_run => false, p_weekly => '{}'::jsonb)",
+   "anon": "GATED: permission denied for function club_set_hours",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "through: bad_hours",
+   "owner": "through: bad_hours",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "club_set_role",
+   "sent": [
+    "p_club",
+    "p_role",
+    "p_subject"
+   ],
+   "contract": "ok",
+   "sql": "select club_set_role(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_role => 'receptionist', p_subject => null)",
+   "anon": "GATED: permission denied for function club_set_role",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: not_found",
+   "demoted_to_receptionist": "through: not_found",
+   "manager": "through: not_found",
+   "owner": "through: not_found",
+   "platform_admin": "through: not_found"
+  },
+  {
+   "fn": "club_staff_close",
+   "sent": [
+    "p_club",
+    "p_day"
+   ],
+   "contract": "ok",
+   "sql": "select club_staff_close(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_day => '2026-12-17'::date)",
+   "anon": "GATED: permission denied for function club_staff_close",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: bad_range",
+   "demoted_to_receptionist": "through: bad_range",
+   "manager": "through: bad_range",
+   "owner": "through: bad_range",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "club_staff_close_check",
+   "sent": [
+    "p_club",
+    "p_day"
+   ],
+   "contract": "ok",
+   "sql": "select club_staff_close_check(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_day => '2026-12-17'::date)",
+   "anon": "GATED: permission denied for function club_staff_close_check",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "through: bad_range",
+   "owner": "through: bad_range",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "club_staff_list",
+   "sent": [
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select club_staff_list(p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "GATED: permission denied for function club_staff_list",
+   "player": "through: ok",
+   "other_club_staff": "through: ok",
+   "revoked_staff": "through: ok",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "club_usage_report",
+   "sent": [
+    "p_club",
+    "p_court",
+    "p_from",
+    "p_sport",
+    "p_to"
+   ],
+   "contract": "ok",
+   "sql": "select club_usage_report(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_court => 'c9000000-0000-4000-8000-00000000d103', p_from => '2026-12-17'::date, p_sport => 'matrix', p_to => ('2026-12-17'::date + 1))",
+   "anon": "GATED: permission denied for function club_usage_report",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "confirm_club_invitation",
+   "sent": [
+    "p_confirm",
+    "p_invitation"
+   ],
+   "contract": "ok",
+   "sql": "select confirm_club_invitation(p_confirm => false, p_invitation => null)",
+   "anon": "GATED: permission denied for function confirm_club_invitation",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: not_found",
+   "demoted_to_receptionist": "through: not_found",
+   "manager": "through: not_found",
+   "owner": "through: not_found",
+   "platform_admin": "through: not_found"
+  },
+  {
+   "fn": "create_club_invitation",
+   "sent": [
+    "p_club",
+    "p_note",
+    "p_role"
+   ],
+   "contract": "ok",
+   "sql": "select create_club_invitation(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_note => 'matrix', p_role => 'receptionist')",
+   "anon": "GATED: permission denied for function create_club_invitation",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "desk_bookings",
+   "sent": [
+    "p_club",
+    "p_from",
+    "p_to"
+   ],
+   "contract": "ok",
+   "sql": "select desk_bookings(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_from => '2026-12-17 18:00:00+00'::timestamptz, p_to => '2026-12-17 19:00:00+00'::timestamptz)",
+   "anon": "GATED: permission denied for function desk_bookings",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "desk_day_version",
+   "sent": [
+    "p_club",
+    "p_from",
+    "p_to"
+   ],
+   "contract": "ok",
+   "sql": "select desk_day_version(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_from => '2026-12-17 18:00:00+00'::timestamptz, p_to => '2026-12-17 19:00:00+00'::timestamptz)",
+   "anon": "GATED: permission denied for function desk_day_version",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "desk_marks",
+   "sent": [
+    "p_club",
+    "p_from",
+    "p_to"
+   ],
+   "contract": "ok",
+   "sql": "select desk_marks(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_from => '2026-12-17 18:00:00+00'::timestamptz, p_to => '2026-12-17 19:00:00+00'::timestamptz)",
+   "anon": "GATED: permission denied for function desk_marks",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "desk_payment_states",
+   "sent": [
+    "p_bookings"
+   ],
+   "contract": "ok",
+   "sql": "select desk_payment_states(p_bookings => null)",
+   "anon": "GATED: permission denied for function desk_payment_states",
+   "player": "through: bad_input",
+   "other_club_staff": "through: bad_input",
+   "revoked_staff": "through: bad_input",
+   "receptionist": "through: bad_input",
+   "demoted_to_receptionist": "through: bad_input",
+   "manager": "through: bad_input",
+   "owner": "through: bad_input",
+   "platform_admin": "through: bad_input"
+  },
+  {
+   "fn": "desk_request_outcome",
+   "sent": [
+    "p_club",
+    "p_request"
+   ],
+   "contract": "ok",
+   "sql": "select desk_request_outcome(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_request => gen_random_uuid())",
+   "anon": "GATED: permission denied for function desk_request_outcome",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "desk_reschedule_proposals",
+   "sent": [
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select desk_reschedule_proposals(p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "GATED: permission denied for function desk_reschedule_proposals",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "desk_withdraw_request",
+   "sent": [
+    "p_club",
+    "p_request"
+   ],
+   "contract": "ok",
+   "sql": "select desk_withdraw_request(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_request => gen_random_uuid())",
+   "anon": "GATED: permission denied for function desk_withdraw_request",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "mark_arrived",
+   "sent": [
+    "p_booking"
+   ],
+   "contract": "ok",
+   "sql": "select mark_arrived(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede')",
+   "anon": "GATED: permission denied for function mark_arrived",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: not_today",
+   "demoted_to_receptionist": "through: not_today",
+   "manager": "through: not_today",
+   "owner": "through: not_today",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "mark_no_show",
+   "sent": [
+    "p_booking"
+   ],
+   "contract": "ok",
+   "sql": "select mark_no_show(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede')",
+   "anon": "GATED: permission denied for function mark_no_show",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: not_started",
+   "demoted_to_receptionist": "through: not_started",
+   "manager": "through: not_started",
+   "owner": "through: not_started",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "move_booking_priced",
+   "sent": [
+    "p_booking",
+    "p_court",
+    "p_end",
+    "p_expected_price",
+    "p_seen_court",
+    "p_seen_end",
+    "p_seen_start",
+    "p_start"
+   ],
+   "contract": "ok",
+   "sql": "select move_booking_priced(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede', p_court => 'c9000000-0000-4000-8000-00000000d103', p_end => '2026-12-17 19:00:00+00'::timestamptz, p_expected_price => 1::numeric, p_seen_court => 'c9000000-0000-4000-8000-00000000d103', p_seen_end => '2026-12-17 19:00:00+00'::timestamptz, p_seen_start => '2026-12-17 18:00:00+00'::timestamptz, p_start => '2026-12-17 18:00:00+00'::timestamptz)",
+   "anon": "GATED: permission denied for function move_booking_priced",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: booking_changed_elsewhere",
+   "demoted_to_receptionist": "through: booking_changed_elsewhere",
+   "manager": "through: booking_changed_elsewhere",
+   "owner": "through: booking_changed_elsewhere",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "my_cash_session",
+   "sent": [
+    "p_club"
+   ],
+   "contract": "ok",
+   "sql": "select my_cash_session(p_club => 'c9000000-0000-4000-8000-0000000c0001')",
+   "anon": "GATED: permission denied for function my_cash_session",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "my_clubs",
+   "sent": [],
+   "contract": "ok",
+   "sql": "select my_clubs()",
+   "anon": "GATED: permission denied for function my_clubs",
+   "player": "through: ok",
+   "other_club_staff": "through: ok",
+   "revoked_staff": "through: ok",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "open_cash_session",
+   "sent": [
+    "p_club",
+    "p_float_cents"
+   ],
+   "contract": "ok",
+   "sql": "select open_cash_session(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_float_cents => 100::bigint)",
+   "anon": "GATED: permission denied for function open_cash_session",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "propose_reschedule",
+   "sent": [
+    "p_booking",
+    "p_court",
+    "p_end",
+    "p_expected_price",
+    "p_request",
+    "p_seen_court",
+    "p_seen_end",
+    "p_seen_start",
+    "p_start",
+    "p_valid_minutes"
+   ],
+   "contract": "ok",
+   "sql": "select propose_reschedule(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede', p_court => 'c9000000-0000-4000-8000-00000000d103', p_end => '2026-12-17 19:00:00+00'::timestamptz, p_expected_price => 1::numeric, p_request => gen_random_uuid(), p_seen_court => 'c9000000-0000-4000-8000-00000000d103', p_seen_end => '2026-12-17 19:00:00+00'::timestamptz, p_seen_start => '2026-12-17 18:00:00+00'::timestamptz, p_start => '2026-12-17 18:00:00+00'::timestamptz, p_valid_minutes => 60::integer)",
+   "anon": "GATED: permission denied for function propose_reschedule",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: booking_changed_elsewhere",
+   "demoted_to_receptionist": "through: booking_changed_elsewhere",
+   "manager": "through: booking_changed_elsewhere",
+   "owner": "through: booking_changed_elsewhere",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "quote_move",
+   "sent": [
+    "p_booking",
+    "p_court",
+    "p_end",
+    "p_start"
+   ],
+   "contract": "ok",
+   "sql": "select quote_move(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede', p_court => 'c9000000-0000-4000-8000-00000000d103', p_end => '2026-12-17 19:00:00+00'::timestamptz, p_start => '2026-12-17 18:00:00+00'::timestamptz)",
+   "anon": "GATED: permission denied for function quote_move",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: ok",
+   "demoted_to_receptionist": "through: ok",
+   "manager": "through: ok",
+   "owner": "through: ok",
+   "platform_admin": "through: ok"
+  },
+  {
+   "fn": "record_reception_payment",
+   "sent": [
+    "p_amount_cents",
+    "p_booking",
+    "p_method",
+    "p_request",
+    "p_seen_ledger_rev",
+    "p_seen_outstanding_cents"
+   ],
+   "contract": "ok",
+   "sql": "select record_reception_payment(p_amount_cents => 100::bigint, p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede', p_method => 'cash', p_request => gen_random_uuid(), p_seen_ledger_rev => 0::integer, p_seen_outstanding_cents => 100::bigint)",
+   "anon": "GATED: permission denied for function record_reception_payment",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: payment_changed_elsewhere",
+   "demoted_to_receptionist": "through: payment_changed_elsewhere",
+   "manager": "through: payment_changed_elsewhere",
+   "owner": "through: payment_changed_elsewhere",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "register_late_arrival",
+   "sent": [
+    "p_booking",
+    "p_request"
+   ],
+   "contract": "ok",
+   "sql": "select register_late_arrival(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede', p_request => gen_random_uuid())",
+   "anon": "GATED: permission denied for function register_late_arrival",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: not_today",
+   "demoted_to_receptionist": "through: not_today",
+   "manager": "through: not_today",
+   "owner": "through: not_today",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "revoke_club_invitation",
+   "sent": [
+    "p_invitation"
+   ],
+   "contract": "ok",
+   "sql": "select revoke_club_invitation(p_invitation => null)",
+   "anon": "GATED: permission denied for function revoke_club_invitation",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: not_found",
+   "demoted_to_receptionist": "through: not_found",
+   "manager": "through: not_found",
+   "owner": "through: not_found",
+   "platform_admin": "through: not_found"
+  },
+  {
+   "fn": "shorten_booking",
+   "sent": [
+    "p_booking",
+    "p_end",
+    "p_expected_price",
+    "p_request",
+    "p_seen_end",
+    "p_seen_start",
+    "p_start"
+   ],
+   "contract": "ok",
+   "sql": "select shorten_booking(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede', p_end => '2026-12-17 19:00:00+00'::timestamptz, p_expected_price => 1::numeric, p_request => gen_random_uuid(), p_seen_end => '2026-12-17 19:00:00+00'::timestamptz, p_seen_start => '2026-12-17 18:00:00+00'::timestamptz, p_start => '2026-12-17 18:00:00+00'::timestamptz)",
+   "anon": "GATED: permission denied for function shorten_booking",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: booking_changed_elsewhere",
+   "demoted_to_receptionist": "through: booking_changed_elsewhere",
+   "manager": "through: booking_changed_elsewhere",
+   "owner": "through: booking_changed_elsewhere",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "staff_block",
+   "sent": [
+    "p_club",
+    "p_court",
+    "p_end",
+    "p_reason",
+    "p_start"
+   ],
+   "contract": "ok",
+   "sql": "select staff_block(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_court => 'c9000000-0000-4000-8000-00000000d103', p_end => '2026-12-17 19:00:00+00'::timestamptz, p_reason => 'matrix', p_start => '2026-12-17 18:00:00+00'::timestamptz)",
+   "anon": "GATED: permission denied for function staff_block",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: block_overlaps_booking",
+   "demoted_to_receptionist": "through: block_overlaps_booking",
+   "manager": "through: block_overlaps_booking",
+   "owner": "through: block_overlaps_booking",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "staff_block_series",
+   "sent": [
+    "p_club",
+    "p_courts",
+    "p_dry_run",
+    "p_end",
+    "p_from",
+    "p_isodow",
+    "p_reason",
+    "p_start",
+    "p_until"
+   ],
+   "contract": "ok",
+   "sql": "select staff_block_series(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_courts => null, p_dry_run => false, p_end => 'matrix', p_from => '2026-12-17'::date, p_isodow => 1::integer, p_reason => 'matrix', p_start => 'matrix', p_until => '2026-12-17'::date)",
+   "anon": "GATED: permission denied for function staff_block_series",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "through: bad_series",
+   "owner": "through: bad_series",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "staff_book_req",
+   "sent": [
+    "p_club",
+    "p_court",
+    "p_end",
+    "p_name",
+    "p_phone",
+    "p_request",
+    "p_start"
+   ],
+   "contract": "ok",
+   "sql": "select staff_book_req(p_club => 'c9000000-0000-4000-8000-0000000c0001', p_court => 'c9000000-0000-4000-8000-00000000d103', p_end => '2026-12-17 19:00:00+00'::timestamptz, p_name => 'Matrix Guest', p_phone => '+96170999001', p_request => gen_random_uuid(), p_start => '2026-12-17 18:00:00+00'::timestamptz)",
+   "anon": "GATED: permission denied for function staff_book_req",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: slot_taken",
+   "demoted_to_receptionist": "through: slot_taken",
+   "manager": "through: slot_taken",
+   "owner": "through: slot_taken",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "staff_end_block_series",
+   "sent": [
+    "p_from",
+    "p_series"
+   ],
+   "contract": "ok",
+   "sql": "select staff_end_block_series(p_from => '2026-12-17'::date, p_series => null)",
+   "anon": "GATED: permission denied for function staff_end_block_series",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: not_found",
+   "demoted_to_receptionist": "through: not_found",
+   "manager": "through: not_found",
+   "owner": "through: not_found",
+   "platform_admin": "through: not_found"
+  },
+  {
+   "fn": "undo_arrived",
+   "sent": [
+    "p_booking"
+   ],
+   "contract": "ok",
+   "sql": "select undo_arrived(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede')",
+   "anon": "GATED: permission denied for function undo_arrived",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: not_today",
+   "demoted_to_receptionist": "through: not_today",
+   "manager": "through: not_today",
+   "owner": "through: not_today",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "undo_no_show",
+   "sent": [
+    "p_booking"
+   ],
+   "contract": "ok",
+   "sql": "select undo_no_show(p_booking => '6adac0a0-0e9a-42a3-8b03-5d1054358ede')",
+   "anon": "GATED: permission denied for function undo_no_show",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "through: not_no_show",
+   "demoted_to_receptionist": "through: not_no_show",
+   "manager": "through: not_no_show",
+   "owner": "through: not_no_show",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "void_reception_payment",
+   "sent": [
+    "p_entry",
+    "p_reason",
+    "p_request"
+   ],
+   "contract": "ok",
+   "sql": "select void_reception_payment(p_entry => 1089::bigint, p_reason => 'matrix', p_request => gen_random_uuid())",
+   "anon": "GATED: permission denied for function void_reception_payment",
+   "player": "through: not_found",
+   "other_club_staff": "through: not_found",
+   "revoked_staff": "through: not_found",
+   "receptionist": "through: not_found",
+   "demoted_to_receptionist": "through: not_found",
+   "manager": "through: not_found",
+   "owner": "through: not_found",
+   "platform_admin": "through: not_found"
+  },
+  {
+   "fn": "withdraw_booking_note",
+   "sent": [
+    "p_note"
+   ],
+   "contract": "ok",
+   "sql": "select withdraw_booking_note(p_note => 1::bigint)",
+   "anon": "GATED: permission denied for function withdraw_booking_note",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "GATED: forbidden",
+   "owner": "GATED: forbidden",
+   "platform_admin": "GATED: forbidden"
+  },
+  {
+   "fn": "withdraw_reschedule",
+   "sent": [
+    "p_proposal"
+   ],
+   "contract": "ok",
+   "sql": "select withdraw_reschedule(p_proposal => null)",
+   "anon": "GATED: permission denied for function withdraw_reschedule",
+   "player": "GATED: forbidden",
+   "other_club_staff": "GATED: forbidden",
+   "revoked_staff": "GATED: forbidden",
+   "receptionist": "GATED: forbidden",
+   "demoted_to_receptionist": "GATED: forbidden",
+   "manager": "GATED: forbidden",
+   "owner": "GATED: forbidden",
+   "platform_admin": "GATED: forbidden"
+  }
+ ]
+}

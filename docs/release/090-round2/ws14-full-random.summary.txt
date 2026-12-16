@@ -1,0 +1,23 @@
+FAIL __tests__/courtsSummary.test.tsx (6.226 s)
+FAIL __tests__/nearMeApp.test.tsx (16.934 s)
+FAIL __tests__/profileDetails.test.tsx (8.621 s)
+FAIL __tests__/payScreen.test.tsx
+FAIL __tests__/photoAccountBinding.test.tsx (5.015 s)
+FAIL __tests__/ageGateSignOut.test.tsx
+FAIL __tests__/welcomeStep.test.tsx
+FAIL __tests__/signInCode.test.tsx
+FAIL __tests__/oldAppCompat.test.tsx
+FAIL __tests__/appleCredentialWatcher.test.tsx
+FAIL __tests__/courtsSummary.test.tsx (6.226 s)
+FAIL __tests__/nearMeApp.test.tsx (16.934 s)
+FAIL __tests__/profileDetails.test.tsx (8.621 s)
+FAIL __tests__/payScreen.test.tsx
+FAIL __tests__/photoAccountBinding.test.tsx (5.015 s)
+FAIL __tests__/ageGateSignOut.test.tsx
+FAIL __tests__/welcomeStep.test.tsx
+FAIL __tests__/signInCode.test.tsx
+FAIL __tests__/oldAppCompat.test.tsx
+FAIL __tests__/appleCredentialWatcher.test.tsx
+Seed:        1216
+Test Suites: 10 failed, 254 passed, 264 total
+Tests:       35 failed, 3867 passed, 3902 total

@@ -254,33 +254,37 @@ export default function Courts() {
         </View>
       ) : (
         <View style={styles.filters}>
-          {filterControls}
           {segmented}
+          {filterControls}
         </View>
       )}
       {showMap ? (
-        q.isPending ? <Loading label="Loading the map's clubs" />
-        : q.isError && !q.data ? <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-        : points.isError && !points.data ? (
-          <Empty title="Couldn't load club locations" body="The clubs are all in the list." action="Show the list" onAction={() => pickView("list")} />
-        ) : !points.data ? <Loading label="Loading club locations" />
-        : (
-          <>
-            <MapNotes placed={mapped.placed.length} unplaced={mapped.unplaced.length}
-              outside={near.state.status === "on" && !inLebanon(near.state.point)} />
-            {mapped.placed.length > 0 ? (
-              <View style={{ minHeight: mapH }} onLayout={(e) => setAreaY(Math.round(e.nativeEvent.layout.y))} testID="map-area">
-                {mapH > 0 ? (
-                  <ClubMap key={[date, sport, search, browseArea ? areaKey(browseArea) : ""].join("|")} clubs={mapped.placed} origin={origin && inLebanon(origin) ? origin : null}
-                    date={date} sport={sport} availability={maps as Extract<typeof maps, { ok: true }>} height={mapH}
-                    onLoadError={setMapFailed} onReveal={reveal} onMapTouch={setMapTouch} />
-                ) : null}
-              </View>
+        // 16 Dec (Paul, WS1): the map itself is never withheld. It opens on Lebanon whatever the clubs, their points or
+        // the player's position; club loading, errors and clubs without a map point are said around it, not instead of it.
+        <>
+          <MapNotes placed={mapped.placed.length} unplaced={mapped.unplaced.length}
+            outside={near.state.status === "on" && !inLebanon(near.state.point)}
+            loading={q.isPending || (!points.data && !points.isError)}
+            failed={q.isError && !q.data} pointsFailed={points.isError && !points.data} />
+          {q.isError && !q.data ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : null}
+          {points.isError && !points.data ? (
+            <View style={[styles.pointsError, { paddingHorizontal: 20 }]} testID="map-points-error">
+              <Text variant="secondary" accessibilityRole="alert" style={{ flexShrink: 1 }}>Couldn't load club locations, so no club is marked on the map. Every club is in the list.</Text>
+              <Pressable accessibilityRole="button" onPress={() => void points.refetch()} style={styles.more} testID="map-points-retry"><Text style={styles.moreText}>Try again</Text></Pressable>
+            </View>
+          ) : null}
+          <View style={{ minHeight: mapH }} onLayout={(e) => setAreaY(Math.round(e.nativeEvent.layout.y))} testID="map-area">
+            {mapH > 0 ? (
+              <ClubMap key={[date, sport, search, browseArea ? areaKey(browseArea) : ""].join("|")} clubs={mapped.placed} origin={origin && inLebanon(origin) ? origin : null}
+                date={date} sport={sport} availability={maps as Extract<typeof maps, { ok: true }>} height={mapH}
+                onLoadError={setMapFailed} onReveal={reveal} onMapTouch={setMapTouch} />
             ) : null}
-            <MapBelow placed={mapped.placed.length} unplaced={mapped.unplaced} date={date} sport={sport} timeOf={(c) => hhmm(c.starts[0], c.timezone)}
+          </View>
+          {q.data ? (
+            <MapBelow placed={mapped.placed.length} unplaced={mapped.unplaced} pointsFailed={points.isError && !points.data} date={date} sport={sport} timeOf={(c) => hhmm(c.starts[0], c.timezone)}
               freshness={freshnessWords(q.dataUpdatedAt || null, (ms) => hhmm(new Date(ms).toISOString(), BEIRUT))} />
-          </>
-        )
+          ) : null}
+        </>
       ) : (<>
       {mapOffline ? <Text variant="secondary" accessibilityRole="alert" style={{ paddingHorizontal: 20, paddingTop: space.md }} testID="map-offline">You're offline, so the map can't load. It comes back when you're connected. Here is the list.</Text>
         : mapFailed && view === "map" ? (

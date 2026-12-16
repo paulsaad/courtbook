@@ -1,0 +1,36 @@
+{
+ "seeds": "1001-1440 (200 seeds \u00d7 8 rounds)",
+ "rounds": 1600,
+ "operations_recorded": 57123,
+ "by_kind": {
+  "reserve": 41801,
+  "doubleTap": 10422,
+  "cancel": 4909,
+  "rebook": 4900,
+  "walkIn": 18837,
+  "walkInReplay": 1891,
+  "walkInWithdraw": 498
+ },
+ "rpc_calls": 133393,
+ "dropped_before_db": 4414,
+ "lost_after_commit": 4477,
+ "same_token_concurrent_refused (F-C3-1)": 45,
+ "invariant_violations": 0,
+ "outcomes": {
+  "after-cancel:reserved": 286,
+  "double-tap:refused/slot_taken": 7437,
+  "double-tap:reserved": 2771,
+  "double-tap:uncertain": 214,
+  "race-rebook:refused/slot_taken": 471,
+  "race-rebook:reserved": 4130,
+  "race-rebook:uncertain": 13,
+  "reserve:refused/slot_taken": 29944,
+  "reserve:reserved": 11025,
+  "reserve:uncertain": 832,
+  "walk-in:booked": 4396,
+  "walk-in:booked+replay:booked": 1891,
+  "walk-in:refused/slot_taken": 11509,
+  "walk-in:uncertain\u2192landed": 326,
+  "walk-in:uncertain\u2192not_received": 715
+ }
+}

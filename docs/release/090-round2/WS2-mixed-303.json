@@ -1,0 +1,127 @@
+{
+ "round": "mixed",
+ "seed": 303,
+ "model": {
+  "workers": 12,
+  "drop": 0.06,
+  "lost": 0.06,
+  "delay": 800,
+  "playerShare": 0.45,
+  "slots": 30
+ },
+ "durationMin": 30.1,
+ "operations": 27167,
+ "byKind": {
+  "quote": {
+   "failed": 1711
+  },
+  "walk-in": {
+   "uncertain": 473,
+   "booked": 103,
+   "refused/slot_taken": 6962
+  },
+  "payment": {
+   "recorded": 1205,
+   "uncertain": 188,
+   "refused/payment_changed_elsewhere": 344
+  },
+  "reserve": {
+   "refused/slot_taken": 11251,
+   "reserved": 169,
+   "uncertain": 738
+  },
+  "desk-cancel": {
+   "error/Network request failed": 51,
+   "ok": 344,
+   "error/not_confirmed": 31
+  },
+  "player-cancel": {
+   "ok": 42,
+   "error/TypeError: Network request fai": 4,
+   "error/not_confirmed": 4
+  },
+  "void": {
+   "ok": 1123,
+   "error/Network request failed": 145,
+   "error/already_voided": 7
+  },
+  "close-court": {
+   "error/block_overlaps_booking": 182,
+   "error/Network request failed": 101,
+   "ok": 15,
+   "error/overlaps_existing_block": 1514
+  },
+  "payment-recheck": {
+   "recorded": 282,
+   "refused/payment_changed_elsewhere": 131,
+   "uncertain": 40
+  },
+  "reopen-court": {
+   "removed": 7
+  }
+ },
+ "latencyMs": {
+  "walk-in": {
+   "n": 7538,
+   "p50": 777,
+   "p95": 1346,
+   "max": 1588
+  },
+  "payment": {
+   "n": 1737,
+   "p50": 755,
+   "p95": 1342,
+   "max": 1579
+  },
+  "reserve": {
+   "n": 12158,
+   "p50": 423,
+   "p95": 799,
+   "max": 2513
+  },
+  "desk-cancel": {
+   "n": 426,
+   "p50": 755,
+   "p95": 1301,
+   "max": 1542
+  },
+  "player-cancel": {
+   "n": 50,
+   "p50": 825,
+   "p95": 1456,
+   "max": 1542
+  },
+  "void": {
+   "n": 1275,
+   "p50": 764,
+   "p95": 1331,
+   "max": 1566
+  },
+  "close-court": {
+   "n": 1812,
+   "p50": 791,
+   "p95": 1351,
+   "max": 1561
+  },
+  "payment-recheck": {
+   "n": 453,
+   "p50": 755,
+   "p95": 1363,
+   "max": 1596
+  },
+  "reopen-court": {
+   "n": 7,
+   "p50": 795,
+   "p95": 981,
+   "max": 981
+  }
+ },
+ "playerCalls": {
+  "calls": 27567,
+  "before": 1691,
+  "after": 1658
+ },
+ "checks": 16,
+ "windowRotations": 0,
+ "violations": []
+}

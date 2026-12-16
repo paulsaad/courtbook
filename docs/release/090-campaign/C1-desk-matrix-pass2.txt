@@ -1,0 +1,13 @@
+made: series=[(2027-01-20,c9000000-0000-4000-8000-00000000d103,"2027-01-20 20:00:00+00","2027-01-20 21:00:00+00",created,,88eb4583-b061-47e0-8fc4-8a113ca99374)] proposal=[4d3a1730-df96-4a93-b375-0c12eaa017d2]
+objects: session=a48aa0c1-ba55-44e2-978c-dfad5a5dda65 invitation=7edede59-e0e8-44b3-bfca-7cc1e3ce52dd note=1 series=88eb4583-b061-47e0-8fc4-8a113ca99374 entry=1088 proposal=4d3a1730-df96-4a93-b375-0c12eaa017d2
+close_cash_session | anon: permission denied for function close_cas | player: not_found | other_club: not_found | revoked: not_found | receptionist: ok | manager: not_found | owner: not_found | admin: not_found
+club_remove_member | anon: permission denied for function club_remo | player: forbidden | other_club: forbidden | revoked: forbidden | receptionist: ok | manager: ok | owner: ok | admin: forbidden
+club_set_role | anon: permission denied for function club_set_ | player: forbidden | other_club: forbidden | revoked: forbidden | receptionist: forbidden | manager: forbidden | owner: ok | admin: forbidden
+club_staff_list | anon: permission denied for function club_staf | player: rows=0 | other_club: rows=0 | revoked: rows=0 | receptionist: rows=0 | manager: rows=3 | owner: rows=3 | admin: rows=3
+confirm_club_invitation | anon: permission denied for function confirm_c | player: not_found | other_club: not_found | revoked: not_found | receptionist: not_found | manager: invitation_invalid | owner: invitation_invalid | admin: not_found
+desk_payment_states | anon: permission denied for function desk_paym | player: ok | other_club: ok | revoked: ok | receptionist: ok | manager: ok | owner: ok | admin: ok
+revoke_club_invitation | anon: permission denied for function revoke_cl | player: not_found | other_club: not_found | revoked: not_found | receptionist: not_found | manager: not_found | owner: ok | admin: not_found
+staff_end_block_series | anon: permission denied for function staff_end | player: forbidden | other_club: forbidden | revoked: forbidden | receptionist: forbidden | manager: ok | owner: ok | admin: forbidden
+void_reception_payment | anon: permission denied for function void_rece | player: forbidden | other_club: forbidden | revoked: forbidden | receptionist: ok | manager: not_your_entry | owner: not_your_entry | admin: forbidden
+withdraw_booking_note | anon: permission denied for function withdraw_ | player: forbidden | other_club: forbidden | revoked: forbidden | receptionist: ok | manager: too_late_ask_owner | owner: ok | admin: forbidden
+withdraw_reschedule | anon: permission denied for function withdraw_ | player: forbidden | other_club: forbidden | revoked: forbidden | receptionist: ok | manager: ok | owner: ok | admin: forbidden

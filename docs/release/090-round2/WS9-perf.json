@@ -1,0 +1,34 @@
+{
+ "chat_200": {
+  "mergeMs": 0,
+  "rowsMs": 89
+ },
+ "chat_1000": {
+  "mergeMs": 0,
+  "rowsMs": 111
+ },
+ "chat_1230": {
+  "mergeMs": 0,
+  "rowsMs": 208
+ },
+ "chat_5000": {
+  "mergeMs": 1,
+  "rowsMs": 846
+ },
+ "chat_full_reload_1230": {
+  "calls": 5,
+  "shown": 1000
+ },
+ "desk_12x10": {
+  "allCourtsMs": 1,
+  "bookings": 120
+ },
+ "desk_12x30": {
+  "allCourtsMs": 1,
+  "bookings": 360
+ },
+ "desk_12x60": {
+  "allCourtsMs": 3,
+  "bookings": 720
+ }
+}
