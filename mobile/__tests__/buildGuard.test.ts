@@ -396,8 +396,9 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 18 }, (_, i) => String(136 + i).padStart(4, "0")));
     // s9 (16 Dec): the final hardening is 0152 (the 15 helpers 0150 and 0151 add); 0149's 18 stay reviewed in the middle
     expect(st.hardening.migration).toBe("supabase/migrations/0153_s9_internal_helper_grants.sql");
-    expect(st.hardening.internal).toHaveLength(15);
+    expect(st.hardening.internal).toHaveLength(18);   // 16 Dec night (#511 83ead7a4): + the 3 helpers of the owner-suspension policy
     expect(st.hardening.internal).toContain("staff_close_internal(uuid,text)");
+    expect(st.hardening.internal).toContain("account_suspensions_hide_clubs()");
   });
   it("promotion rehearsal: the drafts copied under their reviewed names, numbered: allowed by the real guard (repository required)", () => {
     const root = tmpRoot();

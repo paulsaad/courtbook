@@ -248,3 +248,54 @@ describe("a server without 0152", () => {
     expect(calls).toEqual(["close_my_account"]);
   });
 });
+
+/**
+ * 16 Dec night (#511 83ead7a4, Paul's moderation policy; Paul's item 1, the deletion boundary agreed with Main): only an
+ * owner who can run the club counts (not suspended, not closing). Through the app's own closeMyAccount.
+ */
+d("account deletion at the moderation boundary (0151, 16 Dec night)", () => {
+  const publish = (club: string) => db.sql(`update clubs set active = true, approved_at = now(), unpublished_reason = null where id = $1`, [club]);
+  const state = async (club: string) => (await db.sql<{ active: boolean; unpublished_reason: string | null }>(`select active, unpublished_reason from clubs where id = $1`, [club]))[0];
+  const suspend = async (who: string) => { const r = await db.client(ADMIN).rpc("admin_suspend", { p_profile: who, p_reason: "confirmed abuse" }); return r.error ? (r.error as { message: string }).message : "ok"; };
+
+  it("B1: the co-owner is suspended (club stays published: one owner can run it); that owner then closes → held for a hand-over, the club keeps working", async () => {
+    const x = await person(), y = await person();
+    const club = await realClub("Boundary One", x, null, y); await publish(club);
+    expect(await suspend(y)).toBe("ok");
+    expect(await state(club)).toEqual({ active: true, unpublished_reason: null });
+    expect(await closeMyAccount(rpc(x), AUTH)).toEqual({ ok: true, handovers: 1 });
+    expect((await handovers(x)).map((h) => [h.club_id, h.status])).toEqual([[club, "pending"]]);
+    expect((await state(club)).active).toBe(true);
+    expect(await safe(club)).toBe(true);
+  });
+
+  it("B2: two owners who can run the club, one closes → leaves at once (handovers 0), the other keeps every right, the club stays published", async () => {
+    const x = await person(), y = await person();
+    const club = await realClub("Boundary Two", x, null, y); await publish(club);
+    expect(await closeMyAccount(rpc(x), AUTH)).toEqual({ ok: true });
+    expect(await roles(x)).toEqual([]);
+    expect(await roles(y)).toEqual([{ club_id: club, role: "owner" }]);
+    expect(await state(club)).toEqual({ active: true, unpublished_reason: null });
+  });
+
+  it("B3: the last owner who can run the club is suspended → hidden at once (automatic, no eligible owner), bookings kept, nothing republished when the suspension is lifted", async () => {
+    const x = await person(), y = await person();
+    const club = await realClub("Boundary Three", x, null, y); await publish(club);
+    expect(await suspend(y)).toBe("ok");
+    expect((await state(club)).active).toBe(true);
+    expect(await suspend(x)).toBe("ok");
+    const s = await state(club);
+    expect(s.active).toBe(false);
+    expect(s.unpublished_reason).toMatch(/^automatic: no eligible owner/);
+    expect((await roles(x)).concat(await roles(y))).toEqual([{ club_id: club, role: "owner" }, { club_id: club, role: "owner" }]);   // nobody removed or promoted
+    await db.sql(`delete from account_suspensions where profile_id in ($1, $2)`, [x, y]);
+    expect((await state(club)).active).toBe(false);
+  });
+
+  it("B4: the close answer keeps its shape; staff_role is only 'the role changed during the close' (website N-1 text)", async () => {
+    const p = await person();
+    expect(await closeMyAccount(rpc(p), AUTH)).toEqual({ ok: true });
+    const fake = async () => ({ data: null, error: { message: "staff_role" } });
+    expect(await closeMyAccount(fake as never, AUTH)).toEqual({ ok: false, message: "Your club role changed while we were closing your account, so nothing was changed. Please try again." });
+  });
+});

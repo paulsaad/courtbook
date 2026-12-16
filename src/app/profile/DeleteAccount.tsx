@@ -21,7 +21,9 @@ import { CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, legacyRequestText } from "@/l
  */
 type State = { status: string; requested_at?: string; closed?: boolean } | null;
 const MESSAGES: Record<string, string> = {
-  staff_role: "You are staff at a club, so this account can't be deleted here yet. Contact MatchSlot support.",
+  // 0151: staff can delete their accounts (a sole owner's is held for a hand-over). staff_role now only answers a club
+  // role that changed while the account was being closed (Paul, 16 Dec night: N-1); nothing was changed, so try again.
+  staff_role: "Your club role changed while we were closing your account, so nothing was changed. Please try again.",
   admin_role: "Admin accounts can't be deleted here. Contact MatchSlot support.",
   not_authenticated: "Your session has ended. Sign in again, then try again.",
 };

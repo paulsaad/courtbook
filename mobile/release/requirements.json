@@ -123,21 +123,21 @@
           {
             "draft": "supabase/drafts/0151_staff_account_deletion.sql",
             "migration": "supabase/migrations/0151_staff_account_deletion.sql",
-            "sha256": "8163b11d7872b018d40e3d9879f552fd0a429174cc4161e1af9d7b56431fe777"
+            "sha256": "ffedaefef31a6a0cc6823f2e3203d00a833252186e1501670e667c6983090263"
           },
           {
             "draft": "supabase/drafts/0152_club_reports_policy.sql",
             "migration": "supabase/migrations/0152_club_reports_policy.sql",
-            "sha256": "0adef7273a4677d616221cadca7e9999e654459bc865c00cd359f09b0e91ebb6"
+            "sha256": "1683355ff872f7300aa98f8681bbbb92f0ee216b6091b84cbaf469b84296476f"
           },
           {
             "draft": "supabase/drafts/0153_s9_internal_helper_grants.sql",
             "migration": "supabase/migrations/0153_s9_internal_helper_grants.sql",
-            "sha256": "386e71bcde118bf1c1f5075317664605114493426abfd60411887ec8da9338ed"
+            "sha256": "a67a9b1004627d71169819cac907d77371f14f3e4b1b6445870571949da6b611"
           }
         ],
-        "schema": "d9213db5c5ce046c73430214698be75d",
-        "schema_note": "Main's local build after s9 (0150-0153, 145 migrations): d9213db5 (#511 9962c91f, scripts/release/schema-fingerprint.sh)."
+        "schema": "5ed71fcdcbb7ae57fe6b5468ba62fddf",
+        "schema_note": "Main's local build after s9 (0150-0153, 145 migrations): 5ed71fcd (#511 83ead7a4, moderation policy, scripts/release/schema-fingerprint.sh)."
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
@@ -157,7 +157,10 @@
           "club_applicant_problem(uuid)",
           "club_applicant_check(uuid)",
           "staff_leave_for_deletion(uuid,uuid,text,boolean)",
-          "staff_close_internal(uuid,text)"
+          "staff_close_internal(uuid,text)",
+          "club_operational_owner_exists(uuid,uuid)",
+          "club_hide_without_owner(uuid,text,uuid)",
+          "account_suspensions_hide_clubs()"
         ]
       },
       "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable.",
