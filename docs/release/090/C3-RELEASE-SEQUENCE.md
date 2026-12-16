@@ -1,0 +1,164 @@
+# MatchSlot 0.9.0: release sequence for combined candidate c3 (staging), with authorization texts
+
+Prepared 16 Dec (night) by Main.
+- **Nothing below has been run, and nothing is authorized.**
+- Each step marked AUTH needs Paul's explicit authorization, in order.
+- Any STOP ends the sequence at that point.
+- Rollback and the earlier rehearsal detail are in `docs/release/090-staging/C1-RELEASE-SEQUENCE.md` (#509). This file
+  supersedes its steps for c3.
+
+## Identities
+
+| Name | Value | What |
+|---|---|---|
+| Deployed now: staging database | stage **0149**, schema `ae0d9b04…` | last recorded by stage_attest run 382 (`49644522457`, 15 Dec 20:51, int `58318699`) |
+| Deployed now: staging website | `staging-web` = `b25abf11e49e6e6bf34222e22436ff25a20d2471` | Vercel `courtbook-staging` |
+| Deployed now: installed app builds | from `58318699` (Android 4, iOS 5) | native fingerprints android `858f6a5aacd2` / ios `36abc53a4268` |
+| Recovery point | #508 `cand/090-c1` `e4af0b019d349bb47bf1e74c6d1fad0392f43a64` | kept |
+| **C3** | `cand/090-c3` (Aux). Qualified at `3e4abf581a97e4bc67309e2f475e394b5c7b4c75`, tree `73c67c06…`. **Must be re-issued** to carry #511 `81b38579` (CI fix, tests and workflow only) and Aux's two CI fixes (§Blockers) | the release candidate |
+| Stage s9 files | 0150 `9e349544…`, 0151 `8163b11d…`, 0152 `0adef727…`, 0153 `386e71bc…` | unchanged by the re-issue |
+| Schema after s9 | `d9213db5c5ce046c73430214698be75d`; 286 client-callable functions; reviewed list `docs/club/090/s9-permissions-reviewed.txt` (`47cb6150…`) | unchanged by the re-issue |
+
+## Preconditions (all must hold; no action)
+- P1. ChatGPT or the independent reviewer has reviewed C3 (final head) with no blocker.
+- P2. CI on C3 is green: database, browser journeys, mobile, workflow and stage-compat.
+- P3. Main's local qualification of the exact C3 commit is repeated on the re-issued head (`docs/release/090/FINAL-QUALIFICATION-090.md`).
+- P4. Aux confirms on C3:
+  - release-verify PASS;
+  - native fingerprints unchanged;
+  - `mobile/config` byte-identical to `58318699`;
+  - OTA negatives 25/25.
+- P5. No staging-db run in flight, and none between steps 6 and 8 other than this sequence's.
+- P6. Paul's decisions recorded: the notification address `courtbook.contact@gmail.com`. The legal text decisions
+  are **not** needed for staging.
+
+## Steps
+
+**1. AUTH-1: freeze.** Fast-forward `int/pilot-26nov-staging` from `58318699` to C3 (C3 descends from `58318699`
+through #508). The push is refused unless it is a fast-forward.
+- Checks after the push:
+  - `CONTRACT_REF=<C3> release-verify.sh <C3> numbered` PASS;
+  - CI green;
+  - both Vercel projects show "Canceled by Ignored Build Step".
+- Effect: nothing is deployed, built or applied. The staging workflow at int now knows 0150–0153.
+
+**2–5. The four database steps.** One step per migration, in order. Each step needs:
+- a fresh verified backup taken at the current stage;
+- its own phrase.
+
+| Step | Backup first (Paul: Actions → Database backup → target `staging`) | Then Paul runs Actions → **Staging database** on `int/pilot-26nov-staging` |
+|---|---|---|
+| 2 (AUTH-2) | backup at stage 0149 → note `<run id> <sha256>` | action `apply`, migrations `0150`, confirm_ref `pwznauyioqykdwodwpvx`, expected_sha `<C3>`, authorize `apply 0150 club applications on staging`, evidence `<run id> <sha256>` |
+| 3 (AUTH-3) | backup at stage 0150 | `0151`, authorize `apply 0151 staff account deletion on staging` |
+| 4 (AUTH-4) | backup at stage 0151 | `0152`, authorize `apply 0152 club reports and policy on staging` |
+| 5 (AUTH-5) | backup at stage 0152 | `0153`, authorize `apply 0153 s9 hardening on staging` |
+
+Each run checks, before writing anything:
+- the backup proof (same project; taken at the current stage);
+- the file is byte for byte the manifest's at `<C3>`;
+- the previous file is recorded.
+
+Then it runs the preflight; any STOP row means nothing is applied. Then it applies the file in one transaction,
+records it, and runs the postcheck.
+
+**What each postcheck must say** (client-callable function count): 0150 → 283; 0151 → 285; 0152 → 286; 0153 → 286, with the 15 helpers service-role only.
+
+STOP rules:
+- **A refusal or a preflight STOP:** nothing changed. The sequence ends; Main reports.
+- **A postcheck STOP after the apply:** the file **is applied** and recorded. Never edit or re-run an applied file,
+  and run no undo. The sequence ends, and recovery is a forward fix (PROMOTION-SEQUENCE-090 §5).
+  - Restore from the step's backup only if Paul decides that a forward fix is not possible. That restore was
+    rehearsed locally (§Rehearsal R1).
+- **An interruption** (a lost connection, a cancelled run) is safe: each file is one transaction.
+  - This was rehearsed for every file 0150–0153: schema and data are exactly as before.
+  - Re-running the same step is allowed only if `check` shows the file is not recorded.
+
+**6. AUTH-6: stage attestation (Paul runs it; read only).** Staging database → action `stage_attest`.
+- Expect `STAGE ATTESTATION: staging=0153 contiguous=yes applied=145`.
+- The digest is recomputable from run 382's `applied_pairs` plus the four rows above.
+
+**7. AUTH-7: the website.** Main prepares W3: a commit whose tree is C3's, with parents `b25abf11` and C3, so the
+deploy is a fast-forward (as W′ in c1). Then Main fast-forwards `staging-web` `b25abf11..W3`.
+- **The same GO** sets `ADMIN_NOTIFY_EMAIL=courtbook.contact@gmail.com` in the `courtbook-staging` server variables
+  (Paul's decision 1).
+- Main checks that `GMAIL_USER`, `GMAIL_APP_PASSWORD` and `SITE_URL` are present there by name only; their values are
+  never read.
+- Checks:
+  - Vercel status Ready;
+  - `/api/health/m1` serves W3's commit;
+  - the production project is untouched.
+- Order matters: the C3 website needs s9 (stage-compat lists `finish_admin_notification` and `admin_report_clubs` as
+  s9-only), so steps 2–6 come first.
+- The website deployed today (`b25abf11`) works on s9 unchanged: stage-compat `b25abf11` at 0153 against 0149 shows
+  0 missing, 0 regressions and 0 refusals.
+
+**8. AUTH-8: deployed acceptance (Paul runs it).**
+- Staging database → `deployed_accept`, with:
+  - confirm_ref `pwznauyioqykdwodwpvx`;
+  - expected_sha `<W3>`;
+  - worker_expected `active`;
+  - known_gaps empty.
+- Then Paul's manual check (below).
+
+**9. AUTH-9: stage record R.** One commit on int recording run 6's ID in `deployed-stages.txt`, then fast-forward
+int `C3..R`.
+- Checks: post-freeze-check, release-verify, the stage gate PROVEN with step 6's artifact, and CI.
+
+**10. Aux, separate authorization:** the 0.9.0 staging update (JavaScript only; #510 content), published from R
+(rule B).
+- It must go out within 24 h of step 6, with no other staging-db run in between.
+- The installed builds keep working without it: deployed-app stage-compat `58318699` at 0153 against 0149 shows
+  0 missing, 0 regressions and 0 refusals.
+
+**Not in this sequence:**
+- the closed-test build and upload (`CLOSED-TEST-BACKEND-090.md` §6);
+- the legal-only site and DNS (`LEGAL-SITE-PLAN.md` L1–L7);
+- live/production;
+- push, photos and payments, which stay off.
+
+## Manual check after step 8 (Paul; staging; phone and desktop)
+1. **Website, signed in as a test player:**
+   - For clubs → Register a club;
+   - fill the three steps and tick the declaration;
+   - go back and change the club name: the box is unticked; tick it again and send.
+2. **Admin (you):**
+   - Admin → Applications shows it, with the declaration;
+   - approve it with a reason of 10 or more characters and the verification method;
+   - the test player sees Approved and "Set up your club".
+3. **As that owner:**
+   - set hours, a court, a price and contact, then Publish;
+   - hide the club with a reason;
+   - publish it again.
+4. **As another player:** open the club → Report this club → Spam → Send. In Admin → Reports, "Open the club" leads
+   to its admin page.
+5. **Phone (installed build, before the update):** open an existing club and book. Nothing has changed for the
+   installed app.
+6. **Notification:**
+   - the e-mail about step 1's application reaches `courtbook.contact@gmail.com`;
+   - it carries only a summary and a sign-in link;
+   - it holds no evidence, phone number or decision link.
+
+**Fail** on any wrong data, an error page, or an e-mail containing verification details.
+
+## Authorization texts (C3 and W3 to be filled with the final hashes)
+> AUTH-1: I authorize fast-forwarding int/pilot-26nov-staging from 58318699 to <C3>.
+> AUTH-2: I authorize applying 0150 on staging: apply 0150 club applications on staging (backup <run id> <sha256>).
+> AUTH-3: I authorize applying 0151 on staging: apply 0151 staff account deletion on staging (backup <run id> <sha256>).
+> AUTH-4: I authorize applying 0152 on staging: apply 0152 club reports and policy on staging (backup <run id> <sha256>).
+> AUTH-5: I authorize applying 0153 on staging: apply 0153 s9 hardening on staging (backup <run id> <sha256>).
+> AUTH-6 / AUTH-8: Paul runs stage_attest and deployed_accept himself.
+> AUTH-7: deploy <W3> to staging-web, and set ADMIN_NOTIFY_EMAIL=courtbook.contact@gmail.com on courtbook-staging.
+> AUTH-9: I authorize recording stage_attest run <run ID> on int/pilot-26nov-staging.
+> (Aux) AUTH-10: publish the 0.9.0 staging update from <R>.
+
+## Eventual store release (after staging acceptance; each a separate decision)
+1. Legal decisions (full legal name, postal address, governing law), then legal review. The legal pages become final.
+2. The legal-only site goes live (L1–L7), and `support@matchslot.app` forwarding is verified (§6 of LEGAL-SITE-PLAN).
+3. Closed test: the `closedtest` build (Aux) on staging, with 14–16 testers for 14 days, per
+   CLOSED-TEST-BACKEND-090.md.
+4. Production cutover:
+   - live database migrations (live-db.yml, its own phrases);
+   - the production website;
+   - the production builds pointing at live;
+   - the domain moves from the legal-only project to production.
+5. Production access request, then store listing and release.
