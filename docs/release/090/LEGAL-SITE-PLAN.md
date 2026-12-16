@@ -39,4 +39,13 @@ project is then deleted or kept as a fallback.
 No Vercel project, variable, branch, domain or DNS record was created or changed. Nothing was deployed.
 
 ## 4. Local build check (no database keys)
-LOCAL_BUILD_RESULT
+Run on `1ed26e7f` (16 Dec): `NEXT_PUBLIC_SITE_SURFACE=legal next build` with **no** Supabase or other variable, then
+`next start` on 127.0.0.1.
+- The build succeeded.
+- `/privacy`, `/terms`, `/delete-account` and `/support` answer **200**, with their titles. None of them contains a
+  Supabase address or the navigation bar.
+- These answer **307 → /support**: `/`, `/login`, `/auth/callback`, `/api/account/close`, `/admin`, `/for-clubs/apply`,
+  `/club/batroun` and `/privacy-x`.
+- `/robots.txt` and `/icon.png` answer 200.
+- One script bundle contains the text `supabase.co`: library code, with no address or key, because none was set.
+- On this site the deletion page's "Go to your profile" link leads to /support, which names the support address.
