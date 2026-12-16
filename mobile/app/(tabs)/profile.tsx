@@ -166,8 +166,8 @@ export default function Profile() {
             </Pressable>
           </View>
         </View>
-        {/* P2 (5 Dec): the photo is in the header; the contact phone is in Edit profile. WS3 (Paul, 15 Dec): connecting
-            Sign in with Apple is no longer a card here; it is under Account and privacy. */}
+        {/* P2 (5 Dec): the photo is in the header; the contact phone is in Edit profile. Only Apple sign-in (iPhone) keeps a card here. */}
+        <ConnectApple key={session.session.user.id} user={session.session.user} frame={styles.card} />
         </>
       )}
       {userId ? (
@@ -227,9 +227,6 @@ export default function Profile() {
           <View style={styles.card}>
             <Button label={SIGN_OUT_ALL.button} variant="secondary" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
             {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
-            {/* WS3 (Paul, 15 Dec): moved from the top of Profile. Same component and rules (lib/appleLink.ts): iPhone only,
-                hidden once Apple is connected; the link only ever adds Apple to the signed-in account. */}
-            <ConnectApple key={session.session.user.id} user={session.session.user} testID="profile-apple-link" />
           </View>
           {safety.available ? (
             <>

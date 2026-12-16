@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
 import { Alert, ScrollView, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -34,9 +33,6 @@ function ClosureDetails() {
   const tz = c?.club.timezone ?? "Asia/Beirut";
   if (q.isLoading || info.isLoading) return <Loading label="Reading the closure" />;
   if (q.data?.kind === "error" && q.data.message === "forbidden") { d.onRefusal("forbidden"); return null; }
-  // C6: a failed read is not "no longer there" (nobody reopened it); said as such, with Try again
-  const failed = !done ? (q.data && q.data.kind !== "ok" ? q.data : info.data && info.data.kind !== "ok" ? info.data : null) : null;
-  if (failed) return <ClubReadFailed what="this closure" read={failed} onRetry={() => Promise.all([q.refetch(), info.refetch()])} />;
   const b = q.data?.kind === "ok" ? q.data.value : null;
   if (!b || done) {
     return (

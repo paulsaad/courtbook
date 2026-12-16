@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ClubReadFailed } from "../../../components/desk/ClubReadFailed";
 import { useFollowingDay, useMinuteTick } from "../../../lib/days";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
@@ -80,8 +79,7 @@ export default function Calendar() {
   const moneyMap = useMemo(() => moneyQ.data?.kind === "ok" ? new Map(moneyQ.data.value.map((r) => [r.booking_id, r] as const)) : null, [moneyQ.data]);
   const propIds = useMemo(() => propQ.data?.kind === "ok" ? new Set(propQ.data.value.filter((p) => p.status === "open" && Date.parse(p.expires_at) > Date.now()).map((p) => p.booking_id)) : null, [propQ.data]);
 
-  if (!c) return info.isLoading || !info.data ? <Loading label="Opening the calendar" />
-    : <ClubReadFailed read={info.data && info.data.kind !== "ok" ? info.data : undefined} onRetry={() => info.refetch()} />;
+  if (!c) return info.isLoading ? <Loading label="Opening the calendar" /> : <View style={{ padding: space.lg }}><Text>Couldn't open this club.</Text></View>;
   const sports = [...new Set(c.courts.map((k) => k.sport))];
   const courts = filterCourts(c.courts, sport, courtId);
   const nowMin = day === today ? minuteOf(Date.now(), day, tz) : day < today ? 1440 : -1;
