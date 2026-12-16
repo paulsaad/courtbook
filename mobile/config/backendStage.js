@@ -11,7 +11,11 @@
  *  - an incomplete inventory: a migration in the repository above the base and up to the last listed one that is not
  *    listed (a gap), or a missing number in the sequence;
  *  - a stage whose last migration is not the final permission hardening (backend.stage.finalHardening, e.g.
- *    "internal_helper_grants": 0144's role in s8).
+ *    "internal_helper_grants": 0144's role in s8), unless (since s9, 16 Dec: Main's rule, agreed on #510) the
+ *    migrations after the hardening are exactly backend.stage.afterHardening and each carries its own strict closing
+ *    grants check (an `added` client list and an `internal` helper list): the 0149 rule extended to what each later
+ *    migration adds. The app may then call a function from the hardening's client list or from a later migration's
+ *    `added` list, never one that a later migration makes internal.
  * Called by config/buildGuard.js (inside every distributed EAS build), scripts/ota-guard.mjs (before every publish or
  * check), scripts/release-manifest.mjs (verify: the database must reach the stage's last migration) and
  * scripts/release-doctor.mjs.
@@ -68,7 +72,14 @@ function checkBackendStage(req, opts = {}) {
   }
   const fin = st.finalHardening;
   if (typeof fin !== "string" || !fin) throw new BackendStageError(`stage ${st.name ?? "?"} names no final permission hardening (backend.stage.finalHardening).`);
-  if (!files[files.length - 1].includes(fin)) throw new BackendStageError(`stage ${st.name ?? "?"} does not end with the final permission hardening (${fin}): ${files[files.length - 1]} is last.`);
+  const after = Array.isArray(st.afterHardening) ? st.afterHardening.map(String) : [];
+  const hi = files.findIndex((f) => f.includes(fin));
+  const tail = hi < 0 ? null : files.slice(hi + 1);
+  if (!tail || JSON.stringify(tail) !== JSON.stringify(after)) {
+    throw new BackendStageError(after.length && tail
+      ? `stage ${st.name ?? "?"}: after the final permission hardening (${fin}) the stage has ${tail.join(", ") || "nothing"}; the review says ${after.join(", ")}.`
+      : `stage ${st.name ?? "?"} does not end with the final permission hardening (${fin}): ${files[files.length - 1]} is last.`);
+  }
   const repo = opts.migrations ?? null;
   if (opts.requireRepo && !repo) throw new BackendStageError(`stage ${st.name ?? "?"}: the repository's supabase/migrations folder is not available, so the listed migrations cannot be checked.`);
   if (repo) {
@@ -112,12 +123,13 @@ function checkReviewed(st, b, files, opts) {
     throw new BackendStageError(`stage ${n} is not the reviewed inventory: position ${i + 1} is ${files[i] ?? "missing"}, the review says ${want[i] ?? "nothing"}.`);
   }
   for (const f of rv.files) if (!/^[0-9a-f]{64}$/.test(String(f.sha256 ?? ""))) throw new BackendStageError(`stage ${n}: the reviewed inventory has no valid sha256 for ${f.migration}.`);
-  if (hd.migration !== files[files.length - 1]) throw new BackendStageError(`stage ${n}: the final hardening ${hd.migration} is not the last migration (${files[files.length - 1]} is).`);
+  const afterHd = Array.isArray(st.afterHardening) ? st.afterHardening.map(String) : [];
+  if (hd.migration !== files[files.length - 1 - afterHd.length]) throw new BackendStageError(`stage ${n}: the final hardening ${hd.migration} is not the last migration before ${afterHd.length ? afterHd.join(", ") : "the end"} (${files[files.length - 1 - afterHd.length]} is).`);
   const internal = hd.internal.map(String);
   for (const g of internal) if (!SIG.test(g)) throw new BackendStageError(`stage ${n}: hardening entry ${g} is not a function signature.`);
   const app = Array.isArray(opts.functions) ? opts.functions.map(String) : [];
   const internalNames = new Set(internal.map(nameOf));
-  const clash = app.filter((f) => internalNames.has(f));
+  const clash = app.filter((f) => internalNames.has(f) && !laterAdded(st, opts).has(f));
   if (clash.length) throw new BackendStageError(`stage ${n}: the app calls ${clash.join(", ")}, which the final hardening makes internal.`);
   const root = opts.repoRoot ?? null;
   if (!root) { if (opts.requireRepo) throw new BackendStageError(`stage ${n}: the repository is not available, so the reviewed sha256 values cannot be checked.`); return; }
@@ -128,7 +140,36 @@ function checkReviewed(st, b, files, opts) {
     if (h !== f.sha256) throw new BackendStageError(`stage ${n}: ${f.migration} is not the reviewed file (sha256 ${h.slice(0, 12)}…, reviewed ${String(f.sha256).slice(0, 12)}…).`);
   }
   const text = fs.readFileSync(path.join(root, hd.migration), "utf8");
-  checkHardeningText(text, internal, app, n);
+  // s9: a function the app calls may come from a later migration's own client list instead of the hardening's
+  const later = (Array.isArray(st.afterHardening) ? st.afterHardening : []).map((f) => checkClosingText(fs.readFileSync(path.join(root, f), "utf8"), f, n));
+  const added = new Set(later.flatMap((x) => x.added)), madeInternal = new Set(later.flatMap((x) => x.internal));
+  const lateClash = app.filter((f) => madeInternal.has(f));
+  if (lateClash.length) throw new BackendStageError(`stage ${n}: the app calls ${lateClash.join(", ")}, which a migration after the hardening makes internal.`);
+  checkHardeningText(text, internal, app.filter((f) => !added.has(f)), n);
+}
+
+/** The `added` client lists of the migrations after the hardening, when the repository is here (else none). */
+function laterAdded(st, opts) {
+  const root = opts.repoRoot ?? null, out = new Set();
+  if (!root) return out;
+  for (const f of Array.isArray(st.afterHardening) ? st.afterHardening : []) {
+    try { for (const a of checkClosingText(fs.readFileSync(path.join(root, f), "utf8"), f).added) out.add(a); } catch { /* reported below */ }
+  }
+  return out;
+}
+
+/** A migration after the hardening: its own strict closing check (client list `added`, helper list `internal`). */
+function checkClosingText(text, f, n = "?") {
+  const sql = text.replace(/--[^\n]*/g, "");
+  const own = sql.replace(/\$\$[\s\S]*?\$\$/g, "");
+  if (/^\s*(begin|commit|rollback|start\s+transaction)\s*;/im.test(own)) throw new BackendStageError(`stage ${n}: ${f} opens or commits its own transaction.`);
+  const list = (name) => {
+    const m = new RegExp(name + "\\s+text\\[\\]\\s*:=\\s*array\\[([\\s\\S]*?)\\]\\s*;", "i").exec(sql);
+    return m ? [...m[1].matchAll(/'([a-z_][a-z0-9_]*)\(/g)].map((x) => x[1]) : null;
+  };
+  const added = list("added"), internal = list("internal");
+  if (!added || !internal || !/raise\s+exception/i.test(sql)) throw new BackendStageError(`stage ${n}: ${f} comes after the final permission hardening without its own closing grants check (added and internal lists).`);
+  return { added, internal };
 }
 
 /** The hardening file's own text against the recorded contract (exported for tests). */
@@ -155,4 +196,4 @@ function checkHardeningText(text, internal, app, n = "?") {
   const lost = (app ?? []).filter((f) => !kept.has(f));
   if (lost.length) throw new BackendStageError(`stage ${n}: after the hardening a client could no longer call ${lost.join(", ")} (not in its client list).`);
 }
-module.exports = { checkBackendStage, BackendStageError, repoMigrations, versionAtLeast, checkHardeningText, sha256 };
+module.exports = { checkBackendStage, BackendStageError, repoMigrations, versionAtLeast, checkHardeningText, checkClosingText, sha256 };

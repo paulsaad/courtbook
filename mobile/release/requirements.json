@@ -15,7 +15,7 @@
     "minMigration": "0135",
     "_minMigration": "The last NUMBERED migration this release sits on (staging is recorded at 0135). It is not sufficient on its own: club mode also needs every draft in 'stage' below.",
     "stage": {
-      "name": "s8",
+      "name": "s9",
       "plan": "supabase/tests/club090/stage_plan.txt",
       "drafts": [
         "supabase/migrations/0136_club_roles.sql",
@@ -31,7 +31,9 @@
         "supabase/migrations/0146_club_customers.sql",
         "supabase/migrations/0147_desk_history.sql",
         "supabase/migrations/0148_club_onboarding.sql",
-        "supabase/migrations/0149_internal_helper_grants.sql"
+        "supabase/migrations/0149_internal_helper_grants.sql",
+        "supabase/migrations/0150_club_applications.sql",
+        "supabase/migrations/0151_staff_account_deletion.sql"
       ],
       "numbered": true,
       "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
@@ -39,7 +41,7 @@
       "finalHardening": "internal_helper_grants",
       "_finalHardening": "The stage's last migration must be the internal-helper grants hardening (draft 0144 today): a stage without the final permission hardening is refused (config/backendStage.js).",
       "reviewed": {
-        "source": "#467 club/090-c9 852f69d3 (successor of #463 c8 and #461 c7 a8a690c7): the only draft changed since #461 is 0153 (retired clubs: coach and club paths, fa807147); 0001–0135 unchanged. Aux's own attestation, 13 Dec (A+ successor): sha256 of each draft in this tree equal to docs/club/090/backend-manifest-090.json (attest.py verify PASS); 0001–0135 rebuilt from scratch and these 14 files applied one by one with psql -1 give schema fingerprint ae0d9b0491245be5e59a8613edd449c6, equal to Main's local_build for #463/#467. Earlier: #461 a8a690c7 attested 7fe3137f.",
+        "source": "16 Dec (s9): Main's #511 club/090-onboarding 2d04b1c8 (0150 with Aux's review fixes, 0151 = Aux's 0152 rev 2 + worker fix), table posted on #510; schema 62404b1e9b47d5f3f4e7a19776702045 (143 migrations, Main's local build, docs/club/090/backend-manifest-0150.json); sha256 of both files verified by Aux on #510 a69a1df8. Before: #467 club/090-c9 852f69d3 (successor of #463 c8 and #461 c7 a8a690c7): the only draft changed since #461 is 0153 (retired clubs: coach and club paths, fa807147); 0001–0135 unchanged. Aux's own attestation, 13 Dec (A+ successor): sha256 of each draft in this tree equal to docs/club/090/backend-manifest-090.json (attest.py verify PASS); 0001–0135 rebuilt from scratch and these 14 files applied one by one with psql -1 give schema fingerprint ae0d9b0491245be5e59a8613edd449c6, equal to Main's local_build for #463/#467. Earlier: #461 a8a690c7 attested 7fe3137f.",
         "files": [
           {
             "draft": "supabase/drafts/0140_club_roles.sql",
@@ -110,9 +112,19 @@
             "draft": "supabase/drafts/0144_internal_helper_grants.sql",
             "migration": "supabase/migrations/0149_internal_helper_grants.sql",
             "sha256": "6fdf089f1b0ddb3ba9c7e07ad590b55f64745c4dc242fb7a397e9ab0d2493664"
+          },
+          {
+            "draft": "supabase/drafts/0150_club_applications.sql",
+            "migration": "supabase/migrations/0150_club_applications.sql",
+            "sha256": "2a3d106986c0b1d018e8772cac43642327d35b4cf28b0a3789b40b8e6d9fdac2"
+          },
+          {
+            "draft": "supabase/drafts/0151_staff_account_deletion.sql",
+            "migration": "supabase/migrations/0151_staff_account_deletion.sql",
+            "sha256": "ad8e070a1809150cdd75cf13783c251822512b63ed5763bde5a335bd528c2c1b"
           }
         ],
-        "schema": "ae0d9b0491245be5e59a8613edd449c6"
+        "schema": "62404b1e9b47d5f3f4e7a19776702045"
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
@@ -138,7 +150,13 @@
           "unread_conversation_count()"
         ]
       },
-      "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable."
+      "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable.",
+      "afterHardening": [
+        "supabase/migrations/0150_club_applications.sql",
+        "supabase/migrations/0151_staff_account_deletion.sql"
+      ],
+      "_afterHardening": "16 Dec (Main's rule, agreed on #510): s9 = s8 (0136-0149) + 0150 + 0151, in that order. 0149 stays the final permission hardening of the 0.9.0 helpers; each later migration carries its own strict closing grants check (added client list, internal helper list), checked by config/backendStage.js, and Main's postchecks pin the client function count (271 after 0149, 283 after 0150, 285 after 0151). 0150 and 0151 were numbered directly by Main (#511 2d04b1c8): their 'draft' entries name no file and are never read.",
+      "_why_s9": "0150 (self-service club registration, the review fixes folded in) and 0151 (staff account deletion with ownership handover) are required by this app (Paul, 16 Dec)."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",

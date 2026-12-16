@@ -1,12 +1,12 @@
 /**
  * Club staff delete their account from the app, with a controlled ownership handover (Paul's decision 5, kept in 0.9.0):
- * draft 0152 revision 2 on a REAL local database (0.9.0 schema + club090 fixture + 0150 and its fixes), through the APP's
+ * the numbered 0151 (#511, Aux's draft 0152 rev 2 + Main's worker fix) on a REAL local database (0.9.0 schema + club090 fixture + 0150), through the APP's
  * own closeMyAccount. The staff path is inside close_my_account, the call the Apple deletion route makes before it
  * revokes the Apple token, so Apple-linked staff are covered by the same tests (the route's own steps: src tests).
  * LOCAL ONLY (LOCAL_DB = scratch template). Fixture: Cedars c0001 (owner a001, manager a002, receptionist a003),
  * Tripoli c0002 (owner a002, receptionist a004), c0003 (owner a001).
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 jest.mock("../shared/signOutAll", () => ({ revokeAllSessions: async () => "ended" }));
@@ -27,9 +27,7 @@ beforeAll(async () => {
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);   // local auth shim
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
-  const fixes = join(__dirname, "../../supabase/drafts/0150_registration_fixes.sql");
-  if (existsSync(fixes)) await db.sql(readFileSync(fixes, "utf8"));
-  await db.sql(readFileSync(join(__dirname, "../../supabase/drafts/0152_staff_account_deletion.sql"), "utf8"));
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0151_staff_account_deletion.sql"), "utf8"));
   await db.sql(`insert into deletion_worker (id, last_run_at) values (true, now()) on conflict (id) do update set last_run_at = now()`);
   await db.sql(`insert into auth.users (id, email) values ($1, 'co@club090.test') on conflict do nothing`, [CO]);
   await db.sql(`update auth.users set email_confirmed_at = now()`);
@@ -95,6 +93,13 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
     expect(await roles(MANAGER)).toEqual([{ club_id: TRIPOLI, role: "owner" }]);   // Cedars manager role ended now
     expect(await db.sql(`select profile_id, role from club_staff where club_id = $1 order by 1`, [TRIPOLI])).toEqual(staffBefore);
     expect((await db.sql<{ active: boolean }>(`select active from clubs where id = $1`, [TRIPOLI]))[0].active).toBe(true);
+  });
+
+  it("Main's review finding: the worker's held step runs for a sole owner waiting for the handover (own bookings cancelled, club untouched)", async () => {
+    // the deletion worker calls delete_account_data(subject, p_cancel_only => true) for every held deletion
+    await expect(db.sql(`select delete_account_data($1, true)`, [MANAGER])).resolves.toBeDefined();
+    expect(await deletion(MANAGER)).toMatchObject({ status: "held", held_reason: "ownership_handover" });
+    expect(await roles(MANAGER)).toEqual([{ club_id: TRIPOLI, role: "owner" }]);
   });
 
   it("only MatchSlot resolves a handover; reason, real new owner, no self-assignment; then the deletion continues by itself", async () => {

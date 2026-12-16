@@ -4,7 +4,7 @@
  * withdraw, reads), MatchSlot's decision (admin call), club mode's memberships for an owner of several clubs, and the
  * whole onboarding from the phone (lib/desk/manage) through to the owner publishing and hiding. LOCAL ONLY.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 import { LocalDb, dbName, PEOPLE, U } from "./fixtures/localdb/pgrest";
@@ -26,8 +26,6 @@ beforeAll(async () => {
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);   // local auth shim
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
-  const fixes = join(__dirname, "../../supabase/drafts/0150_registration_fixes.sql");
-  if (existsSync(fixes)) await db.sql(readFileSync(fixes, "utf8"));   // until Main folds them into 0150
   for (const [id, mail] of [[A, "app.a@club090.test"], [NEW, "new@club090.test"]]) {
     await db.sql(`insert into auth.users (id, email) values ($1, $2) on conflict do nothing`, [id, mail]);
     await db.sql(`update profiles set name = 'Person', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = $1`, [id]);

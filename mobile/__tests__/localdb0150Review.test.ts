@@ -1,10 +1,9 @@
 /**
  * The reviewer's findings (16 Dec) on Main's 0150 (#511), the single registration backend, on a REAL local database:
- * 0150 + supabase/drafts/0150_registration_fixes.sql (R1, R3–R7), the fixes Main is asked to fold into 0150. Once Main's
- * 0150 contains them, the draft line below goes and every test stays as it is (all are plain regression tests).
+ * the numbered 0150 (#511 2d04b1c8, the review fixes R1 and R3–R7 folded in). All are plain regression tests.
  * LOCAL ONLY (LOCAL_DB = scratch template).
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 import { LocalDb, dbName, PEOPLE, U } from "./fixtures/localdb/pgrest";
@@ -13,7 +12,6 @@ const TEMPLATE = dbName();
 const d = TEMPLATE ? describe : describe.skip;
 jest.setTimeout(180_000);
 const SCRATCH = "aux_0150_review";
-const FIXES = join(__dirname, "../../supabase/drafts/0150_registration_fixes.sql");
 let db: LocalDb;
 const A = U(7), B = U(8), C = "c9000000-0000-4000-8000-00000000b001", ADMIN = PEOPLE.admin;
 let TOWN = "";
@@ -23,7 +21,6 @@ beforeAll(async () => {
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
-  if (existsSync(FIXES)) await db.sql(readFileSync(FIXES, "utf8"));   // until Main folds the fixes into 0150
   for (const [id, mail] of [[A, "r.a@club090.test"], [B, "r.b@club090.test"], [C, "r.c@club090.test"]]) {
     await db.sql(`insert into auth.users (id, email) values ($1, $2) on conflict do nothing`, [id, mail]);
     await db.sql(`update profiles set name = 'Person', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = $1`, [id]);
