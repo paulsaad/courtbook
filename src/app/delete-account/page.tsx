@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LegalLinks, LegalStatusNotice, Pending } from "@/components/legal";
 import { CONTACT_EMAIL, LEGAL_STATUS } from "@/lib/legal";
+import { isLegalSurface } from "@/lib/siteSurface";
 
 // Same draft/final behaviour as /privacy and /terms: not indexed while draft (the page stays public; only search
 // engines are asked to skip it), indexable once final.
@@ -33,7 +34,11 @@ export default function DeleteAccountInfo() {
           <li>Open <b>Profile</b> and choose <b>Delete my account</b>.</li>
           <li>Confirm. Your account is closed at once and you are signed out. This cannot be undone.</li>
         </ol>
-        <p className="mt-3 text-sm"><Link href="/profile" className="font-semibold text-turf">Go to your profile</Link></p>
+        {/* Paul (16 Dec): on the legal-only site (matchslot.app before launch) there is no sign-in or profile page, so the
+            page points to the app and to e-mail instead of a link that would only lead to /support */}
+        {isLegalSurface()
+          ? <p className="mt-3 text-sm" data-testid="legal-only-delete">On this site you can&apos;t sign in: use the MatchSlot app (Profile → Delete my account), or e-mail us as below.</p>
+          : <p className="mt-3 text-sm"><Link href="/profile" className="font-semibold text-turf">Go to your profile</Link></p>}
       </section>
 
       <section className="card p-4">

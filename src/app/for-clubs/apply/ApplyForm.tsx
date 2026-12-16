@@ -54,8 +54,9 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
       const p_data = v.id ? { ...data0, revision: v.revision } : requestId.current ? { ...data0, request_id: requestId.current } : data0;
       const { data, error: e } = await createClient().rpc("club_application_save", { p_id: v.id, p_step: n, p_data });
       if (e) { setError(applyError(e)); return false; }
-      const r = data as { id: string; status: string; revision: number; missing: string | null };
-      setV((o) => ({ ...o, id: r.id, status: r.status, revision: r.revision }));
+      const r = data as { id: string; status: string; revision: number; missing: string | null; declared?: boolean };
+      // Paul (16 Dec): changed club details clear the declaration on the server; the box then shows it unticked
+      setV((o) => ({ ...o, id: r.id, status: r.status, revision: r.revision, declaration: typeof r.declared === "boolean" ? r.declared : o.declaration }));
       setMissing((r.missing ?? "").split(",").map((s) => s.trim()).filter(Boolean));
       if (!v.id) router.replace(`/for-clubs/apply?id=${r.id}`, { scroll: false });
       return true;

@@ -9,6 +9,7 @@
 --    hold / retention rules as every other report; an admin hides a club from its admin page (admin_set_club_published);
 --  * report_content (the stage's body, read from the built database) gains one branch; everything else is unchanged,
 --    including its signature and grants (create or replace keeps them). The preflight checks the body's md5 first.
+--  * admin_report_clubs(uuid[]) (new, admin only): the admin page opens a reported club by the report's club id.
 
 alter table clubs drop constraint if exists clubs_cancel_cutoff_hours_max;
 alter table clubs add constraint clubs_cancel_cutoff_hours_max check (cancel_cutoff_hours <= 168);
@@ -84,6 +85,26 @@ begin
     where excluded.reason = 'danger' and reports.reason <> 'danger';   -- escalation only; any other repeat changes nothing
 end $function$;
 
+-- (c) the admin reports page reaches a reported club through the report's own club id (target_key), never by reading
+--     the report's text. admin_reports is left exactly as it is (changing its result columns would stop 0074 from
+--     being re-applied, a property the core suite pins for 0041-0135); one admin-only lookup is added beside it, in
+--     the pattern of admin_report_state: for the given reports, the club each club report names, by id, and its slug
+--     now (a renamed club is still found). Signed in only; it checks is_admin() itself, like every admin_* function.
+create function admin_report_clubs(p_reports uuid[])
+ returns table(report_id uuid, club_id uuid, club_slug text)
+ language plpgsql stable security definer set search_path to 'public'
+as $function$
+begin
+  if not is_admin() then raise exception 'forbidden'; end if;
+  return query
+  select r.id, c.id, c.slug
+  from reports r join clubs c on c.id = r.target_key
+  where r.target_kind = 'club' and r.id = any (p_reports);
+end $function$;
+revoke all on function admin_report_clubs(uuid[]) from public, anon, authenticated, service_role;
+grant execute on function admin_report_clubs(uuid[]) to authenticated, service_role;
+
+
 -- closing check: report_content is still callable when signed in only, and accepts 'club'
 do $$
 begin
@@ -93,5 +114,9 @@ begin
   end if;
   if (select prosrc from pg_proc where oid = 'report_content(text,uuid,text,text)'::regprocedure) not like '%p_kind = ''club''%' then
     raise exception '0152: report_content has no club branch';
+  end if;
+  if has_function_privilege('anon', 'admin_report_clubs(uuid[])', 'execute') or not has_function_privilege('authenticated', 'admin_report_clubs(uuid[])', 'execute')
+     or not has_function_privilege('service_role', 'admin_report_clubs(uuid[])', 'execute') then
+    raise exception '0152: admin_report_clubs grants wrong';
   end if;
 end $$;

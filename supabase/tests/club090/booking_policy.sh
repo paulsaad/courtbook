@@ -31,8 +31,11 @@ R=$(as "$ADM" "select admin_decide_club_application('$A', 'approve', 'called the
 SLUG=$(jget "$R" club_slug); C=$(db "select id from clubs where slug = '$SLUG'")
 ok "P0 the club came in through an application: approved, unpublished, the applicant its owner" "$( [ -n "$C" ] && [ "$(db "select active from clubs where id = '$C'")" = f ] && echo yes)" "$R"
 
-# 2. the owner sets the booking rules: 30-minute grid, 60-120 min bookings, 12 h free cancellation, 14 days ahead
-R=$(as "$OWN" "select update_club_settings('$C', '00:00', '23:30', 30, 60, 120, 12, 10, 14, 'by the port', '$TOWN', 34.25, 35.66)")
+# 2. the owner sets the booking rules: 30-minute grid, 60-120 min bookings, 14 days ahead; the cancellation notice stays
+#    at the default, 6 h (Paul, 16 Dec: 6 h is the default; 168 h is only the ceiling)
+D6=$(db "select cancel_cutoff_hours from clubs where id = '$C'")
+ok "P0b a new club starts with the default 6 h free-cancellation notice" "$( [ "$D6" = 6 ] && echo yes)" "$D6"
+R=$(as "$OWN" "select update_club_settings('$C', '00:00', '23:30', 30, 60, 120, 6, 10, 14, 'by the port', '$TOWN', 34.25, 35.66)")
 as "$OWN" "insert into courts (club_id, name, sport) values ('$C', 'Court 1', 'padel')" >/dev/null
 P=$(as "$OWN" "select set_club_base_prices('$C', 20, '[]'::jsonb, true)")
 B=$(db "select coalesce(club_publish_blockers('$C'), 'none')")
@@ -40,31 +43,33 @@ R2=$(as "$OWN" "select club_set_published('$C', true, null)")
 ok "P1 the owner configures the rules and publishes once every step is done" "$( [ "$B" = none ] && [ "$(db "select active from clubs where id = '$C'")" = t ] && echo yes)" "settings: $R / prices: $P / blockers: $B / publish: $R2"
 COURT=$(db "select id from courts where club_id = '$C'")
 ROW=$(db "select slot_minutes || '|' || min_booking_minutes || '|' || max_booking_minutes || '|' || cancel_cutoff_hours || '|' || booking_window_days || '|' || payment_mode from clubs where id = '$C'")
-ok "P2 what the club page shows comes from the club row: 30-min grid, 60-120 min, 12 h, 14 days, pay at the club" "$( [ "$ROW" = "30|60|120|12|14|at_desk" ] && echo yes)" "$ROW"
+ok "P2 what the club page shows comes from the club row: 30-min grid, 60-120 min, 6 h, 14 days, pay at the club" "$( [ "$ROW" = "30|60|120|6|14|at_desk" ] && echo yes)" "$ROW"
 
 # start times on the club's grid, in Beirut, inside 00:00-23:30
 at() { db "select to_char(date_trunc('hour', now() + interval '$1') + case when extract(hour from (date_trunc('hour', now() + interval '$1')) at time zone 'Asia/Beirut') >= 22 then interval '3 hours' else interval '0' end, 'YYYY-MM-DD\"T\"HH24:MI:SSOF')"; }
 book() { as "$PL" "select booking_id from book_at_desk('$COURT', '$1'::timestamptz, '$1'::timestamptz + interval '$2', gen_random_uuid())"; }
+ahead() { db "select round(extract(epoch from (start_at - now())) / 3600, 1) from bookings where id = '$1'"; }
 S=$(at "30 hours")
 ok "P3 a booking shorter than the club's 60 minutes is refused" "$(has "$(book "$S" "30 minutes")" bad_duration && echo yes)" "$(book "$S" "30 minutes")"
 ok "P4 a booking longer than the club's 120 minutes is refused" "$(has "$(book "$S" "150 minutes")" bad_duration && echo yes)" "$(book "$S" "150 minutes")"
 FAR=$(at "20 days")
 ok "P5 a booking beyond the club's 14-day window is refused" "$(R=$(book "$FAR" "60 minutes"); echo "$R" | grep -qiE 'window|too_far|outside' && echo yes)" "$(book "$FAR" "60 minutes")"
-B1=$(book "$S" "60 minutes")
-ok "P6 a booking inside the rules is accepted, paid at the club, with the 12 h cut-off recorded on it" \
-   "$( [ "$(db "select cancel_cutoff_hours || '|' || status from bookings where id = '$B1'")" = "12|confirmed" ] && echo yes)" "$B1 / $(db "select cancel_cutoff_hours, status from bookings where id = '$B1'")"
-# the owner later lengthens the cut-off to 48 h: a booking made under 12 h keeps 12 h (the lesser of the two applies)
-as "$OWN" "select update_club_settings('$C', '00:00', '23:30', 30, 60, 120, 48, 10, 14, 'by the port', '$TOWN', 34.25, 35.66)" >/dev/null
-as "$PL" "select cancel_booking('$B1')" >/dev/null
-ok "P7 a later, stricter cut-off never applies to an earlier booking: cancelled ~30 h before under its 12 h rule, nothing owed" \
+# Aux's functional cancellation case (localdbBookingPolicy, adopted): the notice goes from 6 h to 24 h; a booking made
+# under 6 h and cancelled 7-23 h ahead owes nothing; one made under 24 h and cancelled as far ahead is late
+B1=$(book "$(at "11 hours")" "60 minutes")
+ok "P6 a booking inside the rules is accepted, paid at the club, with the 6 h notice recorded on it" \
+   "$( [ "$(db "select cancel_cutoff_hours || '|' || status from bookings where id = '$B1'")" = "6|confirmed" ] && echo yes)" "$B1 / $(db "select cancel_cutoff_hours, status from bookings where id = '$B1'")"
+as "$OWN" "select update_club_settings('$C', '00:00', '23:30', 30, 60, 120, 24, 10, 14, 'by the port', '$TOWN', 34.25, 35.66)" >/dev/null
+H1=$(ahead "$B1"); as "$PL" "select cancel_booking('$B1')" >/dev/null
+ok "P7 the owner moves the notice to 24 h: the earlier 6 h booking, cancelled ${H1} h ahead (7-23 h), owes nothing (the shorter notice applies)" \
    "$( [ "$(db "select status || '|' || cancel_owes from bookings where id = '$B1'")" = "cancelled|false" ] && echo yes)" "$(db "select status, cancel_owes, cancel_cutoff_hours from bookings where id = '$B1'")"
-S2=$(at "33 hours"); B2=$(book "$S2" "60 minutes"); as "$PL" "select cancel_booking('$B2')" >/dev/null
-ok "P8 a booking made under the new 48 h rule, cancelled ~33 h before: late, the player owes it (as the page now says)" \
-   "$( [ "$(db "select cancel_cutoff_hours || '|' || status || '|' || cancel_owes from bookings where id = '$B2'")" = "48|cancelled|true" ] && echo yes)" "$B2 / $(db "select cancel_cutoff_hours, status, cancel_owes from bookings where id = '$B2'")"
-S3=$(at "40 hours"); B3=$(book "$S3" "60 minutes")
+B2=$(book "$(at "12 hours")" "60 minutes"); H2=$(ahead "$B2"); as "$PL" "select cancel_booking('$B2')" >/dev/null
+ok "P8 a booking made under the 24 h notice, cancelled ${H2} h ahead: late, the player owes it (as the page now says)" \
+   "$( [ "$(db "select cancel_cutoff_hours || '|' || status || '|' || cancel_owes from bookings where id = '$B2'")" = "24|cancelled|true" ] && echo yes)" "$B2 / $(db "select cancel_cutoff_hours, status, cancel_owes from bookings where id = '$B2'")"
+B3=$(book "$(at "13 hours")" "60 minutes")
 as "$OWN" "select update_club_settings('$C', '00:00', '23:30', 30, 60, 120, 6, 10, 14, 'by the port', '$TOWN', 34.25, 35.66)" >/dev/null
-as "$PL" "select cancel_booking('$B3')" >/dev/null
-ok "P9 a later, more lenient cut-off (6 h) benefits an earlier 48 h booking: cancelled ~40 h before, nothing owed" \
+H3=$(ahead "$B3"); as "$PL" "select cancel_booking('$B3')" >/dev/null
+ok "P9 back to 6 h: an earlier 24 h booking, cancelled ${H3} h ahead, owes nothing (a more lenient notice benefits it)" \
    "$( [ "$(db "select status || '|' || cancel_owes from bookings where id = '$B3'")" = "cancelled|false" ] && echo yes)" "$(db "select status, cancel_owes, cancel_cutoff_hours from bookings where id = '$B3'")"
 R=$(as "$PL" "select update_club_settings('$C', '00:00', '23:30', 30, 60, 120, 0, 10, 14, 'x', '$TOWN', 34.25, 35.66)")
 R2=$($PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$OWN', false)" -c "select update_club_settings('$C', '00:00', '23:30', 30, 60, 120, 500, 10, 14, 'x', '$TOWN', 34.25, 35.66)" 2>&1 | grep -o 'clubs_cancel_cutoff_hours_max' | head -1)

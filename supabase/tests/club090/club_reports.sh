@@ -35,6 +35,12 @@ ok "C4 the club's own staff cannot report it (bad_target)" "$(has "$R" bad_targe
 R=$(anon "select report_content('club', '$C', 'spam', null)")
 ok "C5 signed out: refused" "$(has "$R" 'permission denied' && echo yes)" "$R"
 L=$(as "$ADM" "select count(*) from admin_reports('open') where target_kind = 'club'"); L2=$(as "$P" "select count(*) from admin_reports('open')")
+RID=$(db "select id from reports where target_kind = 'club' and status = 'open' limit 1")
+SL=$(as "$ADM" "select club_slug from admin_report_clubs(array['$RID']::uuid[])")
+ok "C6b the admin page reaches the club through the report's own club id (admin_report_clubs), not its text; a player cannot use it" "$( [ "$SL" = report-courts ] && has "$(as "$P" "select * from admin_report_clubs(array['$RID']::uuid[])")" forbidden && echo yes)" "$SL"
+db "update clubs set name = 'Renamed Courts', slug = 'renamed-courts' where id = '$C'" >/dev/null
+SL=$(as "$ADM" "select club_slug from admin_report_clubs(array['$RID']::uuid[])")
+ok "C6c after the club is renamed, the report still leads to it (the snapshot keeps the old text)" "$( [ "$SL" = renamed-courts ] && echo yes)" "$SL"
 ok "C6 the admin reports page lists it; a player cannot read reports" "$( [ "$L" = 1 ] && has "$L2" forbidden && echo yes)" "$L / $L2"
 RID=$(db "select id from reports where target_key = '$C'")
 R=$(as "$ADM" "select admin_resolve_report('$RID', 'actioned', 'club hidden after a call')")
