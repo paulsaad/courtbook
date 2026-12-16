@@ -1,0 +1,126 @@
+{
+ "Home": {
+  "onOpen": 7,
+  "foreground10min": 35,
+  "foregroundByFn": {
+   "unread_notice_counts": 35
+  },
+  "background10min": 0,
+  "backgroundByFn": {},
+  "onReturnToForeground": 8,
+  "afterClose10min": 0,
+  "afterCloseByFn": {}
+ },
+ "Courts": {
+  "onOpen": 3,
+  "foreground10min": 0,
+  "foregroundByFn": {},
+  "background10min": 0,
+  "backgroundByFn": {},
+  "onReturnToForeground": 3,
+  "afterClose10min": 0,
+  "afterCloseByFn": {}
+ },
+ "Games": {
+  "onOpen": 5,
+  "foreground10min": 0,
+  "foregroundByFn": {},
+  "background10min": 0,
+  "backgroundByFn": {},
+  "onReturnToForeground": 4,
+  "afterClose10min": 0,
+  "afterCloseByFn": {}
+ },
+ "Bookings": {
+  "onOpen": 2,
+  "foreground10min": 10,
+  "foregroundByFn": {
+   "my_reschedule_proposals": 10
+  },
+  "background10min": 0,
+  "backgroundByFn": {},
+  "onReturnToForeground": 2,
+  "afterClose10min": 0,
+  "afterCloseByFn": {}
+ },
+ "Messages": {
+  "onOpen": 2,
+  "foreground10min": 55,
+  "foregroundByFn": {
+   "unread_notice_counts": 35,
+   "my_conversations": 20
+  },
+  "background10min": 0,
+  "backgroundByFn": {},
+  "onReturnToForeground": 3,
+  "afterClose10min": 0,
+  "afterCloseByFn": {}
+ },
+ "Activity": {
+  "onOpen": 2,
+  "foreground10min": 10,
+  "foregroundByFn": {
+   "from:notifications": 10
+  },
+  "background10min": 0,
+  "backgroundByFn": {},
+  "onReturnToForeground": 2,
+  "afterClose10min": 0,
+  "afterCloseByFn": {}
+ },
+ "Chat": {
+  "onOpen": 4,
+  "foreground10min": 35,
+  "foregroundByFn": {
+   "unread_notice_counts": 35
+  },
+  "background10min": 0,
+  "backgroundByFn": {},
+  "onReturnToForeground": 5,
+  "afterClose10min": 0,
+  "afterCloseByFn": {}
+ },
+ "Game": {
+  "onOpen": 5,
+  "foreground10min": 10,
+  "foregroundByFn": {
+   "match_photo_versions": 10
+  },
+  "background10min": 0,
+  "backgroundByFn": {},
+  "onReturnToForeground": 5,
+  "afterClose10min": 0,
+  "afterCloseByFn": {}
+ },
+ "Desk overview": {
+  "onOpen": 10,
+  "foreground10min": 50,
+  "foregroundByFn": {
+   "club_courts_free_now": 10,
+   "club_overview": 10,
+   "desk_bookings": 10,
+   "from:blocks": 10,
+   "desk_marks": 10
+  },
+  "background10min": 0,
+  "backgroundByFn": {},
+  "onReturnToForeground": 10,
+  "afterClose10min": 0,
+  "afterCloseByFn": {}
+ },
+ "Desk calendar": {
+  "onOpen": 8,
+  "foreground10min": 230,
+  "foregroundByFn": {
+   "desk_day_version": 200,
+   "desk_marks": 10,
+   "desk_bookings": 10,
+   "from:blocks": 10
+  },
+  "background10min": 0,
+  "backgroundByFn": {},
+  "onReturnToForeground": 9,
+  "afterClose10min": 0,
+  "afterCloseByFn": {}
+ }
+}
