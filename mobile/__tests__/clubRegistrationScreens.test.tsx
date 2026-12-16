@@ -1,10 +1,11 @@
 /**
- * WS2/WS3 (16 Dec): the registration screens against a fake server that answers like 0151 (the real contract is
- * proven in localdbClubApplications). Form → draft → review → send; status texts; changes requested; approved → club
- * mode; withdrawn; Profile's entry; and "not available yet" before 0151 is on the server.
+ * The registration screens against a fake server that answers like Main's 0150 (#511): steps 1–3, revision-checked
+ * submit, withdraw, claimable_clubs, missing as a comma list. The real 0150 is proven in localdb0150App and
+ * localdb0150Review. Form → draft → review → send; statuses; approved → that club in club mode; withdraw; Profile's
+ * entry; "not available yet" before 0150.
  */
 type App = Record<string, unknown>;
-const mockServer = { available: true, apps: [] as App[], calls: [] as { fn: string; args: Record<string, unknown> }[] };
+const mockServer = { available: true, apps: [] as App[], calls: [] as { fn: string; args: Record<string, unknown> }[], staleSave: false };
 const mockNav = { push: jest.fn(), replace: jest.fn(), params: {} as Record<string, string> };
 jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockNav.push(...a), replace: (...a: unknown[]) => mockNav.replace(...a) },
   useLocalSearchParams: () => mockNav.params, usePathname: () => "/register-club" }));
@@ -14,37 +15,43 @@ jest.mock("../lib/sports", () => ({ useSports: () => [{ code: "padel", name: "Pa
 jest.mock("../lib/clubDirectory", () => ({ useAreaList: () => ({ data: [{ code: "north", name_en: "North", districts: [{ code: "batroun", name_en: "Batroun" }] }], isError: false }) }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}), impactAsync: jest.fn(async () => {}), notificationAsync: jest.fn(async () => {}) }));
 jest.mock("../components/MapPointPicker", () => ({ MapPointPicker: () => null }));
-// 0151 v2 rules: a registration number OR a public reference; the owner's name and phone when the owner authorised the applicant
-const missing = (a: App) => ["club_name", "sports", "town", "address", "contact_phone", "applicant_role", "verification", "owner_details", "declaration"].filter((k) =>
-  k === "sports" ? !(a.sports as string[] | undefined)?.length : k === "town" ? !a.town_id : k === "declaration" ? !a.declared
-    : k === "verification" ? !a.verification_ref && !a.public_reference
-    : k === "owner_details" ? a.applicant_role === "manager_authorized" && (!a.owner_name || !a.owner_phone) : !a[k]);
-const view = (a: App) => ({ ...a, missing: missing(a), editable: a.status === "draft" || a.status === "changes_requested" });
+// 0150's club_application_missing, for the fields this fake keeps
+const missing = (a: App) => [
+  ...(a.kind === "claim" ? [] : [!a.club_name && "club_name", !(a.sports as string[] | undefined)?.length && "sports", !a.address && !a.town_id && "address", !a.phone && "phone"]),
+  !a.applicant_name && "applicant_name", !a.applicant_phone && "applicant_phone", !a.relationship && "relationship", !a.verification_method && "verification_method", !a.evidence && "evidence",
+].filter(Boolean).join(", ") || null;
+const STEP: Record<number, string[]> = { 1: ["kind", "club_name", "sports", "description"], 2: ["town_id", "address", "lat", "lng", "phone", "email", "website", "social"],
+  3: ["applicant_name", "applicant_phone", "relationship", "verification_method", "evidence"] };
+const full = (a: App) => ({ ...a, missing: missing(a) });
 jest.mock("../lib/supabase", () => ({
   supabase: {
-    from: (table: string) => table === "clubs"
-      ? { select: () => ({ eq: () => ({ ilike: (_c: string, q: string) => ({ order: () => ({ limit: async () => ({ data: q.includes("Ced") ? [{ id: "club-9", name: "Cedars Padel", towns: { name_en: "Batroun" } }] : [], error: null }) }) }) }) }) }
-      : { select: () => ({ eq: () => ({ order: async () => ({ data: [{ id: "t-1", name_en: "Batroun" }], error: null }) }) }) },
+    from: (t: string) => t === "towns"
+      ? { select: () => ({ eq: () => ({ order: async () => ({ data: [{ id: "t-1", name_en: "Batroun" }], error: null }) }), in: async () => ({ data: [{ id: "t-1", name_en: "Batroun" }], error: null }) }) }
+      : { select: () => ({}) },
     rpc: async (fn: string, args: Record<string, unknown> = {}) => {
       mockServer.calls.push({ fn, args });
       if (!mockServer.available) return { data: null, error: { code: "PGRST202", message: `Could not find the function public.${fn}` } };
-      if (fn === "my_club_applications") return { data: mockServer.apps.map(view), error: null };
-      if (fn === "save_club_application") {
-        const f = args.p_fields as App;
+      if (fn === "my_club_applications") return { data: mockServer.apps.map((a) => ({ id: a.id, status: a.status })), error: null };
+      if (fn === "my_club_application") return { data: full(mockServer.apps.find((x) => x.id === args.p_id)!), error: null };
+      if (fn === "claimable_clubs") return { data: [{ slug: "cedars-padel", name: "Cedars Padel", town: "Batroun" }, { slug: "other", name: "Other Club", town: null }], error: null };
+      if (fn === "club_application_save") {
+        const d = args.p_data as App;
         let a = mockServer.apps.find((x) => x.id === args.p_id);
-        if (a && a.version !== args.p_version) return { data: null, error: { message: "changed_elsewhere" } };
-        if (!a) { a = { id: "app-1", status: "draft", version: 1, sports: [], declared: false, town: null, kind: f.kind ?? "new_club", target_club_id: f.target_club_id ?? null }; mockServer.apps.unshift(a); }
-        else a.version = (a.version as number) + 1;
-        Object.assign(a, f, f.town_id ? { town: { name_en: "Batroun", district_code: "batroun" } } : {});
-        return { data: view(a), error: null };
+        if (a && mockServer.staleSave && d.revision !== undefined && d.revision !== a.revision) return { data: null, error: { message: "stale_revision" } };
+        if (!a) { a = { id: "app-1", status: "draft", revision: 0, kind: "new_club", sports: [], verification_code: "AB12CD34", created_at: "2026-12-16T10:00:00Z" }; mockServer.apps.unshift(a); }
+        for (const k of STEP[args.p_step as number]) if (k in d) a[k] = d[k] === "" ? null : d[k];
+        if (d.target_club_slug) Object.assign(a, { target_club_slug: d.target_club_slug, club_name: "Cedars Padel" });
+        if (mockServer.staleSave) a.revision = (a.revision as number) + 1;   // the edit revision Main is asked to add
+        return { data: { id: a.id, status: a.status, revision: a.revision, missing: missing(a) }, error: null };
       }
-      if (fn === "submit_club_application") {
+      if (fn === "club_application_submit") {
         const a = mockServer.apps.find((x) => x.id === args.p_id)!;
-        if (missing(a).length) return { data: null, error: { message: "incomplete" } };
-        Object.assign(a, { status: "submitted", version: (a.version as number) + 1 });
-        return { data: view(a), error: null };
+        if (a.revision !== args.p_revision) return { data: null, error: { message: "stale_revision" } };
+        if (missing(a)) return { data: null, error: { message: "application_incomplete" } };
+        Object.assign(a, { status: "submitted", revision: (a.revision as number) + 1 });
+        return { data: { status: "submitted", revision: a.revision, replayed: false }, error: null };
       }
-      if (fn === "withdraw_club_application") { const a = mockServer.apps.find((x) => x.id === args.p_id)!; Object.assign(a, { status: "withdrawn" }); return { data: view(a), error: null }; }
+      if (fn === "club_application_withdraw") { Object.assign(mockServer.apps.find((x) => x.id === args.p_id)!, { status: "withdrawn" }); return { data: "withdrawn", error: null }; }
       return { data: null, error: { message: "unexpected " + fn } };
     },
   },
@@ -58,11 +65,14 @@ import ApplicationScreen from "../app/club-applications/[id]";
 import { ClubOwnerEntry } from "../components/ClubOwnerEntry";
 
 let qc: QueryClient;
-beforeEach(() => { qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }); mockServer.available = true; mockServer.apps = []; mockServer.calls = []; mockNav.push.mockReset(); mockNav.replace.mockReset(); mockNav.params = {}; });
+beforeEach(() => { qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }); mockServer.available = true; mockServer.apps = []; mockServer.calls = []; mockServer.staleSave = false; mockNav.push.mockReset(); mockNav.replace.mockReset(); mockNav.params = {}; });
 const wrap = (el: React.ReactElement) => <QueryClientProvider client={qc}>{el}</QueryClientProvider>;
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); await act(async () => {}); };
+const saves = () => mockServer.calls.filter((c) => c.fn === "club_application_save").map((c) => c.args);
+const COMPLETE = { kind: "new_club", club_name: "Cedar Padel", sports: ["padel"], town_id: "t-1", address: "Main road", phone: "+96170123456",
+  applicant_name: "Rami", applicant_phone: "+9613222333", relationship: "owner", verification_method: "club_phone_callback", evidence: "Google Maps listing" };
 
-it("the form: fill, Review → one draft with exactly what was typed, then the review screen", async () => {
+it("the form: fill, Review → the three 0150 steps with exactly what was typed (request id on the first), then the review screen", async () => {
   await render(wrap(<RegisterClub />));
   expect(await screen.findByTestId("register-club")).toBeTruthy();
   await fireEvent.changeText(screen.getByTestId("reg-name"), "Cedar Padel");
@@ -71,43 +81,91 @@ it("the form: fill, Review → one draft with exactly what was typed, then the r
   await screen.findByTestId("reg-town-t-1"); await press("reg-town-t-1");
   await fireEvent.changeText(screen.getByTestId("reg-address"), "Main road");
   await fireEvent.changeText(screen.getByTestId("reg-phone"), "+961 70 123 456");
+  await fireEvent.changeText(screen.getByTestId("reg-applicant-name"), "Rami Haddad");
+  await fireEvent.changeText(screen.getByTestId("reg-applicant-phone"), "+961 3 222 333");
   await press("reg-role-owner");
-  await fireEvent.changeText(screen.getByTestId("reg-ref"), "CR-1");
-  await press("reg-declare");
+  await press("reg-method-club_phone_callback");
+  await fireEvent.changeText(screen.getByTestId("reg-evidence"), "Google Maps: Cedar Padel, +961 6 740 000");
   await press("reg-review");
-  const saves = mockServer.calls.filter((c) => c.fn === "save_club_application");
-  expect(saves).toHaveLength(1);
-  expect(saves[0].args).toMatchObject({ p_id: null, p_version: null, p_fields: { club_name: "Cedar Padel", sports: ["padel"], town_id: "t-1", address: "Main road",
-    contact_phone: "+961 70 123 456", applicant_role: "owner", verification_ref: "CR-1", declared: true } });
-  expect(typeof saves[0].args.p_request).toBe("string");
+  const s = saves();
+  expect(s.map((x) => [x.p_id, x.p_step])).toEqual([[null, 1], ["app-1", 2], ["app-1", 3]]);
+  expect(s[0].p_data).toMatchObject({ kind: "new_club", club_name: "Cedar Padel", sports: ["padel"] });
+  expect(typeof (s[0].p_data as App).request_id).toBe("string");
+  expect(s[1].p_data).toMatchObject({ town_id: "t-1", address: "Main road", phone: "+961 70 123 456" });
+  expect(s[2].p_data).toMatchObject({ applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship: "owner",
+    verification_method: "club_phone_callback", evidence: "Google Maps: Cedar Padel, +961 6 740 000" });
   expect(mockNav.replace).toHaveBeenCalledWith("/club-applications/app-1");
 });
 
-it("Save draft twice: the second save updates the same draft (id + version), never a second one", async () => {
+it("Save draft twice: the second save continues the same draft, never a second one", async () => {
   await render(wrap(<RegisterClub />));
   await screen.findByTestId("register-club");
   await fireEvent.changeText(screen.getByTestId("reg-name"), "A");
   await press("reg-save");
   await fireEvent.changeText(screen.getByTestId("reg-name"), "AB");
   await press("reg-save");
-  const saves = mockServer.calls.filter((c) => c.fn === "save_club_application").map((c) => [c.args.p_id, c.args.p_version]);
-  expect(saves).toEqual([[null, null], ["app-1", 1]]);
+  expect(saves().filter((x) => x.p_step === 1).map((x) => x.p_id)).toEqual([null, "app-1"]);
   expect(mockServer.apps).toHaveLength(1);
+  expect(mockServer.apps[0].club_name).toBe("AB");
   expect(screen.getByTestId("reg-saved")).toBeTruthy();
 });
 
-it("review: an incomplete draft lists what is missing and Send is disabled; complete → Send → In review", async () => {
-  mockServer.apps = [{ id: "app-1", status: "draft", version: 1, club_name: "Cedar Padel", sports: ["padel"], declared: false, town: null }];
+it("authorised manager: the screen says MatchSlot confirms with the owner; the page-code method shows the code to post", async () => {
+  mockServer.apps = [{ id: "app-1", status: "draft", revision: 0, ...COMPLETE, relationship: "authorized_manager", verification_method: "official_page_code",
+    evidence: "https://instagram.com/cedarpadel", verification_code: "AB12CD34", created_at: "2026-12-16T10:00:00Z" }];
+  mockNav.params = { id: "app-1" };
+  const r = await render(wrap(<RegisterClub />));
+  await screen.findByTestId("register-club");
+  expect(screen.getByText("MatchSlot confirms with the owner directly before giving access.")).toBeTruthy();
+  await r.unmount();
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await render(wrap(<ApplicationScreen />));
+  expect(await screen.findByText("Your code: AB12CD34")).toBeTruthy();
+});
+
+it("cross-device: a save refused as stale (once 0150 checks the edit revision) reloads the server's version and says so", async () => {
+  mockServer.staleSave = true;
+  await render(wrap(<RegisterClub />));
+  await screen.findByTestId("register-club");
+  await fireEvent.changeText(screen.getByTestId("reg-name"), "Cedar Padel");
+  await press("reg-save");                                            // draft made here (revision 3 after three steps)
+  Object.assign(mockServer.apps[0], { club_name: "Cedar Padel Club", address: "Old souk road", revision: 9 });   // another device saved
+  await fireEvent.changeText(screen.getByTestId("reg-name"), "Cedar Padel (typed here)");
+  await press("reg-save");
+  expect(await screen.findByTestId("reg-reloaded")).toBeTruthy();
+  expect(screen.getByTestId("reg-name").props.value).toBe("Cedar Padel Club");
+  expect(screen.getByTestId("reg-address").props.value).toBe("Old souk road");
+  expect(mockServer.apps[0]).toMatchObject({ club_name: "Cedar Padel Club", revision: 9 });   // nothing overwritten
+  await press("reg-save");
+  expect(saves().at(-3)!.p_data).toMatchObject({ club_name: "Cedar Padel Club", revision: 9 });
+});
+
+it("claim: searches the claimable clubs, saves a claim by slug; the kind is fixed once saved", async () => {
+  await render(wrap(<RegisterClub />));
+  await screen.findByTestId("register-club");
+  await press("reg-claim");
+  expect(screen.queryByTestId("reg-name")).toBeNull();
+  await fireEvent.changeText(screen.getByTestId("reg-claim-search"), "ced");
+  await screen.findByTestId("reg-claim-cedars-padel");
+  expect(screen.queryByTestId("reg-claim-other")).toBeNull();
+  await press("reg-claim-cedars-padel");
+  await press("reg-save");
+  expect(saves()[0].p_data).toMatchObject({ kind: "claim", target_club_slug: "cedars-padel" });
+  expect(screen.queryByTestId("reg-claim")).toBeNull();
+});
+
+it("review: an incomplete draft lists what is missing and Send is disabled; complete → Send (with its revision) → In review", async () => {
+  mockServer.apps = [{ id: "app-1", status: "draft", revision: 0, kind: "new_club", club_name: "Cedar Padel", sports: ["padel"], created_at: "2026-12-16T10:00:00Z" }];
   mockNav.params = { id: "app-1" };
   await render(wrap(<ApplicationScreen />));
   expect(await screen.findByTestId("app-missing")).toBeTruthy();
-  expect(screen.getByText(/Still needed: Town, Address, Contact phone, Your role at the club, A registration or licence number, or where MatchSlot can find the club, Your declaration/)).toBeTruthy();
+  expect(screen.getByText(/Still needed: Town or address, Club phone, Your name, Your phone, Your role at the club, How MatchSlot can confirm the club, The details for that check/)).toBeTruthy();
   expect(screen.getByTestId("app-submit").props.accessibilityState.disabled).toBe(true);
-  Object.assign(mockServer.apps[0], { town_id: "t-1", town: { name_en: "Batroun" }, address: "Main road", contact_phone: "+96170", applicant_role: "owner", verification_ref: "CR-1", declared: true });
-  mockServer.apps[0].version = 2;                       // the server's row changed: the screen reloads it
+  Object.assign(mockServer.apps[0], COMPLETE);
   await act(async () => { await qc.invalidateQueries(); });
   await waitFor(() => expect(screen.queryByTestId("app-missing")).toBeNull());
   await press("app-submit");
+  expect(mockServer.calls.find((c) => c.fn === "club_application_submit")!.args).toEqual({ p_id: "app-1", p_revision: 0 });
   expect(await screen.findByText("In review")).toBeTruthy();
   expect(screen.queryByTestId("app-edit")).toBeNull();
 });
@@ -115,21 +173,20 @@ it("review: an incomplete draft lists what is missing and Send is disabled; comp
 it.each([
   ["changes_requested", "Changes requested", ["app-submit", "app-edit", "app-withdraw"], "Please add the street number."],
   ["rejected", "Not approved", [], "Not a sports club."],
-  ["approved", "Approved", ["app-setup"], null],
+  ["approved", "Approved", ["app-setup"], "Called the club; the owner confirmed."],
   ["withdrawn", "Withdrawn", [], null],
 ])("status %s: says %s, offers only the server-permitted actions, shows MatchSlot's message", async (status, label, actions, note) => {
-  mockServer.apps = [{ id: "app-1", status, version: 3, club_name: "Cedar Padel", sports: ["padel"], town_id: "t-1", town: { name_en: "Batroun" }, address: "x",
-    contact_phone: "+96170", applicant_role: "owner", verification_ref: "CR", declared: true, review_note: note, club_id: status === "approved" ? "c-1" : null }];
+  mockServer.apps = [{ id: "app-1", status, revision: 3, ...COMPLETE, decision_reason: note, club_slug: status === "approved" ? "cedar-padel" : null, created_at: "2026-12-16T10:00:00Z" }];
   mockNav.params = { id: "app-1" };
   await render(wrap(<ApplicationScreen />));
   expect(await screen.findByText(label)).toBeTruthy();
   for (const id of ["app-submit", "app-edit", "app-withdraw", "app-setup"]) expect(!!screen.queryByTestId(id)).toBe((actions as string[]).includes(id));
   if (note) expect(screen.getByText(note)).toBeTruthy();
-  if (status === "approved") { await press("app-setup"); expect(mockNav.push).toHaveBeenCalledWith({ pathname: "/desk", params: { club: "c-1" } }); }
+  if (status === "approved") { await press("app-setup"); expect(mockNav.push).toHaveBeenCalledWith({ pathname: "/desk", params: { club: "cedar-padel" } }); }
 });
 
 it("withdraw asks first; Keep it changes nothing; Withdraw withdraws", async () => {
-  mockServer.apps = [{ id: "app-1", status: "submitted", version: 2, club_name: "Cedar Padel", sports: ["padel"], declared: true, town: null }];
+  mockServer.apps = [{ id: "app-1", status: "submitted", revision: 1, ...COMPLETE, created_at: "2026-12-16T10:00:00Z" }];
   mockNav.params = { id: "app-1" };
   const alert = jest.spyOn(Alert, "alert");
   await render(wrap(<ApplicationScreen />));
@@ -137,20 +194,20 @@ it("withdraw asks first; Keep it changes nothing; Withdraw withdraws", async () 
   await press("app-withdraw");
   const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
   expect(buttons.map((b) => b.text)).toEqual(["Keep it", "Withdraw"]);
-  expect(mockServer.calls.some((c) => c.fn === "withdraw_club_application")).toBe(false);
+  expect(mockServer.calls.some((c) => c.fn === "club_application_withdraw")).toBe(false);
   await act(async () => { buttons[1].onPress!(); });
-  expect(mockServer.calls.filter((c) => c.fn === "withdraw_club_application")).toHaveLength(1);
+  expect(mockServer.calls.filter((c) => c.fn === "club_application_withdraw")).toHaveLength(1);
   alert.mockRestore();
 });
 
-it("Profile: 'Register a club' with no applications; the open one's status otherwise; hidden before 0151", async () => {
+it("Profile: 'Register a club' with no applications; the open one's status otherwise; hidden before 0150", async () => {
   const r = await render(wrap(<ClubOwnerEntry />));
   expect(await screen.findByText("Register a club")).toBeTruthy();
   await press("profile-club-owner");
   expect(mockNav.push).toHaveBeenCalledWith("/register-club");
   await r.unmount();
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  mockServer.apps = [{ id: "app-1", status: "submitted", version: 2, club_name: "Cedar Padel", sports: [], declared: true, town: null }];
+  mockServer.apps = [{ id: "app-1", status: "submitted", revision: 1, ...COMPLETE, created_at: "2026-12-16T10:00:00Z" }];
   const r2 = await render(wrap(<ClubOwnerEntry />));
   expect(await screen.findByText("Club applications")).toBeTruthy();
   expect(screen.getByText("Cedar Padel: In review")).toBeTruthy();
@@ -162,59 +219,8 @@ it("Profile: 'Register a club' with no applications; the open one's status other
   expect(screen.queryByTestId("profile-club-owner")).toBeNull();
 });
 
-it("before 0151: the form says 'Not available yet' instead of failing", async () => {
+it("before 0150: the form says 'Not available yet' instead of failing", async () => {
   mockServer.available = false;
   await render(wrap(<RegisterClub />));
   expect(await screen.findByText("Not available yet")).toBeTruthy();
-});
-
-it("v2: no registration number needed with a public listing; 'authorised by the owner' asks for the owner's name and phone", async () => {
-  await render(wrap(<RegisterClub />));
-  await screen.findByTestId("register-club");
-  expect(screen.queryByTestId("reg-owner-name")).toBeNull();
-  await press("reg-role-manager_authorized");
-  await fireEvent.changeText(screen.getByTestId("reg-owner-name"), "Georges Khoury");
-  await fireEvent.changeText(screen.getByTestId("reg-owner-phone"), "+961 3 111 222");
-  await fireEvent.changeText(screen.getByTestId("reg-public-ref"), "Google Maps: Cedar Padel, Batroun; landline +961 6 740 000");
-  await press("reg-save");
-  const save = mockServer.calls.find((c) => c.fn === "save_club_application")!;
-  expect(save.args.p_fields).toMatchObject({ applicant_role: "manager_authorized", owner_name: "Georges Khoury", owner_phone: "+961 3 111 222",
-    public_reference: "Google Maps: Cedar Padel, Batroun; landline +961 6 740 000", kind: "new_club" });
-  expect(save.args.p_fields).not.toHaveProperty("verification_ref", "CR-1");
-  expect(missing(mockServer.apps[0])).not.toContain("verification");
-  expect(missing(mockServer.apps[0])).not.toContain("owner_details");
-});
-
-it("cross-device conflict: a save refused as changed elsewhere reloads the server's version into the form and says so; the next save uses it", async () => {
-  await render(wrap(<RegisterClub />));
-  await screen.findByTestId("register-club");
-  await fireEvent.changeText(screen.getByTestId("reg-name"), "Cedar Padel");
-  await press("reg-save");                                        // draft v1 made on this phone
-  Object.assign(mockServer.apps[0], { club_name: "Cedar Padel Club", address: "Old souk road", version: 2 });   // edited on another device
-  await fireEvent.changeText(screen.getByTestId("reg-name"), "Cedar Padel (typed here)");
-  await press("reg-save");
-  expect(await screen.findByTestId("reg-reloaded")).toBeTruthy();
-  expect(screen.getByTestId("reg-name").props.value).toBe("Cedar Padel Club");          // the server's version, not the stale form
-  expect(screen.getByTestId("reg-address").props.value).toBe("Old souk road");
-  expect(mockServer.apps[0]).toMatchObject({ club_name: "Cedar Padel Club", version: 2 });   // nothing overwritten
-  await fireEvent.changeText(screen.getByTestId("reg-phone"), "+961 70 123 456");
-  await press("reg-save");
-  const saves = mockServer.calls.filter((c) => c.fn === "save_club_application");
-  expect(saves.at(-1)!.args).toMatchObject({ p_id: "app-1", p_version: 2, p_fields: { club_name: "Cedar Padel Club", address: "Old souk road", contact_phone: "+961 70 123 456" } });
-  expect(mockServer.apps[0].version).toBe(3);
-  expect(mockServer.apps).toHaveLength(1);
-});
-
-it("claim: 'My club is already on MatchSlot' searches active clubs and saves a claim for the chosen one", async () => {
-  await render(wrap(<RegisterClub />));
-  await screen.findByTestId("register-club");
-  await press("reg-claim");
-  await fireEvent.changeText(screen.getByTestId("reg-claim-search"), "Ced");
-  await screen.findByTestId("reg-claim-club-9");
-  await press("reg-claim-club-9");
-  expect(screen.getByTestId("reg-claim-current")).toBeTruthy();
-  expect(screen.getByTestId("reg-name").props.value).toBe("Cedars Padel");
-  await press("reg-save");
-  expect(mockServer.calls.find((c) => c.fn === "save_club_application")!.args.p_fields).toMatchObject({ kind: "claim_existing", target_club_id: "club-9" });
-  expect(screen.queryByTestId("reg-claim")).toBeNull();          // kind is fixed once saved
 });

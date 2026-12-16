@@ -106,7 +106,7 @@ function Settings() {
 }
 
 /**
- * Publish / hide (owner, 0151 v2 owner_publish_club): offered once MatchSlot approved the club. The database checks every
+ * Publish / hide (owner, 0150's club_set_published): offered once MatchSlot approved the club. The database checks every
  * required item again at that moment and says what is missing; hiding asks for a short reason and keeps bookings valid.
  */
 function Publish({ state, missing, onDone }: { state: string; missing: number; onDone: () => void }) {

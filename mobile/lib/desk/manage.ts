@@ -3,7 +3,7 @@ import type { RpcClient } from "./source";
 /**
  * Club management from the phone (16 Dec, Paul's decision 3): courts, prices, club information, contact and publication,
  * through the SAME server paths as the website (ClubSettings / ClubVenue: courts under RLS for managers and owners,
- * set_club_base_prices, set_club_venue, set_club_contact) and 0151's owner_publish_club. Every rule is the server's:
+ * set_club_base_prices, set_club_venue, set_club_contact) and 0150's club_set_published (#511, the owner publishes). Every rule is the server's:
  * the phone offers, the server decides (rank, readiness, overlaps), and every refusal comes back in words.
  */
 export type Done<T = null> = { ok: true; value: T } | { ok: false; code: string; text: string };
@@ -35,13 +35,13 @@ const WORDS: Record<string, string> = {
   bad_contact: "Check the phone number and e-mail.",
   club_not_ready: "Not everything required is in place yet. Complete the checklist, then publish.",
   club_not_approved: "MatchSlot hasn't approved this club yet.",
-  not_self_service_club: "This club is published by MatchSlot. Contact MatchSlot to publish it.",
+  not_found: "Only the club's owner can publish or hide it.",
   reason_required: "Say briefly why you're hiding the club.",
   suspended: "This account is suspended. Contact MatchSlot support.",
   network: "Couldn't reach MatchSlot. Check your connection and try again.",
 };
 function refused(error: unknown): { ok: false; code: string; text: string } {
-  const e = (error ?? {}) as { message?: string; code?: string };
+  const e = (error ?? {}) as { message?: string; code?: string; details?: string };
   const msg = e.message ?? "";
   // a check constraint (23514): name what to fix by the constraint's subject, never the database's wording
   const cn = /constraint "([a-z0-9_]+)"/.exec(msg)?.[1] ?? "";   // the constraint's own name, never the rest of the sentence
@@ -49,7 +49,9 @@ function refused(error: unknown): { ok: false; code: string; text: string } {
   let code = check ?? (e.code === "23505" ? "duplicate_name" : e.code === "42501" ? "forbidden"
     : Object.keys(WORDS).find((k) => msg === k || msg.startsWith(k + ":") || msg.startsWith(k + " ")) ?? (msg.includes("Network request failed") ? "network" : "unknown"));
   if (code === "unknown" && /row-level security/i.test(msg)) code = "forbidden";
-  const detail = code === "club_not_ready" && msg.includes(":") ? ` Missing: ${msg.slice(msg.indexOf(":") + 1).trim()}.` : "";
+  // 0150 puts the missing items in the error's detail; an older server put them after a colon in the message
+  const list = e.details || (msg.includes(":") ? msg.slice(msg.indexOf(":") + 1).trim() : "");
+  const detail = code === "club_not_ready" && list ? ` Missing: ${list}.` : "";
   return { ok: false, code, text: (WORDS[code] ?? "Couldn't save. Try again.") + detail };
 }
 async function guard<T>(f: () => PromiseLike<{ data: unknown; error: unknown }>, map: (d: unknown) => T): Promise<Done<T>> {
@@ -96,7 +98,8 @@ export function saveContact(c: RpcClient, club: string, phone: string, email: st
   return guard(() => c.rpc("set_club_contact", { p_club: club, p_phone: phone, p_email: email }), () => null);
 }
 export function publishClub(c: RpcClient, club: string, published: boolean, reason?: string): Promise<Done> {
-  return guard(() => c.rpc("owner_publish_club", { p_club: club, p_published: published, ...(reason ? { p_reason: reason } : {}) }), () => null);
+  // 0150 (#511): the owner's own call; a non-owner is answered not_found (said as "only the owner")
+  return guard(() => c.rpc("club_set_published", { p_club: club, p_published: published, ...(reason ? { p_reason: reason } : {}) }), () => null);
 }
 
 /**

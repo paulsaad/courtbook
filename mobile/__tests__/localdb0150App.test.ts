@@ -1,0 +1,147 @@
+/**
+ * Self-service registration through the APP's own code against Main's numbered 0150 (#511) on a REAL local database
+ * (0.9.0 schema + club090 fixture + 0150): lib/clubApplications (three steps, request id, submit by revision,
+ * withdraw, reads), MatchSlot's decision (admin call), club mode's memberships for an owner of several clubs, and the
+ * whole onboarding from the phone (lib/desk/manage) through to the owner publishing and hiding. LOCAL ONLY.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
+import { LocalDb, dbName, PEOPLE, U } from "./fixtures/localdb/pgrest";
+import { readMyApplications, saveApplication, submitApplication, withdrawApplication, newRequestId, searchClubsToClaim, ApplicationError, type ApplicationFields } from "../lib/clubApplications";
+import { serverSource, type RpcClient } from "../lib/desk/source";
+import { addCourt, setCourtActive, setBasePrices, saveVenue, saveContact, publishClub, readCourts, saveLocation, saveSettings, readClubProfile, readPriceRules, updateCourt } from "../lib/desk/manage";
+import { formFrom } from "../app/desk/prices";
+
+const TEMPLATE = dbName();
+const d = TEMPLATE ? describe : describe.skip;
+jest.setTimeout(180_000);
+const SCRATCH = "aux_0150_app";
+let db: LocalDb;
+const A = U(7), NEW = "c9000000-0000-4000-8000-00000000b003", PL = PEOPLE.player, ADMIN = PEOPLE.admin, MULTI = PEOPLE.manager;
+let TOWN = "";
+
+beforeAll(async () => {
+  if (!TEMPLATE) return;
+  db = await LocalDb.copy(TEMPLATE, SCRATCH);
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
+  for (const [id, mail] of [[A, "app.a@club090.test"], [NEW, "new@club090.test"]]) {
+    await db.sql(`insert into auth.users (id, email) values ($1, $2) on conflict do nothing`, [id, mail]);
+    await db.sql(`update profiles set name = 'Person', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = $1`, [id]);
+  }
+  [{ id: TOWN }] = await db.sql<{ id: string }>(`select id from towns order by name_en limit 1`);
+});
+afterAll(async () => { if (TEMPLATE) { await db.end(); await LocalDb.drop(SCRATCH); } });
+
+const rpc = (sub: string) => (fn: string, args?: Record<string, unknown>) => db.client(sub).rpc(fn, args ?? {});
+const noTowns = async () => new Map<string, string>();
+const FULL = (name: string, extra: ApplicationFields = {}): ApplicationFields => ({ kind: "new_club", club_name: name, sports: ["padel"], town_id: TOWN, address: "Main road",
+  phone: "+961 70 123 456", applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship: "owner",
+  verification_method: "club_phone_callback", evidence: "Listed on Google Maps with landline +961 6 123 456", ...extra });
+async function sent(sub: string, f: ApplicationFields) {
+  const s = await saveApplication(rpc(sub), { id: null, revision: null, request: newRequestId() }, f);
+  const r = await submitApplication(rpc(sub), { id: s.id, revision: s.revision });
+  return { id: s.id, revision: r.revision };
+}
+async function decide(a: { id: string; revision: number }, decision = "approve") {
+  const r = await db.client(ADMIN).rpc("admin_decide_club_application", { p_id: a.id, p_decision: decision, p_reason: "Called the club landline from its public listing.",
+    p_revision: a.revision, ...(decision === "approve" ? { p_verified_by: "club_phone_callback" } : {}) });
+  return r.error ? (r.error as { message: string }).message : "ok";
+}
+async function clubIdOf(sub: string, app: string) {
+  const r = await readMyApplications(rpc(sub), noTowns);
+  const slug = r.kind === "ok" ? r.value.find((x) => x.id === app)?.club_slug : null;
+  return (await db.sql<{ id: string }>(`select id from clubs where slug = $1`, [slug]))[0].id;
+}
+
+d("0150 through the app's code", () => {
+  it("save in three steps (one request id, retried: one draft), read back exactly, submit by revision, withdraw", async () => {
+    const req = newRequestId();
+    const f = FULL("App Club");
+    // review: simultaneous saves with ONE request id (0150 refuses the loser; the app's one retry finds the same draft)
+    const outs = await Promise.all(Array.from({ length: 6 }, () => saveApplication(rpc(A), { id: null, revision: null, request: req }, f)));
+    expect(new Set(outs.map((o) => o.id)).size).toBe(1);
+    const x = outs[0];
+    expect((await db.sql<{ n: number }>(`select count(*)::int n from club_applications where applicant = $1`, [A]))[0].n).toBe(1);
+    const r = await readMyApplications(rpc(A), noTowns);
+    const app = r.kind === "ok" ? r.value.find((v) => v.id === x.id)! : null;
+    expect(app).toMatchObject({ status: "draft", kind: "new_club", club_name: "App Club", sports: ["padel"], town_id: TOWN, address: "Main road", phone: "+961 70 123 456",
+      applicant_name: "Rami Haddad", relationship: "owner", verification_method: "club_phone_callback", missing: [], editable: true });
+    expect(app!.verification_code).toMatch(/^[0-9A-F]{8}$/);
+    await expect(submitApplication(rpc(A), { id: x.id, revision: app!.revision + 1 })).rejects.toMatchObject({ code: "stale_revision" });
+    expect(await submitApplication(rpc(A), { id: x.id, revision: app!.revision })).toMatchObject({ status: "submitted" });
+    expect(await withdrawApplication(rpc(A), x.id)).toBe("withdrawn");
+  });
+
+  it("an incomplete draft cannot be sent, and says what is missing; refusals come back as words", async () => {
+    const s = await saveApplication(rpc(A), { id: null, revision: null, request: newRequestId() }, { kind: "new_club", club_name: "Half Club", sports: ["padel"] });
+    const r = await readMyApplications(rpc(A), noTowns);
+    expect(r.kind === "ok" && r.value.find((v) => v.id === s.id)!.missing).toEqual(["address", "phone", "applicant_name", "applicant_phone", "relationship", "verification_method", "evidence"]);
+    await expect(submitApplication(rpc(A), { id: s.id, revision: s.revision })).rejects.toBeInstanceOf(ApplicationError);
+    await expect(saveApplication(rpc(A), { id: s.id, revision: s.revision, request: "x" }, { ...FULL("Half Club"), website: "http://not-https.example" })).rejects.toMatchObject({ code: "bad_value" });
+  });
+
+  it("claims: the phone's search lists only claimable clubs (real, without an owner)", async () => {
+    await db.sql(`insert into clubs (name, slug, timezone, active, is_demo) values ('Claimable Real Club', 'claimable-real', 'Asia/Beirut', true, false)`);
+    const found = await searchClubsToClaim("claimable", rpc(A));
+    expect(found.map((c) => c.slug)).toEqual(["claimable-real"]);
+    expect((await searchClubsToClaim("cedars", rpc(A))).length).toBe(0);   // demo / owned fixture clubs are never offered
+  });
+
+  it("an existing multi-club owner gets the new club in club mode, findable by its slug", async () => {
+    const before = await serverSource(db.client(MULTI) as unknown as RpcClient).memberships();
+    const a = await sent(MULTI, FULL("Second Club"));
+    expect(await decide(a)).toBe("ok");
+    const r = await readMyApplications(rpc(MULTI), noTowns);
+    const slug = r.kind === "ok" ? r.value.find((x) => x.id === a.id)!.club_slug : null;
+    const after = await serverSource(db.client(MULTI) as unknown as RpcClient).memberships();
+    const list = after.kind === "ok" ? after.value : [];
+    expect(list.find((m) => m.slug === slug)).toMatchObject({ rank: "owner" });
+    expect(list.length).toBe((before.kind === "ok" ? before.value.length : 0) + 1);
+  });
+
+  it("the whole onboarding from the phone: courts, prices, venue, contact, map point, rules, then publish once the server allows", async () => {
+    const a = await sent(NEW, FULL("Phone Club"));
+    expect(await decide(a)).toBe("ok");
+    const club = await clubIdOf(NEW, a.id);
+    const me = db.client(NEW) as unknown as RpcClient;
+    expect(await publishClub(me, club, true)).toMatchObject({ ok: false, code: "club_not_ready" });
+    expect(await addCourt(me, club, { name: "Court 1", sport: "padel", surface: "Artificial grass" })).toMatchObject({ ok: true });
+    expect(await addCourt(me, club, { name: "Court 1", sport: "padel", surface: null })).toMatchObject({ ok: false, code: "duplicate_name" });
+    expect(await addCourt(me, club, { name: "Court 2", sport: "padel", surface: null })).toMatchObject({ ok: true });
+    expect(await setBasePrices(me, club, 30, [{ start: "18:00", end: "23:00", price: 40, days: 127 }])).toMatchObject({ ok: true });
+    expect(await saveVenue(me, club, { description: "Two padel courts.", arrival: "Ask at the desk.", address: "Main road, Batroun",
+      parking: true, changing: true, showers: false, rental: true, cafe: false, floodlights: true, water: true })).toMatchObject({ ok: true });
+    expect(await saveContact(me, club, "+961 70 555 444", "club@example.test")).toMatchObject({ ok: true });
+    expect(await saveLocation(me, club, { lat: 48.85, lng: 2.35 })).toMatchObject({ ok: false });         // outside Lebanon
+    expect(await saveLocation(me, club, { lat: 48.85, lng: 2.35 })).toMatchObject({ code: "bad_point" });
+    expect(await saveLocation(me, club, { lat: 34.2553, lng: 35.6586 })).toMatchObject({ ok: true });
+    // 16 Dec screens: what the phone reads back is what it wrote (Arabic kept exactly), and the booking rules change alone
+    expect(await saveVenue(me, club, { description: "ملعبان للبادل", arrival: "", address: "البترون، الطريق العام",
+      parking: true, changing: true, showers: false, rental: true, cafe: false, floodlights: true, water: true })).toMatchObject({ ok: true });
+    const prof = await readClubProfile(me, club);
+    expect(prof.ok && [prof.value.description, prof.value.address, prof.value.contact_phone, prof.value.lat, prof.value.parking]).toEqual(["ملعبان للبادل", "البترون، الطريق العام", "+961 70 555 444", 34.2553, true]);
+    expect(await saveSettings(me, club, { slot_minutes: 30, min_booking_minutes: 60, max_booking_minutes: 45 })).toMatchObject({ ok: false, code: "bad_settings" });
+    expect(await saveSettings(me, club, { cancel_cutoff_hours: 12 })).toMatchObject({ ok: true });
+    const after = await readClubProfile(me, club);
+    expect(after.ok && [after.value.cancel_cutoff_hours, after.value.lat, after.value.town_id]).toEqual([12, 34.2553, TOWN]);
+    const rules = await readPriceRules(me, club);
+    expect(rules.ok && formFrom(rules.value)).toEqual({ base: "30", peaks: [{ start: "18:00", end: "23:00", price: "40", days: 127 }] });
+    expect(await setBasePrices(me, club, 30, [{ start: "18:00", end: "22:00", price: 40, days: 31 }, { start: "20:00", end: "23:00", price: 45, days: 1 }])).toMatchObject({ code: "peaks_overlap" });
+    const courts = await readCourts(me, club);
+    expect(courts.ok && courts.value.map((c) => [c.name, c.active])).toEqual([["Court 1", true], ["Court 2", true]]);
+    expect(await updateCourt(db.client(PL) as unknown as RpcClient, courts.ok ? courts.value[0].id : "", { name: "Mine" })).toMatchObject({ ok: false, code: "forbidden" });
+    expect(await setCourtActive(me, courts.ok ? courts.value[1].id : "", false)).toMatchObject({ ok: true });
+    expect(await updateCourt(me, courts.ok ? courts.value[0].id : "", { name: "الملعب 1", surface: "Glass" })).toMatchObject({ ok: true });
+    const pl = db.client(PL) as unknown as RpcClient;
+    expect(await addCourt(pl, club, { name: "Mine", sport: "padel", surface: null })).toMatchObject({ ok: false });
+    expect(await publishClub(pl, club, true)).toMatchObject({ ok: false, code: "not_found" });
+    const onb = await serverSource(me).onboarding(club);
+    expect(onb.kind === "ok" ? onb.value.filter((r) => r.required && !r.ok).map((r) => r.item) : onb.kind).toEqual([]);
+    expect(await publishClub(me, club, true)).toMatchObject({ ok: true });
+    const [c] = await db.sql<{ active: boolean; approved: boolean }>(`select active, approved_at is not null approved from clubs where id = $1`, [club]);
+    expect(c).toEqual({ active: true, approved: true });
+    expect(await publishClub(me, club, false)).toMatchObject({ ok: false, code: "reason_required" });
+    expect(await publishClub(me, club, false, "Closed for renovation")).toMatchObject({ ok: true });
+  });
+});

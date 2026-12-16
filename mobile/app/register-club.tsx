@@ -15,7 +15,7 @@ import { useAccountKey } from "../lib/accountKey";
 import { useSports } from "../lib/sports";
 import { useAreaList } from "../lib/clubDirectory";
 import { supabase } from "../lib/supabase";
-import { ApplicationError, fieldsFrom, newRequestId, searchClubsToClaim, useApplicationMutations, useMyApplications, type ApplicantRole, type ApplicationFields, type ClubApplication } from "../lib/clubApplications";
+import { ApplicationError, fieldsFrom, METHOD_TEXT, newRequestId, RELATIONSHIP_TEXT, searchClubsToClaim, useApplicationMutations, useMyApplications, type ApplicationFields, type ClubApplication, type Relationship, type VerificationMethod } from "../lib/clubApplications";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme";
 
 /**
@@ -36,7 +36,7 @@ export default function RegisterClub() {
 function Form({ userId }: { userId: string }) {
   const { id: param } = useLocalSearchParams<{ id?: string }>();
   const apps = useMyApplications(userId);
-  // review (cross-device editing): a save refused as changed_elsewhere reloads the server's version into the form, never
+  // review (cross-device editing): a save refused as stale_revision reloads the server's version into the form, never
   // the stale one. `epoch` re-mounts the fields from the reloaded application; `current` follows a draft made here.
   const [current, setCurrent] = useState<string | null>(null);
   const [epoch, setEpoch] = useState(0);
@@ -57,24 +57,23 @@ function Form({ userId }: { userId: string }) {
   return <Fields key={`${existing?.id ?? "new"}:${epoch}`} userId={userId} start={existing} reloaded={reloaded} onConflict={onConflict} onSaved={(a) => setCurrent(a.id)} />;
 }
 
-const ROLES: { code: ApplicantRole; label: string }[] = [
-  { code: "owner", label: "I own the club" }, { code: "manager_authorized", label: "The owner authorised me" },
-];
+const RELATIONSHIPS: Relationship[] = ["owner", "co_owner", "authorized_manager"];
+const METHODS: VerificationMethod[] = ["club_phone_callback", "official_page_code", "registration_number", "other"];
 
 function Fields({ userId, start, reloaded, onConflict, onSaved }: {
-  userId: string; start: ClubApplication | null; reloaded: boolean; onConflict: (id: string) => Promise<void>; onSaved: (a: ClubApplication) => void;
+  userId: string; start: ClubApplication | null; reloaded: boolean; onConflict: (id: string) => Promise<void>; onSaved: (a: { id: string }) => void;
 }) {
   const sports = useSports();
   const govs = useAreaList();
   const { save } = useApplicationMutations(userId);
   const [request] = useState(newRequestId);                   // one id per new application: a retried first save never makes two
-  const [saved, setSaved] = useState<ClubApplication | null>(start);
+  const [saved, setSaved] = useState<{ id: string; revision: number } | null>(start ? { id: start.id, revision: start.revision } : null);
   const [f, setF] = useState<ApplicationFields>(() => fieldsFrom(start));
-  const [claimName, setClaimName] = useState<string | null>(start?.target_club_name ?? null);
+  const [claimName, setClaimName] = useState<string | null>(start?.kind === "claim" ? start.club_name : null);
   const [claimQuery, setClaimQuery] = useState("");
   const [gov, setGov] = useState<string | null>(null);
-  const [district, setDistrict] = useState<string | null>(start?.town?.district_code ?? null);
-  const [townName, setTownName] = useState<string | null>(start?.town?.name_en ?? null);
+  const [district, setDistrict] = useState<string | null>(null);
+  const [townName, setTownName] = useState<string | null>(start?.town_name ?? null);
   const [picking, setPicking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const towns = useQuery({
@@ -87,25 +86,26 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
   });
   const set = <K extends keyof ApplicationFields>(k: K, v: ApplicationFields[K]) => setF((x) => ({ ...x, [k]: v }));
   const g = useMemo(() => govs.data?.find((x) => x.code === gov), [govs.data, gov]);
-  const claiming = f.kind === "claim_existing";
+  const claiming = f.kind === "claim";
   const claimable = useQuery({
-    queryKey: ["claimable-clubs", claimQuery.trim().toLowerCase()], enabled: claiming && !f.target_club_id && claimQuery.trim().length >= 2,
+    queryKey: ["claimable-clubs", claimQuery.trim().toLowerCase()], enabled: claiming && !f.target_club_slug && claimQuery.trim().length >= 2,
     queryFn: () => searchClubsToClaim(claimQuery),
   });
 
-  const persist = async (): Promise<ClubApplication | null> => {
+  const persist = async (): Promise<{ id: string } | null> => {
     setProblem(null);
     try {
-      const out = await save.mutateAsync({ a: { id: saved?.id ?? null, version: saved?.version ?? null, request }, fields: f });
-      setSaved(out);
+      const out = await save.mutateAsync({ a: { id: saved?.id ?? null, revision: saved?.revision ?? null, request }, fields: f });
+      setSaved({ id: out.id, revision: out.revision });
       onSaved(out);
       return out;
     } catch (e) {
-      if (e instanceof ApplicationError && e.code === "changed_elsewhere" && saved) { await onConflict(saved.id); return null; }
+      if (e instanceof ApplicationError && e.code === "stale_revision" && saved) { await onConflict(saved.id); return null; }
       setProblem(e instanceof ApplicationError ? e.message : "Couldn't save. Check your connection and try again.");
       return null;
     }
   };
+  const method = f.verification_method;
 
   return (
     <KeyboardAware>
@@ -119,46 +119,46 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
 
         {!saved ? (
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: claiming }} style={s.check} testID="reg-claim"
-            onPress={() => { setF((x) => ({ ...x, kind: claiming ? "new_club" : "claim_existing", target_club_id: undefined })); setClaimName(null); }}>
+            onPress={() => { setF((x) => ({ ...x, kind: claiming ? "new_club" : "claim", target_club_slug: undefined })); setClaimName(null); }}>
             <View style={[s.box, claiming && s.boxOn]}>{claiming ? <Icon name="check" size={18} color={color.onDark} /> : null}</View>
             <Text style={{ flex: 1 }}>My club is already on MatchSlot (claim it)</Text>
           </Pressable>
         ) : null}
+
         {claiming ? (
           <Section title="Club to claim">
-            {f.target_club_id && claimName ? (
+            {f.target_club_slug && claimName ? (
               saved ? <Text testID="reg-claim-current">{claimName}</Text>
-                : <Row text={claimName} hint="Change" onPress={() => { setF((x) => ({ ...x, target_club_id: undefined })); setClaimName(null); }} testID="reg-claim-current" />
+                : <Row text={claimName} hint="Change" onPress={() => { setF((x) => ({ ...x, target_club_slug: undefined })); setClaimName(null); }} testID="reg-claim-current" />
             ) : (
               <>
                 <Input value={claimQuery} onChangeText={setClaimQuery} label="Search by club name" maxLength={60} testID="reg-claim-search" />
                 {claimable.isError ? <Text style={{ color: color.danger }}>Couldn't search. Check your connection.</Text> : null}
                 <View style={s.chips}>{(claimable.data ?? []).map((c) => (
-                  <Chip key={c.id} label={c.town ? `${c.name} · ${c.town}` : c.name} testID={`reg-claim-${c.id}`}
-                    onPress={() => { setF((x) => ({ ...x, target_club_id: c.id, club_name: x.club_name || c.name })); setClaimName(c.name); }} />))}</View>
-                {claimable.data && claimable.data.length === 0 ? <Text variant="caption">No club with that name. Untick the box above to register a new club.</Text> : null}
+                  <Chip key={c.slug} label={c.town ? `${c.name} · ${c.town}` : c.name} testID={`reg-claim-${c.slug}`}
+                    onPress={() => { set("target_club_slug", c.slug); setClaimName(c.name); }} />))}</View>
+                {claimable.data && claimable.data.length === 0 ? <Text variant="caption">No club to claim with that name. Untick the box above to register a new club.</Text> : null}
               </>
             )}
             <Text variant="caption">MatchSlot confirms who owns an existing club before giving anyone access to it.</Text>
           </Section>
-        ) : null}
+        ) : (
+          <Section title="Club">
+            <Label text="Club name" />
+            <Input value={f.club_name ?? ""} onChangeText={(t) => set("club_name", t)} label="Club name" maxLength={80} testID="reg-name" />
+            <Label text="Sports" />
+            <View style={s.chips}>
+              {sports.map((sp) => (
+                <Chip key={sp.code} label={sp.name} selected={!!f.sports?.includes(sp.code)} testID={`reg-sport-${sp.code}`}
+                  onPress={() => set("sports", f.sports?.includes(sp.code) ? f.sports.filter((c) => c !== sp.code) : [...(f.sports ?? []), sp.code])} />
+              ))}
+            </View>
+            <Label text="Description (optional)" />
+            <Input value={f.description ?? ""} onChangeText={(t) => set("description", t)} label="Description, optional" maxLength={600} multiline testID="reg-description" />
+          </Section>
+        )}
 
-        <Section title="Club">
-          <Label text="Club name" />
-          <Input value={f.club_name ?? ""} onChangeText={(t) => set("club_name", t)} label="Club name" maxLength={80} testID="reg-name" />
-          <Label text="Sports" />
-          <View style={s.chips}>
-            {sports.map((sp) => (
-              <Chip key={sp.code} label={sp.name} selected={!!f.sports?.includes(sp.code)} testID={`reg-sport-${sp.code}`}
-                onPress={() => set("sports", f.sports?.includes(sp.code) ? f.sports.filter((c) => c !== sp.code) : [...(f.sports ?? []), sp.code])} />
-            ))}
-          </View>
-          <Label text="Number of courts (optional)" />
-          <Input value={f.courts_count ? String(f.courts_count) : ""} keyboardType="number-pad" label="Number of courts, optional" maxLength={2}
-            onChangeText={(t) => set("courts_count", /^\d+$/.test(t) ? Number(t) : null)} testID="reg-courts" />
-        </Section>
-
-        <Section title="Location">
+        <Section title="Location and contact">
           <Label text="Town" />
           {townName && !gov ? (
             <Row text={townName} hint="Change" onPress={() => { setGov(null); setDistrict(null); setTownName(null); set("town_id", null); }} testID="reg-town-current" />
@@ -183,39 +183,38 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
             <Row text={f.lat != null ? `${f.lat.toFixed(5)}, ${f.lng!.toFixed(5)}` : "Not set"} hint={f.lat != null ? "Change" : "Set on the map"}
               onPress={() => setPicking(true)} testID="reg-point" />
           )}
-        </Section>
-
-        <Section title="Contact">
-          <Label text="Club phone" />
-          <Input value={f.contact_phone ?? ""} onChangeText={(t) => set("contact_phone", t)} label="Club phone" keyboardType="phone-pad" autoComplete="tel" maxLength={25} testID="reg-phone" />
+          <Label text={claiming ? "Club phone (optional)" : "Club phone"} />
+          <Input value={f.phone ?? ""} onChangeText={(t) => set("phone", t)} label="Club phone" keyboardType="phone-pad" autoComplete="tel" maxLength={25} testID="reg-phone" />
           <Label text="E-mail (optional)" />
-          <Input value={f.contact_email ?? ""} onChangeText={(t) => set("contact_email", t)} label="E-mail, optional" keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={120} testID="reg-email" />
+          <Input value={f.email ?? ""} onChangeText={(t) => set("email", t)} label="E-mail, optional" keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={120} testID="reg-email" />
+          <Label text="Website (optional)" />
+          <Input value={f.website ?? ""} onChangeText={(t) => set("website", t)} label="Website, optional" keyboardType="url" autoCapitalize="none" maxLength={200} placeholder="https://" testID="reg-website" />
+          <Label text="Instagram or Facebook page (optional)" />
+          <Input value={f.social ?? ""} onChangeText={(t) => set("social", t)} label="Instagram or Facebook page, optional" autoCapitalize="none" maxLength={200} testID="reg-social" />
         </Section>
 
-        <Section title="Ownership">
+        <Section title="You and the club">
+          <Label text="Your name" />
+          <Input value={f.applicant_name ?? ""} onChangeText={(t) => set("applicant_name", t)} label="Your name" maxLength={80} autoComplete="name" testID="reg-applicant-name" />
+          <Label text="Your phone" />
+          <Input value={f.applicant_phone ?? ""} onChangeText={(t) => set("applicant_phone", t)} label="Your phone" keyboardType="phone-pad" maxLength={25} testID="reg-applicant-phone" />
+          <Label text="Your role" />
           <View style={s.chips}>
-            {ROLES.map((r) => <Chip key={r.code} role="radio" label={r.label} selected={f.applicant_role === r.code} onPress={() => set("applicant_role", r.code)} testID={`reg-role-${r.code}`} />)}
+            {RELATIONSHIPS.map((r) => <Chip key={r} role="radio" label={RELATIONSHIP_TEXT[r]} selected={f.relationship === r} onPress={() => set("relationship", r)} testID={`reg-role-${r}`} />)}
           </View>
-          {f.applicant_role === "manager_authorized" ? (
+          {f.relationship === "authorized_manager" ? <Text variant="caption">MatchSlot confirms with the owner directly before giving access.</Text> : null}
+          <Label text="How can MatchSlot confirm the club?" />
+          <Text variant="caption">MatchSlot always checks independently, never only with the number you give.</Text>
+          <View style={s.chips}>
+            {METHODS.map((m) => <Chip key={m} role="radio" label={METHOD_TEXT[m].label} selected={method === m} onPress={() => set("verification_method", m)} testID={`reg-method-${m}`} />)}
+          </View>
+          {method ? (
             <>
-              <Text variant="caption">MatchSlot will confirm with the owner directly. The owner gets club ownership; you are added as manager.</Text>
-              <Label text="Owner's name" />
-              <Input value={f.owner_name ?? ""} onChangeText={(t) => set("owner_name", t)} label="Owner's name" maxLength={80} testID="reg-owner-name" />
-              <Label text="Owner's phone" />
-              <Input value={f.owner_phone ?? ""} onChangeText={(t) => set("owner_phone", t)} label="Owner's phone" keyboardType="phone-pad" maxLength={25} testID="reg-owner-phone" />
+              <Label text={METHOD_TEXT[method].evidence} />
+              <Input value={f.evidence ?? ""} onChangeText={(t) => set("evidence", t)} label={METHOD_TEXT[method].evidence} maxLength={600} multiline testID="reg-evidence" />
+              {method === "official_page_code" ? <Text variant="caption">After saving, you get a code to post on that page.</Text> : null}
             </>
           ) : null}
-          <Label text="How can MatchSlot confirm the club?" />
-          <Text variant="caption">Give at least one: a public listing (Google Maps, Instagram, website), a landline, or a federation or municipality contact.</Text>
-          <Input value={f.public_reference ?? ""} onChangeText={(t) => set("public_reference", t)} label="Public listing or other way to confirm the club" maxLength={300} multiline testID="reg-public-ref" />
-          <Label text="Commercial registration or municipal licence number (optional)" />
-          <Input value={f.verification_ref ?? ""} onChangeText={(t) => set("verification_ref", t)} label="Commercial registration or municipal licence number, optional" maxLength={60} autoCapitalize="characters" testID="reg-ref" />
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!f.declared }} onPress={() => set("declared", !f.declared)} style={s.check} testID="reg-declare">
-            <View style={[s.box, f.declared && s.boxOn]}>{f.declared ? <Icon name="check" size={18} color={color.onDark} /> : null}</View>
-            <Text style={{ flex: 1 }}>I own this club or the owner has authorised me to register it, and these details are true.</Text>
-          </Pressable>
-          <Label text="Anything else (optional)" />
-          <Input value={f.note ?? ""} onChangeText={(t) => set("note", t)} label="Anything else, optional" maxLength={500} multiline testID="reg-note" />
         </Section>
 
         {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} accessibilityRole="alert">{problem}</AlertText> : null}

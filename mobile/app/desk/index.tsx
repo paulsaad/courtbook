@@ -19,10 +19,10 @@ import { ClubLogo } from "../../components/ClubLogo";
 export default function DeskEntry() {
   const d = useDesk();
   const router = useRouter();
-  // 16 Dec: "Set up your club" on an approved application opens THAT club, also for an owner of several clubs. Only a
+  // 16 Dec: "Set up your club" on an approved application opens THAT club (by slug or id), also for an owner of several clubs. Only a
   // club in the memberships the server just returned is selected; anything else falls back to the list below.
   const { club: wanted } = useLocalSearchParams<{ club?: string }>();
-  const target = wanted && d.membershipsState === "ok" ? d.memberships?.find((m) => m.club_id === wanted) ?? null : null;
+  const target = wanted && d.membershipsState === "ok" ? d.memberships?.find((m) => m.club_id === wanted || m.slug === wanted) ?? null : null;
   useEffect(() => {
     if (target) { d.selectClub(target.club_id); router.replace("/desk/overview"); }
   }, [target?.club_id]);   // eslint-disable-line react-hooks/exhaustive-deps

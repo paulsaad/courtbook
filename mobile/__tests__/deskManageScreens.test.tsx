@@ -159,14 +159,14 @@ it("Settings: publish, then hide with a reason; a manager is never offered publi
   const r1 = await render(wrap(<Settings />));
   await screen.findByTestId("publish");
   await press("publish-on");
-  expect(calls("owner_publish_club")).toEqual([{ p_club: "club-1", p_published: true }]);
+  expect(calls("club_set_published")).toEqual([{ p_club: "club-1", p_published: true }]);
   mockDb.onb = [{ state: "published", item: "courts", required: true, ok: true, detail: null }];
   await act(async () => { await qc.invalidateQueries(); });
   await screen.findByTestId("publish-hide");
   await press("publish-hide");
   await fireEvent.changeText(screen.getByTestId("publish-reason"), "Closed for renovation");
   await press("publish-off");
-  expect(calls("owner_publish_club")[1]).toEqual({ p_club: "club-1", p_published: false, p_reason: "Closed for renovation" });
+  expect(calls("club_set_published")[1]).toEqual({ p_club: "club-1", p_published: false, p_reason: "Closed for renovation" });
   await r1.unmount();
   mockDesk.club.rank = "manager";
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

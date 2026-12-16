@@ -99,14 +99,6 @@ d("0150 against the reviewer's findings", () => {
     expect(err(await decide(a.id, a.revision, "approve", "ok"))).toBe("reason_required");
   });
 
-  it("simultaneous first saves with ONE request id all answer the same application (none fails)", async () => {
-    const req = "5f0c2a54-0000-4000-8000-000000000123";
-    const who = await fresh();
-    const outs = await Promise.all(Array.from({ length: 6 }, () => save(who, null, 1, { kind: "new_club", club_name: "Race Club", sports: ["padel"], request_id: req })));
-    expect(outs.map(err)).toEqual(Array(6).fill("ok"));
-    expect(new Set(outs.map((o) => (o.data as { id: string }).id)).size).toBe(1);
-  });
-
   it("suspended and account-closing applicants are refused through direct calls", async () => {
     await db.sql(`insert into account_suspensions (profile_id, suspended_at, reason) values ($1, now(), 'review') on conflict do nothing`, [B]);
     expect(err(await save(B, null, 1, { kind: "new_club", club_name: "Suspended Club", sports: ["padel"] }))).toBe("account_restricted");

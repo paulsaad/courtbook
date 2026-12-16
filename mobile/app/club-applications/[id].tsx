@@ -7,7 +7,7 @@ import { SignInPrompt } from "../../components/SignInPrompt";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { useSession } from "../../lib/session";
 import { useSports } from "../../lib/sports";
-import { ApplicationError, MISSING_TEXT, STATUS_TEXT, useApplicationMutations, useMyApplications, type ClubApplication } from "../../lib/clubApplications";
+import { ApplicationError, METHOD_TEXT, MISSING_TEXT, RELATIONSHIP_TEXT, STATUS_TEXT, useApplicationMutations, useMyApplications, type ClubApplication } from "../../lib/clubApplications";
 import { color, font, MAX_FONT_SCALE, radius, space } from "../../lib/theme";
 
 /**
@@ -27,7 +27,7 @@ export default function ApplicationScreen() {
   if (apps.data?.kind === "unavailable") return <Empty title="Not available yet" body="Club registration isn't available on this server yet." />;
   const a = apps.data?.kind === "ok" ? apps.data.value.find((x) => x.id === id) : undefined;
   if (!a) return <Empty title="Application not found" body="It may have been withdrawn on another device." />;
-  return <Details key={`${a.id}:${a.version}`} userId={userId} a={a} />;
+  return <Details key={`${a.id}:${a.revision}:${a.status}`} userId={userId} a={a} />;
 }
 
 function Details({ userId, a }: { userId: string; a: ClubApplication }) {
@@ -46,27 +46,32 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
     <ScrollView contentContainerStyle={s.content} testID="application">
       <View style={s.status} accessible accessibilityLabel={`Status: ${st.label}. ${st.body}`} testID="app-status">
         <Text style={s.statusLabel}>{st.label}</Text>
-        <Text style={s.muted}>{a.status === "rejected" && a.resubmit_allowed ? "This application wasn't approved, but you may change it and send it again." : st.body}</Text>
+        <Text style={s.muted}>{st.body}</Text>
       </View>
-      {a.review_note ? (
-        <View style={s.note} testID="app-review-note"><Text variant="strong">Message from MatchSlot</Text><Text>{a.review_note}</Text></View>
+      {a.decision_reason ? (
+        <View style={s.note} testID="app-review-note"><Text variant="strong">Message from MatchSlot</Text><Text>{a.decision_reason}</Text></View>
+      ) : null}
+      {a.verification_method === "official_page_code" && a.verification_code && (a.editable || a.status === "submitted") ? (
+        <View style={s.note} testID="app-code"><Text variant="strong">{`Your code: ${a.verification_code}`}</Text>
+          <Text>Post this code on the club's official page (a post or the page's description). MatchSlot checks it there to confirm the club is yours.</Text></View>
       ) : null}
 
       <View style={s.card}>
-        {a.kind === "claim_existing" ? <Item k="Claiming" v={a.target_club_name ?? "An existing club"} /> : null}
-        <Item k="Club" v={a.club_name} />
-        <Item k="Sports" v={sportNames || null} />
-        <Item k="Courts" v={a.courts_count ? String(a.courts_count) : null} optional />
-        <Item k="Town" v={a.town?.name_en ?? null} />
-        <Item k="Address" v={a.address} />
+        {a.kind === "claim" ? <Item k="Claiming" v={a.club_name ?? "An existing club"} /> : <Item k="Club" v={a.club_name} />}
+        <Item k="Sports" v={sportNames || null} optional={a.kind === "claim"} />
+        <Item k="Description" v={a.description} optional />
+        <Item k="Town" v={a.town_name} optional={!!a.address} />
+        <Item k="Address" v={a.address} optional={!!a.town_id} />
         <Item k="Map point" v={a.lat != null ? `${a.lat}, ${a.lng}` : null} optional />
-        <Item k="Phone" v={a.contact_phone} />
-        <Item k="E-mail" v={a.contact_email} optional />
-        <Item k="Your role" v={a.applicant_role === "owner" ? "Owner" : a.applicant_role === "manager_authorized" ? "Authorised by the owner" : null} />
-        {a.applicant_role === "manager_authorized" ? <Item k="Owner" v={a.owner_name && a.owner_phone ? `${a.owner_name}, ${a.owner_phone}` : null} /> : null}
-        <Item k="How to confirm the club" v={a.public_reference} optional={!!a.verification_ref} />
-        <Item k="Registration / licence" v={a.verification_ref} optional />
-        <Item k="Declaration" v={a.declared ? "Confirmed" : null} />
+        <Item k="Club phone" v={a.phone} optional={a.kind === "claim"} />
+        <Item k="E-mail" v={a.email} optional />
+        <Item k="Website" v={a.website} optional />
+        <Item k="Social page" v={a.social} optional />
+        <Item k="Your name" v={a.applicant_name} />
+        <Item k="Your phone" v={a.applicant_phone} />
+        <Item k="Your role" v={a.relationship ? RELATIONSHIP_TEXT[a.relationship] : null} />
+        <Item k="How to confirm" v={a.verification_method ? METHOD_TEXT[a.verification_method].label : null} />
+        <Item k="Details" v={a.evidence} />
       </View>
 
       {canSubmit && a.missing.length ? (
@@ -77,9 +82,9 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
       {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} accessibilityRole="alert">{problem}</AlertText> : null}
 
       <View style={s.actions}>
-        {a.status === "approved" ? <Button label="Set up your club" onPress={() => router.push(a.club_id ? { pathname: "/desk", params: { club: a.club_id } } : "/desk")} testID="app-setup" /> : null}
+        {a.status === "approved" ? <Button label="Set up your club" onPress={() => router.push(a.club_slug ? { pathname: "/desk", params: { club: a.club_slug } } : "/desk")} testID="app-setup" /> : null}
         {canSubmit ? <Button label="Send for review" busy={m.submit.isPending} disabled={a.missing.length > 0}
-          onPress={() => void run(() => m.submit.mutateAsync({ id: a.id, version: a.version }))} testID="app-submit" /> : null}
+          onPress={() => void run(() => m.submit.mutateAsync({ id: a.id, revision: a.revision }))} testID="app-submit" /> : null}
         {a.editable ? <Button label="Edit" variant="secondary" onPress={() => router.push(`/register-club?id=${a.id}`)} testID="app-edit" /> : null}
         {canWithdraw ? <Button label="Withdraw application" variant="quiet" busy={m.withdraw.isPending}
           onPress={() => Alert.alert("Withdraw this application?", "MatchSlot will stop reviewing it. You can start a new one later.", [

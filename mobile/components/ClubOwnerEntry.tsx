@@ -16,7 +16,7 @@ export function ClubOwnerEntry() {
   const apps = useMyApplications(userId);
   if (!userId || apps.data?.kind !== "ok") return null;
   const list = apps.data.value;
-  const open = list.find((a) => a.status !== "withdrawn" && a.status !== "approved" && !(a.status === "rejected" && !a.resubmit_allowed));
+  const open = list.find((a) => a.status === "draft" || a.status === "submitted" || a.status === "changes_requested");
   const label = list.length === 0 ? "Register a club" : "Club applications";
   const sub = list.length === 0 ? "Own or run a club? Apply to manage it on MatchSlot"
     : open ? `${open.club_name ?? "Unnamed club"}: ${STATUS_TEXT[open.status].label}` : "Register another club, or see past applications";
