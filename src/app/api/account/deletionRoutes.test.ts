@@ -90,10 +90,16 @@ beforeEach(() => { logout = vi.fn(async () => ({ error: null })); });
 const services = () => calls.filter((c) => c.client === "service").map((c) => c.fn);
 
 describe("POST /api/account/close", () => {
+  it("0151: a club's only owner is answered with the number of clubs waiting for a hand-over (and still closed)", async () => {
+    userRpc.close_my_account = { data: { status: "held", held_reason: "ownership_handover", new: true, handovers: 2 }, error: null };
+    const res = await close.POST(post("/api/account/close", { confirm: true }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(expect.objectContaining({ closed: true, handovers: 2 }));
+  });
   it("closes the signed-in person's own account, signs them out, then processes it with the service key", async () => {
     const res = await close.POST(post("/api/account/close", { confirm: true }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ closed: true, appleRevoked: false });
+    expect(await res.json()).toEqual({ closed: true, appleRevoked: false, handovers: 0 });
     expect(calls[0]).toEqual({ client: "user", fn: "close_my_account", args: { p_via: "web" } });
     // F2: closure ends every session, not just this browser; confirmed by the Auth server (follow-up 27 Nov)
     expect(logout).toHaveBeenCalledWith("this-browser", "global");
@@ -167,7 +173,7 @@ describe("POST /api/account/close", () => {
     serviceRpc.delete_account_data = () => ({ error: { message: "could not do it: Jana Probe", code: "XX000" } });
     const res = await close.POST(post("/api/account/close", { confirm: true }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ closed: true, appleRevoked: false });
+    expect(await res.json()).toEqual({ closed: true, appleRevoked: false, handovers: 0 });
     expect(reported).toEqual([["deletionStepFailed", "account", { code: "failed" }]]);
     expect(calls.find((c) => c.fn === "record_deletion_step" && (c.args as { p_step: string }).p_step === "failed")).toBeTruthy();
     expect(services()).not.toContain("auth.delete");
@@ -183,7 +189,7 @@ describe("POST /api/account/close", () => {
     it(`revocation refused (${status}): reported, never assumed; this browser signed out; the ban still runs`, async () => {
       logout = vi.fn(async () => ({ error: { name: "AuthApiError", status } }));
       const res = await close.POST(post("/api/account/close", { confirm: true }));
-      expect(await res.json()).toEqual({ closed: true, appleRevoked: false });
+      expect(await res.json()).toEqual({ closed: true, appleRevoked: false, handovers: 0 });
       expect(reported).toContainEqual(["deletionStepFailed", "account", { code: "global_signout" }]);
       expect(signOut).toHaveBeenCalledWith({ scope: "local" });
       expect(services()).toContain("auth.ban");
@@ -200,7 +206,7 @@ describe("POST /api/account/close", () => {
     }) as typeof reported.push;
     try {
       const res = await close.POST(post("/api/account/close", { confirm: true }));
-      expect(await res.json()).toEqual({ closed: true, appleRevoked: false });
+      expect(await res.json()).toEqual({ closed: true, appleRevoked: false, handovers: 0 });
       expect(services()).toContain("auth.ban");
       expect(services()).toContain("finish_account_deletion");
     } finally { delete (reported as { push?: unknown }).push; }   // back to Array.prototype.push
@@ -221,7 +227,7 @@ describe("POST /api/account/close", () => {
   it("a second close while the first run holds the lease: still closed, nothing processed twice", async () => {
     serviceRpc.claim_deletion = () => ({ data: { claimed: false, reason: "leased" } });
     const res = await close.POST(post("/api/account/close", { confirm: true }));
-    expect(await res.json()).toEqual({ closed: true, appleRevoked: false });
+    expect(await res.json()).toEqual({ closed: true, appleRevoked: false, handovers: 0 });
     expect(services()).toEqual(["claim_deletion"]);
   });
 });

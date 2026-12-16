@@ -220,6 +220,40 @@ end $$;
 revoke all on function club_free_slug(text) from public, anon, authenticated;
 
 -- ------------------------------------------------------------------ the applicant
+-- R3/R4 (Aux, review 16 Dec): who may apply or own a club: not restricted, 18+ confirmed, e-mail confirmed.
+create or replace function club_applicant_problem(p uuid) returns text
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if p is null then return 'not_authenticated'; end if;
+  if club_powers_barred(p) then return 'restricted'; end if;
+  if not exists (select 1 from profiles where id = p and age_confirmed_at is not null) then return 'age_not_confirmed'; end if;
+  if not exists (select 1 from auth.users where id = p and email_confirmed_at is not null) then return 'email_not_confirmed'; end if;
+  return null;
+end $$;
+revoke all on function club_applicant_problem(uuid) from public, anon, authenticated;
+
+create or replace function club_applicant_check(p uuid) returns void
+language plpgsql stable security definer set search_path = public as $$
+declare problem text := club_applicant_problem(p);
+begin
+  if problem = 'restricted' then raise exception 'account_restricted'; end if;
+  if problem is not null then raise exception '%', problem; end if;
+end $$;
+revoke all on function club_applicant_check(uuid) from public, anon, authenticated;
+
+-- R5 (admin panel): MatchSlot names the verified owner of an authorised manager's club by e-mail; the panel shows who
+-- that account is and whether it can own a club before approving. Admins only.
+create or replace function admin_account_by_email(p_email text) returns jsonb
+language plpgsql stable security definer set search_path = public, auth as $$
+declare u uuid;
+begin
+  if not club_app_admin() then raise exception 'forbidden'; end if;
+  select x.id into u from auth.users x where lower(x.email) = lower(btrim(coalesce(p_email, '')));
+  if u is null then return null; end if;
+  return jsonb_build_object('id', u, 'name', (select name from profiles where id = u), 'problem', club_applicant_problem(u),
+                            'closing', deletion_requested(u) or club_powers_barred(u));
+end $$;
+
 -- Save one step of a draft (or of an application sent back for changes). Creates the draft when p_id is null.
 -- p_data keys by step: 1 kind, target_club_slug, country, club_name, sports, description; 2 town_id, address, lat, lng,
 -- phone, email, website, social; 3 applicant_name, applicant_phone, relationship, verification_method, evidence.
@@ -228,10 +262,12 @@ language plpgsql security definer set search_path = public as $$
 declare a club_applications%rowtype; me uuid := auth.uid(); t uuid; v text;
 begin
   if me is null then raise exception 'not_authenticated'; end if;
-  if club_powers_barred(me) then raise exception 'account_restricted'; end if;
+  perform club_applicant_check(me);                                                    -- R3/R4
   if p_step not in (1, 2, 3) or p_data is null or jsonb_typeof(p_data) <> 'object' then raise exception 'bad_value'; end if;
   if p_id is null and p_data ? 'request_id' then   -- a repeated first save (lost answer, double tap) continues the same application
     begin t := (p_data ->> 'request_id')::uuid; exception when invalid_text_representation then raise exception 'bad_value'; end;
+    -- R7: two first saves with one request id at the same moment: the second waits for the first, then finds it
+    perform pg_advisory_xact_lock(hashtextextended('club_application_request:' || me || ':' || t, 0));
     select id into p_id from club_applications where applicant = me and request_id = t;
   end if;
   if p_id is null then
@@ -248,6 +284,8 @@ begin
     select * into a from club_applications where id = p_id and applicant = me for update;
     if not found then raise exception 'not_found'; end if;
     if a.status not in ('draft', 'changes_requested') then raise exception 'not_editable'; end if;
+    -- R6: a save from a screen that has not seen the latest save is refused (the client re-reads and shows it)
+    if p_data ? 'revision' and (p_data ->> 'revision') is distinct from a.revision::text then raise exception 'stale_revision'; end if;
   end if;
   begin
     if p_step = 1 then
@@ -289,7 +327,7 @@ begin
          sports = a.sports, description = a.description, town_id = a.town_id, address = a.address, lat = a.lat, lng = a.lng,
          phone = a.phone, email = a.email, website = a.website, social = a.social, applicant_name = a.applicant_name,
          applicant_phone = a.applicant_phone, relationship = a.relationship, verification_method = a.verification_method,
-         evidence = a.evidence, updated_at = now()
+         evidence = a.evidence, revision = revision + 1, updated_at = now()     -- R6: every save is a new revision
    where id = a.id;
   if p_id is not null then perform club_app_log(a.id, 'applicant', 'updated', 'step ' || p_step); end if;
   select * into a from club_applications where id = a.id;
@@ -314,8 +352,8 @@ begin
   end if;
   if a.status not in ('draft', 'changes_requested') then raise exception 'not_editable'; end if;
   if a.revision <> p_revision then raise exception 'stale_revision'; end if;
-  if club_powers_barred(me) then raise exception 'account_restricted'; end if;
   if deletion_requested(me) then raise exception 'account_deletion_requested'; end if;
+  perform club_applicant_check(me);                                                    -- R3/R4
   missing := club_application_missing(a);
   if missing is not null then raise exception 'application_incomplete' using detail = missing; end if;
   if a.kind = 'claim' and exists (select 1 from club_staff where club_id = a.target_club and role = 'owner') then
@@ -429,13 +467,13 @@ end $$;
 -- The decision. p_decision: approve | reject | request_changes. p_revision: the revision on Paul's screen (a decision on
 -- an older view is refused). p_verified_by: how the ownership was checked (required to approve).
 create or replace function admin_decide_club_application(p_id uuid, p_decision text, p_reason text, p_revision int,
-                                                         p_verified_by text default null) returns jsonb
+                                                         p_verified_by text default null, p_owner uuid default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare a club_applications%rowtype; c clubs%rowtype; me uuid := auth.uid(); new_club uuid; tz text;
+declare a club_applications%rowtype; c clubs%rowtype; me uuid := auth.uid(); new_club uuid; tz text; owner uuid; problem text;
 begin
   if not club_app_admin() then raise exception 'forbidden'; end if;
   if p_decision not in ('approve', 'reject', 'request_changes') then raise exception 'bad_value'; end if;
-  if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
+  if char_length(btrim(coalesce(p_reason, ''))) < 10 then raise exception 'reason_required'; end if;   -- R1
   select * into a from club_applications where id = p_id for update;
   if not found or a.status = 'draft' then raise exception 'not_found'; end if;
   if a.applicant = me then raise exception 'self_approval'; end if;
@@ -463,6 +501,26 @@ begin
   end if;
   if club_application_missing(a) is not null then raise exception 'application_incomplete'; end if;
   if deletion_requested(a.applicant) or club_powers_barred(a.applicant) then raise exception 'applicant_restricted'; end if;
+  problem := club_applicant_problem(a.applicant);
+  if problem is not null then raise exception 'applicant_%', problem; end if;                                   -- R3/R4
+  -- R5: an owner or co-owner who applied becomes owner; an authorised manager never does. MatchSlot names the owner it
+  -- verified (an existing account, not the applicant, not the admin), who must be eligible and not closing; the
+  -- applicant is added as manager. The owner's profile row is locked first (the order account deletion uses), so the
+  -- owner cannot start closing between this check and the assignment.
+  if a.relationship = 'authorized_manager' then
+    if p_owner is null then raise exception 'owner_required'; end if;
+    if p_owner = a.applicant then raise exception 'owner_mismatch'; end if;
+    if p_owner = me then raise exception 'self_assignment'; end if;
+    owner := p_owner;
+  else
+    if p_owner is not null and p_owner <> a.applicant then raise exception 'owner_mismatch'; end if;
+    owner := a.applicant;
+  end if;
+  perform 1 from profiles where id = owner for update;
+  if not found then raise exception 'owner_not_found'; end if;
+  if deletion_requested(owner) or club_powers_barred(owner) then raise exception 'owner_restricted'; end if;
+  problem := club_applicant_problem(owner);
+  if problem is not null then raise exception 'owner_%', problem; end if;
   perform set_config('club090.onboarding_write', 'on', true);
   if a.kind = 'claim' then
     select * into c from clubs where id = a.target_club for no key update;
@@ -495,10 +553,16 @@ begin
     perform lock_club_members(new_club);
   end if;
   perform set_config('club090.onboarding_write', 'off', true);
-  insert into club_staff (club_id, profile_id, role, created_by) values (new_club, a.applicant, 'owner', me)
+  insert into club_staff (club_id, profile_id, role, created_by) values (new_club, owner, 'owner', me)
   on conflict (club_id, profile_id) do update set role = 'owner';
   insert into club_access_log (actor, actor_rank, club_id, subject, action, role_before, role_after, reason)
-  values (me, 'admin', new_club, a.applicant, 'owner_assigned', null, 'owner', left('club application ' || a.id || ': ' || btrim(p_reason), 600));
+  values (me, 'admin', new_club, owner, 'owner_assigned', null, 'owner', left('club application ' || a.id || ': ' || btrim(p_reason), 600));
+  if owner <> a.applicant then   -- R5: the authorised manager joins as manager (never above it)
+    insert into club_staff (club_id, profile_id, role, created_by) values (new_club, a.applicant, 'manager', me)
+    on conflict (club_id, profile_id) do nothing;
+    insert into club_access_log (actor, actor_rank, club_id, subject, action, role_before, role_after, reason)
+    values (me, 'admin', new_club, a.applicant, 'role_changed', null, 'manager', left('club application ' || a.id || ': authorised manager', 600));
+  end if;
   update club_applications set status = 'approved', decided_at = now(), decided_by = me, decision_reason = btrim(p_reason),
          verified_by_method = p_verified_by, club_id = new_club, updated_at = now()
    where id = a.id;
@@ -634,30 +698,32 @@ revoke all on function my_club_applications() from public, anon;
 revoke all on function my_club_application(uuid) from public, anon;
 revoke all on function admin_club_applications(text) from public, anon;
 revoke all on function admin_club_application(uuid) from public, anon;
-revoke all on function admin_decide_club_application(uuid, text, text, int, text) from public, anon;
+revoke all on function admin_decide_club_application(uuid, text, text, int, text, uuid) from public, anon;
 revoke all on function admin_retry_notification(uuid) from public, anon;
 revoke all on function club_set_published(uuid, boolean, text) from public, anon;
 revoke all on function claimable_clubs() from public, anon;
+revoke all on function admin_account_by_email(text) from public, anon;
 grant execute on function club_application_save(uuid, int, jsonb), club_application_submit(uuid, int),
   club_application_withdraw(uuid), my_club_applications(), my_club_application(uuid), admin_club_applications(text),
-  admin_club_application(uuid), admin_decide_club_application(uuid, text, text, int, text), admin_retry_notification(uuid),
-  club_set_published(uuid, boolean, text), claimable_clubs() to authenticated;
+  admin_club_application(uuid), admin_decide_club_application(uuid, text, text, int, text, uuid), admin_retry_notification(uuid),
+  club_set_published(uuid, boolean, text), claimable_clubs(), admin_account_by_email(text) to authenticated;
 revoke all on function claim_admin_notifications(int) from public, anon, authenticated;
 revoke all on function finish_admin_notification(uuid, uuid, boolean, text) from public, anon, authenticated;
 grant execute on function claim_admin_notifications(int), finish_admin_notification(uuid, uuid, boolean, text) to service_role;
 
 -- closing check (the 0149 rule, extended): the functions a client role can execute are exactly 0149's reviewed list
--- plus these eleven; every helper above has no client EXECUTE.
+-- plus these twelve; every helper above has no client EXECUTE.
 do $$
 declare added text[] := array['admin_club_application(uuid)', 'admin_club_applications(text)',
-          'admin_decide_club_application(uuid,text,text,integer,text)', 'admin_retry_notification(uuid)',
+          'admin_decide_club_application(uuid,text,text,integer,text,uuid)', 'admin_account_by_email(text)', 'admin_retry_notification(uuid)',
           'club_application_save(uuid,integer,jsonb)', 'club_application_submit(uuid,integer)',
           'club_application_withdraw(uuid)', 'club_set_published(uuid,boolean,text)', 'my_club_application(uuid)', 'claimable_clubs()',
           'my_club_applications()'];
         internal text[] := array['club_name_key(text)', 'club_app_log(uuid,text,text,text)', 'club_app_admin()',
           'club_application_missing(club_applications)', 'club_application_matches(uuid)', 'club_free_slug(text)',
           'claim_admin_notifications(integer)', 'finish_admin_notification(uuid,uuid,boolean,text)',
-          'club_applications_erase_for(uuid)', 'club_applications_on_data_removed()', 'club_application_events_append_only()'];
+          'club_applications_erase_for(uuid)', 'club_applications_on_data_removed()', 'club_application_events_append_only()',
+          'club_applicant_problem(uuid)', 'club_applicant_check(uuid)'];
         bad text;
 begin
   select string_agg(x, ', ') into bad from unnest(added) x

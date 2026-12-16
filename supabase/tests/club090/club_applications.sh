@@ -21,7 +21,10 @@ ok() { if [ "$2" = yes ]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL
 is() { [ "$1" = "$2" ]; }
 has() { echo "$1" | grep -q -- "$2"; }
 
-mk() { db "insert into auth.users (id, email) values (gen_random_uuid(), '$1@apps.test') returning id"; }
+db "alter table auth.users add column if not exists email_confirmed_at timestamptz" >/dev/null
+# R3/R4 (review 16 Dec): applicants and owners are 18+ confirmed and have a confirmed e-mail, as real users are
+mk() { local id; id=$(db "insert into auth.users (id, email, email_confirmed_at) values (gen_random_uuid(), '$1@apps.test', now()) returning id")
+       db "update profiles set age_confirmed_at = now(), age_confirmed_via = 'web' where id = '$id'" >/dev/null; echo "$id"; }
 ADM=$(mk admin1); ADM2=$(mk admin2); P1=$(mk applicant1); P2=$(mk applicant2); P3=$(mk applicant3); X=$(mk outsider)
 db "update profiles set roles = '{player,admin}' where id in ('$ADM', '$ADM2')" >/dev/null
 TOWN=$(db "select t.id from towns t join districts d on d.code = t.district_code join governorates g on g.code = d.governorate_code limit 1" 2>/dev/null || db "select id from towns limit 1")
@@ -30,6 +33,7 @@ S2="{\"town_id\":\"$TOWN\",\"address\":\"Main road\",\"lat\":\"34.25\",\"lng\":\
 S3='{"applicant_name":"Rami K","applicant_phone":"+961 3 999 000","relationship":"owner","verification_method":"official_page_code","evidence":"Instagram @cedarpadel; code posted in the bio"}'
 save() { as "$1" "select club_application_save($2, $3, '$4'::jsonb)"; }
 jget() { echo "$1" | sed -n "s/.*\"$2\": *\"\{0,1\}\([^\",}]*\).*/\1/p"; }
+rev() { db "select revision from club_applications where id = '$1'"; }   # R6: every save is a new revision
 
 # ---------------------------------------------------------------- A: the applicant
 R=$(save "$P1" null 1 "$S1"); APP=$(jget "$R" id)
@@ -48,16 +52,17 @@ R=$(save "$P2" null 1 '{"kind":"new_club","country":"SY","club_name":"X Club","s
 ok "A2 a country that is not enabled is refused" "$(has "$R" country_not_available && echo yes)" "$R"
 R=$(save "$P2" null 1 '{"kind":"new_club","country":"LB","club_name":"X Club","sports":["chess"]}')
 ok "A3 an unknown sport is refused" "$(has "$R" bad_sport && echo yes)" "$R"
-R=$(as "$P1" "select club_application_submit('$APP', 0)")
+R=$(as "$P1" "select club_application_submit('$APP', $(rev "$APP"))")
 ok "A4 an incomplete application cannot be submitted" "$(has "$R" application_incomplete && echo yes)" "$R"
 save "$P1" "'$APP'" 2 "${S2/34.25/36.50}" >/dev/null; save "$P1" "'$APP'" 3 "$S3" >/dev/null
-R=$(as "$P1" "select club_application_submit('$APP', 0)")
+R=$(as "$P1" "select club_application_submit('$APP', $(rev "$APP"))")
 ok "A5 a map point outside the country blocks submission (map_point)" "$(has "$R" application_incomplete && echo yes)" "$R"
 save "$P1" "'$APP'" 2 "$S2" >/dev/null
-R=$(as "$P1" "select club_application_submit('$APP', 0)")
-ok "A6 a complete application is submitted (revision 1)" "$(has "$R" '"status": "submitted"' && has "$R" '"revision": 1' && echo yes)" "$R"
+R0=$(rev "$APP"); R=$(as "$P1" "select club_application_submit('$APP', $R0)")
+ok "A6 a complete application is submitted (one revision on)" "$(has "$R" '"status": "submitted"' && has "$R" "\"revision\": $((R0 + 1))" && echo yes)" "$R"
+V1=$(rev "$APP")   # MatchSlot's view of the first submission
 ok "A6b exactly one email is queued for MatchSlot" "$(is "$(db "select count(*) from admin_notifications where application_id = '$APP'")" 1 && echo yes)" "count"
-R=$(as "$P1" "select club_application_submit('$APP', 0)")
+R=$(as "$P1" "select club_application_submit('$APP', $R0)")
 ok "A7 a repeated submit (double click, second tab) answers the submission; no second email, no second event" \
    "$(has "$R" '"replayed": true' && [ "$(db "select count(*) from admin_notifications where application_id = '$APP'")" = 1 ] && [ "$(db "select count(*) from club_application_events where application_id = '$APP' and action = 'submitted'")" = 1 ] && echo yes)" "$R"
 R=$(save "$P1" null 1 "$S1")
@@ -70,7 +75,7 @@ ok "A8c at most three open applications per person" "$(has "$R" too_many_open_ap
 R=$(save "$P1" "'$APP'" 1 "$S1")
 ok "A9 a submitted application cannot be edited" "$(has "$R" not_editable && echo yes)" "$R"
 ok "A10 another person cannot read, edit, submit or withdraw it" \
-   "$( [ -z "$(as "$X" "select my_club_application('$APP')")" ] && has "$(save "$X" "'$APP'" 1 "$S1")" not_found && has "$(as "$X" "select club_application_submit('$APP', 1)")" not_found && has "$(as "$X" "select club_application_withdraw('$APP')")" not_found && [ "$(as "$X" "select count(*) from my_club_applications()")" = 0 ] && echo yes)" "readable"
+   "$( [ -z "$(as "$X" "select my_club_application('$APP')")" ] && has "$(save "$X" "'$APP'" 1 "$S1")" not_found && has "$(as "$X" "select club_application_submit('$APP', $(rev "$APP"))")" not_found && has "$(as "$X" "select club_application_withdraw('$APP')")" not_found && [ "$(as "$X" "select count(*) from my_club_applications()")" = 0 ] && echo yes)" "readable"
 R=$(as "$X" "select count(*) from club_applications")
 ok "A11 no client reads the tables directly (applications, events, outbox)" "$(has "$R" 'permission denied' && echo yes)" "$R"
 R=$(anon "select my_club_applications()")
@@ -79,38 +84,39 @@ ok "A12 applying as a club owner grants nothing (no membership, no club)" "$(is 
 
 # ---------------------------------------------------------------- B: MatchSlot's decision
 ok "B1 a player cannot list or decide applications" \
-   "$(has "$(as "$X" "select count(*) from admin_club_applications()")" forbidden && has "$(as "$X" "select admin_decide_club_application('$APP', 'approve', 'ok', 1, 'official_page_code')")" forbidden && echo yes)" "allowed"
+   "$(has "$(as "$X" "select count(*) from admin_club_applications()")" forbidden && has "$(as "$X" "select admin_decide_club_application('$APP', 'approve', 'ok, verified', $(rev "$APP"), 'official_page_code')")" forbidden && echo yes)" "allowed"
 R=$(as "$ADM" "select admin_club_application('$APP')")
 ok "B2 MatchSlot sees the application with its verification details and history" "$(has "$R" 'official_page_code' && has "$R" '"events"' && has "$R" applicant_account_email && echo yes)" "${R:0:200}"
 as "$ADM" "select admin_club_application('$APP')" >/dev/null; as "$ADM2" "select admin_club_application('$APP')" >/dev/null
 V=$(db "select string_agg(actor::text, ',' order by id) from club_application_events where application_id = '$APP' and action = 'viewed'")
 ok "B2b each admin's opening is recorded, once per 10 minutes (no repeat rows)" "$(is "$V" "$ADM,$ADM2" && echo yes)" "$V"
-R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', '   ', 1, 'official_page_code')")
+R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', '   ', $(rev "$APP"), 'official_page_code')")
 ok "B3 a reason is required" "$(has "$R" reason_required && echo yes)" "$R"
-R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', 'checked', 1, null)")
+R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', 'checked twice', $(rev "$APP"), null)")
 ok "B3b approval requires saying how ownership was verified" "$(has "$R" verification_required && echo yes)" "$R"
-R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', 'checked', 0, 'official_page_code')")
+R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', 'checked twice', $(( $(rev "$APP") - 1 )), 'official_page_code')")
 ok "B4 a decision taken on an older view is refused (stale_revision)" "$(has "$R" stale_revision && echo yes)" "$R"
-R=$(as "$ADM" "select admin_decide_club_application('$APP', 'request_changes', 'Please add the commercial registration number', 1)")
+R=$(as "$ADM" "select admin_decide_club_application('$APP', 'request_changes', 'Please add the commercial registration number', $(rev "$APP"))")
 ok "B5 changes requested" "$(has "$R" changes_requested && echo yes)" "$R"
 R=$(as "$P1" "select decision_reason from my_club_applications() where id = '$APP'")
 ok "B5b the applicant sees MatchSlot's request" "$(has "$R" 'commercial registration' && echo yes)" "$R"
 save "$P1" "'$APP'" 3 "${S3/Instagram @cedarpadel; code posted in the bio/CR 123456; Instagram @cedarpadel}" >/dev/null
-R=$(as "$P1" "select club_application_submit('$APP', 1)")
-ok "B5c edited and resubmitted (revision 2), a second email queued" "$(has "$R" '"revision": 2' && [ "$(db "select count(*) from admin_notifications where application_id = '$APP'")" = 2 ] && echo yes)" "$R"
-R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', 'old view', 1, 'registration_number')")
+R=$(as "$P1" "select club_application_submit('$APP', $(rev "$APP"))")
+ok "B5c edited and resubmitted (a new revision), a second email queued" "$(has "$R" '"status": "submitted"' && [ "$(db "select count(*) from admin_notifications where application_id = '$APP'")" = 2 ] && echo yes)" "$R"
+R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', 'old view of it', $V1, 'registration_number')")
 ok "B5d a decision on the first submission's view is refused after the resubmission" "$(has "$R" stale_revision && echo yes)" "$R"
 # self-approval: an admin applies
 SA=$(jget "$(save "$ADM" null 1 "${S1/Cedar Padel Arena/Admin Own Club}")" id); save "$ADM" "'$SA'" 2 "$S2" >/dev/null; save "$ADM" "'$SA'" 3 "$S3" >/dev/null
-as "$ADM" "select club_application_submit('$SA', 0)" >/dev/null
-R=$(as "$ADM" "select admin_decide_club_application('$SA', 'approve', 'mine', 1, 'other')")
+as "$ADM" "select club_application_submit('$SA', $(rev "$SA"))" >/dev/null
+R=$(as "$ADM" "select admin_decide_club_application('$SA', 'approve', 'my own club!', $(rev "$SA"), 'other')")
 ok "B6 an admin cannot approve their own application (self_approval)" "$(has "$R" self_approval && echo yes)" "$R"
 # concurrent approvals of the same application by two admins
 db "update profiles set roles = '{player,admin}' where id = '$ADM2'" >/dev/null
+VB=$(rev "$APP")
 ( $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$ADM', false)" \
-    -c "begin" -c "select admin_decide_club_application('$APP', 'approve', 'verified by CR', 2, 'registration_number')" -c "select pg_sleep(1.5)" -c "commit" > /tmp/ca_a.txt 2>&1 ) &
+    -c "begin" -c "select admin_decide_club_application('$APP', 'approve', 'verified by CR', $VB, 'registration_number')" -c "select pg_sleep(1.5)" -c "commit" > /tmp/ca_a.txt 2>&1 ) &
 sleep 0.4
-R2=$(as "$ADM2" "select admin_decide_club_application('$APP', 'approve', 'verified by CR', 2, 'registration_number')"); wait
+R2=$(as "$ADM2" "select admin_decide_club_application('$APP', 'approve', 'verified by CR', $VB, 'registration_number')"); wait
 ok "B7 two admins approve at once: one approval, the other answers it (replayed); ONE club" \
    "$(has "$(cat /tmp/ca_a.txt)" '"replayed": false' && has "$R2" '"replayed": true' && [ "$(db "select count(*) from clubs where name = 'Cedar Padel Arena'")" = 1 ] && echo yes)" "$(tail -2 /tmp/ca_a.txt) / $R2"
 SLUG=$(db "select slug from clubs where name = 'Cedar Padel Arena'"); CLUB=$(db "select id from clubs where slug = '$SLUG'")
@@ -120,47 +126,81 @@ ok "B8b recorded: owner assigned and club approved in the club's access log; app
    "$( [ "$(db "select count(*) from club_access_log where club_id = '$CLUB' and action in ('owner_assigned', 'club_approved') and actor = '$ADM'")" = 2 ] && [ "$(db "select count(*) from club_application_events where application_id = '$APP' and action in ('approved', 'club_created', 'owner_assigned')")" = 3 ] && echo yes)" "log"
 ok "B8c the new club is not public: a player and a signed-out visitor cannot see it" \
    "$( [ "$(as "$X" "select count(*) from clubs where id = '$CLUB'")" = 0 ] && [ "$(anon "select count(*) from clubs where id = '$CLUB'")" = 0 ] && echo yes)" "visible"
-R=$(as "$ADM" "select admin_decide_club_application('$APP', 'reject', 'changed my mind', 2)")
+R=$(as "$ADM" "select admin_decide_club_application('$APP', 'reject', 'changed my mind', $(rev "$APP"))")
 ok "B9 a decided application cannot be decided again" "$(has "$R" already_decided && echo yes)" "$R"
 # duplicate club name by another applicant
 D=$(jget "$(save "$P2" null 1 "$S1")" id); save "$P2" "'$D'" 2 "$S2" >/dev/null; save "$P2" "'$D'" 3 "${S3/Rami K/Other Person}" >/dev/null
-as "$P2" "select club_application_submit('$D', 0)" >/dev/null
+as "$P2" "select club_application_submit('$D', $(rev "$D"))" >/dev/null
 R=$(as "$ADM" "select admin_club_application('$D')")
 ok "B10 a second application for an existing club's name is flagged to MatchSlot" "$(has "$R" '"match_kind": "club"' && echo yes)" "${R:0:160}"
-R=$(as "$ADM" "select admin_decide_club_application('$D', 'approve', 'dup', 1, 'other')")
+R=$(as "$ADM" "select admin_decide_club_application('$D', 'approve', 'duplicate name', $(rev "$D"), 'other')")
 ok "B10b approving it as a NEW club is refused (duplicate_club); nothing created" "$(has "$R" duplicate_club && [ "$(db "select count(*) from clubs where club_name_key(name) = club_name_key('Cedar Padel Arena')")" = 1 ] && echo yes)" "$R"
 R=$(as "$P2" "select my_club_application('$D')")
 ok "B10c the applicant is told only that a club of that name exists (no one else's details)" "$(has "$R" '"possible_duplicate": true' && ! echo "$R" | grep -q 'Rami' && echo yes)" "${R:0:120}"
 # two different applications for the same NEW name approved at the same moment: one club only
-mkapp() { local id; id=$(jget "$(save "$1" null 1 "${S1/Cedar Padel Arena/$2}")" id); save "$1" "'$id'" 2 "$S2" >/dev/null; save "$1" "'$id'" 3 "$S3" >/dev/null; as "$1" "select club_application_submit('$id', 0)" >/dev/null; echo "$id"; }
+mkapp() { local id; id=$(jget "$(save "$1" null 1 "${S1/Cedar Padel Arena/$2}")" id); save "$1" "'$id'" 2 "$S2" >/dev/null; save "$1" "'$id'" 3 "$S3" >/dev/null; as "$1" "select club_application_submit('$id', $(rev "$id"))" >/dev/null; echo "$id"; }
 Q1=$(mkapp "$P2" "Twin Courts"); Q2=$(mkapp "$P3" "Twin  Courts")
 ( $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$ADM', false)" \
-    -c "begin" -c "select admin_decide_club_application('$Q1', 'approve', 'ok', 1, 'other')" -c "select pg_sleep(1.5)" -c "commit" > /tmp/ca_b.txt 2>&1 ) &
+    -c "begin" -c "select admin_decide_club_application('$Q1', 'approve', 'ok, verified', $(rev "$Q1"), 'other')" -c "select pg_sleep(1.5)" -c "commit" > /tmp/ca_b.txt 2>&1 ) &
 sleep 0.4
-R2=$(as "$ADM2" "select admin_decide_club_application('$Q2', 'approve', 'ok', 1, 'other')"); wait
+R2=$(as "$ADM2" "select admin_decide_club_application('$Q2', 'approve', 'ok, verified', $(rev "$Q2"), 'other')"); wait
 ok "B11 two applications for the same new name approved at once: one club, the other refused (duplicate_club)" \
    "$( [ "$(db "select count(*) from clubs where club_name_key(name) = 'twincourts'")" = 1 ] && has "$R2" duplicate_club && echo yes)" "$(tail -1 /tmp/ca_b.txt) / $R2"
 # claim of an existing club
 db "insert into clubs (name, slug, town_id, address, lat, lng, contact_phone, active) values ('Old Town Courts', 'old-town-courts', '$TOWN', 'x', 34.2, 35.7, '+96170000001', false)" >/dev/null
 OLD=$(db "select id from clubs where slug = 'old-town-courts'")
 C=$(jget "$(save "$P3" null 1 '{"kind":"claim","target_club_slug":"old-town-courts","sports":["padel"]}')" id)
-save "$P3" "'$C'" 3 "$S3" >/dev/null; R=$(as "$P3" "select club_application_submit('$C', 0)")
+save "$P3" "'$C'" 3 "$S3" >/dev/null; R=$(as "$P3" "select club_application_submit('$C', $(rev "$C"))")
 ok "B12 a claim on an existing club without an owner can be submitted" "$(has "$R" submitted && echo yes)" "$R"
 R=$(save "$P2" null 1 '{"kind":"claim","target_club_slug":"'"$SLUG"'","sports":["padel"]}')
 ok "B12b a claim on a club that has an owner is refused at once (club_has_owner)" "$(has "$R" club_has_owner && echo yes)" "$R"
 # the club gets an owner between submission and decision: the claim is refused, the owner unchanged
 db "insert into club_staff (club_id, profile_id, role) values ('$OLD', '$X', 'owner')" >/dev/null
-R=$(as "$ADM" "select admin_decide_club_application('$C', 'approve', 'ok', 1, 'club_phone_callback')")
+R=$(as "$ADM" "select admin_decide_club_application('$C', 'approve', 'ok, verified', $(rev "$C"), 'club_phone_callback')")
 ok "B12c ownership is never overwritten: approval refused once the club has an owner" "$(has "$R" club_has_owner && [ "$(db "select string_agg(profile_id::text, ',') from club_staff where club_id = '$OLD' and role = 'owner'")" = "$X" ] && echo yes)" "$R"
 db "delete from club_staff where club_id = '$OLD'" >/dev/null
-R=$(as "$ADM" "select admin_decide_club_application('$C', 'approve', 'callback to the club landline', 1, 'club_phone_callback')")
+R=$(as "$ADM" "select admin_decide_club_application('$C', 'approve', 'callback to the club landline', $(rev "$C"), 'club_phone_callback')")
 ok "B12d with the club still without an owner, the claim approval makes the applicant its owner" "$(has "$R" approved && [ "$(as "$P3" "select rank from my_clubs() where slug = 'old-town-courts'")" = 3 ] && echo yes)" "$R"
-R=$(as "$ADM" "select admin_decide_club_application('$Q2', 'reject', 'duplicate of an approved club', 1)")
+R=$(as "$ADM" "select admin_decide_club_application('$Q2', 'reject', 'duplicate of an approved club', $(rev "$Q2"))")
 ok "B13 rejection, with the reason shown to the applicant" "$(has "$R" rejected && has "$(as "$P3" "select decision_reason from my_club_applications() where id = '$Q2'")" duplicate && echo yes)" "$R"
 # an applicant whose deletion is requested cannot be approved
 Z=$(mk applicant4); ZA=$(mkapp "$Z" "Zulu Club"); db "insert into account_deletions (subject_id, requested_via, status) values ('$Z', 'web', 'requested')" >/dev/null
-R=$(as "$ADM" "select admin_decide_club_application('$ZA', 'approve', 'ok', 1, 'other')")
+R=$(as "$ADM" "select admin_decide_club_application('$ZA', 'approve', 'ok, verified', $(rev "$ZA"), 'other')")
 ok "B14 an applicant whose account is being deleted is not made an owner" "$(has "$R" applicant_restricted && echo yes)" "$R"
+
+# ---------------------------------------------------------------- R: review round 16 Dec (Aux's R1, R3-R7 folded into 0150)
+M=$(mk manager1); OW=$(mk realowner1)
+MA=$(jget "$(save "$M" null 1 "${S1/Cedar Padel Arena/Manager Run Club}")" id); save "$M" "'$MA'" 2 "$S2" >/dev/null
+save "$M" "'$MA'" 3 "${S3/\"relationship\":\"owner\"/\"relationship\":\"authorized_manager\"}" >/dev/null
+as "$M" "select club_application_submit('$MA', $(rev "$MA"))" >/dev/null
+R=$(as "$ADM" "select admin_decide_club_application('$MA', 'approve', 'too short', $(rev "$MA"), 'other')")
+ok "R1 a decision reason needs at least 10 characters" "$(has "$R" reason_required && echo yes)" "$R"
+R=$(as "$ADM" "select admin_decide_club_application('$MA', 'approve', 'owner confirmed by call', $(rev "$MA"), 'club_phone_callback')")
+ok "R5 an authorised manager's club needs MatchSlot to name the verified owner" "$(has "$R" owner_required && echo yes)" "$R"
+R=$(as "$ADM" "select admin_decide_club_application('$MA', 'approve', 'owner confirmed by call', $(rev "$MA"), 'club_phone_callback', '$M')")
+R2=$(as "$ADM" "select admin_decide_club_application('$MA', 'approve', 'owner confirmed by call', $(rev "$MA"), 'club_phone_callback', '$ADM')")
+ok "R5b the owner named is never the applicant (owner_mismatch) nor the deciding admin (self_assignment)" "$(has "$R" owner_mismatch && has "$R2" self_assignment && echo yes)" "$R / $R2"
+db "update auth.users set email_confirmed_at = null where id = '$OW'" >/dev/null
+R=$(as "$ADM" "select admin_decide_club_application('$MA', 'approve', 'owner confirmed by call', $(rev "$MA"), 'club_phone_callback', '$OW')")
+ok "R4b a named owner without a confirmed e-mail is refused" "$(has "$R" owner_email_not_confirmed && echo yes)" "$R"
+db "update auth.users set email_confirmed_at = now() where id = '$OW'" >/dev/null
+L=$(as "$ADM" "select admin_account_by_email('REALOWNER1@apps.test')"); L2=$(as "$X" "select admin_account_by_email('realowner1@apps.test')")
+ok "R5c the admin finds the named owner by e-mail (who, and whether they can own); nobody else can look up accounts" \
+   "$(has "$L" "$OW" && has "$L" '"problem": null' && has "$L2" forbidden && echo yes)" "$L / $L2"
+R=$(as "$ADM" "select admin_decide_club_application('$MA', 'approve', 'owner confirmed by call', $(rev "$MA"), 'club_phone_callback', '$OW')")
+MS=$(jget "$R" club_slug)
+ok "R5d approved: the named owner owns the club; the authorised manager is its manager, never more" \
+   "$(has "$R" approved && [ "$(as "$OW" "select rank from my_clubs() where slug = '$MS'")" = 3 ] && [ "$(as "$M" "select rank from my_clubs() where slug = '$MS'")" = 2 ] && echo yes)" "$R"
+N=$(mk noage1); db "update profiles set age_confirmed_at = null, age_confirmed_via = null where id = '$N'" >/dev/null
+R=$(save "$N" null 1 "${S1/Cedar Padel Arena/Teen Club}")
+db "update auth.users set email_confirmed_at = null where id = '$N'; update profiles set age_confirmed_at = now(), age_confirmed_via = 'web' where id = '$N'" >/dev/null
+R2=$(save "$N" null 1 "${S1/Cedar Padel Arena/Teen Club}")
+ok "R3/R4 applying needs a confirmed 18+ answer and a confirmed e-mail" "$(has "$R" age_not_confirmed && has "$R2" email_not_confirmed && echo yes)" "$R / $R2"
+W=$(jget "$(save "$P2" null 1 "${S1/Cedar Padel Arena/Two Tabs Club}")" id); RV=$(rev "$W")
+save "$P2" "'$W'" 2 "{\"revision\":$RV,${S2#\{}" >/dev/null
+R=$(save "$P2" "'$W'" 2 "{\"revision\":$RV,${S2#\{}")
+ok "R6 a save from a screen that missed the latest save is refused (stale_revision); a save without a revision still works" \
+   "$(has "$R" stale_revision && has "$(save "$P2" "'$W'" 2 "$S2")" '"status": "draft"' && echo yes)" "$R"
 
 # ---------------------------------------------------------------- C: the owner publishes
 R=$(as "$P1" "select club_set_published('$CLUB', true)")

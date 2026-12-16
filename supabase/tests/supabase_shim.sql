@@ -1,6 +1,6 @@
 -- Minimal stand-in for Supabase auth schema + default grants, for local tests only. Not used in production.
 create schema auth;
-create table auth.users (id uuid primary key, phone text, email text, raw_user_meta_data jsonb default '{}');
+create table auth.users (id uuid primary key, phone text, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb default '{}');
 create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
