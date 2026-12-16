@@ -29,6 +29,7 @@ import { secureKeyValue, useNearby } from "../../lib/deviceLocation";
 import { Segmented } from "../../components/Segmented";
 import { ClubMap } from "../../components/ClubMap";
 import { MapBelow, MapNotes } from "../../components/ClubMapParts";
+import { MapErrorBoundary } from "../../components/MapErrorBoundary";
 import { freshnessWords, inLebanon, loadView, placeClubs, saveView, type CourtsView } from "../../lib/clubMap";
 import { failureWords, type MapFailure } from "../../lib/mapHealth";
 import { mapAvailability } from "../../lib/mapAvailability";
@@ -275,9 +276,9 @@ export default function Courts() {
           ) : null}
           <View style={{ minHeight: mapH }} onLayout={(e) => setAreaY(Math.round(e.nativeEvent.layout.y))} testID="map-area">
             {mapH > 0 ? (
-              <ClubMap key={[date, sport, search, browseArea ? areaKey(browseArea) : ""].join("|")} clubs={mapped.placed} origin={origin && inLebanon(origin) ? origin : null}
+              <MapErrorBoundary key={[date, sport, search, browseArea ? areaKey(browseArea) : ""].join("|")} onError={() => setMapFailed("style")}><ClubMap key={[date, sport, search, browseArea ? areaKey(browseArea) : ""].join("|")} clubs={mapped.placed} origin={origin && inLebanon(origin) ? origin : null}
                 date={date} sport={sport} availability={maps as Extract<typeof maps, { ok: true }>} height={mapH}
-                onLoadError={setMapFailed} onReveal={reveal} onMapTouch={setMapTouch} />
+                onLoadError={setMapFailed} onReveal={reveal} onMapTouch={setMapTouch} /></MapErrorBoundary>
             ) : null}
           </View>
           {q.data ? (
