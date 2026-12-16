@@ -68,7 +68,7 @@ export default function PrivacyPage() {
         <h3 className="mt-2 font-semibold">Safety and support</h3>
         <ul className="list-disc space-y-1 pl-5">
           <li>Players you block.</li>
-          <li>Reports you make about a message, a game or a player, with a copy of what was reported, and the problems and
+          <li>Reports you make about a message, a game, a player, a coach or a club, with a copy of what was reported, and the problems and
             suggestions you send us from the app.</li>
           <li>What our moderators decide about a report and any note they add, and any suspension of an account.</li>
           <li>Your account deletion request, if you make one: when and how you asked, and its progress.</li>

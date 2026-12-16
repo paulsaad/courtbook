@@ -1,5 +1,18 @@
 # MatchSlot 0.9.0: domain, privacy, safety, deletion, reviewer access and Google Play (WS8–WS13, 16 Dec)
 
+## Paul's decisions (16 Dec, afternoon)
+| # | Decision | Status |
+|---|---|---|
+| 1 | New-application e-mails go to `courtbook.contact@gmail.com` | set as `ADMIN_NOTIFY_EMAIL` at the staging website step (its own GO) |
+| 2 | Mandatory declaration; independent verification kept | 0150 (v1 wording), website form; Aux: app form |
+| 3 | Legal-pages-only site, no recurring cost; no DNS or deploy yet | prepared: `LEGAL-SITE-PLAN.md` (steps L1–L7) |
+| 4 | Operator, address, governing law | pending Paul and legal review; the pages stay marked |
+| 5 | 18+ at launch | unchanged (enforced; applicants and owners too, 0150) |
+| 6 | Report this club, website and app, existing moderation | 0152 + website; Aux: app button |
+| 7 | Early closed testing: production package, isolated qualified backend; no upload | plan below (WS13) |
+| 8 | Public contact `support@matchslot.app` once forwarding is verified | pages already name it; verify forwarding before L6 |
+
+
 Builds on `docs/m5/store-package.md` (23 Nov), `docs/m5/store-readiness-30nov.md`, `docs/m5/reviewer-access.md` and
 `docs/m5/privacy-evidence.md`. Only what 0.9.0 changes, what is still open and what needs Paul is written here.
 **Nothing was changed outside the repository**: no DNS, Vercel, Supabase, Play Console or account change.
@@ -175,7 +188,19 @@ financial features; no health; content rating provisional; IARC contact `courtbo
 4. Weekly tasks for testers: book and cancel, join a game, chat, report a message, delete a test account at the end.
 5. Day 15+: apply for production access, describing the test, feedback and fixes.
 
-**Decision for Paul and Aux (sequencing):** the closed-test build needs a backend. **T1:** a production-package build
-pointed at staging (starts the 14-day clock before the live database moves to 0.9.0; testers' data stays on staging;
-a separate build for production later). **T2:** wait for the production cutover, then test on live. T1 saves at
-least two weeks; Aux confirms it is possible with the current build profiles.
+**Paul's decision 7: early closed testing on the production package and an isolated, qualified backend (prepared, not
+started).**
+- **Package:** `app.matchslot.mobile`, the identity production access is granted to, so the 14 days count.
+- **Backend: staging** (`pwznauyioqykdwodwpvx`), **once stage s9 is applied and attested there** (the release sequence's
+  steps 4–5). It is isolated from live: no real customers, no real club admins, its own sign-in. It is qualified by the
+  same evidence as the release (suites, journeys, attestation). A separate new Supabase project would add a monthly
+  cost and need its own qualification, so it is not proposed.
+- **What the build needs (Aux):** a closed-test build profile. Production identity (`app.matchslot.mobile`, scheme
+  `matchslot`), staging backend and its staging update channel. Today `buildGuard` ties the production identity to the
+  live database, so this profile needs an explicit, reviewed exception that names the closed-test profile only. A
+  separate native build is required (a new package identity): it is not an OTA.
+- **Before upload (each its own GO):** the closed-test build; the testers' Google group (14–16 people); the reviewer
+  accounts on staging (WS12, staging instead of live while testing); the Play listing texts and screenshots; the legal
+  URLs live (L1–L7) with final text.
+- **Afterwards:** the production build for the production track points at live, after the production cutover. Production
+  access is per app, not per build, so the closed test counts.
