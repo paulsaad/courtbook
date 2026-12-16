@@ -56,7 +56,7 @@
   - more than about 20 s passed.
 - The map then shows the list with "couldn't load", although it would have drawn a moment later.
 - **Not corrected:**
-  - Acceptance does not depend on it: step M1 opens the map in the foreground and waits.
+  - Acceptance does not depend on it: checklist step P2 opens the map in the foreground and waits.
   - The state is recovered with one tap.
   - The fix (restart the 20 s window on return to the foreground) changes map timing logic that has never run on a phone. That would add risk to the very component being accepted.
   - It is in the backlog (B-6).
@@ -92,7 +92,7 @@
 
 ## 8. Staging OTA procedure (replaces round-2 WS12 §1–§2; stop conditions S1–S8 there still apply)
 
-Each numbered step needs Paul's word. Steps 1–4 and 5 are Main's; 6–9 are the mobile part.
+Each numbered step needs Paul's word. Steps 2–4 are Main's; step 5 is a read-only check by Paul; steps 6–9 are the mobile part.
 
 1. **Merge** #500 at `7c1ce0f4` and #506 at `215c003b` into `int/pilot-26nov-staging`. This is one freeze amendment.
 2. **Main: `stage_attest`** at the new int head. This is a read-only `Staging database` run.
