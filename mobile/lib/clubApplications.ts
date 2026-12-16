@@ -141,7 +141,7 @@ type Saved = { id: string; status: ApplicationStatus; revision: number; missing:
 export async function saveApplication(rpc: Rpc, a: { id: string | null; revision: number | null; request: string }, f: ApplicationFields): Promise<Saved> {
   const rev = (r: number | null) => (r === null ? {} : { revision: r });
   const claim = f.kind === "claim";
-  // literal names: release/requirements.json lists every function the app calls, read from `rpc(<literal name>` in the source
+  // literal names: release/requirements.json lists every function the app calls, read from the literal rpc names in the source
   const step1 = { kind: claim ? "claim" : "new_club", ...(claim ? { target_club_slug: f.target_club_slug } : { club_name: f.club_name ?? "" }),
     sports: f.sports ?? [], description: f.description ?? "", ...(a.id ? rev(a.revision) : { request_id: a.request }) };
   let s1: Saved;
