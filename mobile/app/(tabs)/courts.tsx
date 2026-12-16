@@ -265,7 +265,7 @@ export default function Courts() {
           <MapNotes placed={mapped.placed.length} unplaced={mapped.unplaced.length}
             outside={near.state.status === "on" && !inLebanon(near.state.point)}
             loading={q.isPending || (!points.data && !points.isError)}
-            failed={(q.isError && !q.data) || (points.isError && !points.data)} />
+            failed={q.isError && !q.data} pointsFailed={points.isError && !points.data} />
           {q.isError && !q.data ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : null}
           {points.isError && !points.data ? (
             <View style={[styles.pointsError, { paddingHorizontal: 20 }]} testID="map-points-error">

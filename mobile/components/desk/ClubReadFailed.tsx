@@ -26,7 +26,8 @@ export function ClubReadFailed({ read, onRetry, what = "this club" }: { read?: F
   const missing = read?.kind === "unavailable";
   const offline = !!message && classify({ message }).kind === "network";
   const title = missing ? "Not available yet" : offline ? "You're offline" : `Couldn't open ${what}`;
-  const body = missing ? read.reason : offline ? "Connect to the internet, then try again." : "It couldn't be read just now. Try again in a moment.";
+  // (second review) the server's reason names internal contracts: staff get a plain sentence instead
+  const body = missing ? "This part of the club workspace isn't on this server yet." : offline ? "Connect to the internet, then try again." : "It couldn't be read just now. Try again in a moment.";
   useAnnounce(`${title}. ${body}`);
   const retry = async () => {
     if (busy) return;

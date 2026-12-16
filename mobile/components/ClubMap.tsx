@@ -56,12 +56,6 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
   // has already moved or zoomed it, or Near me is on (then their place decides). With no point at all: Lebanon stays.
   const moved = useRef(false);
   const framed = useRef(clubs.length > 0);
-  useEffect(() => {
-    if (framed.current || clubs.length === 0) return;
-    framed.current = true;
-    if (moved.current || origin) return;
-    go(regionAround(clubs.map((c) => c.point)));
-  }, [clubs.length]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Near me turned on (or a new approximate point) while the map is open recentres it; turned off, back to every club.
   const lastOrigin = useRef<LatLng | null>(origin);
@@ -111,6 +105,14 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
   // the map's hosts, pinned (12 Dec, Main's privacy review): the style and its TileJSON are read and checked first;
   // MapLibre gets the checked style, with tile addresses written in. A refused or unreadable style → the List.
   const [style, setStyle] = useState<Record<string, unknown> | null>(null);
+  // (second review) only once the map itself is drawn: the style can arrive after the clubs on a first open, and a
+  // camera that does not exist yet cannot move (the region would then disagree with what is on screen)
+  useEffect(() => {
+    if (framed.current || clubs.length === 0 || !style || !camera.current) return;
+    framed.current = true;
+    if (moved.current || origin) return;
+    go(regionAround(clubs.map((c) => c.point)));
+  }, [clubs.length, style]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let on = true;
     loadPinnedStyle().then((s) => { if (on) setStyle(s); }, () => { if (on) feed({ type: "failEvent" }); });
