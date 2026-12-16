@@ -43,6 +43,8 @@ export const SAFE_MESSAGES = new Set<string>([
   "Google sign-in: return without a code", "Google sign-in: return to another address",
   // WS1 (8 Dec): the server answered "awaiting payment" with a succeeded attempt (no ids, no amounts)
   "Payment status: awaiting payment after a succeeded attempt",
+  // round 2 (16 Dec): the map threw while drawing; the list was shown (no error text, no place, nothing about the person)
+  "Map: failed while drawing, list shown",
 ]);
 /** Platform messages with no personal content (connection failures). */
 const NETWORK_MESSAGES = new Set(["Network request failed", "Network request timed out", "Aborted", "The operation was aborted.", "Load failed"]);
@@ -318,6 +320,7 @@ export function reportDiagnostic(d: Diagnostic) {
     google_return_no_code: "Google sign-in: return without a code",
     google_return_wrong_place: "Google sign-in: return to another address",
     payment_status_contradiction: "Payment status: awaiting payment after a succeeded attempt",
+    map_render_failed: "Map: failed while drawing, list shown",
   };
   Sentry.captureMessage(text[d], "warning");
 }
