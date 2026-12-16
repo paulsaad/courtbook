@@ -1,0 +1,2032 @@
+{
+ "(tabs)/index": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 386,
+   "sample": "Messages Notifications MatchSlot. Find, book, play. MatchSlot FIND BOOK PLAY Wednesday 16 December Good morning Find a court Book a court Find a game Find a gam",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 512,
+   "sample": "Messages Notifications MatchSlot. Find, book, play. MatchSlot FIND BOOK PLAY Wednesday 16 December Good morning Find a court Book a court Find a game Find a gam",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 536,
+   "sample": "Messages Notifications MatchSlot. Find, book, play. MatchSlot FIND BOOK PLAY Wednesday 16 December Good morning Find a court Book a court Find a game Find a gam",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 678,
+   "sample": "Messages Notifications MatchSlot. Find, book, play. MatchSlot FIND BOOK PLAY Wednesday 16 December Good morning Find a court Book a court Find a game Find a gam",
+   "a11y": {
+    "controls": 11,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 7,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 536,
+   "sample": "Messages Notifications MatchSlot. Find, book, play. MatchSlot FIND BOOK PLAY Wednesday 16 December Good morning Find a court Book a court Find a game Find a gam",
+   "recovered": {
+    "before": "Messages Notifications MatchSlot. Find, book, play. MatchSlot FIND BOOK PLAY Wednesday 16 December Good morning Find a c",
+    "after": "Messages Notifications MatchSlot. Find, book, play. MatchSlot FIND BOOK PLAY Wednesday 16 December Good morning Find a court Book a court Find a game Find a gam",
+    "changed": true
+   }
+  }
+ },
+ "(tabs)/courts": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 574,
+   "sample": "Courts List Map All sports Badminton Basketball Football Padel Squash Tennis Volleyball Near me Search clubs or towns Club or town More dates. Book up to 14 day",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 615,
+   "sample": "Courts List Map All sports Badminton Basketball Football Padel Squash Tennis Volleyball Near me Search clubs or towns Club or town More dates. Book up to 14 day",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 627,
+   "sample": "Courts List Map All sports Badminton Basketball Football Padel Squash Tennis Volleyball Near me Search clubs or towns Club or town More dates. Book up to 14 day",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 642,
+   "sample": "Courts List Map All sports Badminton Basketball Football Padel Squash Tennis Volleyball All Lebanon Add your areas Near me Search clubs or towns Club or town Mo",
+   "a11y": {
+    "controls": 30,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 1,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 3,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 627,
+   "sample": "Courts List Map All sports Badminton Basketball Football Padel Squash Tennis Volleyball Near me Search clubs or towns Club or town More dates. Book up to 14 day",
+   "recovered": {
+    "before": "Courts List Map All sports Badminton Basketball Football Padel Squash Tennis Volleyball Near me Search clubs or towns Cl",
+    "after": "Courts List Map All sports Badminton Basketball Football Padel Squash Tennis Volleyball All Lebanon Add your areas Near me Search clubs or towns Club or town Mo",
+    "changed": true
+   }
+  }
+ },
+ "(tabs)/games": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 186,
+   "sample": "Games Post a game Post a game Sport All sports Badminton Basketball Football Padel Squash Tennis Volleyball Today This week Any time All of Lebanon My level Loa",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 228,
+   "sample": "Games Post a game Post a game Sport All sports Badminton Basketball Football Padel Squash Tennis Volleyball Today This week Any time All of Lebanon My level Cou",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 240,
+   "sample": "Games Post a game Post a game Sport All sports Badminton Basketball Football Padel Squash Tennis Volleyball Today This week Any time All of Lebanon My level No ",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 275,
+   "sample": "Games Post a game Post a game Sport All sports Badminton Basketball Football Padel Squash Tennis Volleyball Today This week Any time All of Lebanon My level Upd",
+   "a11y": {
+    "controls": 15,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 5,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 240,
+   "sample": "Games Post a game Post a game Sport All sports Badminton Basketball Football Padel Squash Tennis Volleyball Today This week Any time All of Lebanon My level No ",
+   "recovered": {
+    "before": "Games Post a game Post a game Sport All sports Badminton Basketball Football Padel Squash Tennis Volleyball Today This w",
+    "after": "Games Post a game Post a game Sport All sports Badminton Basketball Football Padel Squash Tennis Volleyball Today This week Any time All of Lebanon My level Upd",
+    "changed": true
+   }
+  }
+ },
+ "(tabs)/bookings": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 45,
+   "sample": "Loading your bookings Loading your bookings …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 166,
+   "sample": "Bookings Upcoming Past and cancelled Show All Courts Games No upcoming bookings or games Courts you reserve and games you join show up here. Find a court Find a",
+   "a11y": {
+    "controls": 6,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 2,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "recovered": {
+    "before": "No connection No connection. Check your internet and try again. Try again Try again",
+    "after": "Bookings Upcoming Past and cancelled Show All Courts Games No upcoming bookings or games Courts you reserve and games you join show up here. Find a court Find a",
+    "changed": true
+   }
+  }
+ },
+ "(tabs)/profile": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 1020,
+   "sample": "Profile Profile photo O Signed in Signed in as owner@club090.test Edit profile Sign out Sports and levels [profile-levels-loading] Loading your sports… Open spo",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 1033,
+   "sample": "Profile Profile photo O Signed in Signed in as owner@club090.test Edit profile Sign out Sports and levels Couldn't load your sports just now. Check your connect",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 1033,
+   "sample": "Profile Profile photo O Signed in Signed in as owner@club090.test Edit profile Sign out Sports and levels Couldn't load your sports just now. Check your connect",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 1267,
+   "sample": "Profile Profile photo O Signed in Signed in as owner@club090.test Add your name. Clubs see it on your bookings. Add your details Sign out Sports and levels Add ",
+   "a11y": {
+    "controls": 13,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 8,
+    "repeated": {
+     "from:profiles": 2
+    }
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 1033,
+   "sample": "Profile Profile photo O Signed in Signed in as owner@club090.test Edit profile Sign out Sports and levels Couldn't load your sports just now. Check your connect",
+   "recovered": {
+    "before": "Profile Profile photo O Signed in Signed in as owner@club090.test Edit profile Sign out Sports and levels Couldn't load ",
+    "after": "Profile Profile photo O Signed in Signed in as owner@club090.test Add your name. Clubs see it on your bookings. Add your details Sign out Sports and levels Add ",
+    "changed": true
+   }
+  }
+ },
+ "activity": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Loading activity Loading activity …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 104,
+   "sample": "Nothing here yet Join requests, messages and changes to your games show up here. Find a game Find a game",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 2,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "recovered": {
+    "before": "No connection No connection. Check your internet and try again. Try again Try again",
+    "after": "Nothing here yet Join requests, messages and changes to your games show up here. Find a game Find a game",
+    "changed": true
+   }
+  }
+ },
+ "areas": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 39,
+   "sample": "Loading your areas Loading your areas …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 93,
+   "sample": "Your areas are one tap away on Courts, on every device. No areas yet. Add an area Add an area",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 2,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "recovered": {
+    "before": "No connection No connection. Check your internet and try again. Try again Try again",
+    "after": "Your areas are one tap away on Courts, on every device. No areas yet. Add an area Add an area",
+    "changed": true
+   }
+  }
+ },
+ "booking/[id]": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 43,
+   "sample": "Loading your booking Loading your booking …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 155,
+   "sample": "This booking isn't in your account Only your own bookings are shown here. Check that you're signed in with the right account. Go to Bookings Go to Bookings",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 1,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "recovered": {
+    "before": "No connection No connection. Check your internet and try again. Try again Try again",
+    "after": "This booking isn't in your account Only your own bookings are shown here. Check that you're signed in with the right account. Go to Bookings Go to Bookings",
+    "changed": true
+   }
+  }
+ },
+ "chat/[id]": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Loading the chat Loading the chat …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Loading the chat Loading the chat …",
+   "wayOn": false
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 70,
+   "sample": "Chat is for the players in this game This game is no longer available.",
+   "a11y": {
+    "controls": 0,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 4,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Loading the chat Loading the chat …",
+   "recovered": {
+    "before": "Loading the chat Loading the chat …",
+    "after": "Chat is for the players in this game This game is no longer available.",
+    "changed": true
+   }
+  }
+ },
+ "club/[id]": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 457,
+   "sample": "Book Info Games More dates. Book up to 14 days ahead More Today, Wed 16 December Today 16 Thu 17 December Thu 17 Fri 18 December Fri 18 Sat 19 December Sat 19 S",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 500,
+   "sample": "Book Info Games More dates. Book up to 14 days ahead More Today, Wed 16 December Today 16 Thu 17 December Thu 17 Fri 18 December Fri 18 Sat 19 December Sat 19 S",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 512,
+   "sample": "Book Info Games More dates. Book up to 14 days ahead More Today, Wed 16 December Today 16 Thu 17 December Thu 17 Fri 18 December Fri 18 Sat 19 December Sat 19 S",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 513,
+   "sample": "Book Info Games More dates. Book up to 14 days ahead More Today, Wed 16 December Today 16 Thu 17 December Thu 17 Fri 18 December Fri 18 Sat 19 December Sat 19 S",
+   "a11y": {
+    "controls": 20,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 6,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 512,
+   "sample": "Book Info Games More dates. Book up to 14 days ahead More Today, Wed 16 December Today 16 Thu 17 December Thu 17 Fri 18 December Fri 18 Sat 19 December Sat 19 S",
+   "recovered": {
+    "before": "Book Info Games More dates. Book up to 14 days ahead More Today, Wed 16 December Today 16 Thu 17 December Thu 17 Fri 18 ",
+    "after": "Book Info Games More dates. Book up to 14 days ahead More Today, Wed 16 December Today 16 Thu 17 December Thu 17 Fri 18 December Fri 18 Sat 19 December Sat 19 S",
+    "changed": true
+   }
+  }
+ },
+ "coaches/[id]": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 29,
+   "sample": "Loading coach Loading coach …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 47,
+   "sample": "Coach not found This coach is no longer listed.",
+   "a11y": {
+    "controls": 0,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 4,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "recovered": {
+    "before": "No connection No connection. Check your internet and try again. Try again Try again",
+    "after": "Coach not found This coach is no longer listed.",
+    "changed": true
+   }
+  }
+ },
+ "coaches/index": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 33,
+   "sample": "Loading coaches Loading coaches …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "No coaches listed yet This club has no coaches listed in MatchSlot yet.",
+   "a11y": {
+    "controls": 0,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 2,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "recovered": {
+    "before": "No connection No connection. Check your internet and try again. Try again Try again",
+    "after": "No coaches listed yet This club has no coaches listed in MatchSlot yet.",
+    "changed": true
+   }
+  }
+ },
+ "game/[id]": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Loading the game Loading the game …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Loading the game Loading the game …",
+   "wayOn": false
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 100,
+   "sample": "Game not available This game isn't open any more, or isn't available to you. Find a game Find a game",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 5,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Loading the game Loading the game …",
+   "recovered": {
+    "before": "Loading the game Loading the game …",
+    "after": "Game not available This game isn't open any more, or isn't available to you. Find a game Find a game",
+    "changed": true
+   }
+  }
+ },
+ "games/edit": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Loading the game Loading the game …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Loading the game Loading the game …",
+   "wayOn": false
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 54,
+   "sample": "Game not available Only the organiser can edit a game.",
+   "a11y": {
+    "controls": 0,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 1,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Loading the game Loading the game …",
+   "recovered": {
+    "before": "Loading the game Loading the game …",
+    "after": "Game not available Only the organiser can edit a game.",
+    "changed": true
+   }
+  }
+ },
+ "games/post": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 65,
+   "sample": "Loading clubs and your bookings Loading clubs and your bookings …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 497,
+   "sample": "No court booked through MatchSlot Posting a game doesn't reserve a court. Book one in Courts first, or arrange it with the club yourself. Sport Players needed P",
+   "a11y": {
+    "controls": 2,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 1,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 4,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "recovered": {
+    "before": "No connection No connection. Check your internet and try again. Try again Try again",
+    "after": "No court booked through MatchSlot Posting a game doesn't reserve a court. Book one in Courts first, or arrange it with the club yourself. Sport Players needed P",
+    "changed": true
+   }
+  }
+ },
+ "help": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 102,
+   "sample": "Contact us support@matchslot.app If anyone is in danger, contact the police or emergency services now.",
+   "loadingShown": false
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 102,
+   "sample": "Contact us support@matchslot.app If anyone is in danger, contact the police or emergency services now.",
+   "wayOn": false
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 102,
+   "sample": "Contact us support@matchslot.app If anyone is in danger, contact the police or emergency services now.",
+   "wayOn": false
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 328,
+   "sample": "Report an app problem Report an app problem Something didn't work as it should Suggest an improvement Suggest an improvement An idea for MatchSlot Report player",
+   "a11y": {
+    "controls": 4,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 1,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 102,
+   "sample": "Contact us support@matchslot.app If anyone is in danger, contact the police or emergency services now.",
+   "recovered": {
+    "before": "Contact us support@matchslot.app If anyone is in danger, contact the police or emergency services now.",
+    "after": "Report an app problem Report an app problem Something didn't work as it should Suggest an improvement Suggest an improvement An idea for MatchSlot Report player",
+    "changed": true
+   }
+  }
+ },
+ "match/[id]": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 89,
+   "sample": "REDIRECT {\"pathname\":\"/game/[id]\",\"params\":{\"id\":\"c9000000-0000-4000-8000-00000000f00d\"}}",
+   "loadingShown": false
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 89,
+   "sample": "REDIRECT {\"pathname\":\"/game/[id]\",\"params\":{\"id\":\"c9000000-0000-4000-8000-00000000f00d\"}}",
+   "wayOn": false
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 89,
+   "sample": "REDIRECT {\"pathname\":\"/game/[id]\",\"params\":{\"id\":\"c9000000-0000-4000-8000-00000000f00d\"}}",
+   "wayOn": false
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 89,
+   "sample": "REDIRECT {\"pathname\":\"/game/[id]\",\"params\":{\"id\":\"c9000000-0000-4000-8000-00000000f00d\"}}",
+   "a11y": {
+    "controls": 0,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 0,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 89,
+   "sample": "REDIRECT {\"pathname\":\"/game/[id]\",\"params\":{\"id\":\"c9000000-0000-4000-8000-00000000f00d\"}}",
+   "recovered": {
+    "before": "REDIRECT {\"pathname\":\"/game/[id]\",\"params\":{\"id\":\"c9000000-0000-4000-8000-00000000f00d\"}}",
+    "after": "REDIRECT {\"pathname\":\"/game/[id]\",\"params\":{\"id\":\"c9000000-0000-4000-8000-00000000f00d\"}}",
+    "changed": false
+   }
+  }
+ },
+ "messages": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 45,
+   "sample": "Loading conversations Loading conversations …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 98,
+   "sample": "No conversations yet Organise a game or join one to chat with its players. Find a game Find a game",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 2,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "recovered": {
+    "before": "No connection No connection. Check your internet and try again. Try again Try again",
+    "after": "No conversations yet Organise a game or join one to chat with its players. Find a game Find a game",
+    "changed": true
+   }
+  }
+ },
+ "my-details": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 43,
+   "sample": "Loading your details Loading your details …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 562,
+   "sample": "Clubs see your name on your bookings. Name Name Contact phone (needed to book a court) Contact phone 03 123 456 or +961 3 123 456 Clubs use it to reach you abou",
+   "a11y": {
+    "controls": 9,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 2,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 2,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "recovered": {
+    "before": "No connection No connection. Check your internet and try again. Try again Try again",
+    "after": "Clubs see your name on your bookings. Name Name Contact phone (needed to book a court) Contact phone 03 123 456 or +961 3 123 456 Clubs use it to reach you abou",
+    "changed": true
+   }
+  }
+ },
+ "notifications": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 111,
+   "sample": "Notifications Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app.",
+   "loadingShown": false
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 111,
+   "sample": "Notifications Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app.",
+   "wayOn": false
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 111,
+   "sample": "Notifications Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app.",
+   "wayOn": false
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 111,
+   "sample": "Notifications Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app.",
+   "a11y": {
+    "controls": 0,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 0,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 111,
+   "sample": "Notifications Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app.",
+   "recovered": {
+    "before": "Notifications Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app.",
+    "after": "Notifications Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app.",
+    "changed": false
+   }
+  }
+ },
+ "pay/[id]": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 43,
+   "sample": "Loading your booking Loading your booking …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 71,
+   "sample": "Couldn't load this Something went wrong. Try again. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 155,
+   "sample": "This booking isn't in your account Only your own bookings are shown here. Check that you're signed in with the right account. Go to Bookings Go to Bookings",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 1,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "No connection No connection. Check your internet and try again. Try again Try again",
+   "recovered": {
+    "before": "No connection No connection. Check your internet and try again. Try again Try again",
+    "after": "This booking isn't in your account Only your own bookings are shown here. Check that you're signed in with the right account. Go to Bookings Go to Bookings",
+    "changed": true
+   }
+  }
+ },
+ "payment-return": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 45,
+   "sample": "Checking your payment Checking your payment …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 45,
+   "sample": "Checking your payment Checking your payment …",
+   "wayOn": false
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 45,
+   "sample": "Checking your payment Checking your payment …",
+   "wayOn": false
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 45,
+   "sample": "Checking your payment Checking your payment …",
+   "a11y": {
+    "controls": 0,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 0,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 45,
+   "sample": "Checking your payment Checking your payment …",
+   "recovered": {
+    "before": "Checking your payment Checking your payment …",
+    "after": "Checking your payment Checking your payment …",
+    "changed": false
+   }
+  }
+ },
+ "sign-in": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 135,
+   "sample": "Sign in Continue with Google Continue with Google or Email address you@example.com Email me a code Terms of use · Privacy policy · Help",
+   "loadingShown": false
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 135,
+   "sample": "Sign in Continue with Google Continue with Google or Email address you@example.com Email me a code Terms of use · Privacy policy · Help",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 135,
+   "sample": "Sign in Continue with Google Continue with Google or Email address you@example.com Email me a code Terms of use · Privacy policy · Help",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 135,
+   "sample": "Sign in Continue with Google Continue with Google or Email address you@example.com Email me a code Terms of use · Privacy policy · Help",
+   "a11y": {
+    "controls": 4,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 1,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 0,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 135,
+   "sample": "Sign in Continue with Google Continue with Google or Email address you@example.com Email me a code Terms of use · Privacy policy · Help",
+   "recovered": {
+    "before": "Sign in Continue with Google Continue with Google or Email address you@example.com Email me a code Terms of use · Privac",
+    "after": "Sign in Continue with Google Continue with Google or Email address you@example.com Email me a code Terms of use · Privacy policy · Help",
+    "changed": false
+   }
+  }
+ },
+ "desk/index": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 25,
+   "sample": "REDIRECT \"/desk/overview\"",
+   "loadingShown": false
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 25,
+   "sample": "REDIRECT \"/desk/overview\"",
+   "wayOn": false
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 25,
+   "sample": "REDIRECT \"/desk/overview\"",
+   "wayOn": false
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 25,
+   "sample": "REDIRECT \"/desk/overview\"",
+   "a11y": {
+    "controls": 0,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 2,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 25,
+   "sample": "REDIRECT \"/desk/overview\"",
+   "recovered": {
+    "before": "REDIRECT \"/desk/overview\"",
+    "after": "REDIRECT \"/desk/overview\"",
+    "changed": false
+   }
+  }
+ },
+ "desk/(ws)/overview": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Opening the club Opening the club …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 121,
+   "sample": "CS Owner · today 16 / 12 Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 100,
+   "sample": "CS Owner · today 16 / 12 You're offline Connect to the internet, then try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 121,
+   "sample": "CS Owner · today 16 / 12 Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 8,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 100,
+   "sample": "CS Owner · today 16 / 12 You're offline Connect to the internet, then try again. Try again Try again",
+   "recovered": {
+    "before": "CS Owner · today 16 / 12 You're offline Connect to the internet, then try again. Try again Try again",
+    "after": "CS Owner · today 16 / 12 Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+    "changed": true
+   }
+  }
+ },
+ "desk/(ws)/calendar": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 43,
+   "sample": "Opening the calendar Opening the calendar …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 96,
+   "sample": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 96,
+   "sample": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 3,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "recovered": {
+    "before": "You're offline Connect to the internet, then try again. Try again Try again",
+    "after": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+    "changed": true
+   }
+  }
+ },
+ "desk/(ws)/find": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 140,
+   "sample": "Search bookings and customers by name or phone Search a name or a phone, e.g. Rania or 03 123 456 Type at least two letters or three digits.",
+   "loadingShown": false
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 140,
+   "sample": "Search bookings and customers by name or phone Search a name or a phone, e.g. Rania or 03 123 456 Type at least two letters or three digits.",
+   "wayOn": false
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 140,
+   "sample": "Search bookings and customers by name or phone Search a name or a phone, e.g. Rania or 03 123 456 Type at least two letters or three digits.",
+   "wayOn": false
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 140,
+   "sample": "Search bookings and customers by name or phone Search a name or a phone, e.g. Rania or 03 123 456 Type at least two letters or three digits.",
+   "a11y": {
+    "controls": 0,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 1,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 3,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 140,
+   "sample": "Search bookings and customers by name or phone Search a name or a phone, e.g. Rania or 03 123 456 Type at least two letters or three digits.",
+   "recovered": {
+    "before": "Search bookings and customers by name or phone Search a name or a phone, e.g. Rania or 03 123 456 Type at least two lett",
+    "after": "Search bookings and customers by name or phone Search a name or a phone, e.g. Rania or 03 123 456 Type at least two letters or three digits.",
+    "changed": false
+   }
+  }
+ },
+ "desk/(ws)/more": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 881,
+   "sample": "Cedars Sports Club You are owner here. Desk Today's money, Take payments, your cash drawer Today's money Take payments, your cash drawer Close a court, Maintena",
+   "loadingShown": false
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 881,
+   "sample": "Cedars Sports Club You are owner here. Desk Today's money, Take payments, your cash drawer Today's money Take payments, your cash drawer Close a court, Maintena",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 881,
+   "sample": "Cedars Sports Club You are owner here. Desk Today's money, Take payments, your cash drawer Today's money Take payments, your cash drawer Close a court, Maintena",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 881,
+   "sample": "Cedars Sports Club You are owner here. Desk Today's money, Take payments, your cash drawer Today's money Take payments, your cash drawer Close a court, Maintena",
+   "a11y": {
+    "controls": 9,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 1,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 881,
+   "sample": "Cedars Sports Club You are owner here. Desk Today's money, Take payments, your cash drawer Today's money Take payments, your cash drawer Close a court, Maintena",
+   "recovered": {
+    "before": "Cedars Sports Club You are owner here. Desk Today's money, Take payments, your cash drawer Today's money Take payments, ",
+    "after": "Cedars Sports Club You are owner here. Desk Today's money, Take payments, your cash drawer Today's money Take payments, your cash drawer Close a court, Maintena",
+    "changed": false
+   }
+  }
+ },
+ "desk/booking/[id]": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 41,
+   "sample": "Opening the booking Opening the booking …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 99,
+   "sample": "Couldn't open this booking It couldn't be read just now. Try again in a moment. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 99,
+   "sample": "Couldn't open this booking It couldn't be read just now. Try again in a moment. Try again Try again",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 4,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "recovered": {
+    "before": "You're offline Connect to the internet, then try again. Try again Try again",
+    "after": "Couldn't open this booking It couldn't be read just now. Try again in a moment. Try again Try again",
+    "changed": true
+   }
+  }
+ },
+ "desk/close": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 17,
+   "sample": "Loading Loading …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 96,
+   "sample": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 96,
+   "sample": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 3,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "recovered": {
+    "before": "You're offline Connect to the internet, then try again. Try again Try again",
+    "after": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+    "changed": true
+   }
+  }
+ },
+ "desk/closure": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 41,
+   "sample": "Reading the closure Reading the closure …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 99,
+   "sample": "Couldn't open this closure It couldn't be read just now. Try again in a moment. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 99,
+   "sample": "Couldn't open this closure It couldn't be read just now. Try again in a moment. Try again Try again",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 4,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "recovered": {
+    "before": "You're offline Connect to the internet, then try again. Try again Try again",
+    "after": "Couldn't open this closure It couldn't be read just now. Try again in a moment. Try again Try again",
+    "changed": true
+   }
+  }
+ },
+ "desk/hours": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 37,
+   "sample": "Opening the hours Opening the hours …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 48,
+   "sample": "Couldn't read the hours. Pull down or try again.",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 48,
+   "sample": "Couldn't read the hours. Pull down or try again.",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 48,
+   "sample": "Couldn't read the hours. Pull down or try again.",
+   "a11y": {
+    "controls": 0,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 7,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 48,
+   "sample": "Couldn't read the hours. Pull down or try again.",
+   "recovered": {
+    "before": "Couldn't read the hours. Pull down or try again.",
+    "after": "Couldn't read the hours. Pull down or try again.",
+    "changed": false
+   }
+  }
+ },
+ "desk/join": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 246,
+   "sample": "Join a club's team Paste the invitation link the club sent you. It works once. The account you are signed in with now is the one that joins. Invitation link htt",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 246,
+   "sample": "Join a club's team Paste the invitation link the club sent you. It works once. The account you are signed in with now is the one that joins. Invitation link htt",
+   "wayOn": false
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 246,
+   "sample": "Join a club's team Paste the invitation link the club sent you. It works once. The account you are signed in with now is the one that joins. Invitation link htt",
+   "wayOn": false
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 246,
+   "sample": "Join a club's team Paste the invitation link the club sent you. It works once. The account you are signed in with now is the one that joins. Invitation link htt",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 1,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 1,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 246,
+   "sample": "Join a club's team Paste the invitation link the club sent you. It works once. The account you are signed in with now is the one that joins. Invitation link htt",
+   "recovered": {
+    "before": "Join a club's team Paste the invitation link the club sent you. It works once. The account you are signed in with now is",
+    "after": "Join a club's team Paste the invitation link the club sent you. It works once. The account you are signed in with now is the one that joins. Invitation link htt",
+    "changed": false
+   }
+  }
+ },
+ "desk/money": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 83,
+   "sample": "Loading Loading … Today, 16/12 Loading Loading … Today's bookings Loading Loading …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 177,
+   "sample": "Couldn't read your cash drawer. Pull to refresh. Today, 16/12 Couldn't read today's totals. Pull to refresh. Today's bookings Couldn't read today's money Pull d",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 177,
+   "sample": "Couldn't read your cash drawer. Pull to refresh. Today, 16/12 Couldn't read today's totals. Pull to refresh. Today's bookings Couldn't read today's money Pull d",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 256,
+   "sample": "My cash drawer Closed. Cash payments need your drawer open; card payments don't. Starting float in US dollars Float, e.g. 50 Open my drawer Open my drawer Today",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 1,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 4,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 177,
+   "sample": "Couldn't read your cash drawer. Pull to refresh. Today, 16/12 Couldn't read today's totals. Pull to refresh. Today's bookings Couldn't read today's money Pull d",
+   "recovered": {
+    "before": "Couldn't read your cash drawer. Pull to refresh. Today, 16/12 Couldn't read today's totals. Pull to refresh. Today's boo",
+    "after": "My cash drawer Closed. Cash payments need your drawer open; card payments don't. Starting float in US dollars Float, e.g. 50 Open my drawer Open my drawer Today",
+    "changed": true
+   }
+  }
+ },
+ "desk/reports": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 655,
+   "sample": "Period Today Yesterday This week Last week This month Last month Dates… Mon, 14 Dec – Wed, 16 Dec · club days in Asia/Beirut, both ends included · a week is Mon",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 700,
+   "sample": "Period Today Yesterday This week Last week This month Last month Dates… Mon, 14 Dec – Wed, 16 Dec · club days in Asia/Beirut, both ends included · a week is Mon",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 700,
+   "sample": "Period Today Yesterday This week Last week This month Last month Dates… Mon, 14 Dec – Wed, 16 Dec · club days in Asia/Beirut, both ends included · a week is Mon",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 645,
+   "sample": "Period Today Yesterday This week Last week This month Last month Dates… Mon, 14 Dec – Wed, 16 Dec · club days in Asia/Beirut, both ends included · a week is Mon",
+   "a11y": {
+    "controls": 7,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 6,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 700,
+   "sample": "Period Today Yesterday This week Last week This month Last month Dates… Mon, 14 Dec – Wed, 16 Dec · club days in Asia/Beirut, both ends included · a week is Mon",
+   "recovered": {
+    "before": "Period Today Yesterday This week Last week This month Last month Dates… Mon, 14 Dec – Wed, 16 Dec · club days in Asia/Be",
+    "after": "Period Today Yesterday This week Last week This month Last month Dates… Mon, 14 Dec – Wed, 16 Dec · club days in Asia/Beirut, both ends included · a week is Mon",
+    "changed": true
+   }
+  }
+ },
+ "desk/settings": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 17,
+   "sample": "Loading Loading …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 96,
+   "sample": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 96,
+   "sample": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 4,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "recovered": {
+    "before": "You're offline Connect to the internet, then try again. Try again Try again",
+    "after": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+    "changed": true
+   }
+  }
+ },
+ "desk/staff-close": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 221,
+   "sample": "Today Yesterday Mon, 14 Dec Sun, 13 Dec Sat, 12 Dec Fri, 11 Dec Thu, 10 Dec Wed, 9 Dec Club day Wed, 16 Dec ( Asia/Beirut ). Amounts as recorded at the club; on",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 282,
+   "sample": "Today Yesterday Mon, 14 Dec Sun, 13 Dec Sat, 12 Dec Fri, 11 Dec Thu, 10 Dec Wed, 9 Dec Club day Wed, 16 Dec ( Asia/Beirut ). Amounts as recorded at the club; on",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 282,
+   "sample": "Today Yesterday Mon, 14 Dec Sun, 13 Dec Sat, 12 Dec Fri, 11 Dec Thu, 10 Dec Wed, 9 Dec Club day Wed, 16 Dec ( Asia/Beirut ). Amounts as recorded at the club; on",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 277,
+   "sample": "Today Yesterday Mon, 14 Dec Sun, 13 Dec Sat, 12 Dec Fri, 11 Dec Thu, 10 Dec Wed, 9 Dec Club day Wed, 16 Dec ( Asia/Beirut ). Amounts as recorded at the club; on",
+   "a11y": {
+    "controls": 8,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 5,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 282,
+   "sample": "Today Yesterday Mon, 14 Dec Sun, 13 Dec Sat, 12 Dec Fri, 11 Dec Thu, 10 Dec Wed, 9 Dec Club day Wed, 16 Dec ( Asia/Beirut ). Amounts as recorded at the club; on",
+   "recovered": {
+    "before": "Today Yesterday Mon, 14 Dec Sun, 13 Dec Sat, 12 Dec Fri, 11 Dec Thu, 10 Dec Wed, 9 Dec Club day Wed, 16 Dec ( Asia/Beiru",
+    "after": "Today Yesterday Mon, 14 Dec Sun, 13 Dec Sat, 12 Dec Fri, 11 Dec Thu, 10 Dec Wed, 9 Dec Club day Wed, 16 Dec ( Asia/Beirut ). Amounts as recorded at the club; on",
+    "changed": true
+   }
+  }
+ },
+ "desk/team": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 422,
+   "sample": "Members Loading Loading … The owner is changed only by an ownership transfer that MatchSlot approves (on the website); the club always keeps an owner. Invite so",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 487,
+   "sample": "Members Couldn't read the team Pull down to try again. The owner is changed only by an ownership transfer that MatchSlot approves (on the website); the club alw",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 487,
+   "sample": "Members Couldn't read the team Pull down to try again. The owner is changed only by an ownership transfer that MatchSlot approves (on the website); the club alw",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 641,
+   "sample": "No owner yet This club has no owner in MatchSlot yet, so owner-only actions (money corrections, money for any period, inviting managers) aren't available. Match",
+   "a11y": {
+    "controls": 3,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 1,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 4,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 487,
+   "sample": "Members Couldn't read the team Pull down to try again. The owner is changed only by an ownership transfer that MatchSlot approves (on the website); the club alw",
+   "recovered": {
+    "before": "Members Couldn't read the team Pull down to try again. The owner is changed only by an ownership transfer that MatchSlot",
+    "after": "No owner yet This club has no owner in MatchSlot yet, so owner-only actions (money corrections, money for any period, inviting managers) aren't available. Match",
+    "changed": true
+   }
+  }
+ },
+ "desk/walk-in": {
+  "loading": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 35,
+   "sample": "Opening the desk Opening the desk …",
+   "loadingShown": true
+  },
+  "error": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 96,
+   "sample": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+   "wayOn": true
+  },
+  "offline": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "wayOn": true
+  },
+  "empty": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 96,
+   "sample": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+   "a11y": {
+    "controls": 1,
+    "unnamed": [],
+    "noRole": [],
+    "small": [],
+    "inputs": 0,
+    "inputsOutsideScroll": []
+   },
+   "calls": {
+    "total": 3,
+    "repeated": {}
+   }
+  },
+  "then": {
+   "crash": null,
+   "reactErrors": [],
+   "chars": 75,
+   "sample": "You're offline Connect to the internet, then try again. Try again Try again",
+   "recovered": {
+    "before": "You're offline Connect to the internet, then try again. Try again Try again",
+    "after": "Couldn't open this club It couldn't be read just now. Try again in a moment. Try again Try again",
+    "changed": true
+   }
+  }
+ }
+}
