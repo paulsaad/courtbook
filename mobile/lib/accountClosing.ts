@@ -33,7 +33,9 @@ export const CLOSED_TEXT =
   "such as past bookings and payments, are kept without your name.";
 
 export const CLOSE_MESSAGES: Record<string, string> = {
-  staff_role: `You are staff at a club, so this account can't be deleted here. Contact ${APP_NAME} support.`,
+  // 0151 (N-1, website DeleteAccount.tsx): staff can delete their accounts; staff_role now only answers a club role
+  // that changed while the account was being closed. Nothing was changed, so try again.
+  staff_role: "Your club role changed while we were closing your account, so nothing was changed. Please try again.",
   admin_role: `Admin accounts can't be deleted here. Contact ${APP_NAME} support.`,
 };
 export const CLOSE_FAILED = "That didn't work, and nothing was changed. Please try again.";
@@ -74,7 +76,7 @@ export async function closeMyAccount(rpc: Rpc, auth: CloseAuth): Promise<CloseRe
   let data: unknown = null;
   try { ({ data, error } = await rpc("close_my_account", { p_via: "app" })); } catch { error = { message: "network" }; }
   // club staff (0152): close_my_account itself ends the club roles, or holds a sole owner's account while MatchSlot hands
-  // the club over; its answer says how many clubs wait. A server before 0152 still answers staff_role (contact support).
+  // the club over; its answer says how many clubs wait. staff_role = the club role changed during the close (0151 N-1).
   const handovers = Number((data as { handovers?: unknown } | null)?.handovers ?? 0) || 0;
   if (error) {
     if (error.message === "reauth_required") return { ok: false, reauth: true };   // nothing written; ask for a code

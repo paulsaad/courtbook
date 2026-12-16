@@ -27,6 +27,18 @@ export function setupLines(items: ReadinessItem[] | null, team: StaffMember[] | 
 /** What an owner-only action says when the club has no owner yet (instead of a bare "forbidden"). */
 export const NO_OWNER_TEXT = "This club has no owner in MatchSlot yet, so owner-only actions (money corrections, money for any period, inviting managers) aren't available. MatchSlot assigns the first owner; ask your club's owner to contact MatchSlot.";
 
+/**
+ * 16 Dec night (Main's 0151, Paul's moderation policy): the owner row fails in two ways, told apart by the server's own
+ * detail. No owner at all (MatchSlot assigns the first one), or owners who all are suspended or closing their account:
+ * the club is then hidden at once, its bookings stay, and only an owner who can run it publishes it again.
+ */
+export const NO_ELIGIBLE_OWNER_TEXT = "Every owner of this club is suspended or closing their account, so the club is hidden from players. Bookings already made stay valid, and the team can still see and cancel them. Only an owner who can run the club can publish it again. Contact MatchSlot support.";
+export function ownerNotice(rows: readonly { item: string; required: boolean; ok: boolean; detail: string | null }[]): { title: string; body: string } | null {
+  const r = rows.find((x) => x.item === "owner" && x.required && !x.ok);
+  if (!r) return null;
+  return /suspended or closing/.test(r.detail ?? "") ? { title: "No owner who can run the club", body: NO_ELIGIBLE_OWNER_TEXT } : { title: "No owner yet", body: NO_OWNER_TEXT };
+}
+
 /** WS11 (pilot campaign, draft 0153): the club's onboarding as the server derives it. */
 export const STATE_WORDS: Record<string, string> = {
   draft: "Just created: most of the setup is still to do",

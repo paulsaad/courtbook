@@ -88,7 +88,7 @@ describe("closeMyAccount", () => {
   });
   it("staff and admin are refused with the reason; not signed out", async () => {
     const auth = phoneAuth();
-    await expect(closeMyAccount(async () => err("staff_role"), auth)).resolves.toEqual({ ok: false, message: expect.stringMatching(/staff at a club/) });
+    await expect(closeMyAccount(async () => err("staff_role"), auth)).resolves.toEqual({ ok: false, message: expect.stringMatching(/club role changed while we were closing your account, so nothing was changed\. Please try again\./) });
     await expect(closeMyAccount(async () => err("admin_role"), auth)).resolves.toEqual({ ok: false, message: expect.stringMatching(/Admin accounts/) });
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(auth.admin.signOut).not.toHaveBeenCalled();
@@ -277,7 +277,7 @@ describe("the Delete account card", () => {
     await render(<DeleteAccount />);
     fireEvent.press(await screen.findByTestId("delete-account-request"));
     void alert.mock.calls[0][2][1].onPress();
-    expect(await screen.findByText(/staff at a club/)).toBeTruthy();
+    expect(await screen.findByText(/club role changed while we were closing your account/)).toBeTruthy();
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(signOut).not.toHaveBeenCalled();
   });
