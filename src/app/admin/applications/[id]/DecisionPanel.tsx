@@ -39,7 +39,7 @@ export default function DecisionPanel({ id, status, revision, isMine, clubSlug, 
     setBusy(true); setError(null);
     try {
       const { error: e } = await createClient().rpc("admin_decide_club_application", { p_id: id, p_decision: decision, p_reason: reason, p_revision: revision, p_verified_by: decision === "approve" ? check || null : null,
-        ...(decision === "approve" && needsOwner && owner ? { p_owner: owner.id } : {}) });
+        p_owner: decision === "approve" && needsOwner && owner ? owner.id : null });
       if (e) { setError(applyError(e)); return; }
       router.refresh();
     } catch { setError("You seem to be offline. Nothing was decided; reload to check."); }
