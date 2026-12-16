@@ -34,6 +34,10 @@ const DISTRIBUTED = {
   preview:    { app: "live",    distribution: "internal", channel: "preview",    environment: "preview" },
   pilot:      { app: "live",    distribution: "store",    channel: "pilot",      environment: "production" },
   production: { app: "live",    distribution: "store",    channel: "production", environment: "production" },
+  // Paul (16 Dec): Google Play closed testing. The live app's identity (app.matchslot.mobile, so the closed track
+  // becomes the production listing) with the STAGING database, Android only, on its own update channel. The app
+  // accepts this pairing only from a binary on this channel (lib/variant.ts), never from a pilot or production one.
+  closedtest: { app: "live", backend: "staging", platform: "android", distribution: "store", channel: "closedtest", environment: "development" },
 };
 const DEVELOPMENT_ONLY = { development: { developmentClient: true, distribution: "internal", channel: "development", environment: "development" } };
 const PROFILE_APP = Object.fromEntries(Object.entries(DISTRIBUTED).map(([k, v]) => [k, v.app]));
@@ -144,9 +148,12 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
   }
   const variantApp = env.APP_VARIANT === "staging" ? "staging" : "live";
   if (variantApp !== app) throw new BuildGuardError(`profile ${profile} must build the ${app} app, but APP_VARIANT makes the ${variantApp} app.`);
+  const only = DISTRIBUTED[profile].platform;
+  if (only && (env.EAS_BUILD_PLATFORM ?? "") !== only) throw new BuildGuardError(`profile ${profile} builds ${only} only; this build is ${env.EAS_BUILD_PLATFORM || "for an unknown platform"}.`);
+  const backend = DISTRIBUTED[profile].backend ?? app;
   const m = /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec((env.EXPO_PUBLIC_SUPABASE_URL ?? "").trim());
-  if (!m || m[1] !== PROJECT_REF[app]) {
-    throw new BuildGuardError(`profile ${profile} (${app} app) needs EXPO_PUBLIC_SUPABASE_URL to be the ${app} project's address; it is ${m ? "another project's" : "missing or not a Supabase project address"}.`);
+  if (!m || m[1] !== PROJECT_REF[backend]) {
+    throw new BuildGuardError(`profile ${profile} (${app} app) needs EXPO_PUBLIC_SUPABASE_URL to be the ${backend} project's address; it is ${m ? "another project's" : "missing or not a Supabase project address"}.`);
   }
   return null;
 }

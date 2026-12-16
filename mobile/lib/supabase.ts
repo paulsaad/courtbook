@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { ChunkedSecureStore } from "./secureStorage";
 import { createClient } from "@supabase/supabase-js";
 import * as Application from "expo-application";
+import * as Updates from "expo-updates";
 import { checkConnection, type Variant } from "./variant";
 import { connectivity } from "./connectivityLive";
 import { observedFetch } from "./reachability";
@@ -58,7 +59,7 @@ function readUrl(value: string): { url: string; note: string | null } {
 const { url: configuredUrl, note } = readUrl(rawUrl);
 
 // The staging app may only use the staging database, the live app only the live one.
-const check = checkConnection(Application.applicationId, configuredUrl);
+const check = checkConnection(Application.applicationId, configuredUrl, Updates.channel ?? null);   // closed test: lib/variant.ts
 /** Non-null when this app was given the wrong database: the app shows this and connects nowhere. */
 export const connectionBlocked: string | null = check.ok ? null : check.message;
 /** Which app this is (null outside a native build). */
