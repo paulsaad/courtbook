@@ -100,7 +100,7 @@ export function saveContact(c: RpcClient, club: string, phone: string, email: st
 }
 export function publishClub(c: RpcClient, club: string, published: boolean, reason?: string): Promise<Done> {
   // 0150 (#511): the owner's own call; a non-owner is answered not_found (said as "only the owner")
-  return guard(() => c.rpc("club_set_published", { p_club: club, p_published: published, p_reason: reason ?? null })   // literal keys (stage-compat); null = the default, () => null);
+  return guard(() => c.rpc("club_set_published", { p_club: club, p_published: published, p_reason: reason ?? null }), () => null);   // literal keys (stage-compat); null = the default
 }
 
 /**
