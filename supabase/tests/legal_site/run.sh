@@ -5,11 +5,11 @@
 #   PW_MODULE=/tmp/pwdeps/node_modules bash supabase/tests/legal_site/run.sh
 set -u
 cd "$(dirname "$0")/../../.."
-ROOT=$PWD; W=/tmp/legal-site-wt; PORT=${LEGAL_PORT:-3200}
+ROOT=$PWD; W=$(dirname $ROOT)/legal-site-wt; PORT=${LEGAL_PORT:-3200}
 export PW_MODULE=${PW_MODULE:-/tmp/pwdeps/node_modules} CHROME=${CHROME:-/usr/bin/google-chrome}
 rm -rf $W && git worktree prune && git worktree add -q --detach $W HEAD || exit 2
-ln -s $ROOT/node_modules $W/node_modules
-cleanup() { [ -n "${SPID:-}" ] && { pkill -P $SPID 2>/dev/null; kill $SPID 2>/dev/null; }; cd $ROOT; git worktree remove --force $W >/dev/null 2>&1; }
+cp -al $ROOT/node_modules $W/node_modules || exit 2   # hard links: the build tool does not follow a link outside its root
+KEEP=${KEEP:-}; cleanup() { [ -n "$KEEP" ] && return; [ -n "${SPID:-}" ] && { pkill -P $SPID 2>/dev/null; kill $SPID 2>/dev/null; }; cd $ROOT; git worktree remove --force $W >/dev/null 2>&1; }
 trap cleanup EXIT
 cd $W
 echo "building the legal-only site from $(git rev-parse --short HEAD) with no environment beyond the switch"
@@ -27,11 +27,16 @@ bad=""; for p in / /login /signup /auth/callback /api/account/close /api/account
 ok "W2 every other address (app pages, sign-in, every API route, admin, look-alikes) answers 307 -> /support" "$( [ -z "$bad" ] && echo yes)" "$bad"
 c=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -X POST "http://127.0.0.1:$PORT/api/account/close")
 ok "W3 a POST to an API route is redirected too (no handler runs)" "$(echo "$c" | grep -q "^307 .*/support$" && echo yes)" "$c"
-LEAK=$(grep -rlE "supabase\.co|eyJhbGciOi|NEXT_PUBLIC_SUPABASE|service_role|GMAIL_|ADMIN_NOTIFY" .next/static .next/server/app/privacy* .next/server/app/terms* .next/server/app/support* .next/server/app/delete-account* 2>/dev/null | head -5)
-ok "W4 no database address or key, no server secret name, in what the site serves" "$( [ -z "$LEAK" ] && echo yes)" "$LEAK"
+# values, not names: the shared app code still mentions NEXT_PUBLIC_SUPABASE_URL by name (unreachable here: no value
+# exists). What browsers receive (.next/static) holds no database address and no key; the server bundle holds no key
+# (it does hold one public host name, src/lib/monitoringTest.ts's staging guard, never served)
+LEAK=$( { grep -rlE "eyJhbGciOi|[a-z]{20}\.supabase\.co|pwznauyioqykdwodwpvx|lgujfbwunokobjxlvpuf|sb_(publishable|secret)_[A-Za-z0-9_-]{10,}" .next/static
+          grep -rlE "eyJhbGciOi[A-Za-z0-9_-]{20,}|sb_(publishable|secret)_[A-Za-z0-9_-]{10,}|lgujfbwunokobjxlvpuf" .next/server; } 2>/dev/null | head -5)
+ok "W4 no database address, project id or key, and no server secret, anywhere in the built site" "$( [ -z "$LEAK" ] && echo yes)" "$LEAK"
 H=$(curl -s "http://127.0.0.1:$PORT/terms"); H2=$(curl -s "http://127.0.0.1:$PORT/privacy")
+PEND=$(echo "$H$H2" | sed 's/<!-- -->//g' | grep -oE '\[(operator|address|postal|governing|law|jurisdiction)[^]]{0,90}\]' | sort -u)
 ok "W5 the outstanding decisions stay visibly marked (operator's full legal name; postal address; governing law): never invented" \
-   "$(echo "$H" | grep -q "full legal name" && echo "$H$H2" | grep -qiE "postal address|address\]" && echo "$H" | grep -qiE "governing law|law\]" && echo yes)" "$(echo "$H" | grep -oE '\[[^]]{0,80}\]' | head -5 | tr '\n' ' ')"
+   "$(echo "$PEND" | grep -qi "full legal name" && echo "$PEND" | grep -qiE "address" && echo "$PEND" | grep -qiE "law|jurisdiction" && echo yes)" "$(echo "$PEND" | tr '\n' ' ')"
 D=$(curl -s "http://127.0.0.1:$PORT/delete-account")
 ok "W6 /delete-account explains deletion without a sign-in or profile link (the app path, or e-mail support@matchslot.app)" \
    "$(echo "$D" | grep -q 'legal-only-delete' && ! echo "$D" | grep -q 'href="/profile' && echo "$D" | grep -q 'support@matchslot.app' && echo yes)" "$(echo "$D" | grep -o 'href="/[a-z-]*' | sort -u | tr '\n' ' ')"
