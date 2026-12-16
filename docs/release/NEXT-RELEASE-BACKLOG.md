@@ -50,3 +50,14 @@ release guards correctly refuse 0150 for 0.9.0 (it changes the schema fingerprin
 | T-2 (Aux) | 10 app suites pass only in file order (shared mocks) | isolate state per test |
 | T-4 (Main) | a crashed browser control is now reported INCONCLUSIVE; the midnight CI crash cause is still unknown | watch; keep the last-20-lines output |
 | T-7 (Main) | WS11 redesign: `deployed_club_nav` (read-only, deployed) with the WS8 accounts | build once the accounts exist |
+| T-8 (Main) | Seven club090 suites still build through `supabase/drafts` (`cancel_cause`, `draft_definitions`, `gate_audit`, `harness_gates_ws2`, `migration_interrupt`, `onboarding`, `portal` setup path): on the promoted tree (0136–0149 numbered) the draft re-apply fails. Identical on #508 `e4af0b01` and #511; their coverage of the numbered stage comes from `access_matrix`, `app_functions` and the core suites | port each to the numbered build (skip drafts already numbered) or retire it with a pointer to the suite that covers it |
+| T-9 (Main) | `perf_scale` 300 ms budget missed (323–330 ms) only while the core suite and vitest ran on the same two cores | re-measure alone before release; see P-1 |
+
+## F. Club-first onboarding follow-ups (16 Dec brief; not in 0.9.0 unless Paul says)
+| # | Item | Class |
+|---|---|---|
+| O-1 | Report a club listing (`club` report target + button on the club page) | schema + website + app |
+| O-2 | Record a staff or owner deletion request as "needs attention" instead of only refusing it (Aux's draft 0152 proposes a handover path; review together) | schema + website + app |
+| O-3 | Cross-device stale-edit check on `club_application_save` (last write wins per step today; submit is revision-checked) | schema |
+| O-4 | Owner editors for courts and prices on the phone (server exists) | app (OTA) |
+| O-5 | Acquisition A1–A5: club link previews, share card, QR, tracking, app links (`docs/club/090/CLUB-ACQUISITION-AUDIT.md`) | website; A5 native |
