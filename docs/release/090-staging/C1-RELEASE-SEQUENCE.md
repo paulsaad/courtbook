@@ -1,5 +1,17 @@
 # 0.9.0 combined candidate c1: freeze amendment, stage attestation, website deployment, acceptance, rollback
 
+> **Superseded for the release by c3 (16 Dec, afternoon), kept for its rollback detail.** Paul widened 0.9.0 to the
+> club-first onboarding: the candidate becomes `cand/090-c3` = c1 `e4af0b01` + #511 + #510, with stage **s9**
+> (0150 → 0151 → 0152 → 0153, schema `35ecdb95…`). The c3 sequence differs from the steps below in three places:
+> 1. **Step 2 (staging database)** becomes four runs, in order, each with a verified backup, its preflight and postcheck,
+>    and its own phrase: `apply 0150 club applications on staging`, `apply 0151 staff account deletion on staging`,
+>    `apply 0152 club reports and policy on staging`, `apply 0153 s9 hardening on staging`. Then the stage attestation.
+> 2. **Step 3 (staging website)** also sets `ADMIN_NOTIFY_EMAIL` = `courtbook.contact@gmail.com` in the staging
+>    project's server variables (Paul's decision 1), with the same GO. Nothing is e-mailed before it is set.
+> 3. **Step 4 (OTA)** carries #510 (app registration, declaration, Report this club); still JavaScript only, published from
+>    int at the record commit (rule B).
+> #508 `e4af0b01` stays the recovery point. Nothing is authorized.
+
 Prepared 16 Dec by Main. **Nothing below has been run.** Each step marked AUTH needs Paul's explicit authorization,
 in order; any STOP condition ends the sequence where it is.
 
