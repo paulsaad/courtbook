@@ -157,5 +157,54 @@ d("0150 through the app's code", () => {
     expect(c).toEqual({ active: true, approved: true });
     expect(await publishClub(me, club, false)).toMatchObject({ ok: false, code: "reason_required" });
     expect(await publishClub(me, club, false, "Closed for renovation")).toMatchObject({ ok: true });
+    expect((await db.sql<{ active: boolean }>(`select active from clubs where id = $1`, [club]))[0].active).toBe(false);
+    expect(await publishClub(me, club, true)).toMatchObject({ ok: true });                       // WS4: republished from the phone
+    expect((await db.sql<{ active: boolean }>(`select active from clubs where id = $1`, [club]))[0].active).toBe(true);
+  });
+
+  it("WS4: manager and reception limits on the fixture club, through the phone's own calls", async () => {
+    const CLUB = "c9000000-0000-4000-8000-0000000c0001";
+    const mgr = db.client(PEOPLE.manager) as unknown as RpcClient, rec = db.client(PEOPLE.receptionist) as unknown as RpcClient;
+    const courts = await readCourts(mgr, CLUB);
+    const first = courts.ok ? courts.value[0].id : "";
+    // a manager sets the club up: courts, prices, venue, rules; only the owner publishes or hides
+    expect(await updateCourt(mgr, first, { surface: "Glass" })).toMatchObject({ ok: true });
+    expect(await saveSettings(mgr, CLUB, { cancel_cutoff_hours: 6 })).toMatchObject({ ok: true });
+    expect(await publishClub(mgr, CLUB, false, "Manager trying to hide")).toMatchObject({ ok: false });
+    // reception runs the day (bookings, walk-ins) but changes no set-up
+    expect(await updateCourt(rec, first, { surface: "Concrete" })).toMatchObject({ ok: false, code: "forbidden" });
+    expect(await addCourt(rec, CLUB, { name: "Reception court", sport: "padel", surface: null })).toMatchObject({ ok: false });
+    expect(await setBasePrices(rec, CLUB, 1, [])).toMatchObject({ ok: false });
+    expect(await saveSettings(rec, CLUB, { cancel_cutoff_hours: 0 })).toMatchObject({ ok: false });
+    expect(await saveContact(rec, CLUB, "+961 70 000 000", "x@example.test")).toMatchObject({ ok: false });
+    expect(await publishClub(rec, CLUB, false, "Reception trying to hide")).toMatchObject({ ok: false });
+    const prof = await readClubProfile(mgr, CLUB);
+    expect(prof.ok && prof.value.cancel_cutoff_hours).toBe(6);                                    // nothing reception sent landed
+  });
+});
+
+d("WS3 (16 Dec night): account, application and club ownership stay distinct", () => {
+  const roles = async (sub: string) => db.sql<{ club_id: string; role: string }>(`select club_id, role from club_staff where profile_id = $1 order by 1`, [sub]);
+  it("an account alone owns nothing; saving and sending grant nothing; a rejection grants nothing and says why; only an approval makes the owner, of exactly that club", async () => {
+    const who = "c9000000-0000-4000-8000-00000000b0a1";
+    await db.sql(`insert into auth.users (id, email, email_confirmed_at) values ($1, 'distinct@club090.test', now()) on conflict do nothing`, [who]);
+    await db.sql(`update profiles set name = 'Person', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = $1`, [who]);
+    expect(await roles(who)).toEqual([]);                                                       // a new account: a player, nothing more
+    const mine = await serverSource(db.client(who) as unknown as RpcClient).memberships();
+    expect(mine).toMatchObject({ kind: "ok", value: [] });                                     // club mode stays hidden
+    const rejected = await sent(who, FULL("Distinct One"));
+    expect(await roles(who)).toEqual([]);                                                       // sent, in review: still nothing
+    const rj = await db.client(ADMIN).rpc("admin_decide_club_application", { p_id: rejected.id, p_decision: "reject", p_reason: "We could not confirm the club with its public number.", p_revision: rejected.revision });
+    expect(rj.error).toBeNull();
+    const r1 = await readMyApplications(rpc(who), noTowns);
+    expect(r1.kind === "ok" && r1.value.find((x) => x.id === rejected.id)).toMatchObject({ status: "rejected", decision_reason: "We could not confirm the club with its public number.", club_slug: null });
+    expect(await roles(who)).toEqual([]);
+    expect((await db.sql(`select 1 from clubs where name = 'Distinct One'`)).length).toBe(0); // no club was created
+    const approved = await sent(who, FULL("Distinct Two"));
+    expect(await decide(approved)).toBe("ok");
+    const club = await clubIdOf(who, approved.id);
+    expect(await roles(who)).toEqual([{ club_id: club, role: "owner" }]);
+    const [{ active }] = await db.sql<{ active: boolean }>(`select active from clubs where id = $1`, [club]);
+    expect(active).toBe(false);                                                                 // approved is not published
   });
 });
