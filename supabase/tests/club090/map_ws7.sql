@@ -55,6 +55,7 @@ update clubs set fixture_generation = coalesce(fixture_generation, 'dfx-090-ws.7
 begin; select pg_temp.expect('M9 a retired fixture club is read by nobody (its point neither)', pg_temp.as_(:P, format('select count(*)::text from clubs where id = %L', :N)), '0'); commit;
 begin; select pg_temp.expect('M9b not even by its owner', pg_temp.as_(:O, format('select count(*)::text from clubs where id = %L', :N)), '0'); commit;
 -- the map read (all published clubs and their points, as the app and the website ask): cost at this size
-select pg_temp.expect('M11 the map read answers only clubs a player may see', pg_temp.as_(:P, 'select count(*)::text from clubs where active'), '%');
+create temp table pub as select count(*)::text n from clubs where active and fixture_retired_at is null and (not is_demo or not demo_clubs_hidden());
+begin; select pg_temp.expect('M11 the map read answers exactly the published clubs a player may see', pg_temp.as_(:P, 'select count(*)::text from clubs where active'), (select n from pub)); commit;
 select (case when ok then 'ok   ' else 'FAIL ' end) || what || case when ok then '' else ' (got ' || got || ')' end from res order by n;
 select 'summary: ' || count(*) filter (where ok) || ' ok, ' || count(*) filter (where not ok) || ' FAIL' from res;

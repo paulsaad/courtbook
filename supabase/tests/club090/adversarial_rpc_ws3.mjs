@@ -51,7 +51,7 @@ if (!INV) INV = await val("select id from club_invitations where club_id = $1 or
 try { await as(REC, "select add_booking_note($1, 'Victim note: gate code 4471', gen_random_uuid())", [BK]); } catch { /* optional */ }
 const NOTE = await val("select id from booking_notes where booking_id = $1 limit 1", [BK]).catch(() => null);
 const SERIES = await val("select series_id from blocks where club_id = $1 and series_id is not null limit 1", [CED]);
-const SECRETS = ["Zelda Victimova", "987654", "gate code 4471",
+const SECRETS = ["Zelda Victimova", "03 987 654", "03987654", "+9613987654", "gate code 4471",
   ...(await db.query(`select distinct guest_name n from bookings b where club_id = $1 and guest_name is not null and length(guest_name) > 6
       and not exists (select 1 from bookings o where o.club_id <> $1 and o.guest_name = b.guest_name) limit 15`, [CED])).rows.map((r) => r.n)];
 
@@ -152,7 +152,21 @@ console.log(`outsiders (other club's owner, player) changed the victim's data: $
 console.log(`outsiders read the victim's customer data: ${v.leaks.length}`); for (const x of v.leaks) console.log(`  LEAK ${x}`);
 console.log(`platform admin changed the victim's data (D-A1: must be explicit platform responsibilities only): ${v.adminWrites.length}`); for (const x of v.adminWrites) console.log(`  ADMIN-WRITE ${x}`);
 console.log(`platform admin read the victim's customer data (D-A1 recorded reads; review): ${v.adminReads.length}`); for (const x of v.adminReads) console.log(`  ADMIN-READ ${x}`);
-console.log(`lower ranks at the victim club (manager who owns another club, receptionist) changed data: ${v.rankWrites.length} (checked against the role matrix below)`); for (const x of v.rankWrites) console.log(`  RANK-WRITE ${x}`);
-console.log(`summary: ${v.violations.length + v.leaks.length} outsider failures; ${v.inconclusive} functions inconclusive (the owner's own call refused with these arguments)`);
+console.log(`lower ranks at the victim club (manager who owns another club, receptionist) changed data: ${v.rankWrites.length} (checked against RANK_OK below)`); for (const x of v.rankWrites) console.log(`  RANK-WRITE ${x}`);
+// the expected lists (review of the overnight work, 16 Dec): what the role matrix gives (docs/club/ROLES-AND-EMERGENCY-9DEC.md),
+// the platform's explicit duties (D-A1), and the two admin reads finding A-1 names (proposal 0150). Anything else fails.
+const RANK_OK = new Set(["accept_photo_rules", "add_booking_note", "close_cash_session", "club_cancel_booking", "club_remove_member", "create_club_invitation", "desk_withdraw_request",
+  "open_cash_session", "set_club_contact", "set_club_venue", "void_reception_payment", "withdraw_booking_note"]);
+const ADMIN_WRITE_OK = new Set(["admin_platform_fault", "admin_set_club_published"]);
+const ADMIN_UNRECORDED_KNOWN = new Set(["booking_notes_list", "club_overview"]);   // finding A-1
+const name = (x) => x.replace(/^[a-z]+: /, "").replace(/^(recorded|NOT RECORDED): /, "").split("(")[0];
+const rankBad = v.rankWrites.filter((x) => !RANK_OK.has(name(x)));
+const adminBad = v.adminWrites.filter((x) => !ADMIN_WRITE_OK.has(name(x)));
+const unrecBad = v.adminReads.filter((x) => x.startsWith("NOT RECORDED") && !ADMIN_UNRECORDED_KNOWN.has(name(x)));
+for (const x of rankBad) console.log(`FAIL a lower rank changed data outside the role matrix: ${x}`);
+for (const x of adminBad) console.log(`FAIL the platform admin changed data outside its explicit duties: ${x}`);
+for (const x of unrecBad) console.log(`FAIL the platform admin read customer data unrecorded (not the known A-1 pair): ${x}`);
+const total = v.violations.length + v.leaks.length + rankBad.length + adminBad.length + unrecBad.length;
+console.log(`summary: ${total} failures (outsiders ${v.violations.length + v.leaks.length}, ranks ${rankBad.length}, admin ${adminBad.length + unrecBad.length}); ${v.inconclusive} of ${results.length} functions INCONCLUSIVE (the control's own call refused with these arguments: those prove nothing here)`);
 await db.end();
-process.exit(v.violations.length + v.leaks.length ? 1 : 0);
+process.exit(total ? 1 : 0);

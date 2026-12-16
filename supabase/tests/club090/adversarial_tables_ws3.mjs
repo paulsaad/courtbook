@@ -76,6 +76,8 @@ for (const [name, sql, params, allowed, effect] of CASES) {
   matrix.push(`${line.some((x) => x.endsWith("!")) ? "FAIL" : "ok  "} ${name.padEnd(46)} ${line.join(" ")}`);
 }
 for (const m of matrix) console.log(m);
+// the platform admin's direct writes the matrix allows are still reported, so they cannot pass unseen (finding A-2)
+for (const m of matrix) if (/(payment_mode|publication)/.test(m) && /admin=1row/.test(m)) console.log(`FINDING A-2 (decision): the platform admin wrote ${m.match(/clubs UPDATE \(([^)]+)\)/)?.[1]} directly, without the reason and log of the admin function`);
 console.log(`summary: ${ok} ok, ${fails} FAIL (a write the role matrix does not give that identity)`);
 await db.end();
 process.exit(fails ? 1 : 0);

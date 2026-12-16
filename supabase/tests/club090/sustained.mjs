@@ -179,7 +179,7 @@ let invariants = async function (label) {
     select 'I13 ' || l.id || ' recorded by ' || coalesce(l.recorded_by::text, 'nobody') from club_ledger l
      where l.club_id = $1 and l.recorded_at > now() - interval '1 day' and (
        (l.kind in ('waiver', 'adjustment') and not exists (select 1 from club_staff s where s.club_id = l.club_id and s.profile_id = l.recorded_by and s.role = 'owner'))
-       or (l.kind in ('payment', 'void') and l.recorded_by not in ($2::uuid, $3::uuid, $4::uuid, $5::uuid)))
+       or (l.kind in ('payment', 'void', 'refund') and l.recorded_by not in ($2::uuid, $3::uuid, $4::uuid, $5::uuid)))
     union all
     -- I14 signs and voids: a payment is positive, a void is the exact negative of the ONE payment it voids, on the same
     -- booking, in the same currency, voided at most once
@@ -321,7 +321,12 @@ async function interruptWorker() {
     if (left) CH.i12.push(`${walk ? "walk-in" : "payment"} ${req}: ${left} rows left by a killed transaction`);
     // 2. the retry with the same key lands once; 3. a second retry (the answer was lost) replays it
     const c2 = quiet(await conn(REC));
-    const a = await run(c2, walk ? "retry_walk_in" : "retry_pay", walk ? sqlW : sqlP, walk ? argW : argP);
+    // the retry with the same key must never be refused FOR that key (request_conflict / token_reused): the killed
+    // attempt left nothing, so the key is fresh (review of the overnight work: a refusal here was silently accepted)
+    let ownKey = null;
+    try { await c2.query(walk ? sqlW : sqlP, walk ? argW : argP); } catch (e) { ownKey = (e.message ?? "").split(/[:\s]/)[0]; }
+    if (["request_conflict", "token_reused", "request_withdrawn"].includes(ownKey)) CH.i12.push(`${walk ? "walk-in" : "payment"} ${req}: the retry was refused for its own key (${ownKey})`);
+    const a = ownKey ? null : await run(c2, walk ? "retry_walk_in" : "retry_pay", walk ? sqlW : sqlP, walk ? argW : argP);
     const a2 = a ? await run(c2, walk ? "replay_walk_in" : "replay_pay", walk ? sqlW : sqlP, walk ? argW : argP) : null;
     await c2.end().catch(() => {});
     if (a) CH.retried++; if (a2) CH.replays++;
@@ -380,6 +385,8 @@ async function cancelRaceWorker() {   // the player and the club cancel the same
     const p = await conn(b.player_id);
     const res = await Promise.all([run(p, "race_player_cancel", "select cancel_booking($1, false)", [b.id]), run(m, "race_club_cancel", "select club_cancel_booking($1, $2)", [b.id, rnd(2) === 0])]);
     await p.end(); CH.cancel_races++; if (res.every((x) => x !== null)) CH.cancel_both_ok++;
+    // both answering success is accepted (the second is a no-op answer); the booking must then be cancelled, with one
+    // cancellation time, and its money stays right (I2–I4); a double refund would show there
     const st = (await rows("select status, cancelled_at, cancelled_cause from bookings where id = $1", [b.id]))[0];
     if (res.some((x) => x !== null) && (st.status !== "cancelled" || !st.cancelled_at)) CH.i12.push(`cancel race ${b.id}: a cancellation succeeded but the booking is ${st.status}`);
     await sleep(200 + rnd(600));

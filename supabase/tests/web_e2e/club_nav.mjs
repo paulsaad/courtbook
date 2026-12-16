@@ -68,7 +68,8 @@ const PEOPLE = { anon: null, ...U };
 // The intended permissions (docs/club/090/SPEC-AND-ACCEPTANCE-DECISIONS-090.md D-A1, OD-3; PortalShell / can()):
 //   members by rank: receptionist 1 (no reports, no online payments, no club settings), manager 2 (no online
 //   payments), owner 3 (all); a section a member's rank does not open answers with its role ("… are for …");
-//   the platform admin is not a member: the 0.8.0 desk pages only (calendar, payments, settings, each read recorded),
+//   the platform admin is not a member: the 0.8.0 desk pages only (calendar, payments, settings; the calendar's reads are
+//   recorded, the platform payments read is not: review finding A-3),
 //   the member-only workspace pages answer "not found" (route_matrix I3);
 //   players and another club's staff: refused; nobody signed in: sent to sign in.
 const L = "login", D = "denied", N = "notfound", K = "ok", R = "role";

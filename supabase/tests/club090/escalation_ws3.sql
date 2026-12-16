@@ -32,7 +32,12 @@ begin; select pg_temp.expect('E1 a manager cannot invite a manager', pg_temp.as_
 begin; select pg_temp.expect('E2 a manager cannot invite an owner', pg_temp.as_(:M, format('select create_club_invitation(%L, %L, %L)', :C, 'owner', 'x')), 'ERR:forbidden'); commit;
 begin; select pg_temp.expect('E3 a receptionist cannot invite anyone', pg_temp.as_(:R, format('select create_club_invitation(%L, %L, %L)', :C, 'receptionist', 'x')), 'ERR:forbidden'); commit;
 begin; select pg_temp.expect('E4 an owner cannot invite another owner (ownership moves by transfer only)', pg_temp.as_(:O, format('select create_club_invitation(%L, %L, %L)', :C, 'owner', 'x')), 'ERR:forbidden'); commit;
-begin; select pg_temp.expect('E4b the owner of ANOTHER club cannot invite into this one', pg_temp.as_(:M, format('select create_club_invitation(%L, %L, %L)', :C, 'manager', 'x')), 'ERR:forbidden'); commit;
+-- E4b: an account that is the OWNER of Tripoli only (no membership at Cedars at all)
+\set XO '''c9000000-0000-4000-8000-0000000e5c02'''
+insert into auth.users (id, email) values (:XO, 'xowner@esc.test') on conflict do nothing;
+update profiles set name = 'Tripoli Owner', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'web' where id = :XO;
+insert into club_staff (club_id, profile_id, role) values (:T, :XO, 'owner') on conflict (club_id, profile_id) do update set role = 'owner';
+begin; select pg_temp.expect('E4b the owner of ANOTHER club (only) cannot invite into this one', pg_temp.as_(:XO, format('select create_club_invitation(%L, %L, %L)', :C, 'receptionist', 'x')), 'ERR:forbidden'); commit;
 
 -- E5: an invitation to receptionist, accepted by the newcomer, cannot be confirmed as more; a manager may confirm it
 create temp table tok (t text); grant all on tok to public;
@@ -82,7 +87,12 @@ begin; select pg_temp.expect('E12 a suspended receptionist is refused', pg_temp.
 delete from account_suspensions where profile_id = :R;
 
 -- E13: the multi-club manager: owner powers at Tripoli never reach Cedars
-begin; select pg_temp.expect('E13 Tripoli''s owner (Cedars'' manager) cannot record an owner money entry at Cedars', pg_temp.as_(:M, format($q$select owner_money_entry((select id from bookings where club_id = %L and status = 'confirmed' order by start_at desc limit 1), 'waiver', 100, null, 'esc', gen_random_uuid())::text$q$, :C)), 'ERR:%'); commit;   -- refused (as not_found: an owner-only entry never says it exists)
+-- the booking is chosen by the database owner (inside as_ the subquery would run under row security and find nothing)
+create temp table e13 as select id b, (select outstanding_cents from booking_money(id)) o from bookings where club_id = :C and status = 'confirmed' and start_at > now() + interval '2 days' order by start_at limit 1;
+begin; select pg_temp.expect('E13 control: Cedars'' own owner CAN record a waiver on that booking', pg_temp.as_(:O, format('select owner_money_entry(%L, ''waiver'', 1, null, ''esc control'', gen_random_uuid())::text', (select b from e13))), '%'); commit;
+select pg_temp.expect('E13 control took effect (one waiver row)', (select count(*)::text from club_ledger where booking_id = (select b from e13) and kind = 'waiver' and reason = 'esc control'), '1');
+begin; select pg_temp.expect('E13 Tripoli''s owner (Cedars'' manager) cannot record an owner money entry at Cedars', pg_temp.as_(:M, format('select owner_money_entry(%L, ''waiver'', 1, null, ''esc'', gen_random_uuid())::text', (select b from e13))), 'ERR:%'); commit;
+select pg_temp.expect('E13 ...and nothing was recorded', (select count(*)::text from club_ledger where booking_id = (select b from e13) and kind = 'waiver' and reason = 'esc'), '0');
 begin; select pg_temp.expect('E13b ...nor change a role at Cedars', pg_temp.as_(:M, format('select club_set_role(%L, %L, %L)', :C, :R, 'manager')), 'ERR:forbidden'); commit;
 
 select (case when ok then 'ok   ' else 'FAIL ' end) || what || case when ok then '' else ' (got ' || got || ')' end from res order by n;

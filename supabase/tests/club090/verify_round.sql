@@ -35,7 +35,9 @@ select set_config('request.jwt.claim.sub', 'c9000000-0000-4000-8000-00000000a001
 set role authenticated;
 insert into rep select day, cash_received_cents, card_received_cents, refunds_at_club_cents, waived_cents, adjustments_cents from club_period_report(:club, :'lo', :'hi');
 reset role;
-select 'V12 report days that differ from the raw ledger (received, refunds, waivers, adjustments)|' || count(*) from raw r join rep p on p.day = r.d
-  where r.d >= (now() at time zone 'Asia/Beirut')::date - 92 and (p.cash_received_cents + p.card_received_cents, p.refunds_at_club_cents, p.waived_cents, p.adjustments_cents) is distinct from (r.rec, r.ref, r.wai, r.adj);
+select 'V12 report days that differ from the raw ledger (received, refunds, waivers, adjustments; a day missing on either side counts)|' || count(*)
+  from (select * from raw where d >= (now() at time zone 'Asia/Beirut')::date - 92) r full join rep p on p.day = r.d
+  where (coalesce(p.cash_received_cents, 0) + coalesce(p.card_received_cents, 0), coalesce(p.refunds_at_club_cents, 0), coalesce(p.waived_cents, 0), coalesce(p.adjustments_cents, 0))
+        is distinct from (coalesce(r.rec, 0), coalesce(r.ref, 0), coalesce(r.wai, 0), coalesce(r.adj, 0));
 select 'V12b days checked|' || count(*) from raw where d >= (now() at time zone 'Asia/Beirut')::date - 92;
 select 'V13 ledger rows|' || count(*) from club_ledger where club_id = :club;

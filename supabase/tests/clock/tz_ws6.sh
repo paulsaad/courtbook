@@ -36,10 +36,10 @@ for I in ${INSTANTS:-2026-12-16T21:59:00Z 2026-12-16T22:01:00Z 2026-12-31T21:59:
   check "Z2c not on the day before" "$(v Z2_yesterday_delta)" "0"
   check "Z2d its ledger row's local day is the Beirut date" "$(v Z2_ledger_local_day)" "$L"
   check "Z3a nothing offered starts beyond now + the window (last offered $(v Z3b_last_offered_local) Beirut)" "$(v Z3a_offered_within_limit)" "within"
-  check "Z3b the last offered slot can be reserved (availability and reservation agree)" "$(v Z3b_last_offered_reservable)" "not beyond the window"
-  check "Z4 a slot that ended before now is refused at the desk" "$(v Z4_past_walkin | cut -c1-4)" "ERR:"
+  check "Z3b the last offered slot is actually booked by a player (availability and reservation agree)" "$(v Z3b_last_offered_reservable)" "booked"
+  check "Z4 a slot that ended before now is refused at the desk, as too old" "$(v Z4_past_walkin)" "ERR:walk_in_too_old"
   S=$(v Z5_hours); check "Z5 DST days have the same hours as the same weekday a week earlier ($S)" "$(echo "$S" | awk '{split($1,a,"/"); split($2,b,"/"); print (a[1]==a[2] && b[1]==b[2] && a[1]!="x") ? "same" : "different"}')" "same"
-  check "Z5b one hour on the spring-forward day is one hour" "$(v Z5_hour_on_dst_day)" "01:00:00"
+  check "Z5b the server's time-zone data knows 2027's spring-forward (one hour is one hour)" "$(v Z5_hour_on_dst_day)" "01:00:00"
 done
 echo "summary: $oks ok, $fails FAIL"
 [ $fails = 0 ] && echo "TZ WS6: PASS" || { echo "TZ WS6: FAIL"; exit 1; }
