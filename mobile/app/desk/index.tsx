@@ -1,5 +1,6 @@
+import { useEffect } from "react";
 import { ScrollView, View } from "react-native";
-import { Redirect, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { Text } from "../../components/Text";
 import { Button } from "../../components/Button";
 import { Loading } from "../../components/StateView";
@@ -18,11 +19,18 @@ import { ClubLogo } from "../../components/ClubLogo";
 export default function DeskEntry() {
   const d = useDesk();
   const router = useRouter();
+  // 16 Dec: "Set up your club" on an approved application opens THAT club, also for an owner of several clubs. Only a
+  // club in the memberships the server just returned is selected; anything else falls back to the list below.
+  const { club: wanted } = useLocalSearchParams<{ club?: string }>();
+  const target = wanted && d.membershipsState === "ok" ? d.memberships?.find((m) => m.club_id === wanted) ?? null : null;
+  useEffect(() => {
+    if (target) { d.selectClub(target.club_id); router.replace("/desk/overview"); }
+  }, [target?.club_id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const logos = useClubLogos(d.useSample ? [] : (d.memberships ?? []).map((m) => m.club_id));   // WS3: the clubs' logos (sample clubs: none)
   if (d.account === null && !d.useSample) {
     return <View style={{ padding: space.lg, gap: space.md }}><Text variant="heading">Sign in first</Text><Text variant="secondary">The club workspace is for club staff, after signing in.</Text></View>;
   }
-  if (d.membershipsState === "loading") return <Loading label="Checking your clubs" />;
+  if (d.membershipsState === "loading" || target) return <Loading label="Checking your clubs" />;
   if (d.club && (d.memberships?.length ?? 0) === 1) return <Redirect href="/desk/overview" />;
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: space.xxxl }}>

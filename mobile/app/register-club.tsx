@@ -15,7 +15,7 @@ import { useAccountKey } from "../lib/accountKey";
 import { useSports } from "../lib/sports";
 import { useAreaList } from "../lib/clubDirectory";
 import { supabase } from "../lib/supabase";
-import { ApplicationError, newRequestId, useApplicationMutations, useMyApplications, type ApplicantRole, type ApplicationFields, type ClubApplication } from "../lib/clubApplications";
+import { ApplicationError, fieldsFrom, newRequestId, searchClubsToClaim, useApplicationMutations, useMyApplications, type ApplicantRole, type ApplicationFields, type ClubApplication } from "../lib/clubApplications";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme";
 
 /**
@@ -34,32 +34,44 @@ export default function RegisterClub() {
 }
 
 function Form({ userId }: { userId: string }) {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id: param } = useLocalSearchParams<{ id?: string }>();
   const apps = useMyApplications(userId);
+  // review (cross-device editing): a save refused as changed_elsewhere reloads the server's version into the form, never
+  // the stale one. `epoch` re-mounts the fields from the reloaded application; `current` follows a draft made here.
+  const [current, setCurrent] = useState<string | null>(null);
+  const [epoch, setEpoch] = useState(0);
+  const [reloaded, setReloaded] = useState(false);
+  const id = param ?? current ?? undefined;
   if (apps.isPending) return <Loading label="Loading" />;
   if (apps.isError && !apps.data) return <ErrorState error={apps.error} onRetry={() => void apps.refetch()} />;
   if (apps.data?.kind === "unavailable") return <Empty title="Not available yet" body="Club registration isn't available on this server yet. Please try again later." />;
   const existing = id ? apps.data?.value.find((a) => a.id === id) ?? null : null;
   if (id && !existing) return <Empty title="Application not found" body="It may have been withdrawn on another device." action="Your applications" onAction={() => router.replace("/club-applications")} />;
   if (existing && !existing.editable) { router.replace(`/club-applications/${existing.id}`); return null; }
-  return <Fields userId={userId} start={existing} />;
+  const onConflict = async (appId: string) => {
+    setCurrent(appId);
+    await apps.refetch();
+    setReloaded(true);
+    setEpoch((n) => n + 1);
+  };
+  return <Fields key={`${existing?.id ?? "new"}:${epoch}`} userId={userId} start={existing} reloaded={reloaded} onConflict={onConflict} onSaved={(a) => setCurrent(a.id)} />;
 }
 
 const ROLES: { code: ApplicantRole; label: string }[] = [
   { code: "owner", label: "I own the club" }, { code: "manager_authorized", label: "The owner authorised me" },
 ];
 
-function Fields({ userId, start }: { userId: string; start: ClubApplication | null }) {
+function Fields({ userId, start, reloaded, onConflict, onSaved }: {
+  userId: string; start: ClubApplication | null; reloaded: boolean; onConflict: (id: string) => Promise<void>; onSaved: (a: ClubApplication) => void;
+}) {
   const sports = useSports();
   const govs = useAreaList();
   const { save } = useApplicationMutations(userId);
   const [request] = useState(newRequestId);                   // one id per new application: a retried first save never makes two
   const [saved, setSaved] = useState<ClubApplication | null>(start);
-  const [f, setF] = useState<ApplicationFields>(() => (start ? {
-    club_name: start.club_name ?? "", sports: start.sports, town_id: start.town_id, address: start.address ?? "", lat: start.lat, lng: start.lng,
-    contact_phone: start.contact_phone ?? "", contact_email: start.contact_email ?? "", applicant_role: start.applicant_role ?? undefined,
-    verification_ref: start.verification_ref ?? "", declared: start.declared, courts_count: start.courts_count, note: start.note ?? "",
-  } : { sports: [], declared: false }));
+  const [f, setF] = useState<ApplicationFields>(() => fieldsFrom(start));
+  const [claimName, setClaimName] = useState<string | null>(start?.target_club_name ?? null);
+  const [claimQuery, setClaimQuery] = useState("");
   const [gov, setGov] = useState<string | null>(null);
   const [district, setDistrict] = useState<string | null>(start?.town?.district_code ?? null);
   const [townName, setTownName] = useState<string | null>(start?.town?.name_en ?? null);
@@ -75,14 +87,21 @@ function Fields({ userId, start }: { userId: string; start: ClubApplication | nu
   });
   const set = <K extends keyof ApplicationFields>(k: K, v: ApplicationFields[K]) => setF((x) => ({ ...x, [k]: v }));
   const g = useMemo(() => govs.data?.find((x) => x.code === gov), [govs.data, gov]);
+  const claiming = f.kind === "claim_existing";
+  const claimable = useQuery({
+    queryKey: ["claimable-clubs", claimQuery.trim().toLowerCase()], enabled: claiming && !f.target_club_id && claimQuery.trim().length >= 2,
+    queryFn: () => searchClubsToClaim(claimQuery),
+  });
 
   const persist = async (): Promise<ClubApplication | null> => {
     setProblem(null);
     try {
       const out = await save.mutateAsync({ a: { id: saved?.id ?? null, version: saved?.version ?? null, request }, fields: f });
       setSaved(out);
+      onSaved(out);
       return out;
     } catch (e) {
+      if (e instanceof ApplicationError && e.code === "changed_elsewhere" && saved) { await onConflict(saved.id); return null; }
       setProblem(e instanceof ApplicationError ? e.message : "Couldn't save. Check your connection and try again.");
       return null;
     }
@@ -91,7 +110,38 @@ function Fields({ userId, start }: { userId: string; start: ClubApplication | nu
   return (
     <KeyboardAware>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" testID="register-club">
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={s.lead}>Tell us about your club. MatchSlot reviews every application and may call you to confirm it.</Text>
+        {reloaded ? (
+          <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={s.notice} accessibilityRole="alert" testID="reg-reloaded">
+            This application was changed on another device. The latest version is shown below: check it and save again.
+          </AlertText>
+        ) : null}
+        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={s.lead}>Tell us about your club. MatchSlot reviews every application and confirms it independently before your club goes live.</Text>
+
+        {!saved ? (
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: claiming }} style={s.check} testID="reg-claim"
+            onPress={() => { setF((x) => ({ ...x, kind: claiming ? "new_club" : "claim_existing", target_club_id: undefined })); setClaimName(null); }}>
+            <View style={[s.box, claiming && s.boxOn]}>{claiming ? <Icon name="check" size={18} color={color.onDark} /> : null}</View>
+            <Text style={{ flex: 1 }}>My club is already on MatchSlot (claim it)</Text>
+          </Pressable>
+        ) : null}
+        {claiming ? (
+          <Section title="Club to claim">
+            {f.target_club_id && claimName ? (
+              saved ? <Text testID="reg-claim-current">{claimName}</Text>
+                : <Row text={claimName} hint="Change" onPress={() => { setF((x) => ({ ...x, target_club_id: undefined })); setClaimName(null); }} testID="reg-claim-current" />
+            ) : (
+              <>
+                <Input value={claimQuery} onChangeText={setClaimQuery} label="Search by club name" maxLength={60} testID="reg-claim-search" />
+                {claimable.isError ? <Text style={{ color: color.danger }}>Couldn't search. Check your connection.</Text> : null}
+                <View style={s.chips}>{(claimable.data ?? []).map((c) => (
+                  <Chip key={c.id} label={c.town ? `${c.name} · ${c.town}` : c.name} testID={`reg-claim-${c.id}`}
+                    onPress={() => { setF((x) => ({ ...x, target_club_id: c.id, club_name: x.club_name || c.name })); setClaimName(c.name); }} />))}</View>
+                {claimable.data && claimable.data.length === 0 ? <Text variant="caption">No club with that name. Untick the box above to register a new club.</Text> : null}
+              </>
+            )}
+            <Text variant="caption">MatchSlot confirms who owns an existing club before giving anyone access to it.</Text>
+          </Section>
+        ) : null}
 
         <Section title="Club">
           <Label text="Club name" />
@@ -146,8 +196,20 @@ function Fields({ userId, start }: { userId: string; start: ClubApplication | nu
           <View style={s.chips}>
             {ROLES.map((r) => <Chip key={r.code} role="radio" label={r.label} selected={f.applicant_role === r.code} onPress={() => set("applicant_role", r.code)} testID={`reg-role-${r.code}`} />)}
           </View>
-          <Label text="Commercial registration or municipal licence number" />
-          <Input value={f.verification_ref ?? ""} onChangeText={(t) => set("verification_ref", t)} label="Commercial registration or municipal licence number" maxLength={60} autoCapitalize="characters" testID="reg-ref" />
+          {f.applicant_role === "manager_authorized" ? (
+            <>
+              <Text variant="caption">MatchSlot will confirm with the owner directly. The owner gets club ownership; you are added as manager.</Text>
+              <Label text="Owner's name" />
+              <Input value={f.owner_name ?? ""} onChangeText={(t) => set("owner_name", t)} label="Owner's name" maxLength={80} testID="reg-owner-name" />
+              <Label text="Owner's phone" />
+              <Input value={f.owner_phone ?? ""} onChangeText={(t) => set("owner_phone", t)} label="Owner's phone" keyboardType="phone-pad" maxLength={25} testID="reg-owner-phone" />
+            </>
+          ) : null}
+          <Label text="How can MatchSlot confirm the club?" />
+          <Text variant="caption">Give at least one: a public listing (Google Maps, Instagram, website), a landline, or a federation or municipality contact.</Text>
+          <Input value={f.public_reference ?? ""} onChangeText={(t) => set("public_reference", t)} label="Public listing or other way to confirm the club" maxLength={300} multiline testID="reg-public-ref" />
+          <Label text="Commercial registration or municipal licence number (optional)" />
+          <Input value={f.verification_ref ?? ""} onChangeText={(t) => set("verification_ref", t)} label="Commercial registration or municipal licence number, optional" maxLength={60} autoCapitalize="characters" testID="reg-ref" />
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!f.declared }} onPress={() => set("declared", !f.declared)} style={s.check} testID="reg-declare">
             <View style={[s.box, f.declared && s.boxOn]}>{f.declared ? <Icon name="check" size={18} color={color.onDark} /> : null}</View>
             <Text style={{ flex: 1 }}>I own this club or the owner has authorised me to register it, and these details are true.</Text>
@@ -186,6 +248,7 @@ function Row({ text, hint, onPress, testID }: { text: string; hint: string; onPr
 const s = StyleSheet.create({
   content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxxl * 2 },
   lead: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.muted },
+  notice: { color: color.danger, fontFamily: font.medium, fontSize: 15, lineHeight: 21 },
   section: { gap: space.sm, padding: space.lg, borderRadius: radius.card, backgroundColor: color.card },
   h: { fontFamily: font.semibold, fontSize: 18, color: color.ink, marginBottom: space.xs },
   label: { fontFamily: font.semibold, fontSize: 14, color: color.ink, marginTop: space.sm },

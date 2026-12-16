@@ -53,6 +53,7 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
       ) : null}
 
       <View style={s.card}>
+        {a.kind === "claim_existing" ? <Item k="Claiming" v={a.target_club_name ?? "An existing club"} /> : null}
         <Item k="Club" v={a.club_name} />
         <Item k="Sports" v={sportNames || null} />
         <Item k="Courts" v={a.courts_count ? String(a.courts_count) : null} optional />
@@ -62,7 +63,9 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
         <Item k="Phone" v={a.contact_phone} />
         <Item k="E-mail" v={a.contact_email} optional />
         <Item k="Your role" v={a.applicant_role === "owner" ? "Owner" : a.applicant_role === "manager_authorized" ? "Authorised by the owner" : null} />
-        <Item k="Registration / licence" v={a.verification_ref} />
+        {a.applicant_role === "manager_authorized" ? <Item k="Owner" v={a.owner_name && a.owner_phone ? `${a.owner_name}, ${a.owner_phone}` : null} /> : null}
+        <Item k="How to confirm the club" v={a.public_reference} optional={!!a.verification_ref} />
+        <Item k="Registration / licence" v={a.verification_ref} optional />
         <Item k="Declaration" v={a.declared ? "Confirmed" : null} />
       </View>
 
@@ -74,7 +77,7 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
       {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} accessibilityRole="alert">{problem}</AlertText> : null}
 
       <View style={s.actions}>
-        {a.status === "approved" ? <Button label="Set up your club" onPress={() => router.push("/desk")} testID="app-setup" /> : null}
+        {a.status === "approved" ? <Button label="Set up your club" onPress={() => router.push(a.club_id ? { pathname: "/desk", params: { club: a.club_id } } : "/desk")} testID="app-setup" /> : null}
         {canSubmit ? <Button label="Send for review" busy={m.submit.isPending} disabled={a.missing.length > 0}
           onPress={() => void run(() => m.submit.mutateAsync({ id: a.id, version: a.version }))} testID="app-submit" /> : null}
         {a.editable ? <Button label="Edit" variant="secondary" onPress={() => router.push(`/register-club?id=${a.id}`)} testID="app-edit" /> : null}

@@ -134,3 +134,26 @@ export const MISSING_TEXT: Record<MissingField, string> = {
   applicant_role: "Your role at the club", verification: "A registration or licence number, or where MatchSlot can find the club",
   owner_details: "The owner's name and phone", declaration: "Your declaration",
 };
+
+/** The form's values from a saved application (also after a reload from the server). */
+export function fieldsFrom(a: ClubApplication | null): ApplicationFields {
+  if (!a) return { sports: [], declared: false, kind: "new_club" };
+  return {
+    club_name: a.club_name ?? "", sports: a.sports, town_id: a.town_id, address: a.address ?? "", lat: a.lat, lng: a.lng,
+    contact_phone: a.contact_phone ?? "", contact_email: a.contact_email ?? "", applicant_role: a.applicant_role ?? undefined,
+    owner_name: a.owner_name ?? "", owner_phone: a.owner_phone ?? "", verification_ref: a.verification_ref ?? "",
+    public_reference: a.public_reference ?? "", declared: a.declared, courts_count: a.courts_count, note: a.note ?? "",
+    kind: a.kind, ...(a.target_club_id ? { target_club_id: a.target_club_id } : {}),
+  };
+}
+
+/** Active clubs whose name matches, for "My club is already on MatchSlot". Ownership is confirmed by MatchSlot, never here. */
+export type ClaimableClub = { id: string; name: string; town: string | null };
+export async function searchClubsToClaim(q: string): Promise<ClaimableClub[]> {
+  const term = q.trim().replace(/[%_,()]/g, " ").trim();
+  if (term.length < 2) return [];
+  const { data, error } = await supabase.from("clubs").select("id, name, towns(name_en)").eq("active", true).ilike("name", `%${term}%`).order("name").limit(8);
+  if (error) throw error;
+  type Row = { id: string; name: string; towns: { name_en: string } | { name_en: string }[] | null };
+  return ((data ?? []) as Row[]).map((c) => ({ id: c.id, name: c.name, town: (Array.isArray(c.towns) ? c.towns[0]?.name_en : c.towns?.name_en) ?? null }));
+}
