@@ -8,7 +8,8 @@
 #   V4 0144 not last (applied before 0153)                   → refused
 #   V5 an applied migration changed (0135, one function)     → refused
 #   V6 an extra migration in the folder                      → refused
-#   V7 a draft changed (0148 shorten: one refusal removed)   → refused
+#   V7 a draft changed (0148 shorten = numbered 0144: one refusal removed) → refused
+# (16 Dec night, WS12) the drafts are read through their numbered files (draft_map.sh); judged stage "final (0149 last)"
 # LOCAL ONLY. ~2 min per variant.   PSQL="sudo -u postgres psql" bash supabase/tests/club090/harness_gates_ws2.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -19,7 +20,7 @@ n=0; f=0
 judge() {  # variant, expected (accept|refuse), build output
   n=$((n+1)); local fp stage got
   fp=$(echo "$3" | grep -o 'schema [0-9a-f]\{32\}' | tail -1 | cut -d' ' -f2); stage=$(echo "$3" | grep -o 'stage [a-z]* ([^)]*)' | tail -1)
-  if [ "$fp" = "$WANT" ] && [ "$stage" = "stage final (0144 last)" ]; then got=accept; else got=refuse; fi
+  if [ "$fp" = "$WANT" ] && [ "$stage" = "stage final (0149 last)" ]; then got=accept; else got=refuse; fi
   local why; why=$(echo "$3" | grep -m1 -E "ERROR|failed" | sed 's/^.*ERROR: *//' | cut -c1-110)
   if [ "$got" = "$2" ]; then echo "ok   $1: $got (schema ${fp:-none}, ${stage:-no stage})${why:+ — build stopped: $why}"; else f=$((f+1)); echo "FAIL $1: wanted $2, got $got (schema ${fp:-none}, ${stage:-no stage})"; fi
 }
@@ -46,7 +47,7 @@ PY
 ); out=$(build X=1); echo "     (V4 applied: $(echo "$out" | grep -o 'drafts [0-9 ]*' | head -1))"; judge "V4 0144 not last" refuse "$out"; reset
 DBN=club090_gate_5; (cd "$W/t" && f=$(ls supabase/migrations/0135_*.sql) && printf '\ncreate or replace function public.zz_gate_v5() returns int language sql as $$ select 1 $$;\n' >> "$f"); judge "V5 an applied migration changed (0135)" refuse "$(build X=1)"; reset
 DBN=club090_gate_6; (cd "$W/t" && printf 'create table public.zz_gate_v6 (x int);\n' > supabase/migrations/0136_zz_extra.sql); judge "V6 an extra migration in the folder" refuse "$(build X=1)"; reset
-DBN=club090_gate_7; (cd "$W/t" && sed -i "0,/raise exception 'collected_exceeds_new_price'/s//raise exception 'collected_exceeds_new_pricX'/" supabase/drafts/0148_shorten_booking.sql && ! git diff --quiet); judge "V7 a draft changed (0148)" refuse "$(build X=1)"; reset
+DBN=club090_gate_7; (cd "$W/t" && sed -i "0,/raise exception 'collected_exceeds_new_price'/s//raise exception 'collected_exceeds_new_pricX'/" supabase/migrations/0144_shorten_booking.sql && ! git diff --quiet); judge "V7 a draft changed (0148)" refuse "$(build X=1)"; reset
 echo
 echo "HARNESS GATES (WS2): $((n - f)) of $n variants judged as expected"
 [ $f -eq 0 ] && echo "HARNESS GATES: PASS" || { echo "HARNESS GATES: FAIL"; exit 1; }
