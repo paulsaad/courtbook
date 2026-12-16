@@ -1,0 +1,105 @@
+ok    android release bundle: no 'push-diag-panel'
+ok    android e2e bundle (control): has 'push-diag-panel'
+ok    android release bundle: no 'push-diag-state'
+ok    android e2e bundle (control): has 'push-diag-state'
+ok    android release bundle: no 'injectReceived'
+ok    android e2e bundle (control): has 'injectReceived'
+ok    android release bundle: no 'Push diagnostics (synthetic'
+ok    android e2e bundle (control): has 'Push diagnostics (synthetic'
+ok    android release bundle: no '5ac00003-0000-4000-8000-000000000003'
+ok    android e2e bundle (control): has '5ac00003-0000-4000-8000-000000000003'
+ok    android release bundle: no 'Padel 3 (Panoramic)'
+ok    android e2e bundle (control): has 'Padel 3 (Panoramic)'
+ok    android release bundle: no 'not a real club'
+ok    android e2e bundle (control): has 'not a real club'
+ok    android release bundle: no 'Use the real server'
+ok    android e2e bundle (control): has 'Use the real server'
+ok    android release bundle: no 'Open the sample club'
+ok    android e2e bundle (control): has 'Open the sample club'
+ok    android release bundle: no 'e2e-club'
+ok    android e2e bundle (control): has 'e2e-club'
+ok    android release bundle: module lib/desk/sample.ts not bundled
+ok    android e2e bundle (control): module lib/desk/sample.ts bundled
+ok    android release bundle: module lib/e2eGamesData.ts not bundled
+ok    android e2e bundle (control): module lib/e2eGamesData.ts bundled
+ok    android release bundle: module components/PushDiagnosticsPanel.tsx not bundled
+ok    android e2e bundle (control): module components/PushDiagnosticsPanel.tsx bundled
+ok    android release bundle: module lib/push/diagnostics.ts not bundled
+ok    android e2e bundle (control): module lib/push/diagnostics.ts bundled
+ok    android release bundle: nothing under __tests__/
+ok    android release bundle: nothing under /e2e/
+ok    android release bundle: nothing under /supabase/
+ok    android release bundle: nothing under /docs/
+ok    android release bundle: nothing under /scripts/
+ok    android release bundle: nothing under fixture
+ok    android release bundle: no 'postgres://'
+ok    android release bundle: no 'postgresql://'
+ok    android release bundle: no 'STAGING_DEVICE_PASSWORD'
+ok    android release bundle: no 'EXPO_TOKEN'
+ok    android release bundle: no 'dfx-080'
+ok    android release bundle: no 'Device Desk Club'
+ok    android release bundle: no 'AUTHORIZATION-REGISTER'
+ok    android release bundle: no 'SUPABASE_SERVICE_ROLE'
+ok    android release bundle: no 'courtbook.test'
+ok    android release bundle: no 'matchslot.test'
+ok    android release assets: media and fonts only
+ok    android release bundle: no '-----BEGIN'
+ok    android release bundle: no '"type":"service_account"'
+ok    android release bundle: no '"private_key"'
+ok    android release bundle: no 'sk_live_'
+ok    android release bundle: no 'AuthKey_'
+ok    android release bundle: JWTs present only with public roles (none)
+ok    ios release bundle: no 'push-diag-panel'
+ok    ios e2e bundle (control): has 'push-diag-panel'
+ok    ios release bundle: no 'push-diag-state'
+ok    ios e2e bundle (control): has 'push-diag-state'
+ok    ios release bundle: no 'injectReceived'
+ok    ios e2e bundle (control): has 'injectReceived'
+ok    ios release bundle: no 'Push diagnostics (synthetic'
+ok    ios e2e bundle (control): has 'Push diagnostics (synthetic'
+ok    ios release bundle: no '5ac00003-0000-4000-8000-000000000003'
+ok    ios e2e bundle (control): has '5ac00003-0000-4000-8000-000000000003'
+ok    ios release bundle: no 'Padel 3 (Panoramic)'
+ok    ios e2e bundle (control): has 'Padel 3 (Panoramic)'
+ok    ios release bundle: no 'not a real club'
+ok    ios e2e bundle (control): has 'not a real club'
+ok    ios release bundle: no 'Use the real server'
+ok    ios e2e bundle (control): has 'Use the real server'
+ok    ios release bundle: no 'Open the sample club'
+ok    ios e2e bundle (control): has 'Open the sample club'
+ok    ios release bundle: no 'e2e-club'
+ok    ios e2e bundle (control): has 'e2e-club'
+ok    ios release bundle: module lib/desk/sample.ts not bundled
+ok    ios e2e bundle (control): module lib/desk/sample.ts bundled
+ok    ios release bundle: module lib/e2eGamesData.ts not bundled
+ok    ios e2e bundle (control): module lib/e2eGamesData.ts bundled
+ok    ios release bundle: module components/PushDiagnosticsPanel.tsx not bundled
+ok    ios e2e bundle (control): module components/PushDiagnosticsPanel.tsx bundled
+ok    ios release bundle: module lib/push/diagnostics.ts not bundled
+ok    ios e2e bundle (control): module lib/push/diagnostics.ts bundled
+ok    ios release bundle: nothing under __tests__/
+ok    ios release bundle: nothing under /e2e/
+ok    ios release bundle: nothing under /supabase/
+ok    ios release bundle: nothing under /docs/
+ok    ios release bundle: nothing under /scripts/
+ok    ios release bundle: nothing under fixture
+ok    ios release bundle: no 'postgres://'
+ok    ios release bundle: no 'postgresql://'
+ok    ios release bundle: no 'STAGING_DEVICE_PASSWORD'
+ok    ios release bundle: no 'EXPO_TOKEN'
+ok    ios release bundle: no 'dfx-080'
+ok    ios release bundle: no 'Device Desk Club'
+ok    ios release bundle: no 'AUTHORIZATION-REGISTER'
+ok    ios release bundle: no 'SUPABASE_SERVICE_ROLE'
+ok    ios release bundle: no 'courtbook.test'
+ok    ios release bundle: no 'matchslot.test'
+ok    ios release assets: media and fonts only
+ok    ios release bundle: no '-----BEGIN'
+ok    ios release bundle: no '"type":"service_account"'
+ok    ios release bundle: no '"private_key"'
+ok    ios release bundle: no 'sk_live_'
+ok    ios release bundle: no 'AuthKey_'
+ok    ios release bundle: JWTs present only with public roles (none)
+ok    push OFF: no build profile, env file or workflow sets EXPO_PUBLIC_PUSH
+ok    photo uploads OFF: no build profile, env file or workflow sets EXPO_PUBLIC_PHOTO_UPLOADS
+RESULT: PASS
