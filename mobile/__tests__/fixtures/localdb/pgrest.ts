@@ -128,9 +128,11 @@ function numbers(row: Record<string, unknown>) {
 
 class Query implements PromiseLike<Answer> {
   private where: string[] = []; private params: unknown[] = []; private ord = ""; private one: "" | "single" | "maybe" = "";
-  private cols = "*"; private del = false; private ret = false; private row: Record<string, unknown> | null = null;
+  private cols = "*"; private del = false; private ret = false; private row: Record<string, unknown> | null = null; private upd: Record<string, unknown> | null = null;
   constructor(private run: (t: string, p: unknown[]) => Promise<Answer>, private table: string) {}
-  select(cols = "*") { if (this.del) this.ret = true; else this.cols = cols; return this; }
+  select(cols = "*") { if (this.del || this.upd || this.row) this.ret = true; else this.cols = cols; return this; }
+  /** update(row).eq(…).select(…): PostgREST answers the rows it changed (none when RLS hides them: no error) */
+  update(row: Record<string, unknown>) { this.upd = row; return this; }
   delete() { this.del = true; return this; }
   /** insert(row): one row, as the app's chat does (match_messages). A duplicate id answers 23505 as PostgREST does. */
   insert(row: Record<string, unknown>) { this.row = row; return this; }
@@ -144,8 +146,14 @@ class Query implements PromiseLike<Answer> {
   then<A, B>(ok?: ((v: Answer) => A | PromiseLike<A>) | null, bad?: ((e: unknown) => B | PromiseLike<B>) | null): PromiseLike<A | B> {
     if (this.row) {
       const keys = Object.keys(this.row);
-      return this.run(`insert into public.${this.table} (${keys.join(", ")}) values (${keys.map((_, i) => `$${i + 1}`).join(", ")})`, keys.map((k) => this.row![k]))
-        .then((r) => (r.error ? r : { data: null, error: null })).then(ok, bad);
+      return this.run(`insert into public.${this.table} (${keys.join(", ")}) values (${keys.map((_, i) => `$${i + 1}`).join(", ")})${this.ret ? " returning *" : ""}`, keys.map((k) => this.row![k]))
+        .then((r) => (r.error ? r : { data: this.ret ? (r.data as { rows: Record<string, unknown>[] }).rows.map(numbers) : null, error: null })).then(ok, bad);
+    }
+    if (this.upd) {
+      const keys = Object.keys(this.upd), n = this.params.length;
+      const w = this.where.length ? ` where ${this.where.join(" and ")}` : "";
+      return this.run(`update public.${this.table} set ${keys.map((k, i) => `${k} = $${n + i + 1}`).join(", ")}${w} returning *`, [...this.params, ...keys.map((k) => this.upd![k])])
+        .then((r) => (r.error ? r : { data: this.ret ? (r.data as { rows: Record<string, unknown>[] }).rows.map(numbers) : null, error: null })).then(ok, bad);
     }
     const w = this.where.length ? ` where ${this.where.join(" and ")}` : "";
     const text = this.del ? `delete from public.${this.table}${w}${this.ret ? " returning *" : ""}` : `select ${this.cols} from public.${this.table}${w}${this.ord}`;

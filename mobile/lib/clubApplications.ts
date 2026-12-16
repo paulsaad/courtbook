@@ -15,16 +15,19 @@ export type ClubApplication = {
   town: { name_en: string; name_ar: string | null; district_code: string } | null;
   address: string | null; lat: number | null; lng: number | null;
   contact_phone: string | null; contact_email: string | null;
-  applicant_role: ApplicantRole | null; verification_ref: string | null; declared: boolean;
+  kind: "new_club" | "claim_existing"; target_club_id: string | null; target_club_name: string | null;
+  applicant_role: ApplicantRole | null; owner_name: string | null; owner_phone: string | null;
+  verification_ref: string | null; public_reference: string | null; declared: boolean;
   courts_count: number | null; note: string | null; review_note: string | null; resubmit_allowed: boolean;
   club_id: string | null; club_slug: string | null;
   created_at: string; updated_at: string; submitted_at: string | null; decided_at: string | null;
   editable: boolean; missing: MissingField[];
 };
-export type MissingField = "club_name" | "sports" | "town" | "address" | "contact_phone" | "applicant_role" | "verification_ref" | "declaration";
+export type MissingField = "club_name" | "sports" | "town" | "address" | "contact_phone" | "applicant_role" | "verification" | "owner_details" | "declaration";
 export type ApplicationFields = Partial<{
   club_name: string; sports: string[]; town_id: string | null; address: string; lat: number | null; lng: number | null;
-  contact_phone: string; contact_email: string; applicant_role: ApplicantRole; verification_ref: string; declared: boolean;
+  contact_phone: string; contact_email: string; applicant_role: ApplicantRole; owner_name: string; owner_phone: string;
+  verification_ref: string; public_reference: string; declared: boolean; kind: "new_club" | "claim_existing"; target_club_id: string;
   courts_count: number | null; note: string;
 }>;
 
@@ -67,6 +70,11 @@ const WORDS: Record<string, string> = {
   bad_sport: "One of the sports isn't offered any more. Choose again.",
   bad_town: "Choose the town again.",
   bad_field: "Something went wrong. Update the app and try again.",
+  suspended: "This account is suspended, so it can't register a club. Contact MatchSlot support.",
+  age_not_confirmed: "Confirm you are 18 or over (Profile) before registering a club.",
+  email_not_confirmed: "Confirm your e-mail address first, then try again.",
+  club_has_owner: "This club already has an owner on MatchSlot. Ask the owner to add you to the team.",
+  bad_target: "That club wasn't found. Choose it again.",
 };
 
 export function applicationError(error: unknown): ApplicationError {
@@ -123,5 +131,6 @@ export const STATUS_TEXT: Record<ApplicationStatus, { label: string; body: strin
 
 export const MISSING_TEXT: Record<MissingField, string> = {
   club_name: "Club name", sports: "Sports", town: "Town", address: "Address", contact_phone: "Contact phone",
-  applicant_role: "Your role at the club", verification_ref: "Registration or licence number", declaration: "Your declaration",
+  applicant_role: "Your role at the club", verification: "A registration or licence number, or where MatchSlot can find the club",
+  owner_details: "The owner's name and phone", declaration: "Your declaration",
 };
