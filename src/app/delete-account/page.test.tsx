@@ -4,6 +4,7 @@ import { cleanup, render } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import DeleteAccountInfo from "./page";
 import { oldHostRedirect } from "@/lib/hostRedirect";
+import { legalSurfaceTarget } from "@/lib/siteSurface";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => <a href={href} {...p}>{children}</a> }));
 afterEach(cleanup);
@@ -72,7 +73,10 @@ describe("deletion page: same draft/final behaviour as /privacy and /terms", () 
     }
     // the proxy's only redirect is the rebrand's old-address move (lib/hostRedirect.ts): never on the site's own address
     const proxy = readFileSync("src/proxy.ts", "utf8");
-    expect(proxy.match(/NextResponse\.(?:redirect|rewrite)|\bredirect\(/g)).toEqual(["NextResponse.redirect"]);
+    // two redirects: the rebrand's old-address move, and the legal-only surface (WS8), which never moves this page
+    expect(proxy.match(/NextResponse\.(?:redirect|rewrite)|\bredirect\(/g)).toEqual(["NextResponse.redirect", "NextResponse.redirect"]);
+    expect(proxy).toMatch(/return to \? NextResponse\.redirect\(new URL\(to, request\.url\), 307\) : NextResponse\.next\(\);/);
+    expect(legalSurfaceTarget("/delete-account")).toBeNull();
     expect(proxy).toMatch(/if \(moved\) return NextResponse\.redirect\(moved, 308\);/);
     const env = { CANONICAL_ORIGIN: "https://matchslot.app", OLD_HOSTS: "courtbook-three.vercel.app" };
     for (const host of ["matchslot.app", "staging.matchslot.app"]) {

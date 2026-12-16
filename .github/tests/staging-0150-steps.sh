@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# 0150 (Main, 16 Dec): staging-db.yml's OWN apply step (read from the YAML) for 0150 club applications, run against a
+# LOCAL database built like staging at the 0.9.0 base (0149 recorded). Never staging. Every refusal must leave nothing
+# applied and nothing recorded; the authorized run applies, records and passes the postcheck.
+#   PSQL="sudo -u postgres psql" SRC=club090 bash .github/tests/staging-0150-steps.sh   (SRC: a database at 0149, without 0150)
+set -u
+cd "$(dirname "$0")/../.."
+PSQLC=${PSQL:-psql}; T=staging0150_steps; SRC=${SRC:-club090}; BIN=
+$PSQLC -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (supabase/tests/club090/build.sh)"; exit 2; }
+trap '$PSQLC -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1; rm -rf "$BIN"; git checkout -q -- supabase/migrations/0150_club_applications.sql' EXIT
+[ "$($PSQLC -X -At -d $T -c "select to_regclass('public.club_applications') is null")" = t ] || { echo "$SRC already has 0150"; exit 2; }
+$PSQLC -X -q -d $T -v ON_ERROR_STOP=1 -c "create schema if not exists staging_meta; create table if not exists staging_meta.applied (name text primary key, applied_at timestamptz not null default now(), sha text)" >/dev/null
+ls supabase/migrations | grep -v '^0150_' | sed "s/.*/insert into staging_meta.applied (name) values ('&') on conflict do nothing;/" | $PSQLC -X -q -d $T >/dev/null
+# the workflow calls plain `psql "$DB"`: a wrapper that runs it as the cluster's owner against this database
+BIN=$(mktemp -d); printf '#!/usr/bin/env bash\nexec %s "$@"\n' "$PSQLC" > "$BIN/psql"; chmod +x "$BIN/psql"
+DB="dbname=$T"
+STEP=$(python3 -c "import yaml; w=yaml.safe_load(open('.github/workflows/staging-db.yml')); print([s['run'] for j in w['jobs'].values() for s in j['steps'] if s.get('name')=='Apply exactly the migrations named'][0])")
+REVIEWED=$(git rev-parse HEAD)
+bstage() { $PSQLC -X -At -d $T -c "select count(*) || '|' || coalesce(max(name), 'none') from staging_meta.applied where name ~ '^[0-9]{4}_[a-z0-9_]+[.]sql\$'"; }
+bstart() { $PSQLC -X -At -d $T -c "select to_char((max(applied_at) + interval '1 second') at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from staging_meta.applied"; }
+run_apply() { (PATH="$BIN:$PATH" DB="$DB" MIGRATIONS="$1" AUTHORIZE="$2" EXPECTED_SHA="${PIN-$REVIEWED}" BACKUP_OK="${BOK-true}" BACKUP_LINE="local backup" \
+  BACKUP_CREATED="${BCREATED-$(bstart)}" BACKUP_STAGE="${BSTAGE-$(bstage)}" bash -e -c "$STEP") 2>&1; }
+recorded() { $PSQLC -X -At -d $T -c "select count(*) from staging_meta.applied where name like '0150\_%'"; }
+untouched() { [ "$(recorded)" = 0 ] && [ "$($PSQLC -X -At -d $T -c "select to_regclass('public.club_applications') is null")" = t ]; }
+pass=0; fail=0; ok() { if [ "$2" = 0 ]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1"; echo "$out" | tail -4 | sed 's/^/     /'; fail=$((fail+1)); fi; }
+P="apply 0150 club applications on staging"
+
+out=$(run_apply 0150 "apply 0150 on staging"); [ $? != 0 ] && echo "$out" | grep -q "needs its own authorization" && untouched; ok "G1 a wrong phrase is refused; nothing applied" $?
+out=$(run_apply "0149 0150" "$P"); [ $? != 0 ] && untouched; ok "G2 two numbers in one run are refused" $?
+out=$(PIN= run_apply 0150 "$P"); [ $? != 0 ] && echo "$out" | grep -q "needs expected_sha" && untouched; ok "G3 no reviewed commit named: refused" $?
+BEFORE=$(git rev-parse "$(git rev-list -n1 HEAD -- docs/club/090/backend-manifest-0150.json)~1")   # a commit without the reviewed manifest
+out=$(PIN=$BEFORE run_apply 0150 "$P"); [ $? != 0 ] && echo "$out" | grep -q "differ from the reviewed commit" && untouched; ok "G4 a named commit whose file, checks or manifest differ: refused" $?
+out=$(BOK=false run_apply 0150 "$P"); [ $? != 0 ] && echo "$out" | grep -qi "backup" && untouched; ok "G5 no verified staging backup: refused" $?
+out=$(BSTAGE="141|0148_club_onboarding.sql" run_apply 0150 "$P"); [ $? != 0 ] && echo "$out" | grep -q "is not staging's stage now" && untouched; ok "G6 a backup taken at another stage: refused" $?
+git diff --quiet HEAD -- supabase/migrations/0150_club_applications.sql || { echo "the 0150 file has uncommitted changes: refusing to run"; exit 2; }
+echo "-- edited" >> supabase/migrations/0150_club_applications.sql
+out=$(run_apply 0150 "$P"); [ $? != 0 ] && echo "$out" | grep -q "differs from its reviewed manifest" && untouched; ok "G7 a file that is not byte for byte the manifest's: refused" $?
+git checkout -q -- supabase/migrations/0150_club_applications.sql
+$PSQLC -X -q -d $T -c "delete from staging_meta.applied where name like '0149\_%'" >/dev/null
+out=$(run_apply 0150 "$P"); [ $? != 0 ] && echo "$out" | grep -q "needs 0149 applied first" && untouched; ok "G8 0149 not recorded: refused" $?
+$PSQLC -X -q -d $T -c "insert into staging_meta.applied (name) values ('0149_internal_helper_grants.sql')" >/dev/null
+out=$(run_apply 0150 "$P"); rc=$?; [ $rc = 0 ] && [ "$(recorded)" = 1 ] && echo "$out" | grep -q "running the postcheck" && ! echo "$out" | grep -q "STOP"
+ok "A1 authorized: preflight ok, applied, recorded, postcheck ok" $?
+out=$(run_apply 0150 "$P"); [ "$(recorded)" = 1 ]; ok "A2 a second run changes nothing (still recorded once)" $?
+echo "summary: $pass PASS, $fail FAIL"
+[ $fail -eq 0 ] && echo "STAGING 0150 STEP: PASS" || { echo "STAGING 0150 STEP: FAIL"; exit 1; }

@@ -109,7 +109,7 @@ export default function ClubOnboarding({ clubId, rows, isAdmin }: { clubId: stri
             className="min-h-11 rounded-xl border border-grid px-4 font-medium disabled:opacity-50">Hide from players</button>
         </div>
       )}
-      {!isAdmin && state !== "published" && <p className="text-sm text-muted">MatchSlot approves and publishes the club once every required item is done.</p>}
+      {!isAdmin && state !== "published" && <p className="text-sm text-muted">MatchSlot approves the club once; its owner then publishes it from Set-up when every required item is done.</p>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </section>
   );

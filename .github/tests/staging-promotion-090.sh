@@ -190,10 +190,10 @@ psql -q -d $S -c "delete from staging_meta.applied where name = '0135_push_token
 out=$(run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "needs 0135 applied first" && unchanged 0136
 ok "X1 wrong start stage (0135 not recorded): 0136 refused, nothing recorded, schema unchanged" $?
 psql -q -d $S -c "insert into staging_meta.applied (name) values ('0135_push_token_possession.sql')" >/dev/null
-printf 'create table public.zz_x2 (id int);\n' > supabase/migrations/0150_zz_unreviewed.sql
-out=$(run_apply 0150 "apply 0150 zz unreviewed on staging"); [ $? != 0 ] && echo "$out" | grep -q "no reviewed step" && unchanged 0150
-ok "X2 a number beyond the reviewed set (0150, planted in the folder): refused, nothing recorded" $?
-rm supabase/migrations/0150_zz_unreviewed.sql
+printf 'create table public.zz_x2 (id int);\n' > supabase/migrations/0151_zz_unreviewed.sql
+out=$(run_apply 0151 "apply 0151 zz unreviewed on staging"); [ $? != 0 ] && echo "$out" | grep -q "no reviewed step" && unchanged 0151
+ok "X2 a number beyond the reviewed set (0151, planted in the folder; 0150 now has its own step): refused, nothing recorded" $?
+rm supabase/migrations/0151_zz_unreviewed.sql
 cp supabase/migrations/0136_club_roles.sql supabase/migrations/0136_club_roles_copy.sql
 out=$(run_apply 0136 "$(phrase 0136)"); [ $? != 0 ] && echo "$out" | grep -q "more than one file with this number" && unchanged 0136
 ok "X3 two files numbered 0136 (a duplicate): refused, nothing recorded" $?

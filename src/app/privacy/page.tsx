@@ -82,6 +82,17 @@ export default function PrivacyPage() {
             for the club.</li>
         </ul>
 
+        <h3 className="mt-2 font-semibold">If you register a club</h3>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>Your application: the club’s name, country, sports, description, address, map point, phone, email, website
+            or social page, your name, phone, your role at the club, how you chose to show that you represent it (for
+            example a code posted on the club’s official page, the page where you posted it, or a note).</li>
+          <li>Its history: when it was saved, sent, changed and decided, by whom, and the reason given for a decision.
+            This is how we check that a club is run by the people who register it.</li>
+          <li>When you send an application, we email a short notice to MatchSlot’s administrator with the club’s name,
+            its town and your name. The decision is taken only on our signed-in admin page.</li>
+        </ul>
+
         <h3 className="mt-2 font-semibold">Error reports and server records</h3>
         <ul className="list-disc space-y-1 pl-5">
           <li>When something goes wrong, the website and the app send an error report so we can fix it. A report holds
@@ -144,10 +155,13 @@ export default function PrivacyPage() {
           <li><b>A club’s staff</b> see your name and phone number (if you gave one) for your bookings at that club
             only.</li>
           <li><b>Anyone</b> can see whether a court is free or busy, but not who booked it.</li>
+          <li><b>A club application</b> is seen only by you and by MatchSlot’s administrators. Once a club is approved and
+            its owner publishes it, the club’s own details (name, address, phone, hours and courts) are public. Your
+            verification details are never shown on the club’s page.</li>
           <li><b>MatchSlot’s administrators</b> can see what is needed to run the service, handle reports, and process
             deletion requests.</li>
           <li><b>Our service providers</b> process data for us: Supabase (database and sign-in, hosted in Frankfurt,
-            Germany), Vercel (website, Frankfurt), Resend (sending our emails, such as sign-in codes), Google (Google sign-in if you use it), Apple
+            Germany), Vercel (website, Frankfurt), Resend (sending our emails, such as sign-in codes), Google (Gmail, which carries our notice of a new club application to our administrator), Google (Google sign-in if you use it), Apple
             (Sign in with Apple), Sentry (error reports), and Expo (delivering app updates).{" "}
             <Pending kind="legal">Confirm the list, where each provider processes data, and the wording on transfers
             outside Lebanon.</Pending></li>
@@ -182,6 +196,9 @@ export default function PrivacyPage() {
             code, the moderator and the time, but not the image), also after your account is deleted.{" "}
             <Pending kind="legal">How long the decision record is kept, and when it is anonymised (photo moderation
             review).</Pending></li>
+          <li>A club application is kept while your account exists. If you delete your account, an application still
+            open is withdrawn, and the personal and verification details in every application you made are erased. The
+            record that a decision was taken, when and why, is kept, so the club’s ownership can still be explained.</li>
           <li>If you delete your account, we delete or anonymise your data as described on{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.{" "}
             <Pending kind="legal">How long past bookings and payment records are kept without your name, and how long

@@ -1,5 +1,5 @@
 // D9 (approved 6 Dec): the admin dashboard and pages in Chrome, against the real website build (see run.sh).
-//   A1  the dashboard shows seven cards, each a link to its page
+//   A1  the dashboard shows eight cards (0150: Club Applications first), each a link to its page
 //   A2  no horizontal overflow, and the admin bar is one line, at 360, 768, 1024 and 1280 px, on every admin page
 //   A3  a signed-in non-admin gets "Admins only." on the dashboard and on the clubs list
 import { spawnSync } from "node:child_process";
@@ -40,9 +40,9 @@ try {
   const p = await ctx.newPage(); p.setDefaultTimeout(15000); current = p;
   await p.goto(`${WEB}/admin`, settled);
   const cards = await p.locator('[data-testid="admin-cards"] a').evaluateAll((as) => as.map((a) => a.getAttribute("href")));
-  check(JSON.stringify(cards) === JSON.stringify(["/admin/clubs", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices"]),
-    "A1 the dashboard shows the seven cards, each linking to its page", JSON.stringify(cards));
-  const pages = ["/admin", "/admin/clubs", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices"];
+  check(JSON.stringify(cards) === JSON.stringify(["/admin/applications", "/admin/clubs", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices"]),
+    "A1 the dashboard shows the eight cards, each linking to its page", JSON.stringify(cards));
+  const pages = ["/admin", "/admin/applications", "/admin/clubs", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices"];
   const problems = [];
   for (const w of [360, 768, 1024, 1280]) {
     await p.setViewportSize({ width: w, height: 900 });
@@ -57,7 +57,7 @@ try {
       if (SHOTS && (path === "/admin" || path === "/admin/sports")) await p.screenshot({ path: `${SHOTS}/${path.replace(/\//g, "_")}_${w}.png`, fullPage: true });
     }
   }
-  check(problems.length === 0, "A2 no horizontal overflow and a one-line admin bar at 360, 768, 1024 and 1280 px, on all eight admin pages", problems.join("; "));
+  check(problems.length === 0, "A2 no horizontal overflow and a one-line admin bar at 360, 768, 1024 and 1280 px, on all nine admin pages", problems.join("; "));
   const pc = await browser.newContext({ viewport: { width: 390, height: 800 } });
   await pc.addCookies(await sessionCookies(PLAYER));
   const pp = await pc.newPage(); current = pp;
