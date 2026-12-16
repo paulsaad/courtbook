@@ -41,3 +41,9 @@ select 'V12 report days that differ from the raw ledger (received, refunds, waiv
         is distinct from (coalesce(r.rec, 0), coalesce(r.ref, 0), coalesce(r.wai, 0), coalesce(r.adj, 0));
 select 'V12b days checked|' || count(*) from raw where d >= (now() at time zone 'Asia/Beirut')::date - 92;
 select 'V13 ledger rows|' || count(*) from club_ledger where club_id = :club;
+-- V4d (16 Dec, L-6): the entries V4 counts, with how long after closed_at each was recorded. close_cash_session sets
+-- closed_at = now() (its transaction's start); a payment that held the drawer FOR SHARE commits first and is counted.
+select 'V4d entry ' || l.id || ' recorded ' || round(extract(epoch from l.recorded_at - s.closed_at)::numeric, 3) || ' s after closed_at; counted in expected: '
+       || (s.expected_cents = s.float_cents + (select coalesce(sum(case when kind = 'refund' then -amount_cents else amount_cents end), 0) from club_ledger
+            where session_id = s.id and method = 'cash' and kind in ('payment', 'void', 'refund')))
+  from club_ledger l join cash_sessions s on s.id = l.session_id where l.club_id = :club and s.closed_at is not null and l.recorded_at > s.closed_at;
