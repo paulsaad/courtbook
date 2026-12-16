@@ -33,17 +33,16 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     expect([...req.backend.functions].sort()).toEqual(sourceFunctions());
   });
 
-  it("required stage is s9 = Main's s8 (with 0144 as 0149, s7 lacks it) + 0150 + 0151, after the hardening", () => {
+  it("required stage is s9 = Main's s8 (with 0144 as 0149, s7 lacks it) + 0150 + 0151 + their hardening 0152", () => {
     const plan = fs.readFileSync(path.join(root, "..", req.backend.stage.plan), "utf8").split("\n")
       .filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.trim().split(/\s+/));
     const s8 = plan.find((p) => p[0] === "s8")!.slice(1), s7 = plan.find((p) => p[0] === "s7")!.slice(1);
     // 15 Dec (#487): Main's plan names the drafts and is not rewritten by the promotion; each plan entry is mapped
     // through the reviewed table (draft -> migration). 16 Dec (s9, Main's rule on #510): 0150 and 0151 were numbered
-    // directly by Main and follow the hardening; the plan file (Main's tooling) still ends at s8.
+    // directly by Main, 0152 is their final hardening; the plan file (Main's tooling) still ends at s8.
     const rs = realStage();
-    const after = ["supabase/migrations/0150_club_applications.sql", "supabase/migrations/0151_staff_account_deletion.sql"];
+    const after = ["supabase/migrations/0150_club_applications.sql", "supabase/migrations/0151_staff_account_deletion.sql", "supabase/migrations/0152_s9_internal_helper_grants.sql"];
     expect(req.backend.stage.name).toBe("s9");
-    expect(req.backend.stage.afterHardening).toEqual(after);
     expect(req.backend.stage.drafts).toEqual([...s8.map(rs.path), ...after]);
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
     expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");

@@ -28,6 +28,7 @@ beforeAll(async () => {
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);   // local auth shim
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0151_staff_account_deletion.sql"), "utf8"));
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0152_s9_internal_helper_grants.sql"), "utf8"));   // s9 hardening: every app call still works after it
   await db.sql(`insert into deletion_worker (id, last_run_at) values (true, now()) on conflict (id) do update set last_run_at = now()`);
   await db.sql(`insert into auth.users (id, email) values ($1, 'co@club090.test') on conflict do nothing`, [CO]);
   await db.sql(`update auth.users set email_confirmed_at = now()`);

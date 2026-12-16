@@ -33,7 +33,8 @@
         "supabase/migrations/0148_club_onboarding.sql",
         "supabase/migrations/0149_internal_helper_grants.sql",
         "supabase/migrations/0150_club_applications.sql",
-        "supabase/migrations/0151_staff_account_deletion.sql"
+        "supabase/migrations/0151_staff_account_deletion.sql",
+        "supabase/migrations/0152_s9_internal_helper_grants.sql"
       ],
       "numbered": true,
       "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
@@ -122,41 +123,40 @@
             "draft": "supabase/drafts/0151_staff_account_deletion.sql",
             "migration": "supabase/migrations/0151_staff_account_deletion.sql",
             "sha256": "ad8e070a1809150cdd75cf13783c251822512b63ed5763bde5a335bd528c2c1b"
+          },
+          {
+            "draft": "supabase/drafts/0152_s9_internal_helper_grants.sql",
+            "migration": "supabase/migrations/0152_s9_internal_helper_grants.sql",
+            "sha256": "f53b62fb62d5a514eba4b41231da2563996dcef0cb06b9c4ad1a8cd9b458f72f"
           }
         ],
-        "schema": "62404b1e9b47d5f3f4e7a19776702045"
+        "schema": "62404b1e9b47d5f3f4e7a19776702045",
+        "schema_note": "62404b1e9b47d5f3f4e7a19776702045 is Main's local build after 0150 + 0151 (143 migrations); with 0152 (grants only) Main recomputes it."
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
-        "migration": "supabase/migrations/0149_internal_helper_grants.sql",
+        "migration": "supabase/migrations/0152_s9_internal_helper_grants.sql",
         "internal": [
-          "assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone)",
-          "club_can(uuid,integer)",
-          "club_member_can(uuid,integer)",
-          "club_member_rank_at_least(uuid,integer)",
-          "club_rank(uuid)",
-          "deletion_processing_active()",
-          "handle_new_user()",
-          "lock_courts(uuid[])",
-          "next_free_slot(uuid,sport)",
-          "payment_uncertainty_window()",
-          "phone_digits(text)",
-          "phone_digits_match(text,text)",
-          "phone_matches(text,text)",
-          "phone_query(text)",
-          "rank_of(text)",
-          "require_club_member_rank(uuid,integer)",
-          "require_club_rank(uuid,integer)",
-          "unread_conversation_count()"
+          "club_name_key(text)",
+          "club_app_log(uuid,text,text,text)",
+          "club_app_admin()",
+          "club_application_missing(club_applications)",
+          "club_application_matches(uuid)",
+          "club_free_slug(text)",
+          "claim_admin_notifications(integer)",
+          "finish_admin_notification(uuid,uuid,boolean,text)",
+          "club_applications_erase_for(uuid)",
+          "club_applications_on_data_removed()",
+          "club_application_events_append_only()",
+          "club_applicant_problem(uuid)",
+          "club_applicant_check(uuid)",
+          "staff_leave_for_deletion(uuid,uuid,text,boolean)",
+          "staff_close_internal(uuid,text)"
         ]
       },
       "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable.",
-      "afterHardening": [
-        "supabase/migrations/0150_club_applications.sql",
-        "supabase/migrations/0151_staff_account_deletion.sql"
-      ],
-      "_afterHardening": "16 Dec (Main's rule, agreed on #510): s9 = s8 (0136-0149) + 0150 + 0151, in that order. 0149 stays the final permission hardening of the 0.9.0 helpers; each later migration carries its own strict closing grants check (added client list, internal helper list), checked by config/backendStage.js, and Main's postchecks pin the client function count (271 after 0149, 283 after 0150, 285 after 0151). 0150 and 0151 were numbered directly by Main (#511 2d04b1c8): their 'draft' entries name no file and are never read.",
-      "_why_s9": "0150 (self-service club registration, the review fixes folded in) and 0151 (staff account deletion with ownership handover) are required by this app (Paul, 16 Dec)."
+      "_why_s9": "0150 (self-service club registration, review fixes folded in), 0151 (staff account deletion with ownership handover) and 0152 (their final permission hardening) are required by this app (Paul, 16 Dec).",
+      "_hardening_s9": "16 Dec (s9): the final hardening is 0152 (proposal for Main): the 15 helpers that 0150 and 0151 add lose EXECUTE for public, anon and authenticated, service_role keeps it, and the strict closing check names all 285 client functions. 0149 (the s8 hardening, 18 helpers) stays reviewed in the middle. Reason: the stage rule (config/backendStage.js) is part of the installed builds' native fingerprint, so the rule cannot change in 0.9.0; the stage must end with a hardening in the frozen rule's form."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",

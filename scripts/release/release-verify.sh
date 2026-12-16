@@ -42,8 +42,9 @@ if s9:
     eq("Main's s9 manifest blob", rp(s9["manifest"]), s9["manifestBlob"])
     rowsC = json.loads(run("show", f"{R}:mobile/release/requirements.json").stdout)["backend"]["stage"]["reviewed"]["files"]
     later = [(r["migration"], r["sha256"]) for r in json.loads(run("show", f"{R}:{s9['manifest']}").stdout or b'{"files":[]}')["files"]]
-    ok = [key(r) for r in rowsC[:14]] == rowsP and [(r["migration"], r["sha256"]) for r in rowsC[14:]] == later and len(later) == s9["rows"]
-    print(("same     " if ok else "DIFFERS  ") + f"reviewed table at the candidate = P12's 14 rows + the s9 manifest's {s9['rows']} rows"); ok or bad.append("s9 rows")
+    extra = [(r["migration"], r["sha256"]) for r in s9.get("extraRows", [])]   # rows not yet in Main's manifest (0152)
+    ok = [key(r) for r in rowsC[:14]] == rowsP and [(r["migration"], r["sha256"]) for r in rowsC[14:]] == later + extra and len(later) == s9["rows"]
+    print(("same     " if ok else "DIFFERS  ") + f"reviewed table at the candidate = P12's 14 rows + the s9 manifest's {s9['rows']} rows + {len(extra)} contract row(s)"); ok or bad.append("s9 rows")
 pm = run("show", f"{R}:supabase/tools/promotion/promote_090.sh")
 if pm.returncode == 0:
     ok = k["backend"]["appliedDigest0001to0135"] in pm.stdout.decode()
