@@ -12,6 +12,7 @@ trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' E
 clean() { sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement|^DETAIL|^HINT' | { o=$(cat); e=$(echo "$o" | grep -m1 '^ERR '); [ -n "$e" ] && echo "$e" || echo "$o" | tail -1; }; }
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | clean; }
 . supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
+. supabase/tests/club090/draft_map.sh   # WS12: controls read the numbered file
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | clean; }
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
@@ -42,7 +43,7 @@ W1=$(as $OWN "select owner_money_entry('$B', 'waiver', 200, null, 'loyal custome
 for x in "$SR" "$E1" "$E2" "$E3" "$V1" "$W1"; do case "$x" in ""|ERR*) echo "SETUP: money writes failed: [$SR] [$E1] [$E2] [$E3] [$V1] [$W1]"; exit 2;; esac; done
 
 if [ "${CONTROL:-}" = leak ]; then
-  o=$(sed -n '/^create or replace function club_booking_ledger/,/^end \$\$;/p' supabase/drafts/0152_desk_history.sql)
+  o=$(sed -n '/^create or replace function club_booking_ledger/,/^end \$\$;/p' $(draft_file supabase/drafts/0152_desk_history.sql))
   mutate_text $T leak "$o" "$(printf '%s\n' "$o" | sed 's/when r >= 2 or e.recorded_by = me then/when true then/g')"
   echo "CONTROL leak: every name and reason shown to every desk role"
 fi
