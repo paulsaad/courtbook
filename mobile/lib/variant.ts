@@ -60,10 +60,12 @@ export function checkConnection(appId: string | null | undefined, url: string, c
   const variant = variantFromAppId(appId);
   if (!variant) return { ok: false, message: `This app (${appId}) is not a known ${APP_NAME} build, so it will not connect to any database.` };
   const ref = refFromUrl(url);
-  // the channel is native (fixed in the binary, like its identity): an update cannot move a pilot or production
-  // binary onto the staging database; only the live app's closed-test binary (app.matchslot.mobile) may use it
-  if (variant === "production" && appId === BUNDLE_ID.production && channel === CLOSED_TEST_CHANNEL && ref === PROJECT_REF.staging) {
-    return { ok: true, variant: "staging" };
+  // The channel is native (fixed in the binary, like its identity): no update can change it. The closed-test binary
+  // (app.matchslot.mobile on the closedtest channel) uses the staging database ONLY, never the live one; every other
+  // binary keeps the rule below, so a pilot or production binary never reaches staging.
+  if (channel === CLOSED_TEST_CHANNEL) {
+    if (appId === BUNDLE_ID.production && ref === PROJECT_REF.staging) return { ok: true, variant: "staging" };
+    return { ok: false, message: `This is the ${APP_NAME} closed-test app; it uses the test database only and will not connect elsewhere. Install the latest update from Google Play, or tell the developer.` };
   }
   if (ref !== PROJECT_REF[variant]) {
     const other = (Object.keys(PROJECT_REF) as Variant[]).find((v) => PROJECT_REF[v] === ref);

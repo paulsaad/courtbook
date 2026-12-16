@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
 import { checkConnection, type Variant } from "./variant";
+import { settleEnvironment } from "./environmentReset";
 import { connectivity } from "./connectivityLive";
 import { observedFetch } from "./reachability";
 
@@ -67,6 +68,9 @@ export const appVariant: Variant | null = check.ok ? check.variant : null;
 // When blocked, the client points at an address that cannot resolve, so not a single request can
 // reach either database, whatever a screen does.
 const url = check.ok ? configuredUrl : "https://connection-blocked.invalid";
+// WS11: a token kept for another database (closed test on staging, then production on live) is removed at start.
+// Different storage keys already keep it unread; this removes it. Fire and forget: the live key is never touched.
+if (check.ok) void settleEnvironment(configuredUrl).catch(() => undefined);
 
 /** Non-null when the Supabase URL was not what it should have been. Shown on screen. */
 export const configNote = note;
