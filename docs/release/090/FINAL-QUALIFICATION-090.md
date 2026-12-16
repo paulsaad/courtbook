@@ -4,25 +4,36 @@ Main's consolidated report. Nothing has been merged, applied, deployed, built or
 configuration was changed. #508 `e4af0b01` stays the recovery point. Push, photos and online payments stay off. No paid
 service was added.
 
+
+## 0. Review round (Paul, 16 Dec night): status
+| Item | Outcome |
+|---|---|
+| N-1 deletion wording | **Fixed** (`src/app/profile/DeleteAccount.tsx`): `staff_role` now says the club role changed during the close, nothing changed, try again. Test updated. Aux to mirror the text in the app if it has its own |
+| N-2 suspended or closing admin | **Confirmed, fixed.** Before: a suspended admin, or one whose deletion was held, could call `admin_ownership_handovers`, `admin_resolve_ownership_handover` and `admin_report_clubs` (direct calls, tested). Now these and `approve_ownership_transfer` check `club_app_admin()`, as 0150's registration admin functions do. `admin_eligibility.sh` E1–E3. Older admin functions (for example `admin_reports`) keep `is_admin()`: unchanged 0.8 behaviour |
+| N-4 ineligible new owner | **Confirmed, fixed.** Before: request → accept → approve to a suspended member, with the old owner kept as `none`, left a **published club whose only owner was suspended** (no operational owner). Now 0151 re-creates the three 0136 transfer functions (the preflight pins their bodies): request, acceptance and approval each refuse a new owner who is suspended or closing, 18+ unconfirmed or e-mail unconfirmed (`owner_*` codes, the registration rule). `admin_eligibility.sh` E4–E9; control `no_rule` reproduces the ownerless club (E9) |
+| N-4, other path (decision) | `admin_suspend` of a published club's **only** owner still leaves the club published with a barred owner (E10, recorded). That is a moderation action, not a transfer; changing it would be a new feature. Recommended procedure: when suspending a sole owner, MatchSlot also hides the club with a reason, or names another owner |
+| 1. Maintained tests | The #512 suites and the WS12 ports are on #511 (cherry-picked). `run_all.sh` builds and checks the s9 release stage: 78 suites, all pass except portal P5 (L-5). The formerly ineffective checks are in it: audit A0–A3, draft_definitions D0–D5 (50), the WS12 controls |
+| 4. Attestation and acceptance | **Corrected.** The update gate checks the named run **and the latest staging-db runs** (rules A, D, F). `deployed_accept` after `stage_attest` made the gate depend on the acceptance run: it would be accepted if that run kept an attestation with the same set, but would be unverifiable if it stopped before its read, and the 24 h clock would run from it (gate tests: "a later … same set" proven; "the newest run by ID has no artifact" refused). New order: website → `deployed_accept` → `stage_attest` (last staging run) → record → update. `stage-attestation-check.test.mjs` 91/91 |
+| 5. Final candidate | Pending: Aux to build it on #511 `f4566c61` (§1) |
+
 ## 1. Candidate
 | | Value |
 |---|---|
-| Qualified candidate | `cand/090-c3` = `3e4abf581a97e4bc67309e2f475e394b5c7b4c75`, root tree `73c67c0677bcb6ab573963c79edcccbc1f87b493` (Aux) |
-| Contents | true merges of #508 `e4af0b01` and #511 `9962c91f`. `src` = #511's (`6dc5eab9…`); `supabase/migrations` = #511's (`2295ed82…`); `mobile` `09d643f9…`; `mobile/config` = `58318699`'s (`61edfaba…`) |
-| To be re-issued | c3 must also take #511 **`81b38579`** (CI fix: tests and one workflow line) and Aux's two CI fixes (§5 B1–B2). Migrations and the fingerprint are unaffected; §3 is repeated on the new head |
-| Baseline | #511 `club/090-onboarding` `81b38579` (was `9962c91f`). Qualification branch #512 `qual/090-final` (tests, tooling and docs only) |
+| Final candidate | **pending (Aux):** #508 + #511 **`f4566c6161889df8006770bf0b049e1b52e6b006`** + #510 (re-pinned to `e7a9c2c0`, `check:shared` fixed). Its commit and tree are recorded here when Main's qualification passes |
+| Superseded | c3 `3e4abf58` (qualified, §3); c4 `06bc1154` (journeys 1,517/0, 9/9 controls; core 408; release-verify PASS; CI mobile `check:shared` red); c5 `3cd48edb` (built before the N-2/N-4 corrections) |
+| #511 `f4566c61` | `src` `fc1d3b47`; `supabase/migrations` `8f45ffde`. CI on `ec56c5e1` (same files except one workflow line): database-regression green; browser-journeys cancelled at the 30-minute limit (all journeys and 9/10 controls passed before the cut; the limit is now 45) |
 
 ## 2. Database contract
 | File | sha256 |
 |---|---|
 | `0150_club_applications.sql` | `9e3495444911f6b84a3e1537a6bfa17e69f9752d92a09754e7b5d10aef171231` |
-| `0151_staff_account_deletion.sql` | `8163b11d7872b018d40e3d9879f552fd0a429174cc4161e1af9d7b56431fe777` |
-| `0152_club_reports_policy.sql` | `0adef7273a4677d616221cadca7e9999e654459bc865c00cd359f09b0e91ebb6` |
+| `0151_staff_account_deletion.sql` | `5758308383c67658e4bbe593e6a38a33ad3e630ac631d3b9f848f58e959e990c` (N-2, N-4) |
+| `0152_club_reports_policy.sql` | `1683355ff872f7300aa98f8681bbbb92f0ee216b6091b84cbaf469b84296476f` (N-2) |
 | `0153_s9_internal_helper_grants.sql` | `386e71bcde118bf1c1f5075317664605114493426abfd60411887ec8da9338ed` |
 
 - Order: 0150 → 0151 → 0152 → 0153, after 0149.
 - Manifest: `docs/club/090/backend-manifest-0150.json`, one phrase per file.
-- Schema fingerprint: `ae0d9b0491245be5e59a8613edd449c6` (0149, staging today) → **`d9213db5c5ce046c73430214698be75d`**.
+- Schema fingerprint: `ae0d9b0491245be5e59a8613edd449c6` (0149, staging today) → **`e7a9c2c07b20abded0ef0e80d09b54d6`** (was `d9213db5` before the N-2/N-4 corrections; grants and the function count unchanged).
 - **286 client-callable functions:** 271 at 0149, plus 12 from 0150, 2 from 0151 and 1 from 0152 (`admin_report_clubs`).
 - **15 internal helpers** are callable by service_role only.
 - Reviewed list of every public function's grants: `docs/club/090/s9-permissions-reviewed.txt`, sha256 `47cb6150…`
@@ -35,7 +46,7 @@ service was added.
 The app and the website use the same database functions for registration, publishing, reporting and deletion. The
 rules are enforced in the database, so they are identical for every client. Admin decisions are website-only.
 
-## 3. Results on `3e4abf58` (exact commit, local worktree)
+## 3. Results on `3e4abf58` (exact commit, local worktree; before the N-2/N-4 corrections)
 | Check | Result |
 |---|---|
 | `schema-fingerprint.sh 3e4abf58` | `d9213db5` PASS |
@@ -180,23 +191,18 @@ There are no genuine product defects among them. Fixing them exposed three **sil
   instead of failing. All 8 controls are now caught.
 
 ## 7. Known non-blocking issues
-- **N-1.** Race: a person approved as owner at the very moment they delete their account. The deletion is refused
-  once as `staff_role`, then held for a hand-over on retry. Nothing is lost or stuck, but the website shows the old
-  text ("can't be deleted here yet; contact support"). Wording only.
-- **N-2.** Platform-admin functions (`admin_ownership_handovers`, `admin_resolve_ownership_handover`,
-  `admin_report_clubs`) check `is_admin()`, like every existing admin function. The 0150 application functions also
-  refuse a suspended or deleting admin. Consistent with the existing admin model.
+- **N-1.** Fixed (§0): the deletion page's `staff_role` text.
+- **N-2.** Fixed (§0): the s9 admin functions refuse a suspended or closing admin.
 - **N-3.** Reports: no per-day cap per reporter (pre-existing for every kind). One open report per person per club
   bounds it; a cap would be a feature.
-- **N-4.** `approve_ownership_transfer` (0136) does not check whether the recipient is suspended. It is an
-  admin-mediated decision, and deletion removes roles first (D2: the transfer closes as stale).
+- **N-4.** Fixed for transfers (§0). Open decision: the direct suspension of a sole owner (§8).
 - **N-5.** Portal P5 (L-5) above.
 - **N-6.** The legal-only build still contains the app's code for other pages: unreachable (every other path answers
   307), with no keys or values.
 
 ## 8. Outstanding decisions (Paul)
 1. Full legal name, postal address and governing law for the legal pages; then legal review.
-2. Whether to fix N-1's wording now (a one-line text change), or leave it.
+2. N-4's other path: whether suspending a published club's only owner should also hide the club or require another owner (procedure now; a rule later), or stay as it is.
 3. Every authorization in §9.
 4. Closed test:
    - a staging owner account for the demo clubs;
