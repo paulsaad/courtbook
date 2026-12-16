@@ -150,14 +150,16 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 export const UNPLACED_SHOWN = 8;
 /** Above the map, kept to what changes what the player sees (13 Dec: the reading time moved under the map, so the map
  *  starts right under the folded filter bar): abroad, empty, and a one-line pointer to clubs listed under the map. */
-export function MapNotes({ placed, unplaced, outside, loading = false, failed = false }: { placed: number; unplaced: number; outside: boolean; loading?: boolean; failed?: boolean }) {
+export function MapNotes({ placed, unplaced, outside, loading = false, failed = false, pointsFailed = false }: { placed: number; unplaced: number; outside: boolean; loading?: boolean; failed?: boolean; pointsFailed?: boolean }) {
   // 16 Dec (WS1): the map is always drawn; these lines say what it can and cannot show, above it.
   // Review of #501 (M2/M3): when the clubs or their locations could not be read, the error beside the map says so;
   // nothing here may claim "no clubs match", "loading" or "not on the map yet" about data that was never read.
+  // (second review) the club list failing hides everything (its error says so); the LOCATIONS failing only hides the
+  // claims about map points: "no clubs match" (known without points) and "loading" (the list) still show
   if (failed) loading = false;
   const none = !failed && !loading && placed === 0 && unplaced === 0;
-  const notYet = !failed && !loading && placed === 0 && unplaced > 0;
-  const some = !failed && !loading && placed > 0 && unplaced > 0;
+  const notYet = !failed && !pointsFailed && !loading && placed === 0 && unplaced > 0;
+  const some = !failed && !pointsFailed && !loading && placed > 0 && unplaced > 0;
   if (!outside && !loading && !none && !notYet && !some) return null;
   return (
     <View style={styles.notes} testID="map-notes">

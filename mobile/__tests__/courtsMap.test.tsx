@@ -27,6 +27,9 @@ import { supabase } from "../lib/supabase";
 import Courts from "../app/(tabs)/courts";
 import { __setSummaryFn } from "../lib/courtsList";
 import { LEBANON, VIEW_KEY } from "../lib/clubMap";
+import { __setStyleLoader, buildPinnedStyle } from "../lib/mapStylePinned";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { LIBERTY_STYLE, TILEJSON } = require("./fixtures/mapStyleLiberty");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { __maps } = require("@maplibre/maplibre-react-native");
 
@@ -832,5 +835,36 @@ describe("review M1-M3: the first view and failed reads in Map mode", () => {
     expect(screen.queryByTestId("map-unplaced-hint")).toBeNull();
     expect(screen.queryByText(/no map point/)).toBeNull();
     expect(screen.getByText(/locations not loaded/)).toBeTruthy();
+  });
+});
+
+// Second independent review (16 Dec): the style arriving after the clubs, and zero clubs with the locations failing.
+describe("second review: style after the clubs; zero clubs while locations fail", () => {
+  const frames = () => __maps.animations.filter((a: unknown) => typeof a === "object" && a !== null && "latitudeDelta" in (a as object)) as { latitude: number; latitudeDelta: number }[];
+  it("the map's style arrives AFTER the clubs (first open of a session): the clubs are still framed once the map exists", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    __setStyleLoader(() => gate.then(() => buildPinnedStyle(async (u: string) => ({ ok: true, json: async () => (u.endsWith("/styles/liberty") ? LIBERTY_STYLE : TILEJSON[u]) }))));
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await fireEvent(screen.getByTestId("map-area"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+    await screen.findByText(/Beirut Club/, {}, { timeout: 2000 }).catch(() => null);
+    await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+    expect(screen.queryByTestId("rn-map")).toBeNull();            // no map drawn yet: nothing may be "framed" yet
+    expect(frames()).toEqual([]);
+    await act(async () => { release(); await gate; await new Promise((r) => setTimeout(r, 50)); });
+    expect(await screen.findByTestId("rn-map")).toBeTruthy();
+    // either the map opened framed on the clubs, or it moved there once: never left on all of Lebanon
+    const b = (__maps.cameraProps?.initialViewState as { bounds: number[] }).bounds;
+    const openedOnClubs = Math.abs(b[3] - b[1]) < LEBANON.latitudeDelta;
+    expect(openedOnClubs || frames().length === 1).toBe(true);
+  });
+  it("zero clubs match and the locations failed: 'No clubs match' is still said (known without locations)", async () => {
+    rows.all = [];
+    pointsFail = true;
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    expect(await screen.findByTestId("map-empty")).toBeTruthy();
+    expect(screen.getByTestId("map-points-error")).toBeTruthy();
   });
 });

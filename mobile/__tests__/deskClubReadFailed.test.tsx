@@ -127,7 +127,8 @@ describe.each(SCREENS.filter(([n]) => n !== "Closure"))("review D2/D5/D6 %s", (_
     mockState.fail = "UNAVAILABLE";
     await render(wrap(load()));
     expect(await screen.findByText("Not available yet")).toBeTruthy();
-    expect(screen.getByText(/this server has no club read/)).toBeTruthy();
+    expect(screen.getByText("This part of the club workspace isn't on this server yet.")).toBeTruthy();
+    expect(screen.queryByText(/drafts|contract/)).toBeNull();   // second review: no internal jargon
     expect(mockState.refusals).toEqual([]);
   });
 });
