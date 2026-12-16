@@ -103,18 +103,23 @@ describe("player navigation", () => {
 
 describe("staff and admin desktop bar", () => {
   it("staff, a member (owner): overview, calendar, bookings, money, payments, reports, settings of that club, and a way back to the player side", () => {
-    const { container } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun Padel & Tennis Club" active="payments" member={{ rank: 3 }} />);
+    const { container } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun Padel & Tennis Club" active="payments" viewer={{ kind: "member", rank: 3 }} />);
     expect(container.querySelector("header")!.className).toContain("lg:block");
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(["/", "/staff/batroun/overview", "/staff/batroun", "/staff/batroun/bookings", "/staff/batroun/money",
       "/staff/batroun/payments", "/staff/batroun/reports", "/staff/batroun/settings", "/me", "/profile"]);
     expect(screen.getByText("Payments").getAttribute("aria-current")).toBe("page");
   });
-  it("staff bar, not a member (the platform admin, D-A1) or membership unknown: only the desk pages it can open (0.9.0 acceptance blocker, 15 Dec)", () => {
-    for (const member of [null, undefined]) {
-      const { container, unmount } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun" active="calendar" member={member} />);
+  it("staff bar, the platform admin (not a member, D-A1): only the desk pages it can open (0.9.0 acceptance blocker, 15 Dec)", () => {
+    const { container } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun" active="calendar" viewer={{ kind: "admin" }} />);
+    const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["/", "/staff/batroun", "/staff/batroun/payments", "/staff/batroun/settings", "/me", "/profile"]);
+  });
+  it("staff bar, viewer unknown (a read failed) or not given: the calendar only (reviewer, 16 Dec)", () => {
+    for (const viewer of [{ kind: "unknown" } as const, undefined]) {
+      const { container, unmount } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun" active="calendar" viewer={viewer} />);
       const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-      expect(hrefs).toEqual(["/", "/staff/batroun", "/staff/batroun/payments", "/staff/batroun/settings", "/me", "/profile"]);
+      expect(hrefs).toEqual(["/", "/staff/batroun", "/me", "/profile"]);
       unmount();
     }
   });

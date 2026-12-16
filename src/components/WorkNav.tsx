@@ -4,6 +4,11 @@ import { CompactLockup } from "./Brand";
 import { can, type MyClub } from "@/lib/club/portal";
 
 type Item = { href: string; label: string; key: string };
+/** Who is looking at a club's staff bar, as far as the website could establish it (reviewer, 16 Dec):
+ *  member  — my_clubs was read and lists this club: the sections the member's rank opens;
+ *  admin   — not (known to be) a member, and is_admin() was read and is true: the 0.8.0 desk pages (D-A1);
+ *  unknown — anything else (a read failed, or neither applies): the calendar only. Never more than can be confirmed. */
+export type Viewer = { kind: "member"; rank: number } | { kind: "admin" } | { kind: "unknown" };
 type Props =
   | { area: "staff"; slug: string; clubName: string; active: "calendar" | "payments" | "settings" | "overview" | "bookings" | "money" | "reports" }
   | { area: "admin"; active: "dashboard" | "clubs" | "payments" | "reports" | "photos" | "deletions" | "sports" | "notices" };
@@ -14,7 +19,7 @@ type Props =
  */
 export default async function WorkNav(props: Props) {
   let openReports: number | null = null;
-  let member: { rank: number } | null = null;
+  let viewer: Viewer = { kind: "unknown" };
   const supabase = await createClient();
   if (props.area === "admin") {
     const { data: open } = await supabase.rpc("admin_reports", { p_status: "open" });
@@ -23,33 +28,51 @@ export default async function WorkNav(props: Props) {
     // 0.9.0 acceptance blocker (Paul, 15 Dec): this bar is shown on the calendar, payments and settings pages to people
     // who are NOT members of the club (the platform admin, D-A1) and offered them the member-only workspace pages, which
     // answer "not found" to them by design (portalContext; route_matrix I3). The bar now offers only what the viewer
-    // can open: the person's CURRENT membership, read fresh (my_clubs), decides; if it cannot be read, only the pages
-    // every viewer of this bar can open are offered.
-    const { data, error } = await supabase.rpc("my_clubs");
-    const mine = error ? undefined : ((data ?? []) as MyClub[]).find((c) => c.slug === props.slug);
-    member = mine ? { rank: mine.rank } : null;
+    // can open, from two fresh reads made side by side: the person's current memberships (my_clubs) and whether they
+    // are a platform administrator (is_admin, 0001). Reviewer, 16 Dec: a failed read never widens what is offered —
+    // with neither fact established, only the calendar is offered (every viewer of this bar may open it).
+    // A read that fails — an error answer, or no answer at all — is treated alike: that fact is unknown. The bar never
+    // fails the page it sits on (the calendar is never hidden, B4).
+    const [clubs, admin] = await Promise.allSettled([supabase.rpc("my_clubs"), supabase.rpc("is_admin")]);
+    viewer = viewerFrom(
+      clubs.status === "fulfilled" && !clubs.value.error ? ((clubs.value.data ?? []) as MyClub[]) : undefined,
+      admin.status === "fulfilled" && !admin.value.error ? admin.value.data === true : undefined,
+      props.slug,
+    );
   }
-  return <WorkNavBar {...props} openReports={openReports} member={member} />;
+  return <WorkNavBar {...props} openReports={openReports} viewer={viewer} />;
 }
 
-/** The club pages this bar offers. `member` is the viewer's current membership of THIS club (null: not a member, e.g.
- *  the platform admin, or unknown). A non-member gets the 0.8.0 desk pages only (calendar, payments, settings: the
- *  platform admin's recorded read, D-A1); a member gets the sections their rank opens (the same rule as the workspace
- *  navigation, PortalShell / can(): online payments for the owner). The database refuses the rest anyway. */
-export function staffSections(slug: string, member: { rank: number } | null | undefined): Item[] {
-  const m = member ?? null;
-  const all: (Item & { need?: Parameters<typeof can>[1] })[] = [
+/** The viewer, from the two reads: `clubs` undefined = my_clubs failed; `admin` undefined = is_admin failed.
+ *  A listed membership of THIS club decides first (its rank); otherwise a confirmed administrator; otherwise unknown. */
+export function viewerFrom(clubs: MyClub[] | undefined, admin: boolean | undefined, slug: string): Viewer {
+  const mine = clubs?.find((c) => c.slug === slug);
+  if (mine) return { kind: "member", rank: mine.rank };
+  if (admin === true) return { kind: "admin" };
+  return { kind: "unknown" };
+}
+
+/** The club pages this bar offers, each one the viewer's page will open:
+ *  - member: the sections their rank opens, by the same rule as the workspace navigation (PortalShell / can()):
+ *    calendar, overview, bookings and money from rank 1; reports and settings from rank 2; online payments for the owner;
+ *  - admin (not a member): calendar, payments, settings — the platform admin's recorded read (D-A1), payments being
+ *    platform money (OD-3: no cash drawers here); no member-only workspace page;
+ *  - unknown: the calendar only.
+ *  The database refuses the rest anyway; this only decides what is offered. */
+export function staffSections(slug: string, viewer: Viewer): Item[] {
+  const all: (Item & { need: Parameters<typeof can>[1] })[] = [
     { key: "overview", label: "Overview", href: `/staff/${slug}/overview`, need: "overview" },
-    { key: "calendar", label: "Calendar", href: `/staff/${slug}` },
+    { key: "calendar", label: "Calendar", href: `/staff/${slug}`, need: "calendar" },
     { key: "bookings", label: "Bookings", href: `/staff/${slug}/bookings`, need: "bookings" },
     { key: "money", label: "Money", href: `/staff/${slug}/money`, need: "money_record" },
     { key: "payments", label: "Payments", href: `/staff/${slug}/payments`, need: "payments" },
     { key: "reports", label: "Reports", href: `/staff/${slug}/reports`, need: "reports" },
-    { key: "settings", label: "Settings", href: `/staff/${slug}/settings` },
+    { key: "settings", label: "Settings", href: `/staff/${slug}/settings`, need: "setup" },
   ];
-  // a non-member (the platform admin) keeps the desk pages it can open: calendar, payments (platform money, OD-3), settings
-  const desk = new Set(["calendar", "payments", "settings"]);
-  return all.filter((i) => (m === null ? desk.has(i.key) : !i.need || can(m.rank, i.need))).map(({ key, label, href }) => ({ key, label, href }));
+  const admin = new Set(["calendar", "payments", "settings"]);
+  const keep = (i: (typeof all)[number]) =>
+    viewer.kind === "member" ? can(viewer.rank, i.need) : viewer.kind === "admin" ? admin.has(i.key) : i.key === "calendar";
+  return all.filter(keep).map(({ key, label, href }) => ({ key, label, href }));
 }
 
 /**
@@ -57,9 +80,9 @@ export function staffSections(slug: string, member: { rank: number } | null | un
  * Below 1024 px it renders nothing visible, so phones and tablets are unchanged. Every item is a
  * plain link to a page that already exists; the right side always leads back to the player side.
  */
-export function WorkNavBar(props: Props & { openReports?: number | null; member?: { rank: number } | null }) {
+export function WorkNavBar(props: Props & { openReports?: number | null; viewer?: Viewer }) {
   const items: Item[] = props.area === "staff"
-    ? staffSections(props.slug, props.member)
+    ? staffSections(props.slug, props.viewer ?? { kind: "unknown" })
     : [
         { key: "dashboard", label: "Dashboard", href: "/admin" },
         { key: "clubs", label: "Clubs", href: "/admin/clubs" },

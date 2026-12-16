@@ -7,7 +7,10 @@
 //   N2 navigation: for every person, on every club page they can open, every club-section link shown in the club
 //      navigation (the staff top bar and the workspace navigation) is clicked, and must open: never "not found", never
 //      a refusal;
-//   N3 nobody who is refused a section sees the club's customer data on that answer.
+//   N3 nobody who is refused a section sees the club's customer data on that answer;
+//   N4 (reviewer, 16 Dec) with the membership read (my_clubs) failing for every signed-in user — revoked in this scratch
+//      database for the phase, restored after — every link the staff top bar shows is one that person may open (N1's
+//      table), it opens, and the bar offers exactly the calendar to members and the desk pages to the platform admin.
 // Desktop (1280 px: the top bar and the workspace rail) and phone (390 px: the workspace row and "More sections").
 // DISCOVER=1 prints the observed matrix instead of checking it.
 import { spawnSync } from "node:child_process";
@@ -151,6 +154,45 @@ try {
       }
       await ctx.close();
     }
+  }
+  // N4: the membership read fails (desktop: the staff top bar is the desktop bar)
+  const keyOf = (h) => SECTIONS.find((s) => s.path === h.split("?")[0].replace(/\/$/, "") || (s.k === "calendar" && h.split("?")[0].replace(/\/$/, "") === "/staff/batroun"))?.k;
+  const WANT4 = { reception: ["calendar"], manager: ["calendar"], owner: ["calendar"], admin: ["calendar", "payments", "settings"] };
+  if (!process.env.DISCOVER) {
+    q("revoke execute on function public.my_clubs() from authenticated, public");
+    try {
+      for (const who of Object.keys(WANT4)) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await ctx.addCookies(await sessionCookies(U[who]));
+        const page = await ctx.newPage(); page.setDefaultTimeout(20000);
+        let bars = 0;
+        for (const entry of ["", "/payments", "/settings"].map((x) => `/staff/batroun${x}`)) {
+          const { got } = await open(page, entry);
+          if (got !== K) continue;   // e.g. a manager's payments: "You are not staff" while the club list cannot be read
+          const hrefs = [...new Set(await page.$$eval('nav[aria-label="Club staff"] a', (as) => as.filter((a) => a.getBoundingClientRect().width > 0)
+            .map((a) => a.getAttribute("href")).filter((h) => h && /^\/staff\/batroun(\/|$|\?)/.test(h))))];
+          if (!hrefs.length) continue;   // this page kept no staff top bar
+          bars++;
+          const keys = hrefs.map(keyOf);
+          check(JSON.stringify(keys) === JSON.stringify(WANT4[who]), `N4 ${who} on ${entry}, club list unreadable: the bar offers ${WANT4[who].join(", ")}`, `offered ${keys.join(", ")}`);
+          for (const [j, h] of hrefs.entries()) {
+            const i = SECTIONS.findIndex((s) => s.k === keys[j]);
+            check(i >= 0 && EXP[who][i] === K, `N4 ${who} on ${entry}: ${h} is a section ${who} may open`, `N1 says ${EXP[who][i]}`);
+            await open(page, entry);
+            const link = page.locator(`nav[aria-label="Club staff"] a[href="${h}"]`).locator("visible=true").first();
+            await Promise.all([page.waitForURL((u) => new URL(u).pathname === h.split("?")[0] || new URL(u).pathname !== new URL(page.url()).pathname, { timeout: 20000 }).catch(() => {}), link.click()]);
+            await page.waitForLoadState("networkidle").catch(() => {});
+            const got2 = classify(page.url(), 200, await page.locator("body").innerText().catch(() => ""), h);
+            check(got2 === K, `N4 ${who} on ${entry}, club list unreadable: the shown link ${h} opens`, `got ${got2}`);
+          }
+        }
+        check(bars > 0, `N4 ${who}: at least one page drew the staff top bar while the club list was unreadable`, "no page to check");
+        await ctx.close();
+      }
+    } finally {
+      q("grant execute on function public.my_clubs() to authenticated");
+    }
+    check(q("select has_function_privilege('authenticated', 'public.my_clubs()', 'execute')") === "t", "N4 the membership read is restored after the phase");
   }
   if (process.env.DISCOVER) {
     for (const who of Object.keys(PEOPLE)) for (const vp of ["desktop", "phone"])
