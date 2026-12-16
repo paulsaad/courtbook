@@ -84,7 +84,7 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
     expect((await db.sql(`select 1 from club_access_log where subject = $1 and action = 'left' and club_id = $2`, [RECEPTION, CEDARS])).length).toBe(1);
   });
 
-  it("the sole owner of Tripoli who manages Cedars: closed now and held for handover; Cedars role ends; Tripoli keeps working", async () => {
+  it("the sole owner of Tripoli who manages Cedars: closed now and held for handover; Cedars role ends; Tripoli is hidden at once, nothing else changes", async () => {
     const staffBefore = await db.sql(`select profile_id, role from club_staff where club_id = $1 order by 1`, [TRIPOLI]);
     // two taps on two phones at once: one deletion, one handover
     const [a, b] = await Promise.all([closeMyAccount(rpc(MANAGER), AUTH), closeMyAccount(rpc(MANAGER), AUTH)]);
@@ -94,7 +94,10 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
     expect((await handovers(MANAGER)).map((h) => [h.club_id, h.status])).toEqual([[TRIPOLI, "pending"]]);
     expect(await roles(MANAGER)).toEqual([{ club_id: TRIPOLI, role: "owner" }]);   // Cedars manager role ended now
     expect(await db.sql(`select profile_id, role from club_staff where club_id = $1 order by 1`, [TRIPOLI])).toEqual(staffBefore);
-    expect((await db.sql<{ active: boolean }>(`select active from clubs where id = $1`, [TRIPOLI]))[0].active).toBe(true);
+    // 16 Dec night (Main's 0151, Paul's deletion boundary check): no owner who can run Tripoli is left, so it is hidden at once
+    const t = (await db.sql<{ active: boolean; unpublished_reason: string | null }>(`select active, unpublished_reason from clubs where id = $1`, [TRIPOLI]))[0];
+    expect(t.active).toBe(false);
+    expect(t.unpublished_reason).toMatch(/^automatic: no eligible owner/);
   });
 
   it("Main's review finding: the worker's held step runs for a sole owner waiting for the handover (own bookings cancelled, club untouched)", async () => {
@@ -124,7 +127,8 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
     // a repeat of the same decision answers it; a different decision on a resolved hand-over is refused (Main, review 16 Dec)
     expect(await resolve(ADMIN, h.id, "new_owner", RECEPTION2, "A second click on the same handover.")).toEqual({ status: "new_owner", replayed: true });
     expect(await resolve(ADMIN, h.id, "club_hidden", null, "A second admin chose differently.")).toBe("already_resolved");
-    expect((await db.sql<{ active: boolean }>(`select active from clubs where id = $1`, [TRIPOLI]))[0].active).toBe(true);
+    // 16 Dec night (Main's 0151): hidden during the hand-over; the new owner publishes it again, nothing does it automatically
+    expect((await db.sql<{ active: boolean }>(`select active from clubs where id = $1`, [TRIPOLI]))[0].active).toBe(false);
   });
 
   it("an owner with a co-owner leaves at once; a sole owner of two clubs gets two handovers, the deletion waits for both", async () => {
@@ -258,14 +262,16 @@ d("account deletion at the moderation boundary (0151, 16 Dec night)", () => {
   const state = async (club: string) => (await db.sql<{ active: boolean; unpublished_reason: string | null }>(`select active, unpublished_reason from clubs where id = $1`, [club]))[0];
   const suspend = async (who: string) => { const r = await db.client(ADMIN).rpc("admin_suspend", { p_profile: who, p_reason: "confirmed abuse" }); return r.error ? (r.error as { message: string }).message : "ok"; };
 
-  it("B1: the co-owner is suspended (club stays published: one owner can run it); that owner then closes → held for a hand-over, the club keeps working", async () => {
+  it("B1: the co-owner is suspended (club stays published: one owner can run it); that owner then closes → held for a hand-over, the club hidden at once (Main's fix)", async () => {
     const x = await person(), y = await person();
     const club = await realClub("Boundary One", x, null, y); await publish(club);
     expect(await suspend(y)).toBe("ok");
     expect(await state(club)).toEqual({ active: true, unpublished_reason: null });
     expect(await closeMyAccount(rpc(x), AUTH)).toEqual({ ok: true, handovers: 1 });
     expect((await handovers(x)).map((h) => [h.club_id, h.status])).toEqual([[club, "pending"]]);
-    expect((await state(club)).active).toBe(true);
+    const s = await state(club);
+    expect(s.active).toBe(false);
+    expect(s.unpublished_reason).toMatch(/^automatic: no eligible owner \(the last owner is closing their account\)/);
     expect(await safe(club)).toBe(true);
   });
 

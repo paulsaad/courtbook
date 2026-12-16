@@ -123,7 +123,7 @@
           {
             "draft": "supabase/drafts/0151_staff_account_deletion.sql",
             "migration": "supabase/migrations/0151_staff_account_deletion.sql",
-            "sha256": "ffedaefef31a6a0cc6823f2e3203d00a833252186e1501670e667c6983090263"
+            "sha256": "ca32a0a0aac7fd9fd542aaabc64b635ba973db4f2f9c3082c46bdef82742fd01"
           },
           {
             "draft": "supabase/drafts/0152_club_reports_policy.sql",
@@ -136,8 +136,8 @@
             "sha256": "a67a9b1004627d71169819cac907d77371f14f3e4b1b6445870571949da6b611"
           }
         ],
-        "schema": "5ed71fcdcbb7ae57fe6b5468ba62fddf",
-        "schema_note": "Main's local build after s9 (0150-0153, 145 migrations): 5ed71fcd (#511 83ead7a4, moderation policy, scripts/release/schema-fingerprint.sh)."
+        "schema": "5cccb8f848906d0a61a639596593ae17",
+        "schema_note": "Main's local build after s9 (0150-0153, 145 migrations): 5cccb8f8 (#511 2be2abb1, moderation policy and the deletion boundary, scripts/release/schema-fingerprint.sh)."
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {

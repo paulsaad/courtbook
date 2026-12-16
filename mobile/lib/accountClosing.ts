@@ -68,8 +68,9 @@ async function signOutEverywhere(auth: CloseAuth) {
 }
 
 export type CloseResult = { ok: true; handovers?: number } | { ok: false; message: string } | { ok: false; reauth: true };
-/** 16 Dec (decision 5, draft 0152): shown after the account of a club's only owner is closed and handed over. */
-export const HANDOVER_TEXT = "You were the only owner of a club, so MatchSlot will hand it to a new owner or hide it. Until then the club keeps working; its bookings and records stay. Your account is closed and you can't use it any more.";
+/** 16 Dec (decision 5, draft 0152): shown after the account of a club's only owner is closed and handed over. 16 Dec night
+ * (Main's 0151, Paul's deletion boundary check): the club is hidden at once while the hand-over is pending. */
+export const HANDOVER_TEXT = "You were the only owner of a club on MatchSlot. The club is hidden and takes no new bookings until MatchSlot hands it over to another owner; existing bookings stay. MatchSlot will contact you, then your account is deleted.";   // = src/lib/deletion/copy.ts (#511 2be2abb1)
 
 export async function closeMyAccount(rpc: Rpc, auth: CloseAuth): Promise<CloseResult> {
   let error: { message?: string } | null = null;
