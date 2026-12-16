@@ -37,6 +37,7 @@ release guards correctly refuse 0150 for 0.9.0 (it changes the schema fingerprin
 | L-2, L-3, L-4 | low | after an expired session the return goes to Overview, not the section; payments page default month uses the UTC date (00:00–02:00 Beirut on the 1st); calendar/settings nav flicker for non-members | #504 `981c2542` (website; tests pass) |
 | L-5 | low, latent | on a 390×844 phone the club page's first next free time falls below the first screen **when the club has photos** (photos are off) | decide layout before photos are switched on |
 | L-1 | low | re-accepting a used invitation answers `awaiting_confirmation` (no access granted) | wording |
+| L-7 | low | while `my_clubs` cannot be read, a receptionist who opens Settings **by address** gets the error page ("Couldn't load this page": `club_readiness` is refused for rank 1), not the role message; nothing is shown. Since #500 `7c1ce0f4` the bar no longer offers the link | settings page: decide the frame from `club_rank`-backed reads, not only `my_clubs` (website) |
 | W7-2 | low | a published club's map point can be cleared | refuse while published (schema), or keep |
 | W7-3 | info | the coordinate guard is a coarse box around Lebanon | product decision |
 | F-R2-MAP-2 | low | Android: map loading > 20 s in the background shows "couldn't load" on return | pause the timer while backgrounded (app) |
