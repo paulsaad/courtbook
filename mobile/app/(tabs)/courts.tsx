@@ -264,7 +264,8 @@ export default function Courts() {
         <>
           <MapNotes placed={mapped.placed.length} unplaced={mapped.unplaced.length}
             outside={near.state.status === "on" && !inLebanon(near.state.point)}
-            loading={q.isPending || (!points.data && !points.isError)} />
+            loading={q.isPending || (!points.data && !points.isError)}
+            failed={(q.isError && !q.data) || (points.isError && !points.data)} />
           {q.isError && !q.data ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : null}
           {points.isError && !points.data ? (
             <View style={[styles.pointsError, { paddingHorizontal: 20 }]} testID="map-points-error">
@@ -280,7 +281,7 @@ export default function Courts() {
             ) : null}
           </View>
           {q.data ? (
-            <MapBelow placed={mapped.placed.length} unplaced={mapped.unplaced} date={date} sport={sport} timeOf={(c) => hhmm(c.starts[0], c.timezone)}
+            <MapBelow placed={mapped.placed.length} unplaced={mapped.unplaced} pointsFailed={points.isError && !points.data} date={date} sport={sport} timeOf={(c) => hhmm(c.starts[0], c.timezone)}
               freshness={freshnessWords(q.dataUpdatedAt || null, (ms) => hhmm(new Date(ms).toISOString(), BEIRUT))} />
           ) : null}
         </>

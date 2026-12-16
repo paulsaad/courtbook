@@ -229,7 +229,7 @@ export default function Profile() {
             {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
             {/* WS3 (Paul, 15 Dec): moved from the top of Profile. Same component and rules (lib/appleLink.ts): iPhone only,
                 hidden once Apple is connected; the link only ever adds Apple to the signed-in account. */}
-            <View testID="profile-apple-link"><ConnectApple key={session.session.user.id} user={session.session.user} /></View>
+            <ConnectApple key={session.session.user.id} user={session.session.user} testID="profile-apple-link" />
           </View>
           {safety.available ? (
             <>

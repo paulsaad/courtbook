@@ -81,7 +81,7 @@ export default function Calendar() {
   const propIds = useMemo(() => propQ.data?.kind === "ok" ? new Set(propQ.data.value.filter((p) => p.status === "open" && Date.parse(p.expires_at) > Date.now()).map((p) => p.booking_id)) : null, [propQ.data]);
 
   if (!c) return info.isLoading || !info.data ? <Loading label="Opening the calendar" />
-    : <ClubReadFailed message={info.data.kind === "error" ? info.data.message : undefined} onRetry={() => void info.refetch()} />;
+    : <ClubReadFailed read={info.data && info.data.kind !== "ok" ? info.data : undefined} onRetry={() => info.refetch()} />;
   const sports = [...new Set(c.courts.map((k) => k.sport))];
   const courts = filterCourts(c.courts, sport, courtId);
   const nowMin = day === today ? minuteOf(Date.now(), day, tz) : day < today ? 1440 : -1;

@@ -824,3 +824,58 @@ describe("C8 zero clubs on the map: health check, fallback and retry", () => {
     expect(screen.getByText("Demo Club")).toBeTruthy();
   });
 });
+
+// Independent review of the candidate (16 Dec): M1 first view, M2/M3 a failed read is never shown as "empty".
+describe("review M1-M3: the first view and failed reads in Map mode", () => {
+  const frames = () => __maps.animations.filter((a: unknown) => typeof a === "object" && a !== null && "latitudeDelta" in (a as object)) as { latitude: number; longitude: number; latitudeDelta: number }[];
+  it("M1 the clubs arrive after the map opened (on Lebanon): it frames them once, like opening after them", async () => {
+    delay = { all: 300 };
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    expect((__maps.cameraProps?.initialViewState as { bounds: number[] }).bounds).toBeTruthy();
+    await screen.findByLabelText("Beirut Club, free times from 18:00", {}, { timeout: 2000 });
+    const f = frames();
+    expect(f.length).toBe(1);
+    expect(f[0].latitudeDelta).toBeLessThan(LEBANON.latitudeDelta);     // framed on the clubs, not all of Lebanon
+    expect(f[0].latitude).toBeGreaterThan(33.85); expect(f[0].latitude).toBeLessThan(34.5);
+  });
+  it("M1 the person zoomed before the clubs arrived: their view is kept (no jump)", async () => {
+    delay = { all: 300 };
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    await fireEvent.press(screen.getByTestId("map-zoom-in"));
+    const before = frames().length;
+    await screen.findByLabelText("Beirut Club, free times from 18:00", {}, { timeout: 2000 });
+    expect(frames().length).toBe(before);
+  });
+  it("M1 no club has a point: nothing moves; the map stays on Lebanon", async () => {
+    rows.all = [slot("nopoint", "Demo Club")];
+    mockPoints = [];
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    await screen.findByTestId("map-none-placed");
+    expect(frames()).toEqual([]);
+  });
+  it("M2 the club list cannot be read: the error, and no 'No clubs match' or 'Loading' beside it", async () => {
+    rpc.mockImplementation(async (fn: string) => (fn === "club_day_slots" ? { data: null, error: { message: "internal_error", code: "XX000" } } : { data: [], error: null }));
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    expect(await screen.findByText("Try again")).toBeTruthy();
+    expect(screen.queryByTestId("map-empty")).toBeNull();
+    expect(screen.queryByTestId("map-loading")).toBeNull();
+    expect(screen.queryByTestId("map-none-placed")).toBeNull();
+  });
+  it("M3 the locations cannot be read: no claim that the clubs have no map point", async () => {
+    pointsFail = true;
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    expect(await screen.findByTestId("map-points-error")).toBeTruthy();
+    expect(screen.queryByTestId("map-none-placed")).toBeNull();
+    expect(screen.queryByTestId("map-unplaced-hint")).toBeNull();
+    expect(screen.queryByText(/no map point/)).toBeNull();
+    expect(screen.getByText(/locations not loaded/)).toBeTruthy();
+  });
+});

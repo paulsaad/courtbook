@@ -80,7 +80,7 @@ export default function Overview() {
 
         {info.data && info.data.kind !== "ok" ? (
           // C6: a failed read of the club is not "no courts" (the courts are unknown); while it loads, nothing is claimed
-          <ClubReadFailed message={info.data.kind === "error" ? info.data.message : undefined} onRetry={() => void info.refetch()} />
+          <ClubReadFailed read={info.data} onRetry={() => info.refetch()} />
         ) : !info.data ? null : courts.length === 0 ? (
           <NotYet title="This club has no courts yet" body="Add courts, opening hours and prices on the website (Club settings). Bookings start once a court is active." />
         ) : (
