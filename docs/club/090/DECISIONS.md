@@ -46,3 +46,11 @@ Until Paul decides, the rules that differ are isolated so that a decision is a s
   **Refused under `refused`:** everything else an admin could change, including renaming a club, its booking cap
   (`max_upcoming_bookings`), its images, and adding or removing staff directly (owners invite instead). Say if any of
   these should stay MatchSlot's.
+
+## Shortening a booking (draft 0148, 10 Dec night): the money policy, to decide BEFORE anything is automatic
+
+| # | Question | Draft value (implemented) | Other options (NOT implemented) |
+|---|---|---|---|
+| D-SH1 | Money already collected is MORE than the shortened booking's new price | **Refuse** the shortening (`collected_exceeds_new_price`); nothing changes. The owner first records what is given back (an owner refund entry), then shortens. No automatic refund or adjustment, ever, under this value. | (a) shorten and leave a refund due that the owner settles (`refund_due` on the booking); (b) shorten and keep the money as a credit for a later booking; (c) shorten only before any payment. Each needs its own tests before it can be chosen. |
+| D-SH2 | Money collected is at most the new price | The amount still owed becomes new price − collected (automatic: no money moves) | — |
+| D-SH3 | An app booking with an online court payment | Cannot change length (`paid_length_change`), as for moves today | — |
