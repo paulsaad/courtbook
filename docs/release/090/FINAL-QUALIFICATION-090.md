@@ -201,7 +201,7 @@ There are no genuine product defects among them. Fixing them exposed three **sil
   307), with no keys or values.
 
 ## 8. Outstanding decisions (Paul)
-1. Full legal name, postal address and governing law for the legal pages; then legal review.
+1. Full legal name, postal address and governing law for the legal pages; then legal review. Kept pending; not needed for staging.
 2. N-4's other path: whether suspending a published club's only owner should also hide the club or require another owner (procedure now; a rule later), or stay as it is.
 3. Every authorization in §9.
 4. Closed test:
@@ -210,13 +210,15 @@ There are no genuine product defects among them. Fixing them exposed three **sil
    - adding `matchslot://auth-callback` to staging's redirect list.
 
 ## 9. Ordered authorization checklist (staging; full texts in `C3-RELEASE-SEQUENCE.md`)
-1. AUTH-1: fast-forward `int/pilot-26nov-staging` 58318699 → final C3.
+1. AUTH-1: fast-forward `int/pilot-26nov-staging` 58318699 → the final candidate C.
 2. AUTH-2 to AUTH-5: a verified backup at the current stage, then 0150, 0151, 0152 and 0153, each with its own phrase.
-3. AUTH-6: `stage_attest`, expecting staging=0153, contiguous, 145 applied.
-4. AUTH-7: website W3 to staging-web, with `ADMIN_NOTIFY_EMAIL=courtbook.contact@gmail.com`.
-5. AUTH-8: `deployed_accept`, then Paul's manual check.
+3. AUTH-6: website W to staging-web, with `ADMIN_NOTIFY_EMAIL=courtbook.contact@gmail.com`.
+4. AUTH-7: `deployed_accept`, then Paul's manual check.
+5. AUTH-8: `stage_attest` (the last staging run before the update), expecting staging=0153, contiguous, 145 applied.
 6. AUTH-9: stage record R on int.
-7. Aux AUTH-10: the 0.9.0 staging update from R.
+7. Aux AUTH-10: the 0.9.0 staging update from R, within 24 h of AUTH-8, with no staging run in between.
+
+The legal decisions (§8.1) do not block any of these: they gate the legal-only site and the store, not staging.
 
 ## 10. Recommended sequence after staging
 1. Staging acceptance as in §9.
