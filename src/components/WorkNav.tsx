@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { CompactLockup } from "./Brand";
+import { can, type MyClub } from "@/lib/club/portal";
 
 type Item = { href: string; label: string; key: string };
 type Props =
@@ -13,12 +14,42 @@ type Props =
  */
 export default async function WorkNav(props: Props) {
   let openReports: number | null = null;
+  let member: { rank: number } | null = null;
+  const supabase = await createClient();
   if (props.area === "admin") {
-    const supabase = await createClient();
     const { data: open } = await supabase.rpc("admin_reports", { p_status: "open" });
     openReports = Array.isArray(open) ? open.length : null;
+  } else {
+    // 0.9.0 acceptance blocker (Paul, 15 Dec): this bar is shown on the calendar, payments and settings pages to people
+    // who are NOT members of the club (the platform admin, D-A1) and offered them the member-only workspace pages, which
+    // answer "not found" to them by design (portalContext; route_matrix I3). The bar now offers only what the viewer
+    // can open: the person's CURRENT membership, read fresh (my_clubs), decides; if it cannot be read, only the pages
+    // every viewer of this bar can open are offered.
+    const { data, error } = await supabase.rpc("my_clubs");
+    const mine = error ? undefined : ((data ?? []) as MyClub[]).find((c) => c.slug === props.slug);
+    member = mine ? { rank: mine.rank } : null;
   }
-  return <WorkNavBar {...props} openReports={openReports} />;
+  return <WorkNavBar {...props} openReports={openReports} member={member} />;
+}
+
+/** The club pages this bar offers. `member` is the viewer's current membership of THIS club (null: not a member, e.g.
+ *  the platform admin, or unknown). A non-member gets the 0.8.0 desk pages only (calendar, payments, settings: the
+ *  platform admin's recorded read, D-A1); a member gets the sections their rank opens (the same rule as the workspace
+ *  navigation, PortalShell / can(): online payments for the owner). The database refuses the rest anyway. */
+export function staffSections(slug: string, member: { rank: number } | null | undefined): Item[] {
+  const m = member ?? null;
+  const all: (Item & { need?: Parameters<typeof can>[1] })[] = [
+    { key: "overview", label: "Overview", href: `/staff/${slug}/overview`, need: "overview" },
+    { key: "calendar", label: "Calendar", href: `/staff/${slug}` },
+    { key: "bookings", label: "Bookings", href: `/staff/${slug}/bookings`, need: "bookings" },
+    { key: "money", label: "Money", href: `/staff/${slug}/money`, need: "money_record" },
+    { key: "payments", label: "Payments", href: `/staff/${slug}/payments`, need: "payments" },
+    { key: "reports", label: "Reports", href: `/staff/${slug}/reports`, need: "reports" },
+    { key: "settings", label: "Settings", href: `/staff/${slug}/settings` },
+  ];
+  // a non-member (the platform admin) keeps the desk pages it can open: calendar, payments (platform money, OD-3), settings
+  const desk = new Set(["calendar", "payments", "settings"]);
+  return all.filter((i) => (m === null ? desk.has(i.key) : !i.need || can(m.rank, i.need))).map(({ key, label, href }) => ({ key, label, href }));
 }
 
 /**
@@ -26,18 +57,9 @@ export default async function WorkNav(props: Props) {
  * Below 1024 px it renders nothing visible, so phones and tablets are unchanged. Every item is a
  * plain link to a page that already exists; the right side always leads back to the player side.
  */
-export function WorkNavBar(props: Props & { openReports?: number | null }) {
+export function WorkNavBar(props: Props & { openReports?: number | null; member?: { rank: number } | null }) {
   const items: Item[] = props.area === "staff"
-    ? [
-        // 0.9.0 club workspace (proposal): the calendar keeps its full-width page; the other sections are in the portal
-        { key: "overview", label: "Overview", href: `/staff/${props.slug}/overview` },
-        { key: "calendar", label: "Calendar", href: `/staff/${props.slug}` },
-        { key: "bookings", label: "Bookings", href: `/staff/${props.slug}/bookings` },
-        { key: "money", label: "Money", href: `/staff/${props.slug}/money` },
-        { key: "payments", label: "Payments", href: `/staff/${props.slug}/payments` },
-        { key: "reports", label: "Reports", href: `/staff/${props.slug}/reports` },
-        { key: "settings", label: "Settings", href: `/staff/${props.slug}/settings` },
-      ]
+    ? staffSections(props.slug, props.member)
     : [
         { key: "dashboard", label: "Dashboard", href: "/admin" },
         { key: "clubs", label: "Clubs", href: "/admin/clubs" },
