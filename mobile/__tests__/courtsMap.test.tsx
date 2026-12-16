@@ -983,3 +983,118 @@ describe("WS6 map lifecycle and failure modes", () => {
     } finally { spy.mockRestore(); setDiagnosticReporter(null); }
   });
 });
+
+// Reviewer acceptance of #506 (16 Dec): the whole sequence, with a deliberately throwing map (the Jest stand-in's Map
+// throws at render while __maps.throwOnRender is set). What this proves is how OUR code reacts to a JavaScript error
+// thrown while the map renders. It proves nothing about tiles (see the style/timeout cases) or about a native crash
+// (that ends the process; no JavaScript boundary can catch it, and nothing here claims to).
+describe("#506 acceptance: map JavaScript failure → list → Try the map again → recovery", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { MapErrorBoundary } = require("../components/MapErrorBoundary") as typeof import("../components/MapErrorBoundary");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { setDiagnosticReporter } = require("../lib/diagnostics") as typeof import("../lib/diagnostics");
+  let seen: string[] = [];
+  let quiet: jest.SpyInstance;
+  const boundaries = new Set<unknown>();
+  let renderSpy: jest.SpyInstance;
+  beforeEach(() => {
+    __setStyleLoader(() => buildPinnedStyle(async (u: string) => ({ ok: true, json: async () => (u.endsWith("/styles/liberty") ? LIBERTY_STYLE : TILEJSON[u]) }) as never));
+    seen = []; setDiagnosticReporter((d) => seen.push(d));
+    quiet = jest.spyOn(console, "error").mockImplementation(() => {});
+    boundaries.clear();
+    // every boundary instance that renders, and whether it rendered in the failed state
+    renderSpy = jest.spyOn(MapErrorBoundary.prototype, "render").mockImplementation(function (this: InstanceType<typeof MapErrorBoundary>) {
+      boundaries.add(this);
+      return this.state.failed ? null : this.props.children;
+    });
+  });
+  afterEach(() => { setDiagnosticReporter(null); quiet.mockRestore(); renderSpy.mockRestore(); });
+  const area = async () => { const a = screen.queryByTestId("map-area"); if (a) await fireEvent(a, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 520 } } }); };
+  const failedShown = async () => {
+    expect(await screen.findByTestId("map-failed")).toBeTruthy();
+    expect(screen.queryByTestId("rn-map")).toBeNull();
+    expect(screen.getByText("Beirut Club")).toBeTruthy();                 // the club list is there and usable
+    expect(screen.getByTestId("map-retry")).toBeTruthy();
+  };
+
+  it("1+2: fails → list; retry while still failing → list again (a NEW boundary each time); retry after the cause is gone → the map draws", async () => {
+    __maps.throwOnRender = true;
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await area();
+    await failedShown();
+    expect(seen).toEqual(["map_render_failed"]);
+    const first = [...boundaries];
+    expect(first).toHaveLength(1);
+    expect((first[0] as { state: { failed: boolean } }).state.failed).toBe(true);
+    for (let i = 2; i <= 4; i++) {                                         // repeated failures stay recoverable
+      await fireEvent.press(screen.getByTestId("map-retry"));
+      await area();
+      await failedShown();
+      expect(seen).toHaveLength(i);                                         // exactly one report per attempt: no loop
+      expect(boundaries.size).toBe(i);                                      // retry mounted a fresh boundary
+    }
+    const before = new Set(boundaries);
+    __maps.throwOnRender = false;                                           // the cause goes away
+    const mounts = __maps.mounts;
+    await fireEvent.press(screen.getByTestId("map-retry"));
+    await area();
+    expect(await screen.findByTestId("rn-map")).toBeTruthy();
+    expect(screen.queryByTestId("map-failed")).toBeNull();
+    expect(__maps.mounts).toBe(mounts + 1);
+    const fresh = [...boundaries].filter((b) => !before.has(b));
+    expect(fresh).toHaveLength(1);
+    expect((fresh[0] as { state: { failed: boolean } }).state.failed).toBe(false);
+    expect(await screen.findByLabelText("Beirut Club, free times from 18:00")).toBeTruthy();   // markers are drawn
+    expect(seen).toHaveLength(4);                                           // nothing reported for the good map
+  });
+
+  it("4: Map mode is remembered across reopening Courts; with a map that keeps throwing, every reopen shows the list (never a crash, never a loop) and List is one tap", async () => {
+    __maps.throwOnRender = true;
+    mockStore.set(VIEW_KEY, "map");
+    for (let open = 1; open <= 3; open++) {                                 // three app launches / Courts visits
+      const r = await render(wrap(<Courts />));
+      await area();
+      await failedShown();
+      expect(seen).toHaveLength(open);
+      await r.unmount();
+    }
+    expect(mockStore.get(VIEW_KEY)).toBe("map");                            // the remembered choice is not what traps anyone
+    await render(wrap(<Courts />));
+    await area();
+    await failedShown();
+    await fireEvent.press(screen.getByText("List"));
+    expect(screen.queryByTestId("map-failed")).toBeNull();
+    expect(screen.getByText("Beirut Club")).toBeTruthy();
+    expect(mockStore.get(VIEW_KEY)).toBe("list");
+    // and once the cause is gone, the next visit to Map draws it
+    __maps.throwOnRender = false;
+    await fireEvent.press(screen.getByText("Map"));
+    await area();
+    expect(await screen.findByTestId("rn-map")).toBeTruthy();
+  });
+
+  it("3: the three kinds are told apart — a JavaScript throw reports 'map_render_failed'; a style/tile failure and a load timeout show the same list but report nothing", async () => {
+    // style or tiles: MapLibre says it failed (onDidFailLoadingMap) — handled by ClubMap's health, not by the boundary
+    __maps.failNow = true;
+    mockStore.set(VIEW_KEY, "map");
+    const a = await render(wrap(<Courts />));
+    await area();
+    await failedShown();
+    expect(seen).toEqual([]);
+    expect(boundaries.size).toBe(1);
+    expect(([...boundaries][0] as { state: { failed: boolean } }).state.failed).toBe(false);   // the boundary caught nothing
+    await a.unmount();
+    // nothing drawn within 20 s: the load timeout — also ClubMap's health, not the boundary
+    __maps.failNow = false; __maps.loadedNever = true; __maps.tileFeatures = 0;
+    jest.useFakeTimers();
+    try {
+      await render(wrap(<Courts />));
+      await act(async () => { jest.advanceTimersByTime(50); });
+      await area();
+      await act(async () => { jest.advanceTimersByTime(20_500); });
+      expect(screen.getByTestId("map-failed")).toBeTruthy();
+      expect(seen).toEqual([]);
+    } finally { jest.useRealTimers(); }
+  });
+});
