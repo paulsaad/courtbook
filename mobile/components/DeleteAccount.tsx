@@ -40,7 +40,7 @@ export function DeleteAccount() {
   const [problem, setProblem] = useState<string | null>(null);
   const [codeFor, setCodeFor] = useState<string | null>(null);
   const [code, setCode] = useState("");
-  // E1 (draft, OFF unless EXPO_PUBLIC_APPLE_DELETION=1): Apple-linked accounts confirm with Apple; the email code is
+  // E1 (on by default since 16 Dec; EXPO_PUBLIC_APPLE_DELETION=0 turns it off): Apple-linked accounts confirm with Apple; the email code is
   // the fallback, and then the same server call. Off: everything below works exactly as before.
   const [appleOn, setAppleOn] = useState(false);
   const [fallbackIntent, setFallbackIntent] = useState<string | null>(null);
@@ -52,7 +52,7 @@ export function DeleteAccount() {
     let live = true;
     supabase.rpc("my_account_deletion").then(({ data, error }) => { if (live) setMine(error ? undefined : ((data as Mine) ?? null)); });
     // only when the switch is on: with it off, this screen makes exactly the calls it made before E1
-    if (process.env.EXPO_PUBLIC_APPLE_DELETION === "1" && Platform.OS === "ios") {
+    if (process.env.EXPO_PUBLIC_APPLE_DELETION !== "0" && Platform.OS === "ios") {
       supabase.auth.getUser().then(({ data }) => {
         if (live) setAppleOn(appleDeletionOn(process.env.EXPO_PUBLIC_APPLE_DELETION, Platform.OS, data.user) && !!nativeAppleDeletionDeps());
       }).catch(() => undefined);

@@ -33,13 +33,13 @@ describe("E1 Apple deletion switch is off everywhere", () => {
     for (const on of ['"EXPO_PUBLIC_APPLE_DELETION": "1"', "EXPO_PUBLIC_APPLE_DELETION: '1'", "EXPO_PUBLIC_APPLE_DELETION=1", "EXPO_PUBLIC_APPLE_DELETION: 1"]) expect([on, SETS_ON.test(on)]).toEqual([on, true]);
     for (const off of ['blocked="EXPO_PUBLIC_E2E EXPO_PUBLIC_APPLE_DELETION"', "EXPO_PUBLIC_APPLE_DELETION=10", "unset EXPO_PUBLIC_APPLE_DELETION"]) expect([off, SETS_ON.test(off)]).toEqual([off, false]);
   });
-  it("the app takes the Apple path only for the exact value \"1\"", () => {
+  it("16 Dec: the Apple path is the default on iOS for Apple-linked accounts; only \"0\" turns it off", () => {
     const { appleDeletionOn } = require("../lib/appleDeletion");
     const apple = { identities: [{ provider: "apple" }] };
-    expect(appleDeletionOn(undefined, "ios", apple)).toBe(false);
-    expect(appleDeletionOn("true", "ios", apple)).toBe(false);
-    expect(appleDeletionOn("1", "android", apple)).toBe(false);
-    expect(appleDeletionOn("1", "ios", { identities: [{ provider: "email" }] })).toBe(false);
-    expect(appleDeletionOn("1", "ios", apple)).toBe(true);
+    expect(appleDeletionOn(undefined, "ios", apple)).toBe(true);
+    expect(appleDeletionOn("0", "ios", apple)).toBe(false);
+    expect(appleDeletionOn(undefined, "android", apple)).toBe(false);
+    expect(appleDeletionOn(undefined, "ios", { identities: [{ provider: "email" }] })).toBe(false);
   });
+
 });

@@ -1,5 +1,5 @@
 /**
- * E1 (draft, OFF by default): deleting an account that signs in with Apple, from the iOS app, with Sign in with Apple
+ * E1 (on by default since 16 Dec; kill switch EXPO_PUBLIC_APPLE_DELETION=0): deleting an account that signs in with Apple, from the iOS app, with Sign in with Apple
  * token revocation on the server (website route /api/account/apple-delete; src/lib/apple/deletion.ts has the rules).
  *
  * Third review 25 Nov, point 1 — no account switching during the Apple step:
@@ -129,6 +129,11 @@ async function settle(d: AppleDeletionDeps, a: ApiAnswer, intent?: string): Prom
 }
 
 /** On only with EXPO_PUBLIC_APPLE_DELETION=1, on iOS, for an account with an Apple identity. Off: the existing flow. */
+/**
+ * 16 Dec (Paul's decision 5): ON by default for an Apple-linked account on iOS; EXPO_PUBLIC_APPLE_DELETION="0" is the
+ * kill switch. Until the website has its Apple key (APPLE_TEAM_ID / KEY_ID / CLIENT_ID / SIGNIN_KEY) the server answers
+ * 503 not_configured and the app takes the existing deletion path, so turning this on can never block a deletion.
+ */
 export function appleDeletionOn(flag: string | undefined, os: string, user: { identities?: { provider?: string }[] | null } | null | undefined): boolean {
-  return flag === "1" && os === "ios" && !!user?.identities?.some((i) => i.provider === "apple");
+  return flag !== "0" && os === "ios" && !!user?.identities?.some((i) => i.provider === "apple");
 }
