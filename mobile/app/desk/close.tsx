@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
 import { useFollowingDay } from "../../lib/days";
 import { requireClub } from "../../components/desk/RequireClub";
 import { ScrollView, TextInput, View } from "react-native";
@@ -40,7 +41,9 @@ function CloseCourt() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const q = useQuery({ queryKey: deskKey(d, "day", day), enabled: !!c, queryFn: () => d.source.day(club.club_id, midnightIn(day, tz).toISOString(), midnightIn(addDays(day, 1), tz).toISOString()) });
   if (!offers(club.rank, "close_court")) return <View style={{ padding: space.lg }}><Text>Closing a court is for the club's staff.</Text></View>;
-  if (!c) return <Loading />;
+  if (!c) return info.data && info.data.kind !== "ok"
+    ? <ClubReadFailed message={info.data.kind === "error" ? info.data.message : undefined} onRetry={() => void info.refetch()} />
+    : <Loading />;
   const k = c.courts.find((x) => x.id === court) ?? null;
   const nowMin = day === today ? minuteOf(Date.now(), day, tz) : -1;
   const cells = k && q.data?.kind === "ok" ? courtDay(c.club, k, q.data.value.bookings, q.data.value.blocks, nowMin) : [];
