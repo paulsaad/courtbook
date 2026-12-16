@@ -40,14 +40,22 @@ INTENDED = {
   "coaches_directory":       ("0153", "0078", "coach audit C-1: blocked or barred coaches left out", "coach_profile_listable"),
 }
 def defs(files):
+    # files: [(label, path)]; label = the draft's number (the reviewed names INTENDED uses)
     d = {}
-    for f in files:
+    for label, f in files:
         s = open(f).read()
         for m in re.finditer(r'create\s+(?:or\s+replace\s+)?function\s+(?:public\.)?([a-z_0-9]+)\s*\(', s, re.I):
-            d.setdefault(m.group(1).lower(), []).append(os.path.basename(f)[:4])
+            d.setdefault(m.group(1).lower(), []).append(label)
     return d
-mig = defs(sorted(glob.glob('supabase/migrations/*.sql')))
-drafts = sorted(glob.glob('supabase/drafts/0*.sql'))
+# WS12 (16 Dec night): the drafts were numbered 0136-0149 (backend-manifest-090.json maps each draft to its file, with
+# its sha256); before, this read the removed supabase/drafts folder, found nothing and skipped D3/D4 silently.
+import json, hashlib
+manifest = json.load(open('docs/club/090/backend-manifest-090.json'))['files']
+for r in manifest:
+    if hashlib.sha256(open(r['migration'], 'rb').read()).hexdigest() != r['sha256']: sys.exit(f"{r['migration']} differs from the manifest")
+stage_files = {r['migration'] for r in manifest}
+mig = defs([(os.path.basename(x)[:4], x) for x in sorted(glob.glob('supabase/migrations/*.sql')) if os.path.basename(x)[:4] <= '0135'])
+drafts = [(os.path.basename(r['draft'])[:4], r['migration']) for r in manifest]   # build.sh's order
 dr = defs(drafts)
 n = f = 0
 def chk(name, ok, detail=""):
@@ -55,7 +63,8 @@ def chk(name, ok, detail=""):
     n += 1
     if not ok: f += 1
     print(("ok   " if ok else "FAIL ") + name + ("" if ok or not detail else f" — {detail}"))
-present = {os.path.basename(x)[:4] for x in drafts}
+present = {label for label, _ in drafts}
+chk("D0 the 14 drafts are read (as their numbered files 0136-0149)", len(present) == 14 and sum(len(v) for v in dr.values()) > 100, f"{len(present)} drafts, {sum(len(v) for v in dr.values())} definitions")
 dups = {k: v for k, v in dr.items() if len(v) > 1}
 unlisted_dups = {k: v for k, v in dups.items() if k not in INTENDED}
 chk("D1 no function is defined by two drafts unless the replacement is listed", not unlisted_dups, str(unlisted_dups))

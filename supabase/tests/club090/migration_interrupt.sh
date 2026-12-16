@@ -45,7 +45,8 @@ PARTS="select 'P '||p.oid::regprocedure||' '||md5(pg_get_functiondef(p.oid))||' 
   union all select 'O '||tablename::text||' '||policyname::text||' '||coalesce(qual,'') from pg_policies where schemaname='public'
   union all select 'K '||conrelid::regclass::text||' '||conname::text||' '||pg_get_constraintdef(oid) from pg_constraint where connamespace='public'::regnamespace order by 1"
 parts() { $PSQL -X -q -At -d $1 -c "$PARTS"; }
-LIST=$(grep -v '^#' supabase/tests/club090/stage_plan.txt | tail -1 | cut -d' ' -f2- | tr ' ' '\n' | grep -v 0144_; echo supabase/drafts/0144_internal_helper_grants.sql)
+. supabase/tests/club090/draft_map.sh   # WS12: the reviewed order, as the numbered files staging applied
+LIST=$(for d in $(grep -v '^#' supabase/tests/club090/stage_plan.txt | tail -1 | cut -d' ' -f2- | tr ' ' '\n' | grep -v 0144_) supabase/drafts/0144_internal_helper_grants.sql; do draft_file "$d" || exit 3; done)
 chk "Z2 no statement that cannot run inside a transaction (CONCURRENTLY, VACUUM, ALTER SYSTEM, CREATE DATABASE)" \
   "$(grep -liE '^[^-]*\b(concurrently|vacuum|alter system|create database)\b' $LIST | tr '\n' ' ')" ""
 k=136
