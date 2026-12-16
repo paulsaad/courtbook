@@ -36,19 +36,12 @@
     "schemaFingerprint": "62404b1e9b47d5f3f4e7a19776702045",
     "s9": {
       "manifest": "docs/club/090/backend-manifest-0150.json",
-      "manifestBlob": "cede9eba",
-      "rows": 2,
+      "manifestBlob": "dd0bfd74",
+      "rows": 4,
       "pr": 511,
-      "commit": "c3f15f7a",
-      "schemaFingerprint": "62404b1e9b47d5f3f4e7a19776702045",
-      "extraRows": [
-        {
-          "migration": "supabase/migrations/0152_s9_internal_helper_grants.sql",
-          "sha256": "f53b62fb62d5a514eba4b41231da2563996dcef0cb06b9c4ad1a8cd9b458f72f",
-          "_": "Aux's proposal (406a2bc0): the s9 final hardening; moves into Main's manifest when Main accepts it"
-        }
-      ],
-      "_review16": "16 Dec review round (c3f15f7a): 0150 b4c5c7ab (revision required, first-save repeats never overwrite, relationship in my_club_applications), 0151 d3214ed3 (one deletion's handovers resolved one at a time); Aux's proposals in Main's files, for Main to adopt byte for byte or replace. Schema to be re-measured by Main."
+      "commit": "9962c91f",
+      "schemaFingerprint": "d9213db5c5ce046c73430214698be75d",
+      "_review16": "16 Dec night (Paul's items 1-6): Main's final s9 bytes at #511 9962c91f: 0150 9e349544, 0151 8163b11d, 0152 0adef727, 0153 386e71bc; 286 client functions. No Aux rows outside Main's manifest."
     },
     "_s9": "16 Dec (cand/090-c2): stage s9 = s8 (0136-0149) + 0150 club applications + 0151 staff account deletion + 0152 s9 internal-helper grants (the final hardening, in the frozen rule's form: config/backendStage.js is part of the native fingerprint and is unchanged). Main's #511 2d04b1c8 for 0150/0151; 0152 is Aux's proposal pending Main. Schema after 0151: 62404b1e9b47d5f3f4e7a19776702045 (Main; grants-only 0152 to be re-measured by Main). The s8 values are kept for the c1 / frozen-int history.",
     "_schemaFingerprint_c1": "ae0d9b0491245be5e59a8613edd449c6 (s8)"

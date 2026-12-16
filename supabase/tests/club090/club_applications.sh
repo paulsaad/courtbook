@@ -13,6 +13,12 @@ if [ "$($PSQL -X -At -d $T -c "select to_regclass('public.club_applications') is
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0150_club_applications.sql >/dev/null 2>&1 || { echo "0150 did not apply"; exit 2; }
 fi
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
+. supabase/tests/lib/mutate.sh
+# CONTROL=noreplay: the first-save replay block disabled -> A1b, A1d, A1e must fail. CONTROL=nodeclclear: changed details
+# no longer clear the declaration -> A5b must fail.
+[ "${CONTROL:-}" = noreplay ] && mutate_fn $T 'club_application_save(uuid,integer,jsonb)' '    if replay then' '    if false then'
+[ "${CONTROL:-}" = nodeclclear ] && mutate_fn $T 'club_application_save(uuid,integer,jsonb)' 'a.declaration_at := null; a.declaration_version := null;' 'null;'
+mutation_required
 # as <uuid> <sql>: the last line of the answer, or the error's first line (without "ERROR:")
 as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
        | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(DETAIL|CONTEXT|HINT|LINE [0-9]+:|PL/pgSQL|SQL statement)|^[[:space:]]*\^' | tail -1; }
@@ -48,6 +54,14 @@ R1=$(save "$P3" null 1 "{\"request_id\":\"$RQ\",\"kind\":\"new_club\",\"country\
 R2=$(save "$P3" null 1 "{\"request_id\":\"$RQ\",\"kind\":\"new_club\",\"country\":\"LB\",\"club_name\":\"Retry Club\",\"sports\":[\"padel\"]}")
 ok "A1b a first save repeated with the same request id (lost answer) continues the same draft" \
    "$(is "$(jget "$R1" id)" "$(jget "$R2" id)" && is "$(db "select count(*) from club_applications where applicant = '$P3'")" 1 && echo yes)" "$R1 / $R2"
+RA=$(jget "$R1" id); EV=$(db "select count(*) || '|' || max(at) from club_application_events where application_id = '$RA'")
+R2b=$(save "$P3" null 1 "{\"request_id\":\"$RQ\",\"kind\":\"new_club\",\"country\":\"LB\",\"club_name\":\"Retry Club\",\"sports\":[\"padel\"]}")
+ok "A1d the repeated first save only answers the draft (replayed), it writes nothing: revision 1, no new event" \
+   "$(echo "$EV" | grep -qE '^[1-9][0-9]*\|2' && has "$R2" '"replayed": true' && has "$R2b" '"replayed": true' && is "$(rev "$RA")" 1 && is "$(db "select count(*) || '|' || max(at) from club_application_events where application_id = '$RA'")" "$EV" && echo yes)" "$R2 / $EV"
+save "$P3" "'$RA'" 1 '{"kind":"new_club","country":"LB","club_name":"Retry Club Renamed","sports":["padel"]}' >/dev/null
+R3=$(saveraw "$P3" null 1 "{\"request_id\":\"$RQ\",\"kind\":\"new_club\",\"country\":\"LB\",\"club_name\":\"Retry Club\",\"sports\":[\"padel\"]}")
+ok "A1e a late retry of the first save, after the applicant edited the draft, is refused (stale_revision) and overwrites nothing" \
+   "$(has "$R3" stale_revision && is "$(db "select club_name || '|' || revision from club_applications where id = '$RA'")" "Retry Club Renamed|2" && echo yes)" "$R3"
 RQ2=$(save "$X" null 1 "{\"request_id\":\"$RQ\",\"kind\":\"new_club\",\"country\":\"LB\",\"club_name\":\"Other\",\"sports\":[\"padel\"]}")
 ok "A1c another person's request id never reaches that draft" "$( [ "$(jget "$RQ2" id)" != "$(jget "$R1" id)" ] && echo yes)" "$RQ2"
 db "delete from club_application_events where application_id in (select id from club_applications where applicant in ('$P3', '$X'))" >/dev/null 2>&1
@@ -63,6 +77,12 @@ save "$P1" "'$APP'" 2 "${S2/34.25/36.50}" >/dev/null; save "$P1" "'$APP'" 3 "$S3
 R=$(as "$P1" "select club_application_submit('$APP', $(rev "$APP"))")
 ok "A5 a map point outside the country blocks submission (map_point)" "$(has "$R" application_incomplete && echo yes)" "$R"
 save "$P1" "'$APP'" 2 "$S2" >/dev/null
+R=$(as "$P1" "select club_application_submit('$APP', $(rev "$APP"))")
+ok "A5b correcting the club's details (step 1 or 2) clears the declaration; it must be confirmed again before submission" \
+   "$(has "$R" application_incomplete && [ "$(db "select declaration_at is null and declaration_version is null from club_applications where id = '$APP'")" = t ] && has "$(as "$P1" "select my_club_application('$APP')")" declaration && echo yes)" "$R"
+R=$(save "$P1" "'$APP'" 3 "$S3"); RD=$(save "$P1" "'$APP'" 2 "$S2")
+ok "A5c confirming again restores it (declared: true); re-saving unchanged details keeps it" \
+   "$(has "$R" '"declared": true' && has "$RD" '"declared": true' && [ "$(db "select declaration_version from club_applications where id = '$APP'")" = v1 ] && echo yes)" "$R / $RD"
 R0=$(rev "$APP"); R=$(as "$P1" "select club_application_submit('$APP', $R0)")
 ok "A6 a complete application is submitted (one revision on)" "$(has "$R" '"status": "submitted"' && has "$R" "\"revision\": $((R0 + 1))" && echo yes)" "$R"
 V1=$(rev "$APP")   # MatchSlot's view of the first submission

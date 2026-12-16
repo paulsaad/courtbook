@@ -1,10 +1,10 @@
 /**
- * Review 16 Dec: after 0152 (the s9 final hardening) every one of the 285 client functions keeps its intended execution
- * permissions. On a REAL local database: the 0.9.0 s8 schema (template), then 0150, 0151, 0152.
+ * Review 16 Dec: after 0153 (the s9 final hardening) every one of the 286 client functions keeps its intended execution
+ * permissions. On a REAL local database: the 0.9.0 s8 schema (template), then 0150, 0151, 0152, 0153.
  *  - the 271 functions client-callable at s8 keep exactly their s8 EXECUTE for anon, authenticated and service_role;
- *  - the 14 that 0150 and 0151 add are callable by authenticated, never by anon;
+ *  - the 15 that 0150, 0151 and 0152 add (0152: admin_report_clubs, admin only inside) are callable by authenticated, never by anon;
  *  - the 15 internal helpers they add are callable by service_role only;
- *  - the set of client-callable functions is exactly 0152's reviewed list (285), no more, no fewer.
+ *  - the set of client-callable functions is exactly 0153's reviewed list (286), no more, no fewer.
  * LOCAL ONLY. Main's staging postcheck pins the same count on a staging-like database.
  */
 import { readFileSync } from "node:fs";
@@ -42,14 +42,14 @@ beforeAll(async () => {
 });
 afterAll(async () => { if (TEMPLATE) { await db.end(); await LocalDb.drop(SCRATCH); } });
 
-d("s9 permissions after 0152", () => {
-  it("0152's reviewed list has 285 client functions and 15 internal helpers", () => {
-    expect(KEPT).toHaveLength(285);
-    expect(new Set(KEPT).size).toBe(285);
+d("s9 permissions after 0153", () => {
+  it("0153's reviewed list has 286 client functions and 15 internal helpers", () => {
+    expect(KEPT).toHaveLength(286);
+    expect(new Set(KEPT).size).toBe(286);
     expect(INTERNAL).toHaveLength(15);
   });
 
-  it("the client-callable set is exactly the 285, before 0152 it was s8's 271", () => {
+  it("the client-callable set is exactly the 286, before s9 it was s8's 271", () => {
     expect(client(before)).toHaveLength(271);
     expect(client(after)).toEqual([...KEPT].sort());
   });
@@ -59,9 +59,9 @@ d("s9 permissions after 0152", () => {
     expect(changed).toEqual([]);
   });
 
-  it("the 14 added are for signed-in people only (authenticated yes, anon no)", () => {
+  it("the 15 added are for signed-in people only (authenticated yes, anon no)", () => {
     const added = KEPT.filter((sig) => !before.has(sig) || !(before.get(sig)!.anon || before.get(sig)!.auth));
-    expect(added).toHaveLength(14);
+    expect(added).toHaveLength(15);
     for (const sig of added) expect([sig, after.get(sig)!.auth, after.get(sig)!.anon]).toEqual([sig, true, false]);
   });
 

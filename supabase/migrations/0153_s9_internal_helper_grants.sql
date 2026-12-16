@@ -8,7 +8,7 @@
 -- the recorded list and whose strict closing check names every client function.
 -- What it does: the 15 internal helpers that 0150 and 0151 add lose EXECUTE for public, anon and authenticated (each
 -- already has none: 0150/0151 revoke them; this restates it in the hardening's form) and keep it for service_role;
--- then the 0144 closing check over the whole stage: the functions a client role can execute are EXACTLY the 285
+-- then the 0144 closing check over the whole stage: the functions a client role can execute are EXACTLY the 286
 -- listed (0149's 271 + 0150's 12 + 0151's 2; close_my_account was already client-callable). Strict: a missing helper
 -- fails the revoke; any unexpected grant fails the file. No BEGIN or COMMIT of its own (applied with psql -1).
 
@@ -44,7 +44,7 @@ declare internal text[] := array['club_name_key(text)',
     'club_applicant_check(uuid)',
     'staff_leave_for_deletion(uuid,uuid,text,boolean)',
     'staff_close_internal(uuid,text)']::text[];
-        kept text[] := array['accept_club_invitation(text)',
+        kept text[] := array['accept_club_invitation(text)', 'admin_report_clubs(uuid[])',
     'accept_community_rules()',
     'accept_ownership_transfer(uuid)',
     'accept_photo_rules()',

@@ -265,7 +265,7 @@ end $$;
 -- phone, email, website, social; 3 applicant_name, applicant_phone, relationship, verification_method, evidence.
 create or replace function club_application_save(p_id uuid, p_step int, p_data jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare a club_applications%rowtype; me uuid := auth.uid(); t uuid; v text; named boolean := p_id is not null; replay boolean := false;
+declare a club_applications%rowtype; o club_applications%rowtype; me uuid := auth.uid(); t uuid; v text; replay boolean := false;
 begin
   if me is null then raise exception 'not_authenticated'; end if;
   perform club_applicant_check(me);                                                    -- R3/R4
@@ -291,19 +291,26 @@ begin
     select * into a from club_applications where id = p_id and applicant = me for update;
     if not found then raise exception 'not_found'; end if;
     if a.status not in ('draft', 'changes_requested') then raise exception 'not_editable'; end if;
-    -- R6 (independent review, 16 Dec: mandatory): a save of an application the caller names must say which revision its
-    -- screen shows; an older one is refused (the client re-reads and shows it). Only a first save, found again by its
-    -- request id after a lost answer, has no revision yet.
-    if named and not (p_data ? 'revision') then raise exception 'revision_required'; end if;
-    if p_data ? 'revision' and (p_data ->> 'revision') is distinct from a.revision::text then raise exception 'stale_revision'; end if;
-    -- Aux review 16 Dec (qualified on b903ff13): a repeated first save writes nothing. Before any later edit it answers
-    -- the same draft; after one (revision > 1) it is refused, so a late retry never overwrites newer details.
+    -- R6 (review 16 Dec, required; Aux's qualified first-save protection, b4c5c7ab, adopted): every edit of an existing
+    -- application names the revision its screen saw; a save without it is refused, and one from a screen that has not
+    -- seen the latest save is refused as stale.
+    -- A repeated FIRST save (found by its request id, so it carries no revision) may only repeat itself: it is
+    -- accepted while the application is still exactly that first save (revision 1); after any later edit it is
+    -- refused as stale and never overwrites the newer edit.
     if replay then
       if p_step <> 1 then raise exception 'bad_value'; end if;
       if a.revision <> 1 then raise exception 'stale_revision'; end if;
-      return jsonb_build_object('id', a.id, 'status', a.status, 'revision', a.revision, 'missing', club_application_missing(a), 'replayed', true);
+      -- the same first save again: nothing is written, the draft is answered as it is (so any number of repeats,
+      -- simultaneous or late, leave it exactly as the first one did)
+      return jsonb_build_object('id', a.id, 'status', a.status, 'revision', a.revision, 'missing', club_application_missing(a),
+                                'declared', a.declaration_at is not null, 'replayed', true);
+    elsif not (p_data ? 'revision') then
+      raise exception 'revision_required';
+    elsif (p_data ->> 'revision') is distinct from a.revision::text then
+      raise exception 'stale_revision';
     end if;
   end if;
+  o := a;   -- the application as it was, to tell whether its details change (declaration reconfirmation)
   begin
     if p_step = 1 then
       a.kind := coalesce(p_data ->> 'kind', a.kind);
@@ -323,8 +330,6 @@ begin
       a.sports := coalesce((select array_agg(distinct s order by s) from jsonb_array_elements_text(coalesce(p_data -> 'sports', '[]')) s), '{}');
       if exists (select 1 from unnest(a.sports) s where s not in (select code::text from sports)) then raise exception 'bad_sport'; end if;
       a.description := nullif(btrim(p_data ->> 'description'), '');
-      -- Paul 16 Dec: the declaration covers the details as declared; a change to them needs it again (step 3)
-      a.declaration_at := null; a.declaration_version := null;
     elsif p_step = 2 then
       a.town_id := nullif(p_data ->> 'town_id', '')::uuid;
       a.address := nullif(btrim(p_data ->> 'address'), '');
@@ -333,7 +338,6 @@ begin
       a.email := nullif(lower(btrim(p_data ->> 'email')), '');
       a.website := nullif(btrim(p_data ->> 'website'), '');
       a.social := nullif(btrim(p_data ->> 'social'), '');
-      a.declaration_at := null; a.declaration_version := null;   -- as step 1: changed details are declared again
     else
       a.applicant_name := nullif(btrim(p_data ->> 'applicant_name'), '');
       a.applicant_phone := nullif(btrim(p_data ->> 'applicant_phone'), '');
@@ -347,6 +351,14 @@ begin
     end if;
   exception when invalid_text_representation or numeric_value_out_of_range then raise exception 'bad_value';
   end;
+  -- Paul (16 Dec): a declaration covers the details it was given for. When the club's details or its location and
+  -- contact change, it must be given again (step 3 asks for it on every save in any case).
+  if p_step in (1, 2) and (o.kind, o.target_club, o.country, o.club_name, o.sports, o.description, o.town_id, o.address, o.lat,
+                           o.lng, o.phone, o.email, o.website, o.social)
+       is distinct from (a.kind, a.target_club, a.country, a.club_name, a.sports, a.description, a.town_id, a.address, a.lat,
+                         a.lng, a.phone, a.email, a.website, a.social) then
+    a.declaration_at := null; a.declaration_version := null;
+  end if;
   update club_applications set kind = a.kind, target_club = a.target_club, country = a.country, club_name = a.club_name,
          sports = a.sports, description = a.description, town_id = a.town_id, address = a.address, lat = a.lat, lng = a.lng,
          phone = a.phone, email = a.email, website = a.website, social = a.social, applicant_name = a.applicant_name,
@@ -356,7 +368,8 @@ begin
    where id = a.id;
   if p_id is not null then perform club_app_log(a.id, 'applicant', 'updated', 'step ' || p_step); end if;
   select * into a from club_applications where id = a.id;
-  return jsonb_build_object('id', a.id, 'status', a.status, 'revision', a.revision, 'missing', club_application_missing(a));
+  return jsonb_build_object('id', a.id, 'status', a.status, 'revision', a.revision, 'missing', club_application_missing(a),
+                            'declared', a.declaration_at is not null);
 exception
   when unique_violation then raise exception 'application_already_open';
   when check_violation then raise exception 'bad_value';

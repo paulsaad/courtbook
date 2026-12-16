@@ -64,6 +64,34 @@ describe("club application form", () => {
     expect(await screen.findByText("Some required information is missing.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Location and contact" })).toBeTruthy();
   });
+  it("Paul (16 Dec): changed club details clear the declaration on the server, and step 3 then shows the box unticked", async () => {
+    rpc.mockResolvedValue({ data: { id: "app-1", status: "changes_requested", revision: 5, missing: "declaration", declared: false }, error: null });
+    render(<ApplyForm initial={{ ...EMPTY, id: "app-1", revision: 4, status: "draft", club_name: "X Club", sports: ["padel"], address: "Main road", phone: "+961 3 123 456",
+      applicant_name: "Rami K", applicant_phone: "+961 3 999 000", relationship: "owner", verification_method: "other", evidence: "x", declaration: true }} areas={[]} sports={sports} claimable={[]} />);
+    type("Club name", "X Club Renamed");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Location and contact" });
+    expect(rpc).toHaveBeenLastCalledWith("club_application_save", { p_id: "app-1", p_step: 1, p_data: expect.objectContaining({ revision: 4, club_name: "X Club Renamed" }) });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Ownership" });
+    expect((screen.getByRole("checkbox", { name: /authorised to act on behalf of this club/ }) as HTMLInputElement).checked).toBe(false);
+  });
+  it("Paul (16 Dec): any edit after the declaration unticks it, so it is confirmed again; the server's answer never re-ticks it", async () => {
+    rpc.mockResolvedValue({ data: { id: "app-1", status: "draft", revision: 5, missing: "", declared: true }, error: null });
+    render(<ApplyForm initial={{ ...EMPTY, id: "app-1", revision: 4, status: "draft", club_name: "X Club", sports: ["padel"], address: "Main road", phone: "+961 3 123 456",
+      applicant_name: "Rami K", applicant_phone: "+961 3 999 000", relationship: "owner", verification_method: "other", evidence: "x", declaration: true }} areas={[]} sports={sports} claimable={[]} />);
+    type("Club name", "X Club Renamed");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Location and contact" });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Ownership" });
+    const box = screen.getByRole("checkbox", { name: /authorised to act on behalf of this club/ }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Your full name/), { target: { value: "Rami Khoury" } });
+    expect(box.checked).toBe(false);
+  });
   it("claiming an existing club offers only the clubs the database lists as claimable", () => {
     render(<ApplyForm initial={EMPTY} areas={[]} sports={sports} claimable={[{ slug: "old-town", name: "Old Town Courts" }]} />);
     fireEvent.click(screen.getByLabelText(/it is listed without an owner/));
