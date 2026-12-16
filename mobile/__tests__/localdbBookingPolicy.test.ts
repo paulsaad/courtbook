@@ -52,11 +52,11 @@ const addMin = (iso: string, m: number) => new Date(new Date(iso).getTime() + m 
 let tok = 0;
 const token = () => `5f0c2a54-0000-4000-8000-${String(++tok).padStart(12, "0")}`;
 /** The app's path: booking_quote, then reserve_quoted with that quote. Returns the error text or the booking id. */
-async function book(start: string, minutes: number): Promise<string> {
+async function book(start: string, minutes: number, court = COURT): Promise<string> {
   const c = db.client(PLAYER);
-  const q = await c.rpc("booking_quote", { p_court: COURT, p_start: start, p_end: addMin(start, minutes) });
+  const q = await c.rpc("booking_quote", { p_court: court, p_start: start, p_end: addMin(start, minutes) });
   if (q.error) return `quote: ${(q.error as { message: string }).message}`;
-  const r = await c.rpc("reserve_quoted", { p_court: COURT, p_start: start, p_end: addMin(start, minutes), p_token: token(), p_quote: q.data });
+  const r = await c.rpc("reserve_quoted", { p_court: court, p_start: start, p_end: addMin(start, minutes), p_token: token(), p_quote: q.data });
   if (r.error) return `reserve: ${(r.error as { message: string }).message}`;
   const row = Array.isArray(r.data) ? r.data[0] : r.data;
   return String((row as Record<string, unknown>)?.booking_id ?? (row as Record<string, unknown>)?.id ?? "ok");
@@ -96,9 +96,45 @@ d("booking policy from the phone = what the server enforces", () => {
 
   it("a longer cancellation notice never applies to a booking already made (the shorter of the two counts)", async () => {
     const [{ cutoff }] = await db.sql<{ cutoff: number }>(`select cancel_cutoff_hours cutoff from bookings where club_id = $1 and player_id = $2 and extract(epoch from end_at - start_at) = 5400`, [CLUB, PLAYER]);
-    expect(cutoff).toBe(6);   // recorded with the booking, under the rules of its time
-    const src = (await db.sql<{ s: string }>(`select prosrc s from pg_proc where proname = 'cancel_booking'`))[0].s;
-    expect(src).toMatch(/least\(b\.cancel_cutoff_hours/);   // 0127: least(booking's, club's now)
+    expect(cutoff).toBe(6);   // recorded with the booking (bookings_record_cutoff), under the rules of its time
+  });
+
+  it("functional (review 16 Dec): the owner lengthens the notice from 6 h to 24 h; a booking made under 6 h, cancelled 7–23 h ahead, still gets its refund; one made under 24 h does not", async () => {
+    // a start between 7 and 23 hours from now, on the hour, inside opening hours, free for 60 minutes
+    const free = async (not: string | null) => (await db.sql<{ t: string; court: string }>(`select s as t, k.id as court from clubs c
+        join courts k on k.club_id = c.id and k.active,
+        generate_series(date_trunc('hour', now()) + interval '8 hours', date_trunc('hour', now()) + interval '22 hours', interval '1 hour') s
+       where c.id = $1 and (s at time zone c.timezone)::time between c.open_time and c.close_time - interval '1 hour'
+         and ($2::timestamptz is null or s <> $2::timestamptz)
+         and not exists (select 1 from bookings b where b.court_id = k.id and b.status in ('confirmed', 'pending')
+                          and tstzrange(b.start_at, b.end_at) && tstzrange(s, s + interval '1 hour'))
+         and not exists (select 1 from blocks x where x.court_id = k.id and tstzrange(x.start_at, x.end_at) && tstzrange(s, s + interval '1 hour'))
+       order by s, k.sort limit 1`, [CLUB, not]))[0];
+    /** The app's booking path, then a credit attached as a credits-era booking would have it (the refund is the visible effect). */
+    const creditBooking = async (slot: { t: string; court: string }) => {
+      const id = await book(new Date(slot.t).toISOString(), 60, slot.court);
+      expect(id).not.toMatch(/^(quote|reserve):/);
+      const [{ tx }] = await db.sql<{ tx: string }>(`insert into credit_transactions (profile_id, delta, kind, booking_id) values ($1, -1, 'booking', $2) returning id tx`, [PLAYER, id]);
+      await db.sql(`update bookings set credit_tx_id = $1 where id = $2`, [tx, id]);
+      return id;
+    };
+    const refunds = async (id: string) => (await db.sql<{ n: number }>(`select count(*)::int n from credit_transactions where booking_id = $1 and kind = 'refund'`, [id]))[0].n;
+
+    await db.sql(`update clubs set max_upcoming_bookings = 20 where id = $1`, [CLUB]);   // setup: the earlier tests' bookings count too
+    expect(await saveSettings(owner(), CLUB, { cancel_cutoff_hours: 6 })).toMatchObject({ ok: true });
+    const t1 = await free(null);
+    const early = await creditBooking(t1);                                        // made under 6 h
+    expect(await saveSettings(owner(), CLUB, { cancel_cutoff_hours: 24 })).toMatchObject({ ok: true });   // the owner lengthens it
+    const late = await creditBooking(await free(t1.t));                             // made under 24 h
+    const recorded = await db.sql<{ id: string; c: number }>(`select id, cancel_cutoff_hours c from bookings where id = any($1::uuid[]) order by c`, [[early, late]]);
+    expect(recorded.map((r) => [r.id, r.c])).toEqual([[early, 6], [late, 24]]);
+    for (const id of [early, late]) {
+      const r = await db.client(PLAYER).rpc("cancel_booking", { p_booking: id, p_club_caused: false });
+      expect(r.error).toBeNull();
+    }
+    expect(await refunds(early)).toBe(1);   // 7–23 h ahead is outside its own 6-hour notice: refunded, the longer notice notwithstanding
+    expect(await refunds(late)).toBe(0);    // inside the 24-hour notice it was made under: no refund
+    await saveSettings(owner(), CLUB, { cancel_cutoff_hours: 24 });
   });
 
   it("only managers and owners change the rules; a player cannot", async () => {
