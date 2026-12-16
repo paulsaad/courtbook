@@ -70,10 +70,18 @@ export class LocalDb {
     return this.sigs.get(fn)!;
   }
   /** One caller's client (the shape of supabase-js the app uses). `sub` null = signed out (anon). */
-  client(sub: string | null, net: { cut: Cut; calls: number } = { cut: "none", calls: 0 }) {
+  client(sub: string | null, net: { cut: Cut; calls: number; delay?: [number, number] } = { cut: "none", calls: 0 }) {
     const db = this;
+    const sleep = (ms: number) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
     async function run(text: string, params: unknown[]): Promise<Answer> {
+      const r = await run0(text, params);
+      // round 2 (WS2): the answer is held back after the commit (a slow network) — answers arrive out of order
+      await sleep(net.delay?.[1] ?? 0);
+      return r;
+    }
+    async function run0(text: string, params: unknown[]): Promise<Answer> {
       net.calls++;
+      await sleep(net.delay?.[0] ?? 0);   // the request is held back before it reaches the database
       if (net.cut === "before") return Promise.reject(new TypeError("Network request failed"));
       const c = await db.pool.connect();
       try {
