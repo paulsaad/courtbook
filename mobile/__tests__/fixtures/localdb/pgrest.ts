@@ -33,6 +33,8 @@ export class LocalDb {
   private sigs = new Map<string, Sig[]>();
   constructor(database: string) {
     this.pool = new pg.Pool({ host: "/var/run/postgresql", user: process.env.PGUSER ?? "root", database, max: 8 });
+    // an idle connection closed by the server (the scratch database dropped at the end) is not a test failure
+    this.pool.on("error", () => {});
   }
   async end() { await this.pool.end(); }
   async sql<T = Record<string, unknown>>(text: string, params: unknown[] = []): Promise<T[]> {
@@ -146,3 +148,35 @@ export const CED = "c9000000-0000-4000-8000-0000000c0001";
 export const TRI = "c9000000-0000-4000-8000-0000000c0002";
 export const U = (n: number) => `c9000000-0000-4000-8000-00000000a00${n}`;
 export const PEOPLE = { owner: U(1), manager: U(2), receptionist: U(3), otherClubStaff: U(4), admin: U(5), player: U(6) };
+
+/**
+ * The app's `supabase` module, for code that imports it directly (lib/reserve.ts, lib/quote.ts): `rpc(fn, args)`
+ * returns a builder with setHeader("Authorization", "Bearer <account id>") (the tests' token IS the account id) and
+ * abortSignal(); awaiting it runs the call as that account. `fault()` decides, per call, whether the network drops it
+ * before it reaches the database, after it committed (the answer is lost), or not at all.
+ */
+export function supabaseLike(db: LocalDb, fault: () => Cut = () => "none", defaultSub: () => string | null = () => null) {
+  const counts = { calls: 0, before: 0, after: 0 };
+  return {
+    counts,
+    rpc(fn: string, args: Record<string, unknown> = {}) {
+      let sub = defaultSub();
+      const b = {
+        setHeader(k: string, v: string) { if (k.toLowerCase() === "authorization") sub = v.replace(/^Bearer\s+/i, "") || null; return b; },
+        abortSignal() { return b; },
+        then<A, B>(ok?: ((v: Answer) => A | PromiseLike<A>) | null, bad?: ((e: unknown) => B | PromiseLike<B>) | null) {
+          const cut = fault(); counts.calls++; if (cut !== "none") counts[cut]++;
+          return db.client(sub, { cut, calls: 0 }).rpc(fn, args).then(ok, bad);
+        },
+      };
+      return b;
+    },
+  };
+}
+
+/** A small seeded generator (mulberry32): every campaign prints its seed, and the same seed replays the same run. */
+export function rng(seed: number) {
+  let a = seed >>> 0;
+  const next = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return { next, int: (n: number) => Math.floor(next() * n), pick: <T>(xs: readonly T[]) => xs[Math.floor(next() * xs.length)], chance: (p: number) => next() < p };
+}
