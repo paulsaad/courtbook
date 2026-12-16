@@ -46,5 +46,25 @@ RID=$(db "select id from reports where target_key = '$C'")
 R=$(as "$ADM" "select admin_resolve_report('$RID', 'actioned', 'club hidden after a call')")
 ok "C7 resolved through the existing workflow (actioned, logged)" "$( [ "$(db "select status from reports where id = '$RID'")" = actioned ] && echo yes)" "$R"
 
+# ---- WS7 (16 Dec night): forgery, other people's reports, flooding, every staff role
+R1=$(as "$P" "insert into reports (reporter_id, target_kind, target_key, reason, snapshot) values ('$ADM', 'club', '$C', 'spam', 'forged') returning id")
+R2=$(as "$P" "select count(*) from reports"); R3=$(as "$P" "update reports set reporter_id = '$P' returning id")
+ok "C8 a player cannot write a report under someone else's name, read reports, or change them, through the table directly" \
+   "$(echo "$R1$R3" | grep -qE 'permission denied|row-level security' && echo "$R2" | grep -qE '^0$|permission denied' && [ "$(db "select count(*) from reports where snapshot = 'forged'")" = 0 ] && echo yes)" "$R1 / $R2 / $R3"
+ARGS=$(db "select pg_get_function_arguments('report_content(text,uuid,text,text)'::regprocedure)")
+ok "C9 report_content takes no reporter: the report is always the caller's" \
+   "$( ! echo "$ARGS" | grep -qi reporter && [ "$(db "select count(*) from reports where target_key = '$C' and reporter_id <> '$P'")" = 0 ] && echo yes)" "$ARGS"
+REC=$(mk reception1); OWN2=$(mk owner1)
+db "insert into club_staff (club_id, profile_id, role) values ('$C', '$REC', 'receptionist'), ('$C', '$OWN2', 'owner')" >/dev/null
+R1=$(as "$REC" "select report_content('club', '$C', 'spam', null)"); R2=$(as "$OWN2" "select report_content('club', '$C', 'spam', null)")
+ok "C10 reception and the owner cannot report their own club either (bad_target), called directly" "$(has "$R1" bad_target && has "$R2" bad_target && echo yes)" "$R1 / $R2"
+P2=$(mk player2); db "update profiles set rules_accepted_at = now() where id = '$P2'" >/dev/null
+for i in $(seq 1 15); do as "$P2" "select report_content('club', '$C', 'spam', 'again $i')" >/dev/null & done; wait
+ok "C11 flooding: one player reporting the same club 15 times at once leaves ONE open report" \
+   "$( [ "$(db "select count(*) from reports where target_key = '$C' and reporter_id = '$P2' and status = 'open'")" = 1 ] && echo yes)" "$(db "select count(*) from reports where target_key = '$C' and reporter_id = '$P2'")"
+db "insert into reports (reporter_id, target_kind, target_key, reason, snapshot) values ('$P', 'player', '$P2', 'spam', 'x')" >/dev/null
+OTHER=$(db "select coalesce(string_agg(quote_literal(id), ','), '') from reports where target_kind <> 'club'")
+NC=$(as "$ADM" "select count(*) from admin_report_clubs(array[$OTHER]::uuid[])")
+ok "C12 the admin club lookup answers only club reports (none for other kinds); players are refused (C6b)" "$( [ -n "$OTHER" ] && [ "$NC" = 0 ] && echo yes)" "$NC / $OTHER"
 echo "summary: $pass PASS, $fail FAIL"
 [ $fail = 0 ] && echo "CLUB REPORTS (0152): PASS" || { echo "CLUB REPORTS (0152): FAIL"; exit 1; }
