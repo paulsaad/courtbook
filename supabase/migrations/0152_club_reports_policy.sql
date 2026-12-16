@@ -89,13 +89,14 @@ end $function$;
 --     the report's text. admin_reports is left exactly as it is (changing its result columns would stop 0074 from
 --     being re-applied, a property the core suite pins for 0041-0135); one admin-only lookup is added beside it, in
 --     the pattern of admin_report_state: for the given reports, the club each club report names, by id, and its slug
---     now (a renamed club is still found). Signed in only; it checks is_admin() itself, like every admin_* function.
+--     now (a renamed club is still found). Signed in only; it checks club_app_admin() itself (an admin who is not
+--     suspended or closing), like 0150's admin functions.
 create function admin_report_clubs(p_reports uuid[])
  returns table(report_id uuid, club_id uuid, club_slug text)
  language plpgsql stable security definer set search_path to 'public'
 as $function$
 begin
-  if not is_admin() then raise exception 'forbidden'; end if;
+  if not club_app_admin() then raise exception 'forbidden'; end if;   -- N-2: a suspended or closing admin is refused (as 0150)
   return query
   select r.id, c.id, c.slug
   from reports r join clubs c on c.id = r.target_key

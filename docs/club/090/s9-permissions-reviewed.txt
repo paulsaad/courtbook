@@ -6,6 +6,7 @@ accept_community_rules()|false|true|true
 accept_ownership_transfer(uuid)|false|true|true
 accept_photo_rules()|false|true|true
 accept_reschedule(uuid)|false|true|true
+account_suspensions_hide_clubs()|false|false|true
 add_booking_note(uuid,text,uuid)|false|true|true
 add_club_gallery(uuid,uuid,text,text,integer,integer)|false|false|true
 add_club_staff(uuid,text)|false|true|true
@@ -153,6 +154,7 @@ club_discovery(sport,text,text,text)|true|true|true
 club_find_bookings(uuid,text,integer,integer,date,date)|false|true|true
 club_free_slug(text)|false|false|true
 club_has_my_history(uuid)|false|false|true
+club_hide_without_owner(uuid,text,uuid)|false|false|true
 club_hours_on(uuid,date,date)|true|true|true
 club_hours_week(uuid)|true|true|true
 club_id_readable_by_me(uuid)|true|true|true
@@ -174,6 +176,7 @@ club_onboarding_status(uuid)|false|true|true
 club_open_drawers(uuid)|false|true|true
 club_open_hours(uuid,date)|false|false|true
 club_open_range(uuid,date)|false|false|true
+club_operational_owner_exists(uuid,uuid)|false|false|true
 club_overview(uuid,date)|false|true|true
 club_owner_assignment_report()|false|true|true
 club_ownership_preflight()|false|true|true

@@ -47,4 +47,4 @@ echo "built $DB: 0001–0135, seed, drafts $(for f in $DRAFT_LIST; do basename "
 # 14 Dec: say what was built, and keep it on the database (comment) so suites and logs can show the stage they ran on
 STAGE=$(case "$DRAFT_LIST" in *0153_s9_internal_helper_grants*) echo "s9 (0153 last)";; *0149_internal_helper_grants*) echo "final (0149 last)";; *) echo "partial (no 0149)";; esac)
 q -d $DB -c "comment on database $DB is 'club090 stage: $STAGE'" >/dev/null 2>&1
-echo "built $DB: stage $STAGE, $($PSQL -X -At -d $DB -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep '^schema ') (final release stage = ae0d9b0491245be5e59a8613edd449c6)"
+echo "built $DB: stage $STAGE, $($PSQL -X -At -d $DB -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep '^schema ') (s8 = ae0d9b0491245be5e59a8613edd449c6; s9 = backend-manifest-0150.json after_local_build)"

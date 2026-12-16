@@ -4,7 +4,7 @@
 # service_role is recorded; then 0150-0153 are applied exactly as staging-db.yml would, and:
 #   S1 every function that existed at 0149 keeps exactly its three grants (none widened, none lost);
 #   S2 the 15 client functions 0150-0152 add (14 + admin_report_clubs) are callable when signed in, never signed out;
-#   S3 the 15 internal helpers they add are callable by the service role only;
+#   S3 the 18 internal helpers they add are callable by the service role only;
 #   S4 nothing else is new;
 #   S5 the client-callable set is exactly 286 (0149's 271 + 15), the count the postchecks pin.
 # CONTROL=stray_grant plants stray anon grants after the stage (an existing function and a new one): S1 and S2 must fail.
@@ -31,7 +31,7 @@ db "$SNAP" > /tmp/s9perm_after.txt
 pass=0; fail=0
 ok() { if [ "$2" = yes ]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1 — got: $3"; fail=$((fail+1)); fi; }
 CLIENT="admin_account_by_email(text) admin_club_application(uuid) admin_club_applications(text) admin_decide_club_application(uuid,text,text,integer,text,uuid) admin_retry_notification(uuid) claimable_clubs() club_application_save(uuid,integer,jsonb) club_application_submit(uuid,integer) club_application_withdraw(uuid) club_set_published(uuid,boolean,text) my_club_application(uuid) my_club_applications() admin_ownership_handovers() admin_resolve_ownership_handover(uuid,text,uuid,text) admin_report_clubs(uuid[])"
-HELPERS="club_name_key(text) club_app_log(uuid,text,text,text) club_app_admin() club_application_missing(club_applications) club_application_matches(uuid) club_free_slug(text) claim_admin_notifications(integer) finish_admin_notification(uuid,uuid,boolean,text) club_applications_erase_for(uuid) club_applications_on_data_removed() club_application_events_append_only() club_applicant_problem(uuid) club_applicant_check(uuid) staff_leave_for_deletion(uuid,uuid,text,boolean) staff_close_internal(uuid,text)"
+HELPERS="club_name_key(text) club_app_log(uuid,text,text,text) club_app_admin() club_application_missing(club_applications) club_application_matches(uuid) club_free_slug(text) claim_admin_notifications(integer) finish_admin_notification(uuid,uuid,boolean,text) club_applications_erase_for(uuid) club_applications_on_data_removed() club_application_events_append_only() club_applicant_problem(uuid) club_applicant_check(uuid) staff_leave_for_deletion(uuid,uuid,text,boolean) staff_close_internal(uuid,text) club_operational_owner_exists(uuid,uuid) club_hide_without_owner(uuid,text,uuid) account_suspensions_hide_clubs()"
 norm() { db "select to_regprocedure('$1')::text"; }
 # compare per function: the before line must appear unchanged after
 lost=$(comm -23 <(sort /tmp/s9perm_before.txt) <(sort /tmp/s9perm_after.txt))
@@ -40,7 +40,7 @@ new=$(comm -13 <(cut -d'|' -f1 /tmp/s9perm_before.txt | sort) <(cut -d'|' -f1 /t
 bad=""; for f in $CLIENT; do n=$(norm "$f"); l=$(grep -F "$n|" /tmp/s9perm_after.txt | head -1); case "$l" in "$n|false|true|"*) ;; *) bad="$bad $f=[$l]";; esac; echo "$new" | grep -qxF "$n" || bad="$bad $f(not new)"; done
 ok "S2 the 15 client functions of 0150-0152 are new, callable when signed in, never signed out" "$( [ -z "$bad" ] && echo yes)" "$bad"
 bad=""; for f in $HELPERS; do n=$(norm "$f"); l=$(grep -F "$n|" /tmp/s9perm_after.txt | head -1); [ "$l" = "$n|false|false|true" ] || bad="$bad $f=[$l]"; done
-ok "S3 the 15 internal helpers are callable by the service role only" "$( [ -z "$bad" ] && echo yes)" "$bad"
+ok "S3 the 18 internal helpers are callable by the service role only" "$( [ -z "$bad" ] && echo yes)" "$bad"
 known=$(for f in $CLIENT $HELPERS; do norm "$f"; done | sort)
 other=$(comm -23 <(echo "$new" | sort) <(echo "$known"))
 ok "S4 nothing else is new (functions added by s9: $(echo "$new" | grep -c .))" "$( [ -z "$other" ] && echo yes)" "$(echo "$other" | tr '\n' ' ')"

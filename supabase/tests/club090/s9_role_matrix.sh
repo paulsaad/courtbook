@@ -17,7 +17,7 @@ $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T t
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 . supabase/tests/lib/mutate.sh
-[ "${CONTROL:-}" = open_admin ] && mutate_fn $T 'admin_report_clubs(uuid[])' "if not is_admin() then raise exception 'forbidden'; end if;" "null;"
+[ "${CONTROL:-}" = open_admin ] && mutate_fn $T 'admin_report_clubs(uuid[])' "if not club_app_admin() then raise exception 'forbidden'; end if;" "null;"
 [ "${CONTROL:-}" = open_publish ] && mutate_fn $T 'club_set_published(uuid,boolean,text)' 'or club_rank(p_club) < 3 then' 'or club_rank(p_club) < 0 then'
 mutation_required
 # one call as a role; prints the outcome class
