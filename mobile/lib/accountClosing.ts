@@ -1,3 +1,4 @@
+import { isMissingFunction } from "./missingFunction";
 /**
  * M2 (0086): closing your own account from the app. One confirmation, no undo (D1); never says the data IS deleted (D5).
  *
@@ -26,7 +27,8 @@ export const CONFIRM_TEXT =
   "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
   "levels, favourite clubs, saved playing areas and chat messages are deleted. Records a club or the law needs, such as " +
   "past bookings and payments, are kept " +
-  "without your name.";
+  "without your name. If you work at a club, your roles there end; if you are a club's only owner, your account is " +
+  "closed now and MatchSlot hands the club to a new owner or hides it. The club's bookings and records stay.";
 export const CLOSED_TITLE = "Your account is closed.";
 export const CLOSED_TEXT =
   "We're processing the deletion of your data. You've been signed out. Records a club or the law needs us to keep, " +
@@ -65,11 +67,21 @@ async function signOutEverywhere(auth: CloseAuth) {
   }
 }
 
-export type CloseResult = { ok: true } | { ok: false; message: string } | { ok: false; reauth: true };
+export type CloseResult = { ok: true; handovers?: number } | { ok: false; message: string } | { ok: false; reauth: true };
+/** 16 Dec (decision 5, draft 0152): shown after the account of a club's only owner is closed and handed over. */
+export const HANDOVER_TEXT = "You were the only owner of a club, so MatchSlot will hand it to a new owner or hide it. Until then the club keeps working; its bookings and records stay. Your account is closed and you can't use it any more.";
 
 export async function closeMyAccount(rpc: Rpc, auth: CloseAuth): Promise<CloseResult> {
   let error: { message?: string } | null = null;
   try { ({ error } = await rpc("close_my_account", { p_via: "app" })); } catch { error = { message: "network" }; }
+  // club staff (0152): the staff path ends the club roles, or hands a sole owner's club over to MatchSlot
+  let handovers = 0;
+  if (error?.message === "staff_role") {
+    let data: unknown = null;
+    try { ({ data, error } = await rpc("request_staff_account_deletion", { p_via: "app" })); } catch { error = { message: "network" }; }
+    if (error && isMissingFunction(error)) error = { message: "staff_role" };      // server before 0152: the old answer
+    if (!error) handovers = Number((data as { handovers?: number } | null)?.handovers ?? 0);
+  }
   if (error) {
     if (error.message === "reauth_required") return { ok: false, reauth: true };   // nothing written; ask for a code
     if (error.message === "processing_unavailable") return { ok: false, message: PROCESSING_PAUSED };
@@ -83,7 +95,7 @@ export async function closeMyAccount(rpc: Rpc, auth: CloseAuth): Promise<CloseRe
     return { ok: false, message: CLOSE_FAILED };
   }
   await signOutEverywhere(auth);
-  return { ok: true };
+  return handovers > 0 ? { ok: true, handovers } : { ok: true };
 }
 
 type Otp = {

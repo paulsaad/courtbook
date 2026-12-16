@@ -4,7 +4,7 @@ import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import {
   CLOSE_FAILED, closeMyAccount, legacyRequestText, passwordAndClose, REAUTH_TEXT, REAUTH_UNREACHABLE, sendReauthCode, verifyAndClose,
-  CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE, type CloseResult,
+  CLOSED_TEXT, HANDOVER_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE, type CloseResult,
 } from "../lib/accountClosing";
 import { color, font, radius, space, text, MAX_FONT_SCALE, elevation } from "../lib/theme";
 import {
@@ -72,7 +72,7 @@ export function DeleteAccount() {
   const who = closing;
   const done = async (r: CloseResult) => {
     // a failed removal keeps the account's marker, retried at the next start (review 8 Dec, finding 2)
-    if (r.ok) { if (who && await forgetAccountOnPhone(who)) await clearClosing(who); setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, CLOSED_TEXT); return; }
+    if (r.ok) { if (who && await forgetAccountOnPhone(who)) await clearClosing(who); setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, r.handovers ? `${CLOSED_TEXT}\n\n${HANDOVER_TEXT}` : CLOSED_TEXT); return; }
     // gate 5: nothing was written (refused, a fresh sign-in needed) → the marker goes; an unknown outcome keeps it
     if (who && ("reauth" in r || r.message !== CLOSE_FAILED)) await clearClosing(who);
     if ("reauth" in r) { await askReauth(); return; }

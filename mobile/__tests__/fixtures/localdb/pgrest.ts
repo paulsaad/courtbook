@@ -70,7 +70,7 @@ export class LocalDb {
     return this.sigs.get(fn)!;
   }
   /** One caller's client (the shape of supabase-js the app uses). `sub` null = signed out (anon). */
-  client(sub: string | null, net: { cut: Cut; calls: number; delay?: [number, number] } = { cut: "none", calls: 0 }) {
+  client(sub: string | null, net: { cut: Cut; calls: number; delay?: [number, number]; freshSignIn?: boolean } = { cut: "none", calls: 0 }) {
     const db = this;
     const sleep = (ms: number) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
     async function run(text: string, params: unknown[]): Promise<Answer> {
@@ -88,6 +88,8 @@ export class LocalDb {
         await c.query("begin");
         if (sub) { await c.query("set local role authenticated"); await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [sub]); }
         else await c.query("set local role anon");
+        // opt-in: a sign-in a moment ago (Supabase's amr claim), for calls that need a recent sign-in (account deletion)
+        if (sub && net.freshSignIn) await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub, amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] })]);
         const r = await c.query(text, params);
         await c.query("commit");
         if (net.cut === "after") throw Object.assign(new TypeError("Network request failed"), { landed: true });

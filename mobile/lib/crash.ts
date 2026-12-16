@@ -129,6 +129,9 @@ export const API_SEGMENTS = new Set([
   "my_booking", "my_postable_bookings", "my_booking_payment", "my_bookings_money", "my_booking_by_token",
   // 16 Dec: self-service club registration (draft 0151)
   "my_club_applications", "save_club_application", "submit_club_application", "withdraw_club_application",
+  // 16 Dec: club management from the phone (existing owner functions) + publish (0151 v2), staff deletion (draft 0152)
+  "set_club_base_prices", "set_club_venue", "set_club_contact", "owner_publish_club", "update_club_settings",
+  "request_staff_account_deletion",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 
