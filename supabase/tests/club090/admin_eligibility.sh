@@ -62,9 +62,10 @@ ok "E8 an eligible member: requested, accepted and approved; the new owner owns 
    "$( [ "$R" = approved ] && [ "$(db "select role from club_staff where club_id = '$C' and profile_id = '$Q6'")" = owner ] && [ "$(db "select role from club_staff where club_id = '$C' and profile_id = '$OWN'")" = manager ] && echo yes)" "$R"
 N=$(db "select count(*) from clubs c where c.active and c.slug = 'elig-courts' and not exists (select 1 from club_staff s where s.club_id = c.id and s.role = 'owner' and not club_powers_barred(s.profile_id))")
 ok "E9 the published club has an eligible, operational owner throughout" "$( [ "$N" = 0 ] && echo yes)" "$N"
-# For the record (not a pass/fail rule; a moderation decision): suspending the sole owner of a published club directly
+# Paul's moderation policy (16 Dec night; full suite: moderation_owner.sh): suspending the sole owner hides the club
 C2=$(db "insert into clubs (name, slug, active) values ('Elig Two', 'elig-two', true) returning id"); O2=$(mk owner2); db "insert into club_staff (club_id, profile_id, role) values ('$C2', '$O2', 'owner')" >/dev/null
 as $ADM "select admin_suspend('$O2', 'abuse confirmed')" >/dev/null
-echo "info E10 admin_suspend of a published club's only owner: club active=$(db "select active from clubs where id = '$C2'"), owner barred=$(db "select club_powers_barred('$O2')") (no automatic hand-over or hiding: Paul's decision)"
+ok "E10 admin_suspend of a published club's only owner hides the club (no promotion, owner kept)" \
+   "$( [ "$(db "select active from clubs where id = '$C2'")" = f ] && [ "$(db "select role from club_staff where club_id = '$C2' and profile_id = '$O2'")" = owner ] && echo yes)" "$(db "select active from clubs where id = '$C2'")"
 echo "summary: $pass PASS, $fail FAIL"
 [ $fail = 0 ] && echo "ADMIN AND OWNER ELIGIBILITY: PASS" || { echo "ADMIN AND OWNER ELIGIBILITY: FAIL"; exit 1; }

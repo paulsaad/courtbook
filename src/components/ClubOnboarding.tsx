@@ -28,6 +28,7 @@ const ITEM_LABEL: Record<string, string> = {
 const ERRORS: Record<string, string> = {
   club_not_approved: "MatchSlot has to approve this club before it can be published.",
   club_not_ready: "A required item is missing: see the list above.",
+  owner_must_publish: "This club was hidden because no owner could run it. Only its owner can publish it again.",
   reason_required: "Write the reason first.",
   user_not_found: "No MatchSlot account uses that email. Ask the owner to sign up first.",
   owner_exists: "This club already has an owner. A change of owner is a transfer.",

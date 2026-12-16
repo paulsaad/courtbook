@@ -11,7 +11,7 @@
     },
     {
       "migration": "supabase/migrations/0151_staff_account_deletion.sql",
-      "sha256": "5758308383c67658e4bbe593e6a38a33ad3e630ac631d3b9f848f58e959e990c",
+      "sha256": "ffedaefef31a6a0cc6823f2e3203d00a833252186e1501670e667c6983090263",
       "preflight": "supabase/live/c090_0151_preflight.sql",
       "postcheck": "supabase/live/c090_0151_postcheck.sql",
       "authorize": "apply 0151 staff account deletion on staging"
@@ -25,7 +25,7 @@
     },
     {
       "migration": "supabase/migrations/0153_s9_internal_helper_grants.sql",
-      "sha256": "386e71bcde118bf1c1f5075317664605114493426abfd60411887ec8da9338ed",
+      "sha256": "a67a9b1004627d71169819cac907d77371f14f3e4b1b6445870571949da6b611",
       "preflight": "supabase/live/c090_0153_preflight.sql",
       "postcheck": "supabase/live/c090_0153_postcheck.sql",
       "authorize": "apply 0153 s9 hardening on staging"
@@ -33,6 +33,6 @@
   ],
   "schema": {
     "before": "ae0d9b0491245be5e59a8613edd449c6",
-    "after_local_build": "e7a9c2c07b20abded0ef0e80d09b54d6"
+    "after_local_build": "5ed71fcdcbb7ae57fe6b5468ba62fddf"
   }
 }

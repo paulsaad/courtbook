@@ -11,7 +11,9 @@ service was added.
 | N-1 deletion wording | **Fixed** (`src/app/profile/DeleteAccount.tsx`): `staff_role` now says the club role changed during the close, nothing changed, try again. Test updated. Aux to mirror the text in the app if it has its own |
 | N-2 suspended or closing admin | **Confirmed, fixed.** Before: a suspended admin, or one whose deletion was held, could call `admin_ownership_handovers`, `admin_resolve_ownership_handover` and `admin_report_clubs` (direct calls, tested). Now these and `approve_ownership_transfer` check `club_app_admin()`, as 0150's registration admin functions do. `admin_eligibility.sh` E1–E3. Older admin functions (for example `admin_reports`) keep `is_admin()`: unchanged 0.8 behaviour |
 | N-4 ineligible new owner | **Confirmed, fixed.** Before: request → accept → approve to a suspended member, with the old owner kept as `none`, left a **published club whose only owner was suspended** (no operational owner). Now 0151 re-creates the three 0136 transfer functions (the preflight pins their bodies): request, acceptance and approval each refuse a new owner who is suspended or closing, 18+ unconfirmed or e-mail unconfirmed (`owner_*` codes, the registration rule). `admin_eligibility.sh` E4–E9; control `no_rule` reproduces the ownerless club (E9) |
-| N-4, other path (decision) | `admin_suspend` of a published club's **only** owner still leaves the club published with a barred owner (E10, recorded). That is a moderation action, not a transfer; changing it would be a new feature. Recommended procedure: when suspending a sole owner, MatchSlot also hides the club with a reason, or names another owner |
+| Moderation policy (Paul, 16 Dec night) | **Implemented in 0151, server-side.** (1) Suspending an owner who leaves a club without an *eligible operational owner* (an owner neither suspended nor closing) hides it at once: trigger on `account_suspensions` → `club_hide_without_owner`, which takes the members lock, then the club row (`FOR NO KEY UPDATE`), then reads the owners. Hidden clubs take no new booking, from players or the desk (`club_not_found`). (2) With another eligible owner the club stays published. (3) Bookings, records and staff roles stay; the desk still reads and cancels existing bookings. (4) Nobody is promoted. (5) Logged in the club's access log (`club_unpublished`, system, reason, the suspended owner) and in the administrators' moderation log (new action `club_hidden`). (6) Lifting the suspension republishes nothing; publishing needs an eligible owner (`club_onboarding_rows`), and `admin_set_club_published` refuses a club hidden by this rule (`owner_must_publish`): its owner republishes. Also: removal or demotion of the last eligible owner of a published club is refused (`club_keeps_an_owner`, `last_owner`) |
+| Hand-over eligibility | **Fixed.** `admin_resolve_ownership_handover` (owner present), `staff_close_internal` (sole owner) and `staff_leave_for_deletion` (last owner) counted any owner membership; a suspended or closing co-owner counted. All three now use `club_operational_owner_exists`. Before: a co-owner suspended, the other deleting → the deleting owner left and the club stayed published with only a suspended owner (M9) |
+| Concurrency | `moderation_owner.sh` M1–M11, real overlapping sessions: two co-owners suspended at once (M4); suspension vs transfer approval (M7), vs publication (M8), vs account deletion (M10), each in both orders. Controls: `no_trigger`, `no_lock` (M4, M7, M8, M10 fail), `membership` (M3, M9, M11), `admin_republish` (M6) |
 | 1. Maintained tests | The #512 suites and the WS12 ports are on #511 (cherry-picked). `run_all.sh` builds and checks the s9 release stage: 78 suites, all pass except portal P5 (L-5). The formerly ineffective checks are in it: audit A0–A3, draft_definitions D0–D5 (50), the WS12 controls |
 | 4. Attestation and acceptance | **Corrected.** The update gate checks the named run **and the latest staging-db runs** (rules A, D, F). `deployed_accept` after `stage_attest` made the gate depend on the acceptance run: it would be accepted if that run kept an attestation with the same set, but would be unverifiable if it stopped before its read, and the 24 h clock would run from it (gate tests: "a later … same set" proven; "the newest run by ID has no artifact" refused). New order: website → `deployed_accept` → `stage_attest` (last staging run) → record → update. `stage-attestation-check.test.mjs` 91/91 |
 | 5. Final candidate | Pending: Aux to build it on #511 `f4566c61` (§1) |
@@ -27,17 +29,16 @@ service was added.
 | File | sha256 |
 |---|---|
 | `0150_club_applications.sql` | `9e3495444911f6b84a3e1537a6bfa17e69f9752d92a09754e7b5d10aef171231` |
-| `0151_staff_account_deletion.sql` | `5758308383c67658e4bbe593e6a38a33ad3e630ac631d3b9f848f58e959e990c` (N-2, N-4) |
+| `0151_staff_account_deletion.sql` | `ffedaefef31a6a0cc6823f2e3203d00a833252186e1501670e667c6983090263` (N-2, N-4, moderation policy) |
 | `0152_club_reports_policy.sql` | `1683355ff872f7300aa98f8681bbbb92f0ee216b6091b84cbaf469b84296476f` (N-2) |
-| `0153_s9_internal_helper_grants.sql` | `386e71bcde118bf1c1f5075317664605114493426abfd60411887ec8da9338ed` |
+| `0153_s9_internal_helper_grants.sql` | `a67a9b1004627d71169819cac907d77371f14f3e4b1b6445870571949da6b611` (+3 helpers in the hardening) |
 
 - Order: 0150 → 0151 → 0152 → 0153, after 0149.
 - Manifest: `docs/club/090/backend-manifest-0150.json`, one phrase per file.
-- Schema fingerprint: `ae0d9b0491245be5e59a8613edd449c6` (0149, staging today) → **`e7a9c2c07b20abded0ef0e80d09b54d6`** (was `d9213db5` before the N-2/N-4 corrections; grants and the function count unchanged).
+- Schema fingerprint: `ae0d9b0491245be5e59a8613edd449c6` (0149, staging today) → **`5ed71fcdcbb7ae57fe6b5468ba62fddf`** (was `e7a9c2c0` before the moderation policy, `d9213db5` before N-2/N-4; client functions unchanged at 286).
 - **286 client-callable functions:** 271 at 0149, plus 12 from 0150, 2 from 0151 and 1 from 0152 (`admin_report_clubs`).
-- **15 internal helpers** are callable by service_role only.
-- Reviewed list of every public function's grants: `docs/club/090/s9-permissions-reviewed.txt`, sha256 `47cb6150…`
-  (550 functions).
+- **18 internal helpers** are callable by service_role only (15 + `club_operational_owner_exists`, `club_hide_without_owner`, `account_suspensions_hide_clubs`).
+- Reviewed list of every public function's grants: `docs/club/090/s9-permissions-reviewed.txt`, 553 functions (the diff from 550 is exactly the three helpers, service_role only).
 - No conflicting numbers remain:
   - Aux's former 0152 hardening is 0153;
   - #505's proposed "0150" stays outside 0.9.0;
@@ -195,14 +196,14 @@ There are no genuine product defects among them. Fixing them exposed three **sil
 - **N-2.** Fixed (§0): the s9 admin functions refuse a suspended or closing admin.
 - **N-3.** Reports: no per-day cap per reporter (pre-existing for every kind). One open report per person per club
   bounds it; a cap would be a feature.
-- **N-4.** Fixed for transfers (§0). Open decision: the direct suspension of a sole owner (§8).
+- **N-4.** Fixed: transfers (§0) and the suspension of a sole owner (moderation policy, §0).
 - **N-5.** Portal P5 (L-5) above.
 - **N-6.** The legal-only build still contains the app's code for other pages: unreachable (every other path answers
   307), with no keys or values.
 
 ## 8. Outstanding decisions (Paul)
 1. Full legal name, postal address and governing law for the legal pages; then legal review. Kept pending; not needed for staging.
-2. N-4's other path: whether suspending a published club's only owner should also hide the club or require another owner (procedure now; a rule later), or stay as it is.
+2. Decided (moderation policy, §0).
 3. Every authorization in §9.
 4. Closed test:
    - a staging owner account for the demo clubs;

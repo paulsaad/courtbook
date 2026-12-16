@@ -6,7 +6,7 @@
 -- (858f6a5aacd2 -> 3a461775b657 measured) and the update could no longer go to the installed builds. With this file
 -- the frozen rule holds unchanged: the stage ends with an internal-helper-grants hardening whose revokes are exactly
 -- the recorded list and whose strict closing check names every client function.
--- What it does: the 15 internal helpers that 0150 and 0151 add lose EXECUTE for public, anon and authenticated (each
+-- What it does: the 18 internal helpers that 0150 and 0151 add (16 Dec night: + the 3 of the owner-suspension policy) lose EXECUTE for public, anon and authenticated (each
 -- already has none: 0150/0151 revoke them; this restates it in the hardening's form) and keep it for service_role;
 -- then the 0144 closing check over the whole stage: the functions a client role can execute are EXACTLY the 286
 -- listed (0149's 271 + 0150's 12 + 0151's 2; close_my_account was already client-callable). Strict: a missing helper
@@ -27,6 +27,9 @@ revoke execute on function club_applicant_problem(uuid) from public, anon, authe
 revoke execute on function club_applicant_check(uuid) from public, anon, authenticated; grant execute on function club_applicant_check(uuid) to service_role;
 revoke execute on function staff_leave_for_deletion(uuid,uuid,text,boolean) from public, anon, authenticated; grant execute on function staff_leave_for_deletion(uuid,uuid,text,boolean) to service_role;
 revoke execute on function staff_close_internal(uuid,text) from public, anon, authenticated; grant execute on function staff_close_internal(uuid,text) to service_role;
+revoke execute on function club_operational_owner_exists(uuid,uuid) from public, anon, authenticated; grant execute on function club_operational_owner_exists(uuid,uuid) to service_role;
+revoke execute on function club_hide_without_owner(uuid,text,uuid) from public, anon, authenticated; grant execute on function club_hide_without_owner(uuid,text,uuid) to service_role;
+revoke execute on function account_suspensions_hide_clubs() from public, anon, authenticated; grant execute on function account_suspensions_hide_clubs() to service_role;
 
 do $$
 declare internal text[] := array['club_name_key(text)',
@@ -43,7 +46,10 @@ declare internal text[] := array['club_name_key(text)',
     'club_applicant_problem(uuid)',
     'club_applicant_check(uuid)',
     'staff_leave_for_deletion(uuid,uuid,text,boolean)',
-    'staff_close_internal(uuid,text)']::text[];
+    'staff_close_internal(uuid,text)',
+    'club_operational_owner_exists(uuid,uuid)',
+    'club_hide_without_owner(uuid,text,uuid)',
+    'account_suspensions_hide_clubs()']::text[];
         kept text[] := array['accept_club_invitation(text)', 'admin_report_clubs(uuid[])',
     'accept_community_rules()',
     'accept_ownership_transfer(uuid)',

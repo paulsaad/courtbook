@@ -18,7 +18,7 @@ export type Report = {
 /** 0082: what the board shows beyond admin_reports (absent before 0082). */
 export type ReportState = { report_id: string; legal_hold: boolean; handled_by_name: string | null; closed_at: string | null; log_entries: number };
 type LogRow = { at: string; admin_name: string | null; action: string; note: string | null };
-const ACTIONS: Record<string, string> = { resolve: "Resolved", reopen: "Reopened", suspend: "Suspended", unsuspend: "Suspension lifted", hide_message: "Message hidden", legal_hold_on: "Legal hold on", legal_hold_off: "Legal hold off", clear_text: "Old text cleared", hide_photo: "Photo hidden", view_photo_evidence: "Photo evidence viewed", photo_moderator_on: "Made a photo moderator", photo_moderator_off: "No longer a photo moderator", coach_block: "Coach listing hidden", coach_unblock: "Coach listing restored" };
+const ACTIONS: Record<string, string> = { resolve: "Resolved", reopen: "Reopened", suspend: "Suspended", unsuspend: "Suspension lifted", hide_message: "Message hidden", legal_hold_on: "Legal hold on", legal_hold_off: "Legal hold off", clear_text: "Old text cleared", hide_photo: "Photo hidden", view_photo_evidence: "Photo evidence viewed", photo_moderator_on: "Made a photo moderator", photo_moderator_off: "No longer a photo moderator", coach_block: "Coach listing hidden", coach_unblock: "Coach listing restored", club_hidden: "Club hidden (no owner who can run it)" };
 type Line = { id: string; created_at: string; sender: string | null; body: string; deleted: boolean; reported: boolean };
 
 const tz = "Asia/Beirut";
