@@ -1,8 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { ChunkedSecureStore } from "./secureStorage";
-import { storageKey as reservationKey } from "./pendingReservation";
-import { paymentStorageKey } from "./payController";
-import { unverifiedKey } from "./unverifiedBookings";
+import { BACKEND_REF } from "./backendIdentity";
+import { accountKeys } from "./accountKeys";
 
 /**
  * WS13 (8 Dec): an account closed from this phone leaves nothing of its own on it. Its per-account records — the
@@ -14,12 +13,7 @@ import { unverifiedKey } from "./unverifiedBookings";
 export type Removers = { chunked: (k: string) => Promise<void>; plain: (k: string) => Promise<void> };
 const real: Removers = { chunked: (k) => ChunkedSecureStore.removeItem(k), plain: (k) => SecureStore.deleteItemAsync(k) };
 
-export function accountKeys(userId: string) {
-  return {
-    chunked: [reservationKey(userId), paymentStorageKey(userId), unverifiedKey(userId)],
-    plain: [`welcome-done-${userId.replace(/[^A-Za-z0-9._-]/g, "")}`],
-  };
-}
+export { accountKeys, legacyAccountKeys } from "./accountKeys";
 
 /** Removes the account's records; resolves true only if EVERY removal succeeded (a failure leaves a cleanup marker for retry). */
 export async function forgetAccountOnPhone(userId: string, r: Removers = real): Promise<boolean> {
@@ -44,8 +38,11 @@ export async function forgetAccountOnPhone(userId: string, r: Removers = real): 
 // Review 8 Dec (findings 1, 2): ONE MARKER PER ACCOUNT (`courtbook.closing.v1.<id>`), found through an index of account
 // ids (`courtbook.closing-index.v1`), so consecutive deletions on one phone never overwrite each other; a marker is
 // cleared only after the account's records were ALL removed, otherwise it stays for the next start.
-export const CLOSING_PREFIX = "courtbook.closing.v1.";
-export const CLOSING_INDEX = "courtbook.closing-index.v1";
+// closed test (16 Dec): markers and their index are per database as well
+export const LEGACY_CLOSING_PREFIX = "courtbook.closing.v1.";
+export const LEGACY_CLOSING_INDEX = "courtbook.closing-index.v1";
+export const CLOSING_PREFIX = `courtbook.closing.v1.${BACKEND_REF}.`;
+export const CLOSING_INDEX = `courtbook.closing-index.v1.${BACKEND_REF}`;
 export const STALE_MS = 24 * 3600_000;
 export type Marker = { userId: string; at: number };
 export type MarkerStore = { get: (k: string) => Promise<string | null>; set: (k: string, v: string) => Promise<void>; del: (k: string) => Promise<void> };

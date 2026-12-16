@@ -8,6 +8,9 @@
  */
 import { BUNDLE_ID, CLOSED_TEST_CHANNEL, LEGACY_BUNDLE_ID, PROJECT_REF, checkConnection } from "../lib/variant";
 import { BACKEND_KEY, authKey, settleEnvironment, type Store } from "../lib/environmentReset";
+import { DESK_INDEX, accountsIndexKey, forgetDatabase, settleAccountRecords, type RecordStore } from "../lib/accountRecords";
+import { accountKeys, closingMarkerKey, legacyAccountKeys } from "../lib/accountKeys";
+import { legacyRecordsAreOurs, scopedAccount } from "../lib/backendIdentity";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const guard = require("../config/buildGuard.js");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -80,40 +83,97 @@ describe("the app at start: every package × database × native channel", () => 
   });
 });
 
-describe("WS11: a session of one database never survives into another", () => {
-  const mem = (init: Record<string, string> = {}, fail: string[] = []) => {
+describe("WS11: nothing of one database survives into another (Paul 16 Dec: keyed by database, not by distinct ids)", () => {
+  const S = PROJECT_REF.staging, L = PROJECT_REF.production;
+  // one in-memory keystore behind both the environment store and the record store
+  const phone = (init: Record<string, string> = {}, fail: (op: string, k: string) => boolean = () => false) => {
     const m = new Map(Object.entries(init));
-    const s: Store = {
-      get: async (k) => m.get(k) ?? null,
-      set: async (k, v) => { if (fail.includes(`set:${k}`)) throw new Error("x"); m.set(k, v); },
-      removeChunked: async (k) => { if (fail.includes(`rm:${k}`)) throw new Error("x"); m.delete(k); },
+    const op = (o: string, k: string) => { if (fail(o, k)) throw new Error(`fail ${o} ${k}`); };
+    const r: RecordStore = {
+      getChunked: async (k) => { op("get", k); return m.get(k) ?? null; }, setChunked: async (k, v) => { op("set", k); m.set(k, v); }, removeChunked: async (k) => { op("rm", k); m.delete(k); },
+      getPlain: async (k) => { op("get", k); return m.get(k) ?? null; }, setPlain: async (k, v) => { op("set", k); m.set(k, v); }, removePlain: async (k) => { op("rm", k); m.delete(k); },
     };
-    return { m, s };
+    const env: Store = { get: r.getPlain, set: r.setPlain, removeChunked: r.removeChunked, forgetDatabase: (ref) => forgetDatabase(ref, r) };
+    return { m, r, env };
   };
-  test("closed test (staging) → production (live): the staging token goes, the live one is never touched", async () => {
-    const { m, s } = mem({ [BACKEND_KEY]: PROJECT_REF.staging, [authKey(PROJECT_REF.staging)]: "staging-session", [`${authKey(PROJECT_REF.staging)}-user`]: "u", [`${authKey(PROJECT_REF.staging)}-code-verifier`]: "v", [authKey(PROJECT_REF.production)]: "live-session" });
-    expect(await settleEnvironment(live, s)).toBe("reset");
-    expect([...m.keys()].sort()).toEqual([BACKEND_KEY, authKey(PROJECT_REF.production)].sort());
-    expect(m.get(BACKEND_KEY)).toBe(PROJECT_REF.production);
-    expect(await settleEnvironment(live, s)).toBe("same");
+  const ID = "c9000000-0000-4000-8000-0000000000aa";   // THE SAME account id on both databases
+
+  test("the same account id on staging and live gets two separate records; neither key reads the other", () => {
+    expect(accountKeys(ID, S)).not.toEqual(accountKeys(ID, L));
+    for (const [a, b] of [[accountKeys(ID, S), accountKeys(ID, L)]]) {
+      for (const k of [...a.chunked, ...a.plain]) expect([...b.chunked, ...b.plain]).not.toContain(k);
+    }
+    expect(closingMarkerKey(ID, S)).not.toBe(closingMarkerKey(ID, L));
+    expect(scopedAccount(ID, S)).toBe(`${S}.${ID}`);
   });
-  test("a binary from before this check (nothing remembered): every other database's token is removed too", async () => {
-    const { m, s } = mem({ [authKey(PROJECT_REF.staging)]: "staging-session" });
-    expect(await settleEnvironment(live, s)).toBe("first");
-    expect(m.has(authKey(PROJECT_REF.staging))).toBe(false);
+
+  test("closed test → production upgrade: the staging records of an account with the SAME id are removed, the live ones kept, the staging session gone", async () => {
+    const { m, r, env } = phone({ [BACKEND_KEY]: S, [authKey(S)]: "staging-session", [authKey(L)]: "live-session" });
+    await settleAccountRecords(ID, { s: r, ref: S, ours: false });          // the closed-test app signed in on staging
+    for (const k of [...accountKeys(ID, S).chunked, ...accountKeys(ID, S).plain, closingMarkerKey(ID, S)]) m.set(k, "staging record");
+    for (const k of [...accountKeys(ID, L).chunked, ...accountKeys(ID, L).plain]) m.set(k, "live record");
+    m.set(DESK_INDEX, JSON.stringify([`walkin.${scopedAccount(ID, S)}.club`, `walkin.${scopedAccount(ID, L)}.club`]));
+    m.set(`walkin.${scopedAccount(ID, S)}.club`, "staging draft"); m.set(`walkin.${scopedAccount(ID, L)}.club`, "live draft");
+    expect(await settleEnvironment(live, env)).toBe("reset");               // the production binary starts on live
+    const left = [...m.entries()];
+    expect(left.filter(([, v]) => /staging/.test(v))).toEqual([]);          // no staging session, record or draft left
+    expect(left.filter(([, v]) => v === "live record")).toHaveLength(4);
+    expect(m.get(authKey(L))).toBe("live-session");
+    expect(JSON.parse(m.get(DESK_INDEX)!)).toEqual([`walkin.${scopedAccount(ID, L)}.club`]);
+    expect(m.has(accountsIndexKey(S))).toBe(false);
+    expect(m.get(BACKEND_KEY)).toBe(L);
   });
-  test("a failed removal is retried at the next start (the remembered database is not moved on)", async () => {
-    const { m, s } = mem({ [BACKEND_KEY]: PROJECT_REF.staging, [authKey(PROJECT_REF.staging)]: "staging-session" }, [`rm:${authKey(PROJECT_REF.staging)}`]);
-    expect(await settleEnvironment(live, s)).toBe("failed");
-    expect(m.get(BACKEND_KEY)).toBe(PROJECT_REF.staging);
-    expect(await settleEnvironment(live, mem(Object.fromEntries(m)).s)).toBe("reset");
+
+  test("interrupted cleanup: a failure at any removal keeps the old database remembered, and the next start finishes", async () => {
+    const seed = () => { const init: Record<string, string> = { [BACKEND_KEY]: S, [authKey(S)]: "staging-session", [accountsIndexKey(S)]: JSON.stringify([ID]) };
+      for (const k of [...accountKeys(ID, S).chunked, ...accountKeys(ID, S).plain]) init[k] = "staging record"; return init; };
+    for (const victim of [authKey(S), accountKeys(ID, S).chunked[1], accountKeys(ID, S).plain[0], accountsIndexKey(S), BACKEND_KEY]) {
+      const first = phone(seed(), (o, k) => (o === "rm" || o === "set") && k === victim);
+      expect(await settleEnvironment(live, first.env)).toBe("failed");
+      expect(first.m.get(BACKEND_KEY)).toBe(S);                             // not moved on: retried
+      const again = phone(Object.fromEntries(first.m));                    // next start, the failure gone
+      expect(await settleEnvironment(live, again.env)).toBe("reset");
+      expect([...again.m.values()].filter((v) => /staging/.test(v))).toEqual([]);
+    }
   });
-  test("the same database: nothing is removed", async () => {
-    const { m, s } = mem({ [BACKEND_KEY]: PROJECT_REF.staging, [authKey(PROJECT_REF.staging)]: "staging-session" });
-    expect(await settleEnvironment(staging, s)).toBe("same");
-    expect(m.get(authKey(PROJECT_REF.staging))).toBe("staging-session");
+
+  test("records from before the change: the closed test never reads them (they would be live's); a natural app moves them, interrupted or not", async () => {
+    const old = legacyAccountKeys(ID);
+    const seed = () => Object.fromEntries([...old.chunked, ...old.plain].map((k) => [k, "old record"]));
+    const ct = phone(seed());
+    expect(await settleAccountRecords(ID, { s: ct.r, ref: S, ours: false })).toBe("ignored");
+    expect([...accountKeys(ID, S).chunked, ...accountKeys(ID, S).plain].map((k) => ct.m.get(k))).toEqual([undefined, undefined, undefined, undefined]);
+    expect([...old.chunked, ...old.plain].every((k) => ct.m.get(k) === "old record")).toBe(true);   // left alone, never read
+    // natural app (the staging app on staging): moved; an interruption after copying is completed without overwriting
+    const nat = phone(seed(), (o, k) => o === "rm" && k === old.chunked[1]);
+    await expect(settleAccountRecords(ID, { s: nat.r, ref: S, ours: true })).rejects.toThrow();
+    nat.m.set(accountKeys(ID, S).chunked[0], "newer record");             // written by the app meanwhile
+    const resumed = phone(Object.fromEntries(nat.m));
+    expect(await settleAccountRecords(ID, { s: resumed.r, ref: S, ours: true })).toBe("moved");
+    expect(resumed.m.get(accountKeys(ID, S).chunked[0])).toBe("newer record");                    // never overwritten
+    expect(accountKeys(ID, S).chunked.slice(1).map((k) => resumed.m.get(k))).toEqual(["old record", "old record"]);
+    expect([...old.chunked, ...old.plain].some((k) => resumed.m.has(k))).toBe(false);
+    expect(JSON.parse(resumed.m.get(accountsIndexKey(S))!)).toEqual([ID]);
   });
-  test("per-database session keys (supabase-js default sb-<ref>-auth-token): the live client cannot read a staging token", () => {
-    expect(authKey(PROJECT_REF.staging)).not.toBe(authKey(PROJECT_REF.production));
+
+  test("whose old records are they: by package and database (the closed test: none)", () => {
+    expect(legacyRecordsAreOurs(BUNDLE_ID.staging, S)).toBe(true);
+    expect(legacyRecordsAreOurs(BUNDLE_ID.production, L)).toBe(true);
+    expect(legacyRecordsAreOurs(BUNDLE_ID.production, S)).toBe(false);    // closed test
+    expect(legacyRecordsAreOurs(BUNDLE_ID.staging, L)).toBe(false);
+    expect(legacyRecordsAreOurs(null, S)).toBe(false);
+  });
+
+  test("supabase-js keeps each database's session under its own key; all three of the other database's keys are removed", async () => {
+    const { m, env } = phone({ [BACKEND_KEY]: S, [authKey(S)]: "s", [`${authKey(S)}-user`]: "s", [`${authKey(S)}-code-verifier`]: "s", [authKey(L)]: "l" });
+    expect(await settleEnvironment(live, env)).toBe("reset");
+    expect([...m.keys()].sort()).toEqual([BACKEND_KEY, authKey(L)].sort());
+    expect(await settleEnvironment(live, env)).toBe("same");
+  });
+
+  test("a binary from before this check (nothing remembered) still removes the other database's session", async () => {
+    const { m, env } = phone({ [authKey(S)]: "s" });
+    expect(await settleEnvironment(live, env)).toBe("first");
+    expect(m.has(authKey(S))).toBe(false);
   });
 });

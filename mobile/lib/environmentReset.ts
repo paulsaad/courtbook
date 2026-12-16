@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { ChunkedSecureStore } from "./secureStorage";
 import { PROJECT_REF, refFromUrl } from "./variant";
+import { forgetDatabase } from "./accountRecords";
 
 /**
  * WS11 (16 Dec): the same Google Play package (app.matchslot.mobile) is first a closed-test app on the STAGING database
@@ -13,15 +14,16 @@ import { PROJECT_REF, refFromUrl } from "./variant";
  *    and staging and live accounts are different ids (two separate auth databases);
  *  - the query cache is in memory only (nothing persisted).
  *
- * What this adds: the phone remembers which database it last used. When that changes, the previous database's session
+ * What this adds (and, since the closed-test review, per-account records are ALSO keyed by database, lib/backendIdentity.ts):
+ * the phone remembers which database it last used. When that changes, the previous database's session
  * token is deleted at start, before anything signs in, and the phone-level choices that belong to the previous
  * environment (the intro and Near-me answers are harmless and stay). A binary that never remembered anything (built before
  * this check) is treated the same way: every token but the current database's is removed. Best effort and idempotent: a failed deletion is
  * retried at the next start because the remembered database is only updated once the old token is gone.
  */
 export const BACKEND_KEY = "matchslot.backend.v1";
-export type Store = { get: (k: string) => Promise<string | null>; set: (k: string, v: string) => Promise<void>; removeChunked: (k: string) => Promise<void> };
-const real: Store = { get: (k) => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), removeChunked: (k) => ChunkedSecureStore.removeItem(k) };
+export type Store = { get: (k: string) => Promise<string | null>; set: (k: string, v: string) => Promise<void>; removeChunked: (k: string) => Promise<void>; forgetDatabase: (ref: string) => Promise<boolean> };
+const real: Store = { get: (k) => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), removeChunked: (k) => ChunkedSecureStore.removeItem(k), forgetDatabase: (ref) => forgetDatabase(ref) };
 
 export const authKey = (ref: string) => `sb-${ref}-auth-token`;
 const KNOWN = new Set<string>(Object.values(PROJECT_REF));
@@ -39,6 +41,14 @@ export async function settleEnvironment(url: string, s: Store = real): Promise<"
     for (const k of [authKey(ref), `${authKey(ref)}-code-verifier`, `${authKey(ref)}-user`]) {   // supabase-js's three keys
       try { await s.removeChunked(k); } catch { return "failed"; }   // keep the old value: retried next start
     }
+  }
+  // every OTHER known database's account records (pending reservation, payment marks, unverified marks, welcome flag,
+  // closing markers, unconfirmed walk-ins), found through that database's own account list
+  for (const ref of KNOWN) {
+    if (ref === now) continue;
+    let ok = false;
+    try { ok = await s.forgetDatabase(ref); } catch { ok = false; }
+    if (!ok) return "failed";                                                   // retried next start
   }
   try { await s.set(BACKEND_KEY, now); } catch { return "failed"; }
   return before ? "reset" : "first";

@@ -4,11 +4,12 @@ import { accountKeys, forgetAccountOnPhone } from "../lib/forgetOnPhone";
 import { storageKey } from "../lib/pendingReservation";
 import { paymentStorageKey } from "../lib/payController";
 import { unverifiedKey } from "../lib/unverifiedBookings";
+import { welcomeKey } from "../lib/accountKeys";
 
 it("removes exactly the account's reservation, payment, unverified and welcome records; nothing of another account or of the phone", async () => {
   const removed: string[] = [];
   await forgetAccountOnPhone("u-1", { chunked: async (k) => { removed.push(k); }, plain: async (k) => { removed.push(k); } });
-  expect(removed).toEqual([storageKey("u-1"), paymentStorageKey("u-1"), unverifiedKey("u-1"), "welcome-done-u-1"]);
+  expect(removed).toEqual([storageKey("u-1"), paymentStorageKey("u-1"), unverifiedKey("u-1"), welcomeKey("u-1")]);
   expect(removed.some((k) => k.includes("u-2") || k.startsWith("push."))).toBe(false);
 });
 

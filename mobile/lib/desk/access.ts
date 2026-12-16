@@ -1,4 +1,5 @@
 import type { Membership, Rank } from "./types";
+import { scopedAccount } from "../backendIdentity";
 
 /**
  * What the club workspace OFFERS to each responsibility — the website's table (src/lib/club/portal.ts `can`, Main's
@@ -46,8 +47,8 @@ export function resolveClub(memberships: readonly Membership[] | null, selected:
  * club. Data of another account or another club is never read under this key, so switching account or club shows
  * nothing of the previous one, even before the new data arrives.
  */
-export function deskScope(account: string, club: string): string {
-  return `${account}.${club}`;
+export function deskScope(account: string, club: string, ref?: string): string {
+  return `${scopedAccount(account, ref)}.${club}`;   // database-qualified (lib/backendIdentity.ts)
 }
 
 export const RANK_LABEL: Record<Rank, string> = { owner: "Owner", manager: "Manager", receptionist: "Receptionist" };

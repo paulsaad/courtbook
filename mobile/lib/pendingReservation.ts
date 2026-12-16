@@ -6,6 +6,7 @@ import { withLookupFault, withReserveFault } from "./testFaults";
 import { CALL_TIMEOUT_MS, RESERVE_ATTEMPTS, RESERVE_WAITS_MS, findByToken, limited, newAttempt, reserve, type Attempt, type Expect, type Lookup, type ReserveResult } from "./reserve";
 import { sameQuote, type Quote } from "./quote";
 import { unverifiedBookings } from "./unverifiedBookings";
+import { reservationKey } from "./accountKeys";
 
 /**
  * The player's one unresolved reservation, kept until the database says what became of it.
@@ -94,7 +95,7 @@ export const RECHECK_MS = 30_000;
 export const SEND_WINDOW_MS = RESERVE_ATTEMPTS * CALL_TIMEOUT_MS + RESERVE_WAITS_MS;
 
 const STORAGE_PREFIX = "courtbook.pending-reservation.v1.";
-export const storageKey = (userId: string) => `${STORAGE_PREFIX}${userId}`;
+export const storageKey = reservationKey;   // database-qualified (lib/accountKeys.ts)
 
 /** What is written to the phone. Dates as ISO strings. */
 export type Stored = {

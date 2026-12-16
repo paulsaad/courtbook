@@ -1,4 +1,5 @@
 import { keepKeyAfterStart, keepKeyAfterStatus, readStart, readStatus, type StartAnswer, type StatusAnswer } from "./feePayment";
+import { paymentKey } from "./accountKeys";
 
 /**
  * The app's side of fee payments (M12.4): the request keys, the two server calls, and nothing else. No React and no
@@ -33,7 +34,7 @@ export type PayDeps = {
 };
 
 const PREFIX = "courtbook.fee-payment.v1.";
-export const paymentStorageKey = (userId: string) => `${PREFIX}${userId}`;
+export const paymentStorageKey = paymentKey;   // database-qualified (lib/accountKeys.ts)
 /** Ended at the server: nothing left for this phone to recover. */
 const ENDED = new Set(["confirmed", "hold_expired", "refund_due", "cancelled"]);
 
