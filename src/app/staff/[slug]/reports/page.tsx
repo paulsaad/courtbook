@@ -17,7 +17,7 @@ const PRESETS = [["7", "Last 7 days"], ["30", "Last 30 days"], ["next7", "Next 7
 
 export default async function ReportsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ range?: string; court?: string; sport?: string }> }) {
   const { slug } = await params; const sp = await searchParams;
-  const { club, clubs, supabase } = await portalContext(slug);
+  const { club, clubs, supabase } = await portalContext(slug, "reports");
   const today = todayIn(club.timezone);
   const range = PRESETS.some(([k]) => k === sp.range) ? sp.range! : "7";
   const [from, to] = range === "next7" ? [today, shiftDate(today, 6)] : [shiftDate(today, -(Number(range) - 1)), today];

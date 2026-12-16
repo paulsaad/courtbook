@@ -14,7 +14,7 @@ const STATUS: Record<Invitation["status"], string> = { pending: "Link not used y
  *  approves; the club always keeps an owner. Role rules are a draft (D-R1, not approved). */
 export default async function TeamPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { club, clubs, supabase, userId } = await portalContext(slug);
+  const { club, clubs, supabase, userId } = await portalContext(slug, "team");
   if (!can(club.rank, "team")) return <PortalShell club={club} clubs={clubs} active="team" title="Team"><Empty title="The team is managed by managers and owners" /></PortalShell>;
   const [{ data, error }, roles, inv] = await Promise.all([
     supabase.rpc("club_staff_list", { p_club: club.club_id }),

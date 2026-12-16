@@ -20,7 +20,7 @@ export default async function BookingsPage({ params, searchParams }: { params: P
     const keep = new URLSearchParams(Object.entries({ date: sp.date, days: sp.days, status: sp.status, court: sp.court }).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
     redirect(`/staff/${slug}/bookings${keep.size ? `?${keep}` : ""}`);
   }
-  const { club, clubs, supabase, userId } = await portalContext(slug);
+  const { club, clubs, supabase, userId } = await portalContext(slug, "bookings");
   const from = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : todayIn(club.timezone);
   const days = [1, 7, 14].includes(Number(sp.days)) ? Number(sp.days) : 1;
   const to = shiftDate(from, days - 1);

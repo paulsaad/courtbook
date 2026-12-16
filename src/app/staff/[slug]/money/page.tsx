@@ -12,7 +12,7 @@ type Row = { booking_id: string; court: string; start_at: string; end_at: string
 
 export default async function MoneyPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ date?: string; b?: string }> }) {
   const { slug } = await params; const { date: qd, b: qb } = await searchParams;
-  const { club, clubs, supabase } = await portalContext(slug);
+  const { club, clubs, supabase } = await portalContext(slug, "money");
   const day = qd && /^\d{4}-\d{2}-\d{2}$/.test(qd) ? qd : todayIn(club.timezone);
   const [{ data, error }, { data: sess }, { data: rep }, { data: od }] = await Promise.all([
     supabase.rpc("club_money_day", { p_club: club.club_id, p_day: day }),

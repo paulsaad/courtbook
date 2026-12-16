@@ -5,7 +5,9 @@ import { can, type MyClub } from "@/lib/club/portal";
 
 type Item = { href: string; label: string; key: string };
 type Props =
-  | { area: "staff"; slug: string; clubName: string; active: "calendar" | "payments" | "settings" | "overview" | "bookings" | "money" | "reports" }
+  | { area: "staff"; slug: string; clubName: string; active: "calendar" | "payments" | "settings" | "overview" | "bookings" | "money" | "reports";
+      /** the viewer's membership of this club, when the page has just read it (my_clubs): saves a second read */
+      known?: { member: { rank: number } | null } }
   | { area: "admin"; active: "dashboard" | "clubs" | "payments" | "reports" | "photos" | "deletions" | "sports" | "notices" };
 
 /**
@@ -15,19 +17,22 @@ type Props =
 export default async function WorkNav(props: Props) {
   let openReports: number | null = null;
   let member: { rank: number } | null = null;
-  const supabase = await createClient();
-  if (props.area === "admin") {
+  const supabase = props.area === "staff" && props.known ? null : await createClient();
+  if (props.area === "admin" && supabase) {
     const { data: open } = await supabase.rpc("admin_reports", { p_status: "open" });
     openReports = Array.isArray(open) ? open.length : null;
-  } else {
+  } else if (props.area === "staff") {
     // 0.9.0 acceptance blocker (Paul, 15 Dec): this bar is shown on the calendar, payments and settings pages to people
     // who are NOT members of the club (the platform admin, D-A1) and offered them the member-only workspace pages, which
     // answer "not found" to them by design (portalContext; route_matrix I3). The bar now offers only what the viewer
     // can open: the person's CURRENT membership, read fresh (my_clubs), decides; if it cannot be read, only the pages
     // every viewer of this bar can open are offered.
-    const { data, error } = await supabase.rpc("my_clubs");
-    const mine = error ? undefined : ((data ?? []) as MyClub[]).find((c) => c.slug === props.slug);
-    member = mine ? { rank: mine.rank } : null;
+    if (props.known) member = props.known.member;
+    else if (supabase) {
+      const { data, error } = await supabase.rpc("my_clubs");
+      const mine = error ? undefined : ((data ?? []) as MyClub[]).find((c) => c.slug === props.slug);
+      member = mine ? { rank: mine.rank } : null;
+    }
   }
   return <WorkNavBar {...props} openReports={openReports} member={member} />;
 }

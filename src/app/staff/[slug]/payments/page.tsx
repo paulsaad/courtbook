@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { todayIn } from "@/lib/time";
 import { allLoaded, loaded } from "@/lib/load";
 import PaymentsDashboard, { type Balance, type PaymentRow, type RefundRow, type Summary } from "@/components/PaymentsDashboard";
 import WorkNav from "@/components/WorkNav";
@@ -15,7 +16,7 @@ export default async function StaffPayments({ params, searchParams }: { params: 
   const { data: club } = loaded(await supabase.from("clubs").select("id, name").eq("slug", slug).single(), "this club");
   if (!club) notFound();
 
-  const month = qMonth && /^\d{4}-\d{2}$/.test(qMonth) ? qMonth : new Date().toISOString().slice(0, 7);
+  const month = qMonth && /^\d{4}-\d{2}$/.test(qMonth) ? qMonth : todayIn("Asia/Beirut").slice(0, 7)   /* WS6: the Beirut month, not the UTC one */;
   const [{ data: summary }, { data: refunds }, { data: rows }, { data: balances }] = allLoaded(await Promise.all([
     supabase.rpc("payments_summary", { p_month: `${month}-01` }),
     supabase.rpc("refunds_due"),

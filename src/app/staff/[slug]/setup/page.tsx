@@ -14,7 +14,7 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
  *  MatchSlot: there is no self-service publishing and no public club registration. */
 export default async function SetupPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { club, clubs, supabase } = await portalContext(slug);
+  const { club, clubs, supabase } = await portalContext(slug, "setup");
   if (!can(club.rank, "setup")) return <PortalShell club={club} clubs={clubs} active="setup" title="Courts, hours & prices"><Empty title="Set-up is for managers and owners" /></PortalShell>;
   const [clubRes, courtsRes, pricesRes, readyRes, sportsRes, previewRes] = await Promise.all([
     supabase.from("clubs").select("open_time, close_time, slot_minutes, min_booking_minutes, max_booking_minutes, booking_window_days, cancel_cutoff_hours, payment_mode, active, timezone").eq("id", club.club_id).single(),

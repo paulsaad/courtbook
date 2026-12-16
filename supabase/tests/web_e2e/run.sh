@@ -99,7 +99,12 @@ control() {   # journey, function to take away, step that must fail (a fresh new
   out=$(E2E_WALKIN_DAY=8 E2E_NEW_PLAYER=e2e00000-0000-4000-8000-000000000004 E2E_JOINER=e2e00000-0000-4000-8000-000000000008 node "supabase/tests/web_e2e/$1.mjs" 2>&1); crc=$?
   echo "$out" | grep -E "^(FAIL|summary)" | head -6
   if [ $crc != 0 ] && echo "$out" | grep -q "^FAIL $3 "; then echo "CONTROL $1: caught"
-  else echo "CONTROL $1 NOT CAUGHT: the journey did not fail at $3 without $2"; exit 1; fi
+  else
+    # 16 Dec (overnight WS1): CI attempt 1 of #500 printed "NOT CAUGHT" with no other line, so its cause was lost. A journey
+    # that stopped before checking anything (no summary line) is reported as such, with the end of its output.
+    echo "$out" | grep -q "^summary:" || echo "CONTROL $1 INCONCLUSIVE: the journey stopped before it checked anything; its last lines:"
+    echo "$out" | tail -20 | sed 's/^/    | /'
+    echo "CONTROL $1 NOT CAUGHT: the journey did not fail at $3 without $2"; exit 1; fi
 }
 control_sql() {   # journey, SQL that opens a hole in the scratch database, pattern of the FAIL line that must appear
   $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 -c "$2" >/dev/null || { echo "control setup failed"; exit 2; }
@@ -107,7 +112,11 @@ control_sql() {   # journey, SQL that opens a hole in the scratch database, patt
   echo "== CONTROL $1: $2"
   out=$(ROUTE_DAY=9 node "supabase/tests/web_e2e/$1.mjs" 2>&1); crc=$?
   echo "$out" | grep -E "^(FAIL|summary)" | head -4
-  if [ $crc != 0 ] && echo "$out" | grep -qE "^FAIL $3"; then echo "CONTROL $1: caught"; else echo "CONTROL $1 NOT CAUGHT"; exit 1; fi
+  if [ $crc != 0 ] && echo "$out" | grep -qE "^FAIL $3"; then echo "CONTROL $1: caught"
+  else
+    echo "$out" | grep -q "^summary:" || echo "CONTROL $1 INCONCLUSIVE: the journey stopped before it checked anything; its last lines:"
+    echo "$out" | tail -20 | sed 's/^/    | /'
+    echo "CONTROL $1 NOT CAUGHT"; exit 1; fi
 }
 if [ "${WITH_CONTROL:-}" = 1 ]; then
   # a privilege change: another player becomes an admin (as a broken profile update would allow): the matrix must see it

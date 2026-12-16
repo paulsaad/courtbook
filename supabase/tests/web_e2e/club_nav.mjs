@@ -68,7 +68,8 @@ const PEOPLE = { anon: null, ...U };
 // The intended permissions (docs/club/090/SPEC-AND-ACCEPTANCE-DECISIONS-090.md D-A1, OD-3; PortalShell / can()):
 //   members by rank: receptionist 1 (no reports, no online payments, no club settings), manager 2 (no online
 //   payments), owner 3 (all); a section a member's rank does not open answers with its role ("… are for …");
-//   the platform admin is not a member: the 0.8.0 desk pages only (calendar, payments, settings, each read recorded),
+//   the platform admin is not a member: the 0.8.0 desk pages only (calendar, payments, settings; the calendar's reads are
+//   recorded, the platform payments read is not: review finding A-3),
 //   the member-only workspace pages answer "not found" (route_matrix I3);
 //   players and another club's staff: refused; nobody signed in: sent to sign in.
 const L = "login", D = "denied", N = "notfound", K = "ok", R = "role";
@@ -99,7 +100,9 @@ async function open(page, path) {
   return { got: classify(page.url(), res?.status() ?? 0, text, path), text };
 }
 // the club-section links a person is shown on this page (both navigations; only links into this club's pages)
-const NAVS = 'nav[aria-label="Club staff"] a, nav[aria-label="Club sections"] a';
+// WS1 (overnight 16 Dec): also the calendar's own header links (on a phone, outside the workspace, Payments and Settings
+// sit there instead of in the desktop bar)
+const NAVS = 'nav[aria-label="Club staff"] a, nav[aria-label="Club sections"] a, main header a[href^="/staff/"]';
 async function shownLinks(page) {
   return page.$$eval(NAVS, (as) => as.filter((a) => {
     const r = a.getBoundingClientRect(); const s = getComputedStyle(a);
@@ -134,7 +137,7 @@ try {
         const hrefs = [...new Set(await shownLinks(page))];
         for (const h of hrefs) {
           await open(page, entry);
-          let link = page.locator(`nav[aria-label="Club staff"] a[href="${h}"], nav[aria-label="Club sections"] a[href="${h}"]`).locator("visible=true").first();
+          let link = page.locator(`nav[aria-label="Club staff"] a[href="${h}"], nav[aria-label="Club sections"] a[href="${h}"], main header a[href="${h}"]`).locator("visible=true").first();
           if (!(await link.count())) {   // phone: inside "More sections"
             const more = page.locator('nav[aria-label="Club sections"] details > summary').locator("visible=true").first();
             if (await more.count()) await more.click();
