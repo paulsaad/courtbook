@@ -10,14 +10,12 @@
 import { forwardRef, useEffect, useImperativeHandle, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
-export const __maps = { throwOnRender: false, mounts: 0, animations: [] as unknown[], readyNever: false, loadedNever: false, failNow: false, tileFeatures: 3, featureClass: "primary", queryFails: false, queries: 0,
+export const __maps = { mounts: 0, animations: [] as unknown[], readyNever: false, loadedNever: false, failNow: false, tileFeatures: 3, featureClass: "primary", queryFails: false, queries: 0,
   emit: (name: string) => { (__maps.lastProps?.[name] as (() => void) | undefined)?.(); }, lastProps: null as Record<string, unknown> | null, cameraProps: null as Record<string, unknown> | null };
 const toRegion = ([w, s, e, n]: number[]) => ({ latitude: (s + n) / 2, longitude: (w + e) / 2, latitudeDelta: Math.abs(n - s), longitudeDelta: Math.abs(e - w) });
 
 interface MapProps { children?: ReactNode; testID?: string; accessibilityLabel?: string; [k: string]: unknown }
 export const Map = forwardRef<unknown, MapProps>(function Map(props, ref) {
-  // round 2 (WS6): the native view missing or failing to initialise throws at render, as React Native does
-  if (__maps.throwOnRender) throw new Error("Invariant Violation: requireNativeComponent: 'MLRNMapView' was not found in the UIManager.");
   useImperativeHandle(ref, () => ({
     queryRenderedFeatures: async () => {
       __maps.queries++;

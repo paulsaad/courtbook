@@ -6,10 +6,7 @@
 export type Diagnostic = "google_return_no_code" | "google_return_wrong_place"
   /** WS1 (8 Dec): the server's payment status said "awaiting payment" while its latest attempt had succeeded (W3, Main's
    *  two-read status). The app shows Check, never Pay; this makes the server inconsistency visible instead of hidden. */
-  | "payment_status_contradiction"
-  /** Round 2 (16 Dec, F-R2-MAP-1 review): the map threw while drawing and the list was shown instead. Fixed text only
-   *  (the error itself is not sent): the one field signal that the map fails on a phone. */
-  | "map_render_failed";
+  | "payment_status_contradiction";
 let reporter: ((d: Diagnostic) => void) | null = null;
 export function setDiagnosticReporter(fn: ((d: Diagnostic) => void) | null) { reporter = fn; }
 export function diagnose(d: Diagnostic) { try { reporter?.(d); } catch { /* never let reporting break the screen */ } }

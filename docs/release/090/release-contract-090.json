@@ -7,15 +7,14 @@
     "appCode": "9a55ea86",
     "mobileTree": {
       "drafts": "3d7b64aaab1a2ec17f1d652ecf52b99ce9e2e39a",
-      "numbered": "cf2a9732a4ca5f5231a42cf20160cd09cfbd7ae7"
+      "numbered": "1ff96ceca1199cde89c83a9bb35b9e6852708846"
     },
     "requirementsSha256": {
       "drafts": "2254a6177606352ea103b4734ea29f74deb6866d293867e8a25683592152228b",
       "numbered": "8a15198705a354147f7c227a083839404c835660d56cd225770b79a4cbf86320"
     },
     "_appCode": "9a55ea86 = 3a8cd818 + the customer_removed note text (WS4); later commits on the branch are tests, tooling and documents",
-    "_mobileTree": "15 Dec: 66c156fa -> this tree by test-only changes (Jest teardown; compiled test-helper cache removed); app code still 9a55ea86; native fingerprints unchanged.",
-    "_mobileTree_c1": "16 Dec (combined candidate c1, #508): 1ff96cec -> cf2a9732 = #506 aux/090-ota-3 95a11186 (#502 + map error fallback F-R2-MAP-1), JavaScript only; native fingerprints unchanged per Aux (staging 858f6a5a / ios 36abc53a; manifest 8bc51445 / 76f56534) — Aux to confirm."
+    "_mobileTree": "15 Dec: 66c156fa -> this tree by test-only changes (Jest teardown; compiled test-helper cache removed); app code still 9a55ea86; native fingerprints unchanged."
   },
   "backend": {
     "pr": 467,
@@ -35,13 +34,12 @@
   },
   "main": {
     "reviewHead": "644103e4",
-    "srcTree": "3191357d",
-    "_note": "Main's half, verified by Aux on 15 Dec: 34510ed9:src = 789fb9a2 (#481 after #479's corrections). Main fills or corrects these by PR.",
-    "_srcTree_c1": "16 Dec (c1): c7df44b1 -> 3191357d = #500 fix/090-club-nav-access 7c1ce0f4 (staff bar shows only sections the viewer can open; fail-closed on a failed membership read). Website only."
+    "srcTree": "c7df44b1",
+    "_note": "Main's half, verified by Aux on 15 Dec: 34510ed9:src = 789fb9a2 (#481 after #479's corrections). Main fills or corrects these by PR."
   },
   "integrated": {
     "_note": "Trial merge prep-6 4e2ebc6d + app a1517d3d (m1_0126_verify_cases.sh: Main's side), 15 Dec. Pinned only when Main and Paul confirm the exact integrated commit; until then these are the rehearsal values.",
-    "srcTree": "3191357d",
+    "srcTree": "c7df44b1",
     "_srcTree": "Main's 789fb9a2 + the app's 9-line privacy-page map text (src/app/privacy/page.tsx); equals rc1 #484 3e72d115:src",
     "frozenCommit": null,
     "frozenTree": null,
@@ -52,8 +50,7 @@
       "commit": "3e72d1157072b0fd251ca07d3471e0d843b398cc",
       "tree": "aba813e4",
       "_note": "Main's proposed rc1 (int e7209cba + #481 34510ed9 release paths + a true merge of #483 81c34c16). Not frozen."
-    },
-    "_srcTree_c1": "16 Dec (c1): c7df44b1 + #500 = 3191357d (the privacy text is unchanged)."
+    }
   },
   "lostResponseFiles": "docs/release/ws7/verify-lost-response-files.sh (exactly four files; blob and sha256)",
   "native": {

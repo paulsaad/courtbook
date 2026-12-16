@@ -3,8 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import { allLoaded, loaded } from "@/lib/load";
 import PaymentsDashboard, { type Balance, type PaymentRow, type RefundRow, type Summary } from "@/components/PaymentsDashboard";
 import WorkNav from "@/components/WorkNav";
-import PortalShell, { Empty } from "@/components/club/PortalShell";
-import { can, type MyClub } from "@/lib/club/portal";
 
 export default async function StaffPayments({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ month?: string }> }) {
   const { slug } = await params;
@@ -23,16 +21,7 @@ export default async function StaffPayments({ params, searchParams }: { params: 
     supabase.rpc("club_balances"),
   ]), "this club's payments");
   const mine = ((summary ?? []) as Summary[]).filter((s) => s.club_id === club.id);
-  if (mine.length === 0) {
-    // 15 Dec (0.9.0 acceptance): online payments (payouts, refunds, monthly money) are the owner's (0140; the database
-    // answers a receptionist or a manager with nothing). Say so to a member, instead of "You are not staff".
-    const { data: clubsMine } = await supabase.rpc("my_clubs");
-    const myClubs = (clubsMine ?? []) as MyClub[];
-    const member = myClubs.find((c) => c.slug === slug);
-    if (member && !can(member.rank, "payments"))
-      return <PortalShell club={member} clubs={myClubs} active="payments" title="Online payments"><Empty title="Online payments are for the club's owner" /></PortalShell>;
-    return <main className="p-6">You are not staff at {club.name}.</main>;
-  }
+  if (mine.length === 0) return <main className="p-6">You are not staff at {club.name}.</main>;
 
   return (
     <>
