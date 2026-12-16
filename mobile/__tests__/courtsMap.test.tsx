@@ -8,13 +8,13 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn()
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}), notificationAsync: jest.fn(async () => {}), NotificationFeedbackType: { Success: "success" } }));
 jest.mock("expo-image", () => ({ Image: () => null }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-out" }) }));
-const mockLoc = { point: { latitude: 33.8886, longitude: 35.4955 } };
+const mockLoc = { point: { latitude: 33.8886, longitude: 35.4955 }, services: true };
 jest.mock("expo-location", () => ({
   Accuracy: { Low: 2 },
   getForegroundPermissionsAsync: async () => ({ status: "granted", canAskAgain: true }),
   requestForegroundPermissionsAsync: async () => ({ status: "granted", canAskAgain: true }),
   getCurrentPositionAsync: async () => ({ coords: mockLoc.point }),
-  hasServicesEnabledAsync: async () => true,
+  hasServicesEnabledAsync: async () => mockLoc.services,
 }));
 const mockStore = new Map<string, string>();
 jest.mock("expo-secure-store", () => ({ getItemAsync: async (k: string) => mockStore.get(k) ?? null, setItemAsync: async (k: string, v: string) => { mockStore.set(k, v); } }));
@@ -26,7 +26,10 @@ import { router } from "expo-router";
 import { supabase } from "../lib/supabase";
 import Courts from "../app/(tabs)/courts";
 import { __setSummaryFn } from "../lib/courtsList";
-import { VIEW_KEY } from "../lib/clubMap";
+import { LEBANON, VIEW_KEY } from "../lib/clubMap";
+import { __setStyleLoader, buildPinnedStyle } from "../lib/mapStylePinned";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { LIBERTY_STYLE, TILEJSON } = require("./fixtures/mapStyleLiberty");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { __maps } = require("@maplibre/maplibre-react-native");
 
@@ -38,14 +41,16 @@ let delay: Record<string, number> = {};
 let pointsFail = false;
 const sent: unknown[] = [];
 const POINTS = [{ id: "bey", lat: 33.8938, lng: 35.5018 }, { id: "tri", lat: 34.4367, lng: 35.8497 }, { id: "full", lat: 34.12, lng: 35.65 }];
+let mockPoints: { id: string; lat: number; lng: number }[] = POINTS;
 function wrap(children: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 beforeEach(() => {
   __setSummaryFn(false);
-  sent.length = 0; mockStore.clear(); pointsFail = false; delay = {};
-  __maps.mounts = 0; __maps.readyNever = false; __maps.loadedNever = false; __maps.failNow = false; __maps.tileFeatures = 3; __maps.featureClass = "primary"; __maps.queryFails = false; __maps.queries = 0; __maps.animations.length = 0; onlineManager.setOnline(true);
+  sent.length = 0; mockStore.clear(); pointsFail = false; delay = {}; mockPoints = POINTS;
+  mockLoc.point = { latitude: 33.8886, longitude: 35.4955 }; mockLoc.services = true;
+  __maps.throwOnRender = false; __maps.mounts = 0; __maps.readyNever = false; __maps.loadedNever = false; __maps.failNow = false; __maps.tileFeatures = 3; __maps.featureClass = "primary"; __maps.queryFails = false; __maps.queries = 0; __maps.animations.length = 0; onlineManager.setOnline(true);
   (router.push as jest.Mock).mockReset();
   rows = {
     all: [slot("bey", "Beirut Club"), slot("tri", "Tripoli Club", "tennis"), slot("full", "Full Club", "padel", 30), slot("nopoint", "Hill Club")],
@@ -66,7 +71,7 @@ beforeEach(() => {
     select: (cols: string) => ({
       // awaited directly: the club points read; chained with .in(): the list's logos read (WS3), counted apart
       eq: (c: string, v: unknown) => ({
-        then: (res: (x: unknown) => unknown, rej?: (e: unknown) => unknown) => { sent.push(["from", t, cols, c, v]); return Promise.resolve(pointsFail ? { data: null, error: { message: "offline" } } : { data: POINTS, error: null }).then(res, rej); },
+        then: (res: (x: unknown) => unknown, rej?: (e: unknown) => unknown) => { sent.push(["from", t, cols, c, v]); return Promise.resolve(pointsFail ? { data: null, error: { message: "offline" } } : { data: mockPoints, error: null }).then(res, rej); },
         in: async () => { sent.push(["logos", t]); return { data: [], error: null }; },
       }),
       in: async () => ({ data: [], error: null }),
@@ -144,7 +149,7 @@ describe("stale answers, failures, privacy", () => {
     expect(screen.queryByLabelText("Beirut Club, free times from 18:00")).toBeNull();
     expect(screen.queryByLabelText("Full Club, no free times on this day")).toBeNull();
   });
-  it("WS4 no club matches the chosen sport: no marker, the map says so in words, and List shows the same empty answer", async () => {
+  it("WS4 no club matches the chosen sport: no marker, the map (Lebanon) still shows and says so in words, and List shows the same empty answer", async () => {
     mockStore.set(VIEW_KEY, "map");
     rows.tennis = [];
     await render(wrap(<Courts />));
@@ -152,9 +157,10 @@ describe("stale answers, failures, privacy", () => {
     await fireEvent.press(await screen.findByText("Tennis"));
     await fireEvent.press(screen.getByTestId("map-filters-done"));
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
-    expect(screen.queryByLabelText(/free times/)).toBeNull();
+    expect(screen.queryAllByTestId(/^map-marker-/)).toHaveLength(0);             // the map's own label also says "free times"
     expect(screen.getByText("No clubs match these choices. Try another day, sport or area.")).toBeTruthy();
-    expect(screen.queryByTestId("map-area")).toBeNull();                         // nothing empty is drawn as a map
+    expect(await layout()).toBeTruthy();                                         // 16 Dec (WS1): the map is drawn even with no club
+    expect(screen.queryAllByTestId(/^map-marker-/)).toHaveLength(0);
     await fireEvent.press(screen.getByRole("tab", { name: "List" }));
     expect(await screen.findByText(/No clubs|Nothing free/)).toBeTruthy();       // the list gives the same empty answer
   });
@@ -172,12 +178,17 @@ describe("stale answers, failures, privacy", () => {
     expect(screen.queryByTestId("map-preview")).toBeNull();
     expect(screen.getByLabelText("Tripoli Club, free times from 18:00")).toBeTruthy();
   });
-  it("club locations fail to load: the map says so and offers the list", async () => {
+  it("club locations fail to load: the map is still drawn (no marker), says so, and Try again brings the markers", async () => {
     pointsFail = true;
     mockStore.set(VIEW_KEY, "map");
     await render(wrap(<Courts />));
-    await fireEvent.press(await screen.findByText("Show the list"));
-    expect(await screen.findByText("Beirut Club")).toBeTruthy();
+    expect(await screen.findByTestId("map-points-error")).toBeTruthy();
+    await layout();
+    expect(screen.queryAllByTestId(/^map-marker-/)).toHaveLength(0);
+    pointsFail = false;
+    await fireEvent.press(screen.getByTestId("map-points-retry"));
+    expect(await screen.findByLabelText("Beirut Club, free times from 18:00")).toBeTruthy();
+    expect(screen.queryByTestId("map-points-error")).toBeNull();
   });
   it("the map provider never becomes ready (no tiles, no connection): after 20 s the list is shown with a note", async () => {
     jest.useFakeTimers();
@@ -700,6 +711,390 @@ describe("13 Dec (Paul): Map mode folds the filters into one bar; the map is the
       const { probeBoxes, usefulCount } = require("../lib/mapHealth");
       expect(probeBoxes(390, 400)).toHaveLength(5);
       expect(usefulCount([{ properties: { class: "primary" } }, { properties: { class: "ocean" } }, { properties: { class: "town" } }, { properties: null }])).toBe(2);
+    } finally { jest.useRealTimers(); }
+  });
+});
+
+// 16 Dec (Paul, WS1): on both phones Courts → Map showed filters, text and the demo club, but no map: the map was only
+// drawn when at least one club had a map point, and staging's only club has none. The map is now always drawn.
+const startRegion = () => {
+  const b = (__maps.cameraProps?.initialViewState as { bounds: number[] }).bounds;
+  return { latitude: (b[1] + b[3]) / 2, longitude: (b[0] + b[2]) / 2 };
+};
+describe("WS1 the map is always drawn, on Lebanon by default", () => {
+  it("staging's case: the one club has no map point → the map is drawn on Lebanon, no marker, and the club is listed under it", async () => {
+    rows.all = [slot("nopoint", "Demo Club")];
+    mockPoints = [];
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    expect(await layout()).toBeTruthy();
+    expect(startRegion().latitude).toBeCloseTo(LEBANON.latitude, 1);
+    expect(startRegion().longitude).toBeCloseTo(LEBANON.longitude, 1);
+    expect(screen.queryAllByTestId(/^map-marker-/)).toHaveLength(0);
+    expect(screen.getByTestId("map-none-placed").props.children).toBe("The club that matches isn't on the map yet: listed under the map.");
+    await fireEvent.press(screen.getByTestId("map-unplaced-nopoint"));
+    expect(router.push).toHaveBeenCalled();
+  });
+  it("outside Lebanon with Near me on: the map shows all of Lebanon, says why, and the markers are there", async () => {
+    mockLoc.point = { latitude: 48.8566, longitude: 2.3522 };
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    await fireEvent.press(screen.getByTestId("near-me"));
+    expect(await screen.findByTestId("map-outside")).toBeTruthy();
+    expect(screen.getByTestId("rn-map")).toBeTruthy();
+    expect(screen.getByLabelText("Beirut Club, free times from 18:00")).toBeTruthy();
+    expect(screen.queryByLabelText("Your approximate location")).toBeNull();   // a point abroad is never drawn
+  });
+  it("location services off: Near me says so, and the map is still drawn with its markers", async () => {
+    mockLoc.services = false;
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    await fireEvent.press(screen.getByTestId("near-me"));
+    expect(await screen.findByTestId("near-note")).toBeTruthy();
+    expect(screen.getByTestId("rn-map")).toBeTruthy();
+    expect(screen.getByLabelText("Tripoli Club, free times from 18:00")).toBeTruthy();
+  });
+  it("while the clubs load, the map is already drawn and says it is loading; the markers arrive after", async () => {
+    delay.all = 300;
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    expect(await screen.findByTestId("map-loading")).toBeTruthy();
+    expect(await layout()).toBeTruthy();
+    expect(await screen.findByLabelText("Beirut Club, free times from 18:00", {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.queryByTestId("map-loading")).toBeNull();
+  });
+  it("the List/Map switch is the first control in List mode too (where it is in Map mode)", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Beirut Club");
+    // the testIDs in screen order (a depth-first walk of the rendered tree, children only)
+    const ids: string[] = [];
+    type N = { props?: { testID?: string }; children?: (N | string)[] | null };
+    const walk = (n: N | N[] | string | null) => {
+      if (!n || typeof n === "string") return;
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (n.props?.testID) ids.push(n.props.testID);
+      (n.children ?? []).forEach(walk);
+    };
+    walk(screen.toJSON() as unknown as N);
+    expect(ids).toContain("courts-view");
+    expect(ids.indexOf("courts-view")).toBeLessThan(ids.indexOf("courts-search"));
+  });
+});
+
+// Independent review of the candidate (16 Dec): M1 first view, M2/M3 a failed read is never shown as "empty".
+describe("review M1-M3: the first view and failed reads in Map mode", () => {
+  const frames = () => __maps.animations.filter((a: unknown) => typeof a === "object" && a !== null && "latitudeDelta" in (a as object)) as { latitude: number; longitude: number; latitudeDelta: number }[];
+  it("M1 the clubs arrive after the map opened (on Lebanon): it frames them once, like opening after them", async () => {
+    delay = { all: 300 };
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    expect((__maps.cameraProps?.initialViewState as { bounds: number[] }).bounds).toBeTruthy();
+    await screen.findByLabelText("Beirut Club, free times from 18:00", {}, { timeout: 2000 });
+    const f = frames();
+    expect(f.length).toBe(1);
+    expect(f[0].latitudeDelta).toBeLessThan(LEBANON.latitudeDelta);     // framed on the clubs, not all of Lebanon
+    expect(f[0].latitude).toBeGreaterThan(33.85); expect(f[0].latitude).toBeLessThan(34.5);
+  });
+  it("M1 the person zoomed before the clubs arrived: their view is kept (no jump)", async () => {
+    delay = { all: 300 };
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    await fireEvent.press(screen.getByTestId("map-zoom-in"));
+    const before = frames().length;
+    await screen.findByLabelText("Beirut Club, free times from 18:00", {}, { timeout: 2000 });
+    expect(frames().length).toBe(before);
+  });
+  it("M1 no club has a point: nothing moves; the map stays on Lebanon", async () => {
+    rows.all = [slot("nopoint", "Demo Club")];
+    mockPoints = [];
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    await screen.findByTestId("map-none-placed");
+    expect(frames()).toEqual([]);
+  });
+  it("M2 the club list cannot be read: the error, and no 'No clubs match' or 'Loading' beside it", async () => {
+    rpc.mockImplementation(async (fn: string) => (fn === "club_day_slots" ? { data: null, error: { message: "internal_error", code: "XX000" } } : { data: [], error: null }));
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    expect(await screen.findByText("Try again")).toBeTruthy();
+    expect(screen.queryByTestId("map-empty")).toBeNull();
+    expect(screen.queryByTestId("map-loading")).toBeNull();
+    expect(screen.queryByTestId("map-none-placed")).toBeNull();
+  });
+  it("M3 the locations cannot be read: no claim that the clubs have no map point", async () => {
+    pointsFail = true;
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    expect(await screen.findByTestId("map-points-error")).toBeTruthy();
+    expect(screen.queryByTestId("map-none-placed")).toBeNull();
+    expect(screen.queryByTestId("map-unplaced-hint")).toBeNull();
+    expect(screen.queryByText(/no map point/)).toBeNull();
+    expect(screen.getByText(/locations not loaded/)).toBeTruthy();
+  });
+});
+
+// Second independent review (16 Dec): the style arriving after the clubs, and zero clubs with the locations failing.
+describe("second review: style after the clubs; zero clubs while locations fail", () => {
+  const frames = () => __maps.animations.filter((a: unknown) => typeof a === "object" && a !== null && "latitudeDelta" in (a as object)) as { latitude: number; latitudeDelta: number }[];
+  it("the map's style arrives AFTER the clubs (first open of a session): the clubs are still framed once the map exists", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    __setStyleLoader(() => gate.then(() => buildPinnedStyle(async (u: string) => ({ ok: true, json: async () => (u.endsWith("/styles/liberty") ? LIBERTY_STYLE : TILEJSON[u]) }))));
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await fireEvent(screen.getByTestId("map-area"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+    await screen.findByText(/Beirut Club/, {}, { timeout: 2000 }).catch(() => null);
+    await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+    expect(screen.queryByTestId("rn-map")).toBeNull();            // no map drawn yet: nothing may be "framed" yet
+    expect(frames()).toEqual([]);
+    await act(async () => { release(); await gate; await new Promise((r) => setTimeout(r, 50)); });
+    expect(await screen.findByTestId("rn-map")).toBeTruthy();
+    // either the map opened framed on the clubs, or it moved there once: never left on all of Lebanon
+    const b = (__maps.cameraProps?.initialViewState as { bounds: number[] }).bounds;
+    const openedOnClubs = Math.abs(b[3] - b[1]) < LEBANON.latitudeDelta;
+    expect(openedOnClubs || frames().length === 1).toBe(true);
+  });
+  it("zero clubs match and the locations failed: 'No clubs match' is still said (known without locations)", async () => {
+    rows.all = [];
+    pointsFail = true;
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    expect(await screen.findByTestId("map-empty")).toBeTruthy();
+    expect(screen.getByTestId("map-points-error")).toBeTruthy();
+  });
+});
+
+// Round 2, WS6 (16 Dec): the map's remaining failure modes that can be examined without the phones. Nothing here is
+// native evidence: MapLibre is the Jest stand-in; what is proven is how OUR code reacts to each condition.
+describe("WS6 map lifecycle and failure modes", () => {
+  const markers = () => screen.queryAllByTestId(/^mlmarker-/).length;
+  it("one mapped club: one marker; the map frames it", async () => {
+    mockPoints = [{ id: "bey", lat: 33.8938, lng: 35.5018 }];
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    expect(await screen.findByLabelText("Beirut Club, free times from 18:00")).toBeTruthy();
+    expect(markers()).toBe(1);
+  });
+  it("invalid coordinates (NaN, strings, 0/0, outside Lebanon, swapped) are never drawn; those clubs stay reachable under the map", async () => {
+    mockPoints = [{ id: "bey", lat: Number.NaN, lng: 35.5 }, { id: "tri", lat: 0, lng: 0 }, { id: "full", lat: 48.85, lng: 2.35 }] as never;
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    await screen.findByTestId("map-none-placed");
+    expect(markers()).toBe(0);
+    expect(screen.getByTestId("map-unplaced-bey")).toBeTruthy();
+    expect(screen.getByTestId("map-unplaced-tri")).toBeTruthy();
+  });
+  it("List ↔ Map ten times: one map per Map visit, no failure reported later by a map that is gone", async () => {
+    jest.useFakeTimers();
+    try {
+      await render(wrap(<Courts />));
+      await act(async () => { jest.advanceTimersByTime(50); });
+      for (let i = 0; i < 10; i++) {
+        await fireEvent.press(screen.getByText("Map"));
+        await act(async () => { jest.advanceTimersByTime(50); });
+        await fireEvent(screen.getByTestId("map-area"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+        await act(async () => { jest.advanceTimersByTime(50); });
+        await fireEvent.press(screen.getByText("List"));
+        await act(async () => { jest.advanceTimersByTime(50); });
+      }
+      expect(__maps.mounts).toBe(10);
+      await fireEvent.press(screen.getByText("Map"));
+      await act(async () => { jest.advanceTimersByTime(100); });
+      await fireEvent(screen.getByTestId("map-area"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+      await act(async () => { jest.advanceTimersByTime(25_000); });   // the 10 earlier maps' 20 s timeouts would fire now
+      expect(screen.queryByTestId("map-failed")).toBeNull();
+    } finally { jest.useRealTimers(); }
+  });
+  // a filter changed while the clubs load: already proven above ("switching sport while the first answer is still coming")
+  it("the map style cannot be loaded (provider set-up fails before any tile): the list at once, with the map's note", async () => {
+    __setStyleLoader(() => Promise.reject(new Error("style blocked")));
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout().catch(() => null);
+    expect(await screen.findByTestId("map-failed")).toBeTruthy();
+    expect(screen.getByText("Beirut Club")).toBeTruthy();
+  });
+  it("offline while on Map: no map, the offline note and the list; back online: the map is drawn again by itself", async () => {
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await layout();
+    await act(async () => { onlineManager.setOnline(false); });
+    expect(await screen.findByTestId("map-offline")).toBeTruthy();
+    expect(screen.queryByTestId("rn-map")).toBeNull();
+    const mounts = __maps.mounts;
+    await act(async () => { onlineManager.setOnline(true); });
+    await fireEvent(screen.getByTestId("map-area"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+    expect(await screen.findByTestId("rn-map")).toBeTruthy();
+    expect(__maps.mounts).toBe(mounts + 1);
+  });
+  // F-R2-MAP-1 (fixed here): a map that throws when created falls back to the list instead of taking Courts down
+  it("the native map view throws when created: Courts falls back to the list with 'Try the map again' (no crash)", async () => {
+    __maps.throwOnRender = true;
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      mockStore.set(VIEW_KEY, "map");
+      await render(wrap(<Courts />));
+      const area = screen.queryByTestId("map-area");   // the map may already have been created (and thrown) on first render
+      if (area) await fireEvent(area, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+      expect(await screen.findByTestId("map-failed")).toBeTruthy();
+      expect(screen.getByText("Beirut Club")).toBeTruthy();
+      // and "Try the map again" builds a new map (here it works again)
+      __maps.throwOnRender = false;
+      await fireEvent.press(screen.getByTestId("map-retry"));
+      await fireEvent(await screen.findByTestId("map-area"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+      expect(await screen.findByTestId("rn-map")).toBeTruthy();
+      expect(screen.queryByTestId("map-failed")).toBeNull();
+    } finally { spy.mockRestore(); }
+  });
+  it("the boundary holds the map only, reports one fixed diagnostic per catch, and a map that keeps throwing fails again once per retry (no loop)", async () => {
+    // only the map is inside the boundary (an error anywhere else in Courts is not caught by it)
+    const src = (require("node:fs") as typeof import("node:fs")).readFileSync(require("node:path").join(__dirname, "../app/(tabs)/courts.tsx"), "utf8");
+    const inside = src.match(/<MapErrorBoundary key=\{[^}]*\} onError=\{\(\) => setMapFailed\("style"\)\}>([\s\S]*?)<\/MapErrorBoundary>/);
+    expect(inside).not.toBeNull();
+    expect(inside![1].trim()).toMatch(/^<ClubMap [\s\S]*\/>$/);
+    expect(inside![1].match(/<[A-Z][A-Za-z]* /g)).toEqual(["<ClubMap "]);   // one element: the map
+    expect(src.match(/<MapErrorBoundary/g)).toHaveLength(1);
+    const { setDiagnosticReporter } = require("../lib/diagnostics") as typeof import("../lib/diagnostics");
+    const seen: string[] = [];
+    setDiagnosticReporter((d) => seen.push(d));
+    __maps.throwOnRender = true;
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      mockStore.set(VIEW_KEY, "map");
+      await render(wrap(<Courts />));
+      const area = screen.queryByTestId("map-area");
+      if (area) await fireEvent(area, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+      expect(await screen.findByTestId("map-failed")).toBeTruthy();
+      expect(seen).toEqual(["map_render_failed"]);
+      await fireEvent.press(screen.getByTestId("map-retry"));       // still throwing: fails once more, then stays
+      const again = screen.queryByTestId("map-area");
+      if (again) await fireEvent(again, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+      expect(await screen.findByTestId("map-failed")).toBeTruthy();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(seen).toEqual(["map_render_failed", "map_render_failed"]);
+      expect(screen.getByText("Beirut Club")).toBeTruthy();
+    } finally { spy.mockRestore(); setDiagnosticReporter(null); }
+  });
+});
+
+// Reviewer acceptance of #506 (16 Dec): the whole sequence, with a deliberately throwing map (the Jest stand-in's Map
+// throws at render while __maps.throwOnRender is set). What this proves is how OUR code reacts to a JavaScript error
+// thrown while the map renders. It proves nothing about tiles (see the style/timeout cases) or about a native crash
+// (that ends the process; no JavaScript boundary can catch it, and nothing here claims to).
+describe("#506 acceptance: map JavaScript failure → list → Try the map again → recovery", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { MapErrorBoundary } = require("../components/MapErrorBoundary") as typeof import("../components/MapErrorBoundary");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { setDiagnosticReporter } = require("../lib/diagnostics") as typeof import("../lib/diagnostics");
+  let seen: string[] = [];
+  let quiet: jest.SpyInstance;
+  const boundaries = new Set<unknown>();
+  let renderSpy: jest.SpyInstance;
+  beforeEach(() => {
+    __setStyleLoader(() => buildPinnedStyle(async (u: string) => ({ ok: true, json: async () => (u.endsWith("/styles/liberty") ? LIBERTY_STYLE : TILEJSON[u]) }) as never));
+    seen = []; setDiagnosticReporter((d) => seen.push(d));
+    quiet = jest.spyOn(console, "error").mockImplementation(() => {});
+    boundaries.clear();
+    // every boundary instance that renders, and whether it rendered in the failed state
+    renderSpy = jest.spyOn(MapErrorBoundary.prototype, "render").mockImplementation(function (this: InstanceType<typeof MapErrorBoundary>) {
+      boundaries.add(this);
+      return this.state.failed ? null : this.props.children;
+    });
+  });
+  afterEach(() => { setDiagnosticReporter(null); quiet.mockRestore(); renderSpy.mockRestore(); });
+  const area = async () => { const a = screen.queryByTestId("map-area"); if (a) await fireEvent(a, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 520 } } }); };
+  const failedShown = async () => {
+    expect(await screen.findByTestId("map-failed")).toBeTruthy();
+    expect(screen.queryByTestId("rn-map")).toBeNull();
+    expect(screen.getByText("Beirut Club")).toBeTruthy();                 // the club list is there and usable
+    expect(screen.getByTestId("map-retry")).toBeTruthy();
+  };
+
+  it("1+2: fails → list; retry while still failing → list again (a NEW boundary each time); retry after the cause is gone → the map draws", async () => {
+    __maps.throwOnRender = true;
+    mockStore.set(VIEW_KEY, "map");
+    await render(wrap(<Courts />));
+    await area();
+    await failedShown();
+    expect(seen).toEqual(["map_render_failed"]);
+    const first = [...boundaries];
+    expect(first).toHaveLength(1);
+    expect((first[0] as { state: { failed: boolean } }).state.failed).toBe(true);
+    for (let i = 2; i <= 4; i++) {                                         // repeated failures stay recoverable
+      await fireEvent.press(screen.getByTestId("map-retry"));
+      await area();
+      await failedShown();
+      expect(seen).toHaveLength(i);                                         // exactly one report per attempt: no loop
+      expect(boundaries.size).toBe(i);                                      // retry mounted a fresh boundary
+    }
+    const before = new Set(boundaries);
+    __maps.throwOnRender = false;                                           // the cause goes away
+    const mounts = __maps.mounts;
+    await fireEvent.press(screen.getByTestId("map-retry"));
+    await area();
+    expect(await screen.findByTestId("rn-map")).toBeTruthy();
+    expect(screen.queryByTestId("map-failed")).toBeNull();
+    expect(__maps.mounts).toBe(mounts + 1);
+    const fresh = [...boundaries].filter((b) => !before.has(b));
+    expect(fresh).toHaveLength(1);
+    expect((fresh[0] as { state: { failed: boolean } }).state.failed).toBe(false);
+    expect(await screen.findByLabelText("Beirut Club, free times from 18:00")).toBeTruthy();   // markers are drawn
+    expect(seen).toHaveLength(4);                                           // nothing reported for the good map
+  });
+
+  it("4: Map mode is remembered across reopening Courts; with a map that keeps throwing, every reopen shows the list (never a crash, never a loop) and List is one tap", async () => {
+    __maps.throwOnRender = true;
+    mockStore.set(VIEW_KEY, "map");
+    for (let open = 1; open <= 3; open++) {                                 // three app launches / Courts visits
+      const r = await render(wrap(<Courts />));
+      await area();
+      await failedShown();
+      expect(seen).toHaveLength(open);
+      await r.unmount();
+    }
+    expect(mockStore.get(VIEW_KEY)).toBe("map");                            // the remembered choice is not what traps anyone
+    await render(wrap(<Courts />));
+    await area();
+    await failedShown();
+    await fireEvent.press(screen.getByText("List"));
+    expect(screen.queryByTestId("map-failed")).toBeNull();
+    expect(screen.getByText("Beirut Club")).toBeTruthy();
+    expect(mockStore.get(VIEW_KEY)).toBe("list");
+    // and once the cause is gone, the next visit to Map draws it
+    __maps.throwOnRender = false;
+    await fireEvent.press(screen.getByText("Map"));
+    await area();
+    expect(await screen.findByTestId("rn-map")).toBeTruthy();
+  });
+
+  it("3: the three kinds are told apart — a JavaScript throw reports 'map_render_failed'; a style/tile failure and a load timeout show the same list but report nothing", async () => {
+    // style or tiles: MapLibre says it failed (onDidFailLoadingMap) — handled by ClubMap's health, not by the boundary
+    __maps.failNow = true;
+    mockStore.set(VIEW_KEY, "map");
+    const a = await render(wrap(<Courts />));
+    await area();
+    await failedShown();
+    expect(seen).toEqual([]);
+    expect(boundaries.size).toBe(1);
+    expect(([...boundaries][0] as { state: { failed: boolean } }).state.failed).toBe(false);   // the boundary caught nothing
+    await a.unmount();
+    // nothing drawn within 20 s: the load timeout — also ClubMap's health, not the boundary
+    __maps.failNow = false; __maps.loadedNever = true; __maps.tileFeatures = 0;
+    jest.useFakeTimers();
+    try {
+      await render(wrap(<Courts />));
+      await act(async () => { jest.advanceTimersByTime(50); });
+      await area();
+      await act(async () => { jest.advanceTimersByTime(20_500); });
+      expect(screen.getByTestId("map-failed")).toBeTruthy();
+      expect(seen).toEqual([]);
     } finally { jest.useRealTimers(); }
   });
 });
