@@ -17,6 +17,8 @@ q -d $DB -c "update clubs set payment_mode = 'at_desk' where slug = 'batroun'" >
 # DRAFTS=0140 stops after the roles draft (cancel_cause.sh puts 0.8.0-era rows in, then applies 0141 itself)
 DRAFT_LIST="supabase/drafts/0140_club_roles.sql supabase/drafts/0141_club_money.sql supabase/drafts/0142_club_portal_reads.sql supabase/drafts/0143_club_desk.sql"
 [ "${DRAFTS:-all}" = 0140 ] && DRAFT_LIST="supabase/drafts/0140_club_roles.sql"
+# DRAFT_0144=1 adds the internal-helper grants draft (sec/090-helper-grants; prove the suites with it applied)
+[ "${DRAFT_0144:-}" = 1 ] && DRAFT_LIST="$DRAFT_LIST supabase/drafts/0144_internal_helper_grants.sql"
 for f in $DRAFT_LIST; do
   q -d $DB -1 -f "$f" >/dev/null 2>&1 || { echo "draft failed: $f"; q -d $DB -1 -f "$f" 2>&1 | grep -m3 ERROR; exit 1; }
 done
