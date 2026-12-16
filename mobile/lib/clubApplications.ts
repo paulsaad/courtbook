@@ -32,8 +32,10 @@ export type ApplicationFields = Partial<{
   declaration: boolean;
 }>;
 
-type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
-const defaultRpc: Rpc = (fn, args) => supabase.rpc(fn, args);
+/** The client the calls go through: the app's supabase by default, a test's own signed-in client otherwise. Every call
+ *  is written `c.rpc("literal name", { literal keys })`, so the stage-compatibility checker reads each one directly. */
+export type RpcClient = { rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }> };
+const defaultRpc: RpcClient = supabase as unknown as RpcClient;
 type TownNames = (ids: string[]) => Promise<Map<string, string>>;
 const defaultTowns: TownNames = async (ids) => {
   if (!ids.length) return new Map();
@@ -65,13 +67,13 @@ export function fromServer(x: Record<string, unknown>, towns: Map<string, string
 /** "unavailable": the server has no registration yet (0151 not applied): the app says so instead of failing. */
 export type ApplicationsRead = { kind: "ok"; value: ClubApplication[] } | { kind: "unavailable" };
 
-export async function readMyApplications(rpc: Rpc = defaultRpc, towns: TownNames = defaultTowns): Promise<ApplicationsRead> {
-  const { data, error } = await rpc("my_club_applications", {});
+export async function readMyApplications(c: RpcClient = defaultRpc, towns: TownNames = defaultTowns): Promise<ApplicationsRead> {
+  const { data, error } = await c.rpc("my_club_applications", {});
   if (error) { if (isMissingFunction(error)) return { kind: "unavailable" }; throw error; }
   // the list is a summary; each application's own fields come from my_club_application (the 10 most recent)
   const ids = ((Array.isArray(data) ? data : []) as { id: string }[]).slice(0, 10).map((r) => r.id);
   const full = await Promise.all(ids.map(async (id) => {
-    const r = await rpc("my_club_application", { p_id: id });
+    const r = await c.rpc("my_club_application", { p_id: id });
     if (r.error) throw r.error;
     return r.data as Record<string, unknown> | null;
   }));
@@ -138,7 +140,7 @@ type Saved = { id: string; status: ApplicationStatus; revision: number; missing:
  * in order. The first save carries the request id: a retry after a lost answer continues the same draft. Each step
  * carries the revision the phone last saw, for the edit check agreed with Main (ignored until 0150 adds it).
  */
-export async function saveApplication(rpc: Rpc, a: { id: string | null; revision: number | null; request: string }, f: ApplicationFields): Promise<Saved> {
+export async function saveApplication(c: RpcClient, a: { id: string | null; revision: number | null; request: string }, f: ApplicationFields): Promise<Saved> {
   const rev = (r: number | null) => (r === null ? {} : { revision: r });
   const claim = f.kind === "claim";
   // literal names: release/requirements.json lists every function the app calls, read from the literal rpc names in the source
@@ -146,25 +148,25 @@ export async function saveApplication(rpc: Rpc, a: { id: string | null; revision
     sports: f.sports ?? [], description: f.description ?? "", ...(a.id ? rev(a.revision) : { request_id: a.request }) };
   let s1: Saved;
   try {
-    s1 = check<Saved>(await rpc("club_application_save", { p_id: a.id, p_step: 1, p_data: step1 }));
+    s1 = check<Saved>(await c.rpc("club_application_save", { p_id: a.id, p_step: 1, p_data: step1 }));
   } catch (e) {
     // two first saves with one request id at the same moment (double tap, retry): 0150 answers the loser
     // application_already_open; once the winner has committed, the same call finds the draft by its request id
     if (a.id || !(e instanceof ApplicationError) || e.code !== "application_already_open") throw e;
-    s1 = check<Saved>(await rpc("club_application_save", { p_id: null, p_step: 1, p_data: step1 }));
+    s1 = check<Saved>(await c.rpc("club_application_save", { p_id: null, p_step: 1, p_data: step1 }));
   }
-  const s2 = check<Saved>(await rpc("club_application_save", { p_id: s1.id, p_step: 2, p_data: {
+  const s2 = check<Saved>(await c.rpc("club_application_save", { p_id: s1.id, p_step: 2, p_data: {
     town_id: f.town_id ?? "", address: f.address ?? "", lat: f.lat ?? "", lng: f.lng ?? "", phone: f.phone ?? "", email: f.email ?? "",
     website: f.website ?? "", social: f.social ?? "", ...rev(s1.revision) } }));
-  return check<Saved>(await rpc("club_application_save", { p_id: s2.id, p_step: 3, p_data: {
+  return check<Saved>(await c.rpc("club_application_save", { p_id: s2.id, p_step: 3, p_data: {
     applicant_name: f.applicant_name ?? "", applicant_phone: f.applicant_phone ?? "", relationship: f.relationship ?? "",
     verification_method: f.verification_method ?? "", evidence: f.evidence ?? "", declaration: f.declaration === true, ...rev(s2.revision) } }));
 }
-export async function submitApplication(rpc: Rpc, a: { id: string; revision: number }) {
-  return check<{ status: ApplicationStatus; revision: number; replayed: boolean }>(await rpc("club_application_submit", { p_id: a.id, p_revision: a.revision }));
+export async function submitApplication(c: RpcClient, a: { id: string; revision: number }) {
+  return check<{ status: ApplicationStatus; revision: number; replayed: boolean }>(await c.rpc("club_application_submit", { p_id: a.id, p_revision: a.revision }));
 }
-export async function withdrawApplication(rpc: Rpc, id: string) {
-  return check<string>(await rpc("club_application_withdraw", { p_id: id }));
+export async function withdrawApplication(c: RpcClient, id: string) {
+  return check<string>(await c.rpc("club_application_withdraw", { p_id: id }));
 }
 
 /** Mutations re-read the applications; a refusal because the application changed elsewhere re-reads it too. */
@@ -231,9 +233,9 @@ export function fieldsFrom(a: ClubApplication | null): ApplicationFields {
 
 /** Clubs that can be claimed (0150: real, in service, without an owner), filtered on the phone by name. */
 export type ClaimableClub = { slug: string; name: string; town: string | null };
-export async function searchClubsToClaim(q: string, rpc: Rpc = defaultRpc): Promise<ClaimableClub[]> {
+export async function searchClubsToClaim(q: string, c: RpcClient = defaultRpc): Promise<ClaimableClub[]> {
   const term = q.trim().toLowerCase();
   if (term.length < 2) return [];
-  const list = check<ClaimableClub[]>(await rpc("claimable_clubs", {}));
+  const list = check<ClaimableClub[]>(await c.rpc("claimable_clubs", {}));
   return (list ?? []).filter((c) => c.name.toLowerCase().includes(term)).slice(0, 8);
 }

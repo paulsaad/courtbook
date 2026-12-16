@@ -36,8 +36,19 @@ jobs:
         run: |
           python3 -m pip install --quiet --disable-pip-version-check pillow==12.3.0
           python3 e2e/photos/make_fixtures.py /tmp/matchslot-photo-fixtures
+      # Paul (16 Dec): the localdb suites (the app's own calls on a REAL database at s8 + this tree's s9 0150–0153) run here,
+      # never skipped. A local PostgreSQL, the pg driver, a superuser role for the runner, and the s8 template.
+      - name: Local PostgreSQL and the localdb template (s8 + fixture; each suite applies s9 itself)
+        working-directory: .
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -Atc "select version()"
+          sudo -u postgres createuser -s "$(whoami)" 2>/dev/null || true
+          mkdir -p /tmp/pgdeps && (cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          PSQL="sudo -u postgres psql" bash mobile/__tests__/fixtures/localdb/build-template.sh club090_aux
+          echo "PGUSER=$(whoami)" >> "$GITHUB_ENV"
       - name: Unit tests
-        env: { REQUIRE_HISTORY: "1", REQUIRE_PHOTO_FIXTURES: "1" }
+        env: { REQUIRE_HISTORY: "1", REQUIRE_PHOTO_FIXTURES: "1", LOCAL_DB: club090_aux, PG_MODULE: /tmp/pgdeps/node_modules }
         run: npm test -- --ci
       # Test-run clean-up (throwaway PostgreSQL): the demo club's payment mode is restored only from the
       # run's own record (P1); only the run's own account is deleted; one shared concurrency group.

@@ -13,8 +13,9 @@
  * - a "network" switch: `cut` makes the next calls fail before or AFTER reaching the database (a lost answer: the
  *   transaction commits, the app gets a network error), to test uncertainty handling against real state.
  */
-// Main's CI finding (16 Dec, B1): the pg driver is loaded only when a local database is named (LOCAL_DB). Without it
-// (the Mobile checks job has neither the driver nor a database) every localdb suite is skipped, never failed.
+// The pg driver is loaded only when a local database is named (LOCAL_DB): in CI it always is (mobile-checks.yml builds
+// the template and installs the driver), and dbName() fails a CI run without it; a developer machine without a
+// database skips these suites.
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any
 const pg: any = process.env.LOCAL_DB ? require(process.env.PG_MODULE ? `${process.env.PG_MODULE}/pg` : "/tmp/pgdeps/node_modules/pg") : null;
 
@@ -25,6 +26,8 @@ export type Cut = "none" | "before" | "after";
 
 export function dbName(): string | null {
   const n = process.env.LOCAL_DB;
+  // Paul (16 Dec): in CI these suites RUN against the real database; a missing database there is a failure, never a skip
+  if (!n && process.env.CI) throw new Error("LOCAL_DB is not set in CI: the localdb suites must run against the template database (mobile-checks.yml builds it)");
   if (!n) return null;
   if (!/^(club090|aux)[a-z0-9_]*$/.test(n)) throw new Error(`refusing LOCAL_DB=${n}: scratch databases only`);
   return n;

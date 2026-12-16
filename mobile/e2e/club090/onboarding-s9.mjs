@@ -20,7 +20,7 @@ const ok = (id, cond, info = "") => { if (cond) { pass++; console.log(`PASS  ${i
 const U = (n) => `c9000000-0000-4000-8000-00000000a00${n}`;
 const OWNER = U(1), MANAGER = U(2), RECEPTION = U(3), ADMIN = U(5), PLAYER = U(6);
 const CEDARS = "c9000000-0000-4000-8000-0000000c0001";
-const rpcOf = (id) => { const c = asUser(id); return (fn, args) => c.rpc(fn, args ?? {}); };
+const rpcOf = (id) => asUser(id);   // the app's calls go through a signed-in client, as on the phone
 const code = async (p) => { try { await p; return "ok"; } catch (e) { return e instanceof ApplicationError ? e.code : String(e?.message ?? e); } };
 const noTowns = async () => new Map();
 
