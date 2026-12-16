@@ -7,9 +7,12 @@ cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; T=staff_del_q
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template ${SRC:-courtbook_test}" >/dev/null 2>&1 || { echo "needs courtbook_test"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
-for f in supabase/migrations/0150_club_applications.sql supabase/migrations/0151_staff_account_deletion.sql; do
-  $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f $f >/dev/null 2>&1 || { echo "$f did not apply"; exit 2; }
-done
+# the template normally has 0150-0153 already (supabase/migrations); apply them only to a database without them
+if [ "$($PSQL -X -At -d $T -c "select to_regclass('public.club_ownership_handovers') is null")" = t ]; then
+  for f in supabase/migrations/0150_club_applications.sql supabase/migrations/0151_staff_account_deletion.sql; do
+    $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f $f >/dev/null 2>&1 || { echo "$f did not apply"; exit 2; }
+  done
+fi
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 # as <uuid> <sql>: signed in, with a fresh sign-in (the 10-minute rule of account deletion)
 as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" \
@@ -65,7 +68,7 @@ db "update auth.users set email_confirmed_at = now() where id = '$NEWO'" >/dev/n
 R=$(as "$ADM" "select admin_resolve_ownership_handover('$H', 'new_owner', '$NEWO', 'verified by phone call')")
 ok "S9 handover to a verified new owner: they own the club, the leaving owner is gone, and the deletion continues" \
    "$( [ "$(role "$B" "$NEWO")" = owner ] && [ "$(role "$B" "$SOLE")" = none ] && [ "$(dstat "$SOLE")" != "held:ownership_handover" ] && [ "$(db "select active from clubs where id = '$B'")" = t ] && echo yes)" "$R / $(dstat "$SOLE")"
-R=$(as "$ADM" "select admin_resolve_ownership_handover('$H', 'club_hidden', null, 'verified by phone call')")
+R=$(as "$ADM" "select admin_resolve_ownership_handover('$H', 'new_owner', '$NEWO', 'verified by phone call')")
 ok "S10 a resolved handover answers the same outcome (replay); nothing changes" "$(has "$R" '"replayed": true' && [ "$(role "$B" "$NEWO")" = owner ] && echo yes)" "$R"
 as "$SOLE2" "select close_my_account('web')" >/dev/null; H2=$(db "select id from club_ownership_handovers where from_profile = '$SOLE2'")
 R=$(as "$ADM" "select admin_resolve_ownership_handover('$H2', 'club_hidden', null, 'club stops using MatchSlot')")
@@ -76,6 +79,19 @@ staff "$D" "$OWN" owner   # the club gains another owner meanwhile
 R=$(as "$ADM" "select admin_resolve_ownership_handover('$H3', 'new_owner', '$NEWO', 'verified by phone call')")
 ok "S12 a club that gained an owner meanwhile: closed as owner_present, nobody else assigned" \
    "$(has "$R" owner_present && [ "$(role "$D" "$NEWO")" = none ] && [ "$(role "$D" "$OWN")" = owner ] && [ "$(role "$D" "$SOLE3")" = none ] && echo yes)" "$R"
+# two clubs, one only owner: two admins resolve the two hand-overs at the same moment; the last one releases the deletion
+TWO=$(mk twoclubs1); E=$(club "Epsilon Courts" eps-del); F=$(club "Zeta Courts" zeta-del); staff "$E" "$TWO" owner; staff "$F" "$TWO" owner
+as "$TWO" "select close_my_account('web')" >/dev/null
+HE=$(db "select id from club_ownership_handovers where from_profile = '$TWO' and club_id = '$E'"); HF=$(db "select id from club_ownership_handovers where from_profile = '$TWO' and club_id = '$F'")
+( $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$ADM', false)" -c "begin" \
+    -c "select admin_resolve_ownership_handover('$HE', 'club_hidden', null, 'club closing for good')" -c "select pg_sleep(1.5)" -c "commit" > /tmp/sd_a.txt 2>&1 ) &
+sleep 0.4
+R=$(as "$ADM2" "select admin_resolve_ownership_handover('$HF', 'club_hidden', null, 'club closing for good')"); wait
+ok "S15 two hand-overs of one person resolved at once by two admins: both resolved, and the deletion is released (never held for ever)" \
+   "$( [ "$(db "select count(*) from club_ownership_handovers where from_profile = '$TWO' and status = 'club_hidden'")" = 2 ] && [ "$(dstat "$TWO")" != "held:ownership_handover" ] && echo yes)" "$(dstat "$TWO") / $R / $(tail -2 /tmp/sd_a.txt)"
+R=$(as "$ADM" "select admin_resolve_ownership_handover('$HE', 'new_owner', '$NEWO', 'changed my mind now')")
+R2=$(as "$ADM" "select admin_resolve_ownership_handover('$HE', 'club_hidden', null, 'club closing for good')")
+ok "S16 a different decision on a resolved hand-over is refused (already_resolved); the same one answers it" "$(has "$R" already_resolved && has "$R2" '"replayed": true' && echo yes)" "$R / $R2"
 R=$(as "$X" "select staff_leave_for_deletion('$A', '$OWN', 'x', true)"); R2=$(as "$X" "select staff_close_internal('$OWN', 'web')")
 ok "S13 the internal steps are callable by no client" "$(has "$R" 'permission denied' && has "$R2" 'permission denied' && echo yes)" "$R / $R2"
 R=$(db "select staff_leave_for_deletion('$A', '$OWN', 'test', false)")

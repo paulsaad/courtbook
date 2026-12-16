@@ -12,7 +12,7 @@ import ApplyForm, { type ApplicationForm } from "./ApplyForm";
 
 const EMPTY: ApplicationForm = { id: null, status: "draft", revision: 0, kind: "new_club", target_club_slug: "", country: "LB", club_name: "", sports: [],
   description: "", town_id: "", district: "", governorate: "", address: "", lat: "", lng: "", phone: "", email: "", website: "", social: "",
-  applicant_name: "", applicant_phone: "", relationship: "", verification_method: "", evidence: "", verification_code: "AB12CD34", decision_reason: null };
+  applicant_name: "", applicant_phone: "", relationship: "", verification_method: "", evidence: "", declaration: false, verification_code: "AB12CD34", decision_reason: null };
 const sports = [{ code: "padel", name_en: "Padel", name_ar: "", sort_order: 1, active: true }, { code: "tennis", name_en: "Tennis", name_ar: "", sort_order: 2, active: true }];
 const type = (label: RegExp | string, v: string) => fireEvent.change(screen.getByLabelText(label), { target: { value: v } });
 
@@ -46,6 +46,7 @@ describe("club application form", () => {
     fireEvent.click(screen.getByLabelText(/Code on the club's official page/));
     expect(screen.getByTestId("verification-code").textContent).toBe("AB12CD34");
     type(/The page where you posted the code/, "instagram.com/cedarpadel");
+    fireEvent.click(screen.getByRole("checkbox", { name: /authorised to act on behalf of this club/ }));
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     await screen.findByRole("heading", { name: "Review and send" });
     fireEvent.click(screen.getByTestId("send-application"));

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useDialog } from "@/components/useDialog";
 import { createClient } from "@/lib/supabase/client";
-import { REPORT_DANGER, REPORT_NOTE_MAX, REPORT_REASONS, REPORT_THANKS, reportCoach, reportGame, type ReportReason } from "@/lib/gameSafety";
+import { REPORT_DANGER, REPORT_NOTE_MAX, REPORT_REASONS, REPORT_THANKS, reportClub, reportCoach, reportGame, type ReportReason } from "@/lib/gameSafety";
 import { IconChevron, IconFlag } from "@/components/Icons";
 
 /**
@@ -11,8 +11,8 @@ import { IconChevron, IconFlag } from "@/components/Icons";
  * organiser): a reason, an optional note, then "Send report". Admins are told at once; nobody is told who reported.
  * Direction A+ (approved 13 Dec): the action is a full, visible row with a flag, not a small underlined link.
  */
-type Target = { kind: "coach"; id: string } | { kind: "game"; id: string };
-const SUBJECT = { coach: "this coach", game: "this game" } as const;
+type Target = { kind: "coach"; id: string } | { kind: "game"; id: string } | { kind: "club"; id: string };
+const SUBJECT = { coach: "this coach", game: "this game", club: "this club" } as const;
 
 export default function ReportAction({ target, name = null }: { target: Target; name?: string | null }) {
   const [open, setOpen] = useState(false);
@@ -36,14 +36,15 @@ function Sheet({ target, name, onClose }: { target: Target; name: string | null;
   const [sent, setSent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const ref = useDialog<HTMLElement>(true, onClose, { canClose: !busy });
-  const title = sent ? "Report sent" : target.kind === "coach" ? `Report ${name ?? "this coach"}` : "Report this game";
+  const title = sent ? "Report sent" : target.kind === "coach" ? `Report ${name ?? "this coach"}` : target.kind === "club" ? `Report ${name ?? "this club"}` : "Report this game";
 
   async function send() {
     if (busy || !reason) return;
     setBusy(true); setProblem(null);
     // the call is written out here (not passed through), so CI's stage check reads its function and keys directly
     const call = (_fn: string, a: Record<string, unknown>) => createClient().rpc("report_content", { p_kind: a.p_kind, p_target: a.p_target, p_reason: a.p_reason, p_note: a.p_note });
-    const p = target.kind === "coach" ? await reportCoach(call, target.id, reason, note) : await reportGame(call, target.id, reason, note);
+    const p = target.kind === "coach" ? await reportCoach(call, target.id, reason, note)
+      : target.kind === "club" ? await reportClub(call, target.id, reason, note) : await reportGame(call, target.id, reason, note);
     setBusy(false);
     if (p) setProblem(p); else setSent(true);
   }

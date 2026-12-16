@@ -225,6 +225,7 @@ export const ERRORS: Record<string, string> = {
   clubs_booking_minutes_check: "Min/max must be multiples of the grid step, and max ≥ min.",
   clubs_slot_minutes_check: "Grid step must be 30, 60 or 90.",
   clubs_booking_window_days_check: "Booking window must be 1–365 days.",
+  clubs_cancel_cutoff_hours_max: "Free cancellation must end between 0 and 168 hours (7 days) before the start.",
   clubs_hold_minutes_check: "Hold must be 2–30 minutes.",
   // W1 (audit B2): codes a user can trigger that used to show as raw text
   hold_already_active: "You already have a booking waiting to be paid. Finish or cancel it first.",

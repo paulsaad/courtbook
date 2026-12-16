@@ -2,13 +2,13 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
-import { STATUS_LABEL, STATUS_TEXT, missingLabels, type ApplicationStatus } from "@/lib/clubApply";
+import { STATUS_LABEL, missingLabels, statusText, type ApplicationStatus } from "@/lib/clubApply";
 import WithdrawButton from "./WithdrawButton";
 
 export const metadata = { title: "Your club applications · MatchSlot" };
 
 type Row = { id: string; kind: string; status: ApplicationStatus; revision: number; club_name: string | null; country: string;
-  created_at: string; submitted_at: string | null; decided_at: string | null; decision_reason: string | null; club_slug: string | null; missing: string | null };
+  created_at: string; submitted_at: string | null; decided_at: string | null; decision_reason: string | null; club_slug: string | null; missing: string | null; relationship?: string | null };
 
 const pill: Record<ApplicationStatus, string> = {
   draft: "border border-grid text-muted", submitted: "bg-turf-soft text-turf", changes_requested: "bg-sand/20 text-sand-deep",
@@ -43,7 +43,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                 <p className="text-[17px] font-semibold">{r.club_name ?? "Untitled club"}{r.kind === "claim" && <span className="ml-2 text-sm font-normal text-muted">existing club</span>}</p>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${pill[r.status]}`}>{STATUS_LABEL[r.status]}</span>
               </div>
-              <p className="text-sm text-muted">{STATUS_TEXT[r.status]}</p>
+              <p className="text-sm text-muted">{statusText(r.status, r.relationship)}</p>
               {r.decision_reason && (r.status === "changes_requested" || r.status === "rejected" || r.status === "approved") && (
                 <p className="rounded-xl bg-paper p-3 text-sm"><span className="font-semibold">MatchSlot: </span>{r.decision_reason}</p>
               )}

@@ -10,7 +10,7 @@ export const metadata = { title: "Register your club · MatchSlot" };
 const EMPTY: ApplicationForm = {
   id: null, status: "draft", revision: 0, kind: "new_club", target_club_slug: "", country: "LB", club_name: "", sports: [],
   description: "", town_id: "", district: "", governorate: "", address: "", lat: "", lng: "", phone: "", email: "", website: "",
-  social: "", applicant_name: "", applicant_phone: "", relationship: "", verification_method: "", evidence: "", verification_code: "",
+  social: "", applicant_name: "", applicant_phone: "", relationship: "", verification_method: "", evidence: "", declaration: false, verification_code: "",
   decision_reason: null,
 };
 
@@ -42,7 +42,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
       sports: (a.sports as string[] | null) ?? [], description: s("description"), town_id: s("town_id"), district, governorate,
       address: s("address"), lat: s("lat"), lng: s("lng"), phone: s("phone"), email: s("email"), website: s("website"), social: s("social"),
       applicant_name: s("applicant_name"), applicant_phone: s("applicant_phone"), relationship: s("relationship"),
-      verification_method: s("verification_method"), evidence: s("evidence"), verification_code: s("verification_code"),
+      verification_method: s("verification_method"), evidence: s("evidence"), declaration: !!a.declaration_at, verification_code: s("verification_code"),
       decision_reason: a.status === "changes_requested" ? s("decision_reason") || null : null,
     };
   }

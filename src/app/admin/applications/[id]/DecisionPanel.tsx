@@ -69,7 +69,7 @@ export default function DecisionPanel({ id, status, revision, isMine, clubSlug, 
         <h2 id="d-h" className="font-semibold">Decision</h2>
         {status !== "submitted" ? (
           <>
-            <p className="text-sm">{status === "approved" ? "Approved." : status === "rejected" ? "Not approved." : status === "changes_requested" ? "Waiting for the applicant's changes." : "Withdrawn by the applicant."}</p>
+            <p className="text-sm">{status === "approved" ? (needsOwner ? "Approved. The owner you named owns the club; the applicant (an authorised manager) is its manager." : "Approved. The applicant owns the club.") : status === "rejected" ? "Not approved." : status === "changes_requested" ? "Waiting for the applicant's changes." : "Withdrawn by the applicant."}</p>
             {decisionReason && <p className="rounded-xl bg-paper p-3 text-sm">{decisionReason}</p>}
             {clubSlug && <Link href={`/admin/clubs/${clubSlug}`} className="text-sm font-semibold text-turf underline">Open the club</Link>}
           </>
@@ -97,7 +97,7 @@ export default function DecisionPanel({ id, status, revision, isMine, clubSlug, 
             </fieldset>
             <p className="text-xs text-muted">Approving creates the club (unpublished) or takes the claimed one, and makes {needsOwner ? "the owner you named its owner and the applicant its manager" : "the applicant its owner"}. The owner sets it up and publishes it.</p>
             <div className="flex flex-col gap-2">
-              <button type="button" disabled={busy || !reasonOk || !check || !ownerOk} onClick={() => decide("approve")} className="btn btn-primary" data-testid="approve">Approve</button>
+              <button type="button" disabled={busy || !reasonOk || !check || !ownerOk} onClick={() => decide("approve")} className="btn btn-primary" data-testid="approve">{needsOwner ? "Approve: named owner, applicant as manager" : "Approve: applicant as owner"}</button>
               <button type="button" disabled={busy || !reasonOk} onClick={() => decide("request_changes")} className="btn btn-secondary">Ask for changes</button>
               <button type="button" disabled={busy || !reasonOk} onClick={() => decide("reject")} className="btn btn-danger">Reject</button>
             </div>

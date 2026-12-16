@@ -83,6 +83,9 @@ export default async function SetupPage({ params }: { params: Promise<{ slug: st
             ? (allDone ? "Everything is in place. Publish the club when you are ready; players can then find and book it." : "When every step is done, you publish the club. Until then players cannot see it.")
             : (allDone ? "Everything is in place. MatchSlot checks the club before it can be published." : "When every step is done, MatchSlot checks the club. Until then players cannot see it.")}</p>
           {club.rank >= 3 && <OwnerPublish clubId={club.club_id} published={c.active} approved={approved} ready={missing.length === 0 && (!owner || owner.ok)} />}
+          {/* review 16 Dec: a manager (for example an authorised manager whose application MatchSlot approved) prepares the
+              club; only its owner publishes it */}
+          {club.rank === 2 && approved && !c.active && <p className="mt-4 border-t border-grid pt-4 text-sm text-muted" data-testid="manager-publish-note">When every step is done, the club&apos;s owner publishes it. Managers prepare the club but cannot publish it.</p>}
         </Card>
         {bookable.length > 0 && (
           <Card title="What players would be offered (next 3 days)">

@@ -86,6 +86,7 @@ try {
     await p.getByLabel("Your full name").fill("Nadim Harb"); await p.getByLabel("Your phone").fill("+961 3 555 111");
     await p.getByLabel("I own the club").check(); await p.getByLabel(/Code on the club's official page/).check();
     await p.getByLabel(/The page where you posted the code/).fill("instagram.com/harbourpadel");
+    await p.getByRole("checkbox", { name: /authorised to act on behalf of this club/ }).check();   // Paul (16 Dec): mandatory
     await shot(p, "apply-step3-phone");
     await p.getByRole("button", { name: "Review" }).click(); await p.getByRole("heading", { name: "Review and send" }).waitFor();
     await shot(p, "apply-review-phone");
@@ -109,6 +110,7 @@ try {
     await p.getByRole("link", { name: new RegExp(CLUB) }).click(); await p.getByRole("heading", { name: CLUB }).waitFor();
     await shot(p, "admin-application-desktop");
     check((await p.locator("body").innerText()).includes("instagram.com/harbourpadel"), "K5 the admin sees the verification details");
+    check(/Declaration\s*Given/.test(await p.locator("body").innerText()), "K5 the admin sees the applicant's declaration (Paul, 16 Dec: mandatory)");
     await p.getByLabel(/Reason/).fill("Code seen on the club's Instagram bio");
     await p.getByLabel("Code seen on the club's official page").check();
     await p.getByTestId("approve").click();

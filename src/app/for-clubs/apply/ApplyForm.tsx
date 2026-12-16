@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Governorate, Sport, Town } from "@/lib/geo";
-import { RELATIONSHIP_LABEL, STEPS, VERIFICATION, applyError, missingLabels, stepData, stepOf, stepProblems, type Relationship } from "@/lib/clubApply";
+import { DECLARATION_TEXT, RELATIONSHIP_LABEL, STEPS, VERIFICATION, applyError, missingLabels, stepData, stepOf, stepProblems, type Relationship } from "@/lib/clubApply";
 
 export type ApplicationForm = {
   id: string | null; status: string; revision: number; kind: "new_club" | "claim"; target_club_slug: string;
@@ -12,6 +12,7 @@ export type ApplicationForm = {
   town_id: string; district: string; governorate: string; address: string; lat: string; lng: string;
   phone: string; email: string; website: string; social: string;
   applicant_name: string; applicant_phone: string; relationship: string; verification_method: string; evidence: string;
+  declaration: boolean;
   verification_code: string; decision_reason: string | null;
 };
 
@@ -229,6 +230,10 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
             <textarea className={`${input} min-h-24 py-2`} maxLength={600} value={v.evidence} onChange={(e) => set("evidence", e.target.value)} {...field("evidence")} />{err("evidence")}
             <span className="text-[13px] font-normal text-muted">Only MatchSlot sees this. Please don&apos;t send ID documents.</span>
           </label>
+          <label className="flex items-start gap-3 rounded-xl border border-grid bg-white p-3 text-[15px]" data-testid="declaration">
+            <input type="checkbox" className="mt-1 h-5 w-5" checked={v.declaration} onChange={(e) => set("declaration", e.target.checked)} {...field("declaration")} />
+            <span>{DECLARATION_TEXT}</span>
+          </label>{err("declaration")}
           <div className="flex gap-3"><button type="button" className="btn btn-secondary min-h-12 flex-1" onClick={() => setStep(2)}>Back</button><button disabled={busy} className="btn btn-primary min-h-12 flex-1">{busy ? "Saving…" : "Review"}</button></div>
         </form>
       )}
@@ -243,6 +248,7 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
             <div><dt className="text-muted">Club phone</dt><dd>{v.phone || "-"}</dd></div>
             <div><dt className="text-muted">You</dt><dd>{v.applicant_name} · {RELATIONSHIP_LABEL[v.relationship as Relationship] ?? ""}</dd></div>
             <div><dt className="text-muted">Verification</dt><dd>{method?.label ?? "-"}</dd></div>
+            <div><dt className="text-muted">Declaration</dt><dd>{v.declaration ? "Given" : "Not given"}</dd></div>
           </dl>
           {missing.length > 0 && <p role="alert" className="text-sm text-cedar">Still missing: {missingLabels(missing.join(",")).join(", ")}</p>}
           <p className="text-sm text-muted">Sending this does not publish anything. MatchSlot checks the application; if it is approved you become the club&apos;s owner and set the club up before players can see it.</p>

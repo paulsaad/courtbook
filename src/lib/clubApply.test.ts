@@ -18,8 +18,10 @@ describe("club application form rules", () => {
     expect(stepProblems(2, { kind: "new_club", address: "a", phone: "+9613123456", website: "http://x.test" }).website).toMatch(/https/);
   });
   it("step 3: name, phone, relationship, one verification method and its details", () => {
-    expect(Object.keys(stepProblems(3, {})).sort()).toEqual(["applicant_name", "applicant_phone", "evidence", "relationship", "verification_method"]);
-    expect(stepProblems(3, { applicant_name: "Rami K", applicant_phone: "+961 3 999 000", relationship: "owner", verification_method: "official_page_code", evidence: "@club" })).toEqual({});
+    expect(Object.keys(stepProblems(3, {})).sort()).toEqual(["applicant_name", "applicant_phone", "declaration", "evidence", "relationship", "verification_method"]);
+    expect(stepProblems(3, { applicant_name: "Rami K", applicant_phone: "+961 3 999 000", relationship: "owner", verification_method: "official_page_code", evidence: "@club", declaration: true })).toEqual({});
+    // Paul (16 Dec): the declaration is mandatory
+    expect(stepProblems(3, { applicant_name: "Rami K", applicant_phone: "+961 3 999 000", relationship: "owner", verification_method: "official_page_code", evidence: "@club" })).toEqual({ declaration: "Confirm the declaration to continue" });
     expect(stepProblems(3, { applicant_name: "Rami K", applicant_phone: "+961 3 999 000", relationship: "boss", verification_method: "x", evidence: "e" })).toMatchObject({ relationship: "Choose one", verification_method: "Choose one" });
   });
   it("each step sends only its own fields (trimmed)", () => {
@@ -27,7 +29,9 @@ describe("club application form rules", () => {
     expect(Object.keys(stepData(1, v))).toEqual(["kind", "target_club_slug", "country", "club_name", "sports", "description"]);
     expect(stepData(1, v).club_name).toBe("A");
     expect(stepData(2, v).address).toBe("street");
-    expect(Object.keys(stepData(3, v))).toEqual(["applicant_name", "applicant_phone", "relationship", "verification_method", "evidence"]);
+    expect(Object.keys(stepData(3, v))).toEqual(["applicant_name", "applicant_phone", "relationship", "verification_method", "evidence", "declaration"]);
+    expect(stepData(3, v).declaration).toBe(false);
+    expect(stepData(3, { ...v, declaration: true }).declaration).toBe(true);
   });
   it("the database's missing items name the step to return to, in words", () => {
     expect([stepOf("sports"), stepOf("phone"), stepOf("map_point"), stepOf("evidence")]).toEqual([1, 2, 2, 3]);

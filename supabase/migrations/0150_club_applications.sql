@@ -75,6 +75,11 @@ create table if not exists club_applications (
   relationship text check (relationship in ('owner', 'co_owner', 'authorized_manager')),
   verification_method text check (verification_method in ('registration_number', 'official_page_code', 'club_phone_callback', 'other')),
   evidence text check (char_length(evidence) <= 600),
+  -- Paul (16 Dec): a mandatory declaration, saved with step 3: the applicant confirms their authority to act for the club
+  -- and that the information is accurate (wording version in declaration_version). MatchSlot still verifies independently.
+  declaration_at timestamptz,
+  declaration_version text check (declaration_version in ('v1')),
+  check ((declaration_at is null) = (declaration_version is null)),
   verification_code text not null default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)),
   -- MatchSlot's decision
   submitted_at timestamptz, decided_at timestamptz, decided_by uuid references profiles(id),
@@ -183,6 +188,7 @@ begin
   if a.relationship is null then m := array_append(m, 'relationship'); end if;
   if a.verification_method is null then m := array_append(m, 'verification_method'); end if;
   if nullif(btrim(coalesce(a.evidence, '')), '') is null then m := array_append(m, 'evidence'); end if;
+  if a.declaration_at is null then m := array_append(m, 'declaration'); end if;
   return nullif(array_to_string(m, ', '), '');
 end $$;
 revoke all on function club_application_missing(club_applications) from public, anon, authenticated;
@@ -259,7 +265,7 @@ end $$;
 -- phone, email, website, social; 3 applicant_name, applicant_phone, relationship, verification_method, evidence.
 create or replace function club_application_save(p_id uuid, p_step int, p_data jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare a club_applications%rowtype; me uuid := auth.uid(); t uuid; v text;
+declare a club_applications%rowtype; me uuid := auth.uid(); t uuid; v text; named boolean := p_id is not null;
 begin
   if me is null then raise exception 'not_authenticated'; end if;
   perform club_applicant_check(me);                                                    -- R3/R4
@@ -284,7 +290,10 @@ begin
     select * into a from club_applications where id = p_id and applicant = me for update;
     if not found then raise exception 'not_found'; end if;
     if a.status not in ('draft', 'changes_requested') then raise exception 'not_editable'; end if;
-    -- R6: a save from a screen that has not seen the latest save is refused (the client re-reads and shows it)
+    -- R6 (independent review, 16 Dec: mandatory): a save of an application the caller names must say which revision its
+    -- screen shows; an older one is refused (the client re-reads and shows it). Only a first save, found again by its
+    -- request id after a lost answer, has no revision yet.
+    if named and not (p_data ? 'revision') then raise exception 'revision_required'; end if;
     if p_data ? 'revision' and (p_data ->> 'revision') is distinct from a.revision::text then raise exception 'stale_revision'; end if;
   end if;
   begin
@@ -320,6 +329,10 @@ begin
       a.relationship := nullif(p_data ->> 'relationship', '');
       a.verification_method := nullif(p_data ->> 'verification_method', '');
       a.evidence := nullif(btrim(p_data ->> 'evidence'), '');
+      -- the declaration is given (or withdrawn) with every step-3 save; never kept silently from an earlier one
+      if coalesce(p_data ->> 'declaration', 'false') not in ('true', 'false') then raise exception 'bad_value'; end if;
+      a.declaration_at := case when (p_data ->> 'declaration') = 'true' then now() end;
+      a.declaration_version := case when (p_data ->> 'declaration') = 'true' then 'v1' end;
     end if;
   exception when invalid_text_representation or numeric_value_out_of_range then raise exception 'bad_value';
   end;
@@ -327,7 +340,8 @@ begin
          sports = a.sports, description = a.description, town_id = a.town_id, address = a.address, lat = a.lat, lng = a.lng,
          phone = a.phone, email = a.email, website = a.website, social = a.social, applicant_name = a.applicant_name,
          applicant_phone = a.applicant_phone, relationship = a.relationship, verification_method = a.verification_method,
-         evidence = a.evidence, revision = revision + 1, updated_at = now()     -- R6: every save is a new revision
+         evidence = a.evidence, declaration_at = a.declaration_at, declaration_version = a.declaration_version,
+         revision = revision + 1, updated_at = now()     -- R6: every save is a new revision
    where id = a.id;
   if p_id is not null then perform club_app_log(a.id, 'applicant', 'updated', 'step ' || p_step); end if;
   select * into a from club_applications where id = a.id;
@@ -385,11 +399,13 @@ end $$;
 -- The applicant's own applications (the status page)
 create or replace function my_club_applications()
 returns table (id uuid, kind text, status text, revision int, club_name text, country text, created_at timestamptz,
-               submitted_at timestamptz, decided_at timestamptz, decision_reason text, club_slug text, missing text)
+               submitted_at timestamptz, decided_at timestamptz, decision_reason text, club_slug text, missing text,
+               relationship text)
 language sql stable security definer set search_path = public as $$
   select a.id, a.kind, a.status, a.revision, a.club_name, a.country, a.created_at, a.submitted_at, a.decided_at,
          case when a.status in ('approved', 'rejected', 'changes_requested') then a.decision_reason end,
-         (select slug from clubs where id = a.club_id), club_application_missing(a)
+         (select slug from clubs where id = a.club_id), club_application_missing(a),
+         a.relationship   -- review 16 Dec: an authorised manager's approval reads differently (the named owner owns it)
     from club_applications a where a.applicant = auth.uid() and a.erased_at is null
    order by a.created_at desc $$;
 

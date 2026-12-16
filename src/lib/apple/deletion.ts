@@ -30,7 +30,8 @@ import type { AppleToken, ExchangeResult, RevokeResult, VerifyResult } from "./r
 
 /** ok:false = a definite answer from the database (its refusal or error: nothing committed). A thrown error, a
  *  time-out or ok:"unknown" = the answer was lost; the closure may or may not have committed. */
-export type CloseOutcome = { ok: true } | { ok: false; code: string } | { ok: "unknown" };
+/** 0151: `handovers` = how many clubs wait for MatchSlot's hand-over (a club's only owner); 0 for everyone else. */
+export type CloseOutcome = { ok: true; handovers?: number } | { ok: false; code: string } | { ok: "unknown" };
 
 /** Closed states of an account_deletions record (0086). 'requested' (an old app's unconfirmed request) is not closed. */
 export const CLOSED_STATES = ["closing", "closed", "held", "data_removed", "done"] as const;
@@ -77,7 +78,7 @@ export type AppleDeletionDeps = {
 export type AppleDeletionInput = { method: "apple"; code: string; intent: string } | { method: "fallback"; intent: string };
 
 export type AppleDeletionResult =
-  | { closed: true; revocation: "done" | "failed" | "skipped" }
+  | { closed: true; revocation: "done" | "failed" | "skipped"; handovers?: number }
   | { closed: false; code: string }                            // definite: nothing changed
   | { closed: "unknown"; code: "close_result_unknown" };       // the closure may have happened: never "nothing changed"
 
@@ -153,7 +154,8 @@ export async function closeAppleAccount(input: AppleDeletionInput, deps: AppleDe
   const mark = await bounded(LIMITS.bookkeeping, (s) => deps.markRevocation(revocation, s));
   if (!mark.done) await note("appleRevocationMarkFailed", `${revocation}_${mark.reason}`);
   await deps.process().catch(() => undefined);
-  return { closed: true, revocation };
+  const handovers = closed.ok === true ? closed.handovers ?? 0 : 0;
+  return handovers > 0 ? { closed: true, revocation, handovers } : { closed: true, revocation };
 }
 
 type Identity = { provider?: unknown; provider_id?: unknown; identity_data?: { sub?: unknown } | null };
