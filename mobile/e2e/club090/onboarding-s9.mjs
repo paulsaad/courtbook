@@ -2,7 +2,7 @@
 // club registration (three steps, lost answers, two devices, declaration, send, MatchSlot's decisions, opening the
 // approved club), Report this club, the cancellation notice bound, and account deletion. Paul 16 Dec: mobile journeys,
 // not only website journeys. LOCAL ONLY: refuses anything but the local test API.
-//   JOURNEY=onboarding-s9.mjs PORTAL=<tree with supabase/ at s9> bash mobile/e2e/club090/run.sh
+//   S9=1 JOURNEY=onboarding-s9.mjs PORTAL=$PWD PSQL="sudo -u postgres psql" bash mobile/e2e/club090/run.sh   (Main's build.sh, s9)
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { API_URL, API_DB, asUser } from "../../../supabase/tests/api/lib.mjs";
