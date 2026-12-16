@@ -118,7 +118,7 @@
           {
             "draft": "supabase/drafts/0150_club_applications.sql",
             "migration": "supabase/migrations/0150_club_applications.sql",
-            "sha256": "2ea920497b52d661b076fa08ec60b225347151cf48686a25c2c4433ae26b662b"
+            "sha256": "4ba286b107da2bbca04e91f0284f26035fdfcaebdb9d14c2647bf17e8c1d4225"
           },
           {
             "draft": "supabase/drafts/0151_staff_account_deletion.sql",
