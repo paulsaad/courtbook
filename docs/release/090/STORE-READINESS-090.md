@@ -66,6 +66,7 @@ The 0.8.0 inventory (`store-package.md` §3, `privacy-evidence.md`) stands. 0.9.
 | Applicant name, phone, relationship, verification method and evidence | `club_applications` step 3 | applicant, admins (each admin read is logged) | erased at account deletion | No | — |
 | Application history and decisions | `club_application_events`, decision fields | applicant (decision, reason), admins | kept (no personal fields after erasure) | No | — |
 | Admin notice email (club, town, applicant name) | `admin_notifications` outbox → Gmail SMTP | MatchSlot admin inbox | outbox rows kept; marked dead at erasure | No | — |
+| Club hand-over when an only owner deletes their account | `club_ownership_handovers` (0151) | admins | kept with the club's history | started in the app | no new data type |
 | Club staff roles, desk actions | `club_staff`, `club_access_log` (0136–0149) | the club's owner/managers, admins | kept for the club's records | Yes (desk) | "User IDs", "App activity" already declared |
 
 Unchanged facts that still decide answers: email sign-in, name, optional phone, 18+ answer, bookings, game chat,
@@ -120,13 +121,13 @@ chat. Nothing in the 0.9.0 club features changes that.
 | --- | --- | --- |
 | Player | In app or website: closed at once, then data removed by the worker (retries every 15 min); upcoming bookings cancelled under the club's rules; past bookings and payments kept without the name; chat deleted; games left | `request_account_deletion`, `delete_account_data`, `/api/internal/deletions/retry` |
 | Club applicant | Open applications withdrawn; name, phone, verification fields erased in every application; decision record kept | 0150 `club_applications_erase_for` (suite E1–E3) |
-| Club staff (manager, reception) | Refused in the app with "contact support"; the club removes the role, then deletion works | `deletion_refusal` `staff_role` |
-| Club owner | Same refusal. Support agrees how the club continues (ownership transfer `request_ownership_transfer` → admin approval; or the club is unpublished, after which its last owner can be removed), then the account is deleted. Bookings, cash records and the club's history are never deleted with a person | `club_keeps_an_owner` (active clubs only), 0136 transfer functions |
+| Club staff (manager, reception), owner of a club with another owner | **In the app or on the website (0151):** their club roles end (logged), then the normal deletion | `close_my_account` → `staff_close_internal` |
+| A club's only owner | **Started in the app (0151):** closed at once and held; the club keeps working; MatchSlot hands it to a verified new owner or takes it off MatchSlot, then the deletion continues. Bookings, cash records and the club's history are never deleted with a person | `club_ownership_handovers`, `admin_resolve_ownership_handover`, /admin/deletions |
 | Auth account | Deleted by the worker after the data steps; Apple sign-in revoked | 0.8.0 deletion worker, `docs/m5/apple-revocation.md` |
 | Without the app | `/delete-account` (public): email support from the account's address | page + this branch's additions |
 
-**Gap (recommend after 0.9.0):** a staff or owner request is refused, not recorded, so support only learns of it if
-the person writes. Proposal: record it as "needs attention" for the admin Deletions page. Retention exceptions are
+**Closed in 0.9.0 (Paul, 16 Dec):** staff deletion can be started in the app (Aux's D-2), through 0151. Platform admins
+are still refused in-app (another admin removes the role). Retention exceptions are
 listed on `/delete-account` and in the privacy policy (bookings and payments without name; reports for safety; club
 application decisions).
 
