@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
 import { useFollowingDay } from "../../lib/days";
 import { requireClub } from "../../components/desk/RequireClub";
 import { ScrollView, TextInput, View, StyleSheet } from "react-native";
@@ -67,7 +68,9 @@ function WalkInScreen() {
   const endIso = startMin !== null && mins ? atMinute(day, startMin + mins, tz).toISOString() : null;
   const quote = useQuery({ queryKey: deskKey(d, "quote", court, startIso, endIso), enabled: !!(court && startIso && endIso), queryFn: () => d.source.quote(court!, startIso!, endIso!) });
 
-  if (!c) return <Loading label="Opening the desk" />;
+  if (!c) return info.data && info.data.kind !== "ok"
+    ? <ClubReadFailed message={info.data.kind === "error" ? info.data.message : undefined} onRetry={() => void info.refetch()} />
+    : <Loading label="Opening the desk" />;
   const w: WalkIn | null = court && startIso && endIso ? { club: club.club_id, court, start: startIso, end: endIso, name, phone } : null;
   const ready = !!w && name.trim().length > 0 && quote.data?.kind === "ok";
 
