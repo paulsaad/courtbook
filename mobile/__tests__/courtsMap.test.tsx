@@ -779,3 +779,48 @@ describe("WS1 the map is always drawn, on Lebanon by default", () => {
     expect(ids.indexOf("courts-view")).toBeLessThan(ids.indexOf("courts-search"));
   });
 });
+
+// Campaign C8 (16 Dec): the map has never yet been drawn on the installed phones (staging's only club has no point, so
+// before #501 MapLibre was never mounted). No emulator is available here (no KVM) and the tile host is outside this
+// workspace's network, so the remaining risk is physical. What CAN be proven: with zero clubs on the map, the health
+// check, the fallback to the list and its retry behave as they do with markers.
+describe("C8 zero clubs on the map: health check, fallback and retry", () => {
+  beforeEach(() => { rows.all = [slot("nopoint", "Demo Club")]; mockPoints = []; mockStore.set(VIEW_KEY, "map"); });
+  it("tiles drawn: the map stays (no false 'couldn't load' because there is no marker); the club stays reachable below", async () => {
+    jest.useFakeTimers();
+    try {
+      await render(wrap(<Courts />));
+      await layout();
+      await act(async () => { jest.advanceTimersByTime(21_000); });
+      expect(screen.queryByTestId("map-failed")).toBeNull();
+      expect(screen.getByTestId("rn-map")).toBeTruthy();
+      expect(screen.getByTestId("map-unplaced-nopoint")).toBeTruthy();
+      expect(__maps.queries).toBeGreaterThan(0);   // the health probe really ran on the drawn tiles
+    } finally { jest.useRealTimers(); }
+  });
+  it("tiles never drawn (tile host unreachable on the phone): the list with the note at 20 s, the club still listed, Try the map again remounts", async () => {
+    jest.useFakeTimers();
+    try {
+      __maps.tileFeatures = 0;
+      await render(wrap(<Courts />));
+      await layout();
+      await act(async () => { jest.advanceTimersByTime(20_200); });
+      expect(await screen.findByTestId("map-failed")).toBeTruthy();
+      expect(screen.queryByTestId("rn-map")).toBeNull();
+      expect(screen.getByText("Demo Club")).toBeTruthy();
+      const mounts = __maps.mounts;
+      __maps.tileFeatures = 3;
+      await fireEvent.press(screen.getByTestId("map-retry"));
+      await layout();
+      expect(__maps.mounts).toBe(mounts + 1);
+      expect(screen.queryByTestId("map-failed")).toBeNull();
+    } finally { jest.useRealTimers(); }
+  });
+  it("the native map reports a load failure at once: the list at once, the club listed", async () => {
+    __maps.failNow = true;
+    await render(wrap(<Courts />));
+    await layout().catch(() => null);
+    expect(await screen.findByTestId("map-failed")).toBeTruthy();
+    expect(screen.getByText("Demo Club")).toBeTruthy();
+  });
+});
