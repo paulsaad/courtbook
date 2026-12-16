@@ -6,5 +6,5 @@
       "preflight": "supabase/live/c090_0150_preflight.sql", "postcheck": "supabase/live/c090_0150_postcheck.sql",
       "authorize": "apply 0150 club applications on staging" }
   ],
-  "schema": { "before": "ae0d9b0491245be5e59a8613edd449c6", "after_local_build": "2eff40bdd485f6e4cabc9fb1b7684d82" }
+  "schema": { "before": "ae0d9b0491245be5e59a8613edd449c6", "after_local_build": "763b7e85989d5af33124b7de799e3ddb" }
 }
