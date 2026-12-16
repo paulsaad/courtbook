@@ -953,15 +953,33 @@ describe("WS6 map lifecycle and failure modes", () => {
       expect(screen.queryByTestId("map-failed")).toBeNull();
     } finally { spy.mockRestore(); }
   });
-  it("an error that is NOT the map's is not swallowed by the map's boundary (only the map is guarded)", async () => {
-    const { MapErrorBoundary } = require("../components/MapErrorBoundary") as typeof import("../components/MapErrorBoundary");
-    const onError = jest.fn();
-    const Boom = () => { throw new Error("elsewhere"); };
+  it("the boundary holds the map only, reports one fixed diagnostic per catch, and a map that keeps throwing fails again once per retry (no loop)", async () => {
+    // only the map is inside the boundary (an error anywhere else in Courts is not caught by it)
+    const src = (require("node:fs") as typeof import("node:fs")).readFileSync(require("node:path").join(__dirname, "../app/(tabs)/courts.tsx"), "utf8");
+    const inside = src.match(/<MapErrorBoundary key=\{[^}]*\} onError=\{\(\) => setMapFailed\("style"\)\}>([\s\S]*?)<\/MapErrorBoundary>/);
+    expect(inside).not.toBeNull();
+    expect(inside![1].trim()).toMatch(/^<ClubMap [\s\S]*\/>$/);
+    expect(inside![1].match(/<[A-Z][A-Za-z]* /g)).toEqual(["<ClubMap "]);   // one element: the map
+    expect(src.match(/<MapErrorBoundary/g)).toHaveLength(1);
+    const { setDiagnosticReporter } = require("../lib/diagnostics") as typeof import("../lib/diagnostics");
+    const seen: string[] = [];
+    setDiagnosticReporter((d) => seen.push(d));
+    __maps.throwOnRender = true;
     const spy = jest.spyOn(console, "error").mockImplementation(() => {});
     try {
-      await render(<><MapErrorBoundary onError={onError}><></></MapErrorBoundary></>);
-      expect(onError).not.toHaveBeenCalled();
-      await expect(render(<Boom />)).rejects.toThrow("elsewhere");
-    } finally { spy.mockRestore(); }
+      mockStore.set(VIEW_KEY, "map");
+      await render(wrap(<Courts />));
+      const area = screen.queryByTestId("map-area");
+      if (area) await fireEvent(area, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+      expect(await screen.findByTestId("map-failed")).toBeTruthy();
+      expect(seen).toEqual(["map_render_failed"]);
+      await fireEvent.press(screen.getByTestId("map-retry"));       // still throwing: fails once more, then stays
+      const again = screen.queryByTestId("map-area");
+      if (again) await fireEvent(again, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } } });
+      expect(await screen.findByTestId("map-failed")).toBeTruthy();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(seen).toEqual(["map_render_failed", "map_render_failed"]);
+      expect(screen.getByText("Beirut Club")).toBeTruthy();
+    } finally { spy.mockRestore(); setDiagnosticReporter(null); }
   });
 });
