@@ -57,7 +57,7 @@ release guards correctly refuse 0150 for 0.9.0 (it changes the schema fingerprin
 | # | Item | Class |
 |---|---|---|
 | O-1 | Report a club listing (`club` report target + button on the club page) | schema + website + app |
-| O-2 | Record a staff or owner deletion request as "needs attention" instead of only refusing it (Aux's draft 0152 proposes a handover path; review together) | schema + website + app |
-| O-3 | Cross-device stale-edit check on `club_application_save` (last write wins per step today; submit is revision-checked) | schema |
+| O-2 | ~~Staff deletion from the app~~ **done in 0.9.0 (0151)**; remaining: `/api/account/apple-delete` could answer `handovers` too (Aux to say if the app needs it) | website |
+| O-3 | ~~Cross-device stale-edit check~~ **done in 0.9.0 (0150 R6)** | — |
 | O-4 | Owner editors for courts and prices on the phone (server exists) | app (OTA) |
 | O-5 | Acquisition A1–A5: club link previews, share card, QR, tracking, app links (`docs/club/090/CLUB-ACQUISITION-AUDIT.md`) | website; A5 native |
