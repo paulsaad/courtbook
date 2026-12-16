@@ -1,0 +1,280 @@
+[
+ {
+  "round": 1,
+  "seed": 808,
+  "seconds": 42,
+  "seeded": 1150,
+  "total": 1233,
+  "sends": 83,
+  "sent": 83,
+  "refused": 0,
+  "lostAnswers": 16,
+  "retries": 19,
+  "reads": 484,
+  "staleAnswersNotApplied": 0,
+  "oldestDroppedByFullReadWindow": 1,
+  "fullReadShows": 1000,
+  "u1": {
+   "first": [
+    {
+     "read_seq": 1233,
+     "unread": false
+    }
+   ],
+   "late": [
+    {
+     "read_seq": 1233,
+     "unread": false
+    }
+   ],
+   "stored": 1233
+  },
+  "c1": {
+   "cancel": "done",
+   "sendAfter": "failed",
+   "readAfter": "no_access",
+   "stored": 0
+  },
+  "lostDetail": [
+   {
+    "phone": "org",
+    "gone": [
+     {
+      "seq": 1154,
+      "body": "B 2"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424993,
+    "fullAfter": 1797387424993,
+    "topBefore": 1154,
+    "topAfter": 1153,
+    "lenBefore": 1000,
+    "lenAfter": 1000
+   },
+   {
+    "phone": "B",
+    "gone": [
+     {
+      "seq": 1163,
+      "body": "B 12"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424994,
+    "fullAfter": 1797387424994,
+    "topBefore": 1163,
+    "topAfter": 1162,
+    "lenBefore": 1010,
+    "lenAfter": 1009
+   },
+   {
+    "phone": "A-phone1",
+    "gone": [
+     {
+      "seq": 1169,
+      "body": "org 18"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424994,
+    "fullAfter": 1797387424994,
+    "topBefore": 1169,
+    "topAfter": 1168,
+    "lenBefore": 1015,
+    "lenAfter": 1014
+   },
+   {
+    "phone": "org",
+    "gone": [
+     {
+      "seq": 1171,
+      "body": "B 21"
+     },
+     {
+      "seq": 1172,
+      "body": "C 20"
+     }
+    ],
+    "n": 2,
+    "fullBefore": 1797387424993,
+    "fullAfter": 1797387424993,
+    "topBefore": 1172,
+    "topAfter": 1170,
+    "lenBefore": 1019,
+    "lenAfter": 1017
+   },
+   {
+    "phone": "org",
+    "gone": [
+     {
+      "seq": 1183,
+      "body": "B 32"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424993,
+    "fullAfter": 1797387424993,
+    "topBefore": 1183,
+    "topAfter": 1182,
+    "lenBefore": 1030,
+    "lenAfter": 1029
+   },
+   {
+    "phone": "C",
+    "gone": [
+     {
+      "seq": 1185,
+      "body": "A-phone1 35"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424994,
+    "fullAfter": 1797387424994,
+    "topBefore": 1185,
+    "topAfter": 1184,
+    "lenBefore": 1032,
+    "lenAfter": 1031
+   },
+   {
+    "phone": "A-phone1",
+    "gone": [
+     {
+      "seq": 1185,
+      "body": "A-phone1 35"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424994,
+    "fullAfter": 1797387424994,
+    "topBefore": 1185,
+    "topAfter": 1184,
+    "lenBefore": 1031,
+    "lenAfter": 1030
+   },
+   {
+    "phone": "org",
+    "gone": [
+     {
+      "seq": 1189,
+      "body": "org 38"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424993,
+    "fullAfter": 1797387424993,
+    "topBefore": 1189,
+    "topAfter": 1188,
+    "lenBefore": 1036,
+    "lenAfter": 1035
+   },
+   {
+    "phone": "C",
+    "gone": [
+     {
+      "seq": 1199,
+      "body": "B 48"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424994,
+    "fullAfter": 1797387424994,
+    "topBefore": 1199,
+    "topAfter": 1198,
+    "lenBefore": 1046,
+    "lenAfter": 1045
+   },
+   {
+    "phone": "org",
+    "gone": [
+     {
+      "seq": 1204,
+      "body": "org 54"
+     },
+     {
+      "seq": 1205,
+      "body": "A-phone1 53"
+     }
+    ],
+    "n": 2,
+    "fullBefore": 1797387424993,
+    "fullAfter": 1797387424993,
+    "topBefore": 1205,
+    "topAfter": 1203,
+    "lenBefore": 1052,
+    "lenAfter": 1050
+   },
+   {
+    "phone": "C",
+    "gone": [
+     {
+      "seq": 1207,
+      "body": "B 56"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424994,
+    "fullAfter": 1797387424994,
+    "topBefore": 1207,
+    "topAfter": 1206,
+    "lenBefore": 1054,
+    "lenAfter": 1053
+   },
+   {
+    "phone": "C",
+    "gone": [
+     {
+      "seq": 1216,
+      "body": "C 66"
+     },
+     {
+      "seq": 1217,
+      "body": "org 65"
+     }
+    ],
+    "n": 2,
+    "fullBefore": 1797387424994,
+    "fullAfter": 1797387424994,
+    "topBefore": 1217,
+    "topAfter": 1215,
+    "lenBefore": 1064,
+    "lenAfter": 1062
+   },
+   {
+    "phone": "C",
+    "gone": [
+     {
+      "seq": 1227,
+      "body": "A-phone1 76"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424994,
+    "fullAfter": 1797387424994,
+    "topBefore": 1227,
+    "topAfter": 1226,
+    "lenBefore": 1074,
+    "lenAfter": 1073
+   },
+   {
+    "phone": "org",
+    "gone": [
+     {
+      "seq": 1230,
+      "body": "B 79"
+     }
+    ],
+    "n": 1,
+    "fullBefore": 1797387424993,
+    "fullAfter": 1797387424993,
+    "topBefore": 1230,
+    "topAfter": 1229,
+    "lenBefore": 1077,
+    "lenAfter": 1076
+   }
+  ],
+  "violations": [
+   "M4 14 times a message disappeared from a phone"
+  ]
+ }
+]

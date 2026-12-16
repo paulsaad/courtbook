@@ -1,0 +1,394 @@
+[
+ {
+  "appId": "app.matchslot.mobile.staging",
+  "url": "staging",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": false,
+  "variant": "staging"
+ },
+ {
+  "appId": "app.matchslot.mobile.staging",
+  "url": "live",
+  "client": "https://lgujfbwunokobjxlvpuf.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging",
+  "url": "staging with path",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": false,
+  "variant": "staging"
+ },
+ {
+  "appId": "app.matchslot.mobile.staging",
+  "url": "unknown project",
+  "client": "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging",
+  "url": "not https",
+  "client": "http://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging",
+  "url": "other host",
+  "client": "https://pwznauyioqykdwodwpvx.example.com",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging",
+  "url": "not a url",
+  "client": "staging",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile.staging",
+  "url": "staging",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": false,
+  "variant": "staging"
+ },
+ {
+  "appId": "app.courtbook.mobile.staging",
+  "url": "live",
+  "client": "https://lgujfbwunokobjxlvpuf.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile.staging",
+  "url": "staging with path",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": false,
+  "variant": "staging"
+ },
+ {
+  "appId": "app.courtbook.mobile.staging",
+  "url": "unknown project",
+  "client": "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile.staging",
+  "url": "not https",
+  "client": "http://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile.staging",
+  "url": "other host",
+  "client": "https://pwznauyioqykdwodwpvx.example.com",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile.staging",
+  "url": "not a url",
+  "client": "staging",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile",
+  "url": "staging",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile",
+  "url": "live",
+  "client": "https://lgujfbwunokobjxlvpuf.supabase.co",
+  "blocked": false,
+  "variant": "production"
+ },
+ {
+  "appId": "app.matchslot.mobile",
+  "url": "staging with path",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile",
+  "url": "unknown project",
+  "client": "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile",
+  "url": "not https",
+  "client": "http://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile",
+  "url": "other host",
+  "client": "https://pwznauyioqykdwodwpvx.example.com",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile",
+  "url": "not a url",
+  "client": "staging",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile",
+  "url": "staging",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile",
+  "url": "live",
+  "client": "https://lgujfbwunokobjxlvpuf.supabase.co",
+  "blocked": false,
+  "variant": "production"
+ },
+ {
+  "appId": "app.courtbook.mobile",
+  "url": "staging with path",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile",
+  "url": "unknown project",
+  "client": "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile",
+  "url": "not https",
+  "client": "http://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile",
+  "url": "other host",
+  "client": "https://pwznauyioqykdwodwpvx.example.com",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.courtbook.mobile",
+  "url": "not a url",
+  "client": "staging",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging.debug",
+  "url": "staging",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging.debug",
+  "url": "live",
+  "client": "https://lgujfbwunokobjxlvpuf.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging.debug",
+  "url": "staging with path",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging.debug",
+  "url": "unknown project",
+  "client": "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging.debug",
+  "url": "not https",
+  "client": "http://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging.debug",
+  "url": "other host",
+  "client": "https://pwznauyioqykdwodwpvx.example.com",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobile.staging.debug",
+  "url": "not a url",
+  "client": "staging",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobilex",
+  "url": "staging",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobilex",
+  "url": "live",
+  "client": "https://lgujfbwunokobjxlvpuf.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobilex",
+  "url": "staging with path",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobilex",
+  "url": "unknown project",
+  "client": "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobilex",
+  "url": "not https",
+  "client": "http://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobilex",
+  "url": "other host",
+  "client": "https://pwznauyioqykdwodwpvx.example.com",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "app.matchslot.mobilex",
+  "url": "not a url",
+  "client": "staging",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "com.example.app",
+  "url": "staging",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "com.example.app",
+  "url": "live",
+  "client": "https://lgujfbwunokobjxlvpuf.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "com.example.app",
+  "url": "staging with path",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "com.example.app",
+  "url": "unknown project",
+  "client": "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "com.example.app",
+  "url": "not https",
+  "client": "http://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "com.example.app",
+  "url": "other host",
+  "client": "https://pwznauyioqykdwodwpvx.example.com",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": "com.example.app",
+  "url": "not a url",
+  "client": "staging",
+  "blocked": true,
+  "variant": null
+ },
+ {
+  "appId": null,
+  "url": "staging",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": false,
+  "variant": null
+ },
+ {
+  "appId": null,
+  "url": "live",
+  "client": "https://lgujfbwunokobjxlvpuf.supabase.co",
+  "blocked": false,
+  "variant": null
+ },
+ {
+  "appId": null,
+  "url": "staging with path",
+  "client": "https://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": false,
+  "variant": null
+ },
+ {
+  "appId": null,
+  "url": "unknown project",
+  "client": "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+  "blocked": false,
+  "variant": null
+ },
+ {
+  "appId": null,
+  "url": "not https",
+  "client": "http://pwznauyioqykdwodwpvx.supabase.co",
+  "blocked": false,
+  "variant": null
+ },
+ {
+  "appId": null,
+  "url": "other host",
+  "client": "https://pwznauyioqykdwodwpvx.example.com",
+  "blocked": false,
+  "variant": null
+ },
+ {
+  "appId": null,
+  "url": "not a url",
+  "client": "staging",
+  "blocked": false,
+  "variant": null
+ }
+]
