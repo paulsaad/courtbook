@@ -13,6 +13,12 @@ if [ "$($PSQL -X -At -d $T -c "select to_regclass('public.club_applications') is
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0150_club_applications.sql >/dev/null 2>&1 || { echo "0150 did not apply"; exit 2; }
 fi
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
+. supabase/tests/lib/mutate.sh
+# CONTROL=noreplay: the first-save replay block disabled -> A1b, A1d, A1e must fail. CONTROL=nodeclclear: changed details
+# no longer clear the declaration -> A5b must fail.
+[ "${CONTROL:-}" = noreplay ] && mutate_fn $T 'club_application_save(uuid,integer,jsonb)' '    if replay then' '    if false then'
+[ "${CONTROL:-}" = nodeclclear ] && mutate_fn $T 'club_application_save(uuid,integer,jsonb)' 'a.declaration_at := null; a.declaration_version := null;' 'null;'
+mutation_required
 # as <uuid> <sql>: the last line of the answer, or the error's first line (without "ERROR:")
 as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
        | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(DETAIL|CONTEXT|HINT|LINE [0-9]+:|PL/pgSQL|SQL statement)|^[[:space:]]*\^' | tail -1; }

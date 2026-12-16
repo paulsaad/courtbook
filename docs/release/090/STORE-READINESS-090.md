@@ -6,7 +6,7 @@
 | 1 | New-application e-mails go to `courtbook.contact@gmail.com` | set as `ADMIN_NOTIFY_EMAIL` at the staging website step (its own GO) |
 | 2 | Mandatory declaration; independent verification kept | 0150 (v1 wording), website form; Aux: app form |
 | 3 | Legal-pages-only site, no recurring cost; no DNS or deploy yet | prepared: `LEGAL-SITE-PLAN.md` (steps L1–L7) |
-| 4 | Operator, address, governing law | pending Paul and legal review; the pages stay marked |
+| 4 | Operator, address, governing law | **Operator decided (evening): Paul, personally, under his legal name.** Address and governing law pending; the pages stay marked for those and for his full legal name |
 | 5 | 18+ at launch | unchanged (enforced; applicants and owners too, 0150) |
 | 6 | Report this club, website and app, existing moderation | 0152 + website; Aux: app button |
 | 7 | Early closed testing: production package, isolated qualified backend; no upload | plan below (WS13) |
@@ -40,6 +40,14 @@ Builds on `docs/m5/store-package.md` (23 Nov), `docs/m5/store-readiness-30nov.md
 | Any geographic restriction | None: no country check in the proxy or pages; Vercel firewall rules are not in the repository (Paul: confirm none in the Vercel dashboard) | `src/proxy.ts`; no `x-vercel-ip-country` use outside error reports |
 | HTTPS | Vercel issues certificates once the domain points at it | — |
 | Indexing | `noindex` while `LEGAL_STATUS = "draft"`; stores do not need indexing | `src/lib/legal.ts` |
+
+### Paul's clarification (16 Dec, evening)
+- MatchSlot is operated by Paul personally, under his legal name. Terms and privacy say so (the exact name stays a marked
+  item until he writes it in).
+- MatchSlot is **free** for players and clubs: no MatchSlot fees, subscriptions or online payments. Court prices are
+  set and paid at the club as today. Terms ("Paying") and privacy (payments) say so; no card or bank details are
+  collected (Data safety: no financial information). Play listing: free app, no in-app purchases.
+- Still pending: postal address, governing law, legal review.
 
 ### Content blocker (independent of DNS)
 The legal pages are still **drafts**: visible "[Decision needed]" marks for the operator's name, postal address and the

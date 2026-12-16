@@ -7,7 +7,7 @@
 #   S3 the 15 internal helpers they add are callable by the service role only;
 #   S4 nothing else is new;
 #   S5 the client-callable set is exactly 286 (0149's 271 + 15), the count the postchecks pin.
-# CONTROL=1 plants one stray grant on an existing function after the stage: S1 must catch it.
+# CONTROL=stray_grant plants stray anon grants after the stage (an existing function and a new one): S1 and S2 must fail.
 # LOCAL ONLY.  PSQL="sudo -u postgres psql" bash supabase/tests/club090/s9_permissions.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -23,7 +23,10 @@ db "$SNAP" > /tmp/s9perm_before.txt
 for f in 0150_club_applications 0151_staff_account_deletion 0152_club_reports_policy 0153_s9_internal_helper_grants; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f supabase/migrations/$f.sql >/dev/null 2>&1 || { echo "$f did not apply"; exit 2; }
 done
-[ "${CONTROL:-0}" = 1 ] && db "grant execute on function admin_ownership_handovers() to anon; grant execute on function admin_reports(text) to anon" >/dev/null
+. supabase/tests/lib/mutate.sh
+[ "${CONTROL:-}" = stray_grant ] && mutate_sql $T stray_grant "grant execute on function admin_ownership_handovers() to anon; grant execute on function admin_reports(text) to anon" \
+  "select has_function_privilege('anon', 'admin_reports(text)', 'execute') and has_function_privilege('anon', 'admin_ownership_handovers()', 'execute')"
+mutation_required
 db "$SNAP" > /tmp/s9perm_after.txt
 pass=0; fail=0
 ok() { if [ "$2" = yes ]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1 — got: $3"; fail=$((fail+1)); fi; }

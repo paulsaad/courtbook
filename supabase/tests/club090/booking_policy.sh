@@ -10,6 +10,12 @@ PSQL=${PSQL:-psql}; T=booking_policy_q
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template ${SRC:-courtbook_test}" >/dev/null 2>&1 || { echo "needs courtbook_test"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
+. supabase/tests/lib/mutate.sh
+# CONTROL=nobound: the 168 h ceiling removed -> P10 must fail. CONTROL=currentonly: the decision reads only the club's
+# current notice (not the one recorded at booking) -> P7 must fail.
+[ "${CONTROL:-}" = nobound ] && mutate_sql $T nobound "alter table clubs drop constraint clubs_cancel_cutoff_hours_max" "select not exists (select 1 from pg_constraint where conname = 'clubs_cancel_cutoff_hours_max')"
+[ "${CONTROL:-}" = currentonly ] && mutate_fn $T booking_cancel_decision 'least(new.cancel_cutoff_hours, (select cancel_cutoff_hours from clubs where id = new.club_id))' '(select cancel_cutoff_hours from clubs where id = new.club_id)'
+mutation_required
 as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
        | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(DETAIL|CONTEXT|HINT|LINE [0-9]+:|PL/pgSQL|SQL statement)|^[[:space:]]*\^' | tail -1; }
 pass=0; fail=0
