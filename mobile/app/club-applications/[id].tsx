@@ -1,0 +1,109 @@
+import { useState } from "react";
+import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { Text, AlertText } from "../../components/Text";
+import { Button } from "../../components/Button";
+import { SignInPrompt } from "../../components/SignInPrompt";
+import { Empty, ErrorState, Loading } from "../../components/StateView";
+import { useSession } from "../../lib/session";
+import { useSports } from "../../lib/sports";
+import { ApplicationError, MISSING_TEXT, STATUS_TEXT, useApplicationMutations, useMyApplications, type ClubApplication } from "../../lib/clubApplications";
+import { color, font, MAX_FONT_SCALE, radius, space } from "../../lib/theme";
+
+/**
+ * One application: its status, MatchSlot's message, and the review before sending (16 Dec). Every action is the
+ * server's: submit, withdraw. An approved application leads to club mode, which opens only from the server's
+ * membership list.
+ */
+export default function ApplicationScreen() {
+  const session = useSession();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const userId = session.status === "signed-in" ? session.session.user.id : null;
+  const apps = useMyApplications(userId);
+  if (session.status === "loading") return <Loading label="Checking sign-in" />;
+  if (!userId) return <SignInPrompt title="Your club application" body="Sign in to see this application." />;
+  if (apps.isPending) return <Loading label="Loading" />;
+  if (apps.isError && !apps.data) return <ErrorState error={apps.error} onRetry={() => void apps.refetch()} />;
+  if (apps.data?.kind === "unavailable") return <Empty title="Not available yet" body="Club registration isn't available on this server yet." />;
+  const a = apps.data?.kind === "ok" ? apps.data.value.find((x) => x.id === id) : undefined;
+  if (!a) return <Empty title="Application not found" body="It may have been withdrawn on another device." />;
+  return <Details key={`${a.id}:${a.version}`} userId={userId} a={a} />;
+}
+
+function Details({ userId, a }: { userId: string; a: ClubApplication }) {
+  const sports = useSports();
+  const m = useApplicationMutations(userId);
+  const [problem, setProblem] = useState<string | null>(null);
+  const st = STATUS_TEXT[a.status];
+  const sportNames = a.sports.map((c) => sports.find((x) => x.code === c)?.name ?? c).join(", ");
+  const run = async (f: () => Promise<unknown>) => {
+    setProblem(null);
+    try { await f(); } catch (e) { setProblem(e instanceof ApplicationError ? e.message : "Couldn't send. Check your connection and try again."); }
+  };
+  const canSubmit = a.status === "draft" || a.status === "changes_requested";
+  const canWithdraw = a.status === "draft" || a.status === "submitted" || a.status === "changes_requested";
+  return (
+    <ScrollView contentContainerStyle={s.content} testID="application">
+      <View style={s.status} accessible accessibilityLabel={`Status: ${st.label}. ${st.body}`} testID="app-status">
+        <Text style={s.statusLabel}>{st.label}</Text>
+        <Text style={s.muted}>{a.status === "rejected" && a.resubmit_allowed ? "This application wasn't approved, but you may change it and send it again." : st.body}</Text>
+      </View>
+      {a.review_note ? (
+        <View style={s.note} testID="app-review-note"><Text variant="strong">Message from MatchSlot</Text><Text>{a.review_note}</Text></View>
+      ) : null}
+
+      <View style={s.card}>
+        <Item k="Club" v={a.club_name} />
+        <Item k="Sports" v={sportNames || null} />
+        <Item k="Courts" v={a.courts_count ? String(a.courts_count) : null} optional />
+        <Item k="Town" v={a.town?.name_en ?? null} />
+        <Item k="Address" v={a.address} />
+        <Item k="Map point" v={a.lat != null ? `${a.lat}, ${a.lng}` : null} optional />
+        <Item k="Phone" v={a.contact_phone} />
+        <Item k="E-mail" v={a.contact_email} optional />
+        <Item k="Your role" v={a.applicant_role === "owner" ? "Owner" : a.applicant_role === "manager_authorized" ? "Authorised by the owner" : null} />
+        <Item k="Registration / licence" v={a.verification_ref} />
+        <Item k="Declaration" v={a.declared ? "Confirmed" : null} />
+      </View>
+
+      {canSubmit && a.missing.length ? (
+        <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} testID="app-missing">
+          Still needed: {a.missing.map((x) => MISSING_TEXT[x]).join(", ")}.
+        </AlertText>
+      ) : null}
+      {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} accessibilityRole="alert">{problem}</AlertText> : null}
+
+      <View style={s.actions}>
+        {a.status === "approved" ? <Button label="Set up your club" onPress={() => router.push("/desk")} testID="app-setup" /> : null}
+        {canSubmit ? <Button label="Send for review" busy={m.submit.isPending} disabled={a.missing.length > 0}
+          onPress={() => void run(() => m.submit.mutateAsync({ id: a.id, version: a.version }))} testID="app-submit" /> : null}
+        {a.editable ? <Button label="Edit" variant="secondary" onPress={() => router.push(`/register-club?id=${a.id}`)} testID="app-edit" /> : null}
+        {canWithdraw ? <Button label="Withdraw application" variant="quiet" busy={m.withdraw.isPending}
+          onPress={() => Alert.alert("Withdraw this application?", "MatchSlot will stop reviewing it. You can start a new one later.", [
+            { text: "Keep it", style: "cancel" },
+            { text: "Withdraw", style: "destructive", onPress: () => void run(() => m.withdraw.mutateAsync(a.id)) },
+          ])} testID="app-withdraw" /> : null}
+      </View>
+    </ScrollView>
+  );
+}
+
+function Item({ k, v, optional }: { k: string; v: string | null; optional?: boolean }) {
+  return (
+    <View style={s.item} accessible accessibilityLabel={`${k}: ${v ?? (optional ? "not given" : "missing")}`}>
+      <Text variant="caption" style={{ width: 120 }}>{k}</Text>
+      <Text style={[{ flex: 1 }, !v && { color: optional ? color.muted : color.danger }]}>{v ?? (optional ? "—" : "Missing")}</Text>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxxl * 2 },
+  status: { gap: space.xs, padding: space.lg, borderRadius: radius.card, backgroundColor: color.card },
+  statusLabel: { fontFamily: font.semibold, fontSize: 20, color: color.ink },
+  muted: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.muted },
+  note: { gap: space.xs, padding: space.lg, borderRadius: radius.card, backgroundColor: color.warnSoft },
+  card: { gap: space.sm, padding: space.lg, borderRadius: radius.card, backgroundColor: color.card },
+  item: { flexDirection: "row", gap: space.md },
+  actions: { gap: space.md },
+});
