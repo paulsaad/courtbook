@@ -11,7 +11,7 @@
     },
     {
       "migration": "supabase/migrations/0151_staff_account_deletion.sql",
-      "sha256": "ffedaefef31a6a0cc6823f2e3203d00a833252186e1501670e667c6983090263",
+      "sha256": "ca32a0a0aac7fd9fd542aaabc64b635ba973db4f2f9c3082c46bdef82742fd01",
       "preflight": "supabase/live/c090_0151_preflight.sql",
       "postcheck": "supabase/live/c090_0151_postcheck.sql",
       "authorize": "apply 0151 staff account deletion on staging"
@@ -33,6 +33,6 @@
   ],
   "schema": {
     "before": "ae0d9b0491245be5e59a8613edd449c6",
-    "after_local_build": "5ed71fcdcbb7ae57fe6b5468ba62fddf"
+    "after_local_build": "5cccb8f848906d0a61a639596593ae17"
   }
 }

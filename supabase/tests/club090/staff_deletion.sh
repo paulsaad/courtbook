@@ -41,8 +41,8 @@ R=$(as "$CO" "select close_my_account('web')")
 ok "S2 an owner of a club that has another owner leaves it; the club keeps its other owner" \
    "$( [ "$(role "$A" "$CO")" = none ] && [ "$(role "$A" "$OWN")" = owner ] && has "$R" '"handovers": 0' && echo yes)" "$R"
 R=$(as "$SOLE" "select close_my_account('web')")
-ok "S3 a club's sole owner: the account is held for a handover; the club keeps its owner and stays published" \
-   "$(has "$R" '"handovers": 1' && [ "$(dstat "$SOLE")" = "held:ownership_handover" ] && [ "$(role "$B" "$SOLE")" = owner ] && [ "$(db "select active from clubs where id = '$B'")" = t ] && echo yes)" "$R / $(dstat "$SOLE")"
+ok "S3 a club's sole owner: the account is held for a handover; the club keeps its owner and is hidden meanwhile (Paul, 16 Dec: no new booking without an owner who can run it)" \
+   "$(has "$R" '"handovers": 1' && [ "$(dstat "$SOLE")" = "held:ownership_handover" ] && [ "$(role "$B" "$SOLE")" = owner ] && [ "$(db "select active::text || ':' || unpublished_reason from clubs where id = '$B'")" = "false:automatic: no eligible owner (the last owner is closing their account)" ] && echo yes)" "$R / $(dstat "$SOLE")"
 R=$(db "select delete_account_data('$SOLE', true)")
 ok "S3b the deletion worker's held step (cancel-only) runs for the waiting owner (0086 would refuse it: staff_role) and keeps the role" \
    "$( ! has "$R" ERROR && [ "$(role "$B" "$SOLE")" = owner ] && [ "$(dstat "$SOLE")" = "held:ownership_handover" ] && echo yes)" "$R"
@@ -66,8 +66,8 @@ R=$(as "$ADM" "select admin_resolve_ownership_handover('$H', 'new_owner', '$NEWO
 ok "S8 a new owner without a confirmed e-mail is refused" "$(has "$R" owner_email_not_confirmed && echo yes)" "$R"
 db "update auth.users set email_confirmed_at = now() where id = '$NEWO'" >/dev/null
 R=$(as "$ADM" "select admin_resolve_ownership_handover('$H', 'new_owner', '$NEWO', 'verified by phone call')")
-ok "S9 handover to a verified new owner: they own the club, the leaving owner is gone, and the deletion continues" \
-   "$( [ "$(role "$B" "$NEWO")" = owner ] && [ "$(role "$B" "$SOLE")" = none ] && [ "$(dstat "$SOLE")" != "held:ownership_handover" ] && [ "$(db "select active from clubs where id = '$B'")" = t ] && echo yes)" "$R / $(dstat "$SOLE")"
+ok "S9 handover to a verified new owner: they own the club, the leaving owner is gone, and the deletion continues; the club stays hidden until the new owner publishes it (rule 6)" \
+   "$( [ "$(role "$B" "$NEWO")" = owner ] && [ "$(role "$B" "$SOLE")" = none ] && [ "$(dstat "$SOLE")" != "held:ownership_handover" ] && [ "$(db "select active from clubs where id = '$B'")" = f ] && echo yes)" "$R / $(dstat "$SOLE")"
 R=$(as "$ADM" "select admin_resolve_ownership_handover('$H', 'new_owner', '$NEWO', 'verified by phone call')")
 ok "S10 a resolved handover answers the same outcome (replay); nothing changes" "$(has "$R" '"replayed": true' && [ "$(role "$B" "$NEWO")" = owner ] && echo yes)" "$R"
 as "$SOLE2" "select close_my_account('web')" >/dev/null; H2=$(db "select id from club_ownership_handovers where from_profile = '$SOLE2'")
