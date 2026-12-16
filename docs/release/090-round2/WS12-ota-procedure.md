@@ -1,5 +1,10 @@
 # Round 2 — WS12 OTA publication and rollback procedure (Aux, 16 Dec). NOTHING HERE IS AUTHORIZED OR RUN.
 
+> **SUPERSEDED (16 Dec morning):** step 1 "Use workflow from the candidate branch" is WRONG. The official stage gate
+> (`stage-attestation-check.mjs` rules A/B) refuses any published commit that differs from int's attested commit in
+> anything but `deployed-stages.txt`. Publish from int after the candidate is merged and re-attested:
+> see `docs/release/090-round3/R3-506-qualification.md` §8.
+
 Applies to the recommended candidate (see the round-2 report: #502 `eb0375e7`, or its successor `aux/090-ota-3`
 `21e57b4d` if Paul adopts F-R2-MAP-1). Installed builds: staging Android **4** and iOS **5**, version 0.9.0,
 runtime 0.9.0 (`runtimeVersion.policy = appVersion`), built from `58318699`.
