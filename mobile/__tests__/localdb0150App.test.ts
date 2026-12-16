@@ -4,7 +4,7 @@
  * withdraw, reads), MatchSlot's decision (admin call), club mode's memberships for an owner of several clubs, and the
  * whole onboarding from the phone (lib/desk/manage) through to the owner publishing and hiding. LOCAL ONLY.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 import { LocalDb, dbName, PEOPLE, U } from "./fixtures/localdb/pgrest";
@@ -24,11 +24,16 @@ let TOWN = "";
 beforeAll(async () => {
   if (!TEMPLATE) return;
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
+  await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);   // local auth shim
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
+  const fixes = join(__dirname, "../../supabase/drafts/0150_registration_fixes.sql");
+  if (existsSync(fixes)) await db.sql(readFileSync(fixes, "utf8"));   // until Main folds them into 0150
   for (const [id, mail] of [[A, "app.a@club090.test"], [NEW, "new@club090.test"]]) {
     await db.sql(`insert into auth.users (id, email) values ($1, $2) on conflict do nothing`, [id, mail]);
     await db.sql(`update profiles set name = 'Person', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = $1`, [id]);
   }
+  await db.sql(`update auth.users set email_confirmed_at = now()`);
+  await db.sql(`update profiles set age_confirmed_at = coalesce(age_confirmed_at, now()), age_confirmed_via = coalesce(age_confirmed_via, 'app')`);
   [{ id: TOWN }] = await db.sql<{ id: string }>(`select id from towns order by name_en limit 1`);
 });
 afterAll(async () => { if (TEMPLATE) { await db.end(); await LocalDb.drop(SCRATCH); } });
@@ -58,11 +63,18 @@ d("0150 through the app's code", () => {
   it("save in three steps (one request id, retried: one draft), read back exactly, submit by revision, withdraw", async () => {
     const req = newRequestId();
     const f = FULL("App Club");
-    // review: simultaneous saves with ONE request id (0150 refuses the loser; the app's one retry finds the same draft)
-    const outs = await Promise.all(Array.from({ length: 6 }, () => saveApplication(rpc(A), { id: null, revision: null, request: req }, f)));
-    expect(new Set(outs.map((o) => o.id)).size).toBe(1);
-    const x = outs[0];
+    // review: simultaneous whole-form saves with ONE request id (a double tap): one application, never two. With the
+    // edit revision (R6), a save overtaken mid-way by its twin is refused as stale (the form reloads what was saved).
+    const outs = await Promise.allSettled(Array.from({ length: 6 }, () => saveApplication(rpc(A), { id: null, revision: null, request: req }, f)));
+    const ok = outs.filter((o): o is PromiseFulfilledResult<Awaited<ReturnType<typeof saveApplication>>> => o.status === "fulfilled").map((o) => o.value);
+    expect(ok.length).toBeGreaterThan(0);
+    expect(outs.filter((o) => o.status === "rejected").map((o) => ((o as PromiseRejectedResult).reason as ApplicationError).code).every((c) => c === "stale_revision")).toBe(true);
+    expect(new Set(ok.map((o) => o.id)).size).toBe(1);
     expect((await db.sql<{ n: number }>(`select count(*)::int n from club_applications where applicant = $1`, [A]))[0].n).toBe(1);
+    const x = ok[0];
+    // a retry after a lost answer (sequential, the real case) continues the same draft and succeeds
+    const again = await saveApplication(rpc(A), { id: null, revision: null, request: req }, f);
+    expect(again.id).toBe(x.id);
     const r = await readMyApplications(rpc(A), noTowns);
     const app = r.kind === "ok" ? r.value.find((v) => v.id === x.id)! : null;
     expect(app).toMatchObject({ status: "draft", kind: "new_club", club_name: "App Club", sports: ["padel"], town_id: TOWN, address: "Main road", phone: "+961 70 123 456",

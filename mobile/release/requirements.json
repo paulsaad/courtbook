@@ -270,7 +270,6 @@
       "register_push_device",
       "release_hold",
       "report_content",
-      "request_staff_account_deletion",
       "reserve_quoted",
       "revoke_club_invitation",
       "send_feedback",

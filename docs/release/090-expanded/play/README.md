@@ -9,6 +9,23 @@ Prepared by Aux, 16 Dec. **Nothing has been uploaded.** Uploading needs Paul's a
 | `MatchSlot_Play_Icon_512.png` | 512 × 512, 32-bit PNG | `03_Google_Play/MatchSlot_Google_Play_Visual.png`, scaled down only |
 | `MatchSlot_Play_Feature_1024x500.png` | 1024 × 500 | `06_Website/MatchSlot_Website_A.png` (emblem + wordmark + FIND • BOOK • PLAY), centred on the same brand green |
 
+## How Paul captures the screenshots (once the corrected app is on the phones)
+
+1. Install the corrected staging app (Aux tells you when the update is on your phones). Use the **staging** app only.
+2. Sign in with the demo **player** account from the staging setup document (#509) for shots 1–5. For shots 6–8, sign out
+   and sign in with the demo **club owner** account.
+3. Prepare each screen as the table below says. Wait until everything has loaded (no spinners, no "Loading").
+4. Take the screenshot:
+   - **Galaxy A17:** press **Power + Volume down** together, briefly. The picture goes to Gallery → Screenshots.
+   - **iPhone:** press **Side button + Volume up** together, briefly. The picture goes to Photos → Screenshots.
+   Do not crop or mark it up on the phone.
+5. Send the pictures to your computer **as original files** (Google Drive / Quick Share / AirDrop / USB). WhatsApp shrinks
+   them: don't use it.
+6. Put them in one folder and send them to Aux, or run the script below yourself. Aux checks each result before anything
+   is uploaded.
+
+You should end up with 6–8 images, about 1080 × 1920, the app filling the picture, no clock or battery at the top.
+
 ## Phone screenshots: 6–8 genuine captures, 1080 × 1920
 
 These cannot be made in Aux's workspace, which has no emulator or phone. Making them up would break Play's rules and would not be genuine. Take them on the A17 or an iPhone, from the **staging** app, using the demo accounts. Then run:

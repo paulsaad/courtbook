@@ -83,7 +83,7 @@ export function DeleteAccount() {
       case "closed":
         if (who && await forgetAccountOnPhone(who)) await clearClosing(who);   // a failed removal keeps the marker
         setCodeFor(null); setFallbackIntent(null);
-        Alert.alert(CLOSED_TITLE, o.revocation === "done" ? CLOSED_TEXT : `${CLOSED_TEXT}\n\n${REVOCATION_NOTE}`); return;
+        Alert.alert(CLOSED_TITLE, [CLOSED_TEXT, o.handovers ? HANDOVER_TEXT : null, o.revocation === "done" ? null : REVOCATION_NOTE].filter(Boolean).join("\n\n")); return;
       case "use_fallback": {
         setFallbackIntent(o.intent);
         const sent = await sendReauthCode(supabase.auth);

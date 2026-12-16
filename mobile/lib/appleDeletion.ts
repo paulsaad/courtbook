@@ -42,7 +42,7 @@ export type AppleDeletionDeps = {
 };
 
 export type AppleDeletionOutcome =
-  | { kind: "closed"; revocation: "done" | "failed" | "skipped" }
+  | { kind: "closed"; revocation: "done" | "failed" | "skipped"; handovers?: number }
   | { kind: "use_fallback"; intent: string; reason: "cancelled" | "apple_unavailable" | "apple_refused" }   // offer the email code
   | { kind: "not_configured" }                                                            // use the existing flow
   | { kind: "account_mismatch" }
@@ -106,11 +106,13 @@ export async function deleteWithFallback(d: AppleDeletionDeps, intent: string): 
 }
 
 async function settle(d: AppleDeletionDeps, a: ApiAnswer, intent?: string): Promise<AppleDeletionOutcome> {
-  const body = (a?.body ?? {}) as { closed?: unknown; revocation?: unknown; error?: unknown };
+  const body = (a?.body ?? {}) as { closed?: unknown; revocation?: unknown; error?: unknown; handovers?: unknown };
   if (a && a.status === 200 && body.closed === true) {
     await d.signOutEverywhere().catch(() => undefined);
     const r = body.revocation === "done" || body.revocation === "failed" || body.revocation === "skipped" ? body.revocation : "failed";
-    return { kind: "closed", revocation: r };
+    // 0152: a club's only owner is closed and held while MatchSlot hands the club over (when the website reports it)
+    const handovers = typeof body.handovers === "number" && body.handovers > 0 ? body.handovers : 0;
+    return handovers ? { kind: "closed", revocation: r, handovers } : { kind: "closed", revocation: r };
   }
   if (a && a.status !== 202 && body.closed === false) {
     const code = typeof body.error === "string" ? body.error : "";

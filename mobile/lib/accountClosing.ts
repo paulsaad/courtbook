@@ -1,4 +1,3 @@
-import { isMissingFunction } from "./missingFunction";
 /**
  * M2 (0086): closing your own account from the app. One confirmation, no undo (D1); never says the data IS deleted (D5).
  *
@@ -72,15 +71,11 @@ export const HANDOVER_TEXT = "You were the only owner of a club, so MatchSlot wi
 
 export async function closeMyAccount(rpc: Rpc, auth: CloseAuth): Promise<CloseResult> {
   let error: { message?: string } | null = null;
-  try { ({ error } = await rpc("close_my_account", { p_via: "app" })); } catch { error = { message: "network" }; }
-  // club staff (0152): the staff path ends the club roles, or hands a sole owner's club over to MatchSlot
-  let handovers = 0;
-  if (error?.message === "staff_role") {
-    let data: unknown = null;
-    try { ({ data, error } = await rpc("request_staff_account_deletion", { p_via: "app" })); } catch { error = { message: "network" }; }
-    if (error && isMissingFunction(error)) error = { message: "staff_role" };      // server before 0152: the old answer
-    if (!error) handovers = Number((data as { handovers?: number } | null)?.handovers ?? 0);
-  }
+  let data: unknown = null;
+  try { ({ data, error } = await rpc("close_my_account", { p_via: "app" })); } catch { error = { message: "network" }; }
+  // club staff (0152): close_my_account itself ends the club roles, or holds a sole owner's account while MatchSlot hands
+  // the club over; its answer says how many clubs wait. A server before 0152 still answers staff_role (contact support).
+  const handovers = Number((data as { handovers?: unknown } | null)?.handovers ?? 0) || 0;
   if (error) {
     if (error.message === "reauth_required") return { ok: false, reauth: true };   // nothing written; ask for a code
     if (error.message === "processing_unavailable") return { ok: false, message: PROCESSING_PAUSED };

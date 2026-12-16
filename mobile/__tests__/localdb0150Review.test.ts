@@ -1,10 +1,10 @@
 /**
- * The reviewer's findings (16 Dec) checked against Main's numbered 0150 (#511), the single registration backend, on a
- * REAL local database. `it` = the finding holds today. `it.failing` = a GAP in 0150 that Main is asked to close: the
- * test asserts the REQUIRED behaviour, so it turns red (and must become `it`) the moment 0150 is fixed.
+ * The reviewer's findings (16 Dec) on Main's 0150 (#511), the single registration backend, on a REAL local database:
+ * 0150 + supabase/drafts/0150_registration_fixes.sql (R1, R3–R7), the fixes Main is asked to fold into 0150. Once Main's
+ * 0150 contains them, the draft line below goes and every test stays as it is (all are plain regression tests).
  * LOCAL ONLY (LOCAL_DB = scratch template).
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 import { LocalDb, dbName, PEOPLE, U } from "./fixtures/localdb/pgrest";
@@ -13,6 +13,7 @@ const TEMPLATE = dbName();
 const d = TEMPLATE ? describe : describe.skip;
 jest.setTimeout(180_000);
 const SCRATCH = "aux_0150_review";
+const FIXES = join(__dirname, "../../supabase/drafts/0150_registration_fixes.sql");
 let db: LocalDb;
 const A = U(7), B = U(8), C = "c9000000-0000-4000-8000-00000000b001", ADMIN = PEOPLE.admin;
 let TOWN = "";
@@ -22,6 +23,7 @@ beforeAll(async () => {
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
+  if (existsSync(FIXES)) await db.sql(readFileSync(FIXES, "utf8"));   // until Main folds the fixes into 0150
   for (const [id, mail] of [[A, "r.a@club090.test"], [B, "r.b@club090.test"], [C, "r.c@club090.test"]]) {
     await db.sql(`insert into auth.users (id, email) values ($1, $2) on conflict do nothing`, [id, mail]);
     await db.sql(`update profiles set name = 'Person', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = $1`, [id]);
@@ -48,8 +50,8 @@ async function complete(sub: string, name: string, relationship = "owner") {
   const s1 = await save(sub, null, 1, { kind: "new_club", club_name: name, sports: ["padel"] });
   const id = (s1.data as { id: string }).id;
   await save(sub, id, 2, { town_id: TOWN, address: "Main road", phone: "+961 70 123 456" });
-  await save(sub, id, 3, { applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship, verification_method: "club_phone_callback", evidence: "Landline on Google Maps +961 6 123 456" });
-  const sub1 = await call(sub, "club_application_submit", { p_id: id, p_revision: 0 });
+  const s3 = await save(sub, id, 3, { applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship, verification_method: "club_phone_callback", evidence: "Landline on Google Maps +961 6 123 456" });
+  const sub1 = await call(sub, "club_application_submit", { p_id: id, p_revision: (s3.data as { revision: number }).revision });
   return { id, revision: (sub1.data as { revision: number }).revision };
 }
 const decide = (id: string, revision: number, decision: string, reason = "Called the club landline from its public listing.", verified = "club_phone_callback") =>
@@ -73,8 +75,8 @@ d("0150 against the reviewer's findings", () => {
     const [p, q] = [await fresh(), await fresh()];
     const claim = async (who: string) => {
       const id = ((await save(who, null, 1, { kind: "claim", target_club_slug: "unowned-real" })).data as { id: string }).id;
-      await save(who, id, 3, { applicant_name: "Claimer", applicant_phone: "+961 3 444 555", relationship: "owner", verification_method: "registration_number", evidence: "CR 12345" });
-      return { id, revision: ((await call(who, "club_application_submit", { p_id: id, p_revision: 0 })).data as { revision: number }).revision };
+      const s3 = await save(who, id, 3, { applicant_name: "Claimer", applicant_phone: "+961 3 444 555", relationship: "owner", verification_method: "registration_number", evidence: "CR 12345" });
+      return { id, revision: ((await call(who, "club_application_submit", { p_id: id, p_revision: (s3.data as { revision: number }).revision })).data as { revision: number }).revision };
     };
     const [x, y] = [await claim(p), await claim(q)];
     expect(err(await decide(x.id, x.revision, "approve", "Registration number checked with the municipality.", "registration_number"))).toBe("ok");
@@ -94,9 +96,11 @@ d("0150 against the reviewer's findings", () => {
     expect(err(await decide(a.id, a.revision, "approve", "  "))).toBe("reason_required");
   });
 
-  it.failing("GAP R1: a meaningful reason (not 'ok'): approvals need at least 10 characters", async () => {
+  it("R1: a meaningful reason (not 'ok'): approvals need at least 10 characters", async () => {
     const a = await complete(B, "Short Reason Club");
     expect(err(await decide(a.id, a.revision, "approve", "ok"))).toBe("reason_required");
+    expect(err(await decide(a.id, a.revision, "reject", "too short"))).toBe("reason_required");
+    expect(err(await decide(a.id, a.revision, "request_changes", "Add the street number, please."))).toBe("ok");
   });
 
   it("suspended and account-closing applicants are refused through direct calls", async () => {
@@ -105,35 +109,65 @@ d("0150 against the reviewer's findings", () => {
     await db.sql(`delete from account_suspensions where profile_id = $1`, [B]);
   });
 
-  it.failing("GAP R3: an applicant who has not confirmed being 18+ is refused through a direct call", async () => {
+  it("R3: an applicant who has not confirmed being 18+ is refused through a direct call", async () => {
     const who = await fresh();
     await db.sql(`update profiles set age_confirmed_at = null, age_confirmed_via = null where id = $1`, [who]);
     const r = await save(who, null, 1, { kind: "new_club", club_name: "Underage Club", sports: ["padel"] });
     await db.sql(`update profiles set age_confirmed_at = now(), age_confirmed_via = 'app' where id = $1`, [who]);
-    expect(err(r)).not.toBe("ok");
+    expect(err(r)).toBe("age_not_confirmed");
   });
 
-  it.failing("GAP R4: an applicant whose e-mail is not confirmed is refused through a direct call", async () => {
+  it("R4: an applicant whose e-mail is not confirmed is refused through a direct call", async () => {
     const who = await fresh();
     await db.sql(`update auth.users set email_confirmed_at = null where id = $1`, [who]);
     const r = await save(who, null, 1, { kind: "new_club", club_name: "Unconfirmed Club", sports: ["padel"] });
     await db.sql(`update auth.users set email_confirmed_at = now() where id = $1`, [who]);
-    expect(err(r)).not.toBe("ok");
+    expect(err(r)).toBe("email_not_confirmed");
   });
 
-  it.failing("GAP R5: an authorised manager is NOT made owner; MatchSlot names the verified owner explicitly", async () => {
-    const a = await complete(A, "Manager Club", "authorized_manager");
-    expect(err(await decide(a.id, a.revision, "approve"))).toBe("ok");
-    const [{ role }] = await db.sql<{ role: string }>(`select s.role from club_staff s join club_applications x on x.club_id = s.club_id where x.id = $1 and s.profile_id = $2`, [a.id, A]);
-    expect(role).not.toBe("owner");
+  it("R5: an authorised manager is NOT made owner; MatchSlot names the verified owner, the applicant joins as manager", async () => {
+    const mgr = await fresh(), owner = await fresh();
+    const a = await complete(mgr, "Manager Club", "authorized_manager");
+    expect(err(await decide(a.id, a.revision, "approve"))).toBe("owner_required");
+    expect(err(await call(ADMIN, "admin_decide_club_application", { p_id: a.id, p_decision: "approve", p_reason: "Owner confirmed by phone call.", p_revision: a.revision, p_verified_by: "club_phone_callback", p_owner: mgr }))).toBe("owner_mismatch");
+    expect(err(await call(ADMIN, "admin_decide_club_application", { p_id: a.id, p_decision: "approve", p_reason: "Owner confirmed by phone call.", p_revision: a.revision, p_verified_by: "club_phone_callback", p_owner: ADMIN }))).toBe("self_assignment");
+    expect(err(await call(ADMIN, "admin_decide_club_application", { p_id: a.id, p_decision: "approve", p_reason: "Owner confirmed by phone call.", p_revision: a.revision, p_verified_by: "club_phone_callback", p_owner: owner }))).toBe("ok");
+    const roles = await db.sql<{ profile_id: string; role: string }>(`select s.profile_id, s.role from club_staff s join club_applications x on x.club_id = s.club_id where x.id = $1 order by s.role`, [a.id]);
+    expect(roles).toEqual([{ profile_id: mgr, role: "manager" }, { profile_id: owner, role: "owner" }]);
   });
 
-  it.failing("GAP R6: a save from a stale form (another device saved first) is refused, not silently overwritten", async () => {
+  it("R5 race: naming an owner who is starting to delete their account never leaves a club owned by a closing account", async () => {
+    for (let i = 0; i < 4; i++) {
+      const mgr = await fresh(), owner = await fresh();
+      const a = await complete(mgr, `Owner Race ${i}`, "authorized_manager");
+      await db.sql(`insert into deletion_worker (id, last_run_at) values (true, now()) on conflict (id) do update set last_run_at = now()`);
+      const [dec] = await Promise.all([
+        call(ADMIN, "admin_decide_club_application", { p_id: a.id, p_decision: "approve", p_reason: "Owner confirmed by phone call.", p_revision: a.revision, p_verified_by: "club_phone_callback", p_owner: owner }),
+        db.client(owner, { cut: "none", calls: 0, freshSignIn: true }).rpc("close_my_account", { p_via: "app" }),
+      ]);
+      const [{ n }] = await db.sql<{ n: number }>(`select count(*)::int n from club_staff s join account_deletions d on d.subject_id = s.profile_id
+        where s.profile_id = $1 and s.role = 'owner' and d.status not in ('cancelled', 'done')`, [owner]);
+      expect([err(dec), n]).not.toEqual(["ok", 1]);   // approved AND owned by a closing account: never
+    }
+  });
+
+  it("R7: simultaneous first saves with ONE request id are serialised: all answer the same application", async () => {
+    const who = await fresh();
+    const req = "5f0c2a54-0000-4000-8000-000000000999";
+    const outs = await Promise.all(Array.from({ length: 6 }, () => save(who, null, 1, { kind: "new_club", club_name: "Race Club", sports: ["padel"], request_id: req })));
+    expect(outs.map(err)).toEqual(Array(6).fill("ok"));
+    expect(new Set(outs.map((o) => (o.data as { id: string }).id)).size).toBe(1);
+  });
+
+  it("R6: a save from a stale form (another device saved first) is refused, not silently overwritten", async () => {
     const s1 = await save(B, null, 1, { kind: "new_club", club_name: "Two Phones Club", sports: ["padel"] });
     const id = (s1.data as { id: string; revision: number }).id;
     const seen = (s1.data as { revision: number }).revision;
-    await save(B, id, 2, { town_id: TOWN, address: "Phone A address", revision: seen });
-    expect(err(await save(B, id, 2, { town_id: TOWN, address: "Phone B stale address", revision: seen }))).not.toBe("ok");
+    const who = B;
+    expect(err(await save(who, id, 2, { town_id: TOWN, address: "Phone A address", revision: seen }))).toBe("ok");
+    expect(err(await save(who, id, 2, { town_id: TOWN, address: "Phone B stale address", revision: seen }))).toBe("stale_revision");
+    const [{ address }] = await db.sql<{ address: string }>(`select address from club_applications where id = $1`, [id]);
+    expect(address).toBe("Phone A address");
   });
 
   it("races: approval against withdrawal settles on one outcome; approval after the applicant asked to delete the account is refused", async () => {
