@@ -21,7 +21,7 @@ export default function PrivacyPage() {
       intro={<p>
         This explains what MatchSlot collects when you use the website or the MatchSlot app on iPhone or Android, why, who
         can see it, how long it is kept, and what you can do about it. MatchSlot is run by{" "}
-        <Pending kind="decision">[operator: name of the company that runs MatchSlot]</Pending>, of{" "}
+        <Pending kind="decision">[operator: Paul&apos;s full legal name; MatchSlot is run by him personally]</Pending>, of{" "}
         <Pending kind="decision">[postal address]</Pending>. You can reach us at <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf">{CONTACT_EMAIL}</a>.
       </p>}
     >
@@ -51,10 +51,9 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>For each booking: the club, court, date and time, price, how it was made, and whether it was kept,
             cancelled or missed.</li>
-          <li>Today you pay the club at its desk, and nothing is paid through MatchSlot. Where a booking has a payment
-            record, it holds the amount, any fee, its status and the payment provider’s reference.{" "}
-            <Pending kind="proposed">When payment in the app is introduced, card details will be handled by the payment
-            provider and never seen or stored by MatchSlot. The provider will be named here before that starts.</Pending></li>
+          <li>MatchSlot is free: there is no MatchSlot fee, subscription or payment in the app. You pay the club at its desk,
+            and nothing is paid through MatchSlot. When the club records your payment at the desk, MatchSlot keeps the
+            amount and its status with the booking, for the club&apos;s accounts. MatchSlot never receives card details.</li>
         </ul>
 
         <h3 className="mt-2 font-semibold">Games and chat</h3>

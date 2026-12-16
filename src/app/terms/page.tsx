@@ -20,7 +20,7 @@ export default function TermsPage() {
       title="Terms of use"
       intro={<p>
         These terms apply when you use the MatchSlot website or app. MatchSlot is run by{" "}
-        <Pending kind="decision">[operator: name of the company that runs MatchSlot]</Pending>, of{" "}
+        <Pending kind="decision">[operator: Paul&apos;s full legal name; MatchSlot is run by him personally]</Pending>, of{" "}
         <Pending kind="decision">[postal address]</Pending>. <Pending kind="legal">By creating an account or using MatchSlot,
         you agree to these terms.</Pending> How we handle your information is in the{" "}
         <Link href="/privacy" className="font-semibold text-turf">privacy policy</Link>.
@@ -56,9 +56,9 @@ export default function TermsPage() {
       </Section>
 
       <Section id="paying" title="Paying">
-        <p>Today you pay the club at its desk, as you would for a booking made by phone. Nothing is paid through MatchSlot.</p>
-        <p><Pending kind="decision">Payment in the app, the booking fee and the refund rules for in-app payments will be
-          added here before payment in the app starts.</Pending></p>
+        <p>MatchSlot is free to use, for players and for clubs: there is no MatchSlot fee, subscription or payment in the
+          app. You pay the club for a court at its desk, at the club&apos;s own price, as you would for a booking made by phone.
+          Nothing is paid through MatchSlot.</p>
       </Section>
 
       <Section id="games" title="Games and chat">

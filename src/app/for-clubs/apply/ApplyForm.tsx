@@ -34,7 +34,9 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const [towns, setTowns] = useState<Town[]>([]);
-  const set = (k: keyof ApplicationForm, val: unknown) => setV((o) => ({ ...o, [k]: val }));
+  // Paul (16 Dec): the declaration covers the details as entered; any edit of steps 1-3 unticks it, so it is confirmed again
+  const set = (k: keyof ApplicationForm, val: unknown) =>
+    setV((o) => ({ ...o, [k]: val, ...(k !== "declaration" && o[k] !== val ? { declaration: false } : {}) }));
   const districts = areas.find((g) => g.code === v.governorate)?.districts ?? [];
 
   async function loadTowns(d: string) {
@@ -54,8 +56,10 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
       const p_data = v.id ? { ...data0, revision: v.revision } : requestId.current ? { ...data0, request_id: requestId.current } : data0;
       const { data, error: e } = await createClient().rpc("club_application_save", { p_id: v.id, p_step: n, p_data });
       if (e) { setError(applyError(e)); return false; }
-      const r = data as { id: string; status: string; revision: number; missing: string | null };
-      setV((o) => ({ ...o, id: r.id, status: r.status, revision: r.revision }));
+      const r = data as { id: string; status: string; revision: number; missing: string | null; declared?: boolean };
+      // Paul (16 Dec): changed club details clear the declaration on the server (declared: false); the box then shows it
+      // unticked. A local untick (any edit) is never undone by the answer.
+      setV((o) => ({ ...o, id: r.id, status: r.status, revision: r.revision, declaration: o.declaration && r.declared !== false }));
       setMissing((r.missing ?? "").split(",").map((s) => s.trim()).filter(Boolean));
       if (!v.id) router.replace(`/for-clubs/apply?id=${r.id}`, { scroll: false });
       return true;

@@ -193,7 +193,7 @@ d("0150 against the reviewer's findings", () => {
     expect(err(await save(who, null, 2, { town_id: TOWN, request_id: req }))).toBe("bad_value");   // a replay is only ever step 1
   });
 
-  it("Paul 16 Dec: the declaration is required to send, given with step 3 only, and cleared when the details change", async () => {
+  it("Paul 16 Dec: the declaration is required to send, given with step 3 only, cleared when the details change and kept on an unchanged re-save", async () => {
     const who = await fresh();
     const rv = (r: Ans) => (r.data as { revision: number }).revision;
     const missing = (r: Ans) => String((r.data as { missing: string | null }).missing ?? "").split(",").filter(Boolean);
@@ -209,9 +209,15 @@ d("0150 against the reviewer's findings", () => {
     expect(missing(s3b)).toEqual([]);
     const [row] = await db.sql<{ declaration_version: string }>(`select declaration_version from club_applications where id = $1`, [id]);
     expect(row.declaration_version).toBe("v1");
+    // Main's final 0150 (Paul: "when application details change"): an unchanged re-save keeps it, also with only spacing
+    const same2 = await save(who, id, 2, { town_id: TOWN, address: "  Main road ", phone: "+961 70 123 456", revision: rv(s3b) });
+    expect([missing(same2), (same2.data as { declared?: boolean }).declared]).toEqual([[], true]);
+    const same1 = await save(who, id, 1, { kind: "new_club", club_name: "Declared Club", sports: ["padel"], revision: rv(same2) });
+    expect(missing(same1)).toEqual([]);
+    const s3b2 = same1;
     // a change to the club's details (step 1 or 2) needs the declaration again before sending
-    const e2 = await save(who, id, 2, { town_id: TOWN, address: "Another road", phone: "+961 70 123 456", revision: rv(s3b) });
-    expect(missing(e2)).toEqual(["declaration"]);
+    const e2 = await save(who, id, 2, { town_id: TOWN, address: "Another road", phone: "+961 70 123 456", revision: rv(s3b2) });
+    expect([missing(e2), (e2.data as { declared?: boolean }).declared]).toEqual([["declaration"], false]);
     const s3c = await save(who, id, 3, { ...step3, declaration: true, revision: rv(e2) });
     const e1 = await save(who, id, 1, { kind: "new_club", club_name: "Declared Club Renamed", sports: ["padel"], revision: rv(s3c) });
     expect(missing(e1)).toEqual(["declaration"]);

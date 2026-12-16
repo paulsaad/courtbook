@@ -118,7 +118,7 @@
           {
             "draft": "supabase/drafts/0150_club_applications.sql",
             "migration": "supabase/migrations/0150_club_applications.sql",
-            "sha256": "4ba286b107da2bbca04e91f0284f26035fdfcaebdb9d14c2647bf17e8c1d4225"
+            "sha256": "9e3495444911f6b84a3e1537a6bfa17e69f9752d92a09754e7b5d10aef171231"
           },
           {
             "draft": "supabase/drafts/0151_staff_account_deletion.sql",
@@ -128,16 +128,16 @@
           {
             "draft": "supabase/drafts/0152_club_reports_policy.sql",
             "migration": "supabase/migrations/0152_club_reports_policy.sql",
-            "sha256": "06bb930b69ce26dc846fb6bd670701edec4f18d8e31577d2fe9c23a9fd2df5cb"
+            "sha256": "0adef7273a4677d616221cadca7e9999e654459bc865c00cd359f09b0e91ebb6"
           },
           {
             "draft": "supabase/drafts/0153_s9_internal_helper_grants.sql",
             "migration": "supabase/migrations/0153_s9_internal_helper_grants.sql",
-            "sha256": "9c4e7d15c9120e1fd92b88b696246f25e02380cfe1f37fcd2b49ec755faab7f1"
+            "sha256": "386e71bcde118bf1c1f5075317664605114493426abfd60411887ec8da9338ed"
           }
         ],
-        "schema": "35ecdb956e757b193051b113e4a025a9",
-        "schema_note": "Main's local build after s9 (0150-0153, 145 migrations): 35ecdb95 (#511 0ae8cb63); final value to be confirmed by Main after the last corrections."
+        "schema": "d9213db5c5ce046c73430214698be75d",
+        "schema_note": "Main's local build after s9 (0150-0153, 145 migrations): d9213db5 (#511 9962c91f, scripts/release/schema-fingerprint.sh)."
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {

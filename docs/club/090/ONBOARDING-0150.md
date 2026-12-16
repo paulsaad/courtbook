@@ -70,6 +70,18 @@ the same form; approval refuses if the club has gained an owner meanwhile.
 | Booking-policy verification | a self-registered club, applied → approved → set up → published by its owner, then the rules its page states are checked against the database (lengths, window, cut-off at booking, later stricter or more lenient cut-offs, who may change them). **Found:** no upper bound on the cut-off (500 h accepted). 0152 bounds it to 168 h | `booking_policy.sh` 11/11 (control without the bound: P10 FAIL) |
 | Report this club (Paul's decision 6) | 0152: `report_content` kind `club`; website button on club pages; admin board "Open the club" | `club_reports.sh` 7/7, vitest |
 
+## Paul's pre-integration items (16 Dec, evening)
+| # | Item | Where | Evidence |
+|---|---|---|---|
+| 1 | First-save retry protection (Aux's, qualified on b903ff13) | 0150 `club_application_save`: a repeated first save (same request id) only answers the draft at revision 1 (`replayed: true`) and writes nothing; after any edit it is refused (`stale_revision`) | `club_applications.sh` A1b, A1d, A1e (control without it: 3 FAIL) |
+| 2 | Declaration reconfirmed when details change | 0150: a step-1 or step-2 save that changes any club detail clears it (an unchanged re-save keeps it); the answer carries `declared`. Website: any edit of steps 1–3 unticks the box; the answer never re-ticks it | A5b, A5c (control: 4 FAIL); vitest (control: FAIL) |
+| 3 | Club reports opened by the club's id | 0152 `admin_report_clubs(uuid[])`, admin only; the admin board links by its slug, never by parsing the report's text; `admin_reports` unchanged (0041–0135 stay re-applicable, core 106a) | `club_reports.sh` C6b, C6c (rename) |
+| 4 | Legal-only `/delete-account` | no profile link there (no sign-in on that site): the app path or e-mail | vitest |
+| 5 | Permissions function by function; functional cancellation | `s9_permissions.sh` (every 0149 function keeps its grants; 15 client functions signed-in only; 15 helpers service role only; nothing else; 286); `booking_policy.sh` (default 6 h; owner 6 → 24 h; earlier booking keeps 6 h, a booking under 24 h owes) | 5/5 (control: stray grant caught); 12/12 (controls: no bound, current-notice only, both caught) |
+
+Client-callable functions at the end of s9: **286** (0149's 271 + 12 of 0150 + 2 of 0151 + 1 of 0152). The default
+cancellation notice stays 6 h; 168 h (7 days) is the database's ceiling, not a default.
+
 ## 0151: deleting a staff account, and the club's hand-over
 - Reception and managers (and an owner of a club with another owner): Delete account ends their club roles (logged as
   "left") and the normal deletion runs. Bookings and money records stay with the club, without the name.

@@ -27,6 +27,22 @@ describe("public account-deletion page (M2)", () => {
   });
 });
 
+describe("on the legal-only site (Paul, 16 Dec)", () => {
+  it("offers no profile link (there is no sign-in there); it points to the app and to e-mail", () => {
+    const prev = process.env.NEXT_PUBLIC_SITE_SURFACE;
+    process.env.NEXT_PUBLIC_SITE_SURFACE = "legal";
+    try {
+      const { container, getByTestId } = render(<DeleteAccountInfo />);
+      expect(container.querySelector('a[href="/profile"]')).toBeNull();
+      expect(getByTestId("legal-only-delete").textContent).toMatch(/MatchSlot app/);
+      expect(container.textContent).toMatch(/support@matchslot\.app/);
+    } finally { if (prev === undefined) delete process.env.NEXT_PUBLIC_SITE_SURFACE; else process.env.NEXT_PUBLIC_SITE_SURFACE = prev; }
+    cleanup();
+    const { container } = render(<DeleteAccountInfo />);
+    expect(container.querySelector('a[href="/profile"]')).not.toBeNull();   // the normal website keeps the link
+  });
+});
+
 /** The page and its metadata with LEGAL_STATUS forced to one state (the real value is not assumed). */
 async function pageIn(status: "draft" | "final") {
   vi.resetModules();
