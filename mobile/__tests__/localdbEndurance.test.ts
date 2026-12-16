@@ -63,7 +63,7 @@ const deskAs = (sub: string, clean = false) => serverSource({
 
 type Rec = { kind: string; outcome: string; ms: number; id?: string; ok?: boolean };
 const recs: Rec[] = [];
-const truth: { tokens: Map<string, { player: string; outcome: string; found?: string }>; walkins: Map<string, { outcome: string; settled?: string }>; payments: Map<string, { outcome: string; booking: string; cents: number }> } = { tokens: new Map(), walkins: new Map(), payments: new Map() };
+const truth: { tokens: Map<string, { player: string; outcome: string; found?: string; booking?: string }>; walkins: Map<string, { outcome: string; settled?: string }>; payments: Map<string, { outcome: string; booking: string; cents: number }> } = { tokens: new Map(), walkins: new Map(), payments: new Map() };
 const violations: { at: string; rule: string; detail: unknown }[] = [];
 let checks = 0;
 const kv = new Map<string, string>();
@@ -87,7 +87,7 @@ async function playerReserve() {
   if (q.kind !== "ok") { recs.push({ kind: "quote", outcome: q.kind, ms: 0 }); return; }
   const a = newAttempt({ mode: q.quote.payment_mode, clubId: CED, courtId: s.court, start: s.start, end: s.end, quote: q.quote });
   const res = await time("reserve", () => reserve(a, { auth: { token: p }, waitMs: () => r.int(400) }), (x) => x.kind === "refused" ? `refused/${x.failure.reason}` : x.kind);
-  const rec: { player: string; outcome: string; found?: string } = { player: p, outcome: res.kind };
+  const rec: { player: string; outcome: string; found?: string; booking?: string } = { player: p, outcome: res.kind, booking: res.kind === "reserved" ? res.value.bookingId : undefined };
   if (res.kind === "uncertain") { const f = await findByToken(a.token, { userId: p, token: p }); rec.found = f.kind; }
   truth.tokens.set(a.token, rec);
   // sometimes the player cancels straight away (the booking screen's own call), concurrently with everyone else
@@ -153,8 +153,9 @@ async function check(label: string) {
   if (t.length) v("B2 token twice", t);
   const wr = await q(`select request_id, count(*) n from staff_book_requests where club_id = $1 group by 1 having count(*) > 1 limit 5`, [CED]);
   if (wr.length) v("B2 walk-in request twice", wr);
-  const own = await q(`select b.id, b.player_id, b.client_token from bookings b where b.client_token = any($1::uuid[])`, [[...truth.tokens.keys()]]);
-  for (const b of own as { id: string; player_id: string; client_token: string }[]) if (truth.tokens.get(b.client_token)?.player !== b.player_id) v("B3 token booking owned by another player", b);
+  const tokSnap = [...truth.tokens], walkSnap = [...truth.walkins], paySnap = [...truth.payments];
+  const own = await q(`select b.id, b.player_id, b.client_token from bookings b where b.client_token = any($1::uuid[])`, [tokSnap.map(([k]) => k)]);
+  for (const b of own as { id: string; player_id: string; client_token: string }[]) if (new Map(tokSnap).get(b.client_token)?.player !== b.player_id) v("B3 token booking owned by another player", b);
   const wo = await q(`select b.id from staff_book_requests q join bookings b on b.id = q.booking_id where q.club_id = $1 and b.player_id is not null limit 3`, [CED]);
   if (wo.length) v("B3 walk-in with a player", wo);
   const cs = await q(`select id, status, cancelled_at from bookings where club_id = $1 and ((status = 'cancelled') <> (cancelled_at is not null)) limit 5`, [CED]);
@@ -175,21 +176,24 @@ async function check(label: string) {
   if (p3.length) v("P3 drawer attribution", p3);
   const p4 = await q(`select request_id, count(*) n from club_ledger where request_id is not null group by 1 having count(*) > 1 limit 5`);
   if (p4.length) v("P4 ledger request twice", p4);
-  // A1: what the app concluded, against the database
-  const booked = new Set(((await q(`select client_token::text t from bookings where client_token = any($1::uuid[])`, [[...truth.tokens.keys()]])) as { t: string }[]).map((x) => x.t));
-  for (const [tok, x] of truth.tokens) {
-    if (x.outcome === "reserved" && !booked.has(tok)) v("A1 reserved but absent", tok);
+  // A1: what the app concluded, against the database. The workers keep running while this check reads: the outcomes are
+  // SNAPSHOTTED before each read, so an operation that finishes during the read is checked next time, not now (the first
+  // 30-minute contention run, 16 Dec 01:46Z, reported 7 "absent" that were operations finishing during the read — the
+  // diagnostic run, seed 111, showed the "absent" walk-in present with its booking: a harness race, fixed here)
+  const booked = new Set(((await q(`select client_token::text t from bookings where client_token = any($1::uuid[])`, [tokSnap.map(([k]) => k)])) as { t: string }[]).map((x) => x.t));
+  for (const [tok, x] of tokSnap) {
+    if (x.outcome === "reserved" && !booked.has(tok)) v("A1 reserved but absent", { tok, x, row: x.booking ? await q(`select id, status, client_token::text, profile_id, created_at, start_at, court_id from bookings where id = $1`, [x.booking]) : null });
     if ((x.outcome === "refused" || x.outcome === "price_changed") && booked.has(tok)) v("A1 refused but present", tok);
     if (x.outcome === "uncertain" && x.found && x.found !== "unreachable" && (x.found === "found") !== booked.has(tok)) v("A1 reconciliation wrong", { tok, x });
   }
-  const landed = new Set(((await q(`select request_id::text r from staff_book_requests where club_id = $1 and booking_id is not null and request_id = any($2::uuid[])`, [CED, [...truth.walkins.keys()]])) as { r: string }[]).map((x) => x.r));
-  for (const [req, x] of truth.walkins) {
-    if (x.outcome === "booked" && !landed.has(req)) v("A1 walk-in booked but absent", req);
+  const landed = new Set(((await q(`select request_id::text r from staff_book_requests where club_id = $1 and booking_id is not null and request_id = any($2::uuid[])`, [CED, walkSnap.map(([k]) => k)])) as { r: string }[]).map((x) => x.r));
+  for (const [req, x] of walkSnap) {
+    if (x.outcome === "booked" && !landed.has(req)) v("A1 walk-in booked but absent", { req, x, row: await q(`select * from staff_book_requests where request_id = $1`, [req]) });
     if ((x.outcome === "refused" || x.outcome === "withdrawn") && landed.has(req)) v("A1 walk-in refused but present", req);
     if (x.outcome === "uncertain" && x.settled && x.settled !== "unknown" && (x.settled === "landed") !== landed.has(req)) v("A1 walk-in settled wrong", { req, x });
   }
-  const paid = new Set(((await q(`select request_id::text r from club_ledger where request_id = any($1::uuid[]) and kind = 'payment'`, [[...truth.payments.keys()]])) as { r: string }[]).map((x) => x.r));
-  for (const [id, x] of truth.payments) {
+  const paid = new Set(((await q(`select request_id::text r from club_ledger where request_id = any($1::uuid[]) and kind = 'payment'`, [paySnap.map(([k]) => k)])) as { r: string }[]).map((x) => x.r));
+  for (const [id, x] of paySnap) {
     if (x.outcome === "recorded" && !paid.has(id)) v("A1 payment recorded but absent", id);
     if (x.outcome === "refused" && paid.has(id)) v("A1 payment refused but present", id);
   }
