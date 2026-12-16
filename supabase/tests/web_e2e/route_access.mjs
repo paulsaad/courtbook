@@ -4,6 +4,7 @@
 //   login     sent to sign in             age   sent to the 18+ step        home  sent to the home page
 //   notfound  the not-found page ("does not exist, or it is not available to your account")
 //   denied    the page's own refusal ("Admins only.", "You are not staff at …")
+//   role      a club member whose rank does not open the page is told whose it is ("… are for the club's owner")
 //   gone      sent elsewhere (another page of the site)
 // Then the data check: wherever a person must NOT see a page, that page's text never contains the owner's name,
 // phone or booking reference. And every API route, called without being signed in, never answers 200 with data.
@@ -65,7 +66,7 @@ const PEOPLE = { anon: null, player: P, other: O, desk: S, desk2: S2, admin: A }
 // 0.9.0 club roles (0140): the existing desk member becomes a manager, and the online payments page (payouts, refunds,
 // monthly money) is the owner's (docs/club/ROLES-AND-EMERGENCY-9DEC.md). Before 0140 every staff member sees it.
 const ROLES_090 = q("select to_regclass('public.club_access_log') is not null") === "t";
-const DESK_PAYMENTS = ROLES_090 ? "denied" : "ok";
+const DESK_PAYMENTS = ROLES_090 ? "role" : "ok";   // 15 Dec: a member below owner is told the page is the owner's
 // route → expected outcome per person (anon, player, other, desk, desk2, admin)
 const R = (path, anon, player, other, desk, desk2, admin, opts = {}) => ({ path, exp: { anon, player, other, desk, desk2, admin }, ...opts });
 const ROUTES = [
@@ -116,6 +117,7 @@ function classify(url, status, text, path) {
   const u = new URL(url);
   if (/This page does not exist, or it is not available to your account|This page could not be found/.test(text)) return "notfound";
   if (/^\s*Admins only\./.test(text) || /You are not staff at |Your account is not staff at any club/.test(text)) return "denied";
+  if (/are for managers and owners|are for the club's owner/.test(text)) return "role";   // a member's rank does not open it
   if (u.pathname === "/login") return "login";
   if (u.pathname === "/age") return "age";
   if (u.pathname.replace(/\/$/, "") === path.split("?")[0].replace(/\/$/, "")) return status >= 400 ? `http${status}` : "ok";

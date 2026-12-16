@@ -99,6 +99,32 @@ fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG")]"
 check "required entitlements not computed: refused (never 'nothing required')" "$(ENTF=/nonexistent run ios staging)" 1
 check "staging app name with the live bundle: refused" "$(BUNDLE=$LIVE run ios staging)" 1
 check "Android staging: unaffected by the iOS profile check" "$(run android staging)" 0
+# 15 Dec, run #25: Expo reports the provisioning profile status in lower case ("active"); the fixtures above used an
+# invented "ACTIVE", so a real, valid profile was refused. Expo's actual value must be accepted (both spellings), and
+# every other status still refused, on both the staging (ad hoc) and the pilot (App Store) paths.
+BUNDLE=$STG
+fixture "[$(cred AD_HOC $FUTURE $FUTURE active "$P_STG")]"
+check "status as Expo reports it (active): staging ad hoc profile accepted" "$(run ios staging)" 0
+check "  ...and its content was still checked (team, bundle, entitlements printed)" "$(grep -c 'ios profile: ' "$work/out")" 1
+for st in expired invalid EXPIRED INVALID " active" "" ; do
+  fixture "[$(cred AD_HOC $FUTURE $FUTURE "$st" "$P_STG")]"
+  check "status '$st': staging ad hoc profile refused" "$(run ios staging)" 1
+done
+fixture "[$(cred AD_HOC $FUTURE $FUTURE active "$P_STG")]"; sed -i 's/"status":"active",//' "$work/f.json"
+check "status missing: staging ad hoc profile refused" "$(run ios staging)" 1
+fixture "[$(cred AD_HOC $FUTURE $FUTURE active "$P_STG_NOPUSH")]"
+check "status active does not excuse a missing entitlement (no Push): refused" "$(run ios staging)" 1
+fixture "[$(cred AD_HOC $PAST $FUTURE active "$P_STG")]"
+check "status active does not excuse an expired certificate: refused" "$(run ios staging)" 1
+fixture "[$(cred AD_HOC $FUTURE $PAST active "$P_STG")]"
+check "status active does not excuse an expired profile: refused" "$(run ios staging)" 1
+unset BUNDLE
+fixture "[$(cred APP_STORE $FUTURE $FUTURE active)]"
+check "status as Expo reports it (active): pilot App Store credentials accepted" "$(run ios pilot)" 0
+for st in expired invalid " active" ""; do
+  fixture "[$(cred APP_STORE $FUTURE $FUTURE "$st")]"
+  check "status '$st': pilot App Store credentials refused" "$(run ios pilot)" 1
+done
 unset BUNDLE
 echo "eas-credentials-check: $pass ok, $fail failed"
 [ "$fail" -eq 0 ]
