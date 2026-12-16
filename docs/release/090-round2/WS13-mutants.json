@@ -1,0 +1,139 @@
+[
+ {
+  "mutant": "B1 reserve: accept a success whatever money it was recorded at",
+  "file": "lib/reserve.ts",
+  "suites": [
+   "__tests__/reserve.test.ts"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       1 failed, 24 passed, 25 total"
+ },
+ {
+  "mutant": "B2 reserve: a refusal after a lost answer counts as 'not booked'",
+  "file": "lib/reserve.ts",
+  "suites": [
+   "__tests__/reserve.test.ts"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       5 failed, 20 passed, 25 total"
+ },
+ {
+  "mutant": "B3 reserve: a rejected session on a retry counts as 'not booked'",
+  "file": "lib/reserve.ts",
+  "suites": [
+   "__tests__/reserve.test.ts"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       1 failed, 24 passed, 25 total"
+ },
+ {
+  "mutant": "B4 walk-in check: a request row without a booking counts as landed",
+  "file": "lib/desk/walkIn.ts",
+  "suites": [
+   "__tests__/desk.test.ts",
+   "__tests__/localdbBooking.test.ts"
+  ],
+  "result": "SURVIVED",
+  "tests": "Tests:       59 passed, 59 total",
+  "note": "equivalent mutant: outcomeFromCheck is an unused export (T-1); the live parser in source.ts is mutated in B5"
+ },
+ {
+  "mutant": "P1 money totals for receptionists",
+  "file": "lib/desk/access.ts",
+  "suites": [
+   "__tests__/desk.test.ts",
+   "__tests__/deskAccess.test.tsx"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       1 failed, 60 passed, 61 total",
+  "note": "first run chose suites without desk.test.ts (survived); re-run with it: killed"
+ },
+ {
+  "mutant": "P2 a refusal is not recognised as lost access",
+  "file": "lib/desk/access.ts",
+  "suites": [
+   "__tests__/deskLivePoller.test.ts",
+   "__tests__/deskAccess.test.tsx",
+   "__tests__/localdbRevokeBackground.test.ts"
+  ],
+  "result": "KILLED (suite never finished: 400 s)",
+  "tests": "-"
+ },
+ {
+  "mutant": "P3 cache kept across accounts",
+  "file": "lib/session.tsx",
+  "suites": [
+   "__tests__/session.test.tsx",
+   "__tests__/accountIsolation.test.tsx"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       28 failed, 18 passed, 46 total"
+ },
+ {
+  "mutant": "C1 late older thread copy applied",
+  "file": "lib/chat.ts",
+  "suites": [
+   "__tests__/chat.test.tsx",
+   "__tests__/localdbChatEndurance.test.ts"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       2 failed, 54 passed, 56 total"
+ },
+ {
+  "mutant": "C2 duplicate id (23505) treated as a failure",
+  "file": "lib/chat.ts",
+  "suites": [
+   "__tests__/chat.test.tsx",
+   "__tests__/localdbGames.test.ts"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       1 failed, 57 passed, 58 total"
+ },
+ {
+  "mutant": "C3 incremental read drops what is on screen",
+  "file": "lib/chat.ts",
+  "suites": [
+   "__tests__/chat.test.tsx",
+   "__tests__/localdbChatEndurance.test.ts"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       4 failed, 52 passed, 56 total"
+ },
+ {
+  "mutant": "F2 a payment decision settles even when uncertain",
+  "file": "lib/desk/payments.ts",
+  "suites": [
+   "__tests__/deskPayments.test.ts"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       14 failed, 52 passed, 66 total"
+ },
+ {
+  "mutant": "F3 send without the screen's ledger revision",
+  "file": "lib/desk/payments.ts",
+  "suites": [
+   "__tests__/deskPayments.test.ts"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       1 failed, 65 passed, 66 total"
+ },
+ {
+  "mutant": "B5 walk-in check: an empty answer counts as landed",
+  "file": "lib/desk/source.ts",
+  "suites": [
+   "__tests__/desk.test.ts",
+   "__tests__/localdbBooking.test.ts"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       1 failed, 58 passed, 59 total"
+ },
+ {
+  "mutant": "F4 payment sent although the phone could not store it first",
+  "file": "lib/desk/payments.ts",
+  "suites": [
+   "__tests__/deskPayments.test.ts"
+  ],
+  "result": "KILLED",
+  "tests": "Tests:       1 failed, 65 passed, 66 total"
+ }
+]

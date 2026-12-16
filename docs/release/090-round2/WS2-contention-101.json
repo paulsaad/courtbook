@@ -1,0 +1,96 @@
+{
+ "round": "contention",
+ "seed": 101,
+ "model": {
+  "workers": 16,
+  "drop": 0.02,
+  "lost": 0.02,
+  "delay": 150,
+  "playerShare": 0.5,
+  "slots": 18
+ },
+ "durationMin": 31.5,
+ "operations": 77322,
+ "byKind": {
+  "reserve": {
+   "reserved": 7269,
+   "refused/slot_taken": 28044,
+   "uncertain": 602,
+   "ended": 51
+  },
+  "walk-in": {
+   "booked": 3671,
+   "refused/slot_taken": 14843,
+   "uncertain": 438
+  },
+  "desk-cancel": {
+   "ok": 8996,
+   "error/Network request failed": 429,
+   "error/not_confirmed": 1895
+  },
+  "payment": {
+   "recorded": 2950,
+   "refused/payment_changed_elsewhere": 3744,
+   "uncertain": 187
+  },
+  "player-cancel": {
+   "ok": 1938,
+   "error/TypeError: Network request fai": 83,
+   "error/not_confirmed": 103
+  },
+  "quote": {
+   "failed": 1506
+  },
+  "payment-recheck": {
+   "uncertain": 16,
+   "recorded": 301,
+   "refused/payment_changed_elsewhere": 256
+  }
+ },
+ "latencyMs": {
+  "reserve": {
+   "n": 35966,
+   "p50": 104,
+   "p95": 472,
+   "max": 51345
+  },
+  "walk-in": {
+   "n": 18952,
+   "p50": 182,
+   "p95": 568,
+   "max": 42838
+  },
+  "desk-cancel": {
+   "n": 11320,
+   "p50": 172,
+   "p95": 505,
+   "max": 51142
+  },
+  "payment": {
+   "n": 6881,
+   "p50": 208,
+   "p95": 627,
+   "max": 46920
+  },
+  "player-cancel": {
+   "n": 2124,
+   "p50": 175,
+   "p95": 515,
+   "max": 46484
+  },
+  "payment-recheck": {
+   "n": 573,
+   "p50": 192,
+   "p95": 471,
+   "max": 46593
+  }
+ },
+ "playerCalls": {
+  "calls": 74976,
+  "before": 1548,
+  "after": 1497
+ },
+ "checks": 16,
+ "windowRotations": 0,
+ "violations": []
+}

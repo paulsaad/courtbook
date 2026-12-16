@@ -1,0 +1,132 @@
+{
+ "round": "contention",
+ "seed": 101,
+ "model": {
+  "workers": 16,
+  "drop": 0.02,
+  "lost": 0.02,
+  "delay": 150,
+  "playerShare": 0.5,
+  "slots": 18
+ },
+ "durationMin": 30.1,
+ "operations": 83806,
+ "byKind": {
+  "reserve": {
+   "reserved": 7886,
+   "refused/slot_taken": 30767,
+   "uncertain": 653,
+   "ended": 44
+  },
+  "walk-in": {
+   "booked": 3989,
+   "refused/slot_taken": 15727,
+   "uncertain": 495
+  },
+  "desk-cancel": {
+   "ok": 9725,
+   "error/Network request failed": 459,
+   "error/not_confirmed": 2013
+  },
+  "player-cancel": {
+   "ok": 2141,
+   "error/TypeError: Network request fai": 91,
+   "error/not_confirmed": 112
+  },
+  "payment": {
+   "recorded": 3044,
+   "refused/payment_changed_elsewhere": 4157,
+   "uncertain": 208
+  },
+  "quote": {
+   "failed": 1571
+  },
+  "payment-recheck": {
+   "uncertain": 20,
+   "recorded": 368,
+   "refused/payment_changed_elsewhere": 336
+  }
+ },
+ "latencyMs": {
+  "reserve": {
+   "n": 39350,
+   "p50": 105,
+   "p95": 509,
+   "max": 2656
+  },
+  "walk-in": {
+   "n": 20211,
+   "p50": 184,
+   "p95": 636,
+   "max": 2725
+  },
+  "desk-cancel": {
+   "n": 12197,
+   "p50": 172,
+   "p95": 525,
+   "max": 2391
+  },
+  "player-cancel": {
+   "n": 2344,
+   "p50": 174,
+   "p95": 522,
+   "max": 2130
+  },
+  "payment": {
+   "n": 7409,
+   "p50": 212,
+   "p95": 684,
+   "max": 1599
+  },
+  "payment-recheck": {
+   "n": 724,
+   "p50": 203,
+   "p95": 525,
+   "max": 1131
+  }
+ },
+ "playerCalls": {
+  "calls": 81945,
+  "before": 1637,
+  "after": 1627
+ },
+ "checks": 16,
+ "windowRotations": 0,
+ "violations": [
+  {
+   "at": "t+2min",
+   "rule": "A1 reserved but absent",
+   "detail": "fe45c7d5-979f-4929-a00e-57959660b9e7"
+  },
+  {
+   "at": "t+10min",
+   "rule": "A1 reserved but absent",
+   "detail": "8484ec96-3805-4c2d-84b2-b4fe53305963"
+  },
+  {
+   "at": "t+14min",
+   "rule": "A1 walk-in booked but absent",
+   "detail": "67876b1d-ccfe-4c04-bf8f-2abd6eaee41e"
+  },
+  {
+   "at": "t+18min",
+   "rule": "A1 reserved but absent",
+   "detail": "5eb46241-2a00-4802-afb9-d555ee932f2a"
+  },
+  {
+   "at": "t+24min",
+   "rule": "A1 reserved but absent",
+   "detail": "1f371356-9f4f-4bce-9c1b-8e029dcccca0"
+  },
+  {
+   "at": "t+24min",
+   "rule": "A1 reserved but absent",
+   "detail": "dcab4e14-eb9d-43e6-9d8f-d81f61cda0cb"
+  },
+  {
+   "at": "t+26min",
+   "rule": "A1 reserved but absent",
+   "detail": "49dcfaed-656d-4f12-98aa-68f3e0655bb5"
+  }
+ ]
+}
