@@ -20,6 +20,7 @@
 # CONTROL=no_trigger: the suspension trigger removed -> M1 must fail.
 # CONTROL=no_lock: club_hide_without_owner reads the owners without the members lock and club lock -> M4 must fail.
 # CONTROL=membership: club_operational_owner_exists counts any owner (the old membership rule) -> M3, M9 and M11 must fail.
+# CONTROL=no_hold_hide: staff_close_internal does not hide the club when it holds the deletion -> M12 must fail.
 # CONTROL=admin_republish: admin_set_club_published without the rule-6 refusal -> M6 must fail.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -33,6 +34,7 @@ db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
   select * into c from clubs where id = p_club for no key update;" "  select * into c from clubs where id = p_club;"
 [ "${CONTROL:-}" = membership ] && mutate_fn $T 'club_operational_owner_exists(uuid,uuid)' "and not club_powers_barred(s.profile_id)" "and true"
 [ "${CONTROL:-}" = admin_republish ] && mutate_fn $T 'admin_set_club_published(uuid,boolean,text)' "then raise exception 'owner_must_publish'" "then null"
+[ "${CONTROL:-}" = no_hold_hide ] && mutate_fn $T 'staff_close_internal(uuid,text)' "perform club_hide_without_owner(m.club_id," "perform 1 where false and club_hide_without_owner(m.club_id,"
 mutation_required
 FRESH="json_build_object('sub', '\$WHO', 'amr', json_build_array(json_build_object('method', 'otp', 'timestamp', extract(epoch from now())::bigint)))::text"
 claims() { echo "select set_config('request.jwt.claims', ${FRESH//\$WHO/$1}, false)"; }
@@ -50,8 +52,7 @@ ADM=$(mk admin); ADM2=$(mk admin2); db "update profiles set roles = '{player,adm
 TOWN=$(db "select id from towns limit 1")
 active() { db "select active from clubs where id = '$1'"; }
 ownerless_published() { db "select count(*) from clubs c where c.active and c.slug like '%-mod' and exists (select 1 from club_staff s where s.club_id = c.id and s.role = 'owner')
-                             and not exists (select 1 from club_staff s where s.club_id = c.id and s.role = 'owner' and not club_powers_barred(s.profile_id))
-                             and not exists (select 1 from club_ownership_handovers h where h.club_id = c.id and h.status = 'pending')"; }
+                             and not exists (select 1 from club_staff s where s.club_id = c.id and s.role = 'owner' and not club_powers_barred(s.profile_id))"; }
 # a real, published club (approved, set up by its owner through the app's functions); staff: a manager and a receptionist
 club() { local c; c=$(db "insert into clubs (name, slug, active, approved_at, is_demo) values ('$1', '$2', false, now(), false) returning id")
   db "insert into club_staff (club_id, profile_id, role) values ('$c', '$3', 'owner')" >/dev/null
@@ -154,7 +155,32 @@ for order in a b; do
   [ "$(db "select count(*) from account_deletions where subject_id = '$OG'")" = 0 ] && has "$R$(cat /tmp/mod_m10.txt)" staff_role && as "$OG" "select close_my_account('web')" >/dev/null
   eval "M10$order=\"active=$(active $C) handover=$(db "select count(*) from club_ownership_handovers where club_id = '$C' and status = 'pending'") del=$(db "select status || ':' || coalesce(held_reason, '') from account_deletions where subject_id = '$OG'")\""
 done
-ok "M10 suspension racing a co-owner's deletion (both orders): never a published club without an eligible owner and without a pending hand-over" \
+ok "M10 suspension racing a co-owner's deletion (both orders): never a published club without an eligible owner (a pending hand-over included)" \
    "$( [ "$(ownerless_published)" = 0 ] && echo yes)" "$M10a // $M10b"
+# M12 (Paul, 16 Dec late night): the last eligible owner closes the account; the deletion is held for a hand-over. The club
+# must not keep taking new bookings meanwhile; existing bookings and staff access stay; the outcome republishes nothing
+OK1=$(mk ownerK); MK=$(mk managerK); PK=$(mk playerK); PK2=$(mk playerK2); NK=$(mk newownerK)
+C12=$(club "Mod Twelve" twelve-mod "$OK1"); db "insert into club_staff (club_id, profile_id, role) values ('$C12', '$MK', 'manager'), ('$C12', '$NK', 'receptionist')" >/dev/null
+K12=$(db "select id from courts where club_id = '$C12'")
+B12=$(as "$PK" "select booking_id from book_at_desk('$K12', '$S'::timestamptz, '$S'::timestamptz + interval '1 hour', gen_random_uuid())")
+S3=$(db "select to_char(((current_date + 3) + time '18:00') at time zone 'Asia/Beirut', 'YYYY-MM-DD\"T\"HH24:MI:SSOF')")
+B12c=$(as "$PK" "select booking_id from book_at_desk('$K12', '$S3'::timestamptz, '$S3'::timestamptz + interval '1 hour', gen_random_uuid())")
+R=$(as "$OK1" "select close_my_account('web')")
+H12=$(db "select id from club_ownership_handovers where club_id = '$C12' and status = 'pending'")
+NB=$(as "$PK2" "select booking_id from book_at_desk('$K12', '$S2'::timestamptz, '$S2'::timestamptz + interval '1 hour', gen_random_uuid())")
+ND=$(as "$MK" "select staff_book_req('$C12', '$K12', '$S2'::timestamptz, '$S2'::timestamptz + interval '1 hour', 'Walk In', null, gen_random_uuid())")
+SEE=$(as "$MK" "select count(*) from desk_bookings('$C12', '$S'::timestamptz - interval '1 hour', '$S'::timestamptz + interval '2 hours', null) where id = '$B12'")
+LOG=$(db "select count(*) from club_access_log where club_id = '$C12' and action = 'club_unpublished' and actor_rank = 'system' and reason like 'automatic: no eligible owner%'")
+ok "M12 the last eligible owner's deletion is held for a hand-over: the club is hidden at once and logged; no new booking (player or desk); the booking and the staff stay; the desk sees it" \
+   "$( [ -n "$H12" ] && [ "$(active $C12)" = f ] && [ "$LOG" = 1 ] && has "$NB" club_not_found && has "$ND" club_not_found && [ "$(db "select status from bookings where id = '$B12'")" = confirmed ] \
+       && [ "$(db "select count(*) from club_staff where club_id = '$C12'")" = 3 ] && [ "$SEE" = 1 ] && echo yes)" "active=$(active $C12) handover=$H12 log=$LOG new=$NB desk=$ND seen=$SEE / $R"
+PSEE=$(as "$PK" "select count(*) from bookings where id in ('$B12', '$B12c')"); PCX=$(as "$PK" "select cancel_booking('$B12c')")
+ok "M12c at the hidden club the player still sees their bookings and cancels one" "$( [ "$PSEE" = 2 ] && [ "$(db "select status from bookings where id = '$B12c'")" = cancelled ] && echo yes)" "seen=$PSEE / $PCX / $(db "select status from bookings where id = '$B12c'")"
+P12=$(as "$ADM" "select admin_set_club_published('$C12', true, null)")
+R=$(as "$ADM" "select admin_resolve_ownership_handover('$H12', 'new_owner', '$NK', 'the receptionist takes over the club')")
+A12=$(active $C12); PN=$(as "$NK" "select club_set_published('$C12', true, null)")
+ok "M12b while held MatchSlot cannot republish (owner_must_publish); the hand-over names a new owner and publishes nothing; the new owner publishes it" \
+   "$(has "$P12" owner_must_publish && has "$R" new_owner && [ "$A12" = f ] && [ "$(active $C12)" = t ] && [ "$(db "select status from bookings where id = '$B12'")" = confirmed ] && echo yes)" "$P12 / $R / $A12 / $PN"
+ok "M13 no published club is left without an eligible owner anywhere in this run" "$( [ "$(ownerless_published)" = 0 ] && echo yes)" "$(ownerless_published)"
 echo "summary: $pass PASS, $fail FAIL"
 [ $fail = 0 ] && echo "MODERATION: OWNER POLICY: PASS" || { echo "MODERATION: OWNER POLICY: FAIL"; exit 1; }

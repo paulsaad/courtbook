@@ -25,7 +25,7 @@ export const APPLE_STOP_USING =
 /** Review 23 Nov: closing needs a recent sign-in; a stale session gets an email code first (then the same confirmation). */
 /** 0151: shown after closing when the person was the only owner of a club. */
 export const HANDOVER_TEXT =
-  "You were the only owner of a club on MatchSlot. The club keeps working: MatchSlot will contact you to hand it over to another owner (or take it off MatchSlot), then your account is deleted.";
+  "You were the only owner of a club on MatchSlot. The club is hidden and takes no new bookings until MatchSlot hands it over to another owner; existing bookings stay. MatchSlot will contact you, then your account is deleted.";
 export const REAUTH_TEXT = "For your security, enter the sign-in code we've just emailed to";
 
 /**
