@@ -71,13 +71,26 @@ const ERRORS: Record<string, string> = {
   stale_revision: "This application changed in the meantime. Reload the page.",
   application_incomplete: "Some required information is missing.",
   forbidden: "You don't have access to this.",
-  reason_required: "Write a reason; the applicant sees it.",
+  reason_required: "Write a reason of at least 10 characters; the applicant sees it.",
   verification_required: "Say how you verified the ownership.",
   self_approval: "You can't decide your own application. Another admin must.",
   already_decided: "This application has already been decided.",
   duplicate_club: "A club with this name already exists. Reject the application or ask for changes (the applicant can claim the existing club).",
   applicant_restricted: "The applicant's account is restricted or being closed.",
+  // review 16 Dec (R3-R5): who may apply or own a club
+  age_not_confirmed: "Confirm that you are 18 or over in your profile first.",
+  email_not_confirmed: "Confirm your e-mail address first: sign out and sign in again with the code we e-mail you.",
+  applicant_age_not_confirmed: "The applicant has not confirmed being 18 or over.",
+  applicant_email_not_confirmed: "The applicant has not confirmed their e-mail address.",
+  owner_required: "The applicant is an authorised manager: name the club's verified owner (their MatchSlot e-mail).",
+  owner_mismatch: "The owner must be someone other than the applicant (an authorised manager joins as manager).",
+  self_assignment: "You can't make yourself the owner.",
+  owner_not_found: "No MatchSlot account with that e-mail.",
+  owner_restricted: "The owner's account is restricted or being closed.",
+  owner_age_not_confirmed: "The owner has not confirmed being 18 or over.",
+  owner_email_not_confirmed: "The owner has not confirmed their e-mail address.",
 };
+export const REASON_MIN = 10;
 
 export function applyError(err: { message?: string | null; details?: string | null } | null | undefined): string {
   const code = (err?.message ?? "").trim();

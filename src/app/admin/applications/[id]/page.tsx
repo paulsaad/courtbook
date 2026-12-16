@@ -78,7 +78,7 @@ export default async function AdminApplication({ params }: { params: Promise<{ i
           </section>
         </div>
         <div className="flex flex-col gap-5">
-          <DecisionPanel id={id} status={status} revision={Number(a.revision)} isMine={a.applicant_is_me === true} clubSlug={(a.club_slug as string | null) ?? null}
+          <DecisionPanel needsOwner={a.relationship === "authorized_manager"} id={id} status={status} revision={Number(a.revision)} isMine={a.applicant_is_me === true} clubSlug={(a.club_slug as string | null) ?? null}
             decisionReason={(a.decision_reason as string | null) ?? null} notices={notices} />
         </div>
       </div>

@@ -60,9 +60,10 @@ export default function DeleteAccountInfo() {
             from every application. The record that a club was approved, when and why, is kept without them.</li>
         </ul>
       </section>
-      <p className="text-sm text-muted">Club staff and admins: ask the club (or MatchSlot) to remove your role first. A club
-        owner writes to {CONTACT} first: we agree with you how the club continues (for example a hand-over to another
-        owner), so its bookings and records stay intact, and then delete the account.</p>
+      <p className="text-sm text-muted">Club staff: deleting your account ends your roles at the club; the club keeps its
+        bookings and records. If you are a club&apos;s only owner, your account is closed at once and the club keeps working
+        while MatchSlot hands it to another owner (or takes it off MatchSlot); then your account is deleted. MatchSlot
+        admins: another admin removes your role first.</p>
       <LegalLinks current="/delete-account" />
     </main>
   );

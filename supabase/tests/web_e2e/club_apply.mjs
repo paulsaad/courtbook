@@ -35,6 +35,7 @@ async function cookies(sub) {
 const ID = (n) => `e2e00000-0000-4000-8000-0000000000${n}`;
 const U = { applicant: ID("d1"), admin: ID("d2"), player: ID("d3") };
 q(`insert into auth.users (id, email) values ${Object.entries(U).map(([k, id]) => `('${id}', 'apply-${k}@e2e.test')`).join(", ")} on conflict do nothing`);
+q(`update auth.users set email_confirmed_at = now() where id in (${Object.values(U).map((id) => `'${id}'`).join(", ")})`);   // R4: a confirmed e-mail, as real users have
 for (const [k, id] of Object.entries(U)) q(`update profiles set name = 'Apply ${k}', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'web' where id = '${id}'`);
 q(`update profiles set roles = '{player,admin}' where id = '${U.admin}'`);
 // a clean start for this journey: its own earlier applications and clubs are removed (scratch database only)

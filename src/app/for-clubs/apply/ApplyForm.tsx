@@ -49,7 +49,8 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
     try {
       const data0 = stepData(n, v as unknown as Record<string, unknown>);
       // the first save carries this form's request id: a retry after a lost answer continues the same application
-      const p_data = v.id || !requestId.current ? data0 : { ...data0, request_id: requestId.current };
+      // R6: a later save names the revision this screen last saw, so a change made elsewhere is never overwritten
+      const p_data = v.id ? { ...data0, revision: v.revision } : requestId.current ? { ...data0, request_id: requestId.current } : data0;
       const { data, error: e } = await createClient().rpc("club_application_save", { p_id: v.id, p_step: n, p_data });
       if (e) { setError(applyError(e)); return false; }
       const r = data as { id: string; status: string; revision: number; missing: string | null };

@@ -21,7 +21,7 @@ import { CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, legacyRequestText } from "@/l
  */
 type State = { status: string; requested_at?: string; closed?: boolean } | null;
 const MESSAGES: Record<string, string> = {
-  staff_role: "You are staff at a club, so this account can't be deleted here. Contact MatchSlot support.",
+  staff_role: "You are staff at a club, so this account can't be deleted here yet. Contact MatchSlot support.",
   admin_role: "Admin accounts can't be deleted here. Contact MatchSlot support.",
   not_authenticated: "Your session has ended. Sign in again, then try again.",
 };
@@ -38,11 +38,12 @@ async function usedApple(supabase: ReturnType<typeof createClient>): Promise<boo
   } catch { return false; }
 }
 
-async function leave(supabase: ReturnType<typeof createClient>, appleRevoked = false) {
+async function leave(supabase: ReturnType<typeof createClient>, appleRevoked = false, handovers = 0) {
   const apple = !appleRevoked && (await usedApple(supabase));
+  const q = [apple ? "apple=1" : "", handovers > 0 ? "handover=1" : ""].filter(Boolean).join("&");
   try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the server already signed this session out */ }
   // a full page load, not router.push: nothing the browser held for this person survives into the next page
-  window.location.assign(apple ? "/account-closed?apple=1" : "/account-closed");
+  window.location.assign(q ? `/account-closed?${q}` : "/account-closed");
 }
 
 export default function DeleteAccount() {
@@ -82,8 +83,8 @@ export default function DeleteAccount() {
       res = await fetch("/api/account/close", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
     } catch { /* offline: unknown whether it reached us; the check below decides */ }
     if (res?.ok) {
-      const body = (await res.json().catch(() => ({}))) as { appleRevoked?: unknown };
-      await leave(supabase, body.appleRevoked === true);
+      const body = (await res.json().catch(() => ({}))) as { appleRevoked?: unknown; handovers?: unknown };
+      await leave(supabase, body.appleRevoked === true, Number(body.handovers) || 0);
       return;
     }
     const errCode = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;

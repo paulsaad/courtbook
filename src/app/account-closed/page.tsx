@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { APPLE_STOP_USING, CLOSED_TITLE, CLOSED_TEXT } from "@/lib/deletion/copy";
+import { APPLE_STOP_USING, CLOSED_TITLE, CLOSED_TEXT, HANDOVER_TEXT } from "@/lib/deletion/copy";
 
 export const metadata = { title: "Your account is closed · MatchSlot" };
 
@@ -10,12 +10,13 @@ export const metadata = { title: "Your account is closed · MatchSlot" };
  * 0112: `?apple=1` (set by the closing page for an account that used Sign in with Apple, unless the revocation was
  * confirmed): how to remove MatchSlot from the Apple ID. The flag only adds those instructions; it reveals nothing.
  */
-export default async function AccountClosed({ searchParams }: { searchParams: Promise<{ apple?: string }> }) {
-  const { apple } = await searchParams;
+export default async function AccountClosed({ searchParams }: { searchParams: Promise<{ apple?: string; handover?: string }> }) {
+  const { apple, handover } = await searchParams;
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-4 p-5 pt-16">
       <h1 className="text-[28px] font-extrabold tracking-tight">{CLOSED_TITLE}</h1>
       <p className="text-sm">{CLOSED_TEXT}</p>
+      {handover === "1" && <p className="text-sm" data-testid="handover-text">{HANDOVER_TEXT}</p>}
       {apple === "1" && <p className="text-sm font-semibold" data-testid="apple-stop-using">{APPLE_STOP_USING}</p>}
       <p className="text-sm text-muted">
         Questions? See <Link href="/delete-account" className="font-semibold text-turf">what happens to your data</Link>.
