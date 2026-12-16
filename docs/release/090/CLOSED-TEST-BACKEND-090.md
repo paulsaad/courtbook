@@ -79,10 +79,22 @@ Both scripts below were tested locally on a scratch database at stage s9, with a
   - nothing is copied to live.
 
 ## 6. Actions on Paul's GO (none taken)
-1. **Staging auth redirect list.** Add `matchslot://auth-callback`, because the closed-test app uses the production
-   scheme. Supabase dashboard (staging) → Authentication → URL Configuration → Redirect URLs. Without it, Google
-   sign-in lands on the website. E-mail code sign-in works either way.
-2. **Seed the demo clubs:**
+1. **Staging auth redirect list (prepared 16 Dec night; NOT applied, Paul's decision).**
+   - **Why.** The closed-test app uses the production scheme, so Google sign-in returns to `matchslot://auth-callback`. The staging app uses
+     `matchslot-staging://auth-callback` (Aux, #510). Unless the production one is on staging's list, Google sign-in in
+     the closed test lands on the website. Main cannot read the dashboard list; Paul's screenshot (below) shows it. E-mail code sign-in works either way.
+   - **Change (Paul, in the Supabase dashboard of the STAGING project `pwznauyioqykdwodwpvx`):** Authentication → URL
+     Configuration → Redirect URLs → Add URL → `matchslot://auth-callback` → Save.
+     - Nothing else changes: the Site URL, the existing entries, providers and keys stay as they are.
+     - The live project is not touched.
+   - **Before:** screenshot the list, to keep its exact entries.
+   - **Check after:**
+     - in the closed-test build, "Continue with Google" returns to the app, signed in;
+     - the staging app and the staging website sign in as before.
+   - **Undo:** remove that one entry.
+   - **Authorization text:** "I authorize adding matchslot://auth-callback to the staging Supabase redirect URLs."
+   - **When:** with the closed-test build, not before. It has no effect without that build.
+2. **Seed the demo clubs** (Paul will give the owner account's e-mail and the contact phone separately):
    - Paul signs up on staging in the closed-test app and confirms 18+;
    - Main runs `closedtest_demo_clubs.sql` with his e-mail and a contact phone.
 3. **Weekly reset:** `closedtest_reset.sql`, each run announced.
