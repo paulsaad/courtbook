@@ -44,6 +44,7 @@ import { connectivity } from "../../lib/connectivityLive";
 import { pushOn } from "../../lib/push/switch";
 import { ClubEntry } from "../../components/desk/ClubEntry";
 import { ClubOwnerEntry } from "../../components/ClubOwnerEntry";
+import { LEGAL_PAGES, openLegalPage } from "../../lib/legal";
 
 /** O3 (plan §3.2): the one case where this phone cannot stop this account's notifications at once. */
 export const OFFLINE_SIGN_OUT = "You're offline. Notifications for this account may still reach this phone until it's back online. Sign out anyway?";
@@ -221,6 +222,12 @@ export default function Profile() {
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Help & Feedback</Text>
         <Icon name="chevronRight" size={20} color={color.muted} />
       </Pressable>
+      {/* WS7 (16 Dec): privacy policy and terms reachable in the app by everyone, not only at sign-in (store requirement) */}
+      <View style={styles.legal}>
+        {LEGAL_PAGES.filter((l) => l.key !== "delete-account").map((l) => (
+          <Button key={l.key} label={l.label} variant="quiet" onPress={() => void openLegalPage(l.url)} testID={`profile-legal-${l.key}`} />
+        ))}
+      </View>
       {session.status === "signed-in" ? (
         <>
           {/* Account and privacy: signing out everywhere, blocked players and deleting the account. */}
@@ -316,6 +323,7 @@ export default function Profile() {
 }
 
 const styles = StyleSheet.create({
+  legal: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.sm, marginTop: space.sm },
   who: { flexDirection: "row", alignItems: "center", gap: space.md },
   // Direction A+ (Paul, 13 Dec): the account card is a white card (was dark emerald); initials on the emerald tint
   avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
