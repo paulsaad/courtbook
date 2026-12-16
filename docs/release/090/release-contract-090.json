@@ -7,7 +7,7 @@
     "appCode": "9a55ea86",
     "mobileTree": {
       "drafts": "3d7b64aaab1a2ec17f1d652ecf52b99ce9e2e39a",
-      "numbered": "09d643f9b84d4d8ef994d94b9b45bae42e37520b"
+      "numbered": "bf43151b2dc8ad169fcb7a877f704bf99d5c6ffa"
     },
     "requirementsSha256": {
       "drafts": "2254a6177606352ea103b4734ea29f74deb6866d293867e8a25683592152228b",
@@ -17,7 +17,8 @@
     "_mobileTree": "15 Dec: 66c156fa -> this tree by test-only changes (Jest teardown; compiled test-helper cache removed); app code still 9a55ea86; native fingerprints unchanged.",
     "_mobileTree_c1": "16 Dec (combined candidate c1, #508): 1ff96cec -> cf2a9732 = #506 aux/090-ota-3 95a11186 (#502 + map error fallback F-R2-MAP-1), JavaScript only; native fingerprints unchanged per Aux (staging 858f6a5a / ios 36abc53a; manifest 8bc51445 / 76f56534) — Aux to confirm.",
     "_mobileTree_c2": "16 Dec (cand/090-c2 = c1 e4af0b01 + #511 + #510): cf2a9732 -> 564b60dd. JavaScript, tests and release data only; config/ byte-identical to the frozen int 58318699, so native fingerprints are unchanged (android 858f6a5aacd2, ios 36abc53a4268; manifest staging 8bc51445, pilot 76f56534). The drafts-state values are c1-era history; c2 exists only numbered.",
-    "_mobileTree_c3": "16 Dec night (cand/090-c3 = #508 e4af0b01 + #511 9962c91f + #510): JavaScript, tests and release data only; mobile/config byte-identical to the frozen int 58318699 (native fingerprints unchanged)."
+    "_mobileTree_c3": "16 Dec night (cand/090-c3 = #508 e4af0b01 + #511 9962c91f + #510): JavaScript, tests and release data only; mobile/config byte-identical to the frozen int 58318699 (native fingerprints unchanged).",
+    "_mobileTree_c4": "16 Dec night (cand/090-c4 = c3 3e4abf58 + Main's #511 81b38579 CI fixes + Aux B1 + c3 follow-ups): JavaScript, tests, tools and documents; mobile/config byte-identical to 58318699 (native fingerprints unchanged)."
   },
   "backend": {
     "pr": 467,
