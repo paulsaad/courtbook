@@ -71,6 +71,7 @@ export default async function AdminApplication({ params }: { params: Promise<{ i
               {row("Account email", s("applicant_account_email"))}{row("Relationship", RELATIONSHIP_LABEL[a.relationship as Relationship] ?? "-")}
               {row("Method chosen", method?.label ?? "-")}{row("Code to look for", <span className="font-mono">{s("verification_code")}</span>)}
               <div className="sm:col-span-2">{row("Details", s("evidence"))}</div>
+              <div className="sm:col-span-2">{row("Declaration", a.declaration_at ? `Given ${when(a.declaration_at as string)} (wording ${s("declaration_version")}): authority to act for the club, information accurate` : "Not given")}</div>
             </dl>
           </section>
           <section className="card p-4" aria-labelledby="h-h"><h2 id="h-h" className="mb-3 font-semibold">History</h2>

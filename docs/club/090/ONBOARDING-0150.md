@@ -1,4 +1,4 @@
-# Club-first onboarding: self-service registration, review, ownership and publication (0150 + 0151; WS2–WS6, WS11, WS14)
+# Club-first onboarding: self-service registration, review, ownership, publication, reports (stage s9: 0150–0153)
 
 Branch `club/090-onboarding` on #508 (`e4af0b01`). Two migrations after the 0.9.0 base (0136–0149, unchanged):
 `0150_club_applications.sql` (with Aux's review fixes R1, R3–R7 folded in) and `0151_staff_account_deletion.sql` (Aux's
@@ -47,14 +47,28 @@ the same form; approval refuses if the club has gained an owner meanwhile.
 | `supabase/tests/club090/club_applications.sh` | 61 / 61 |
 | Core `supabase/tests/run.sh` with 0150 | 408 checks, 0 failures |
 | Every club090 suite on the final release stage + 0150 | see the consolidated report (two pre-existing, stage-bound suites fail identically on #508) |
-| `.github/tests/staging-0150-steps.sh` (workflow refusals, apply, re-run, 0151 order and phrase) | 13 / 13 |
+| `.github/tests/staging-0150-steps.sh` (workflow refusals, s9 order and phrases, apply 0150–0153 with postchecks, re-run) | 16 / 16 |
 | Browser journey `club_apply` (K1–K7, phone and desktop) | 19 / 19; control: without `admin_decide_club_application` it fails at K5 |
 | Website tests (vitest), types, lint | see the consolidated report |
 
-## Owner decisions
-- **Admin notification address** (`ADMIN_NOTIFY_EMAIL`): not set and not assumed. Until it is set, nothing is sent and
-  the admin page says email is not set up; applications still arrive in the queue.
+## Paul's decisions (16 Dec)
+- **Admin notification address:** `courtbook.contact@gmail.com`. It is set as `ADMIN_NOTIFY_EMAIL` in the website's
+  server environment (staging first) at the staging website step, with its own GO. Until then nothing is sent, and the
+  admin page says e-mail is not set up; applications still arrive in the queue.
+- **Mandatory declaration** (0150, wording v1): "I confirm that I am authorised to act on behalf of this club, and that
+  the information in this application is accurate. I understand that MatchSlot verifies it independently." It is given
+  with step 3, cleared if withdrawn, and listed as missing until given. MatchSlot's independent verification stays
+  required at approval.
 - Countries: Lebanon only (`club_countries`); another country is one row once Paul enables it.
+
+## Independent-review corrections (16 Dec)
+| Item | Where | Evidence |
+|---|---|---|
+| Revisions mandatory on the server | 0150 `club_application_save`: a save of a named application without `revision` → `revision_required`; an older one → `stale_revision` | `club_applications.sh` R6 |
+| Manager-specific approval wording | status page, decision panel (button, result), set-up page note | vitest; journey K6 |
+| Concurrent hand-over resolution | 0151: resolutions of one person serialised on the deletion row; a different decision on a resolved hand-over → `already_resolved` | `staff_deletion.sh` S15 (control without the lock: FAIL), S16 |
+| Booking-policy verification | a self-registered club, applied → approved → set up → published by its owner, then the rules its page states are checked against the database (lengths, window, cut-off at booking, later stricter or more lenient cut-offs, who may change them). **Found:** no upper bound on the cut-off (500 h accepted). 0152 bounds it to 168 h | `booking_policy.sh` 11/11 (control without the bound: P10 FAIL) |
+| Report this club (Paul's decision 6) | 0152: `report_content` kind `club`; website button on club pages; admin board "Open the club" | `club_reports.sh` 7/7, vitest |
 
 ## 0151: deleting a staff account, and the club's hand-over
 - Reception and managers (and an owner of a club with another owner): Delete account ends their club roles (logged as

@@ -1,24 +1,38 @@
 {
-  "_what": "0150 club applications and 0151 staff account deletion (Main, 16 Dec; Paul's brief WS3-WS6, WS11): the two migrations after the 0.9.0 base (0136-0149, backend-manifest-090.json, unchanged), applied in this order, each on its own. staging-db.yml applies each only byte for byte this file's sha256, with its own phrase, at the reviewed commit Paul names.",
+  "_what": "Stage s9 after the 0.9.0 base (0136-0149, backend-manifest-090.json, unchanged): 0150 club applications, 0151 staff account deletion, 0152 club reports and the cancellation cut-off bound, 0153 the stage's final hardening (Aux's form of 0149, keeping the frozen stage rule and the native fingerprint). Applied in this order, each on its own. staging-db.yml applies each only byte for byte this file's sha256, with its own phrase, at the reviewed commit Paul names.",
   "base": "0149",
   "files": [
     {
       "migration": "supabase/migrations/0150_club_applications.sql",
-      "sha256": "b4c5c7ab7a2f6c00d43f07282af1f13050631330fff799f9500f0d518f4de1fc",
+      "sha256": "2ea920497b52d661b076fa08ec60b225347151cf48686a25c2c4433ae26b662b",
       "preflight": "supabase/live/c090_0150_preflight.sql",
       "postcheck": "supabase/live/c090_0150_postcheck.sql",
       "authorize": "apply 0150 club applications on staging"
     },
     {
       "migration": "supabase/migrations/0151_staff_account_deletion.sql",
-      "sha256": "d3214ed3271fd9335d9c019d5e8d7dd0fe1dac985189d5d9dbc0cab53fbee2dd",
+      "sha256": "8163b11d7872b018d40e3d9879f552fd0a429174cc4161e1af9d7b56431fe777",
       "preflight": "supabase/live/c090_0151_preflight.sql",
       "postcheck": "supabase/live/c090_0151_postcheck.sql",
       "authorize": "apply 0151 staff account deletion on staging"
+    },
+    {
+      "migration": "supabase/migrations/0152_club_reports_policy.sql",
+      "sha256": "06bb930b69ce26dc846fb6bd670701edec4f18d8e31577d2fe9c23a9fd2df5cb",
+      "preflight": "supabase/live/c090_0152_preflight.sql",
+      "postcheck": "supabase/live/c090_0152_postcheck.sql",
+      "authorize": "apply 0152 club reports and policy on staging"
+    },
+    {
+      "migration": "supabase/migrations/0153_s9_internal_helper_grants.sql",
+      "sha256": "9c4e7d15c9120e1fd92b88b696246f25e02380cfe1f37fcd2b49ec755faab7f1",
+      "preflight": "supabase/live/c090_0153_preflight.sql",
+      "postcheck": "supabase/live/c090_0153_postcheck.sql",
+      "authorize": "apply 0153 s9 hardening on staging"
     }
   ],
   "schema": {
     "before": "ae0d9b0491245be5e59a8613edd449c6",
-    "after_local_build": "62404b1e9b47d5f3f4e7a19776702045"
+    "after_local_build": "35ecdb956e757b193051b113e4a025a9"
   }
 }

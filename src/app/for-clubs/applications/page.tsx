@@ -2,13 +2,13 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
-import { STATUS_LABEL, statusText, missingLabels, type ApplicationStatus, type Relationship } from "@/lib/clubApply";
+import { STATUS_LABEL, missingLabels, statusText, type ApplicationStatus } from "@/lib/clubApply";
 import WithdrawButton from "./WithdrawButton";
 
 export const metadata = { title: "Your club applications · MatchSlot" };
 
 type Row = { id: string; kind: string; status: ApplicationStatus; revision: number; club_name: string | null; country: string;
-  created_at: string; submitted_at: string | null; decided_at: string | null; decision_reason: string | null; club_slug: string | null; missing: string | null; relationship?: Relationship | null };
+  created_at: string; submitted_at: string | null; decided_at: string | null; decision_reason: string | null; club_slug: string | null; missing: string | null; relationship?: string | null };
 
 const pill: Record<ApplicationStatus, string> = {
   draft: "border border-grid text-muted", submitted: "bg-turf-soft text-turf", changes_requested: "bg-sand/20 text-sand-deep",

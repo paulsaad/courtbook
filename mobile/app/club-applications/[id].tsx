@@ -72,6 +72,7 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
         <Item k="Your role" v={a.relationship ? RELATIONSHIP_TEXT[a.relationship] : null} />
         <Item k="How to confirm" v={a.verification_method ? METHOD_TEXT[a.verification_method].label : null} />
         <Item k="Details" v={a.evidence} />
+        <Item k="Declaration" v={a.declared ? "Given" : "Not given yet"} />
       </View>
 
       {canSubmit && a.missing.length ? (

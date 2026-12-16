@@ -48,7 +48,7 @@ async function complete(sub: string, name: string, relationship = "owner") {
   const id = (s1.data as { id: string }).id;
   const rv = (r: Ans) => (r.data as { revision: number }).revision;
   const s2 = await save(sub, id, 2, { town_id: TOWN, address: "Main road", phone: "+961 70 123 456", revision: rv(s1) });
-  const s3 = await save(sub, id, 3, { applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship, verification_method: "club_phone_callback", evidence: "Landline on Google Maps +961 6 123 456", revision: rv(s2) });
+  const s3 = await save(sub, id, 3, { applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship, verification_method: "club_phone_callback", evidence: "Landline on Google Maps +961 6 123 456", declaration: true, revision: rv(s2) });
   const sub1 = await call(sub, "club_application_submit", { p_id: id, p_revision: (s3.data as { revision: number }).revision });
   return { id, revision: (sub1.data as { revision: number }).revision };
 }
@@ -74,7 +74,7 @@ d("0150 against the reviewer's findings", () => {
     const claim = async (who: string) => {
       const c1 = await save(who, null, 1, { kind: "claim", target_club_slug: "unowned-real" });
       const id = (c1.data as { id: string }).id;
-      const s3 = await save(who, id, 3, { applicant_name: "Claimer", applicant_phone: "+961 3 444 555", relationship: "owner", verification_method: "registration_number", evidence: "CR 12345", revision: (c1.data as { revision: number }).revision });
+      const s3 = await save(who, id, 3, { applicant_name: "Claimer", applicant_phone: "+961 3 444 555", relationship: "owner", verification_method: "registration_number", evidence: "CR 12345", declaration: true, revision: (c1.data as { revision: number }).revision });
       return { id, revision: ((await call(who, "club_application_submit", { p_id: id, p_revision: (s3.data as { revision: number }).revision })).data as { revision: number }).revision };
     };
     const [x, y] = [await claim(p), await claim(q)];
@@ -191,6 +191,32 @@ d("0150 against the reviewer's findings", () => {
     const [{ club_name }] = await db.sql<{ club_name: string }>(`select club_name from club_applications where id = $1`, [id]);
     expect(club_name).toBe("Edited Elsewhere");
     expect(err(await save(who, null, 2, { town_id: TOWN, request_id: req }))).toBe("bad_value");   // a replay is only ever step 1
+  });
+
+  it("Paul 16 Dec: the declaration is required to send, given with step 3 only, and cleared when the details change", async () => {
+    const who = await fresh();
+    const rv = (r: Ans) => (r.data as { revision: number }).revision;
+    const missing = (r: Ans) => String((r.data as { missing: string | null }).missing ?? "").split(",").filter(Boolean);
+    const s1 = await save(who, null, 1, { kind: "new_club", club_name: "Declared Club", sports: ["padel"] });
+    const id = (s1.data as { id: string }).id;
+    const s2 = await save(who, id, 2, { town_id: TOWN, address: "Main road", phone: "+961 70 123 456", revision: rv(s1) });
+    const step3 = { applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship: "owner", verification_method: "club_phone_callback", evidence: "Landline +961 6 123 456" };
+    const s3 = await save(who, id, 3, { ...step3, revision: rv(s2) });                     // not declared
+    expect(missing(s3)).toEqual(["declaration"]);
+    expect(err(await call(who, "club_application_submit", { p_id: id, p_revision: rv(s3) }))).toBe("application_incomplete");
+    expect(err(await save(who, id, 3, { ...step3, declaration: "yes", revision: rv(s3) }))).toBe("bad_value");
+    const s3b = await save(who, id, 3, { ...step3, declaration: true, revision: rv(s3) });
+    expect(missing(s3b)).toEqual([]);
+    const [row] = await db.sql<{ declaration_version: string }>(`select declaration_version from club_applications where id = $1`, [id]);
+    expect(row.declaration_version).toBe("v1");
+    // a change to the club's details (step 1 or 2) needs the declaration again before sending
+    const e2 = await save(who, id, 2, { town_id: TOWN, address: "Another road", phone: "+961 70 123 456", revision: rv(s3b) });
+    expect(missing(e2)).toEqual(["declaration"]);
+    const s3c = await save(who, id, 3, { ...step3, declaration: true, revision: rv(e2) });
+    const e1 = await save(who, id, 1, { kind: "new_club", club_name: "Declared Club Renamed", sports: ["padel"], revision: rv(s3c) });
+    expect(missing(e1)).toEqual(["declaration"]);
+    const s3d = await save(who, id, 3, { ...step3, declaration: true, revision: rv(e1) });
+    expect(err(await call(who, "club_application_submit", { p_id: id, p_revision: rv(s3d) }))).toBe("ok");
   });
 
   it("races: approval against withdrawal settles on one outcome; approval after the applicant asked to delete the account is refused", async () => {

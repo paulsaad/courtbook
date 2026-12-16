@@ -34,7 +34,8 @@
         "supabase/migrations/0149_internal_helper_grants.sql",
         "supabase/migrations/0150_club_applications.sql",
         "supabase/migrations/0151_staff_account_deletion.sql",
-        "supabase/migrations/0152_s9_internal_helper_grants.sql"
+        "supabase/migrations/0152_club_reports_policy.sql",
+        "supabase/migrations/0153_s9_internal_helper_grants.sql"
       ],
       "numbered": true,
       "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
@@ -117,25 +118,30 @@
           {
             "draft": "supabase/drafts/0150_club_applications.sql",
             "migration": "supabase/migrations/0150_club_applications.sql",
-            "sha256": "b4c5c7ab7a2f6c00d43f07282af1f13050631330fff799f9500f0d518f4de1fc"
+            "sha256": "2ea920497b52d661b076fa08ec60b225347151cf48686a25c2c4433ae26b662b"
           },
           {
             "draft": "supabase/drafts/0151_staff_account_deletion.sql",
             "migration": "supabase/migrations/0151_staff_account_deletion.sql",
-            "sha256": "d3214ed3271fd9335d9c019d5e8d7dd0fe1dac985189d5d9dbc0cab53fbee2dd"
+            "sha256": "8163b11d7872b018d40e3d9879f552fd0a429174cc4161e1af9d7b56431fe777"
           },
           {
-            "draft": "supabase/drafts/0152_s9_internal_helper_grants.sql",
-            "migration": "supabase/migrations/0152_s9_internal_helper_grants.sql",
-            "sha256": "f53b62fb62d5a514eba4b41231da2563996dcef0cb06b9c4ad1a8cd9b458f72f"
+            "draft": "supabase/drafts/0152_club_reports_policy.sql",
+            "migration": "supabase/migrations/0152_club_reports_policy.sql",
+            "sha256": "06bb930b69ce26dc846fb6bd670701edec4f18d8e31577d2fe9c23a9fd2df5cb"
+          },
+          {
+            "draft": "supabase/drafts/0153_s9_internal_helper_grants.sql",
+            "migration": "supabase/migrations/0153_s9_internal_helper_grants.sql",
+            "sha256": "9c4e7d15c9120e1fd92b88b696246f25e02380cfe1f37fcd2b49ec755faab7f1"
           }
         ],
-        "schema": "62404b1e9b47d5f3f4e7a19776702045",
-        "schema_note": "62404b1e9b47d5f3f4e7a19776702045 is Main's local build after 0150 + 0151 (143 migrations); with 0152 (grants only) Main recomputes it."
+        "schema": "35ecdb956e757b193051b113e4a025a9",
+        "schema_note": "Main's local build after s9 (0150-0153, 145 migrations): 35ecdb95 (#511 0ae8cb63); final value to be confirmed by Main after the last corrections."
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
-        "migration": "supabase/migrations/0152_s9_internal_helper_grants.sql",
+        "migration": "supabase/migrations/0153_s9_internal_helper_grants.sql",
         "internal": [
           "club_name_key(text)",
           "club_app_log(uuid,text,text,text)",

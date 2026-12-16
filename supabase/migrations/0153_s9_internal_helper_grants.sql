@@ -1,4 +1,5 @@
--- 0152 — final permission hardening of stage s9 (PROPOSAL by Aux, 16 Dec, for Main to review, renumber or replace).
+-- 0153 — final permission hardening of stage s9 (Aux, 16 Dec; reviewed and numbered by Main: after 0152 club reports,
+-- which adds no function and changes no grant, so the lists below are unchanged).
 -- Why a separate file (instead of each later migration's own closing check, Main's proposal): the stage rule lives in
 -- mobile/config/backendStage.js, which app.config.ts loads, so it is part of the installed apps' NATIVE FINGERPRINT
 -- (Android build 4, iOS build 5: config/backendStage.js 398dd41e). Changing that rule changes the fingerprint

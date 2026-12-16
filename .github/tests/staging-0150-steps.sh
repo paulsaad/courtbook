@@ -10,7 +10,7 @@ $PSQLC -X -q -d postgres -c "drop database if exists $T" -c "create database $T 
 trap '$PSQLC -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1; rm -rf "$BIN"; git checkout -q -- supabase/migrations/0150_club_applications.sql' EXIT
 [ "$($PSQLC -X -At -d $T -c "select to_regclass('public.club_applications') is null")" = t ] || { echo "$SRC already has 0150"; exit 2; }
 $PSQLC -X -q -d $T -v ON_ERROR_STOP=1 -c "create schema if not exists staging_meta; create table if not exists staging_meta.applied (name text primary key, applied_at timestamptz not null default now(), sha text)" >/dev/null
-ls supabase/migrations | grep -vE '^015[01]_' | sed "s/.*/insert into staging_meta.applied (name) values ('&') on conflict do nothing;/" | $PSQLC -X -q -d $T >/dev/null
+ls supabase/migrations | grep -vE '^015[0-3]_' | sed "s/.*/insert into staging_meta.applied (name) values ('&') on conflict do nothing;/" | $PSQLC -X -q -d $T >/dev/null
 # the workflow calls plain `psql "$DB"`: a wrapper that runs it as the cluster's owner against this database
 BIN=$(mktemp -d); printf '#!/usr/bin/env bash\nexec %s "$@"\n' "$PSQLC" > "$BIN/psql"; chmod +x "$BIN/psql"
 DB="dbname=$T"
@@ -48,5 +48,11 @@ out=$(run_apply 0150 "$P"); [ "$(recorded)" = 1 ]; ok "A2 a second run changes n
 out=$(run_apply 0151 "$P"); [ $? != 0 ] && echo "$out" | grep -q "needs its own authorization" && [ "$(recorded51)" = 0 ]; ok "G10 0151 with 0150's phrase: refused" $?
 out=$(run_apply 0151 "$P51"); rc=$?; [ $rc = 0 ] && [ "$(recorded51)" = 1 ] && echo "$out" | grep -q "running the postcheck" && ! echo "$out" | grep -q "STOP"
 ok "A3 0151 authorized after 0150: preflight ok, applied, recorded, postcheck ok" $?
+rec() { $PSQLC -X -At -d $T -c "select count(*) from staging_meta.applied where name like '$1\_%'"; }
+out=$(run_apply 0153 "apply 0153 s9 hardening on staging"); [ $? != 0 ] && echo "$out" | grep -q "needs 0152 applied first" && [ "$(rec 0153)" = 0 ]; ok "G11 0153 before 0152: refused" $?
+out=$(run_apply 0152 "apply 0152 club reports and policy on staging"); rc=$?; [ $rc = 0 ] && [ "$(rec 0152)" = 1 ] && echo "$out" | grep -q "running the postcheck" && ! echo "$out" | grep -q "STOP"
+ok "A4 0152 authorized after 0151: preflight ok, applied, recorded, postcheck ok" $?
+out=$(run_apply 0153 "apply 0153 s9 hardening on staging"); rc=$?; [ $rc = 0 ] && [ "$(rec 0153)" = 1 ] && echo "$out" | grep -q "running the postcheck" && ! echo "$out" | grep -q "STOP"
+ok "A5 0153 (the stage's final hardening) authorized after 0152: applied, recorded, postcheck ok" $?
 echo "summary: $pass PASS, $fail FAIL"
-[ $fail -eq 0 ] && echo "STAGING 0150/0151 STEPS: PASS" || { echo "STAGING 0150/0151 STEPS: FAIL"; exit 1; }
+[ $fail -eq 0 ] && echo "STAGING s9 (0150-0153) STEPS: PASS" || { echo "STAGING s9 (0150-0153) STEPS: FAIL"; exit 1; }

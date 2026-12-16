@@ -10,7 +10,7 @@ import { Text } from "../../components/Text";
 import { Loading } from "../../components/StateView";
 import { MapPointPicker } from "../../components/MapPointPicker";
 import { deskKey, useDesk } from "../../lib/desk/context";
-import { readClubProfile, saveContact, saveLocation, saveSettings, saveVenue, type ClubProfile, type Done, type Venue } from "../../lib/desk/manage";
+import { cutoffProblem, readClubProfile, saveContact, saveLocation, saveSettings, saveVenue, type ClubProfile, type Done, type Venue } from "../../lib/desk/manage";
 import type { RpcClient } from "../../lib/desk/source";
 import { supabase } from "../../lib/supabase";
 import { space } from "../../lib/theme";
@@ -104,12 +104,14 @@ function Editor({ p, onSaved }: { p: ClubProfile; onSaved: () => Promise<void> }
         <Field label="Shortest booking (minutes)" value={rules.min} onChangeText={(t) => setRules({ ...rules, min: t })} keyboardType="number-pad" maxLength={4} testID="info-min" />
         <Field label="Longest booking (minutes)" value={rules.max} onChangeText={(t) => setRules({ ...rules, max: t })} keyboardType="number-pad" maxLength={4} testID="info-max" />
         <Field label="Players can cancel up to (hours before)" value={rules.cutoff} onChangeText={(t) => setRules({ ...rules, cutoff: t })} keyboardType="number-pad" maxLength={3} testID="info-cutoff" />
-        <Text variant="caption">Lengths are multiples of the time grid. Bookings already made keep their times. Opening hours are in Hours & closures.</Text>
+        <Text variant="caption">Cancellation notice: 0 to 168 hours (7 days); new clubs start at 6. Lengths are multiples of the time grid. Bookings already made keep their times and their notice. Opening hours are in Hours & closures.</Text>
         {result("rules")}
         <Button label="Save" busy={busy === "rules"} testID="info-save-rules"
           onPress={() => {
             const v = { min: whole(rules.min), max: whole(rules.max), cutoff: whole(rules.cutoff) };
             if ([v.min, v.max, v.cutoff].some(Number.isNaN)) { setOut({ part: "rules", done: { ok: false, code: "local", text: "Enter whole numbers." } }); return; }
+            const late = cutoffProblem(v.cutoff);
+            if (late) { setOut({ part: "rules", done: { ok: false, code: "bad_cutoff", text: late } }); return; }
             void run("rules", () => saveSettings(client, club.club_id, { slot_minutes: rules.slot, min_booking_minutes: v.min, max_booking_minutes: v.max, cancel_cutoff_hours: v.cutoff }));
           }} />
       </Group>

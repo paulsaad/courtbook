@@ -18,16 +18,18 @@ export type ClubApplication = {
   phone: string | null; email: string | null; website: string | null; social: string | null;
   applicant_name: string | null; applicant_phone: string | null; relationship: Relationship | null;
   verification_method: VerificationMethod | null; evidence: string | null; verification_code: string | null;
+  declared: boolean;
   decision_reason: string | null; club_slug: string | null; possible_duplicate: boolean;
   created_at: string; submitted_at: string | null; decided_at: string | null;
   editable: boolean; missing: MissingField[];
 };
 export type MissingField = "country" | "club_name" | "sports" | "address" | "phone" | "map_point" | "applicant_name" | "applicant_phone"
-  | "relationship" | "verification_method" | "evidence";
+  | "relationship" | "verification_method" | "evidence" | "declaration";
 export type ApplicationFields = Partial<{
   kind: "new_club" | "claim"; target_club_slug: string; club_name: string; sports: string[]; description: string;
   town_id: string | null; address: string; lat: number | null; lng: number | null; phone: string; email: string; website: string; social: string;
   applicant_name: string; applicant_phone: string; relationship: Relationship; verification_method: VerificationMethod; evidence: string;
+  declaration: boolean;
 }>;
 
 type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
@@ -52,6 +54,7 @@ export function fromServer(x: Record<string, unknown>, towns: Map<string, string
     phone: str("phone"), email: str("email"), website: str("website"), social: str("social"),
     applicant_name: str("applicant_name"), applicant_phone: str("applicant_phone"), relationship: str("relationship") as Relationship | null,
     verification_method: str("verification_method") as VerificationMethod | null, evidence: str("evidence"), verification_code: str("verification_code"),
+    declared: !!x.declaration_at,
     decision_reason: status === "approved" || status === "rejected" || status === "changes_requested" ? str("decision_reason") : null,
     club_slug: str("club_slug"), possible_duplicate: !!x.possible_duplicate,
     created_at: x.created_at as string, submitted_at: str("submitted_at"), decided_at: str("decided_at"),
@@ -155,7 +158,7 @@ export async function saveApplication(rpc: Rpc, a: { id: string | null; revision
     website: f.website ?? "", social: f.social ?? "", ...rev(s1.revision) } }));
   return check<Saved>(await rpc("club_application_save", { p_id: s2.id, p_step: 3, p_data: {
     applicant_name: f.applicant_name ?? "", applicant_phone: f.applicant_phone ?? "", relationship: f.relationship ?? "",
-    verification_method: f.verification_method ?? "", evidence: f.evidence ?? "", ...rev(s2.revision) } }));
+    verification_method: f.verification_method ?? "", evidence: f.evidence ?? "", declaration: f.declaration === true, ...rev(s2.revision) } }));
 }
 export async function submitApplication(rpc: Rpc, a: { id: string; revision: number }) {
   return check<{ status: ApplicationStatus; revision: number; replayed: boolean }>(await rpc("club_application_submit", { p_id: a.id, p_revision: a.revision }));
@@ -185,7 +188,7 @@ export const STATUS_TEXT: Record<ApplicationStatus, { label: string; body: strin
   withdrawn: { label: "Withdrawn", body: "You withdrew this application." },
 };
 /** Review 16 Dec: an authorised manager is never made owner (0150 R5): the owner MatchSlot verified is. */
-export const APPROVED_AS_MANAGER = "Your club is created. The owner MatchSlot verified is its owner and you are its manager: you can set the club up; the owner publishes it.";
+export const APPROVED_AS_MANAGER = "Approved. The owner MatchSlot verified owns the club, and you are its manager: you can set it up, and the owner publishes it.";   // the website's words (src/lib/clubApply.ts)
 export function statusBody(a: { status: ApplicationStatus; relationship: Relationship | null }): string {
   return a.status === "approved" && a.relationship === "authorized_manager" ? APPROVED_AS_MANAGER : STATUS_TEXT[a.status].body;
 }
@@ -194,6 +197,7 @@ export const MISSING_TEXT: Record<MissingField, string> = {
   country: "Country", club_name: "Club name", sports: "Sports", address: "Town or address", phone: "Club phone",
   map_point: "A map point in Lebanon", applicant_name: "Your name", applicant_phone: "Your phone", relationship: "Your role at the club",
   verification_method: "How MatchSlot can confirm the club", evidence: "The details for that check",
+  declaration: "Your declaration",
 };
 export const RELATIONSHIP_TEXT: Record<Relationship, string> = { owner: "I own the club", co_owner: "I'm a co-owner", authorized_manager: "The owner authorised me" };
 export const METHOD_TEXT: Record<VerificationMethod, { label: string; evidence: string }> = {
@@ -204,6 +208,16 @@ export const METHOD_TEXT: Record<VerificationMethod, { label: string; evidence: 
 };
 
 /** The form's values from a saved application (also after a reload from the server). */
+/** Paul (16 Dec): the declaration, version v1 in the database (club_applications.declaration_version); the same words as the
+ *  website (src/lib/clubApply.ts DECLARATION_TEXT). Change all three together. */
+export const DECLARATION_TEXT =
+  "I confirm that I am authorised to act on behalf of this club, and that the information in this application is accurate. I understand that MatchSlot verifies it independently.";
+
+/** A change to any detail withdraws the declaration: it covers the details as declared (the server clears it too). */
+export function withEdit(f: ApplicationFields, change: Partial<ApplicationFields>): ApplicationFields {
+  return "declaration" in change && Object.keys(change).length === 1 ? { ...f, ...change } : { ...f, ...change, declaration: false };
+}
+
 export function fieldsFrom(a: ClubApplication | null): ApplicationFields {
   if (!a) return { kind: "new_club", sports: [] };
   return {
@@ -211,6 +225,7 @@ export function fieldsFrom(a: ClubApplication | null): ApplicationFields {
     description: a.description ?? "", town_id: a.town_id, address: a.address ?? "", lat: a.lat, lng: a.lng, phone: a.phone ?? "", email: a.email ?? "",
     website: a.website ?? "", social: a.social ?? "", applicant_name: a.applicant_name ?? "", applicant_phone: a.applicant_phone ?? "",
     ...(a.relationship ? { relationship: a.relationship } : {}), ...(a.verification_method ? { verification_method: a.verification_method } : {}), evidence: a.evidence ?? "",
+    declaration: a.declared,
   };
 }
 

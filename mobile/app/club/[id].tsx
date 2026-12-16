@@ -16,6 +16,7 @@ import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { Segmented } from "../../components/Segmented";
 import { ClubInfoView } from "../../components/ClubInfoView";
 import { ClubCoachesLink } from "../../components/ClubCoachesLink";
+import { ClubReport } from "../../components/ClubReport";
 import { useClubInfo } from "../../lib/clubInfo";
 import { animate } from "../../lib/motion";
 import { PendingReservationBanner } from "../../components/PendingReservation";
@@ -386,6 +387,7 @@ export default function Club() {
         >
           <ClubInfoView query={info} onBook={() => setTab("book")} />
           <ClubCoachesLink clubId={p.id} signedIn={session.status === "signed-in"} />
+          {p.id && info.data ? <ClubReport clubId={p.id} clubName={info.data.club.name} /> : null}
         </ScrollView>
       ) : (
       <ScrollView

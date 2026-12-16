@@ -3,13 +3,15 @@
  * Booking rules: time grid, shortest and longest booking, cancellation notice, through lib/desk/manage saveSettings =
  * update_club_settings) are what the SERVER enforces on the player's real booking path (booking_quote →
  * reserve_quoted, the app's calls), and changing them never harms a booking already made. On a REAL local database
- * (0.9.0 schema + club090 fixture + 0150 + 0151 + 0152). LOCAL ONLY.
+ * (0.9.0 schema + club090 fixture + 0150–0153). Also 0152 (cancellation notice ≤ 168 h; Report this club) through the
+ * app's code. LOCAL ONLY.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 import { LocalDb, dbName, PEOPLE } from "./fixtures/localdb/pgrest";
 import { saveSettings, readClubProfile } from "../lib/desk/manage";
+import { reportContent } from "../lib/safety";
 import type { RpcClient } from "../lib/desk/source";
 
 const TEMPLATE = dbName();
@@ -24,7 +26,7 @@ beforeAll(async () => {
   if (!TEMPLATE) return;
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);
-  for (const f of ["0150_club_applications", "0151_staff_account_deletion", "0152_s9_internal_helper_grants"]) {
+  for (const f of ["0150_club_applications", "0151_staff_account_deletion", "0152_club_reports_policy", "0153_s9_internal_helper_grants"]) {
     await db.sql(readFileSync(join(__dirname, `../../supabase/migrations/${f}.sql`), "utf8"));
   }
   await db.sql(`update profiles set age_confirmed_at = coalesce(age_confirmed_at, now()), age_confirmed_via = coalesce(age_confirmed_via, 'app'), rules_accepted_at = coalesce(rules_accepted_at, now())`);
@@ -141,5 +143,32 @@ d("booking policy from the phone = what the server enforces", () => {
     expect(await saveSettings(db.client(PLAYER) as unknown as RpcClient, CLUB, { cancel_cutoff_hours: 0 })).toMatchObject({ ok: false });
     const p = await readClubProfile(owner(), CLUB);
     expect(p.ok && p.value.cancel_cutoff_hours).toBe(24);
+  });
+});
+
+d("0152 through the app's code (Main's migration, Paul 16 Dec)", () => {
+  it("cancellation notice: 168 hours accepted, 169 refused by the server in the app's words, and the value is unchanged", async () => {
+    expect(await saveSettings(owner(), CLUB, { cancel_cutoff_hours: 168 })).toMatchObject({ ok: true });
+    expect(await saveSettings(owner(), CLUB, { cancel_cutoff_hours: 169 })).toMatchObject({ ok: false, code: "bad_cutoff", text: "The cancellation notice must be between 0 and 168 hours (7 days)." });
+    const p = await readClubProfile(owner(), CLUB);
+    expect(p.ok && p.value.cancel_cutoff_hours).toBe(168);
+    expect(await saveSettings(owner(), CLUB, { cancel_cutoff_hours: 6 })).toMatchObject({ ok: true });
+    const [{ dflt }] = await db.sql<{ dflt: string }>(`select column_default dflt from information_schema.columns where table_name = 'clubs' and column_name = 'cancel_cutoff_hours'`);
+    expect(dflt).toBe("6");   // a new club starts at six hours
+  });
+
+  it("Report this club: a player's report reaches the moderation queue once; the club's own staff and unknown clubs are refused", async () => {
+    const as = (who: string) => (fn: string, args: Record<string, unknown>) => db.client(who).rpc(fn, args);
+    expect(await reportContent("club", CLUB, "danger", "  Broken glass by court 1 ", as(PLAYER))).toBeNull();
+    expect(await reportContent("club", CLUB, "danger", "Again", as(PLAYER))).toBeNull();   // a repeat joins the open report
+    const rows = await db.sql<{ target_kind: string; profile_id: string | null; reason: string; note: string; status: string }>(
+      `select target_kind, profile_id, reason, note, status from reports where reporter_id = $1 and target_kind = 'club' and target_key = $2`, [PLAYER, CLUB]);
+    expect(rows).toEqual([{ target_kind: "club", profile_id: null, reason: "danger", note: "Broken glass by court 1", status: "open" }]);
+    for (const staff of [OWNER, PEOPLE.manager, PEOPLE.receptionist]) {
+      expect((await reportContent("club", CLUB, "spam", "", as(staff)))?.reason).toBe("bad_target");
+    }
+    expect((await reportContent("club", "c9000000-0000-4000-8000-0000000c0fff", "spam", "", as(PLAYER)))?.reason).toBe("not_found");
+    const { error } = await db.client(PLAYER).rpc("report_content", { p_kind: "club", p_target: CLUB, p_reason: "photo", p_note: null });
+    expect((error as { message: string }).message).toBe("bad_reason");
   });
 });

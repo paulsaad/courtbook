@@ -6,6 +6,7 @@ import { loadClubHead } from "@/lib/clubHead";
 import { loaded } from "@/lib/load";
 import { clubReturnPath, playerGatePath } from "@/lib/playerGate";
 import type { Club, Court } from "@/lib/types";
+import ClubReport from "./ClubReport";
 import ClubEssentials from "./ClubEssentials";
 import { directionsUrl } from "@/lib/places";
 import type { ClubMedia } from "@/lib/media";
@@ -91,6 +92,8 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
       {/* B10: a next-free-time shortcut navigates to this same page with ?at=&court=: the key makes the grid start again
           from that choice (its state would otherwise keep the previous one) */}
       <PlayerGrid key={preselect ? `${preselect.courtId}|${preselect.date}|${preselect.time}` : "grid"} signedIn={!!user} club={club} courts={(courts ?? []) as Court[]} occ={(occ ?? []) as Occ[]} occError={!!occError} date={date} hold={hold} preselect={preselect} sportNames={sportNames} onlineOff={onlineOff} />
+      {/* 0152 (Paul, 16 Dec): "Report this club" for signed-in players; the server refuses the club's own staff */}
+      {user && <div className="px-4 pb-8 pt-2 lg:px-0"><ClubReport clubId={club.id} name={club.name} /></div>}
     </main>
   );
 }

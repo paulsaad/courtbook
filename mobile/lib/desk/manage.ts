@@ -33,6 +33,7 @@ const WORDS: Record<string, string> = {
   bad_town: "Choose the town again.",
   bad_settings: "Check the booking rules: lengths must fit the time grid, and the shortest must not be longer than the longest.",
   bad_contact: "Check the phone number and e-mail.",
+  bad_cutoff: "The cancellation notice must be between 0 and 168 hours (7 days).",
   club_not_ready: "Not everything required is in place yet. Complete the checklist, then publish.",
   club_not_approved: "MatchSlot hasn't approved this club yet.",
   not_found: "Only the club's owner can publish or hide it.",
@@ -45,7 +46,7 @@ function refused(error: unknown): { ok: false; code: string; text: string } {
   const msg = e.message ?? "";
   // a check constraint (23514): name what to fix by the constraint's subject, never the database's wording
   const cn = /constraint "([a-z0-9_]+)"/.exec(msg)?.[1] ?? "";   // the constraint's own name, never the rest of the sentence
-  const check = e.code === "23514" ? (/contact/.test(cn) ? "bad_contact" : /_(lat|lng)_|map_point/.test(cn) ? "bad_point" : /booking|slot|hold|window|cutoff/.test(cn) ? "bad_settings" : "bad_value") : null;
+  const check = e.code === "23514" ? (/contact/.test(cn) ? "bad_contact" : /_(lat|lng)_|map_point/.test(cn) ? "bad_point" : /cancel_cutoff/.test(cn) ? "bad_cutoff" : /booking|slot|hold|window|cutoff/.test(cn) ? "bad_settings" : "bad_value") : null;
   let code = check ?? (e.code === "23505" ? "duplicate_name" : e.code === "42501" ? "forbidden"
     : Object.keys(WORDS).find((k) => msg === k || msg.startsWith(k + ":") || msg.startsWith(k + " ")) ?? (msg.includes("Network request failed") ? "network" : "unknown"));
   if (code === "unknown" && /row-level security/i.test(msg)) code = "forbidden";
@@ -108,6 +109,11 @@ export function publishClub(c: RpcClient, club: string, published: boolean, reas
  */
 export type ClubSettings = { open_time: string; close_time: string; slot_minutes: number; min_booking_minutes: number; max_booking_minutes: number;
   cancel_cutoff_hours: number; hold_minutes: number; booking_window_days: number; location_url: string | null; town_id: string | null; lat: number | null; lng: number | null };
+/** Paul (16 Dec): free cancellation notice, 6 hours for a new club (the column's default), at most 168 (0152's check). */
+export const CANCEL_NOTICE = { default: 6, max: 168 } as const;
+export function cutoffProblem(hours: number): string | null {
+  return Number.isInteger(hours) && hours >= 0 && hours <= CANCEL_NOTICE.max ? null : WORDS.bad_cutoff;
+}
 const SETTINGS = "open_time, close_time, slot_minutes, min_booking_minutes, max_booking_minutes, cancel_cutoff_hours, hold_minutes, booking_window_days, location_url, town_id, lat, lng";
 const one = (c: RpcClient, t: string, cols: string, club: string) =>
   (table(c, t).select(cols).eq("id", club) as unknown as { order(c: string): PromiseLike<{ data: unknown; error: unknown }> }).order("id");

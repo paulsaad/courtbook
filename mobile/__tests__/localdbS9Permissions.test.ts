@@ -16,7 +16,7 @@ const d = TEMPLATE ? describe : describe.skip;
 jest.setTimeout(180_000);
 const SCRATCH = "aux_s9_permissions";
 const MIG = (f: string) => readFileSync(join(__dirname, `../../supabase/migrations/${f}.sql`), "utf8");
-const hardening = MIG("0152_s9_internal_helper_grants");
+const hardening = MIG("0153_s9_internal_helper_grants");
 const list = (name: string) => [...new RegExp(`${name} text\\[\\] := array\\[([\\s\\S]*?)\\]::text\\[\\]`).exec(hardening)![1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 const KEPT = list("kept"), INTERNAL = list("internal");
 type Acl = { sig: string; anon: boolean; auth: boolean; svc: boolean };
@@ -37,7 +37,7 @@ beforeAll(async () => {
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);
   before = await acl();
-  for (const f of ["0150_club_applications", "0151_staff_account_deletion", "0152_s9_internal_helper_grants"]) await db.sql(MIG(f));
+  for (const f of ["0150_club_applications", "0151_staff_account_deletion", "0152_club_reports_policy", "0153_s9_internal_helper_grants"]) await db.sql(MIG(f));
   after = await acl();
 });
 afterAll(async () => { if (TEMPLATE) { await db.end(); await LocalDb.drop(SCRATCH); } });

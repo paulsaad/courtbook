@@ -8,7 +8,8 @@ cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; T=club_apps_q
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template ${SRC:-courtbook_test}" >/dev/null 2>&1 || { echo "needs courtbook_test"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
-if [ -z "${SRC:-}" ]; then
+# the template normally has 0150 already (it is in supabase/migrations); apply it only to a database without it
+if [ "$($PSQL -X -At -d $T -c "select to_regclass('public.club_applications') is null")" = t ]; then
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0150_club_applications.sql >/dev/null 2>&1 || { echo "0150 did not apply"; exit 2; }
 fi
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
@@ -30,8 +31,12 @@ db "update profiles set roles = '{player,admin}' where id in ('$ADM', '$ADM2')" 
 TOWN=$(db "select t.id from towns t join districts d on d.code = t.district_code join governorates g on g.code = d.governorate_code limit 1" 2>/dev/null || db "select id from towns limit 1")
 S1='{"kind":"new_club","country":"LB","club_name":"Cedar Padel Arena","sports":["padel","tennis"],"description":"Four padel courts."}'
 S2="{\"town_id\":\"$TOWN\",\"address\":\"Main road\",\"lat\":\"34.25\",\"lng\":\"35.66\",\"phone\":\"+961 3 123 456\",\"email\":\"club@example.test\",\"website\":\"https://example.test\"}"
-S3='{"applicant_name":"Rami K","applicant_phone":"+961 3 999 000","relationship":"owner","verification_method":"official_page_code","evidence":"Instagram @cedarpadel; code posted in the bio"}'
-save() { as "$1" "select club_application_save($2, $3, '$4'::jsonb)"; }
+S3='{"applicant_name":"Rami K","applicant_phone":"+961 3 999 000","relationship":"owner","verification_method":"official_page_code","evidence":"Instagram @cedarpadel; code posted in the bio","declaration":true}'
+# a save of an existing application names the revision on screen (mandatory since the review of 16 Dec): the helper adds
+# the current one unless the test gives its own; a first save (null) has none
+save() { local d="$4"; if [ "$2" != null ] && ! echo "$d" | grep -q '"revision"'; then d="{\"revision\":$(rev "${2//\'/}"),${d#\{}"; fi
+         as "$1" "select club_application_save($2, $3, '$d'::jsonb)"; }
+saveraw() { as "$1" "select club_application_save($2, $3, '$4'::jsonb)"; }
 jget() { echo "$1" | sed -n "s/.*\"$2\": *\"\{0,1\}\([^\",}]*\).*/\1/p"; }
 rev() { db "select revision from club_applications where id = '$1'"; }   # R6: every save is a new revision
 
@@ -199,8 +204,11 @@ ok "R3/R4 applying needs a confirmed 18+ answer and a confirmed e-mail" "$(has "
 W=$(jget "$(save "$P2" null 1 "${S1/Cedar Padel Arena/Two Tabs Club}")" id); RV=$(rev "$W")
 save "$P2" "'$W'" 2 "{\"revision\":$RV,${S2#\{}" >/dev/null
 R=$(save "$P2" "'$W'" 2 "{\"revision\":$RV,${S2#\{}")
-ok "R6 a save from a screen that missed the latest save is refused (stale_revision); a save without a revision still works" \
-   "$(has "$R" stale_revision && has "$(save "$P2" "'$W'" 2 "$S2")" '"status": "draft"' && echo yes)" "$R"
+ok "R6 a save from a screen that missed the latest save is refused (stale_revision); a save naming no revision is refused (revision_required, mandatory)" \
+   "$(has "$R" stale_revision && has "$(saveraw "$P2" "'$W'" 2 "$S2")" revision_required && has "$(save "$P2" "'$W'" 2 "$S2")" '"status": "draft"' && echo yes)" "$R"
+D3=$(save "$P2" "'$W'" 3 "${S3/,\"declaration\":true/}"); D4=$(save "$P2" "'$W'" 3 "${S3/\"declaration\":true/\"declaration\":\"maybe\"}")
+ok "R8 the declaration (Paul, 16 Dec) is mandatory: a step 3 without it lists it as missing; a value other than true or false is refused" \
+   "$(has "$D3" declaration && has "$D4" bad_value && has "$(save "$P2" "'$W'" 3 "$S3")" '"status": "draft"' && [ "$(db "select declaration_version from club_applications where id = '$W'")" = v1 ] && echo yes)" "$D3 / $D4"
 
 # ---------------------------------------------------------------- C: the owner publishes
 R=$(as "$P1" "select club_set_published('$CLUB', true)")

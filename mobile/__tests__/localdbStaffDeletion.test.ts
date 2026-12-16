@@ -28,7 +28,8 @@ beforeAll(async () => {
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);   // local auth shim
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0151_staff_account_deletion.sql"), "utf8"));
-  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0152_s9_internal_helper_grants.sql"), "utf8"));   // s9 hardening: every app call still works after it
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0152_club_reports_policy.sql"), "utf8"));
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0153_s9_internal_helper_grants.sql"), "utf8"));   // s9 hardening: every app call still works after it
   await db.sql(`insert into deletion_worker (id, last_run_at) values (true, now()) on conflict (id) do update set last_run_at = now()`);
   await db.sql(`insert into auth.users (id, email) values ($1, 'co@club090.test') on conflict do nothing`, [CO]);
   await db.sql(`update auth.users set email_confirmed_at = now()`);
@@ -120,8 +121,9 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
     expect(await roles(MANAGER)).toEqual([]);
     expect(await deletion(MANAGER)).toMatchObject({ held_reason: null });
     expect(await bookings(TRIPOLI)).toBe(before);
-    // a replay changes nothing
-    expect(await resolve(ADMIN, h.id, "club_hidden", null, "A second click on the same handover.")).toEqual({ status: "new_owner", replayed: true });
+    // a repeat of the same decision answers it; a different decision on a resolved hand-over is refused (Main, review 16 Dec)
+    expect(await resolve(ADMIN, h.id, "new_owner", RECEPTION2, "A second click on the same handover.")).toEqual({ status: "new_owner", replayed: true });
+    expect(await resolve(ADMIN, h.id, "club_hidden", null, "A second admin chose differently.")).toBe("already_resolved");
     expect((await db.sql<{ active: boolean }>(`select active from clubs where id = $1`, [TRIPOLI]))[0].active).toBe(true);
   });
 
@@ -168,10 +170,13 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
       const [r] = await Promise.all([
         closeMyAccount(rpc(owner), AUTH),
         (async () => { const c = await db.pool.connect(); try { await c.query("begin"); await c.query("select lock_club_members($1)", [club]);
-          await c.query("update club_staff set role = 'manager' where club_id = $1 and profile_id = $2", [club, co]); await c.query("commit"); } finally { c.release(); } })(),
+          // as every real owner change does (a transfer; 0136 never demotes an owner otherwise), the co-owner steps down
+          // only while another owner who is not leaving remains: run after the close, it correctly does nothing
+          await c.query(`update club_staff set role = 'manager' where club_id = $1 and profile_id = $2 and exists (select 1 from club_staff o
+            where o.club_id = $1 and o.role = 'owner' and o.profile_id <> $2 and not exists (select 1 from account_deletions d where d.subject_id = o.profile_id and d.status <> 'cancelled'))`, [club, co]);
+          await c.query("commit"); } finally { c.release(); } })(),
       ]);
-      expect(r.ok).toBe(true);
-      expect(await safe(club)).toBe(true);
+      expect({ r, safe: await safe(club) }).toEqual({ r: expect.objectContaining({ ok: true }), safe: true });
     }
   });
 

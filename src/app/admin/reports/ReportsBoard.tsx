@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { friendlyError } from "@/lib/types";
 
 export type Report = {
-  id: string; created_at: string; target_kind: "message" | "player" | "game" | "feedback" | "coach"; reason: string; note: string | null; snapshot: string | null;
+  id: string; created_at: string; target_kind: "message" | "player" | "game" | "feedback" | "coach" | "club"; reason: string; note: string | null; snapshot: string | null;
   status: "open" | "actioned" | "dismissed"; reporter_id: string | null; reporter_name: string | null; profile_id: string | null; reported_name: string | null;
   reported_suspended: boolean; reports_against: number; match_id: string | null; message_id: string | null; message_deleted: boolean;
   handled_at: string | null; action: string | null;
@@ -22,7 +22,11 @@ type Line = { id: string; created_at: string; sender: string | null; body: strin
 const tz = "Asia/Beirut";
 const when = (t: string) => formatInTimeZone(new Date(t), tz, "d MMM HH:mm");
 const REASONS: Record<string, string> = { spam: "Spam", abuse: "Abuse or harassment", inappropriate: "Inappropriate", danger: "Threat or danger", other: "Something else", app_problem: "App problem", suggestion: "Suggestion" };
-const KINDS: Record<string, string> = { message: "Message", player: "Player", game: "Game", feedback: "Help & Feedback", coach: "Coach" };
+/** 0152: a club report's snapshot is "Name · /club/<slug> · description" (report_content) */
+export function clubSlugOf(snapshot: string | null): string | null {
+  return /\/club\/([a-z0-9-]+)/.exec(snapshot ?? "")?.[1] ?? null;
+}
+const KINDS: Record<string, string> = { message: "Message", player: "Player", game: "Game", feedback: "Help & Feedback", coach: "Coach", club: "Club" };
 const TABS = [["open", "Open"], ["actioned", "Handled"], ["dismissed", "Dismissed"]] as const;
 
 export default function ReportsBoard({ status, reports, unavailable, failed, blocksReceived = {}, state = null, photos = false }: { status: string; reports: Report[]; unavailable: boolean; failed: boolean; blocksReceived?: Record<string, number>; state?: Record<string, ReportState> | null; photos?: boolean }) {
@@ -179,6 +183,8 @@ function ReportCard({ r, blocks, st, photos = false }: { r: Report; blocks?: num
           ? <WithReason label="Lift suspension" prompt={`Why lift the suspension of ${who}? (kept in the moderation log)`} busy={busy} onSubmit={(why) => refresh("admin_unsuspend", { p_profile: r.profile_id, p_reason: why })} />
           : <button disabled={busy} onClick={() => refresh("admin_unsuspend", { p_profile: r.profile_id })} className="rounded-xl border border-grid bg-white px-3 py-2">Lift suspension</button>
         )}
+        {/* 0152: a reported club is opened on its admin page, where it can be hidden with a reason (admin_set_club_published) */}
+        {r.target_kind === "club" && clubSlugOf(r.snapshot) && <a href={`/admin/clubs/${clubSlugOf(r.snapshot)}`} className="rounded-xl border border-grid bg-white px-3 py-2" data-testid="open-reported-club">Open the club</a>}
         {/* coach audit C-3 (0153): an admin block of the coach listing, separate from the coach's own pause and from a suspension;
             only an admin lifts it. Needs the 0.9.0 backend (admin_block_coach); refused with a plain message before. */}
         {r.target_kind === "coach" && r.profile_id && <WithReason label="Hide coach listing" danger prompt={`Why hide ${who}'s coach listing? (kept in the moderation log; the coach cannot lift it)`} busy={busy}

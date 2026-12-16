@@ -28,11 +28,11 @@ export const STATUS_TEXT: Record<ApplicationStatus, string> = {
   rejected: "MatchSlot did not approve this application.",
   withdrawn: "You withdrew this application.",
 };
-
-/** Review 16 Dec: an authorised manager is never made owner (0150 R5); the owner MatchSlot verified is. */
-export const APPROVED_AS_MANAGER = "Approved. The owner MatchSlot verified is the club's owner and you are its manager: you can set the club up; the owner publishes it.";
-export function statusText(status: ApplicationStatus, relationship?: Relationship | null): string {
-  return status === "approved" && relationship === "authorized_manager" ? APPROVED_AS_MANAGER : STATUS_TEXT[status];
+/** Review 16 Dec: an authorised manager is never made owner. MatchSlot names the verified owner, who publishes. */
+export const APPROVED_MANAGER_TEXT =
+  "Approved. The owner MatchSlot verified owns the club, and you are its manager: you can set it up, and the owner publishes it.";
+export function statusText(status: ApplicationStatus, relationship?: string | null): string {
+  return status === "approved" && relationship === "authorized_manager" ? APPROVED_MANAGER_TEXT : STATUS_TEXT[status];
 }
 
 export const RELATIONSHIP_LABEL: Record<Relationship, string> = {
@@ -75,7 +75,6 @@ const ERRORS: Record<string, string> = {
   not_found: "This application isn't available.",
   not_editable: "This application can't be changed any more.",
   stale_revision: "This application changed in the meantime. Reload the page.",
-  revision_required: "This page is out of date. Reload it and try again.",
   application_incomplete: "Some required information is missing.",
   forbidden: "You don't have access to this.",
   reason_required: "Write a reason of at least 10 characters; the applicant sees it.",
@@ -85,6 +84,7 @@ const ERRORS: Record<string, string> = {
   duplicate_club: "A club with this name already exists. Reject the application or ask for changes (the applicant can claim the existing club).",
   applicant_restricted: "The applicant's account is restricted or being closed.",
   // review 16 Dec (R3-R5): who may apply or own a club
+  revision_required: "This page is out of date. Reload it and try again.",
   age_not_confirmed: "Confirm that you are 18 or over in your profile first.",
   email_not_confirmed: "Confirm your e-mail address first: sign out and sign in again with the code we e-mail you.",
   applicant_age_not_confirmed: "The applicant has not confirmed being 18 or over.",
@@ -98,6 +98,9 @@ const ERRORS: Record<string, string> = {
   owner_email_not_confirmed: "The owner has not confirmed their e-mail address.",
 };
 export const REASON_MIN = 10;
+/** Paul (16 Dec), version v1 in the database (club_applications.declaration_version). Change both together. */
+export const DECLARATION_TEXT =
+  "I confirm that I am authorised to act on behalf of this club, and that the information in this application is accurate. I understand that MatchSlot verifies it independently.";
 
 export function applyError(err: { message?: string | null; details?: string | null } | null | undefined): string {
   const code = (err?.message ?? "").trim();
@@ -108,6 +111,7 @@ const FIELD_LABEL: Record<string, string> = {
   country: "Country", club_name: "Club name", sports: "Sports", address: "Address or town", phone: "Club phone",
   map_point: "Map point (outside the country)", applicant_name: "Your full name", applicant_phone: "Your phone",
   relationship: "Your relationship to the club", verification_method: "How we can verify", evidence: "Verification details",
+  declaration: "The declaration",
 };
 /** "address, phone" (the database's list) in words */
 export function missingLabels(missing: string | null | undefined): string[] {
@@ -150,6 +154,7 @@ export function stepProblems(step: 1 | 2 | 3, v: Record<string, unknown>): Recor
     if (!VERIFICATION.some((m) => m.value === s("verification_method"))) p.verification_method = "Choose one";
     if (!s("evidence")) p.evidence = "Give the details MatchSlot needs to check";
     if (s("evidence").length > 600) p.evidence = "At most 600 characters";
+    if (v.declaration !== true) p.declaration = "Confirm the declaration to continue";
   }
   return p;
 }
@@ -159,5 +164,6 @@ export function stepData(step: 1 | 2 | 3, v: Record<string, unknown>): Record<st
   const pick = (ks: string[]) => Object.fromEntries(ks.map((k) => [k, typeof v[k] === "string" ? (v[k] as string).trim() : v[k] ?? ""]));
   if (step === 1) return pick(["kind", "target_club_slug", "country", "club_name", "sports", "description"]);
   if (step === 2) return pick(["town_id", "address", "lat", "lng", "phone", "email", "website", "social"]);
-  return pick(["applicant_name", "applicant_phone", "relationship", "verification_method", "evidence"]);
+  // Paul (16 Dec): the declaration travels with every step-3 save (the database clears it when it is not given)
+  return { ...pick(["applicant_name", "applicant_phone", "relationship", "verification_method", "evidence"]), declaration: v.declaration === true };
 }

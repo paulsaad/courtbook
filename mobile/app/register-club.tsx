@@ -15,7 +15,7 @@ import { useAccountKey } from "../lib/accountKey";
 import { useSports } from "../lib/sports";
 import { useAreaList } from "../lib/clubDirectory";
 import { supabase } from "../lib/supabase";
-import { ApplicationError, fieldsFrom, METHOD_TEXT, newRequestId, RELATIONSHIP_TEXT, searchClubsToClaim, useApplicationMutations, useMyApplications, type ApplicationFields, type ClubApplication, type Relationship, type VerificationMethod } from "../lib/clubApplications";
+import { ApplicationError, DECLARATION_TEXT, fieldsFrom, METHOD_TEXT, newRequestId, RELATIONSHIP_TEXT, searchClubsToClaim, useApplicationMutations, useMyApplications, withEdit, type ApplicationFields, type ClubApplication, type Relationship, type VerificationMethod } from "../lib/clubApplications";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme";
 
 /**
@@ -84,7 +84,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
       return (data ?? []) as { id: string; name_en: string }[];
     },
   });
-  const set = <K extends keyof ApplicationFields>(k: K, v: ApplicationFields[K]) => setF((x) => ({ ...x, [k]: v }));
+  const set = <K extends keyof ApplicationFields>(k: K, v: ApplicationFields[K]) => setF((x) => withEdit(x, { [k]: v } as Partial<ApplicationFields>));
   const g = useMemo(() => govs.data?.find((x) => x.code === gov), [govs.data, gov]);
   const claiming = f.kind === "claim";
   const claimable = useQuery({
@@ -119,7 +119,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
 
         {!saved ? (
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: claiming }} style={s.check} testID="reg-claim"
-            onPress={() => { setF((x) => ({ ...x, kind: claiming ? "new_club" : "claim", target_club_slug: undefined })); setClaimName(null); }}>
+            onPress={() => { setF((x) => withEdit(x, { kind: claiming ? "new_club" : "claim", target_club_slug: undefined })); setClaimName(null); }}>
             <View style={[s.box, claiming && s.boxOn]}>{claiming ? <Icon name="check" size={18} color={color.onDark} /> : null}</View>
             <Text style={{ flex: 1 }}>My club is already on MatchSlot (claim it)</Text>
           </Pressable>
@@ -129,7 +129,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
           <Section title="Club to claim">
             {f.target_club_slug && claimName ? (
               saved ? <Text testID="reg-claim-current">{claimName}</Text>
-                : <Row text={claimName} hint="Change" onPress={() => { setF((x) => ({ ...x, target_club_slug: undefined })); setClaimName(null); }} testID="reg-claim-current" />
+                : <Row text={claimName} hint="Change" onPress={() => { setF((x) => withEdit(x, { target_club_slug: undefined })); setClaimName(null); }} testID="reg-claim-current" />
             ) : (
               <>
                 <Input value={claimQuery} onChangeText={setClaimQuery} label="Search by club name" maxLength={60} testID="reg-claim-search" />
@@ -215,6 +215,12 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
               {method === "official_page_code" ? <Text variant="caption">After saving, you get a code to post on that page.</Text> : null}
             </>
           ) : null}
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: f.declaration === true }} accessibilityLabel={DECLARATION_TEXT}
+            style={[s.check, s.declaration]} onPress={() => set("declaration", !f.declaration)} testID="reg-declaration">
+            <View style={[s.box, f.declaration && s.boxOn]}>{f.declaration ? <Icon name="check" size={18} color={color.onDark} /> : null}</View>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ flex: 1 }}>{DECLARATION_TEXT}</Text>
+          </Pressable>
+          <Text variant="caption">Required to send the application. Changing any detail asks you to confirm again.</Text>
         </Section>
 
         {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} accessibilityRole="alert">{problem}</AlertText> : null}
@@ -255,6 +261,7 @@ const s = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.line2 },
   check: { flexDirection: "row", gap: space.md, alignItems: "flex-start", minHeight: TOUCH, paddingVertical: space.sm, marginTop: space.sm },
+  declaration: { borderWidth: 1, borderColor: color.line2, borderRadius: radius.md, padding: space.md, marginTop: space.md },
   actions: { gap: space.md },
   box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: color.cedar, alignItems: "center", justifyContent: "center", marginTop: 1 },
   boxOn: { backgroundColor: color.cedar },

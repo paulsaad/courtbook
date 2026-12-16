@@ -27,7 +27,8 @@ beforeAll(async () => {
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);   // local auth shim
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
   await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0151_staff_account_deletion.sql"), "utf8"));
-  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0152_s9_internal_helper_grants.sql"), "utf8"));   // s9 hardening: every app call still works after it
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0152_club_reports_policy.sql"), "utf8"));
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0153_s9_internal_helper_grants.sql"), "utf8"));   // s9 hardening: every app call still works after it
   for (const [id, mail] of [[A, "app.a@club090.test"], [NEW, "new@club090.test"]]) {
     await db.sql(`insert into auth.users (id, email) values ($1, $2) on conflict do nothing`, [id, mail]);
     await db.sql(`update profiles set name = 'Person', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = $1`, [id]);
@@ -42,7 +43,7 @@ const rpc = (sub: string) => (fn: string, args?: Record<string, unknown>) => db.
 const noTowns = async () => new Map<string, string>();
 const FULL = (name: string, extra: ApplicationFields = {}): ApplicationFields => ({ kind: "new_club", club_name: name, sports: ["padel"], town_id: TOWN, address: "Main road",
   phone: "+961 70 123 456", applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship: "owner",
-  verification_method: "club_phone_callback", evidence: "Listed on Google Maps with landline +961 6 123 456", ...extra });
+  verification_method: "club_phone_callback", evidence: "Listed on Google Maps with landline +961 6 123 456", declaration: true, ...extra });
 async function sent(sub: string, f: ApplicationFields) {
   const s = await saveApplication(rpc(sub), { id: null, revision: null, request: newRequestId() }, f);
   const r = await submitApplication(rpc(sub), { id: s.id, revision: s.revision });
@@ -89,7 +90,7 @@ d("0150 through the app's code", () => {
   it("an incomplete draft cannot be sent, and says what is missing; refusals come back as words", async () => {
     const s = await saveApplication(rpc(A), { id: null, revision: null, request: newRequestId() }, { kind: "new_club", club_name: "Half Club", sports: ["padel"] });
     const r = await readMyApplications(rpc(A), noTowns);
-    expect(r.kind === "ok" && r.value.find((v) => v.id === s.id)!.missing).toEqual(["address", "phone", "applicant_name", "applicant_phone", "relationship", "verification_method", "evidence"]);
+    expect(r.kind === "ok" && r.value.find((v) => v.id === s.id)!.missing).toEqual(["address", "phone", "applicant_name", "applicant_phone", "relationship", "verification_method", "evidence", "declaration"]);
     await expect(submitApplication(rpc(A), { id: s.id, revision: s.revision })).rejects.toBeInstanceOf(ApplicationError);
     await expect(saveApplication(rpc(A), { id: s.id, revision: s.revision, request: "x" }, { ...FULL("Half Club"), website: "http://not-https.example" })).rejects.toMatchObject({ code: "bad_value" });
   });

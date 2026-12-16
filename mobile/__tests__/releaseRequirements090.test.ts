@@ -41,13 +41,13 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     // through the reviewed table (draft -> migration). 16 Dec (s9, Main's rule on #510): 0150 and 0151 were numbered
     // directly by Main, 0152 is their final hardening; the plan file (Main's tooling) still ends at s8.
     const rs = realStage();
-    const after = ["supabase/migrations/0150_club_applications.sql", "supabase/migrations/0151_staff_account_deletion.sql", "supabase/migrations/0152_s9_internal_helper_grants.sql"];
+    const after = ["supabase/migrations/0150_club_applications.sql", "supabase/migrations/0151_staff_account_deletion.sql", "supabase/migrations/0152_club_reports_policy.sql", "supabase/migrations/0153_s9_internal_helper_grants.sql"];
     expect(req.backend.stage.name).toBe("s9");
     expect(req.backend.stage.drafts).toEqual([...s8.map(rs.path), ...after]);
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
     expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");
     for (const f of [...s8.map(rs.path), ...after]) expect(fs.existsSync(path.join(root, "..", f))).toBe(true);
-    expect(req.backend.stage.reviewed.schema).toBe("62404b1e9b47d5f3f4e7a19776702045");
+    expect(req.backend.stage.reviewed.schema).toBe("35ecdb956e757b193051b113e4a025a9");
   });
 
   it("the contract is Main's 0.9.0 backend (#423 and its successors up to #467 club/090-c9), never #374's 0.8.0 commit", () => {

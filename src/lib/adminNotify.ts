@@ -52,23 +52,25 @@ export function applicationEmail(n: DueNotice, site: string): { subject: string;
 }
 
 /** One sending run: claim up to `limit`, send each, record each outcome. Never throws for a single failed email. */
-export async function sendDueApplicationEmails(db: NotifyClient, mail: Mailer, opts: { to: string; site: string; limit?: number; until?: number }) {
+// the parameter is named `admin`: the client is always the service-role one (the retry worker), and CI's stage check
+// reads calls on `admin` as service-role calls (website-stage-compat/extract.mjs)
+export async function sendDueApplicationEmails(admin: NotifyClient, mail: Mailer, opts: { to: string; site: string; limit?: number; until?: number }) {
   const out = { claimed: 0, sent: 0, failed: 0 };
-  const { data, error } = await db.rpc("claim_admin_notifications", { p_limit: opts.limit ?? 10 });
+  const { data, error } = await admin.rpc("claim_admin_notifications", { p_limit: opts.limit ?? 10 });
   if (error) throw new Error(error.code ?? error.message ?? "claim_failed");
   for (const n of (data ?? []) as DueNotice[]) {
     out.claimed++;
     if (opts.until && Date.now() > opts.until) {   // out of time: give it back as a retry instead of leaving the lease
-      await db.rpc("finish_admin_notification", { p_id: n.id, p_lease: n.lease, p_ok: false, p_error: "run_out_of_time" });
+      await admin.rpc("finish_admin_notification", { p_id: n.id, p_lease: n.lease, p_ok: false, p_error: "run_out_of_time" });
       out.failed++; continue;
     }
     try {
       await mail({ to: opts.to, ...applicationEmail(n, opts.site) });
-      await db.rpc("finish_admin_notification", { p_id: n.id, p_lease: n.lease, p_ok: true });
+      await admin.rpc("finish_admin_notification", { p_id: n.id, p_lease: n.lease, p_ok: true });
       out.sent++;
     } catch (e) {
       const code = e && typeof e === "object" && "code" in e ? String((e as { code: unknown }).code) : "send_failed";
-      await db.rpc("finish_admin_notification", { p_id: n.id, p_lease: n.lease, p_ok: false, p_error: code });
+      await admin.rpc("finish_admin_notification", { p_id: n.id, p_lease: n.lease, p_ok: false, p_error: code });
       out.failed++;
     }
   }

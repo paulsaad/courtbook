@@ -18,7 +18,7 @@ jest.mock("../components/MapPointPicker", () => ({ MapPointPicker: () => null })
 // 0150's club_application_missing, for the fields this fake keeps
 const missing = (a: App) => [
   ...(a.kind === "claim" ? [] : [!a.club_name && "club_name", !(a.sports as string[] | undefined)?.length && "sports", !a.address && !a.town_id && "address", !a.phone && "phone"]),
-  !a.applicant_name && "applicant_name", !a.applicant_phone && "applicant_phone", !a.relationship && "relationship", !a.verification_method && "verification_method", !a.evidence && "evidence",
+  !a.applicant_name && "applicant_name", !a.applicant_phone && "applicant_phone", !a.relationship && "relationship", !a.verification_method && "verification_method", !a.evidence && "evidence", !a.declaration_at && "declaration",
 ].filter(Boolean).join(", ") || null;
 const STEP: Record<number, string[]> = { 1: ["kind", "club_name", "sports", "description"], 2: ["town_id", "address", "lat", "lng", "phone", "email", "website", "social"],
   3: ["applicant_name", "applicant_phone", "relationship", "verification_method", "evidence"] };
@@ -40,6 +40,8 @@ jest.mock("../lib/supabase", () => ({
         if (a && mockServer.staleSave && d.revision !== undefined && d.revision !== a.revision) return { data: null, error: { message: "stale_revision" } };
         if (!a) { a = { id: "app-1", status: "draft", revision: 0, kind: "new_club", sports: [], verification_code: "AB12CD34", created_at: "2026-12-16T10:00:00Z" }; mockServer.apps.unshift(a); }
         for (const k of STEP[args.p_step as number]) if (k in d) a[k] = d[k] === "" ? null : d[k];
+        // Main's 0150: given with step 3 only; with Aux's proposal, a step-1 or step-2 save clears it (details changed)
+        a.declaration_at = args.p_step === 3 && d.declaration === true ? "2026-12-16T10:00:00Z" : null;
         if (d.target_club_slug) Object.assign(a, { target_club_slug: d.target_club_slug, club_name: "Cedars Padel" });
         if (mockServer.staleSave) a.revision = (a.revision as number) + 1;   // the edit revision Main is asked to add
         return { data: { id: a.id, status: a.status, revision: a.revision, missing: missing(a) }, error: null };
@@ -70,7 +72,7 @@ const wrap = (el: React.ReactElement) => <QueryClientProvider client={qc}>{el}</
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); await act(async () => {}); };
 const saves = () => mockServer.calls.filter((c) => c.fn === "club_application_save").map((c) => c.args);
 const COMPLETE = { kind: "new_club", club_name: "Cedar Padel", sports: ["padel"], town_id: "t-1", address: "Main road", phone: "+96170123456",
-  applicant_name: "Rami", applicant_phone: "+9613222333", relationship: "owner", verification_method: "club_phone_callback", evidence: "Google Maps listing" };
+  applicant_name: "Rami", applicant_phone: "+9613222333", relationship: "owner", verification_method: "club_phone_callback", evidence: "Google Maps listing", declaration_at: "2026-12-16T09:00:00Z" };
 
 it("the form: fill, Review → the three 0150 steps with exactly what was typed (request id on the first), then the review screen", async () => {
   await render(wrap(<RegisterClub />));
@@ -86,6 +88,9 @@ it("the form: fill, Review → the three 0150 steps with exactly what was typed 
   await press("reg-role-owner");
   await press("reg-method-club_phone_callback");
   await fireEvent.changeText(screen.getByTestId("reg-evidence"), "Google Maps: Cedar Padel, +961 6 740 000");
+  expect(screen.getByTestId("reg-declaration").props.accessibilityState).toMatchObject({ checked: false });
+  await press("reg-declaration");
+  expect(screen.getByTestId("reg-declaration").props.accessibilityState).toMatchObject({ checked: true });
   await press("reg-review");
   const s = saves();
   expect(s.map((x) => [x.p_id, x.p_step])).toEqual([[null, 1], ["app-1", 2], ["app-1", 3]]);
@@ -93,7 +98,8 @@ it("the form: fill, Review → the three 0150 steps with exactly what was typed 
   expect(typeof (s[0].p_data as App).request_id).toBe("string");
   expect(s[1].p_data).toMatchObject({ town_id: "t-1", address: "Main road", phone: "+961 70 123 456" });
   expect(s[2].p_data).toMatchObject({ applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship: "owner",
-    verification_method: "club_phone_callback", evidence: "Google Maps: Cedar Padel, +961 6 740 000" });
+    verification_method: "club_phone_callback", evidence: "Google Maps: Cedar Padel, +961 6 740 000", declaration: true });
+  expect(mockServer.apps[0].declaration_at).toBeTruthy();
   expect(mockNav.replace).toHaveBeenCalledWith("/club-applications/app-1");
 });
 
@@ -229,7 +235,7 @@ it("review 16 Dec: an approved authorised manager is told the verified owner is 
   mockServer.apps = [{ id: "app-1", status: "approved", revision: 3, ...COMPLETE, relationship: "authorized_manager", decision_reason: "Owner confirmed by phone.", club_slug: "cedar-padel", created_at: "2026-12-16T10:00:00Z" }];
   mockNav.params = { id: "app-1" };
   await render(wrap(<ApplicationScreen />));
-  expect(await screen.findByText(/The owner MatchSlot verified is its owner and you are its manager/)).toBeTruthy();
+  expect(await screen.findByText(/The owner MatchSlot verified owns the club, and you are its manager: you can set it up, and the owner publishes it\./)).toBeTruthy();
   expect(screen.queryByText(/you are its owner/)).toBeNull();
 });
 
@@ -238,4 +244,33 @@ it("an approved owner keeps the owner wording", async () => {
   mockNav.params = { id: "app-1" };
   await render(wrap(<ApplicationScreen />));
   expect(await screen.findByText("Your club is created and you are its owner. Set it up, then publish it.")).toBeTruthy();
+});
+
+it("Paul 16 Dec: the declaration is required; editing any detail after it unticks it, and an unticked one is sent as not given", async () => {
+  mockServer.apps = [{ id: "app-1", status: "draft", revision: 3, verification_code: "AB12CD34", created_at: "2026-12-16T10:00:00Z", ...COMPLETE }];
+  mockNav.params = { id: "app-1" };
+  await render(wrap(<RegisterClub />));
+  const box = () => screen.getByTestId("reg-declaration").props.accessibilityState.checked;
+  await screen.findByTestId("register-club");
+  await waitFor(() => expect(box()).toBe(true));                             // declared earlier, nothing changed
+  expect(screen.getByText(/authorised to act on behalf of this club/)).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("reg-address"), "Another road");
+  expect(box()).toBe(false);                                                 // a detail changed: confirm again
+  await press("reg-save");
+  expect(saves().at(-1)).toMatchObject({ p_step: 3, p_data: expect.objectContaining({ declaration: false }) });
+  expect(mockServer.apps[0].declaration_at).toBeNull();
+  await press("reg-declaration");
+  await press("reg-role-co_owner");                                          // any field, step 3 included
+  expect(box()).toBe(false);
+  await press("reg-declaration");
+  await press("reg-review");
+  expect(saves().at(-1)).toMatchObject({ p_step: 3, p_data: expect.objectContaining({ declaration: true, relationship: "co_owner" }) });
+});
+
+it("review: a draft without the declaration lists it as still needed, and Send stays disabled", async () => {
+  mockServer.apps = [{ id: "app-1", status: "draft", revision: 3, verification_code: "AB12CD34", created_at: "2026-12-16T10:00:00Z", ...COMPLETE, declaration_at: null }];
+  mockNav.params = { id: "app-1" };
+  await render(wrap(<ApplicationScreen />));
+  expect(await screen.findByText(/Still needed: Your declaration\./)).toBeTruthy();
+  expect(screen.getByLabelText("Declaration: Not given yet")).toBeTruthy();
 });

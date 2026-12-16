@@ -144,6 +144,28 @@ it("Club information: venue keeps Arabic text exactly; the map point and booking
   expect(screen.getByTestId("info-outcome-contact").props.children).toBe("Check the phone number and e-mail.");
 });
 
+it("Paul 16 Dec: cancellation notice 0-168 hours, checked on the phone and by the server (0152), in plain words", async () => {
+  await render(wrap(<ClubInfo />));
+  await screen.findByTestId("desk-club-info");
+  const before = calls("update_club_settings").length;
+  await fireEvent.changeText(screen.getByTestId("info-cutoff"), "169");
+  await press("info-save-rules");
+  expect(calls("update_club_settings")).toHaveLength(before);                    // never sent
+  expect(screen.getByTestId("info-outcome-rules").props.children).toBe("The cancellation notice must be between 0 and 168 hours (7 days).");
+  await fireEvent.changeText(screen.getByTestId("info-cutoff"), "168");
+  await press("info-save-rules");
+  expect(calls("update_club_settings").at(-1)).toMatchObject({ p_cutoff: 168 });
+  await fireEvent.changeText(screen.getByTestId("info-cutoff"), "0");
+  await press("info-save-rules");
+  expect(calls("update_club_settings").at(-1)).toMatchObject({ p_cutoff: 0 });
+  // an older phone's value refused by the server's own check: the same words, never the database's
+  mockDb.refuse.update_club_settings = { message: 'new row for relation "clubs" violates check constraint "clubs_cancel_cutoff_hours_max"', code: "23514" };
+  await fireEvent.changeText(screen.getByTestId("info-cutoff"), "48");
+  await press("info-save-rules");
+  expect(screen.getByTestId("info-outcome-rules").props.children).toBe("The cancellation notice must be between 0 and 168 hours (7 days).");
+  expect(screen.getByText(/new clubs start at 6/)).toBeTruthy();
+});
+
 it("Settings: managers get the phone management entries; the checklist opens the right screen; the owner publishes an approved club", async () => {
   mockDb.onb = [{ state: "approved", item: "prices", required: true, ok: false, detail: null }, { state: "approved", item: "courts", required: true, ok: true, detail: null }];
   await render(wrap(<Settings />));
