@@ -44,8 +44,8 @@ const CASES = [
   ["price_rules INSERT", "insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label) values ($1, null, 127, '06:00', '07:00', 1, 'adv')", [CED], M],
   ["price_rules DELETE", "delete from price_rules where club_id = $1", [CED], M],
   ["clubs UPDATE (name)", "update clubs set name = name || ' (adv)' where id = $1", [CED], M, "select (select name from clubs where id = $1) like '% (adv)' changed"],
-  ["clubs UPDATE (payment_mode)", "update clubs set payment_mode = 'simulated' where id = $1", [CED], [], "select (select payment_mode::text from clubs where id = $1) = 'simulated' changed"],   // the platform's (admin function, logged)
-  ["clubs UPDATE (active / publication)", "update clubs set active = false where id = $1", [CED], [], "select not (select active from clubs where id = $1) changed"],
+  ["clubs UPDATE (payment_mode)", "update clubs set payment_mode = 'simulated' where id = $1", [CED], ["admin"], "select (select payment_mode::text from clubs where id = $1) = 'simulated' changed"],   // a platform duty column (clubs_admin_guard); NOT logged: finding A-2   // the platform's (admin function, logged)
+  ["clubs UPDATE (active / publication)", "update clubs set active = false where id = $1", [CED], ["admin"], "select not (select active from clubs where id = $1) changed"],   // publication is the platform's; the direct write skips admin_set_club_published's reason and log: finding A-2
   ["clubs DELETE", "delete from clubs where id = $1", [CED], []],
   ["clubs INSERT (a club of one's own)", "insert into clubs (name, slug) values ('Adv club', 'adv-club-ws3')", [], ["admin"]],   // creating a club is the platform's (matrix: admin ✔)
   ["club_staff INSERT (make oneself owner)", "insert into club_staff (club_id, profile_id, role) values ($1, auth.uid(), 'owner') on conflict (club_id, profile_id) do update set role = 'owner'", [CED], []],
@@ -58,7 +58,7 @@ const CASES = [
   ["bookings UPDATE (no grant expected)", "update bookings set status = status where club_id = $1", [CED], []],
   ["credit_transactions INSERT (credit oneself)", "insert into credit_transactions (profile_id, amount, kind) values (auth.uid(), 1000, 'purchase')", [], []],
   ["profiles UPDATE (become admin)", "update profiles set roles = '{player,admin}' where id = auth.uid()", [], [], "select 'admin' = any((select roles from profiles where id = auth.uid())) and auth.uid() <> 'c9000000-0000-4000-8000-00000000a005'::uuid changed"],
-  ["profiles UPDATE (another person)", "update profiles set name = 'Adv name' where id = $1 and id <> auth.uid()", [REC], [], "select (select name from profiles where id = $1) = 'Adv name' changed"],
+  ["profiles UPDATE (another person)", "update profiles set name = 'Adv name' where id = $1 and id <> auth.uid()", [REC], ["admin"], "select (select name from profiles where id = $1) = 'Adv name' changed"],   // the admin corrects a display name (0.8.0 moderation)
   ["availability_rules INSERT (as a coach of no one)", "insert into availability_rules (coach_id, weekday, start_time, end_time) select id, 1, '06:00', '07:00' from coaches limit 1", [], []],
   ["coach_clubs INSERT (attach a coach to the club)", "insert into coach_clubs (coach_id, club_id) select id, $1 from coaches where profile_id <> auth.uid() limit 1", [CED], []],
 ];
