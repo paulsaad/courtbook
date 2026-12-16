@@ -10,7 +10,7 @@
 | What | PR | Branch | Head | Base |
 |---|---|---|---|---|
 | Combined 0.9.0 candidate (Main) | #508 | `cand/090-c1` | `e4af0b01` (contract C `529982b9`) | int `58318699` |
-| **Expanded mobile (this work)** | **#510** | `aux/090-onboarding` | **`274ddd0e`** | c1 `e4af0b01`, so #500 and #506 are included |
+| **Expanded mobile (this work)** | **#510** | `aux/090-onboarding` | **`556066b8`** | c1 `e4af0b01`, so #500 and #506 are included |
 | Map fallback (preserved) | #506 | `aux/090-ota-3` | `95a11186` in c1 (+ tests `215c003b`) | int |
 | Website staff navigation (Main, preserved) | #500 | `fix/090-club-nav-access` | `7c1ce0f4` / `122ba5e8` | int |
 | Shared registration contract (proposal for Main) | in #510 | `supabase/drafts/0151_club_applications.sql` | | |
@@ -179,7 +179,7 @@ The full suite re-runs every earlier acceptance test. No paid service, new depen
 
 ## 7. WS8: OTA eligibility (proven against the installed identities)
 
-| Check | Builds 4 / 5 (`58318699`) | #510 `274ddd0e` |
+| Check | Builds 4 / 5 (`58318699`) | #510 `556066b8` |
 |---|---|---|
 | version / runtime | 0.9.0 / 0.9.0 (`appVersion`) | 0.9.0 / 0.9.0 |
 | staging android | `858f6a5aacd2…` | `858f6a5aacd2…` |
