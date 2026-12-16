@@ -5,7 +5,7 @@
 #   PSQL="sudo -u postgres psql" SRC=club090 bash .github/tests/staging-0150-steps.sh   (SRC: a database at 0149, without 0150)
 set -u
 cd "$(dirname "$0")/../.."
-PSQLC=${PSQL:-psql}; T=staging0150_steps; SRC=${SRC:-club090}
+PSQLC=${PSQL:-psql}; T=staging0150_steps; SRC=${SRC:-club090}; BIN=
 $PSQLC -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (supabase/tests/club090/build.sh)"; exit 2; }
 trap '$PSQLC -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1; rm -rf "$BIN"; git checkout -q -- supabase/migrations/0150_club_applications.sql' EXIT
 [ "$($PSQLC -X -At -d $T -c "select to_regclass('public.club_applications') is null")" = t ] || { echo "$SRC already has 0150"; exit 2; }
