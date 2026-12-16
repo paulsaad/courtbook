@@ -9,7 +9,7 @@ $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T t
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 Q() { $PSQL -X -At -d $T "$@"; }
 before_ov=$(Q -c "select md5(pg_get_functiondef('club_overview(uuid,date)'::regprocedure))"); before_bn=$(Q -c "select md5(pg_get_functiondef('booking_notes_list(uuid)'::regprocedure))")
-Q -c "select pg_get_functiondef('club_overview(uuid,date)'::regprocedure)" > /tmp/ov0.sql; Q -c "select pg_get_functiondef('booking_notes_list(uuid)'::regprocedure)" > /tmp/bn0.sql
+D=$(mktemp -d); Q -c "select pg_get_functiondef('club_overview(uuid,date)'::regprocedure)" > $D/ov0.sql; Q -c "select pg_get_functiondef('booking_notes_list(uuid)'::regprocedure)" > $D/bn0.sql
 # a note on a Cedars booking, written by its receptionist (before 0150, so the setup is the same either way)
 B=$(Q -c "select id from bookings where club_id = 'c9000000-0000-4000-8000-0000000c0001' and status = 'confirmed' and start_at > now() order by start_at limit 1")
 Q -q -c "begin; select set_config('request.jwt.claim.sub','c9000000-0000-4000-8000-00000000a003', true); set local role authenticated; select add_booking_note('$B', 'Audit note: side gate code 2290', gen_random_uuid()); commit;" >/dev/null
@@ -29,8 +29,8 @@ call c9000000-0000-4000-8000-00000000a002 "select club_overview('c9000000-0000-4
 ok "A4 a member's reads are not recorded as admin reads" "$(n booking_notes_list)/$(n club_overview)" "$((a0+1))/$((o0+1))"
 ok "A5 an outsider is still refused" "$(Q -q -c "begin; select set_config('request.jwt.claim.sub','c9000000-0000-4000-8000-00000000a006', true); set local role authenticated; select count(*) from booking_notes_list('$B'); commit;" 2>&1 | grep -o forbidden | head -1)" "forbidden"
 ok "A6 the recorded row names the admin, the club and the booking" "$(Q -c "select (admin_id = 'c9000000-0000-4000-8000-00000000a005' and club_id = 'c9000000-0000-4000-8000-0000000c0001' and booking_id = '$B')::text from admin_support_access where action = 'booking_notes_list' order by id desc limit 1")" "true"
-Q -c "select pg_get_functiondef('club_overview(uuid,date)'::regprocedure)" > /tmp/ov1.sql; Q -c "select pg_get_functiondef('booking_notes_list(uuid)'::regprocedure)" > /tmp/bn1.sql
-ok "A7 club_overview: exactly one line added (and STABLE → VOLATILE)" "$(diff /tmp/ov0.sql /tmp/ov1.sql | grep -c '^[<>]')" "3"
-ok "A8 booking_notes_list: exactly one line added (and STABLE → VOLATILE)" "$(diff /tmp/bn0.sql /tmp/bn1.sql | grep -c '^[<>]')" "3"
+Q -c "select pg_get_functiondef('club_overview(uuid,date)'::regprocedure)" > $D/ov1.sql; Q -c "select pg_get_functiondef('booking_notes_list(uuid)'::regprocedure)" > $D/bn1.sql
+ok "A7 club_overview: exactly one line added (and STABLE → VOLATILE)" "$(diff $D/ov0.sql $D/ov1.sql | grep -c '^[<>]')" "3"
+ok "A8 booking_notes_list: exactly one line added (and STABLE → VOLATILE)" "$(diff $D/bn0.sql $D/bn1.sql | grep -c '^[<>]')" "3"
 ok "A9 grants unchanged" "$(Q -c "select has_function_privilege('authenticated','club_overview(uuid,date)','execute')::text || has_function_privilege('anon','club_overview(uuid,date)','execute')::text || has_function_privilege('authenticated','booking_notes_list(uuid)','execute')::text || has_function_privilege('anon','booking_notes_list(uuid)','execute')::text")" "truefalsetruefalse"
 echo "summary: fails=$fails"; [ $fails = 0 ] && echo "ADMIN READ AUDIT: PASS" || { echo "ADMIN READ AUDIT: FAIL"; exit 1; }
