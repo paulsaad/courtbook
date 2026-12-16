@@ -78,7 +78,7 @@ jobs:
     # local API's URL and keys only. WITH_CONTROL=1: each journey must also FAIL once the function it books through is taken
     # away in the scratch database.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45   # 16 Dec night: + the club_report journey and its control (the run ended at ~30 min)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
