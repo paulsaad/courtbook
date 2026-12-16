@@ -175,9 +175,21 @@ try {
        && (await o.page.locator(`text=${sql("select to_regproc('club_onboarding_state') is not null") === "t" ? "Approved, not yet published" : "Ready for MatchSlot's review"}`).count()) === 1, after.join(" | "));
     await shot(o.page, "desktop-onboarding-ready");
     const self = sql(`set role authenticated; set request.jwt.claim.sub = '${U.owner}'; update clubs set active = true where id = '${OB}' returning active`).split("\n").pop();
-    ok("O5 the owner cannot publish it (no button, and the database changes nothing)", (await o.page.getByRole("button", { name: /^Publish/ }).count()) === 0
+    // 0150 (16 Dec brief, WS6): MatchSlot approves a club once; its owner publishes it when ready, through
+    // club_set_published only. Before 0150 only MatchSlot published. Either way a direct table write changes nothing.
+    const ownerPublishes = sql("select to_regproc('club_set_published') is not null") === "t";
+    const pub = o.page.getByTestId("publish-club");
+    ok(ownerPublishes ? "O5 approved and ready: the owner is offered Publish; a direct table write still changes nothing"
+                      : "O5 the owner cannot publish it (no button, and the database changes nothing)",
+       (ownerPublishes ? (await pub.isVisible()) && (await pub.isEnabled()) : (await o.page.getByRole("button", { name: /^Publish/ }).count()) === 0)
        && sql(`select active from clubs where id = '${OB}'`) === "f", `owner update answered: ${self}`);
-    sql(`update clubs set active = true where id = '${OB}'`);   // MatchSlot publishes it (the admin page; tested in web_e2e/club_onboarding.mjs)
+    if (ownerPublishes) {
+      await pub.click();
+      for (let i = 0; i < 40 && sql(`select active from clubs where id = '${OB}'`) !== "t"; i++) await o.page.waitForTimeout(250);
+      ok("O5b the owner publishes it from set-up (recorded as the owner's act)", sql(`select active from clubs where id = '${OB}'`) === "t"
+         && sql(`select count(*) from club_access_log where club_id = '${OB}' and actor_rank = 'owner'`) !== "0");
+    }
+    sql(`update clubs set active = true where id = '${OB}'`);   // before 0150: MatchSlot publishes it (web_e2e/club_onboarding.mjs)
     const v = await as(null, 390, 844); await go(v.page, `/club/zz-onboard?date=${DAY(1)}`);   // WS5: tomorrow, whatever the hour
     ok("O6 published by MatchSlot: a visitor on a phone finds it with free times (tomorrow: never clock-dependent)", (await v.page.getByText("Byblos Courts").count()) > 0 && (await v.page.getByRole("button", { name: /, free$/ }).count()) > 0);
     await shot(v.page, "phone-onboarded-public");

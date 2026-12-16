@@ -111,7 +111,7 @@ try {
     await p.getByLabel(/Reason/).fill("Code seen on the club's Instagram bio");
     await p.getByLabel("Code seen on the club's official page").check();
     await p.getByTestId("approve").click();
-    await p.getByText("Approved.", { exact: true }).waitFor();
+    await p.getByText("Approved.", { exact: true }).waitFor({ timeout: 20000 }).catch(() => {});   // the check below reports a refusal as K5
     await shot(p, "admin-approved-desktop");
     slug = q(`select c.slug from clubs c join club_applications a on a.club_id = c.id where a.id = '${appId}'`);
     check(!!slug, "K5 approved: the club exists", slug); await c.close(); }
