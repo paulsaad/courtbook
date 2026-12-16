@@ -83,4 +83,4 @@ Follow `store/STORE-LISTING-090.md` §3. Shots 2–8 can be taken now. Shot 1 (H
 - Mobile: all suites on `cand/090-c3`, 274 suites. Local-database suites on Main's final 0150–0153: permissions 286, replay, declaration, handovers, booking policy, reports.
 - OTA negative controls: 25/25 (database stage, native fingerprint, app identity, push/photos/payments).
 - Release contract (release-verify PASS) and native fingerprints equal to the installed builds' (staging `8bc51445`, pilot `76f56534`).
-- Planted-fault proofs: 11/11 caught.
+- Planted-fault proofs: 10/10 caught (one stale fault expression repaired first).
