@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { todayIn } from "@/lib/time";
 import { allLoaded, loaded } from "@/lib/load";
 import PaymentsDashboard, { type Balance, type PaymentRow, type RefundRow, type Summary } from "@/components/PaymentsDashboard";
 import WorkNav from "@/components/WorkNav";
@@ -14,7 +15,7 @@ export default async function AdminPayments({ searchParams }: { searchParams: Pr
   const { data: me } = loaded(await supabase.from("profiles").select("roles").eq("id", user.id).single(), "your profile");
   if (!me?.roles?.includes("admin")) return <main className="p-6">Admins only.</main>;
 
-  const month = qMonth && /^\d{4}-\d{2}$/.test(qMonth) ? qMonth : new Date().toISOString().slice(0, 7);
+  const month = qMonth && /^\d{4}-\d{2}$/.test(qMonth) ? qMonth : todayIn("Asia/Beirut").slice(0, 7)   /* WS6: the Beirut month, not the UTC one */;
   const [{ data: summary }, { data: refunds }, { data: balances }, { data: feeRefunds }] = allLoaded(await Promise.all([
     supabase.rpc("payments_summary", { p_month: `${month}-01` }),
     supabase.rpc("refunds_due"),

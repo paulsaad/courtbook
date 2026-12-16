@@ -19,10 +19,11 @@ export type PortalContext = {
 export const ROLE_LABEL: Record<string, string> = { owner: "Owner", manager: "Manager", receptionist: "Reception" };
 
 /** The signed-in person's clubs and the one named by the URL; a club they do not manage is not found (no hint). */
-export async function portalContext(slug: string): Promise<PortalContext> {
+export async function portalContext(slug: string, section = "overview"): Promise<PortalContext> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect(`/login?next=${encodeURIComponent(`/staff/${slug}/overview`)}`);
+  // 16 Dec (WS10): after an expired session, signing in returns to the section the person was on (was always Overview)
+  if (!user) redirect(`/login?next=${encodeURIComponent(`/staff/${slug}/${section}`)}`);
   const [{ data: clubs, error }, { data: profile }] = await Promise.all([
     supabase.rpc("my_clubs"),
     supabase.from("profiles").select("roles").eq("id", user.id).single(),

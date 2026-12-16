@@ -8,7 +8,7 @@ import HoursEditor, { type Exception, type Outside, type Series, type WeekRow } 
  *  listed and must be confirmed; they are kept as they are (never cancelled by a change of hours). */
 export default async function HoursPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { club, clubs, supabase } = await portalContext(slug);
+  const { club, clubs, supabase } = await portalContext(slug, "hours");
   const title = "Hours & closures";
   if (!can(club.rank, "setup")) return <PortalShell club={club} clubs={clubs} active="hours" title={title}><Empty title="Hours are set by managers and owners" /></PortalShell>;
   const today = todayIn(club.timezone);

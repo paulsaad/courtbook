@@ -116,7 +116,7 @@ export default async function StaffClubPage({
   }
   return (
     <>
-    <WorkNav area="staff" slug={club.slug} clubName={club.name} active="calendar" />
+    <WorkNav area="staff" slug={club.slug} clubName={club.name} active="calendar" known={{ member: null }} />   {/* not a member here: my_clubs was read above */}
     {calendar}
     </>
   );
