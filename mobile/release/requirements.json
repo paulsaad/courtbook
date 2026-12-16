@@ -117,12 +117,12 @@
           {
             "draft": "supabase/drafts/0150_club_applications.sql",
             "migration": "supabase/migrations/0150_club_applications.sql",
-            "sha256": "2a3d106986c0b1d018e8772cac43642327d35b4cf28b0a3789b40b8e6d9fdac2"
+            "sha256": "b4c5c7ab7a2f6c00d43f07282af1f13050631330fff799f9500f0d518f4de1fc"
           },
           {
             "draft": "supabase/drafts/0151_staff_account_deletion.sql",
             "migration": "supabase/migrations/0151_staff_account_deletion.sql",
-            "sha256": "ad8e070a1809150cdd75cf13783c251822512b63ed5763bde5a335bd528c2c1b"
+            "sha256": "d3214ed3271fd9335d9c019d5e8d7dd0fe1dac985189d5d9dbc0cab53fbee2dd"
           },
           {
             "draft": "supabase/drafts/0152_s9_internal_helper_grants.sql",

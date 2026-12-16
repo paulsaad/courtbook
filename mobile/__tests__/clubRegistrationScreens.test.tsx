@@ -116,7 +116,7 @@ it("authorised manager: the screen says MatchSlot confirms with the owner; the p
   mockNav.params = { id: "app-1" };
   const r = await render(wrap(<RegisterClub />));
   await screen.findByTestId("register-club");
-  expect(screen.getByText("MatchSlot confirms with the owner directly before giving access.")).toBeTruthy();
+  expect(screen.getByText("MatchSlot confirms with the owner directly before giving access. The owner becomes the club's owner; you join as its manager.")).toBeTruthy();
   await r.unmount();
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await render(wrap(<ApplicationScreen />));
@@ -223,4 +223,19 @@ it("before 0150: the form says 'Not available yet' instead of failing", async ()
   mockServer.available = false;
   await render(wrap(<RegisterClub />));
   expect(await screen.findByText("Not available yet")).toBeTruthy();
+});
+
+it("review 16 Dec: an approved authorised manager is told the verified owner is the owner and they are its manager", async () => {
+  mockServer.apps = [{ id: "app-1", status: "approved", revision: 3, ...COMPLETE, relationship: "authorized_manager", decision_reason: "Owner confirmed by phone.", club_slug: "cedar-padel", created_at: "2026-12-16T10:00:00Z" }];
+  mockNav.params = { id: "app-1" };
+  await render(wrap(<ApplicationScreen />));
+  expect(await screen.findByText(/The owner MatchSlot verified is its owner and you are its manager/)).toBeTruthy();
+  expect(screen.queryByText(/you are its owner/)).toBeNull();
+});
+
+it("an approved owner keeps the owner wording", async () => {
+  mockServer.apps = [{ id: "app-1", status: "approved", revision: 3, ...COMPLETE, club_slug: "cedar-padel", created_at: "2026-12-16T10:00:00Z" }];
+  mockNav.params = { id: "app-1" };
+  await render(wrap(<ApplicationScreen />));
+  expect(await screen.findByText("Your club is created and you are its owner. Set it up, then publish it.")).toBeTruthy();
 });

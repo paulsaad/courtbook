@@ -201,6 +201,24 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
     }
   });
 
+  it("race (review 16 Dec): two admins resolve two handovers of ONE deletion at the same moment: the deletion continues, never held for ever", async () => {
+    const admin2 = await person();
+    await db.sql(`update profiles set roles = array_append(coalesce(roles, '{}'), 'admin') where id = $1`, [admin2]);
+    for (let i = 0; i < 6; i++) {
+      const owner = await person();
+      await realClub(`Two Clubs A${i}`, owner); await realClub(`Two Clubs B${i}`, owner);
+      expect(await closeMyAccount(rpc(owner), AUTH)).toEqual({ ok: true, handovers: 2 });
+      const [h1, h2] = await handovers(owner);
+      const outs = await Promise.all([
+        resolve(ADMIN, h1.id, "club_hidden", null, "No verified owner after two calls."),
+        resolve(admin2, h2.id, "club_hidden", null, "No verified owner after two calls."),
+      ]);
+      expect(outs.map((o) => (o as { remaining: number }).remaining).sort()).toEqual([0, 1]);   // one saw the other's
+      expect(["closing", "closed"]).toContain((await deletion(owner)).status);
+      expect(await roles(owner)).toEqual([]);
+    }
+  });
+
   it("the club gained an owner before MatchSlot resolved: closed as owner_present, nobody else assigned", async () => {
     const owner = await person(), other = await person(), next = await person();
     const club = await realClub("Gained Owner", owner);

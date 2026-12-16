@@ -202,7 +202,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
           <View style={s.chips}>
             {RELATIONSHIPS.map((r) => <Chip key={r} role="radio" label={RELATIONSHIP_TEXT[r]} selected={f.relationship === r} onPress={() => set("relationship", r)} testID={`reg-role-${r}`} />)}
           </View>
-          {f.relationship === "authorized_manager" ? <Text variant="caption">MatchSlot confirms with the owner directly before giving access.</Text> : null}
+          {f.relationship === "authorized_manager" ? <Text variant="caption">MatchSlot confirms with the owner directly before giving access. The owner becomes the club's owner; you join as its manager.</Text> : null}
           <Label text="How can MatchSlot confirm the club?" />
           <Text variant="caption">MatchSlot always checks independently, never only with the number you give.</Text>
           <View style={s.chips}>

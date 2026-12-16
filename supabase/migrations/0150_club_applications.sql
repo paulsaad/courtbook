@@ -259,7 +259,7 @@ end $$;
 -- phone, email, website, social; 3 applicant_name, applicant_phone, relationship, verification_method, evidence.
 create or replace function club_application_save(p_id uuid, p_step int, p_data jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare a club_applications%rowtype; me uuid := auth.uid(); t uuid; v text;
+declare a club_applications%rowtype; me uuid := auth.uid(); t uuid; v text; replay boolean := false;
 begin
   if me is null then raise exception 'not_authenticated'; end if;
   perform club_applicant_check(me);                                                    -- R3/R4
@@ -269,6 +269,7 @@ begin
     -- R7: two first saves with one request id at the same moment: the second waits for the first, then finds it
     perform pg_advisory_xact_lock(hashtextextended('club_application_request:' || me || ':' || t, 0));
     select id into p_id from club_applications where applicant = me and request_id = t;
+    replay := p_id is not null;
   end if;
   if p_id is null then
     if p_step <> 1 then raise exception 'bad_value'; end if;
@@ -284,8 +285,22 @@ begin
     select * into a from club_applications where id = p_id and applicant = me for update;
     if not found then raise exception 'not_found'; end if;
     if a.status not in ('draft', 'changes_requested') then raise exception 'not_editable'; end if;
-    -- R6: a save from a screen that has not seen the latest save is refused (the client re-reads and shows it)
-    if p_data ? 'revision' and (p_data ->> 'revision') is distinct from a.revision::text then raise exception 'stale_revision'; end if;
+    -- R6 (review 16 Dec, required): every edit of an existing application names the revision its screen saw; a save
+    -- without it is refused, and one from a screen that has not seen the latest save is refused as stale.
+    -- A repeated FIRST save (found by its request id, so it carries no revision) may only repeat itself: it is
+    -- accepted while the application is still exactly that first save (revision 1); after any later edit it is
+    -- refused as stale and never overwrites the newer edit.
+    if replay then
+      if p_step <> 1 then raise exception 'bad_value'; end if;
+      if a.revision <> 1 then raise exception 'stale_revision'; end if;
+      -- the same first save again: nothing is written, the draft is answered as it is (so any number of repeats,
+      -- simultaneous or late, leave it exactly as the first one did)
+      return jsonb_build_object('id', a.id, 'status', a.status, 'revision', a.revision, 'missing', club_application_missing(a), 'replayed', true);
+    elsif not (p_data ? 'revision') then
+      raise exception 'revision_required';
+    elsif (p_data ->> 'revision') is distinct from a.revision::text then
+      raise exception 'stale_revision';
+    end if;
   end if;
   begin
     if p_step = 1 then
@@ -385,11 +400,12 @@ end $$;
 -- The applicant's own applications (the status page)
 create or replace function my_club_applications()
 returns table (id uuid, kind text, status text, revision int, club_name text, country text, created_at timestamptz,
-               submitted_at timestamptz, decided_at timestamptz, decision_reason text, club_slug text, missing text)
+               submitted_at timestamptz, decided_at timestamptz, decision_reason text, club_slug text, missing text,
+               relationship text)
 language sql stable security definer set search_path = public as $$
   select a.id, a.kind, a.status, a.revision, a.club_name, a.country, a.created_at, a.submitted_at, a.decided_at,
          case when a.status in ('approved', 'rejected', 'changes_requested') then a.decision_reason end,
-         (select slug from clubs where id = a.club_id), club_application_missing(a)
+         (select slug from clubs where id = a.club_id), club_application_missing(a), a.relationship
     from club_applications a where a.applicant = auth.uid() and a.erased_at is null
    order by a.created_at desc $$;
 

@@ -7,7 +7,7 @@ import { SignInPrompt } from "../../components/SignInPrompt";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { useSession } from "../../lib/session";
 import { useSports } from "../../lib/sports";
-import { ApplicationError, METHOD_TEXT, MISSING_TEXT, RELATIONSHIP_TEXT, STATUS_TEXT, useApplicationMutations, useMyApplications, type ClubApplication } from "../../lib/clubApplications";
+import { ApplicationError, statusBody, METHOD_TEXT, MISSING_TEXT, RELATIONSHIP_TEXT, STATUS_TEXT, useApplicationMutations, useMyApplications, type ClubApplication } from "../../lib/clubApplications";
 import { color, font, MAX_FONT_SCALE, radius, space } from "../../lib/theme";
 
 /**
@@ -44,9 +44,9 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
   const canWithdraw = a.status === "draft" || a.status === "submitted" || a.status === "changes_requested";
   return (
     <ScrollView contentContainerStyle={s.content} testID="application">
-      <View style={s.status} accessible accessibilityLabel={`Status: ${st.label}. ${st.body}`} testID="app-status">
+      <View style={s.status} accessible accessibilityLabel={`Status: ${st.label}. ${statusBody(a)}`} testID="app-status">
         <Text style={s.statusLabel}>{st.label}</Text>
-        <Text style={s.muted}>{st.body}</Text>
+        <Text style={s.muted}>{statusBody(a)}</Text>
       </View>
       {a.decision_reason ? (
         <View style={s.note} testID="app-review-note"><Text variant="strong">Message from MatchSlot</Text><Text>{a.decision_reason}</Text></View>

@@ -46,8 +46,9 @@ const save = (sub: string, id: string | null, step: number, data: Record<string,
 async function complete(sub: string, name: string, relationship = "owner") {
   const s1 = await save(sub, null, 1, { kind: "new_club", club_name: name, sports: ["padel"] });
   const id = (s1.data as { id: string }).id;
-  await save(sub, id, 2, { town_id: TOWN, address: "Main road", phone: "+961 70 123 456" });
-  const s3 = await save(sub, id, 3, { applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship, verification_method: "club_phone_callback", evidence: "Landline on Google Maps +961 6 123 456" });
+  const rv = (r: Ans) => (r.data as { revision: number }).revision;
+  const s2 = await save(sub, id, 2, { town_id: TOWN, address: "Main road", phone: "+961 70 123 456", revision: rv(s1) });
+  const s3 = await save(sub, id, 3, { applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship, verification_method: "club_phone_callback", evidence: "Landline on Google Maps +961 6 123 456", revision: rv(s2) });
   const sub1 = await call(sub, "club_application_submit", { p_id: id, p_revision: (s3.data as { revision: number }).revision });
   return { id, revision: (sub1.data as { revision: number }).revision };
 }
@@ -71,8 +72,9 @@ d("0150 against the reviewer's findings", () => {
     // two claims for the same unowned club: the first approved wins, the second is refused at approval
     const [p, q] = [await fresh(), await fresh()];
     const claim = async (who: string) => {
-      const id = ((await save(who, null, 1, { kind: "claim", target_club_slug: "unowned-real" })).data as { id: string }).id;
-      const s3 = await save(who, id, 3, { applicant_name: "Claimer", applicant_phone: "+961 3 444 555", relationship: "owner", verification_method: "registration_number", evidence: "CR 12345" });
+      const c1 = await save(who, null, 1, { kind: "claim", target_club_slug: "unowned-real" });
+      const id = (c1.data as { id: string }).id;
+      const s3 = await save(who, id, 3, { applicant_name: "Claimer", applicant_phone: "+961 3 444 555", relationship: "owner", verification_method: "registration_number", evidence: "CR 12345", revision: (c1.data as { revision: number }).revision });
       return { id, revision: ((await call(who, "club_application_submit", { p_id: id, p_revision: (s3.data as { revision: number }).revision })).data as { revision: number }).revision };
     };
     const [x, y] = [await claim(p), await claim(q)];
@@ -165,6 +167,30 @@ d("0150 against the reviewer's findings", () => {
     expect(err(await save(who, id, 2, { town_id: TOWN, address: "Phone B stale address", revision: seen }))).toBe("stale_revision");
     const [{ address }] = await db.sql<{ address: string }>(`select address from club_applications where id = $1`, [id]);
     expect(address).toBe("Phone A address");
+  });
+
+  it("review 16 Dec: every edit of an existing application must name its revision (revision_required)", async () => {
+    const who = await fresh();
+    const s1 = await save(who, null, 1, { kind: "new_club", club_name: "Revision Club", sports: ["padel"] });
+    const id = (s1.data as { id: string }).id;
+    expect(err(await save(who, id, 2, { town_id: TOWN, address: "No revision" }))).toBe("revision_required");
+    expect(err(await save(who, id, 2, { town_id: TOWN, address: "With revision", revision: (s1.data as { revision: number }).revision }))).toBe("ok");
+  });
+
+  it("review 16 Dec: a repeated first save never overwrites a newer edit; repeated before any edit, it answers the same draft", async () => {
+    const who = await fresh();
+    const req = "5f0c2a54-0000-4000-8000-000000000777";
+    const first = { kind: "new_club", club_name: "First Save Club", sports: ["padel"], request_id: req };
+    const s1 = await save(who, null, 1, first);
+    const id = (s1.data as { id: string }).id;
+    const again = await save(who, null, 1, first);                         // lost answer, retried: same draft, harmless
+    expect([err(again), (again.data as { id: string }).id]).toEqual(["ok", id]);
+    const rev = (again.data as { revision: number }).revision;
+    expect(err(await save(who, id, 1, { kind: "new_club", club_name: "Edited Elsewhere", sports: ["padel"], revision: rev }))).toBe("ok");
+    expect(err(await save(who, null, 1, first))).toBe("stale_revision");   // a late retry of the first save
+    const [{ club_name }] = await db.sql<{ club_name: string }>(`select club_name from club_applications where id = $1`, [id]);
+    expect(club_name).toBe("Edited Elsewhere");
+    expect(err(await save(who, null, 2, { town_id: TOWN, request_id: req }))).toBe("bad_value");   // a replay is only ever step 1
   });
 
   it("races: approval against withdrawal settles on one outcome; approval after the applicant asked to delete the account is refused", async () => {

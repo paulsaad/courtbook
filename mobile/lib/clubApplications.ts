@@ -101,6 +101,7 @@ const WORDS: Record<string, string> = {
   too_many_applications_today: "You've started many applications today. Please try again tomorrow.",
   application_already_open: "You already have an application in progress for this club. Continue that one.",
   stale_revision: "This application was changed on another device. It has been reloaded: check it and try again.",
+  revision_required: "This screen is out of date. Go back, open the application again and retry.",
   not_editable: "This application can't be changed any more.",
   not_found: "This application wasn't found.",
   application_incomplete: "Some required details are missing.",
@@ -183,6 +184,11 @@ export const STATUS_TEXT: Record<ApplicationStatus, { label: string; body: strin
   approved: { label: "Approved", body: "Your club is created and you are its owner. Set it up, then publish it." },
   withdrawn: { label: "Withdrawn", body: "You withdrew this application." },
 };
+/** Review 16 Dec: an authorised manager is never made owner (0150 R5): the owner MatchSlot verified is. */
+export const APPROVED_AS_MANAGER = "Your club is created. The owner MatchSlot verified is its owner and you are its manager: you can set the club up; the owner publishes it.";
+export function statusBody(a: { status: ApplicationStatus; relationship: Relationship | null }): string {
+  return a.status === "approved" && a.relationship === "authorized_manager" ? APPROVED_AS_MANAGER : STATUS_TEXT[a.status].body;
+}
 
 export const MISSING_TEXT: Record<MissingField, string> = {
   country: "Country", club_name: "Club name", sports: "Sports", address: "Town or address", phone: "Club phone",

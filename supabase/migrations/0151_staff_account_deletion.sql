@@ -275,6 +275,10 @@ begin
   select * into h from club_ownership_handovers where id = p_handover for update;
   if not found then raise exception 'not_found'; end if;
   if h.status <> 'pending' then return jsonb_build_object('status', h.status, 'replayed', true); end if;
+  -- review 16 Dec: handovers of ONE deletion (a sole owner of several clubs) are resolved one at a time. Without this
+  -- lock, two admins resolving two of them at once each count the other as still pending, and the deletion stays
+  -- held for ever. The deletion row is locked after the handover row (every resolution takes them in this order).
+  perform 1 from account_deletions where id = h.deletion_id for update;
   if p_outcome = 'new_owner' then
     if p_new_owner is null or p_new_owner = h.from_profile then raise exception 'owner_required'; end if;
     if p_new_owner = auth.uid() then raise exception 'self_assignment'; end if;

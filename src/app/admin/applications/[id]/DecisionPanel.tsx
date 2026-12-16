@@ -95,7 +95,7 @@ export default function DecisionPanel({ id, status, revision, isMine, clubSlug, 
             <fieldset className="flex flex-col gap-1.5 text-sm"><legend className="mb-1 font-medium">To approve: how you verified the ownership</legend>
               {CHECKS.map((c) => <label key={c.value} className="flex items-center gap-2"><input type="radio" name="check" checked={check === c.value} onChange={() => setCheck(c.value)} />{c.label}</label>)}
             </fieldset>
-            <p className="text-xs text-muted">Approving creates the club (unpublished) or takes the claimed one, and makes {needsOwner ? "the owner you named its owner and the applicant its manager" : "the applicant its owner"}. The owner sets it up and publishes it.</p>
+            <p className="text-xs text-muted">Approving creates the club (unpublished) or takes the claimed one, and makes {needsOwner ? "the owner you named its owner and the applicant its manager" : "the applicant its owner"}. {needsOwner ? "The manager can set it up; only the owner publishes it." : "The owner sets it up and publishes it."}</p>
             <div className="flex flex-col gap-2">
               <button type="button" disabled={busy || !reasonOk || !check || !ownerOk} onClick={() => decide("approve")} className="btn btn-primary" data-testid="approve">Approve</button>
               <button type="button" disabled={busy || !reasonOk} onClick={() => decide("request_changes")} className="btn btn-secondary">Ask for changes</button>

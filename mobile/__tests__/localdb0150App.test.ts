@@ -72,9 +72,10 @@ d("0150 through the app's code", () => {
     expect(new Set(ok.map((o) => o.id)).size).toBe(1);
     expect((await db.sql<{ n: number }>(`select count(*)::int n from club_applications where applicant = $1`, [A]))[0].n).toBe(1);
     const x = ok[0];
-    // a retry after a lost answer (sequential, the real case) continues the same draft and succeeds
-    const again = await saveApplication(rpc(A), { id: null, revision: null, request: req }, f);
-    expect(again.id).toBe(x.id);
+    // review 16 Dec: a late retry of the FIRST save, after the draft was edited, is refused and changes nothing
+    await expect(saveApplication(rpc(A), { id: null, revision: null, request: req }, { ...f, club_name: "Stale Retry" })).rejects.toMatchObject({ code: "stale_revision" });
+    const [{ club_name }] = await db.sql<{ club_name: string }>(`select club_name from club_applications where id = $1`, [x.id]);
+    expect(club_name).toBe("App Club");
     const r = await readMyApplications(rpc(A), noTowns);
     const app = r.kind === "ok" ? r.value.find((v) => v.id === x.id)! : null;
     expect(app).toMatchObject({ status: "draft", kind: "new_club", club_name: "App Club", sports: ["padel"], town_id: TOWN, address: "Main road", phone: "+961 70 123 456",

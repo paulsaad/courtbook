@@ -40,3 +40,14 @@ describe("club application form rules", () => {
     expect(applyError({ message: "permission denied for function x" })).toBe("Something went wrong. Please try again.");
   });
 });
+
+describe("review 16 Dec: approval wording by relationship", () => {
+  it("an authorised manager is never told they are the owner", async () => {
+    const { statusText, APPROVED_AS_MANAGER, STATUS_TEXT } = await import("./clubApply");
+    expect(statusText("approved", "authorized_manager")).toBe(APPROVED_AS_MANAGER);
+    expect(statusText("approved", "authorized_manager")).not.toMatch(/You are the club's owner/);
+    expect(statusText("approved", "owner")).toBe(STATUS_TEXT.approved);
+    expect(statusText("approved", "co_owner")).toBe(STATUS_TEXT.approved);
+    expect(statusText("submitted", "authorized_manager")).toBe(STATUS_TEXT.submitted);
+  });
+});

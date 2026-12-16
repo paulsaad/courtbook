@@ -29,6 +29,12 @@ export const STATUS_TEXT: Record<ApplicationStatus, string> = {
   withdrawn: "You withdrew this application.",
 };
 
+/** Review 16 Dec: an authorised manager is never made owner (0150 R5); the owner MatchSlot verified is. */
+export const APPROVED_AS_MANAGER = "Approved. The owner MatchSlot verified is the club's owner and you are its manager: you can set the club up; the owner publishes it.";
+export function statusText(status: ApplicationStatus, relationship?: Relationship | null): string {
+  return status === "approved" && relationship === "authorized_manager" ? APPROVED_AS_MANAGER : STATUS_TEXT[status];
+}
+
 export const RELATIONSHIP_LABEL: Record<Relationship, string> = {
   owner: "I own the club",
   co_owner: "I am one of the owners",
@@ -69,6 +75,7 @@ const ERRORS: Record<string, string> = {
   not_found: "This application isn't available.",
   not_editable: "This application can't be changed any more.",
   stale_revision: "This application changed in the meantime. Reload the page.",
+  revision_required: "This page is out of date. Reload it and try again.",
   application_incomplete: "Some required information is missing.",
   forbidden: "You don't have access to this.",
   reason_required: "Write a reason of at least 10 characters; the applicant sees it.",
