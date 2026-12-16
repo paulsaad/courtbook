@@ -27,6 +27,7 @@ jest.mock("expo-router", () => {
 });
 jest.mock("../components/AgeGate", () => ({ AgeGate: () => null }));
 jest.mock("../components/WelcomeStep", () => ({ WelcomeStep: () => null }));
+jest.mock("../components/IntroChoice", () => ({ IntroChoice: () => null }));   // the first-launch cover (16 Dec) is tested in introChoice
 jest.mock("expo-font", () => ({ useFonts: () => [true, null] }));
 jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: jest.fn(async () => {}), hideAsync: jest.fn(async () => {}) }));
 jest.mock("../lib/crash", () => ({ startCrashReporting: jest.fn(), wrapRoot: (c: unknown) => c }));

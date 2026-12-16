@@ -80,6 +80,8 @@ export const ROUTE_SEGMENTS = new Set([
   "notifications",
   // 0.9.0 club workspace (app/desk)
   "desk", "overview", "calendar", "find", "more", "walk-in", "close", "closure", "money", "reports", "settings", "hours", "staff-close", "team", "join",
+  // 16 Dec: self-service club registration
+  "register-club", "club-applications",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -125,6 +127,8 @@ export const API_SEGMENTS = new Set([
   "register_push_device", "forget_push_device", "confirm_push_token", "push_preferences", "set_push_preferences",
   // M1 (0.8.0, CONTRACT-080 §1): the player's own bookings through owner-only functions
   "my_booking", "my_postable_bookings", "my_booking_payment", "my_bookings_money", "my_booking_by_token",
+  // 16 Dec: self-service club registration (draft 0151)
+  "my_club_applications", "save_club_application", "submit_club_application", "withdraw_club_application",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 

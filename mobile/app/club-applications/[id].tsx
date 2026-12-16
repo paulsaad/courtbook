@@ -92,7 +92,7 @@ function Item({ k, v, optional }: { k: string; v: string | null; optional?: bool
   return (
     <View style={s.item} accessible accessibilityLabel={`${k}: ${v ?? (optional ? "not given" : "missing")}`}>
       <Text variant="caption" style={{ width: 120 }}>{k}</Text>
-      <Text style={[{ flex: 1 }, !v && { color: optional ? color.muted : color.danger }]}>{v ?? (optional ? "—" : "Missing")}</Text>
+      <Text style={[{ flex: 1 }, !v && { color: optional ? color.muted : color.danger }]}>{v ?? (optional ? "Not given" : "Missing")}</Text>
     </View>
   );
 }

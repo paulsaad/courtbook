@@ -76,8 +76,7 @@ export function applicationError(error: unknown): ApplicationError {
   return new ApplicationError(code, WORDS[code] ?? "Couldn't save. Check your connection and try again.");
 }
 
-async function call(rpc: Rpc, fn: string, args: Record<string, unknown>): Promise<ClubApplication> {
-  const { data, error } = await rpc(fn, args);
+function answer({ data, error }: { data: unknown; error: unknown }): ClubApplication {
   if (error) {
     if (isMissingFunction(error)) throw new ApplicationError("unavailable", "Club registration isn't available yet. Please try again later.");
     throw applicationError(error);
@@ -85,14 +84,15 @@ async function call(rpc: Rpc, fn: string, args: Record<string, unknown>): Promis
   return data as ClubApplication;
 }
 
-export function saveApplication(rpc: Rpc, a: { id: string | null; version: number | null; request: string }, fields: ApplicationFields) {
-  return call(rpc, "save_club_application", { p_id: a.id, p_version: a.version, p_request: a.request, p_fields: fields });
+// literal names: release/requirements.json lists every function the app calls, read from `rpc("…"` in the source
+export async function saveApplication(rpc: Rpc, a: { id: string | null; version: number | null; request: string }, fields: ApplicationFields) {
+  return answer(await rpc("save_club_application", { p_id: a.id, p_version: a.version, p_request: a.request, p_fields: fields }));
 }
-export function submitApplication(rpc: Rpc, a: { id: string; version: number }) {
-  return call(rpc, "submit_club_application", { p_id: a.id, p_version: a.version });
+export async function submitApplication(rpc: Rpc, a: { id: string; version: number }) {
+  return answer(await rpc("submit_club_application", { p_id: a.id, p_version: a.version }));
 }
-export function withdrawApplication(rpc: Rpc, id: string) {
-  return call(rpc, "withdraw_club_application", { p_id: id });
+export async function withdrawApplication(rpc: Rpc, id: string) {
+  return answer(await rpc("withdraw_club_application", { p_id: id }));
 }
 
 /** Mutations keep the list fresh; a refusal because the row changed elsewhere reloads it. */
