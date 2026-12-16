@@ -13,8 +13,10 @@
  * - a "network" switch: `cut` makes the next calls fail before or AFTER reaching the database (a lost answer: the
  *   transaction commits, the app gets a network error), to test uncertainty handling against real state.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const pg = require(process.env.PG_MODULE ? `${process.env.PG_MODULE}/pg` : "/tmp/pgdeps/node_modules/pg");
+// Main's CI finding (16 Dec, B1): the pg driver is loaded only when a local database is named (LOCAL_DB). Without it
+// (the Mobile checks job has neither the driver nor a database) every localdb suite is skipped, never failed.
+// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any
+const pg: any = process.env.LOCAL_DB ? require(process.env.PG_MODULE ? `${process.env.PG_MODULE}/pg` : "/tmp/pgdeps/node_modules/pg") : null;
 
 type Err = { message: string; code?: string; details?: string; hint?: string };
 type Answer = { data: unknown; error: Err | null };
@@ -29,7 +31,8 @@ export function dbName(): string | null {
 }
 
 export class LocalDb {
-  pool: InstanceType<typeof pg.Pool>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  pool: any;
   private sigs = new Map<string, Sig[]>();
   constructor(database: string) {
     this.pool = new pg.Pool({ host: "/var/run/postgresql", user: process.env.PGUSER ?? "root", database, max: 8 });

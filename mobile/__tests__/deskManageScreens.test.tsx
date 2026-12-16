@@ -181,7 +181,7 @@ it("Settings: publish, then hide with a reason; a manager is never offered publi
   const r1 = await render(wrap(<Settings />));
   await screen.findByTestId("publish");
   await press("publish-on");
-  expect(calls("club_set_published")).toEqual([{ p_club: "club-1", p_published: true }]);
+  expect(calls("club_set_published")).toEqual([{ p_club: "club-1", p_published: true, p_reason: null }]);
   mockDb.onb = [{ state: "published", item: "courts", required: true, ok: true, detail: null }];
   await act(async () => { await qc.invalidateQueries(); });
   await screen.findByTestId("publish-hide");

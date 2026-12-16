@@ -559,5 +559,68 @@
     "admin": false
    }
   ]
+ },
+ {
+  "file": "lib/clubApplications.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "dbfd33fac80f0050"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/clubApplications.ts",
+  "why": "const defaultRpc = (fn, args) => supabase.rpc(fn, args), the injectable rpc of readMyApplications / saveApplication / submitApplication / withdrawApplication / searchClubsToClaim; every call through it names the function literally (Aux 16 Dec, Main's B1: checked against s9 0150 signatures)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_club_applications",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "my_club_application",
+    "keys": [
+     "p_id"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "club_application_save",
+    "keys": [
+     "p_id",
+     "p_step",
+     "p_data"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "club_application_submit",
+    "keys": [
+     "p_id",
+     "p_revision"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "club_application_withdraw",
+    "keys": [
+     "p_id"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "claimable_clubs",
+    "keys": [],
+    "admin": false
+   }
+  ]
  }
 ]
