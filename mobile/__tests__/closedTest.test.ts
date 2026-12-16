@@ -6,6 +6,9 @@
  *   the app at start (lib/variant.ts checkConnection): package × database × native channel.
  * And WS11: a session of one database never survives into another (lib/environmentReset.ts).
  */
+import { readAuthReturn } from "../lib/authReturn";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { BUNDLE_ID, CLOSED_TEST_CHANNEL, LEGACY_BUNDLE_ID, PROJECT_REF, checkConnection } from "../lib/variant";
 import { BACKEND_KEY, authKey, settleEnvironment, type Store } from "../lib/environmentReset";
 import { DESK_INDEX, accountsIndexKey, forgetDatabase, settleAccountRecords, type RecordStore } from "../lib/accountRecords";
@@ -203,5 +206,33 @@ describe("WS11: nothing of one database survives into another (Paul 16 Dec: keye
     const { m, env } = phone({ [authKey(S)]: "s" });
     expect(await settleEnvironment(live, env)).toBe("first");
     expect(m.has(authKey(S))).toBe(false);
+  });
+});
+
+describe("item 3: Google sign-in in the closed test (callback, PKCE, the other environment's callbacks)", () => {
+  const CLOSED = "matchslot://auth-callback", STAGING_APP = "matchslot-staging://auth-callback";
+  test("the closed-test build's callback is the live config's matchslot://auth-callback (staging auth must allow it: Main, a configuration GO)", () => {
+    const saved = { ...process.env };
+    try {
+      Object.assign(process.env, { EAS_BUILD_PROFILE: "closedtest", APP_VARIANT: "staging", EAS_BUILD: "" });
+      jest.resetModules();
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const cfg = (require("../app.config").default)({ config: require("../app.json").expo });
+      expect(`${cfg.scheme}://auth-callback`).toBe(CLOSED);
+    } finally { process.env = saved; }
+  });
+  test("a callback for the other environment's app is refused (wrong_place); only the exact address with a code is accepted", () => {
+    expect(readAuthReturn(`${STAGING_APP}?code=abcdefgh12345678`, CLOSED)).toEqual({ kind: "wrong_place" });
+    expect(readAuthReturn(`${CLOSED}?code=abcdefgh12345678`, `${STAGING_APP}`)).toEqual({ kind: "wrong_place" });
+    expect(readAuthReturn(`${CLOSED}-evil?code=abcdefgh12345678`, CLOSED)).toEqual({ kind: "wrong_place" });
+    expect(readAuthReturn("https://staging.matchslot.app/?code=abcdefgh12345678", CLOSED)).toEqual({ kind: "wrong_place" });   // Supabase's Site URL fallback
+    expect(readAuthReturn(`${CLOSED}?error=access_denied`, CLOSED)).toEqual({ kind: "refused" });
+    expect(readAuthReturn(`${CLOSED}?code=abcdefgh12345678`, CLOSED)).toEqual({ kind: "code", code: "abcdefgh12345678" });
+  });
+  test("PKCE: the client is configured for PKCE, and its verifier is kept under the database's own key, so a code from the other environment cannot be exchanged here", () => {
+    const src = readFileSync(join(__dirname, "../lib/supabase.ts"), "utf8");
+    expect(src).toMatch(/flowType: "pkce"/);
+    expect(src).not.toMatch(/storageKey:/);                     // the per-database default sb-<ref>-auth-token(-code-verifier)
+    expect(`${authKey(PROJECT_REF.staging)}-code-verifier`).not.toBe(`${authKey(PROJECT_REF.production)}-code-verifier`);
   });
 });
