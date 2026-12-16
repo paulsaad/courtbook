@@ -8,6 +8,7 @@
  * LOCAL ONLY. Main's staging postcheck pins the same count on a staging-like database.
  */
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { LocalDb, dbName } from "./fixtures/localdb/pgrest";
 
@@ -37,7 +38,9 @@ beforeAll(async () => {
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);
   before = await acl();
-  for (const f of ["0150_club_applications", "0151_staff_account_deletion", "0152_club_reports_policy", "0153_s9_internal_helper_grants"]) await db.sql(MIG(f));
+  // as on Supabase, the migrations run as postgres, whose default privileges (supabase_shim.sql, as Supabase's own) give
+  // every new function to anon, authenticated and service_role until the migration revokes it
+  for (const f of ["0150_club_applications", "0151_staff_account_deletion", "0152_club_reports_policy", "0153_s9_internal_helper_grants"]) await db.sql(`set role postgres;\n${MIG(f)}\n;reset role;`);
   after = await acl();
 });
 afterAll(async () => { if (TEMPLATE) { await db.end(); await LocalDb.drop(SCRATCH); } });
@@ -67,5 +70,16 @@ d("s9 permissions after 0153", () => {
 
   it("the 15 internal helpers: service_role only", () => {
     for (const sig of INTERNAL) expect([sig, after.get(sig)]).toEqual([sig, { sig, anon: false, auth: false, svc: true }]);
+  });
+
+  it("Main's reviewed list (docs/club/090/s9-permissions-reviewed.txt, sha256 47cb6150…): every public function's EXECUTE for anon, authenticated and service_role, function by function", () => {
+    const text = readFileSync(join(__dirname, "../../docs/club/090/s9-permissions-reviewed.txt"), "utf8");
+    expect(createHash("sha256").update(text).digest("hex").slice(0, 16)).toBe("47cb61504d344821");
+    const reviewed = text.split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split("|"));
+    const got = [...after.values()].map((r) => [r.sig, String(r.anon), String(r.auth), String(r.svc)]).sort((a, b) => a[0].localeCompare(b[0]));
+    const rv = new Map(reviewed.map((r) => [r[0], r.slice(1).join("|")]));
+    const diff = got.filter((g) => rv.get(g[0]) !== g.slice(1).join("|")).map((g) => `${g[0]} got ${g.slice(1).join("|")} reviewed ${rv.get(g[0])}`);
+    expect(diff).toEqual([]);
+    expect(got.length).toBe(reviewed.length);
   });
 });

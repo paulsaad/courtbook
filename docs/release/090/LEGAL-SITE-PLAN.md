@@ -48,4 +48,42 @@ Run on `1ed26e7f` (16 Dec): `NEXT_PUBLIC_SITE_SURFACE=legal next build` with **n
   `/club/batroun` and `/privacy-x`.
 - `/robots.txt` and `/icon.png` answer 200.
 - One script bundle contains the text `supabase.co`: library code, with no address or key, because none was set.
-- On this site the deletion page's "Go to your profile" link leads to /support, which names the support address.
+- ~~On this site the deletion page's "Go to your profile" link leads to /support~~. Corrected (Paul, 16 Dec evening): on
+  this site the page shows no profile link; it points to the app (Profile → Delete my account) or to e-mail.
+
+## 5. Qualification script (WS9, 16 Dec night)
+`supabase/tests/legal_site/run.sh` repeats §4 on any commit. It builds a clean copy of HEAD with no environment except
+the switch, serves it, and checks W1–W8. Result on `qual/090-final` (src identical to #511 `9962c91f` and
+`cand/090-c3`): **8/8**.
+
+| Check | What it covers |
+|---|---|
+| W1 | the four pages and `robots.txt`: 200 |
+| W2 | 21 other addresses → 307 `/support`: app pages, sign-in, every API route, admin, and look-alikes (`/Privacy`, `/privacy/x`, `/.env`, `/wp-admin`) |
+| W3 | a POST to an API route is redirected too, so no handler runs |
+| W4 | the files sent to browsers hold no database address, project id or key. The server bundle holds no key (one public staging host name sits in a server-only guard and is never served) |
+| W5 | the three decisions are still marked: Paul's full legal name, the postal address, the governing law |
+| W6 | `/delete-account` has no profile link and names `support@matchslot.app` |
+| W7 | `/support` names `support@matchslot.app` |
+| W8 | Chrome at 320, 390, 768 and 1280 px, 16 page views. Each must have no sideways scrolling, one h1, a lang and a title, named links, images with alt, no text under 12 px, a main landmark, and no app tab bar |
+
+**HTTPS and domain readiness.** Vercel issues the certificate only once the domain points at the project (L5–L6), so
+HTTPS can only be checked at L7, from outside. Nothing in the site depends on the host name. The DNS steps keep the MX
+and TXT records, so mail keeps working.
+
+## 6. Verifying `support@matchslot.app` forwarding (Paul's decision 8), before L6
+The forwarding is set at Namecheap (Domain → Redirect Email), to the team inbox. No change is needed to verify it.
+1. In Namecheap, open Domain List → `matchslot.app` → Manage → Redirect Email. Check that the alias `support` forwards to
+   the intended inbox, and that the Mail Settings say **Email Forwarding**, not "No email service" or custom MX.
+   Screenshot it.
+2. From a personal address at another provider (for example a Gmail account that is not the target), send a message
+   to `support@matchslot.app` with subject `MatchSlot forwarding test <date/time>`.
+3. Within 15 minutes it must arrive in the target inbox. Also check Spam. Note the arrival time.
+4. Reply from the target inbox. This checks that replies go out from a working address; the sender sees the reply
+   coming from the target address, which is expected with forwarding.
+5. Repeat step 2 from a second provider (Outlook or iCloud): some providers reject forwarded mail without SPF.
+6. If anything fails, nothing is changed in DNS until Main and Paul look at it together (the MX and TXT records stay as
+   they are).
+Result to record here: date, the two senders, arrival times, and spam yes/no. Until it passes, the store listing's
+contact stays the address Paul already uses there.
+

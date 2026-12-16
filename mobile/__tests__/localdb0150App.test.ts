@@ -39,7 +39,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { if (TEMPLATE) { await db.end(); await LocalDb.drop(SCRATCH); } });
 
-const rpc = (sub: string) => (fn: string, args?: Record<string, unknown>) => db.client(sub).rpc(fn, args ?? {});
+const rpc = (sub: string) => ({ rpc: (fn: string, args: Record<string, unknown>) => db.client(sub).rpc(fn, args) });   // a signed-in client
 const noTowns = async () => new Map<string, string>();
 const FULL = (name: string, extra: ApplicationFields = {}): ApplicationFields => ({ kind: "new_club", club_name: name, sports: ["padel"], town_id: TOWN, address: "Main road",
   phone: "+961 70 123 456", applicant_name: "Rami Haddad", applicant_phone: "+961 3 222 333", relationship: "owner",
