@@ -22,10 +22,10 @@ const CLOSURE = { id: "x1", court_id: "k1", start_at: BOOKING.start_at, end_at: 
 const mockSource = new Proxy({ origin: "server" } as Record<string, unknown>, {
   get(t, k: string) {
     if (k in t) return t[k];
-    if (k === "club") return async () => { mockState.reads++; return mockState.fail ? { kind: "error", message: mockState.fail } : { kind: "ok", value: INFO, origin: "server" }; };
+    if (k === "club") return async () => { mockState.reads++; return mockState.fail === "UNAVAILABLE" ? { kind: "unavailable", reason: "Not available yet: this server has no club read." } : mockState.fail ? { kind: "error", message: mockState.fail } : { kind: "ok", value: INFO, origin: "server" }; };
     if (k === "overview") return async () => ({ kind: "unavailable", reason: "n/a" });
-    if (k === "day") return async () => (mockState.fail ? { kind: "error", message: mockState.fail } : { kind: "ok", value: { bookings: [BOOKING], blocks: [] }, origin: "server" });
-    if (k === "closure") return async () => (mockState.fail ? { kind: "error", message: mockState.fail } : { kind: "ok", value: CLOSURE, origin: "server" });
+    if (k === "day") return async () => (mockState.fail === "UNAVAILABLE" ? { kind: "unavailable", reason: "Not available yet: this server has no club read." } : mockState.fail ? { kind: "error", message: mockState.fail } : { kind: "ok", value: { bookings: [BOOKING], blocks: [] }, origin: "server" });
+    if (k === "closure") return async () => (mockState.fail === "UNAVAILABLE" ? { kind: "unavailable", reason: "Not available yet: this server has no club read." } : mockState.fail ? { kind: "error", message: mockState.fail } : { kind: "ok", value: CLOSURE, origin: "server" });
     if (k === "dayVersion") return async () => ({ kind: "ok", value: "v1", origin: "server" });
     return async () => ({ kind: "ok", value: [], origin: "server" });
   },
@@ -99,5 +99,35 @@ describe.each(SCREENS)("F-C6-1 %s", (_name, load, ready) => {
     if (process.env.DUMP) { const o: string[] = []; const w = (n: unknown): void => { if (typeof n === "string") o.push(n); else if (Array.isArray(n)) n.forEach(w); else if (n && typeof n === "object") w((n as { children?: unknown }).children ?? null); }; w(screen.toJSON()); console.log(_name, o.join(" | ").slice(0, 600)); }
     expect((await screen.findAllByText(ready)).length).toBeGreaterThan(0);
     expect(screen.queryByText("Try again")).toBeNull();
+  });
+});
+
+// Independent review of the candidate (16 Dec): D5 announced as an alert; D6 "offline" only for a real network failure
+// (the app's classifier), not for a server message that mentions a connection; D2 a missing server function is
+// "Not available yet", never "try again in a moment".
+describe.each(SCREENS.filter(([n]) => n !== "Closure"))("review D2/D5/D6 %s", (_name, load) => {
+  it("D5 the failure is an alert for screen readers", async () => {
+    await render(wrap(load()));
+    await screen.findByText("You're offline");
+    // the same pattern as the app's ErrorState: a container with the alert role (read as one live region) plus
+    // an announcement; Try again stays its own button
+    const roles: string[] = [];
+    const w = (n: unknown): void => { if (Array.isArray(n)) n.forEach(w); else if (n && typeof n === "object") { const o = n as { props?: { accessibilityRole?: string }; children?: unknown }; if (o.props?.accessibilityRole) roles.push(o.props.accessibilityRole); w(o.children ?? null); } };
+    w(screen.toJSON());
+    expect(roles).toContain("alert");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+  it("D6 a server error that mentions a connection is not 'offline'", async () => {
+    mockState.fail = "remaining connection slots are reserved";
+    await render(wrap(load()));
+    expect(await screen.findByText(/^Couldn't open this (club|booking)$/)).toBeTruthy();
+    expect(screen.queryByText("You're offline")).toBeNull();
+  });
+  it("D2 a function this server does not have: 'Not available yet', with its reason", async () => {
+    mockState.fail = "UNAVAILABLE";
+    await render(wrap(load()));
+    expect(await screen.findByText("Not available yet")).toBeTruthy();
+    expect(screen.getByText(/this server has no club read/)).toBeTruthy();
+    expect(mockState.refusals).toEqual([]);
   });
 });

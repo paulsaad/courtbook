@@ -85,6 +85,8 @@ describe("WS3 Profile: Apple linking is under Account and privacy, not a card at
     await show();
     await screen.findByTestId("profile-signout-all");
     expect(screen.queryByTestId("apple-link")).toBeNull();
+    // review P1: nothing at all is left in the card (no empty wrapper adding a gap under Sign out everywhere)
+    expect(screen.queryByTestId("profile-apple-link")).toBeNull();
     expect(screen.queryByText(/Sign in with Apple/)).toBeNull();
   });
 });

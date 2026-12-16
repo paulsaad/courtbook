@@ -150,11 +150,14 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 export const UNPLACED_SHOWN = 8;
 /** Above the map, kept to what changes what the player sees (13 Dec: the reading time moved under the map, so the map
  *  starts right under the folded filter bar): abroad, empty, and a one-line pointer to clubs listed under the map. */
-export function MapNotes({ placed, unplaced, outside, loading = false }: { placed: number; unplaced: number; outside: boolean; loading?: boolean }) {
-  // 16 Dec (WS1): the map is always drawn; these lines say what it can and cannot show, above it
-  const none = !loading && placed === 0 && unplaced === 0;
-  const notYet = !loading && placed === 0 && unplaced > 0;
-  const some = !loading && placed > 0 && unplaced > 0;
+export function MapNotes({ placed, unplaced, outside, loading = false, failed = false }: { placed: number; unplaced: number; outside: boolean; loading?: boolean; failed?: boolean }) {
+  // 16 Dec (WS1): the map is always drawn; these lines say what it can and cannot show, above it.
+  // Review of #501 (M2/M3): when the clubs or their locations could not be read, the error beside the map says so;
+  // nothing here may claim "no clubs match", "loading" or "not on the map yet" about data that was never read.
+  if (failed) loading = false;
+  const none = !failed && !loading && placed === 0 && unplaced === 0;
+  const notYet = !failed && !loading && placed === 0 && unplaced > 0;
+  const some = !failed && !loading && placed > 0 && unplaced > 0;
   if (!outside && !loading && !none && !notYet && !some) return null;
   return (
     <View style={styles.notes} testID="map-notes">
@@ -168,7 +171,7 @@ export function MapNotes({ placed, unplaced, outside, loading = false }: { place
 }
 
 /** Under the map: what grey means, and every club without a map point, by name (with or without free times). */
-export function MapBelow({ placed, unplaced, date, sport, timeOf, freshness }: { placed: number; unplaced: ClubDay[]; date: string; sport: string | null; timeOf: (c: ClubDay) => string; freshness: string }) {
+export function MapBelow({ placed, unplaced, date, sport, timeOf, freshness, pointsFailed = false }: { placed: number; unplaced: ClubDay[]; date: string; sport: string | null; timeOf: (c: ClubDay) => string; freshness: string; pointsFailed?: boolean }) {
   const [all, setAll] = useState(false);
   const shown = all ? unplaced : unplaced.slice(0, UNPLACED_SHOWN);
   return (
@@ -177,7 +180,8 @@ export function MapBelow({ placed, unplaced, date, sport, timeOf, freshness }: {
       {placed > 0 ? <Text variant="caption" testID="map-grey-note">Grey markers are clubs with no free times on this day. The list shows only clubs with free times.</Text> : null}
       {unplaced.length > 0 ? (
         <View testID="map-unplaced" style={{ gap: 2, paddingTop: 4 }}>
-          <Text variant="caption">{`${unplaced.length} ${unplaced.length === 1 ? "club isn't" : "clubs aren't"} on the map yet (no map point):`}</Text>
+          <Text variant="caption">{pointsFailed ? `${unplaced.length === 1 ? "The club" : `The ${unplaced.length} clubs`} (locations not loaded):`
+            : `${unplaced.length} ${unplaced.length === 1 ? "club isn't" : "clubs aren't"} on the map yet (no map point):`}</Text>
           {shown.map((c) => (
             <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Open ${c.name}, ${c.starts.length ? `free times from ${timeOf(c)}` : "no free times on this day"}`}
               onPress={() => openClub({ id: c.id, name: c.name } as MapClub, date, sport)} style={styles.unplacedRow} testID={`map-unplaced-${c.id}`}>

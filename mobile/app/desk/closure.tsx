@@ -36,7 +36,7 @@ function ClosureDetails() {
   if (q.data?.kind === "error" && q.data.message === "forbidden") { d.onRefusal("forbidden"); return null; }
   // C6: a failed read is not "no longer there" (nobody reopened it); said as such, with Try again
   const failed = !done ? (q.data && q.data.kind !== "ok" ? q.data : info.data && info.data.kind !== "ok" ? info.data : null) : null;
-  if (failed) return <ClubReadFailed what="this closure" message={failed.kind === "error" ? failed.message : undefined} onRetry={() => { void q.refetch(); void info.refetch(); }} />;
+  if (failed) return <ClubReadFailed what="this closure" read={failed} onRetry={() => Promise.all([q.refetch(), info.refetch()])} />;
   const b = q.data?.kind === "ok" ? q.data.value : null;
   if (!b || done) {
     return (

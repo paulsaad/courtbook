@@ -80,7 +80,7 @@ function DeskBooking() {
   // C6: a read that failed (offline, server error) is said as such, with Try again; "not available" is kept for a
   // booking the server's answer really does not contain
   const failed = info.data && info.data.kind !== "ok" ? info.data : q.data && q.data.kind !== "ok" ? q.data : null;
-  if (failed) return <ClubReadFailed what="this booking" message={failed.kind === "error" ? failed.message : undefined} onRetry={() => { void info.refetch(); void q.refetch(); }} />;
+  if (failed) return <ClubReadFailed what="this booking" read={failed} onRetry={async () => { const i = await info.refetch(); if (i.data?.kind === "ok") await q.refetch(); }} />;
   if (!b || info.data?.kind !== "ok") {
     return <View style={{ padding: space.lg, gap: space.sm }}><Text variant="heading">Booking not available</Text>
       <Text variant="secondary">It may have been moved or cancelled, or it isn't at a club you work at. The calendar shows what is saved now.</Text></View>;

@@ -69,7 +69,7 @@ function WalkInScreen() {
   const quote = useQuery({ queryKey: deskKey(d, "quote", court, startIso, endIso), enabled: !!(court && startIso && endIso), queryFn: () => d.source.quote(court!, startIso!, endIso!) });
 
   if (!c) return info.data && info.data.kind !== "ok"
-    ? <ClubReadFailed message={info.data.kind === "error" ? info.data.message : undefined} onRetry={() => void info.refetch()} />
+    ? <ClubReadFailed read={info.data} onRetry={() => info.refetch()} />
     : <Loading label="Opening the desk" />;
   const w: WalkIn | null = court && startIso && endIso ? { club: club.club_id, court, start: startIso, end: endIso, name, phone } : null;
   const ready = !!w && name.trim().length > 0 && quote.data?.kind === "ok";

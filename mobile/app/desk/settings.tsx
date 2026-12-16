@@ -29,7 +29,7 @@ function Settings() {
   // WS11: the club's onboarding as the server derives it (draft 0153); approval and publication are MatchSlot's
   const onb = useQuery({ queryKey: deskKey(d, "onboarding"), enabled: manager, queryFn: () => d.source.onboarding(club.club_id) });
   if (info.isLoading) return <Loading />;
-  if (info.data?.kind !== "ok") return <ClubReadFailed message={info.data?.kind === "error" ? info.data.message : undefined} onRetry={() => void info.refetch()} />;
+  if (info.data?.kind !== "ok") return <ClubReadFailed read={info.data} onRetry={() => info.refetch()} />;
   const { club: c, courts } = info.data.value;
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-settings">

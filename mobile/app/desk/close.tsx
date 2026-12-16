@@ -42,7 +42,7 @@ function CloseCourt() {
   const q = useQuery({ queryKey: deskKey(d, "day", day), enabled: !!c, queryFn: () => d.source.day(club.club_id, midnightIn(day, tz).toISOString(), midnightIn(addDays(day, 1), tz).toISOString()) });
   if (!offers(club.rank, "close_court")) return <View style={{ padding: space.lg }}><Text>Closing a court is for the club's staff.</Text></View>;
   if (!c) return info.data && info.data.kind !== "ok"
-    ? <ClubReadFailed message={info.data.kind === "error" ? info.data.message : undefined} onRetry={() => void info.refetch()} />
+    ? <ClubReadFailed read={info.data} onRetry={() => info.refetch()} />
     : <Loading />;
   const k = c.courts.find((x) => x.id === court) ?? null;
   const nowMin = day === today ? minuteOf(Date.now(), day, tz) : -1;
