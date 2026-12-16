@@ -32,7 +32,7 @@ export default function HowItWorks({ payAtClub }: { payAtClub: boolean }) {
       </ol>
       <p className="relative mt-5 border-t border-white/20 pt-4 text-[14px] text-white/85 lg:mt-6">
         Run a club?{" "}
-        <Link href="/support" className="inline-flex min-h-6 items-center font-semibold text-white underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Talk to us</Link>
+        <Link href="/for-clubs" className="inline-flex min-h-6 items-center font-semibold text-white underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">MatchSlot for clubs</Link>
       </p>
     </section>
   );

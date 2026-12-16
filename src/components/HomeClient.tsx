@@ -1,4 +1,5 @@
 "use client";
+import AudienceSwitch from "@/components/AudienceSwitch";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -80,6 +81,7 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
                 moves under them instead of beside them, so nothing overlaps */}
             <div className="min-h-[64px] pr-[112px] max-[359px]:pr-0 max-[359px]:pt-[52px] lg:hidden"><HomeLockup /></div>
             <Slogan className="hidden text-[14px] tracking-[0.22em] text-turf lg:block" />
+            <AudienceSwitch current="player" />
             <div className="flex flex-col gap-1.5 lg:gap-4">
               <h1 className="text-[27px] font-semibold leading-[1.15] tracking-[-0.022em] lg:text-[52px] lg:leading-[1.05]">Your game. Your court. <br className="hidden lg:block" />Your time.</h1>
               <p className="text-[15px] text-muted lg:text-[17px]">
