@@ -27,6 +27,9 @@ describe("build guard: every profile × app variant × database × platform", ()
     "preview|live|live|android", "preview|live|live|ios", "pilot|live|live|android", "pilot|live|live|ios",
     "production|live|live|android", "production|live|live|ios",
     "closedtest|live|staging|android",
+    // the closed test builds with the staging app's EAS environment, which holds APP_VARIANT=staging: ignored for this
+    // profile (app.config.ts builds the live package; checkResolvedConfig enforces it, tested below)
+    "closedtest|staging|staging|android",
   ]);
   for (const profile of ["staging", "preview", "pilot", "production", "closedtest"]) {
     for (const variant of ["staging", "live"]) {
@@ -54,6 +57,31 @@ describe("build guard: every profile × app variant × database × platform", ()
     expect(eas.build.closedtest).toEqual({ distribution: "store", environment: "development", autoIncrement: true, android: { buildType: "app-bundle" }, channel: CLOSED_TEST_CHANNEL });
     const channels = Object.values(eas.build as Record<string, { channel: string }>).map((p) => p.channel);
     expect(channels.filter((c) => c === CLOSED_TEST_CHANNEL)).toHaveLength(1);   // no other profile shares the channel
+  });
+});
+
+describe("the closed test resolves to the live package even with the staging environment's APP_VARIANT", () => {
+  const base = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "closedtest", EAS_BUILD_PLATFORM: "android", EXPO_PUBLIC_SUPABASE_URL: staging, APP_VARIANT: "staging" };
+  const resolveWith = (env: Record<string, string>) => {
+    const saved = { ...process.env };
+    try {
+      Object.assign(process.env, env);
+      jest.resetModules();
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const mod = require("../app.config");
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const appJson = require("../app.json");
+      return (mod.default ?? mod)({ config: appJson.expo });
+    } finally { process.env = saved; }
+  };
+  test("app.config: closedtest + APP_VARIANT=staging → app.matchslot.mobile (live name, scheme, icon), and the guard accepts the result", () => {
+    const cfg = resolveWith({ ...base, EAS_BUILD: "" });   // configuration only (EAS_BUILD empty: the guard runs separately below)
+    expect([cfg.android.package, cfg.ios.bundleIdentifier, cfg.scheme, cfg.name]).toEqual([BUNDLE_ID.production, BUNDLE_ID.production, "matchslot", "MatchSlot"]);
+    expect(() => guard.checkResolvedConfig(cfg, base, cfg.version, { backend: { stage: null } })).not.toThrow(/package|bundle/);
+  });
+  test("the staging profile with the same environment still builds the staging app", () => {
+    const cfg = resolveWith({ EAS_BUILD: "", EAS_BUILD_PROFILE: "staging", APP_VARIANT: "staging", EXPO_PUBLIC_SUPABASE_URL: staging });
+    expect(cfg.android.package).toBe(BUNDLE_ID.staging);
   });
 });
 

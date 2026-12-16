@@ -42,7 +42,8 @@ case "$mode" in
     case "${APP:-}" in
       live|pilot) env_name=eas-live ;;
       staging)    env_name=eas ;;
-      *) fail "app must be live, pilot or staging. Nothing done." ;;
+      closedtest) env_name=eas ;;   # the staging database's settings; the live PACKAGE, so main only (below)
+      *) fail "app must be live, pilot, staging or closedtest. Nothing done." ;;
     esac
     if [ "$APP" != staging ] && [ "${REF:-}" != refs/heads/main ]; then
       fail "The ${APP} app (CourtBook, live database) is built or updated only from main. This run is from '${branch}'. Nothing done."
@@ -54,6 +55,7 @@ case "$mode" in
         case "$APP" in
           live)  what='CourtBook, channel preview, live database' ;;
           pilot) what='CourtBook for Google Play closed testing, channel pilot, live database' ;;
+          closedtest) what='MatchSlot closed test: live package, channel closedtest, STAGING database (Play closed testing only, never production)' ;;
           *)     what='CourtBook Staging, channel staging, staging database' ;;
         esac
         echo "- App: **${APP}** (${what})"
@@ -66,7 +68,8 @@ case "$mode" in
       live)    want_target=eas-live; want_channel=preview; want_eas=preview ;;
       pilot)   want_target=eas-live; want_channel=pilot;   want_eas=production ;;
       staging) want_target=eas;      want_channel=staging; want_eas=development ;;
-      *) fail "app must be live, pilot or staging. Nothing done." ;;
+      closedtest) want_target=eas;   want_channel=closedtest; want_eas=development ;;
+      *) fail "app must be live, pilot, staging or closedtest. Nothing done." ;;
     esac
     [ "${TARGET_ENV:-}" = "$want_target" ] || fail "The ${APP} app must run in environment ${want_target}, not '${TARGET_ENV:-}'. Nothing done."
     [ "${CHANNEL:-}" = "$want_channel" ]   || fail "The ${APP} app's channel must be ${want_channel}, not '${CHANNEL:-}'. Nothing done."

@@ -28,8 +28,13 @@ case "$APP" in
   live)    EAS_ENV=preview;     CHANNEL=preview; PROFILE=preview; VARIANT="";      WANT=$LIVE_REF ;;
   pilot)   EAS_ENV=production;  CHANNEL=pilot;   PROFILE=pilot;   VARIANT="";      WANT=$LIVE_REF ;;
   staging) EAS_ENV=development; CHANNEL=staging; PROFILE=staging; VARIANT=staging; WANT=$STAGING_REF ;;
-  *) echo "::error::app must be live, pilot or staging"; exit 1 ;;
+  # closed test (Paul 16 Dec): the live package (no APP_VARIANT in this run; app.config.ts ignores the environment's
+  # APP_VARIANT for this profile) built with the staging app's EAS environment, on its own channel
+  closedtest) EAS_ENV=development; CHANNEL=closedtest; PROFILE=closedtest; VARIANT=""; WANT=$STAGING_REF ;;
+  *) echo "::error::app must be live, pilot, staging or closedtest"; exit 1 ;;
 esac
+# the staging database's settings (GitHub secrets copied into EAS, as for the staging app)
+case "$APP" in staging|closedtest) STAGING_DB=true ;; *) STAGING_DB=false ;; esac
 
 
 refuse() {
@@ -53,7 +58,7 @@ done
 # EXPO_PUBLIC_E2E, local emulator workflow only); for live and pilot also the Staging app's identity (APP_VARIANT) and
 # Apple account deletion (EXPO_PUBLIC_APPLE_DELETION, off until its activation PR, docs/m5/apple-revocation.md).
 forbidden="E2E_BUILD EXPO_PUBLIC_E2E"
-if [ "$APP" != staging ]; then forbidden="$forbidden APP_VARIANT EXPO_PUBLIC_APPLE_DELETION"; fi
+if [ "$STAGING_DB" != true ]; then forbidden="$forbidden APP_VARIANT EXPO_PUBLIC_APPLE_DELETION"; fi
 
 # Names of every variable EAS has for this environment, whatever their visibility (plaintext, sensitive or secret)
 # and scope (project or account-wide). `eas env:pull` leaves secret ones out of the file, so the names are listed with
@@ -105,7 +110,7 @@ pulled_url() {
   [ "$rc" -eq 0 ] && [ -n "$line" ] || return 1
   printf '%s' "${line#*=}" | tr -d '"'"'"' '
 }
-if [ "$APP" = staging ]; then
+if [ "$STAGING_DB" = true ]; then
   : "${STAGING_SUPABASE_URL:?STAGING_SUPABASE_URL secret missing}" "${STAGING_ANON_KEY:?STAGING_ANON_KEY secret missing}"
   url=$STAGING_SUPABASE_URL
 else
@@ -131,7 +136,7 @@ case "$CHECKS_ONLY" in true|false) ;; *) refuse "CHECKS_ONLY must be true or fal
 if [ "$CHECKS_ONLY" = true ]; then
   # names EAS must already hold for this app (values are never read except the plaintext database URL, above)
   need="EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY"
-  if [ "$APP" = staging ]; then need="$need APP_VARIANT"; fi
+  if [ "$STAGING_DB" = true ]; then need="$need APP_VARIANT"; fi
   for v in $need; do
     case " $eas_names " in *" $v "*) ;; *) refuse "Checks only: EAS environment '$EAS_ENV' has no $v (a build would write it; nothing was written now)." ;; esac
   done
@@ -141,7 +146,7 @@ fi
 # ── 2. Only now are EAS settings changed (apply), or compared with what would be set (verify); never in checks-only. ──
 if [ "$CHECKS_ONLY" = true ]; then :
 elif [ "$MODE" = verify ]; then
-  if [ "$APP" = staging ]; then
+  if [ "$STAGING_DB" = true ]; then
     for pair in "EXPO_PUBLIC_SUPABASE_URL:STAGING_SUPABASE_URL" "EXPO_PUBLIC_SUPABASE_ANON_KEY:STAGING_ANON_KEY"; do
       name=${pair%%:*}; secret=${pair#*:}
       have=$(pulled_value "$name") || refuse "verify: EAS environment '$EAS_ENV' has no readable $name."
@@ -153,7 +158,7 @@ elif [ "$MODE" = verify ]; then
   fi
   bash "$(dirname "$0")/crash-reporting-env.sh" "$APP" "$EAS_ENV" || exit 1
   echo "Verify only: EAS environment '$EAS_ENV' already holds the expected settings; nothing was changed."
-elif [ "$APP" = staging ]; then
+elif [ "$STAGING_DB" = true ]; then
   eas env:set "$EAS_ENV" --name EXPO_PUBLIC_SUPABASE_URL --value "$STAGING_SUPABASE_URL" --visibility plaintext --non-interactive >/dev/null
   eas env:set "$EAS_ENV" --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value "$STAGING_ANON_KEY" --visibility sensitive --non-interactive >/dev/null
   eas env:set "$EAS_ENV" --name APP_VARIANT --value staging --visibility plaintext --non-interactive >/dev/null

@@ -146,7 +146,7 @@ async function main() {
   const app = arg("--app") ?? "live";
   const mode = arg("--mode") ?? "fail";   // 4 Dec: staging is reachable; a required route that is not ready fails the step
   // pilot = the live database and website, distributed through Google Play closed testing
-  const origin = arg("--base") ?? originsFromSource()[app === "pilot" ? "live" : app];
+  const origin = arg("--base") ?? originsFromSource()[app === "pilot" ? "live" : app === "closedtest" ? "staging" : app];
   if (!origin) { console.error(`No origin for app "${app}"`); process.exit(1); }
   // The build's effective configuration: the EAS environment it builds with (--env-file, as `eas env:pull` writes it)
   // and the build profile's own env from eas.json (--profile), which EAS applies on top. Manual runs may name features.

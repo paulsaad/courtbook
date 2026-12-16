@@ -66,7 +66,9 @@ function resolve(config: ConfigContext["config"]): ExpoConfig {
   const base = (process.env.E2E_BUILD === "1"
     ? { ...config, updates: { ...config.updates, enabled: false } }
     : config) as ExpoConfig;
-  if (process.env.APP_VARIANT !== "staging") return withFirebase(base);
+  // closed test (Paul 16 Dec): its EAS environment is the staging app's ("development", which holds APP_VARIANT=staging);
+  // the closedtest profile is the LIVE package whatever that variable says (config/buildGuard.js checks the result)
+  if (process.env.APP_VARIANT !== "staging" || process.env.EAS_BUILD_PROFILE === "closedtest") return withFirebase(base);
   return withFirebase({
     ...base,
     name: "MatchSlot Staging",

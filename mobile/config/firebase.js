@@ -23,7 +23,7 @@ const VARIANTS = {
   live: { pkg: "app.matchslot.mobile", envVar: "MATCHSLOT_FIREBASE_ANDROID_LIVE", easEnvironment: "production", profiles: ["production", "pilot"] },
 };
 // Profiles that never carry push configuration (development client, internal preview).
-const NO_PUSH_PROFILES = ["development", "preview"];
+const NO_PUSH_PROFILES = ["development", "preview", "closedtest"];   // closedtest: push is off in the closed test (Paul 16 Dec)
 
 const PROJECTS_FILE = path.join(__dirname, "firebase-projects.json");
 
@@ -31,7 +31,8 @@ class FirebaseConfigError extends Error {
   constructor(code, message) { super(message); this.name = "FirebaseConfigError"; this.code = code; }
 }
 
-function variantOf(env) { return env.APP_VARIANT === "staging" ? "staging" : "live"; }
+// the closedtest profile is the live app whatever APP_VARIANT its (shared, staging) EAS environment holds
+function variantOf(env) { return env.APP_VARIANT === "staging" && env.EAS_BUILD_PROFILE !== "closedtest" ? "staging" : "live"; }
 
 function expectedProjects(file = PROJECTS_FILE) {
   const raw = JSON.parse(fs.readFileSync(file, "utf8"));

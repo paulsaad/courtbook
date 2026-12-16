@@ -146,7 +146,9 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
     const p = paymentHostsProblem(env.EXPO_PUBLIC_PAYMENT_PAGE_HOSTS, "normaliseHosts" in opts ? opts.normaliseHosts : appHostRule());
     if (p) throw new BuildGuardError(`profile ${profile} turns in-app payment on, but EXPO_PUBLIC_PAYMENT_PAGE_HOSTS ${p}.`);
   }
-  const variantApp = env.APP_VARIANT === "staging" ? "staging" : "live";
+  // closedtest builds with the staging app's EAS environment (APP_VARIANT=staging there); app.config.ts ignores it for
+  // this profile, so the live app is built; checkResolvedConfig still requires the live package
+  const variantApp = env.APP_VARIANT === "staging" && profile !== "closedtest" ? "staging" : "live";
   if (variantApp !== app) throw new BuildGuardError(`profile ${profile} must build the ${app} app, but APP_VARIANT makes the ${variantApp} app.`);
   const only = DISTRIBUTED[profile].platform;
   if (only && (env.EAS_BUILD_PLATFORM ?? "") !== only) throw new BuildGuardError(`profile ${profile} builds ${only} only; this build is ${env.EAS_BUILD_PLATFORM || "for an unknown platform"}.`);

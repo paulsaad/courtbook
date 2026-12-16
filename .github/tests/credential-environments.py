@@ -11,13 +11,15 @@ import yaml
 
 WF = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".github/workflows")
 EAS_EXPR = "${{ inputs.app == 'staging' && 'eas' || 'eas-live' }}"
+# closed test (16 Dec): the build workflow also sends the closedtest app to the staging settings' environment "eas"
+EAS_EXPR_BUILD = "${{ (inputs.app == 'staging' || inputs.app == 'closedtest') && 'eas' || 'eas-live' }}"
 BACKUP_EXPR_PARTS = ("'live-backup'", "'staging-backup'")
 
 # secret -> environments (exact `environment:` values) allowed to read its value
 EAS = {"EXPO_TOKEN", "SENTRY_AUTH_TOKEN"}
 STAGING_DB = {"STAGING_DB_URL", "STAGING_SERVICE_ROLE_KEY", "STAGING_TESTER_PASSWORD",
               "STAGING_DEVICE_PASSWORD"}   # device fixtures (#378): the five fixture sign-ins, staging-db environment only
-ALLOWED = {name: {EAS_EXPR} for name in EAS}
+ALLOWED = {name: {EAS_EXPR, EAS_EXPR_BUILD} for name in EAS}
 ALLOWED.update({name: {"staging-db"} for name in STAGING_DB})
 ALLOWED["STAGING_DB_URL"].add("BACKUP")          # db-backup: staging-backup (its own copy)
 for name in ("LIVE_DB_URL", "BACKUP_PASSPHRASE"):
@@ -174,7 +176,7 @@ for path in sorted(WF.glob("*.yml")):
             err(name, jname, "reads both Expo/Sentry and staging-database credentials")
         # gated jobs need their guard, and the guard must check every privileged secret the job reads
         for guard, (mode, covers) in GUARD_JOBS.items():
-            gated = ((guard == "target" and env == EAS_EXPR) or (guard == "placement" and env == "staging-db")
+            gated = ((guard == "target" and env in (EAS_EXPR, EAS_EXPR_BUILD)) or (guard == "placement" and env == "staging-db")
                      or (guard == "live-guard" and env == "live-db")) and name != CREDCHECK_FILE
             if not gated:
                 continue
@@ -191,11 +193,12 @@ for path in sorted(WF.glob("*.yml")):
                 if f"REPO_{s}: ${{{{ secrets.{s} != '' }}}}" not in gbody:
                     err(name, guard, f"guard does not check that {s} is not a repository secret")
         # Expo jobs: app input is exactly live|staging (or live|pilot|staging); anything but staging → eas-live; in-job target check before any build/publish
-        if env == EAS_EXPR:
+        if env in (EAS_EXPR, EAS_EXPR_BUILD):
             opts = (((doc.get("on", doc.get(True)) or {}).get("workflow_dispatch") or {}).get("inputs") or {}).get("app", {}).get("options")
             # pilot (#85) is the live app's Play build: same package and live database, so it maps to eas-live too
-            if sorted(opts or []) not in (["live", "staging"], ["live", "pilot", "staging"]):
-                err(name, jname, f"app input options must be exactly live, staging (or live, pilot, staging) (got {opts})")
+            want_opts = (["closedtest", "live", "pilot", "staging"],) if env == EAS_EXPR_BUILD else (["live", "staging"], ["live", "pilot", "staging"])
+            if sorted(opts or []) not in want_opts:
+                err(name, jname, f"app input options must be exactly {want_opts} for environment {env} (got {opts})")
             if trig != {"workflow_dispatch"}:
                 err(name, jname, f"Expo job must be manual only (triggers: {sorted(trig)})")
             steps = job.get("steps", [])
@@ -211,7 +214,7 @@ for path in sorted(WF.glob("*.yml")):
                         err(name, jname, "in-job target check runs before eas-app-env.sh sets the channel")
                     if acts and min(acts) < chk[0]:
                         err(name, jname, "eas build/update runs before the in-job target check")
-                    if steps[chk[0]].get("env", {}).get("TARGET_ENV") != EAS_EXPR:
+                    if steps[chk[0]].get("env", {}).get("TARGET_ENV") != env:
                         err(name, jname, "in-job check's TARGET_ENV differs from the job's environment")
             for r in runs:
                 for line in re.findall(r"eas update:republish[^\n]*", r):

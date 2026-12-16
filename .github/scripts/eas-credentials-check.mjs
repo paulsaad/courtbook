@@ -7,11 +7,12 @@
 // credentials that are valid now: an APP_STORE build credential whose certificate and provisioning profile have not
 // expired and whose profile Apple marks ACTIVE. Ad hoc or development credentials (the test-phone
 // builds) do not count. Missing, expired or the wrong kind: refused here, before a build is spent.
-// Usage: node eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging]
+// Usage: node eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging|closedtest]
+// (closedtest: Android only, the live package, so it is signed with the live app's upload key: one signing line on Play)
 const [bundleId, platform, appName = ""] = process.argv.slice(2);
 const token = process.env.EXPO_TOKEN;
-if (!bundleId || !["android", "ios"].includes(platform) || !["", "live", "pilot", "staging"].includes(appName) || !token) {
-  console.error("usage: eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging] (EXPO_TOKEN set)");
+if (!bundleId || !["android", "ios"].includes(platform) || !["", "live", "pilot", "staging", "closedtest"].includes(appName) || !token) {
+  console.error("usage: eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging|closedtest] (EXPO_TOKEN set)");
   process.exit(2);
 }
 
