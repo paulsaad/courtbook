@@ -1,0 +1,10 @@
+{
+  "_what": "0150 club applications (Main, 16 Dec; Paul's brief WS3-WS6): the one migration after the 0.9.0 base (0136-0149, backend-manifest-090.json, unchanged). staging-db.yml applies it only byte for byte this file's sha256, at the reviewed commit Paul names.",
+  "base": "0149",
+  "files": [
+    { "migration": "supabase/migrations/0150_club_applications.sql", "sha256": "21b045f2681d9942e524b78325771ce44ca661263390cab393bb730105b02535",
+      "preflight": "supabase/live/c090_0150_preflight.sql", "postcheck": "supabase/live/c090_0150_postcheck.sql",
+      "authorize": "apply 0150 club applications on staging" }
+  ],
+  "schema": { "before": "ae0d9b0491245be5e59a8613edd449c6", "after_local_build": "2eff40bdd485f6e4cabc9fb1b7684d82" }
+}

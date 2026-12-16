@@ -101,7 +101,7 @@ jobs:
       # secret. The result is reported by the preflight (row R8) or required by the 0136 apply; this step never fails.
       - name: Verified staging backup (rel080_preflight)
         id: backup
-        if: inputs.action == 'rel080_preflight' || (inputs.action == 'apply' && inputs.migrations == '0136')
+        if: inputs.action == 'rel080_preflight' || (inputs.action == 'apply' && (inputs.migrations == '0136' || inputs.migrations == '0150'))
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -216,7 +216,7 @@ jobs:
           BACKUP_CREATED: ${{ needs.placement.outputs.backup_created }}
           BACKUP_STAGE: ${{ needs.placement.outputs.backup_stage }}
         run: |
-          if ! printf '%s\n' "$MIGRATIONS" | tr ', ' '\n\n' | grep -qx 0136; then echo "this run does not name 0136: nothing to check here"; exit 0; fi
+          if ! printf '%s\n' "$MIGRATIONS" | tr ', ' '\n\n' | grep -qxE '0136|0150'; then echo "this run does not name 0136 or 0150: nothing to check here"; exit 0; fi
           bash .github/scripts/c090-backup-gate.sh
 
       - name: Refuse a database that is not ours to initialise
@@ -305,7 +305,7 @@ jobs:
           # only when EVERY earlier step in this list is recorded and NO later one is. No step can be skipped, and none
           # can run after a later one. Each step block below calls order_check after its own authorization and ordering
           # checks and before its preflight, so those keep their messages; this is the single order they all agree with.
-          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144 0145 0146 0147 0148 0149"
+          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144 0145 0146 0147 0148 0149 0150"
           order_check() {  # <number>
             local num=$1 o before=yes missing= later=
             for o in $ORDER; do
@@ -537,13 +537,41 @@ jobs:
             bash .github/scripts/run-check.sh "$DB" "$pre_c" status \
               || { echo "::error::$mig_c preflight failed: nothing was applied."; exit 1; }
           fi
+          # 0150 club applications (Main, 16 Dec; Paul's brief WS3–WS6; docs/club/090/APPLY-0150.md): the club-first
+          # onboarding schema, after the 0.9.0 base (0149). On its own, with its OWN phrase ('apply 0150 club applications
+          # on staging'), byte for byte its manifest (docs/club/090/backend-manifest-0150.json) at the reviewed commit Paul
+          # names (expected_sha), after a verified staging backup at staging's stage now (the 0136 gate, reused), with a
+          # read-only preflight before and a postcheck after. Recovery is forward (the document, §4); no undo is run here.
+          if echo "$plan" | grep -qE '^0150_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0150 on its own (migrations: 0150): nothing was applied."; exit 1; }
+            mig_c=0150; name_c=$plan
+            want_c=$(python3 -c "import json,sys; m=json.load(open('docs/club/090/backend-manifest-0150.json')); r=[f['sha256'] for f in m['files'] if f['migration']=='supabase/migrations/'+sys.argv[1]]; print(r[0] if len(r)==1 else '')" "$name_c") \
+              || { echo "::error::the 0150 manifest could not be read: nothing was applied."; exit 1; }
+            [ -n "$want_c" ] || { echo "::error::$name_c is not in docs/club/090/backend-manifest-0150.json: nothing was applied."; exit 1; }
+            [ "$(sha256sum "supabase/migrations/$name_c" | cut -d' ' -f1)" = "$want_c" ] || { echo "::error::$name_c differs from its reviewed manifest (sha256 $want_c): nothing was applied."; exit 1; }
+            pre_c=supabase/live/c090_0150_preflight.sql; post_c=supabase/live/c090_0150_postcheck.sql
+            [ "$AUTHORIZE" = "apply 0150 club applications on staging" ] || { echo "::error::0150 needs its own authorization: authorize must be exactly 'apply 0150 club applications on staging'. Nothing was applied."; exit 1; }
+            echo "${EXPECTED_SHA:-}" | grep -qE '^[0-9a-f]{40}$' || { echo "::error::0150 needs expected_sha = the full reviewed commit. Nothing was applied."; exit 1; }
+            git cat-file -e "$EXPECTED_SHA^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$EXPECTED_SHA" 2>/dev/null \
+              || { echo "::error::0150: the reviewed commit $EXPECTED_SHA could not be read. Nothing was applied."; exit 1; }
+            git diff --quiet "$EXPECTED_SHA" HEAD -- "supabase/migrations/$name_c" docs/club/090/backend-manifest-0150.json "$pre_c" "$post_c" \
+              || { echo "::error::0150: the file, its checks or its manifest differ from the reviewed commit $EXPECTED_SHA. Nothing was applied."; exit 1; }
+            git diff --quiet HEAD -- "supabase/migrations/$name_c" docs/club/090/backend-manifest-0150.json "$pre_c" "$post_c" \
+              || { echo "::error::0150: the checked-out files differ from their commit. Nothing was applied."; exit 1; }
+            grep -qE '^0149_' /tmp/applied.txt || { echo "::error::0150 needs 0149 applied first. Nothing was applied."; exit 1; }
+            order_check 0150
+            bash .github/scripts/c090-backup-gate.sh || exit 1
+            echo "0150: authorized, byte for byte its manifest; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre_c" status \
+              || { echo "::error::0150 preflight failed: nothing was applied."; exit 1; }
+          fi
           # Every migration from 0099 on needs a reviewed step here (preflight, postcheck, and for 0111/0112 their own
           # authorization). A number without one is refused, so a new migration can never go through the generic apply
           # unchecked. Retired numbers 0094–0098 are refused above; 0103 (#170), 0104 (#190) and M12 (0105–0110, 0114) have their own steps.
           for name in $plan; do
             num=${name:0:4}
             [ "$((10#$num))" -ge 99 ] || continue
-            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149) ;;
+            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149|0150) ;;
               *) echo "::error::$name has no reviewed step in this workflow (read-only preflight, postcheck, authorization): nothing was applied."; exit 1 ;;
             esac
           done
