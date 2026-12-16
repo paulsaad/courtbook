@@ -241,7 +241,7 @@ for (const k of [1, 2, 3]) {
 // P7 Model 1 (demo club, court + fee online, simulated): the player cancels inside the cutoff (kept), then a MatchSlot fault
 {
   const M1 = await one(`insert into clubs select (jsonb_populate_record(null::clubs, to_jsonb(c) || jsonb_build_object('id', gen_random_uuid(), 'slug', 'zz-model1',
-    'name', 'zz Model 1', 'payment_mode', 'simulated', 'is_demo', true, 'cancel_cutoff_hours', 200))).* from clubs c where id = $1 returning id`, [CLUB]);
+    'name', 'zz Model 1', 'payment_mode', 'simulated', 'is_demo', true, 'cancel_cutoff_hours', 168))).* from clubs c where id = $1 returning id`, [CLUB]);
   await q(`insert into price_rules select (jsonb_populate_record(null::price_rules, to_jsonb(r) || jsonb_build_object('id', gen_random_uuid(), 'club_id', $2::uuid))).* from price_rules r where club_id = $1`, [CLUB, M1]);
   const court = await one("insert into courts (club_id, name, sport, sort) values ($1, 'zz-m1', 'padel', 960) returning id", [M1]);
   const p = P(); const [s, e] = await nextSlot();
