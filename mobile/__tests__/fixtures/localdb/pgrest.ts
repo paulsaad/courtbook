@@ -120,10 +120,12 @@ function numbers(row: Record<string, unknown>) {
 
 class Query implements PromiseLike<Answer> {
   private where: string[] = []; private params: unknown[] = []; private ord = ""; private one: "" | "single" | "maybe" = "";
-  private cols = "*"; private del = false; private ret = false;
+  private cols = "*"; private del = false; private ret = false; private row: Record<string, unknown> | null = null;
   constructor(private run: (t: string, p: unknown[]) => Promise<Answer>, private table: string) {}
   select(cols = "*") { if (this.del) this.ret = true; else this.cols = cols; return this; }
   delete() { this.del = true; return this; }
+  /** insert(row): one row, as the app's chat does (match_messages). A duplicate id answers 23505 as PostgREST does. */
+  insert(row: Record<string, unknown>) { this.row = row; return this; }
   private op(c: string, o: string, v: unknown) { this.params.push(v); this.where.push(`${c} ${o} $${this.params.length}`); return this; }
   eq(c: string, v: unknown) { return this.op(c, "=", v); }
   lt(c: string, v: unknown) { return this.op(c, "<", v); }
@@ -132,6 +134,11 @@ class Query implements PromiseLike<Answer> {
   single() { this.one = "single"; return this; }
   maybeSingle() { this.one = "maybe"; return this; }
   then<A, B>(ok?: ((v: Answer) => A | PromiseLike<A>) | null, bad?: ((e: unknown) => B | PromiseLike<B>) | null): PromiseLike<A | B> {
+    if (this.row) {
+      const keys = Object.keys(this.row);
+      return this.run(`insert into public.${this.table} (${keys.join(", ")}) values (${keys.map((_, i) => `$${i + 1}`).join(", ")})`, keys.map((k) => this.row![k]))
+        .then((r) => (r.error ? r : { data: null, error: null })).then(ok, bad);
+    }
     const w = this.where.length ? ` where ${this.where.join(" and ")}` : "";
     const text = this.del ? `delete from public.${this.table}${w}${this.ret ? " returning *" : ""}` : `select ${this.cols} from public.${this.table}${w}${this.ord}`;
     return this.run(text, this.params).then((r) => {
