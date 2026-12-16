@@ -19,7 +19,7 @@ Part B is the extended checklist, for when there is time. Screenshots come last 
 - **Real-time updates between two phones over the internet:** the journeys use one local server.
 - **Behaviour with a real weak or lost signal:** faults are simulated here.
 
-Everything else below is marked **AUTO**: already proven by the mobile suites (4003), the local-database suites, the native journeys (330 checks: 210 + 34 + 11 + 36 + 9 + 20 + onboarding-s9 24) and Main's 1517 website journey checks.
+Everything else below is marked **AUTO**: already proven by the mobile suites (4003), the local-database suites, the native journeys (344 checks: 210 + 34 + 11 + 36 + 9 + 20 + onboarding-s9 24) and Main's 1517 website journey checks.
 
 **You need:**
 - the demo **player** and demo **owner** accounts (Main's staging setup);
