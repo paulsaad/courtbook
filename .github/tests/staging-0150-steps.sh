@@ -9,7 +9,7 @@ PSQLC=${PSQL:-psql}; T=staging0150_steps; SRC=${SRC:-club090}
 $PSQLC -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (supabase/tests/club090/build.sh)"; exit 2; }
 trap '$PSQLC -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1; rm -rf "$BIN"' EXIT
 [ "$($PSQLC -X -At -d $T -c "select to_regclass('public.club_applications') is null")" = t ] || { echo "$SRC already has 0150"; exit 2; }
-$PSQLC -X -q -d $T -v ON_ERROR_STOP=1 -c "create schema if not exists staging_meta; create table if not exists staging_meta.applied (name text primary key, applied_at timestamptz not null default now())" >/dev/null
+$PSQLC -X -q -d $T -v ON_ERROR_STOP=1 -c "create schema if not exists staging_meta; create table if not exists staging_meta.applied (name text primary key, applied_at timestamptz not null default now(), sha text)" >/dev/null
 ls supabase/migrations | grep -v '^0150_' | sed "s/.*/insert into staging_meta.applied (name) values ('&') on conflict do nothing;/" | $PSQLC -X -q -d $T >/dev/null
 # the workflow calls plain `psql "$DB"`: a wrapper that runs it as the cluster's owner against this database
 BIN=$(mktemp -d); printf '#!/usr/bin/env bash\nexec %s "$@"\n' "$PSQLC" > "$BIN/psql"; chmod +x "$BIN/psql"
