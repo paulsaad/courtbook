@@ -88,6 +88,8 @@ const EXP = {
 function classify(url, status, text, path) {
   const u = new URL(url);
   if (/This page does not exist, or it is not available to your account|This page could not be found/.test(text)) return N;
+  // 16 Dec: the website's error page (a read the page needs failed) is never "opens"
+  if (/Couldn.t load this page/.test(text)) return "error";
   if (/^\s*Admins only\./.test(text) || /You are not staff at |Your account is not staff at any club/.test(text)) return D;
   if (/are for managers and owners|are for the club's owner/.test(text)) return R;
   if (u.pathname === "/login") return L;
