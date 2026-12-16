@@ -269,7 +269,7 @@ create or replace function admin_resolve_ownership_handover(p_handover uuid, p_o
 language plpgsql security definer set search_path = public as $$
 declare h club_ownership_handovers; left_open int; hold text; problem text; outcome text := p_outcome;
 begin
-  if not is_admin() then raise exception 'forbidden'; end if;
+  if not club_app_admin() then raise exception 'forbidden'; end if;   -- review 16 Dec night (N-2): as 0150's admin functions
   if char_length(btrim(coalesce(p_reason, ''))) < 10 then raise exception 'reason_required'; end if;
   if p_outcome not in ('new_owner', 'club_hidden') then raise exception 'bad_outcome'; end if;
   select * into h from club_ownership_handovers where id = p_handover for update;
@@ -325,7 +325,7 @@ end $$;
 create or replace function admin_ownership_handovers() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
-  if not is_admin() then raise exception 'forbidden'; end if;
+  if not club_app_admin() then raise exception 'forbidden'; end if;   -- N-2: a suspended or closing admin is refused
   return coalesce((select jsonb_agg(jsonb_build_object('id', h.id, 'club_id', h.club_id, 'club', c.name, 'from_profile', h.from_profile,
     'status', h.status, 'created_at', h.created_at) order by h.created_at) from club_ownership_handovers h join clubs c on c.id = h.club_id
     where h.status = 'pending'), '[]'::jsonb);
@@ -333,6 +333,97 @@ end $$;
 
 revoke all on function admin_resolve_ownership_handover(uuid, text, uuid, text), admin_ownership_handovers() from public, anon;
 grant execute on function admin_resolve_ownership_handover(uuid, text, uuid, text), admin_ownership_handovers() to authenticated;
+
+
+-- Review 16 Dec night (Paul, N-4): ownership is never transferred to an ineligible account. 0136's transfer functions
+-- (bodies as built at 0149; the preflight checks their md5) gain the registration owner rule, club_applicant_problem:
+-- not suspended or closing, 18+ confirmed, e-mail confirmed. Request, acceptance and the admin's approval each check it,
+-- because eligibility can change between them. Signatures and grants are unchanged (create or replace keeps them).
+CREATE OR REPLACE FUNCTION public.request_ownership_transfer(p_club uuid, p_to uuid, p_keep text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare t uuid; problem text;
+begin
+  if club_rank(p_club) < 3 then raise exception 'forbidden'; end if;
+  perform expire_ownership_transfers(p_club);
+  if not exists (select 1 from club_staff where club_id = p_club and profile_id = p_to and role <> 'owner') then raise exception 'not_a_member'; end if;
+  -- review 16 Dec night (N-4): only an eligible account can be offered the club (as a registration's named owner)
+  problem := club_applicant_problem(p_to);
+  if problem is not null then raise exception '%', 'owner_' || problem; end if;
+  insert into club_ownership_transfers (club_id, from_owner, to_profile, keep_previous_as) values (p_club, auth.uid(), p_to, p_keep) returning id into t;
+  insert into club_access_log (actor, actor_rank, club_id, subject, action, ref) values (auth.uid(), 'owner', p_club, p_to, 'transfer_requested', t);
+  return t;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.accept_ownership_transfer(p_transfer uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare x club_ownership_transfers%rowtype; problem text;
+begin
+  select * into x from club_ownership_transfers where id = p_transfer for update;
+  if not found or x.to_profile <> auth.uid() then raise exception 'not_found'; end if;
+  if x.status <> 'requested' or x.expires_at <= now() then raise exception 'transfer_closed'; end if;
+  -- review 16 Dec night (N-4): a suspended or closing account (or one not 18+ / e-mail confirmed) cannot accept
+  problem := club_applicant_problem(auth.uid());
+  if problem is not null then raise exception '%', 'owner_' || problem; end if;
+  update club_ownership_transfers set status = 'accepted', accepted_at = now() where id = x.id;
+  insert into club_access_log (actor, actor_rank, club_id, subject, action, ref) values (auth.uid(), 'system', x.club_id, auth.uid(), 'transfer_accepted', x.id);
+  return 'accepted';
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.approve_ownership_transfer(p_transfer uuid, p_approve boolean, p_reason text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare x club_ownership_transfers%rowtype; problem text;
+begin
+  if not club_app_admin() then raise exception 'forbidden'; end if;   -- N-2: a suspended or closing admin is refused
+  select * into x from club_ownership_transfers where id = p_transfer for update;
+  if not found then raise exception 'not_found'; end if;
+  if x.status <> 'accepted' or x.expires_at <= now() then raise exception 'transfer_closed'; end if;
+  if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
+  -- review of #435 (11 Dec): an admin never approves a transfer that makes them the club's owner (or one they asked for)
+  if p_approve and auth.uid() in (x.to_profile, x.from_owner) then raise exception 'self_approval'; end if;
+  perform lock_club_members(x.club_id);
+  if not p_approve then
+    update club_ownership_transfers set status = 'refused', decided_at = now(), decided_by = auth.uid(), reason = p_reason where id = x.id;
+    insert into club_access_log (actor, actor_rank, club_id, subject, action, ref, reason) values (auth.uid(), 'admin', x.club_id, x.to_profile, 'transfer_refused', x.id, p_reason);
+    return 'refused';
+  end if;
+  -- the situation may have changed since the request: both must still hold their roles
+  perform 1 from club_staff where club_id = x.club_id and profile_id in (x.from_owner, x.to_profile) for update;
+  if not exists (select 1 from club_staff where club_id = x.club_id and profile_id = x.from_owner and role = 'owner')
+     or not exists (select 1 from club_staff where club_id = x.club_id and profile_id = x.to_profile) then
+    -- closed, not left open: an open transfer would block every new request until it expired
+    update club_ownership_transfers set status = 'refused', decided_at = now(), decided_by = auth.uid(), reason = 'stale: ' || p_reason where id = x.id;
+    insert into club_access_log (actor, actor_rank, club_id, subject, action, ref, reason) values (auth.uid(), 'admin', x.club_id, x.to_profile, 'transfer_refused', x.id, 'stale');
+    return 'stale';
+  end if;
+  -- review 16 Dec night (N-4): the new owner must still be eligible now (not suspended or closing, 18+ confirmed, e-mail
+  -- confirmed), as an owner named at registration must be; otherwise nothing changes and the admin refuses the transfer
+  problem := club_applicant_problem(x.to_profile);
+  if problem is not null then raise exception '%', 'owner_' || problem; end if;
+  update club_staff set role = 'owner' where club_id = x.club_id and profile_id = x.to_profile;
+  if x.keep_previous_as = 'manager' then update club_staff set role = 'manager' where club_id = x.club_id and profile_id = x.from_owner;
+  elsif x.keep_previous_as = 'none' then delete from club_staff where club_id = x.club_id and profile_id = x.from_owner; end if;
+  update club_ownership_transfers set status = 'approved', decided_at = now(), decided_by = auth.uid(), reason = p_reason where id = x.id;
+  -- D5: the previous owner's open invitations end with their ownership (unless they stay a co-owner)
+  if x.keep_previous_as <> 'owner' then
+    with r as (update club_invitations set revoked_at = now() where club_id = x.club_id and created_by = x.from_owner and confirmed_at is null and revoked_at is null returning id)
+    insert into club_access_log (actor, actor_rank, club_id, action, ref, reason) select auth.uid(), 'admin', x.club_id, 'invitation_revoked', id, 'ownership transferred' from r;
+  end if;
+  insert into club_access_log (actor, actor_rank, club_id, subject, action, role_before, role_after, ref, reason)
+  values (auth.uid(), 'admin', x.club_id, x.to_profile, 'transfer_approved', null, 'owner', x.id, p_reason);
+  return 'approved';
+end $function$;
 
 -- closing check (Main): the two new client functions are callable when signed in only; the helpers by no client role;
 -- close_my_account keeps its grants (signed in only)
@@ -349,4 +440,9 @@ begin
    where to_regprocedure(x) is null or has_function_privilege('anon', to_regprocedure(x), 'execute')
       or has_function_privilege('authenticated', to_regprocedure(x), 'execute');
   if bad is not null then raise exception '0151: internal helpers missing or executable by a client role: %', bad; end if;
+  select string_agg(x, ', ') into bad from unnest(array['request_ownership_transfer(uuid,uuid,text)', 'accept_ownership_transfer(uuid)',
+      'approve_ownership_transfer(uuid,boolean,text)']) x
+   where has_function_privilege('anon', to_regprocedure(x), 'execute') or not has_function_privilege('authenticated', to_regprocedure(x), 'execute')
+      or (select prosrc from pg_proc where oid = to_regprocedure(x)) not like '%club_applicant_problem%';
+  if bad is not null then raise exception '0151: transfer functions without the eligibility rule or with changed grants: %', bad; end if;
 end $$;
