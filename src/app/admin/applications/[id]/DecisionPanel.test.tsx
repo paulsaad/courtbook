@@ -21,7 +21,7 @@ describe("decision panel", () => {
     fireEvent.click(screen.getByLabelText("Code seen on the club's official page"));
     expect(approve.disabled).toBe(false);
     fireEvent.click(approve);
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("admin_decide_club_application", { p_id: "a1", p_decision: "approve", p_reason: "Code seen on Instagram", p_revision: 2, p_verified_by: "official_page_code" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("admin_decide_club_application", { p_id: "a1", p_decision: "approve", p_reason: "Code seen on Instagram", p_revision: 2, p_verified_by: "official_page_code", p_owner: null }));
   });
   it("reject and ask for changes need a reason only, and never send a verification", async () => {
     rpc.mockResolvedValue({ data: {}, error: null });
