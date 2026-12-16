@@ -66,7 +66,7 @@ export function fromServer(x: Record<string, unknown>, towns: Map<string, string
 export type ApplicationsRead = { kind: "ok"; value: ClubApplication[] } | { kind: "unavailable" };
 
 export async function readMyApplications(rpc: Rpc = defaultRpc, towns: TownNames = defaultTowns): Promise<ApplicationsRead> {
-  const { data, error } = await rpc("my_club_applications");
+  const { data, error } = await rpc("my_club_applications", {});
   if (error) { if (isMissingFunction(error)) return { kind: "unavailable" }; throw error; }
   // the list is a summary; each application's own fields come from my_club_application (the 10 most recent)
   const ids = ((Array.isArray(data) ? data : []) as { id: string }[]).slice(0, 10).map((r) => r.id);
@@ -141,7 +141,7 @@ type Saved = { id: string; status: ApplicationStatus; revision: number; missing:
 export async function saveApplication(rpc: Rpc, a: { id: string | null; revision: number | null; request: string }, f: ApplicationFields): Promise<Saved> {
   const rev = (r: number | null) => (r === null ? {} : { revision: r });
   const claim = f.kind === "claim";
-  // literal names: release/requirements.json lists every function the app calls, read from `rpc("…"` in the source
+  // literal names: release/requirements.json lists every function the app calls, read from the literal rpc names in the source
   const step1 = { kind: claim ? "claim" : "new_club", ...(claim ? { target_club_slug: f.target_club_slug } : { club_name: f.club_name ?? "" }),
     sports: f.sports ?? [], description: f.description ?? "", ...(a.id ? rev(a.revision) : { request_id: a.request }) };
   let s1: Saved;
@@ -234,6 +234,6 @@ export type ClaimableClub = { slug: string; name: string; town: string | null };
 export async function searchClubsToClaim(q: string, rpc: Rpc = defaultRpc): Promise<ClaimableClub[]> {
   const term = q.trim().toLowerCase();
   if (term.length < 2) return [];
-  const list = check<ClaimableClub[]>(await rpc("claimable_clubs"));
+  const list = check<ClaimableClub[]>(await rpc("claimable_clubs", {}));
   return (list ?? []).filter((c) => c.name.toLowerCase().includes(term)).slice(0, 8);
 }

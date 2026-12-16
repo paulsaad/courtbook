@@ -49,3 +49,30 @@ Aux, 16 Dec night. Paul approved the architecture for **preparation and local qu
 ## 4. Not in this branch on purpose
 - **The production build itself.** It must be built from a later reviewed tree with the live backend. The environment-cleanup module must be in it: it ships in every binary built from this branch, and must be carried into the production line.
 - **OTA to the closed-test channel.**
+
+## 5. Update (16 Dec night, Paul's items 1, 3 and 4), branch `aux/090-closedtest` `7240f3a0`
+- **Records keyed by database, not only by account id.** Every per-account key carries the database:
+  - pending reservation, payment marks, unverified marks, welcome flag, closing markers;
+  - desk scope (walk-ins, desk payments).
+
+  Each database keeps its own account list. On a change of database, the other database's sessions **and** records are removed. A failure anywhere is retried at the next start. Records written before this change are read only by the package's own database, and never by the closed test.
+
+  Proven:
+  - the same account id on both databases;
+  - the closed test → production upgrade;
+  - cleanup interrupted at five points;
+  - an interrupted migration.
+
+  Controls: ignoring the database fails 3 tests; skipping record removal fails 2.
+- **Google sign-in:** the closed test returns to `matchslot://auth-callback`. Staging auth must list it (Main; a configuration GO **before** closed-test sign-in acceptance). Callbacks for the other environment, look-alike addresses and the Site URL fallback are refused. PKCE verifiers are per database.
+- **Build pipeline:** `mobile-build.yml` offers `closedtest`:
+  - Android only (refused on iOS before approval);
+  - main only, environment `eas`, staging stage attestation;
+  - channel and profile `closedtest`.
+
+  A real defect was found and fixed: EAS environment `development` holds `APP_VARIANT=staging`, so the profile would have built the staging package. app.config, buildGuard and firebase now ignore it for `closedtest` only, and the resolved package is still required to be `app.matchslot.mobile`.
+- **Promotion to production cannot be blocked from GitHub.** No workflow uploads to or promotes in Google Play; both are manual in Play Console. The safeguards:
+  1. the closed-test binary refuses the live database. A promoted closed-test build would show production users the staging data, never mix the two databases;
+  2. the release name rule, printed by the workflow: "CLOSED TEST staging - do not promote";
+  3. the production checklist: the production release is a new bundle built with the `production` (or `pilot`) profile. Its versionCode is checked in Play Console → App bundle explorer against the EAS build page before rollout;
+  4. Paul is the only Play Console account with release rights.

@@ -46,9 +46,26 @@ The texts describe only what 0.9.0 actually does with push notifications, photo 
 > MatchSlot is free for players and for clubs: no MatchSlot fees and no subscriptions. Court prices are the club's own, paid at the club.
 >
 > SAFE
-> Report a club, a player or a message in two taps; MatchSlot reviews every report. You can delete your account from the app at any time.
+> Report a club, a player, a game or a message from the app; MatchSlot reviews every report. You can request account deletion directly from the app.
+
+**Every advertised feature checked against 0.9.0 (16 Dec night, Paul's item 5):**
+
+| Claim | Where it is in 0.9.0 | Proven by |
+|---|---|---|
+| clubs near you, list and map; free courts today | Courts tab (list, Map) | `courtsMap`, `courtsDiscovery`, `courtsSummary` |
+| price before you book; pay at the club | quote → booking; online payment off | `priceAcceptance`, `reserve`, `payGate` |
+| bookings in one place; cancel within the club's notice | Bookings tab; cancel | `bookings`, `cancel`, `cancelUntilStart`, `localdbBookingPolicy` |
+| open games at your level; start, join, chat | Games tab; game chat (writes on for staging and live) | `games`, `gameActions`, `chat`, native journeys |
+| find a coach at the clubs, with prices | Home → Find a coach | `coaches` |
+| register a club; MatchSlot checks it | Club Owner / Profile → Register a club | `clubRegistrationScreens`, `localdb0150*`, journey onboarding-s9 |
+| run the club from the phone: courts, prices, hours, closures, staff, bookings, walk-ins | Club workspace (Settings, Team, Hours, Closures, Walk-in, Calendar) | `desk*`, `localdb0150App`, journeys (210) |
+| own booking rules and cancellation notice | Club information → Booking rules (0–168 h) | `deskManageScreens`, `localdbBookingPolicy` |
+| publish / hide | Settings (owner) | `localdb0150App` (publish, hide, republish) |
+| report a club, player, game, message | club Info tab, Help → Report player, game header, chat message | `clubReport`, `safety`, `photoReportInGame` |
+| request account deletion from the app | Profile → Delete my account | `accountClosing`, `deleteAccount*`, `localdbStaffDeletion` |
 
 What it deliberately does **not** say:
+- "in two taps" (a report is three: open, reason, send) or that deletion is immediate (it is a request: a sole owner's club is handed over first);
 - notifications, photo uploads or online payment (all off in 0.9.0);
 - Arabic interface (the app is in English and shows Arabic club text correctly, but its interface is not translated);
 - any number of clubs or users.

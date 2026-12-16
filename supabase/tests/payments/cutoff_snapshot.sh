@@ -38,7 +38,7 @@ expect "K0 setup: two paid online bookings about 2 days away" "$(pay "$B1")/$(pa
 expect "K1a the cutoff in force is recorded on the booking" "$(q "select cancel_cutoff_hours from bookings where id = '$B1'")" "6"
 norecord() { if [ "${CONTROL:-}" = norecord ]; then q "update bookings set cancel_cutoff_hours = null, cancel_cutoff_source = null; drop trigger if exists bookings_record_cutoff on bookings" >/dev/null; echo "CONTROL norecord: recording removed"; fi; }
 norecord
-q "update clubs set cancel_cutoff_hours = 1000 where id = '$CLUB'" >/dev/null           # the club raises its cutoff
+q "update clubs set cancel_cutoff_hours = 168 where id = '$CLUB'" >/dev/null           # the club raises its cutoff
 as "$(U 1)" "select cancel_booking('$B1')" >/dev/null
 expect "K1 raised after booking: the player cancels in time under the rule they booked with -> owed back" "$(pay "$B1")" "refund_due"
 B3=$(paid 3 2 10:00)
@@ -46,10 +46,10 @@ as "$(U 3)" "select cancel_booking('$B3')" >/dev/null
 expect "K2 booked after the raise: the new rule applies -> kept" "$(pay "$B3")" "paid"
 expect "K3 what the server returns to the player is the rule that will be applied (least)" "$(as "$(U 2)" "select club_cancel_cutoff_hours from my_booking('$B2')" | tail -1)" "6"
 q "update clubs set cancel_cutoff_hours = 0 where id = '$CLUB'" >/dev/null               # then lowers it below the original
-B4=$(paid 4 2 12:00); q "update clubs set cancel_cutoff_hours = 1000 where id = '$CLUB'" >/dev/null; q "update clubs set cancel_cutoff_hours = 0 where id = '$CLUB'" >/dev/null
+B4=$(paid 4 2 12:00); q "update clubs set cancel_cutoff_hours = 168 where id = '$CLUB'" >/dev/null; q "update clubs set cancel_cutoff_hours = 0 where id = '$CLUB'" >/dev/null
 as "$(U 2)" "select cancel_booking('$B2')" >/dev/null
 expect "K4 lowered after booking: the lower (current) cutoff helps the player -> owed back" "$(pay "$B2")" "refund_due"
-q "update clubs set cancel_cutoff_hours = 1000 where id = '$CLUB'" >/dev/null
+q "update clubs set cancel_cutoff_hours = 168 where id = '$CLUB'" >/dev/null
 as "$(U 9)" "select club_cancel_booking('$B5', false)" >/dev/null
 expect "K5 desk cancels a booking at the player's request after a raise: rule at booking applies -> owed back" "$(pay "$B5")" "refund_due"
 B6=$(paid 6 4 10:00)
@@ -58,7 +58,7 @@ expect "K6 club-caused is owed back whatever the cutoff (unchanged)" "$(pay "$B6
 expect "K7 a moved booking keeps its recorded cutoff" "$(as "$(U 9)" "select move_booking_priced('$B4', 'e4000000-0000-4000-8000-0000000000c5', $(at 16:00), $(at 16:00) + interval '1 hour', 25, 'e4000000-0000-4000-8000-0000000000c2', $(at 12:00), $(at 12:00) + interval '1 hour')" >/dev/null; q "select cancel_cutoff_hours from bookings where id = '$B4'")" "0"
 q "update clubs set payment_mode = 'at_desk' where id = '$CLUB'" >/dev/null
 W=$(as "$(U 9)" "select staff_book('$CLUB', 'e4000000-0000-4000-8000-0000000000c3', $(at 18:00), $(at 18:00) + interval '1 hour', 'zz', null)" | tail -1)
-expect "K8 every insert path records it (desk walk-in)" "$(q "select cancel_cutoff_hours from bookings where id = '$W'")" "1000"
+expect "K8 every insert path records it (desk walk-in)" "$(q "select cancel_cutoff_hours from bookings where id = '$W'")" "168"
 has "K9 an impossible recorded value is refused" "$(q "update bookings set cancel_cutoff_hours = 5000 where id = '$W'")" "bookings_cutoff_range"
 has "K10 players cannot write it (no column update grant)" "$(as "$(U 1)" "update bookings set cancel_cutoff_hours = 0 where id = '$B1'")" "permission denied"
 expect "K11 re-applying 0127 is harmless" "$($PSQL -q -d $T -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0127_booking_cutoff_snapshot.sql >/dev/null 2>&1 && echo ok)" "ok"
