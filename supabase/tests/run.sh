@@ -1407,6 +1407,9 @@ $PSQL -q -d $DB -c "insert into auth.users (id, phone) values ('$STAFF_D','+9618
   insert into profiles (id, name) values ('$STAFF_D','Desk of another') on conflict do nothing;
   delete from club_staff where profile_id='$STAFF_D';
   insert into club_staff (club_id, profile_id) values ('$CLUB_B','$STAFF_D');" >/dev/null
+# 16 Dec (overnight WS1): under 0.9.0 a role-less insert makes a RECEPTIONIST, so 104bc and 105n were refused for her rank
+# before the club was even looked at. She is now the OWNER of the other club: the refusals must come from the club rule.
+[ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "update club_staff set role = 'owner' where profile_id = '$STAFF_D' and club_id = '$CLUB_B'" >/dev/null
 denied $STAFF_D "104bc nor staff of another club"                     "select set_club_venue('$CLUB','hack',null,null,null,null,null,null,null,null,null);"
 denied $ADMIN "104bd the old signature is gone, so nothing skips the address" "select set_club_venue('$CLUB','x','y',true,true,true,true,true,true,true);"
 $PSQL -q -d $DB -c "update clubs set description=null, arrival_notes=null, address=null, has_parking=null, has_changing_rooms=null, has_showers=null, facilities_confirmed_at=null where id='$CLUB';" >/dev/null
