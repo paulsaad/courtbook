@@ -16,14 +16,14 @@ service was added.
 | Concurrency | `moderation_owner.sh` M1–M11, real overlapping sessions: two co-owners suspended at once (M4); suspension vs transfer approval (M7), vs publication (M8), vs account deletion (M10), each in both orders. Controls: `no_trigger`, `no_lock` (M4, M7, M8, M10 fail), `membership` (M3, M9, M11), `admin_republish` (M6) |
 | 1. Maintained tests | The #512 suites and the WS12 ports are on #511 (cherry-picked). `run_all.sh` builds and checks the s9 release stage: 78 suites, all pass except portal P5 (L-5). The formerly ineffective checks are in it: audit A0–A3, draft_definitions D0–D5 (50), the WS12 controls |
 | 4. Attestation and acceptance | **Corrected.** The update gate checks the named run **and the latest staging-db runs** (rules A, D, F). `deployed_accept` after `stage_attest` made the gate depend on the acceptance run: it would be accepted if that run kept an attestation with the same set, but would be unverifiable if it stopped before its read, and the 24 h clock would run from it (gate tests: "a later … same set" proven; "the newest run by ID has no artifact" refused). New order: website → `deployed_accept` → `stage_attest` (last staging run) → record → update. `stage-attestation-check.test.mjs` 91/91 |
-| 5. Final candidate | Pending: Aux to build it on #511 `f4566c61` (§1) |
+| 5. Final candidate | Pending: Aux to build it on the frozen #511 (§1) |
 
 ## 1. Candidate
 | | Value |
 |---|---|
-| Final candidate | **pending (Aux):** #508 + #511 **`f4566c6161889df8006770bf0b049e1b52e6b006`** + #510 (re-pinned to `e7a9c2c0`, `check:shared` fixed). Its commit and tree are recorded here when Main's qualification passes |
+| Final candidate | **pending (Aux):** #508 + #511 (the commit carrying this line, after `d186ba3d`: moderation policy; `supabase/migrations` `e6725cd4`, `src` `5fe925c7`) + #510 (re-pinned to `5ed71fcd`, 0151/0153 shas, `check:shared` fixed). Scope frozen at this #511. Its commit and tree are recorded here when Main's qualification passes |
 | Superseded | c3 `3e4abf58` (qualified, §3); c4 `06bc1154` (journeys 1,517/0, 9/9 controls; core 408; release-verify PASS; CI mobile `check:shared` red); c5 `3cd48edb` (built before the N-2/N-4 corrections) |
-| #511 `f4566c61` | `src` `fc1d3b47`; `supabase/migrations` `8f45ffde`. CI on `ec56c5e1` (same files except one workflow line): database-regression green; browser-journeys cancelled at the 30-minute limit (all journeys and 9/10 controls passed before the cut; the limit is now 45) |
+| #511 `d186ba3d` local | run_all 79 suites, all pass except portal P5 (L-5); `moderation_owner` 15/15 three runs, 4 controls caught; core 408; staging steps 16/16; fingerprint `5ed71fcd` PASS; s9 permissions S1–S6 (553, 286 client); vitest 2610, tsc and lint clean |
 
 ## 2. Database contract
 | File | sha256 |
