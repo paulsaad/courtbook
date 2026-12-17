@@ -105,16 +105,16 @@ export function WorkNavBar(props: Props & { openReports?: number | null; pending
       // D9 (approved 6 Dec): below 1024 px the admin pages get a compact bar (wordmark, Dashboard, Profile); the
       // dashboard's cards are the navigation there. Static, so it never covers the page.
       <header className="border-b border-grid bg-white lg:hidden">
-        <nav aria-label="Admin" className="mx-auto flex h-14 max-w-[1600px] items-center gap-1.5 px-3">
+        <nav aria-label="Admin" className="mx-auto flex h-14 max-w-[1600px] items-center gap-1 px-2 min-[400px]:gap-1.5 min-[400px]:px-3">
           <Link href="/" aria-label="MatchSlot home" className="mr-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><CompactLockup narrowEmblemOnly /></Link>
           <Link href="/admin" aria-current={props.active === "dashboard" ? "page" : undefined}
-            className="inline-flex min-h-11 items-center rounded-xl border border-grid px-3 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-turf">Dashboard</Link>
+            className="inline-flex min-h-11 items-center rounded-xl border border-grid px-2.5 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-turf min-[400px]:px-3">Dashboard</Link>
           {/* 0154 (Paul's acceptance, 17 Dec): applications one tap away on phones too, with what is waiting */}
           <Link href="/admin/applications" aria-current={props.active === "applications" ? "page" : undefined} data-testid="admin-bar-applications"
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-turf ${props.pendingApplications ? "border-cedar text-cedar" : "border-grid text-ink"}`}>
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-2.5 text-sm font-semibold min-[400px]:px-3 focus-visible:outline-2 focus-visible:outline-turf ${props.pendingApplications ? "border-cedar text-cedar" : "border-grid text-ink"}`}>
             Applications{props.pendingApplications ? <span className="rounded-full bg-cedar px-1.5 text-xs text-white">{props.pendingApplications}</span> : null}
           </Link>
-          {/* 0154: an icon here, so Dashboard, Applications and Profile fit on a 360 px phone */}
+          {/* 0154: an icon here, so Dashboard, Applications (with its count) and Profile fit on a 320 px phone */}
           <Link href="/profile" aria-label="Profile" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[#5f6663] focus-visible:outline-2 focus-visible:outline-turf"><IconUser size={22} /></Link>
         </nav>
       </header>
