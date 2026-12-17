@@ -7,6 +7,7 @@
 // Exit 0: allowed. Exit 1: refused (reason printed; values never printed).
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { featureScopeProblem } from "./feature-scope.mjs";
 const require = createRequire(import.meta.url);
 const { checkBuildEnv, BuildGuardError, forbiddenFromRequirements } = require("../config/buildGuard.js");
 const { checkReleaseRuntime, RuntimeError } = require("../config/releaseRuntime.js");
@@ -45,22 +46,15 @@ if (namesFile) {
   const hidden = names.filter((n) => watched.has(n) && !(n in env));
   if (hidden.length) refuse(`${hidden.join(", ")} exist in the EAS environment but their values are hidden from this check.`);
 }
-// 17 Dec (Paul: push and badges now, staging phones): release/requirements.json "approvedFeatureApps" limits an approved
-// feature to some apps ({ push: ["staging"] }). Checked here, for updates; config/buildGuard.js is part of the native
-// fingerprint, so the same rule joins the build guard only at the next native build.
+// 17–18 Dec (Paul: push and badges now, staging phones): an approved feature reaches only the apps
+// release/requirements.json "approvedFeatureApps" names; approved with no apps named reaches none. One rule for updates
+// and builds: scripts/feature-scope.mjs (the build workflow runs the same function before any native build).
+// config/buildGuard.js is part of the native fingerprint, so the rule joins the in-build guard at the next native build.
 {
   let req;
   try { req = JSON.parse(readFileSync(new URL("../release/requirements.json", import.meta.url), "utf8")); } catch { refuse("release/requirements.json could not be read."); }
-  const scope = req.approvedFeatureApps;
-  const SW = { push: "EXPO_PUBLIC_PUSH", payments: "EXPO_PUBLIC_FEE_PAYMENTS", photos: "EXPO_PUBLIC_PHOTO_UPLOADS" };
-  if (scope !== undefined) {
-    const ok = scope && typeof scope === "object" && !Array.isArray(scope) && Object.entries(scope).every(([k, v]) => k in SW && Array.isArray(v) && v.length > 0 && v.every((x) => x === "staging" || x === "live"));
-    if (!ok) refuse('release/requirements.json "approvedFeatureApps" must map known feature names to a non-empty list of "staging" and/or "live".');
-    const target = app === "staging" ? "staging" : "live";   // pilot and live (preview) updates both reach the live app
-    for (const [feature, apps] of Object.entries(scope)) {
-      if ((env[SW[feature]] ?? "") !== "" && !apps.includes(target)) refuse(`${SW[feature]} is set, but this release approves ${feature} only for the ${apps.join(" and ")} app (release/requirements.json "approvedFeatureApps").`);
-    }
-  }
+  const p = featureScopeProblem(env, app, req);
+  if (p) refuse(`Feature scope: ${p}.`);
 }
 try {
   checkBuildEnv({ ...env, EAS_BUILD: "true", EAS_BUILD_PROFILE: PROFILE[app] });
