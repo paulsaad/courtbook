@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// WS7 (11 Dec): an update never replaces a NEWER one by accident. Before `eas update` publishes, the latest update on
-// this channel for the same runtime is found (eas update:list --json; our publish message ends "[branch@sha7]"), and
-// this workflow's commit must CONTAIN that commit (git merge-base --is-ancestor). Older or diverged code is refused:
+// WS7 (11 Dec): an update never replaces a NEWER one by accident. Before `eas update` publishes, the updates on this
+// channel for the same runtime are listed (eas update:list --json; our publish message carries "[branch@sha7]"), and
+// this workflow's commit must CONTAIN each of their commits (git merge-base --is-ancestor; 17 Dec: no time needed). Older or diverged code is refused:
 // going back is the explicit rollback action, never a publish. Anything that cannot be told (no commit in the message,
 // a commit not in this repository's history) refuses too.
 //   node ota-order-check.mjs <update-list.json> <runtime version>
@@ -16,20 +16,26 @@ try { list = JSON.parse(readFileSync(file, "utf8")); } catch { refuse("The chann
 const groups = Array.isArray(list?.currentPage) ? list.currentPage : Array.isArray(list) ? list : null;
 if (!groups) refuse("The channel's update list has an unexpected shape.");
 const mine = groups.filter((g) => g && g.runtimeVersion === runtime && !g.isRollBackToEmbedded);
-// WS23 (pilot campaign): "latest" is decided by the publication time as an instant; an entry whose time cannot be read
-// makes the order unknowable, so nothing is published (a string sort would have put it last and hidden it)
-if (mine.some((g) => !Number.isFinite(Date.parse(String(g.createdAt ?? ""))))) refuse(`An update for runtime ${runtime} on this channel has no readable publication time; the latest one cannot be told.`);
-mine.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+// 17 Dec (update #76): `eas update:list --json` has no createdAt (the time is only inside the message, as "(2 hours ago
+// by …)"; see eas-json-shapes.test.sh), and the message ends with that text, not with "]". The previous check needed a
+// readable time on every entry, so it refused every update after the first one for a runtime. The order is now decided
+// WITHOUT any time: this commit must CONTAIN the commit of EVERY update published for this runtime on this channel.
+// The latest one is among them, whichever it is, so newer code is never replaced by older or diverged code. Anything
+// that cannot be told (an entry naming no commit of ours, a commit not in this history) still refuses.
 if (!mine.length) { console.log(`No earlier update for runtime ${runtime} on this channel: first one.`); process.exit(0); }
-const latest = mine[0];
-const m = /@([0-9a-f]{7,40})\]\s*$/.exec(String(latest.message ?? ""));
-if (!m) refuse(`The latest update for runtime ${runtime} (group ${latest.group}) does not say which commit it came from.`);
 const git = (...a) => { try { return execFileSync("git", a, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return null; } };
-const published = git("rev-parse", "--verify", "--quiet", `${m[1]}^{commit}`);
-if (!published) refuse(`The latest update's commit ${m[1]} is not in this repository's history here (shallow checkout or another repository).`);
 const head = git("rev-parse", "HEAD");
-if (published === head) { console.log(`::warning::This commit is already the latest update for runtime ${runtime} (group ${latest.group}); publishing it again changes nothing.`); process.exit(0); }
-if (git("merge-base", "--is-ancestor", published, "HEAD") === null) {
-  refuse(`This commit does not contain the latest update's commit ${published.slice(0, 7)} (group ${latest.group}): publishing would replace newer code with older or diverged code. To go back, use the rollback action.`);
+const seen = new Map();
+for (const g of mine) {
+  // our publish message: "<note> [<branch>@<sha7>]"; update:list may add text after it ("(2 hours ago by …)")
+  const m = /\[[^\]\s@]+@([0-9a-f]{7,40})\]/.exec(String(g.message ?? ""));
+  if (!m) refuse(`An update for runtime ${runtime} (group ${g.group}) does not say which commit it came from; the order cannot be told.`);
+  const published = git("rev-parse", "--verify", "--quiet", `${m[1]}^{commit}`);
+  if (!published) refuse(`The commit ${m[1]} of an update for runtime ${runtime} (group ${g.group}) is not in this repository's history here (shallow checkout or another repository).`);
+  if (published !== head && git("merge-base", "--is-ancestor", published, "HEAD") === null) {
+    refuse(`This commit does not contain the commit ${published.slice(0, 7)} of a published update for runtime ${runtime} (group ${g.group}): publishing would replace newer code with older or diverged code. To go back, use the rollback action.`);
+  }
+  seen.set(published, g.group);
 }
-console.log(`Order: this commit contains the latest update's commit ${published.slice(0, 7)} for runtime ${runtime}.`);
+if (seen.has(head) && seen.size === 1) { console.log(`::warning::This commit is already the published update for runtime ${runtime} (group ${seen.get(head)}); publishing it again changes nothing.`); process.exit(0); }
+console.log(`Order: this commit contains the commit of every update published for runtime ${runtime} on this channel (${seen.size}: ${[...seen.keys()].map((c) => c.slice(0, 7)).join(", ")}).`);
