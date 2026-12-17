@@ -316,7 +316,7 @@ describe("WS13 (12 Dec): harder numbered-database guard — inventory, names, du
     // 15 Dec (#487): by the tree's stage; numbered must pass the full guard with the repository REQUIRED (inventory,
     // names, order, bytes, final hardening last)
     if (realStage().state === "drafts") expect(() => cbs13(real, { migrations: repoMigrations(pathWs13.join(__dirname, "..", "..")) })).toThrow(/not numbered yet/);
-    else { const root = pathWs13.join(__dirname, "..", ".."); expect(cbs13(real, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0153" }); }
+    else { const root = pathWs13.join(__dirname, "..", ".."); expect(cbs13(real, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0155" }); }
   });
   it("the repository's real migrations are read (sanity: 0135 is the numbered base and present)", () => {
     const list = repoMigrations(pathWs13.join(__dirname, "..", ".."))!;
@@ -393,12 +393,14 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     expect(st.reviewed.files.map((f: Record<string, string>) => f[key])).toEqual(st.drafts);
     for (const f of st.reviewed.files) expect(sha256(fs.readFileSync(path.join(repo, f[key as "draft"])))).toBe(f.sha256);
     if (rs.state === "numbered") for (const f of st.reviewed.files) expect(fs.existsSync(path.join(repo, f.draft))).toBe(false);
-    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 18 }, (_, i) => String(136 + i).padStart(4, "0")));
+    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 20 }, (_, i) => String(136 + i).padStart(4, "0")));   // 17 Dec: s10 = s9 + 0154 + 0155
     // s9 (16 Dec): the final hardening is 0152 (the 15 helpers 0150 and 0151 add); 0149's 18 stay reviewed in the middle
-    expect(st.hardening.migration).toBe("supabase/migrations/0153_s9_internal_helper_grants.sql");
-    expect(st.hardening.internal).toHaveLength(18);   // 16 Dec night (#511 83ead7a4): + the 3 helpers of the owner-suspension policy
-    expect(st.hardening.internal).toContain("staff_close_internal(uuid,text)");
-    expect(st.hardening.internal).toContain("account_suspensions_hide_clubs()");
+    // 17 Dec (s10, Main's fix/090-acceptance-1): the final hardening is 0155, exactly the 2 helpers 0154 adds; 0153's 18 stay
+    // reviewed in the middle (and revoked by 0153 itself)
+    expect(st.hardening.migration).toBe("supabase/migrations/0155_s10_internal_helper_grants.sql");
+    expect(st.hardening.internal).toEqual(["club_app_notify_decision(uuid)", "claim_decision_emails(integer)"]);
+    expect(st.hardening._s9_internal).toHaveLength(18);
+    expect(st.hardening._s9_internal).toContain("account_suspensions_hide_clubs()");
   });
   it("promotion rehearsal: the drafts copied under their reviewed names, numbered: allowed by the real guard (repository required)", () => {
     const root = tmpRoot();
@@ -410,7 +412,7 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     const req = JSON.parse(JSON.stringify(real));
     req.backend.stage.numbered = true;
     req.backend.stage.drafts = req.backend.stage.reviewed.files.map((f: { migration: string }) => f.migration);
-    expect(cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0153" });
+    expect(cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0155" });
     // s9 (16 Dec): the stage rule itself (config/backendStage.js) is frozen with the installed builds' fingerprint; a
     // stage that does not END with its hardening is still refused by it
     const noHard = JSON.parse(JSON.stringify(req)); noHard.backend.stage.drafts = noHard.backend.stage.drafts.slice(0, -1);

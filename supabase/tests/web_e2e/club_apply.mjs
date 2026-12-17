@@ -4,8 +4,9 @@
 //   K2 /for-clubs signed out: "Register your club" asks to sign in first (one account system)
 //   K3 an applicant fills the three steps, reviews, sends once; the status page says "Under review"; nothing granted
 //   K4 a player cannot open MatchSlot's queue; another person cannot open the applicant's application
-//   K5 MatchSlot's dashboard counts it; the queue lists it; the admin approves with a reason and a verification
-//   K6 the applicant sees "Approved" and "Set up your club"; set-up shows Publish, disabled until every step is done
+//   K5 MatchSlot's dashboard counts it; the queue lists it; the admin approves with a verification (one tap) and an optional note
+//   K6 the approval notice opens this application by its id; the applicant sees "Approved" and "Set up your club";
+//      set-up shows Publish, disabled until every step is done
 //   K7 the approved club is not public (a signed-out visitor does not find it on /courts)
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -111,16 +112,22 @@ try {
     await shot(p, "admin-application-desktop");
     check((await p.locator("body").innerText()).includes("instagram.com/harbourpadel"), "K5 the admin sees the verification details");
     check(/Declaration\s*Given/.test(await p.locator("body").innerText()), "K5 the admin sees the applicant's declaration (Paul, 16 Dec: mandatory)");
-    await p.getByLabel(/Reason/).fill("Code seen on the club's Instagram bio");
-    await p.getByLabel("Code seen on the club's official page").check();
+    // 0154 (Paul's acceptance, 17 Dec): one tap for how ownership was verified; a note is optional
+    await p.getByRole("radio", { name: "Code seen on the club's official page" }).click();
+    await p.getByLabel("Note (optional)").fill("Code seen on the club's Instagram bio");
     await p.getByTestId("approve").click();
     await p.getByText("Approved.", { exact: true }).waitFor({ timeout: 20000 }).catch(() => {});   // the check below reports a refusal as K5
     await shot(p, "admin-approved-desktop");
     slug = q(`select c.slug from clubs c join club_applications a on a.club_id = c.id where a.id = '${appId}'`);
     check(!!slug, "K5 approved: the club exists", slug); await c.close(); }
   // K6: the owner
-  { const [c, p] = await ctx("applicant"); await go(p, "/for-clubs/applications");
+  { const [c, p] = await ctx("applicant");
     appId = q(`select id from club_applications where applicant = '${U.applicant}' and club_name = '${CLUB}'`);
+    // 0154 (Paul, 17 Dec): the decision notice opens this application by its id, never by time
+    await go(p, "/notifications");
+    const note = p.getByRole("link").filter({ hasText: `${CLUB} is approved` }).first();
+    check((await note.getAttribute("href")) === `/for-clubs/applications#application-${appId}`, "K6 the approval notice links to this application by its id", await note.getAttribute("href"));
+    await note.click(); await p.waitForURL(new RegExp(`/for-clubs/applications#application-${appId}$`));
     const row = p.getByTestId("application-row").filter({ hasText: CLUB });
     check((await row.getAttribute("data-status")) === "approved", "K6 the applicant sees Approved");
     await row.getByRole("link", { name: "Set up your club" }).click(); await p.waitForURL(new RegExp(`/staff/${slug}/setup`));
