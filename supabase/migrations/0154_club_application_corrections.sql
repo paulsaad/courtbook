@@ -2427,6 +2427,15 @@ alter table club_applications add constraint club_applications_reason_for_refusa
 alter table club_applications validate constraint club_applications_reason_for_refusal_check;
 
 -- ------------------------------------------------------------------ C. telling the applicant
+-- Paul (17 Dec): a decision notice opens its own application by a stable identifier, never by matching times.
+-- application_id: the application the notice is about; club_id: its club, written on approval only (the applicant is
+-- then the club's owner or manager), so the app opens the workspace without a second read. Both nullable (every other
+-- kind leaves them null) and kept if the application or club goes (set null). Who may read is unchanged (own rows,
+-- RLS); 0103 grants notification columns one by one, so these two are granted the same way. Installed apps never
+-- select them.
+alter table notifications add column if not exists application_id uuid references club_applications(id) on delete set null;
+alter table notifications add column if not exists club_id uuid references clubs(id) on delete set null;
+grant select (application_id, club_id) on notifications to authenticated;
 alter table admin_notifications drop constraint admin_notifications_kind_check;
 alter table admin_notifications add constraint admin_notifications_kind_check
   check (kind in ('club_application_submitted', 'club_application_decision'));
@@ -2449,7 +2458,8 @@ begin
     when 'changes_requested' then 'MatchSlot asked for a change to your application for ' || club || ': ' || coalesce(a.decision_reason, '')
     else 'Your application for ' || club || ' was not approved: ' || coalesce(a.decision_reason, '') end, 500);
   if not exists (select 1 from admin_notifications where dedupe_key = 'club_application_decision:' || a.id || ':' || a.revision || ':' || a.status) then
-    insert into notifications (profile_id, kind, body) values (a.applicant, 'club_application', body);
+    insert into notifications (profile_id, kind, body, application_id, club_id)
+    values (a.applicant, 'club_application', body, a.id, case when a.status = 'approved' then a.club_id end);
   end if;
   insert into admin_notifications (kind, application_id, dedupe_key)
   values ('club_application_decision', a.id, 'club_application_decision:' || a.id || ':' || a.revision || ':' || a.status)

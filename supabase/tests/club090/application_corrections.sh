@@ -16,8 +16,12 @@
 #   C9  an authorised manager's approval: manager wording in the notice
 #   C10 Tourza is in Bsharri; the towns catalogue only adds (no existing town deleted, renamed or moved)
 #   C11 the client-callable set is unchanged (286); the two helpers are server only
+#   C12 each decision notice names its application (application_id) and, approved only, its club (club_id): a stable
+#       identifier, never a time; the applicant reads them on their own notices, nobody else sees the rows, and no
+#       signed-in person can change them
 # CONTROL=no_notify: the decision no longer tells the applicant -> C6, C8 must fail.
 # CONTROL=reason_min: the old 10-character minimum is back -> C3, C5 must fail.
+# CONTROL=no_appid: the notice no longer names its application and club -> C12 must fail.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/application_corrections.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -35,6 +39,7 @@ db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 [ "${CONTROL:-}" = no_notify ] && mutate_fn $T 'club_app_notify_decision(uuid)' "  select * into a from club_applications where id = p_app;" "  return;"
 [ "${CONTROL:-}" = reason_min ] && mutate_fn $T 'admin_decide_club_application(uuid,text,text,integer,text,uuid)' \
   "  note := nullif(left(btrim(coalesce(p_reason, '')), 600), '');" "  note := nullif(left(btrim(coalesce(p_reason, '')), 600), ''); if char_length(coalesce(note, '')) < 10 then raise exception 'reason_required'; end if;"
+[ "${CONTROL:-}" = no_appid ] && mutate_fn $T 'club_app_notify_decision(uuid)' "body, a.id, case when a.status = 'approved' then a.club_id end" "body, null, null"
 mutation_required
 as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
        | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(DETAIL|CONTEXT|HINT|LINE [0-9]+:|PL/pgSQL|SQL statement)|^[[:space:]]*\^' | tail -1; }
@@ -119,5 +124,14 @@ ok "C10 Tourza (طورزا) is in Bsharri; every town that existed before is unc
 N=$(db "select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f', 'p') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))")
 H=$(db "select bool_or(has_function_privilege('authenticated', x::regprocedure, 'execute') or has_function_privilege('anon', x::regprocedure, 'execute')) from unnest(array['club_app_notify_decision(uuid)', 'claim_decision_emails(integer)']) x")
 ok "C11 286 client-callable functions (unchanged); the two helpers are server only" "$( [ "$N" = 286 ] && [ "$H" = f ] && echo yes)" "$N / $H"
+# C12
+CL1=$(db "select club_id from club_applications where id = '$A1'"); CL4=$(db "select club_id from club_applications where id = '$A4'")
+M1=$(as "$P1" "select string_agg(application_id || '|' || coalesce(club_id::text, '-'), ',') from notifications where kind = 'club_application'")
+M3=$(as "$P3" "select string_agg(application_id || '|' || coalesce(club_id::text, '-'), ',') from notifications where kind = 'club_application'")
+M4=$(as "$P4" "select string_agg(application_id || '|' || coalesce(club_id::text, '-'), ',' order by created_at) from notifications where kind = 'club_application'")
+OTHER=$(as "$P3" "select count(*) from notifications where application_id in ('$A1', '$A4')")
+UPD=$(as "$P1" "update notifications set application_id = null where profile_id = '$P1'")
+ok "C12 decision notices carry a stable identifier: the application always, the club once approved; own rows only; read only" \
+   "$( [ -n "$CL1" ] && [ "$M1" = "$A1|$CL1" ] && [ "$M3" = "$A3|-" ] && [ "$M4" = "$A4|-,$A4|$CL4" ] && [ "$OTHER" = 0 ] && has "$UPD" "permission denied" && echo yes)" "$M1 / $M3 / $M4 / $OTHER / $UPD"
 echo "summary: $pass PASS, $fail FAIL"
 [ $fail = 0 ] && echo "APPLICATION CORRECTIONS (0154): PASS" || { echo "APPLICATION CORRECTIONS (0154): FAIL"; exit 1; }
