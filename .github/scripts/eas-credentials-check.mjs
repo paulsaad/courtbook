@@ -71,12 +71,16 @@ if ((platform === "android" ? android : iosAll).length === 0) {
   process.exit(1);
 }
 
+// Expo reports a provisioning profile's status in lower case ("active", seen in run #25, 15 Dec); the check accepts
+// that value in either case and nothing else (expired, invalid, empty, padded or missing: refused).
+const profileActive = (status) => typeof status === "string" && status.toLowerCase() === "active";
+
 if (platform === "ios" && appName === "pilot") {
   const now = Date.now();
   const valid = (d) => typeof d === "string" && Number.isFinite(Date.parse(d)) && Date.parse(d) > now;
   const appStore = ios.filter((b) => b.iosDistributionType === "APP_STORE");
   const usable = appStore.filter((b) => valid(b.distributionCertificate.validityNotAfter) && valid(b.provisioningProfile.expiration)
-    && b.provisioningProfile.status === "ACTIVE");
+    && profileActive(b.provisioningProfile.status));
   if (usable.length === 0) {
     const why = appStore.length === 0
       ? `none of type APP_STORE (found: ${[...new Set(ios.map((b) => b.iosDistributionType))].join(", ")})`
@@ -123,7 +127,7 @@ if (platform === "ios" && appName) {
     // what EAS itself records about the pair, in addition to the profile's own content
     const live = (d) => typeof d === "string" && Number.isFinite(Date.parse(d)) && Date.parse(d) > Date.now();
     if (!live(b.distributionCertificate.validityNotAfter)) { console.log(`::error::The ${distribution} distribution certificate for ${bundleId} has expired or has no validity date (${b.distributionCertificate.validityNotAfter ?? "none"}). ${FIX_HINT}`); continue; }
-    if (pp.status !== "ACTIVE") { console.log(`::error::EAS says the ${distribution} provisioning profile for ${bundleId} is ${pp.status ?? "of unknown status"}, not ACTIVE. ${FIX_HINT}`); continue; }
+    if (!profileActive(pp.status)) { console.log(`::error::EAS says the ${distribution} provisioning profile for ${bundleId} is ${pp.status ?? "of unknown status"}, not ACTIVE. ${FIX_HINT}`); continue; }
     if (!live(pp.expiration)) { console.log(`::error::EAS says the ${distribution} provisioning profile for ${bundleId} expired (${pp.expiration ?? "no date"}). ${FIX_HINT}`); continue; }
     if (typeof pp.provisioningProfile !== "string" || !pp.provisioningProfile) {
       console.log(`::error::EAS returned no content for the ${distribution} provisioning profile of ${bundleId}; it cannot be checked. ${FIX_HINT}`);

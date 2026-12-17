@@ -51,6 +51,12 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
   useEffect(() => { if (selected && !current) setSelected(null); }, [selected, current]);
   const go = (r: MapRegion) => { const c = clampRegion(r); setRegion(c); camera.current?.fitBounds(regionToBounds(c), { duration: 250 }); };
 
+  // Review of #501 (M1): the map now opens before the clubs and their points have arrived (on Lebanon). When the first
+  // club with a point arrives, the map frames the clubs ONCE, as it did when it opened after them — unless the person
+  // has already moved or zoomed it, or Near me is on (then their place decides). With no point at all: Lebanon stays.
+  const moved = useRef(false);
+  const framed = useRef(clubs.length > 0);
+
   // Near me turned on (or a new approximate point) while the map is open recentres it; turned off, back to every club.
   const lastOrigin = useRef<LatLng | null>(origin);
   useEffect(() => {
@@ -99,6 +105,14 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
   // the map's hosts, pinned (12 Dec, Main's privacy review): the style and its TileJSON are read and checked first;
   // MapLibre gets the checked style, with tile addresses written in. A refused or unreadable style → the List.
   const [style, setStyle] = useState<Record<string, unknown> | null>(null);
+  // (second review) only once the map itself is drawn: the style can arrive after the clubs on a first open, and a
+  // camera that does not exist yet cannot move (the region would then disagree with what is on screen)
+  useEffect(() => {
+    if (framed.current || clubs.length === 0 || !style || !camera.current) return;
+    framed.current = true;
+    if (moved.current || origin) return;
+    go(regionAround(clubs.map((c) => c.point)));
+  }, [clubs.length, style]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let on = true;
     loadPinnedStyle().then((s) => { if (on) setStyle(s); }, () => { if (on) feed({ type: "failEvent" }); });
@@ -114,7 +128,7 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
 
   return (
     <View style={{ minHeight: height }} testID="club-map">
-      <MapControls onLayout={setToolbarH} onZoomIn={() => go(zoom(region, 0.5))} onZoomOut={() => go(zoom(region, 2))}
+      <MapControls onLayout={setToolbarH} onZoomIn={() => { moved.current = true; go(zoom(region, 0.5)); }} onZoomOut={() => { moved.current = true; go(zoom(region, 2)); }}
         onRecenter={() => go(origin ? regionNear(origin) : regionAround(clubs.map((c) => c.point)))}
         recenterLabel={origin ? "Back to my approximate location" : "Show every club on the map"} />
       <View style={{ height: mapH }} testID="club-map-view"
@@ -128,7 +142,7 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
           onDidFinishRenderingMapFully={() => { void probe(); }}
           onDidFailLoadingMap={() => feed({ type: "failEvent" })}
           // the clusters are recomputed when the map settles, never per frame; nothing is requested from MatchSlot
-          onRegionDidChange={(e: NativeSyntheticEvent<ViewStateChangeEvent>) => { setRegion(clampRegion(boundsToRegion(e.nativeEvent.bounds as Bounds))); probeSoon(); }}
+          onRegionDidChange={(e: NativeSyntheticEvent<ViewStateChangeEvent>) => { if ((e.nativeEvent as { userInteraction?: boolean }).userInteraction) moved.current = true; setRegion(clampRegion(boundsToRegion(e.nativeEvent.bounds as Bounds))); probeSoon(); }}
           touchRotate={false}
           touchPitch={false}
           compass={false}

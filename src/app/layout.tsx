@@ -4,6 +4,7 @@ import "./globals.css";
 import TabBar from "@/components/TabBar";
 import FreshOnReturn from "@/components/FreshOnReturn";
 import { indexable } from "@/lib/seo";
+import { isLegalSurface } from "@/lib/siteSurface";
 
 const SITE = (process.env.SITE_URL ?? "").replace(/\/+$/, "");
 const DESCRIPTION = "Find a game, book a court and play: sports courts, players and coaches in Lebanon.";
@@ -37,7 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div id="top-nav" />
         {/* Desktop (≥ 1024 px): room for the fixed top bar instead of the bottom tab bar. */}
         <div id="main" tabIndex={-1} className="pb-[calc(3.5rem+env(safe-area-inset-bottom))] outline-none lg:pb-0 lg:pt-16">{children}</div>
-        <TabBar />
+        {!isLegalSurface() && <TabBar />}{/* WS8: no navigation (and no sign-in state) on the legal-only surface */}
         <FreshOnReturn />
       </body>
     </html>

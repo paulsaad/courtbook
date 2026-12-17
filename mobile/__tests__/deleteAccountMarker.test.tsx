@@ -50,7 +50,7 @@ it("closed: marker written before the close is sent; then A's records removed an
 it("refused (nothing written): marker cleared, records kept", async () => {
   rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); return fn === "my_account_deletion" ? ok(null) : err("staff_role"); });
   await confirm();
-  expect(await screen.findByText(/staff at a club/)).toBeTruthy();
+  expect(await screen.findByText(/club role changed while we were closing your account/)).toBeTruthy();
   expect(order).toContain("clear A");
   expect(order).not.toContain("forget A");
 });

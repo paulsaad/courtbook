@@ -49,7 +49,7 @@ describe("MatchSlot in the app (B2)", () => {
 
   it("account deletion says MatchSlot (3 Dec: the website renamed its deletion copy in #190, ending the exception)", async () => {
     expect(CONFIRM_TITLE).toBe("Delete your MatchSlot account?");
-    expect(CLOSE_MESSAGES.staff_role).toBe("You are staff at a club, so this account can't be deleted here. Contact MatchSlot support.");
+    expect(CLOSE_MESSAGES.staff_role).toBe("Your club role changed while we were closing your account, so nothing was changed. Please try again.");
     expect(CLOSE_MESSAGES.admin_role).toBe("Admin accounts can't be deleted here. Contact MatchSlot support.");
     expect(PROCESSING_PAUSED).toContain("delete it on the MatchSlot website");
     expect(REAUTH_UNREACHABLE).toBe("We couldn't reach MatchSlot just now. Check your connection and try again.");

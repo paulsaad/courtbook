@@ -10,7 +10,7 @@ import { closeAppleAccount, type AppleDeletionInput } from "@/lib/apple/deletion
  * Apple identities from the server → recent sign-in (database) → exchange and verify (apple) → close_my_account as
  * the person → revoke → mark → existing processing. Nothing about Apple is stored; no token is returned or logged.
  *
- * Answers: 200 { closed: true, revocation } · 202 { closed: "unknown" } (never "nothing changed") ·
+ * Answers: 200 { closed: true, revocation, handovers (0151: clubs waiting for MatchSlot's hand-over) } · 202 { closed: "unknown" } (never "nothing changed") ·
  *          4xx/5xx { error } with closed: false (definitely nothing changed). Off: 503 not_configured.
  */
 export const dynamic = "force-dynamic";
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
 
   const out = await closeAppleAccount(inp, appleDeletionDeps(setup, who));
   const headers = { "cache-control": "no-store" };
-  if (out.closed === true) return NextResponse.json({ closed: true, revocation: out.revocation }, { headers });
+  if (out.closed === true) return NextResponse.json(out.handovers ? { closed: true, revocation: out.revocation, handovers: out.handovers } : { closed: true, revocation: out.revocation }, { headers });
   if (out.closed === "unknown") return NextResponse.json({ closed: "unknown", error: out.code }, { status: 202, headers });
   return NextResponse.json({ closed: false, error: out.code }, { status: STATUS[out.code] ?? 500, headers });
 }

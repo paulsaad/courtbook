@@ -121,6 +121,20 @@ export async function reportCoach(rpc: Rpc, coachId: string, reason: ReportReaso
 }
 
 /**
+ * Report a club (0152, Paul 16 Dec: "Report this club" in 0.9.0): any signed-in player on a published club's page. The
+ * server refuses the club's own staff (bad_target) and a club that is not published (not_found).
+ */
+export async function reportClub(rpc: Rpc, clubId: string, reason: ReportReason, note: string): Promise<string | null> {
+  const n = note.trim().slice(0, REPORT_NOTE_MAX);
+  try {
+    const { error } = await rpc("report_content", { p_kind: "club", p_target: clubId, p_reason: reason, p_note: n === "" ? null : n });
+    if (error && /bad_target/.test(String((error as { message?: string }).message ?? ""))) return "You can't report a club you work at.";
+    if (error && /not_found/.test(String((error as { message?: string }).message ?? ""))) return "This club isn't available any more.";
+    return error ? safetyError(error) : null;
+  } catch (e) { return safetyError(e); }
+}
+
+/**
  * Report a game (0074/0116 report_content kind 'game'; as the app's "Report this game", M3-S): any player who can see the
  * game, except its organiser. The server refuses the organiser (bad_target) and a game the reporter cannot see.
  */

@@ -1,5 +1,5 @@
 /**
- * E1 (draft, OFF by default): deleting an account that signs in with Apple, from the iOS app, with Sign in with Apple
+ * E1 (on by default since 16 Dec; kill switch EXPO_PUBLIC_APPLE_DELETION=0): deleting an account that signs in with Apple, from the iOS app, with Sign in with Apple
  * token revocation on the server (website route /api/account/apple-delete; src/lib/apple/deletion.ts has the rules).
  *
  * Third review 25 Nov, point 1 — no account switching during the Apple step:
@@ -42,7 +42,7 @@ export type AppleDeletionDeps = {
 };
 
 export type AppleDeletionOutcome =
-  | { kind: "closed"; revocation: "done" | "failed" | "skipped" }
+  | { kind: "closed"; revocation: "done" | "failed" | "skipped"; handovers?: number }
   | { kind: "use_fallback"; intent: string; reason: "cancelled" | "apple_unavailable" | "apple_refused" }   // offer the email code
   | { kind: "not_configured" }                                                            // use the existing flow
   | { kind: "account_mismatch" }
@@ -67,7 +67,9 @@ export async function startAppleDeletion(d: AppleDeletionDeps): Promise<{ intent
   const original = await d.mainSession();
   if (!original) return { kind: "refused", message: FAILED };
   const a = await d.post("/api/account/apple-delete/intent", original.accessToken);
-  if (a?.status === 503) return { kind: "not_configured" };
+  // 503: the website has no Apple key yet; 404: a website without the route. Nothing was changed either way, so the
+  // existing deletion runs (16 Dec: the Apple path is on by default and must never block a deletion)
+  if (a?.status === 503 || a?.status === 404) return { kind: "not_configured" };
   const intent = intentOf(a);
   return intent ? { intent, original } : { kind: "refused", message: FAILED };
 }
@@ -104,11 +106,13 @@ export async function deleteWithFallback(d: AppleDeletionDeps, intent: string): 
 }
 
 async function settle(d: AppleDeletionDeps, a: ApiAnswer, intent?: string): Promise<AppleDeletionOutcome> {
-  const body = (a?.body ?? {}) as { closed?: unknown; revocation?: unknown; error?: unknown };
+  const body = (a?.body ?? {}) as { closed?: unknown; revocation?: unknown; error?: unknown; handovers?: unknown };
   if (a && a.status === 200 && body.closed === true) {
     await d.signOutEverywhere().catch(() => undefined);
     const r = body.revocation === "done" || body.revocation === "failed" || body.revocation === "skipped" ? body.revocation : "failed";
-    return { kind: "closed", revocation: r };
+    // 0152: a club's only owner is closed and held while MatchSlot hands the club over (when the website reports it)
+    const handovers = typeof body.handovers === "number" && body.handovers > 0 ? body.handovers : 0;
+    return handovers ? { kind: "closed", revocation: r, handovers } : { kind: "closed", revocation: r };
   }
   if (a && a.status !== 202 && body.closed === false) {
     const code = typeof body.error === "string" ? body.error : "";
@@ -129,6 +133,11 @@ async function settle(d: AppleDeletionDeps, a: ApiAnswer, intent?: string): Prom
 }
 
 /** On only with EXPO_PUBLIC_APPLE_DELETION=1, on iOS, for an account with an Apple identity. Off: the existing flow. */
+/**
+ * 16 Dec (Paul's decision 5): ON by default for an Apple-linked account on iOS; EXPO_PUBLIC_APPLE_DELETION="0" is the
+ * kill switch. Until the website has its Apple key (APPLE_TEAM_ID / KEY_ID / CLIENT_ID / SIGNIN_KEY) the server answers
+ * 503 not_configured and the app takes the existing deletion path, so turning this on can never block a deletion.
+ */
 export function appleDeletionOn(flag: string | undefined, os: string, user: { identities?: { provider?: string }[] | null } | null | undefined): boolean {
-  return flag === "1" && os === "ios" && !!user?.identities?.some((i) => i.provider === "apple");
+  return flag !== "0" && os === "ios" && !!user?.identities?.some((i) => i.provider === "apple");
 }

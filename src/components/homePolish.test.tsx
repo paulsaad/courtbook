@@ -7,13 +7,13 @@ import ClubPhoto from "./ClubPhoto";
 afterEach(cleanup);
 
 describe("WS2: How MatchSlot works (signed-out Home)", () => {
-  it("three steps, in order, as a list with a heading; Run a club? links to support", () => {
+  it("three steps, in order, as a list with a heading; Run a club? links to the club page (16 Dec)", () => {
     render(<HowItWorks payAtClub />);
     expect(screen.getByRole("heading", { name: "How MatchSlot works" })).toBeTruthy();
     const steps = screen.getAllByRole("listitem").map((li) => li.textContent);
     expect(steps).toHaveLength(3);
     expect(steps[0]).toMatch(/^Step 1: Find/); expect(steps[1]).toMatch(/^Step 2: Book/); expect(steps[2]).toMatch(/^Step 3: Play/);
-    expect(screen.getByRole("link", { name: "Talk to us" }).getAttribute("href")).toBe("/support");
+    expect(screen.getByRole("link", { name: "MatchSlot for clubs" }).getAttribute("href")).toBe("/for-clubs");
   });
   it("while no real online payment is ready it says pay at the club, and never offers online payment", () => {
     render(<HowItWorks payAtClub />);

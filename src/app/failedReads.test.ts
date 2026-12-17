@@ -71,10 +71,19 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["levels", () => import("./levels/page"), {}],
   ["coach page", () => import("./coach/page"), {}],
   ["staff index", () => import("./staff/page"), {}],
-  ["staff payments", () => import("./staff/[slug]/payments/page"), { slug: "batroun" }],
+  // 15 Dec: when the page has nothing for this account, my_clubs only chooses the answer's words (a member below owner
+  // is told the page is the owner's); a failed read keeps "You are not staff at …", as before
+  ["staff payments", () => import("./staff/[slug]/payments/page"), { slug: "batroun" }, ["rpc:my_clubs"]],
   ["staff settings", () => import("./staff/[slug]/settings/page"), { slug: "batroun" }, ["rpc:my_clubs"]],   // B9: my_clubs only chooses the frame
   // D9 dashboard: each count is optional (a failed count hides only its badge); the admin check still stops the page
-  ["admin dashboard", () => import("./admin/page"), {}, ["rpc:admin_reports", "rpc:is_photo_moderator", "rpc:admin_account_deletions", "rpc:escalated_notices"]],
+  ["admin dashboard", () => import("./admin/page"), {}, ["rpc:admin_reports", "rpc:is_photo_moderator", "rpc:admin_account_deletions", "rpc:escalated_notices", "rpc:admin_club_applications"]],
+  // 0150 (16 Dec): the club pages. On /for-clubs both reads only choose links (a failure keeps the page); on the form the
+  // claimable clubs only add the "already listed" choice; the status page and MatchSlot's pages must load their data
+  ["for clubs", () => import("./for-clubs/page"), {}, ["rpc:my_clubs", "rpc:my_club_applications"]],
+  ["club registration", () => import("./for-clubs/apply/page"), {}, ["rpc:claimable_clubs"]],
+  ["club applications", () => import("./for-clubs/applications/page"), {}],
+  ["admin club applications", () => import("./admin/applications/page"), {}],
+  ["admin club application", () => import("./admin/applications/[id]/page"), { id: "00000000-0000-4000-8000-000000000001" }],
   ["admin clubs", () => import("./admin/clubs/page"), {}],
   ["admin payments", () => import("./admin/payments/page"), {}],
   ["admin club", () => import("./admin/clubs/[slug]/page"), { slug: "batroun" }],

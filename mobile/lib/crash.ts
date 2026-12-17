@@ -43,6 +43,8 @@ export const SAFE_MESSAGES = new Set<string>([
   "Google sign-in: return without a code", "Google sign-in: return to another address",
   // WS1 (8 Dec): the server answered "awaiting payment" with a succeeded attempt (no ids, no amounts)
   "Payment status: awaiting payment after a succeeded attempt",
+  // round 2 (16 Dec): the map threw while drawing; the list was shown (no error text, no place, nothing about the person)
+  "Map: failed while drawing, list shown",
 ]);
 /** Platform messages with no personal content (connection failures). */
 const NETWORK_MESSAGES = new Set(["Network request failed", "Network request timed out", "Aborted", "The operation was aborted.", "Load failed"]);
@@ -78,6 +80,8 @@ export const ROUTE_SEGMENTS = new Set([
   "notifications",
   // 0.9.0 club workspace (app/desk)
   "desk", "overview", "calendar", "find", "more", "walk-in", "close", "closure", "money", "reports", "settings", "hours", "staff-close", "team", "join",
+  // 16 Dec: self-service club registration
+  "register-club", "club-applications", "club-info", "prices",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -123,6 +127,10 @@ export const API_SEGMENTS = new Set([
   "register_push_device", "forget_push_device", "confirm_push_token", "push_preferences", "set_push_preferences",
   // M1 (0.8.0, CONTRACT-080 §1): the player's own bookings through owner-only functions
   "my_booking", "my_postable_bookings", "my_booking_payment", "my_bookings_money", "my_booking_by_token",
+  // 16 Dec: self-service club registration (0150, #511: the one backend shared with the website)
+  "my_club_applications", "my_club_application", "club_application_save", "club_application_submit", "club_application_withdraw", "claimable_clubs",
+  // 16 Dec: club management from the phone (existing owner functions) + publish (0150)
+  "set_club_base_prices", "set_club_venue", "set_club_contact", "club_set_published", "update_club_settings",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 
@@ -318,6 +326,7 @@ export function reportDiagnostic(d: Diagnostic) {
     google_return_no_code: "Google sign-in: return without a code",
     google_return_wrong_place: "Google sign-in: return to another address",
     payment_status_contradiction: "Payment status: awaiting payment after a succeeded attempt",
+    map_render_failed: "Map: failed while drawing, list shown",
   };
   Sentry.captureMessage(text[d], "warning");
 }

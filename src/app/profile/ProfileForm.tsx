@@ -155,6 +155,8 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
         </section>
       )}
       {!manage.isCoach && <Link href="/coach" className="text-center text-sm text-muted">Are you a coach? <span className="font-semibold text-turf">Set up your coach profile</span></Link>}
+      {/* Paul's brief 16 Dec (WS2): the club side from every account (phone: the tab bar has no room for it) */}
+      <Link href="/for-clubs" className="text-center text-sm text-muted" data-testid="profile-for-clubs">Run a club? <span className="font-semibold text-turf">MatchSlot for clubs</span></Link>
       <section id="account" className="flex scroll-mt-28 flex-col gap-3" aria-labelledby="account-settings">
         <h2 id="account-settings" className="text-[18px] font-bold lg:text-[20px]">Account settings</h2>
         <SignOutEverywhere />

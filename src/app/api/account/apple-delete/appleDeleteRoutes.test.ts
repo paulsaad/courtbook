@@ -341,3 +341,12 @@ describe("fourth review, point 3: revocation-marker writes are checked", () => {
     await expect(hook.mark(A, s)).resolves.toBeUndefined();
   });
 });
+
+describe("0151: a club's only owner deleting through the Apple route", () => {
+  it("the close answer carries the clubs waiting for a hand-over; everyone else's answer is unchanged", async () => {
+    const { closeOutcomeOf } = await import("@/lib/apple/routeDeps");
+    expect(closeOutcomeOf({ error: null, data: { status: "held", handovers: 2 } })).toEqual({ ok: true, handovers: 2 });
+    expect(closeOutcomeOf({ error: null, data: { status: "closing", handovers: 0 } })).toEqual({ ok: true });
+    expect(closeOutcomeOf({ error: null, data: null })).toEqual({ ok: true });
+  });
+});

@@ -28,6 +28,7 @@ const ITEM_LABEL: Record<string, string> = {
 const ERRORS: Record<string, string> = {
   club_not_approved: "MatchSlot has to approve this club before it can be published.",
   club_not_ready: "A required item is missing: see the list above.",
+  owner_must_publish: "This club was hidden because no owner could run it. Only its owner can publish it again.",
   reason_required: "Write the reason first.",
   user_not_found: "No MatchSlot account uses that email. Ask the owner to sign up first.",
   owner_exists: "This club already has an owner. A change of owner is a transfer.",
@@ -109,7 +110,7 @@ export default function ClubOnboarding({ clubId, rows, isAdmin }: { clubId: stri
             className="min-h-11 rounded-xl border border-grid px-4 font-medium disabled:opacity-50">Hide from players</button>
         </div>
       )}
-      {!isAdmin && state !== "published" && <p className="text-sm text-muted">MatchSlot approves and publishes the club once every required item is done.</p>}
+      {!isAdmin && state !== "published" && <p className="text-sm text-muted">MatchSlot approves the club once; its owner then publishes it from Set-up when every required item is done.</p>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </section>
   );

@@ -1,4 +1,5 @@
 import { ERRORS } from "@shared/types";
+import { ClubReadFailed } from "../../../components/desk/ClubReadFailed";
 import { ClubLogo } from "../../../components/ClubLogo";
 import { useClubLogos } from "../../../lib/clubInfo";
 import { useMinuteTick, useToday } from "../../../lib/days";
@@ -10,6 +11,7 @@ import { Text } from "../../../components/Text";
 import { Loading } from "../../../components/StateView";
 import { Card, NotYet, Row, SampleBanner, SectionTitle, Shortcut, Stat, usd } from "../../../components/desk/ui";
 import { DayStatus } from "../../../components/desk/DayStatus";
+import { SetupCard } from "../../../components/desk/SetupCard";
 import { deskKey, deskKV, paymentKV, useDesk } from "../../../lib/desk/context";
 import { offers, RANK_LABEL } from "../../../lib/desk/access";
 import { pendingWalkIns } from "../../../lib/desk/walkIn";
@@ -77,7 +79,11 @@ export default function Overview() {
           {(d.memberships?.length ?? 0) > 1 ? <Text variant="label" style={{ color: color.cedarDeep }} onPress={() => { d.selectClub(null); router.replace("/desk"); }} accessibilityRole="button">Switch club</Text> : null}
         </View>
 
-        {courts.length === 0 ? (
+        <SetupCard />
+        {info.data && info.data.kind !== "ok" ? (
+          // C6: a failed read of the club is not "no courts" (the courts are unknown); while it loads, nothing is claimed
+          <ClubReadFailed read={info.data} onRetry={() => info.refetch()} />
+        ) : !info.data ? null : courts.length === 0 ? (
           <NotYet title="This club has no courts yet" body="Add courts, opening hours and prices on the website (Club settings). Bookings start once a court is active." />
         ) : (
           <>

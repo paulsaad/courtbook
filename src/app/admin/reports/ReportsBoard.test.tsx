@@ -243,3 +243,13 @@ describe("Reports (admin), coach listing block (coach audit C-3, 0153)", () => {
     expect(screen.queryByRole("button", { name: "Hide coach listing" })).toBeNull();
   });
 });
+
+describe("Reports (admin), club reports (0152)", () => {
+  it("a club report is labelled Club, links to the club's admin page, and suspends nobody (no person named)", () => {
+    render(<ReportsBoard status="open" reports={[report({ target_kind: "club", match_id: null, message_id: null, profile_id: null, reported_name: null,
+      snapshot: "Fake Courts · a description that mentions /club/other-club", club_slug: "fake-courts" })]} unavailable={false} failed={false} />);
+    expect(screen.getAllByRole("heading", { level: 2 }).some((h) => /^Club · /.test(h.textContent ?? ""))).toBe(true);
+    expect(screen.getByTestId("open-reported-club").getAttribute("href")).toBe("/admin/clubs/fake-courts");
+    expect(screen.queryByRole("button", { name: "Suspend account" })).toBeNull();
+  });
+});

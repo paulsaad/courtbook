@@ -167,7 +167,7 @@ begin
   perform pg_temp.check_all(0);                                     -- C10 records both decisions
   update clubs set cancel_cutoff_hours = 0 where id = pg_temp.club();   -- the late one would no longer be late
   perform pg_temp.check_all(0);
-  update clubs set cancel_cutoff_hours = 200 where id = pg_temp.club(); -- the early one would now be late
+  update clubs set cancel_cutoff_hours = 168 where id = pg_temp.club(); -- the early one would now be late (0152: 168 h is the most a club may set)
   perform pg_temp.check_all(0);
   update clubs set cancel_cutoff_hours = 6 where id = pg_temp.club();
   if (select count(*) from cons_cancel where booking_id in (late, early)) <> 2 then insert into cons_fail values (0, 'D1', 'the two cancellations were not recorded'); end if;

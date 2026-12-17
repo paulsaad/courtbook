@@ -14,7 +14,7 @@ export const ITEM_WORDS: Record<string, string> = {
   hours: "Opening hours", courts: "Courts", prices: "A price for every start time", prices_unambiguous: "No overlapping prices",
   staff: "Staff", payment: "How players pay",
 };
-export type SetupLine = { key: string; label: string; ok: boolean | null; detail: string | null; where: "website" | "phone" };
+export type SetupLine = { key: string; label: string; ok: boolean | null; detail: string | null; where: "website" | "phone"; route?: string | null };
 export function setupLines(items: ReadinessItem[] | null, team: StaffMember[] | null, published: boolean): SetupLine[] {
   const lines: SetupLine[] = (items ?? []).map((i) => ({ key: i.item, label: ITEM_WORDS[i.item] ?? i.item, ok: i.ok, detail: i.detail, where: i.item === "hours" ? "phone" : "website" }));
   const owners = team === null ? null : team.filter((m) => m.role === "owner").length;
@@ -27,6 +27,18 @@ export function setupLines(items: ReadinessItem[] | null, team: StaffMember[] | 
 /** What an owner-only action says when the club has no owner yet (instead of a bare "forbidden"). */
 export const NO_OWNER_TEXT = "This club has no owner in MatchSlot yet, so owner-only actions (money corrections, money for any period, inviting managers) aren't available. MatchSlot assigns the first owner; ask your club's owner to contact MatchSlot.";
 
+/**
+ * 16 Dec night (Main's 0151, Paul's moderation policy): the owner row fails in two ways, told apart by the server's own
+ * detail. No owner at all (MatchSlot assigns the first one), or owners who all are suspended or closing their account:
+ * the club is then hidden at once, its bookings stay, and only an owner who can run it publishes it again.
+ */
+export const NO_ELIGIBLE_OWNER_TEXT = "Every owner of this club is suspended or closing their account, so the club is hidden from players. Bookings already made stay valid, and the team can still see and cancel them. Only an owner who can run the club can publish it again. Contact MatchSlot support.";
+export function ownerNotice(rows: readonly { item: string; required: boolean; ok: boolean; detail: string | null }[]): { title: string; body: string } | null {
+  const r = rows.find((x) => x.item === "owner" && x.required && !x.ok);
+  if (!r) return null;
+  return /suspended or closing/.test(r.detail ?? "") ? { title: "No owner who can run the club", body: NO_ELIGIBLE_OWNER_TEXT } : { title: "No owner yet", body: NO_OWNER_TEXT };
+}
+
 /** WS11 (pilot campaign, draft 0153): the club's onboarding as the server derives it. */
 export const STATE_WORDS: Record<string, string> = {
   draft: "Just created: most of the setup is still to do",
@@ -38,9 +50,21 @@ export const STATE_WORDS: Record<string, string> = {
 };
 const MORE_WORDS: Record<string, string> = { owner: "Owner", cancellation: "Cancellation rule", grid: "Booking grid and lengths", description: "Description",
   photos: "Photos", facilities: "Facilities", sports: "Sports", weekly_schedule: "Weekly schedule", special_dates: "Special dates" };
-export function onboardingLines(rows: { item: string; required: boolean; ok: boolean; detail: string | null }[]): (SetupLine & { required: boolean })[] {
+/**
+ * 16 Dec (Paul's decision 3): where each setup item is changed on the phone. The club's name (verified by MatchSlot),
+ * the owner (assigned by MatchSlot) and photos (off for the pilot) are the only ones left off the phone.
+ */
+export const PHONE_ROUTE: Record<string, string> = {
+  hours: "/desk/hours", weekly_schedule: "/desk/hours", special_dates: "/desk/hours",
+  courts: "/desk/courts", sports: "/desk/courts",
+  prices: "/desk/prices", prices_unambiguous: "/desk/prices",
+  location: "/desk/club-info", contact: "/desk/club-info", description: "/desk/club-info", facilities: "/desk/club-info",
+  grid: "/desk/club-info", cancellation: "/desk/club-info",
+  staff: "/desk/team",
+};
+export function onboardingLines(rows: { item: string; required: boolean; ok: boolean; detail: string | null }[]): (SetupLine & { required: boolean; route?: string | null })[] {
   return rows.map((r) => ({ key: r.item, label: ITEM_WORDS[r.item] ?? MORE_WORDS[r.item] ?? r.item, ok: r.ok, detail: r.detail, required: r.required,
-    where: r.item === "hours" || r.item === "weekly_schedule" || r.item === "special_dates" ? "phone" as const : "website" as const }))
+    where: PHONE_ROUTE[r.item] ? "phone" as const : "website" as const, route: PHONE_ROUTE[r.item] ?? null }))
     .sort((a, b) => Number(b.required) - Number(a.required) || Number(a.ok) - Number(b.ok));
 }
 
@@ -75,7 +99,7 @@ export function setupStatus(state: string, missing: number, done: number): Setup
   const approval = approved ? "Approved by MatchSlot: yes" : state === "ready_for_review" ? "Approved by MatchSlot: not yet (ready for review)" : "Approved by MatchSlot: not yet";
   const setup = missing ? `Setup: ${missing} required item${missing > 1 ? "s" : ""} missing · ${done} in place` : `Setup: complete (${done} in place)`;
   const warning = state === "published" && missing > 0
-    ? `Players can see this club, but ${missing === 1 ? "a required item is" : `${missing} required items are`} missing. Fix ${missing === 1 ? "it" : "them"} on the website: until then the club cannot be published again if it is hidden.`
+    ? `Players can see this club, but ${missing === 1 ? "a required item is" : `${missing} required items are`} missing. Fix ${missing === 1 ? "it" : "them"} below: until then the club cannot be published again if it is hidden.`
     : null;
   return { visible, approval, setup, warning };
 }

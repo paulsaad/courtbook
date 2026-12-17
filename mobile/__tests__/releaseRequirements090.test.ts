@@ -33,18 +33,21 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     expect([...req.backend.functions].sort()).toEqual(sourceFunctions());
   });
 
-  it("required stage is s8 from Main's stage plan, including 0144 (s7 lacks it)", () => {
+  it("required stage is s9 = Main's s8 (with 0144 as 0149, s7 lacks it) + 0150 + 0151 + their hardening 0152", () => {
     const plan = fs.readFileSync(path.join(root, "..", req.backend.stage.plan), "utf8").split("\n")
       .filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.trim().split(/\s+/));
     const s8 = plan.find((p) => p[0] === "s8")!.slice(1), s7 = plan.find((p) => p[0] === "s7")!.slice(1);
-    // 15 Dec (#487): Main's plan names the drafts and is not rewritten by the promotion; in the numbered state each plan
-    // entry is mapped through the reviewed table (draft -> migration), so s8 must equal stage.drafts in either state
+    // 15 Dec (#487): Main's plan names the drafts and is not rewritten by the promotion; each plan entry is mapped
+    // through the reviewed table (draft -> migration). 16 Dec (s9, Main's rule on #510): 0150 and 0151 were numbered
+    // directly by Main, 0152 is their final hardening; the plan file (Main's tooling) still ends at s8.
     const rs = realStage();
-    expect(req.backend.stage.name).toBe("s8");
-    expect(req.backend.stage.drafts).toEqual(s8.map(rs.path));
+    const after = ["supabase/migrations/0150_club_applications.sql", "supabase/migrations/0151_staff_account_deletion.sql", "supabase/migrations/0152_club_reports_policy.sql", "supabase/migrations/0153_s9_internal_helper_grants.sql"];
+    expect(req.backend.stage.name).toBe("s9");
+    expect(req.backend.stage.drafts).toEqual([...s8.map(rs.path), ...after]);
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
     expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");
-    for (const f of s8) expect(fs.existsSync(path.join(root, "..", rs.path(f)))).toBe(true);
+    for (const f of [...s8.map(rs.path), ...after]) expect(fs.existsSync(path.join(root, "..", f))).toBe(true);
+    expect(req.backend.stage.reviewed.schema).toBe("5cccb8f848906d0a61a639596593ae17");
   });
 
   it("the contract is Main's 0.9.0 backend (#423 and its successors up to #467 club/090-c9), never #374's 0.8.0 commit", () => {
