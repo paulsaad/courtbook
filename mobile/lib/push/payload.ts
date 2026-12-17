@@ -2,11 +2,11 @@
  * Push payloads (CONTRACT-080 §5, plan §3.1). IDs only, never text: the lock screen shows the four generic D10 texts,
  * set by the server. Anything that does not match exactly is ignored (and opens nothing).
  *
- *   notice  {v:1, t:"n", id, r, k, b?, m?, p, g}
+ *   notice  {v:1, t:"n", id, r, k, b?, m?, a?, c?, p, g}   (a: club application id, c: club id; 17 Dec, account alerts)
  *   chat    {v:1, t:"c", m, s, p, g}
  *   sync    {v:1, t:"r", p, g, badge, clear:[{n, r} | {c, s}]}   (at most 50 clear items)
  */
-export type NoticePush = { t: "n"; id: string; r: number; k: string; b: string | null; m: string | null; p: string; g: number };
+export type NoticePush = { t: "n"; id: string; r: number; k: string; b: string | null; m: string | null; p: string; g: number; a?: string | null; c?: string | null };
 export type ChatPush = { t: "c"; m: string; s: number; p: string; g: number };
 export type ClearItem = { n: string; r: number } | { c: string; s: number };
 export type SyncPush = { t: "r"; p: string; g: number; badge: number; clear: ClearItem[] };
@@ -30,8 +30,10 @@ export function parsePush(raw: unknown): Push | null {
     if (!str(d.id) || r === null || !str(d.k)) return null;
     const b = d.b == null ? null : str(d.b) ? d.b : undefined;
     const m = d.m == null ? null : str(d.m) ? d.m : undefined;
-    if (b === undefined || m === undefined) return null;
-    return { t: "n", id: d.id, r, k: d.k, b, m, p: d.p, g };
+    const a = d.a == null ? null : str(d.a) ? d.a : undefined;
+    const c = d.c == null ? null : str(d.c) ? d.c : undefined;
+    if (b === undefined || m === undefined || a === undefined || c === undefined) return null;
+    return { t: "n", id: d.id, r, k: d.k, b, m, a, c, p: d.p, g };
   }
   if (d.t === "c") {
     const s = num(d.s);
@@ -71,11 +73,16 @@ export function parseProofPush(raw: unknown): ProofPush | null {
   return { t: "v", i: d.i.toLowerCase(), n: d.n };
 }
 
+/** 17 Dec: the club application kinds (the decision to the applicant; a submission to MatchSlot's administrators). */
+export const APPLICATION_DECISION_KIND = "club_application";
+export const APPLICATION_SUBMITTED_KIND = "club_application_submitted";
 /** Booking kinds open the booking; game kinds the game (a join request with its requests in view); unknown → the Bell. */
 const BOOKING_KINDS = new Set(["booking_confirmed", "booking_changed", "booking_cancelled", "booking_cancelled_platform"]);
 export type PushTarget =
   | { pathname: "/booking/[id]" | "/game/[id]" | "/chat/[id]"; params: { id: string; focus?: "requests" } }
-  | { pathname: "/activity" | "/" | "/bookings"; params?: undefined };
+  | { pathname: "/activity" | "/" | "/bookings" | "/club-applications"; params?: undefined }
+  | { pathname: "/club-applications/[id]"; params: { id: string; from: "notice" } }
+  | { pathname: "/desk"; params: { club: string } };
 
 /**
  * Where a tap goes (plan §3.3). Another account's payload (p ≠ the signed-in id, or nobody signed in) opens Home and
@@ -89,6 +96,17 @@ export function pushTarget(push: Push | null, signedIn: string | null): PushTarg
   if (push.b !== null && !UUID.test(push.b)) push = { ...push, b: null };
   if (push.m !== null && !UUID.test(push.m)) push = { ...push, m: null };
   if (push.k === "booking_cancelled_platform") return { pathname: "/bookings" };
+  // 17 Dec (Paul: lock-screen alerts for club applications, generic text, authenticated destinations). The same places
+  // as the Bell row (lib/activity noticeTarget): a decision on the reader's application opens the club's workspace once
+  // approved (the workspace shows a club only if the server's my_clubs lists it), else that application (read again from
+  // the server, RLS: the applicant only), else the list. A new application for MatchSlot's administrators opens the
+  // Bell, whose row links to the website review page (administrators sign in there; no admin screen in the app).
+  if (push.k === APPLICATION_DECISION_KIND) {
+    if (push.c && UUID.test(push.c)) return { pathname: "/desk", params: { club: push.c } };
+    if (push.a && UUID.test(push.a)) return { pathname: "/club-applications/[id]", params: { id: push.a, from: "notice" } };
+    return { pathname: "/club-applications" };
+  }
+  if (push.k === APPLICATION_SUBMITTED_KIND) return { pathname: "/activity" };
   // P1 (7 Dec): booking notices open the booking, also a game's booking; without its id, Bookings (never the game)
   if (BOOKING_KINDS.has(push.k)) return push.b ? { pathname: "/booking/[id]", params: { id: push.b } } : { pathname: "/bookings" };
   if (push.m) return push.k === "join_request"

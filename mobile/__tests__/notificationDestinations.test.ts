@@ -13,7 +13,7 @@ const KINDS = ["booking_cancelled", "booking_cancelled_platform", "booking_chang
   "court_lost", "court_resolved", "join_accepted", "join_declined", "join_request", "match_cancelled", "match_full_waiting",
   "match_message", "photo_approved", "photo_declined", "player_joined", "player_left", "player_removed"];
 const bell = (k: string, m: string | null, b: string | null) => { const t = noticeTarget({ kind: k, match_id: m, booking_id: b }); return t ? `${t.pathname}${"id" in t.params ? ` ${t.params.id === G ? "G" : "B"}` : ""}` : "none"; };
-const push = (k: string, m: string | null, b: string | null) => { const t = pushTarget(parsePush({ v: 1, t: "n", id: "n1", r: 1, k, b, m, p: ME, g: 1 }), ME); return `${t.pathname}${t.params ? ` ${t.params.id === G ? "G" : "B"}${t.params.focus ? " requests" : ""}` : ""}`; };
+const push = (k: string, m: string | null, b: string | null) => { const t = pushTarget(parsePush({ v: 1, t: "n", id: "n1", r: 1, k, b, m, p: ME, g: 1 }), ME); const q = (t.params ?? {}) as { id?: string; focus?: string }; return `${t.pathname}${t.params ? ` ${q.id === G ? "G" : "B"}${q.focus ? " requests" : ""}` : ""}`; };
 
 test("the Bell's destination for every kind (game id / booking id / both / none)", () => {
   const table = Object.fromEntries(KINDS.map((k) => [k, [bell(k, G, null), bell(k, null, B), bell(k, G, B), bell(k, null, null)]]));

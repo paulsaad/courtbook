@@ -1,5 +1,5 @@
 import { useMemo, useRef, type ReactNode } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../lib/pullRefresh";
 import { router, Stack } from "expo-router";
 import { Text } from "../components/Text";
@@ -9,6 +9,8 @@ import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
 import { noticeGameLine, noticeParts, noticeTarget, noticeText, kindIcon, relativeTime, useActivity, type Notice } from "../lib/activity";
 import { useSeenScreen } from "../lib/seenScreen";
+import { installedVariant } from "../lib/appIdentity";
+import { API_ORIGIN } from "../lib/apiOrigins";
 import { rowRegion } from "../lib/seenMap";
 import { useAgenda } from "../lib/bookings";
 import { color, font, radius, space, TOUCH, elevation } from "../lib/theme";
@@ -62,10 +64,12 @@ export default function Activity() {
 }
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
+/** This app's own website (fixed per installed app, lib/apiOrigins): where an administrator reviews a new application. */
+const WEBSITE: string | null = installedVariant ? API_ORIGIN[installedVariant] : null;
 
 export function ActivityRow({ n, now, unread = !n.read_at, game = null }: { n: Notice; now?: Date; unread?: boolean; game?: string | null }) {
   const when = relativeTime(n.created_at, now);
-  const target = noticeTarget(n);
+  const target = noticeTarget(n, WEBSITE);
   const parts = noticeParts(n);
   const inner = (
     <>
@@ -77,13 +81,14 @@ export function ActivityRow({ n, now, unread = !n.read_at, game = null }: { n: N
         {game ? <Text variant="secondary" testID={`notice-game-${n.id}`}>{game}</Text> : null}
         <Text variant="caption">{target ? `${when} · ${target.hint}` : when}</Text>
       </View>
-      {noticeTarget(n) ? <Icon name="chevronRight" size={20} color={color.muted} /> : null}
+      {target ? <Icon name="chevronRight" size={20} color={color.muted} /> : null}
     </>
   );
   const label = `${unread ? "Unread. " : ""}${noticeText(n)}${game ? `, ${game}` : ""}, ${when}`;
   return target ? (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={target.hint}
-               onPress={() => (target.pathname === "/bookings" ? router.push("/bookings") : router.push({ pathname: target.pathname, params: target.params }))}
+               onPress={() => (target.pathname === "external" ? void Linking.openURL(target.url).catch(() => {})
+                 : target.pathname === "/bookings" ? router.push("/bookings") : router.push({ pathname: target.pathname, params: target.params }))}
                style={({ pressed }) => [styles.row, unread && styles.rowUnread, pressed && { opacity: 0.85 }]} testID={`notice-${n.id}`}>
       {inner}
     </Pressable>
