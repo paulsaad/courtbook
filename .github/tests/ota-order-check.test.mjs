@@ -77,6 +77,22 @@ test("Expo's hash and the message disagree: refused", () => assert.equal(code([p
 test("message only (no hash), as before: still works", () => assert.equal(code([pub(c1, "2026-12-10T00:00:00Z", { hash: null })], c2), 0));
 test("a misleading message cannot hide the recorded commit", () =>
   assert.equal(code([pub(c2, "2026-12-10T00:00:00Z", { message: "0.9.9 newest" })], c1), 1));
+// Paul (17 Dec night): the check reads the FINAL, workflow-generated reference ("<note> [<branch>@<sha7>]", appended last
+// by the publish step), even when the update's description contains another reference before it
+test("a description with another reference: the final workflow reference is the one read (Expo's hash present)", () =>
+  assert.equal(code([pub(c1, "2026-12-10T00:00:00Z", { message: `see [main@${c2.slice(0, 7)}] notes [int/pilot-26nov-staging@${c1.slice(0, 7)}]` })], c2), 0));
+test("a description with another reference: the final workflow reference is the one read (no hash)", () => {
+  // the earlier reference names c2; reading it would make c1 look older than the published update and refuse
+  const p = pub(c1, "2026-12-10T00:00:00Z", { hash: null, message: `revert of [int/pilot-26nov-staging@${c2.slice(0, 7)}] [int/pilot-26nov-staging@${c1.slice(0, 7)}]` });
+  assert.equal(code([p], c1), 0);
+  // and the other way round: the final reference names c2, so publishing c1 (older) is refused
+  const q = pub(c2, "2026-12-10T00:00:00Z", { hash: null, message: `follows [int/pilot-26nov-staging@${c1.slice(0, 7)}] [int/pilot-26nov-staging@${c2.slice(0, 7)}]` });
+  assert.equal(code([q], c1), 1);
+});
+test("the publish step appends the workflow reference last, after any description", () => {
+  const wf = readFileSync(resolve(import.meta.dirname, "../workflows/mobile-update.yml"), "utf8");
+  assert.match(wf, /msg="\$\{MESSAGE:-\$\(git log -1 --pretty=%s\)\} \[\$\{GITHUB_REF_NAME\}@\$\{GITHUB_SHA::7\}\]"/);
+});
 test("a commit not in this history: refused", () => assert.equal(code([pub("abcdef1234567890abcdef1234567890abcdef12", "2026-12-10T00:00:00Z")], c2), 1));
 test("a view that lists another group's update, or another runtime: refused", () => {
   const a = pub(c1, "2026-12-10T00:00:00Z"); a.view[0].group = uuid(); assert.equal(code([a], c2), 1);
