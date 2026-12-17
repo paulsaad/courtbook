@@ -28,7 +28,7 @@ export default async function AdminDashboard() {
       {!!counts.applications && (
         <Link href="/admin/applications?s=submitted" data-testid="applications-banner"
           className="flex items-center justify-between gap-3 rounded-2xl border-2 border-cedar bg-cedar/5 p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
-          <span>
+          <span className="min-w-0">
             <span className="block text-lg font-semibold text-ink">{counts.applications === 1 ? "1 club application is waiting" : `${counts.applications} club applications are waiting`}</span>
             <span className="block text-sm text-muted">New clubs and ownership claims to review</span>
           </span>
