@@ -233,6 +233,12 @@ export type NoticeTarget =
  */
 export const APPLICATION_NOTICE_KIND = "club_application";
 export const APPLICATION_SUBMITTED_NOTICE_KIND = "club_application_submitted";
+/** Administrator-only notices and the website page that handles each (0116, 0117, 0119). */
+export const ADMIN_WEB_PAGES: Readonly<Record<string, string>> = {
+  coach_reported: "/admin/reports",
+  photo_reported: "/admin/reports",
+  notice_delivery_failed: "/admin/notices",
+};
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Photo decisions (0111) open Profile, where the photo's current state is read from the server (never from the notice). */
@@ -248,6 +254,10 @@ export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id
       ? { pathname: "external", url: `${website}/admin/applications/${n.application_id}`, params: {}, hint: "Opens the review on the website" }
       : null;
   }
+  // 18 Dec: the other notices only MatchSlot's administrators receive (a reported coach or photo, a notice that could not
+  // be delivered). Their pages exist only on the website, behind its administrator sign-in.
+  const adminPage = ADMIN_WEB_PAGES[n.kind];
+  if (adminPage) return website ? { pathname: "external", url: `${website}${adminPage}`, params: {}, hint: "Opens it on the website" } : null;
   if (n.kind === APPLICATION_NOTICE_KIND) {
     if (n.club_id) return { pathname: "/desk", params: { club: n.club_id }, hint: "Opens your club workspace" };
     if (n.application_id) return { pathname: "/club-applications/[id]", params: { id: n.application_id, from: "notice" }, hint: "Opens your application" };
@@ -320,6 +330,7 @@ export function kindIcon(kind: string): IconName {
     case "join_request": case "player_joined": return "players";
     case "join_accepted": case "photo_approved": return "check";
     case "club_application": case "club_application_submitted": return "court";
+    case "coach_reported": case "photo_reported": case "notice_delivery_failed": return "bell";
     case "join_declined": case "player_removed": case "match_cancelled": case "photo_declined": case "booking_cancelled_platform": case "booking_cancelled": return "close";
     case "booking_confirmed": return "check";
     case "booking_changed": return "clock";

@@ -76,6 +76,8 @@ export function parseProofPush(raw: unknown): ProofPush | null {
 /** 17 Dec: the club application kinds (the decision to the applicant; a submission to MatchSlot's administrators). */
 export const APPLICATION_DECISION_KIND = "club_application";
 export const APPLICATION_SUBMITTED_KIND = "club_application_submitted";
+/** 18 Dec: administrator-only notices; the tap opens the Bell, whose row links to the website page (lib/activity). */
+const ADMIN_KINDS = new Set(["coach_reported", "photo_reported", "notice_delivery_failed"]);
 /** Booking kinds open the booking; game kinds the game (a join request with its requests in view); unknown → the Bell. */
 const BOOKING_KINDS = new Set(["booking_confirmed", "booking_changed", "booking_cancelled", "booking_cancelled_platform"]);
 export type PushTarget =
@@ -106,7 +108,7 @@ export function pushTarget(push: Push | null, signedIn: string | null): PushTarg
     if (push.a && UUID.test(push.a)) return { pathname: "/club-applications/[id]", params: { id: push.a, from: "notice" } };
     return { pathname: "/club-applications" };
   }
-  if (push.k === APPLICATION_SUBMITTED_KIND) return { pathname: "/activity" };
+  if (push.k === APPLICATION_SUBMITTED_KIND || ADMIN_KINDS.has(push.k)) return { pathname: "/activity" };
   // P1 (7 Dec): booking notices open the booking, also a game's booking; without its id, Bookings (never the game)
   if (BOOKING_KINDS.has(push.k)) return push.b ? { pathname: "/booking/[id]", params: { id: push.b } } : { pathname: "/bookings" };
   if (push.m) return push.k === "join_request"

@@ -69,3 +69,17 @@ describe("Android channel", () => {
     });
   });
 });
+
+describe("18 Dec: administrator-only notices open their website page", () => {
+  const SITE2 = "https://staging.matchslot.app";
+  it.each([["coach_reported", "/admin/reports"], ["photo_reported", "/admin/reports"], ["notice_delivery_failed", "/admin/notices"]])("%s → %s", (kind, page) => {
+    expect(noticeTarget({ kind, match_id: null }, SITE2)).toMatchObject({ pathname: "external", url: `${SITE2}${page}` });
+    expect(noticeTarget({ kind, match_id: null }, null)).toBeNull();
+    expect(pushTarget(parsePush(n({ k: kind })), ME)).toEqual({ pathname: "/activity" });
+    expect(pushTarget(parsePush(n({ k: kind, p: OTHER })), ME)).toEqual({ pathname: "/" });
+  });
+  it("an unknown kind never opens unrelated content: the Bell for a push, no link in the Bell", () => {
+    expect(pushTarget(parsePush(n({ k: "something_new" })), ME)).toEqual({ pathname: "/activity" });
+    expect(noticeTarget({ kind: "something_new", match_id: null }, SITE2)).toBeNull();
+  });
+});
