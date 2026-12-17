@@ -34,8 +34,7 @@ q "insert into payments (booking_id, club_id, provider, amount_usd, fee_usd, tot
 q "insert into platform_fault_cancellations (booking_id, admin_id, note, booking_was) values ('$L3', '$ADM', 'legacy', 'confirmed') returning 1" >/dev/null
 expect "P0 four 0.8.0-era cancellations inside the cut-off ($CUT h), no cause column yet" "$(q "select count(*) from bookings where id::text like 'dddddddd-%' and status = 'cancelled'")" "4"
 
-. supabase/tests/club090/draft_map.sh   # WS12: the drafts are read through their numbered files (0137, 0138)
-for draft in $(draft_file supabase/drafts/0141_club_money.sql) $(draft_file supabase/drafts/0142_club_portal_reads.sql); do
+for draft in supabase/drafts/0141_club_money.sql supabase/drafts/0142_club_portal_reads.sql; do
   $PSQL -X -q -v ON_ERROR_STOP=1 -d $DB -1 -f "$draft" >/dev/null 2>&1 || { echo "applying $draft failed"; $PSQL -X -q -d $DB -1 -f "$draft" 2>&1 | grep -m3 ERROR; exit 1; }
 done
 cause() { q "select coalesce(cancelled_cause, 'not recorded') from bookings where id = '$1'"; }

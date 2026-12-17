@@ -71,11 +71,11 @@ describe("website Delete my account (0086)", () => {
     finish(new Response(JSON.stringify({ closed: true }), { status: 200 }));
     await waitFor(() => expect(assign).toHaveBeenCalled());
   });
-  it("a club role that changed during the close (staff_role): asked to try again, nothing else happens", async () => {
+  it("staff: the refusal is shown, nothing else happens", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "staff_role" }), { status: 409 }));
     await openConfirm();
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/club role changed while we were closing your account, so nothing was changed\. Please try again\./);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/staff at a club.*Contact MatchSlot support/);
     expect(signOut).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
   });

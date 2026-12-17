@@ -77,7 +77,7 @@ chk "S3a 1 h × \$30 cancelled by the player 2 h ahead (cut-off 6 h): 3000 owed"
 B=$(as $REC "select staff_book('$CL', '$CB', $(at 3 10:00), $(at 3 11:00), 'Early canceller', null)")
 as $REC "select club_cancel_booking('$B', false)" >/dev/null
 chk "S3b the same three days ahead: nothing owed"                                    "$(m $B)" "0 0 0 0 0 0 0"
-q "update clubs set cancel_cutoff_hours = 168 where id = '$CL'" >/dev/null
+q "update clubs set cancel_cutoff_hours = 200 where id = '$CL'" >/dev/null
 chk "S3c the club's cut-off changes afterwards: the early cancellation still owes nothing (decided when cancelled)" "$(m $B)" "0 0 0 0 0 0 0"
 q "update clubs set cancel_cutoff_hours = 6 where id = '$CL'" >/dev/null
 

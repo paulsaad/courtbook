@@ -68,7 +68,5 @@ export async function POST(request: Request) {
   } catch {
     await report("deletionStepFailed", "account", { code: "exception" });
   }
-  // 0151: a club's only owner waits for MatchSlot's hand-over; the page says so (a count, nothing else)
-  const handovers = Math.max(0, Number((closed.data as { handovers?: unknown } | null)?.handovers ?? 0) || 0);
-  return NextResponse.json({ closed: true, appleRevoked, handovers });
+  return NextResponse.json({ closed: true, appleRevoked });
 }

@@ -4,7 +4,7 @@ import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import {
   CLOSE_FAILED, closeMyAccount, legacyRequestText, passwordAndClose, REAUTH_TEXT, REAUTH_UNREACHABLE, sendReauthCode, verifyAndClose,
-  CLOSED_TEXT, HANDOVER_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE, type CloseResult,
+  CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE, type CloseResult,
 } from "../lib/accountClosing";
 import { color, font, radius, space, text, MAX_FONT_SCALE, elevation } from "../lib/theme";
 import {
@@ -40,7 +40,7 @@ export function DeleteAccount() {
   const [problem, setProblem] = useState<string | null>(null);
   const [codeFor, setCodeFor] = useState<string | null>(null);
   const [code, setCode] = useState("");
-  // E1 (on by default since 16 Dec; EXPO_PUBLIC_APPLE_DELETION=0 turns it off): Apple-linked accounts confirm with Apple; the email code is
+  // E1 (draft, OFF unless EXPO_PUBLIC_APPLE_DELETION=1): Apple-linked accounts confirm with Apple; the email code is
   // the fallback, and then the same server call. Off: everything below works exactly as before.
   const [appleOn, setAppleOn] = useState(false);
   const [fallbackIntent, setFallbackIntent] = useState<string | null>(null);
@@ -51,9 +51,9 @@ export function DeleteAccount() {
   useEffect(() => {
     let live = true;
     supabase.rpc("my_account_deletion").then(({ data, error }) => { if (live) setMine(error ? undefined : ((data as Mine) ?? null)); });
-    // on iOS unless the kill switch is set ("0"): then this screen makes exactly the calls it made before E1
-    if (process.env.EXPO_PUBLIC_APPLE_DELETION !== "0" && Platform.OS === "ios") {
-      Promise.resolve().then(() => supabase.auth.getUser()).then(({ data }) => {   // never throws into the render
+    // only when the switch is on: with it off, this screen makes exactly the calls it made before E1
+    if (process.env.EXPO_PUBLIC_APPLE_DELETION === "1" && Platform.OS === "ios") {
+      supabase.auth.getUser().then(({ data }) => {
         if (live) setAppleOn(appleDeletionOn(process.env.EXPO_PUBLIC_APPLE_DELETION, Platform.OS, data.user) && !!nativeAppleDeletionDeps());
       }).catch(() => undefined);
     }
@@ -72,7 +72,7 @@ export function DeleteAccount() {
   const who = closing;
   const done = async (r: CloseResult) => {
     // a failed removal keeps the account's marker, retried at the next start (review 8 Dec, finding 2)
-    if (r.ok) { if (who && await forgetAccountOnPhone(who)) await clearClosing(who); setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, r.handovers ? `${CLOSED_TEXT}\n\n${HANDOVER_TEXT}` : CLOSED_TEXT); return; }
+    if (r.ok) { if (who && await forgetAccountOnPhone(who)) await clearClosing(who); setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, CLOSED_TEXT); return; }
     // gate 5: nothing was written (refused, a fresh sign-in needed) → the marker goes; an unknown outcome keeps it
     if (who && ("reauth" in r || r.message !== CLOSE_FAILED)) await clearClosing(who);
     if ("reauth" in r) { await askReauth(); return; }
@@ -83,7 +83,7 @@ export function DeleteAccount() {
       case "closed":
         if (who && await forgetAccountOnPhone(who)) await clearClosing(who);   // a failed removal keeps the marker
         setCodeFor(null); setFallbackIntent(null);
-        Alert.alert(CLOSED_TITLE, [CLOSED_TEXT, o.handovers ? HANDOVER_TEXT : null, o.revocation === "done" ? null : REVOCATION_NOTE].filter(Boolean).join("\n\n")); return;
+        Alert.alert(CLOSED_TITLE, o.revocation === "done" ? CLOSED_TEXT : `${CLOSED_TEXT}\n\n${REVOCATION_NOTE}`); return;
       case "use_fallback": {
         setFallbackIntent(o.intent);
         const sent = await sendReauthCode(supabase.auth);

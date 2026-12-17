@@ -13,13 +13,10 @@ anon() { $PSQL -X -q -At -d $T -c "set role anon;" -c "$1" 2>&1 | sed 's/^.*ERRO
 n=0; f=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else f=$((f+1)); echo "FAIL $1: wanted [$3], got [$2]"; fi; }
 # the functions the three drafts create (names from the files themselves)
-. supabase/tests/club090/draft_map.sh   # WS12: the three drafts as numbered 0136-0138; an empty list stops the suite
-FILES3="$(draft_file supabase/drafts/0140_club_roles.sql) $(draft_file supabase/drafts/0141_club_money.sql) $(draft_file supabase/drafts/0142_club_portal_reads.sql)" || exit 3
-FNS=$(grep -ohE '^create or replace function [a-z_0-9]+' $FILES3 | awk '{print $5}' | sort -u | paste -sd, | sed "s/,/','/g")
+FNS=$(grep -ohE '^create or replace function [a-z_0-9]+' supabase/drafts/0140_club_roles.sql supabase/drafts/0141_club_money.sql supabase/drafts/0142_club_portal_reads.sql | awk '{print $5}' | sort -u | paste -sd, | sed "s/,/','/g")
 TABLES="'cash_sessions','club_ledger','club_access_log','club_invitations','club_ownership_transfers'"
 PLAYER=c9000000-0000-4000-8000-00000000a006; REC=c9000000-0000-4000-8000-00000000a003; CED=c9000000-0000-4000-8000-0000000c0001
 
-chk "A0 the three drafts' functions are read (numbered 0136-0138): $(echo "$FNS" | tr -cd , | wc -c | awk '{print $1+1}') names" "$( [ "$(echo "$FNS" | tr -cd , | wc -c)" -ge 20 ] && echo yes)" "yes"
 chk "A1 every draft function that is SECURITY DEFINER pins its search_path" \
   "$(q "select coalesce(string_agg(proname, ','), 'none') from pg_proc where proname in ('$FNS') and prosecdef and not coalesce(proconfig::text like '%search_path=%', false)")" "none"
 chk "A2 no draft function is executable by anon" \

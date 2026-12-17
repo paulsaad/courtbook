@@ -15,7 +15,7 @@
     "minMigration": "0135",
     "_minMigration": "The last NUMBERED migration this release sits on (staging is recorded at 0135). It is not sufficient on its own: club mode also needs every draft in 'stage' below.",
     "stage": {
-      "name": "s9",
+      "name": "s8",
       "plan": "supabase/tests/club090/stage_plan.txt",
       "drafts": [
         "supabase/migrations/0136_club_roles.sql",
@@ -31,11 +31,7 @@
         "supabase/migrations/0146_club_customers.sql",
         "supabase/migrations/0147_desk_history.sql",
         "supabase/migrations/0148_club_onboarding.sql",
-        "supabase/migrations/0149_internal_helper_grants.sql",
-        "supabase/migrations/0150_club_applications.sql",
-        "supabase/migrations/0151_staff_account_deletion.sql",
-        "supabase/migrations/0152_club_reports_policy.sql",
-        "supabase/migrations/0153_s9_internal_helper_grants.sql"
+        "supabase/migrations/0149_internal_helper_grants.sql"
       ],
       "numbered": true,
       "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
@@ -43,7 +39,7 @@
       "finalHardening": "internal_helper_grants",
       "_finalHardening": "The stage's last migration must be the internal-helper grants hardening (draft 0144 today): a stage without the final permission hardening is refused (config/backendStage.js).",
       "reviewed": {
-        "source": "16 Dec (s9): Main's #511 club/090-onboarding 2d04b1c8 (0150 with Aux's review fixes, 0151 = Aux's 0152 rev 2 + worker fix), table posted on #510; schema 62404b1e9b47d5f3f4e7a19776702045 (143 migrations, Main's local build, docs/club/090/backend-manifest-0150.json); sha256 of both files verified by Aux on #510 a69a1df8. Before: #467 club/090-c9 852f69d3 (successor of #463 c8 and #461 c7 a8a690c7): the only draft changed since #461 is 0153 (retired clubs: coach and club paths, fa807147); 0001–0135 unchanged. Aux's own attestation, 13 Dec (A+ successor): sha256 of each draft in this tree equal to docs/club/090/backend-manifest-090.json (attest.py verify PASS); 0001–0135 rebuilt from scratch and these 14 files applied one by one with psql -1 give schema fingerprint ae0d9b0491245be5e59a8613edd449c6, equal to Main's local_build for #463/#467. Earlier: #461 a8a690c7 attested 7fe3137f.",
+        "source": "#467 club/090-c9 852f69d3 (successor of #463 c8 and #461 c7 a8a690c7): the only draft changed since #461 is 0153 (retired clubs: coach and club paths, fa807147); 0001–0135 unchanged. Aux's own attestation, 13 Dec (A+ successor): sha256 of each draft in this tree equal to docs/club/090/backend-manifest-090.json (attest.py verify PASS); 0001–0135 rebuilt from scratch and these 14 files applied one by one with psql -1 give schema fingerprint ae0d9b0491245be5e59a8613edd449c6, equal to Main's local_build for #463/#467. Earlier: #461 a8a690c7 attested 7fe3137f.",
         "files": [
           {
             "draft": "supabase/drafts/0140_club_roles.sql",
@@ -114,58 +110,35 @@
             "draft": "supabase/drafts/0144_internal_helper_grants.sql",
             "migration": "supabase/migrations/0149_internal_helper_grants.sql",
             "sha256": "6fdf089f1b0ddb3ba9c7e07ad590b55f64745c4dc242fb7a397e9ab0d2493664"
-          },
-          {
-            "draft": "supabase/drafts/0150_club_applications.sql",
-            "migration": "supabase/migrations/0150_club_applications.sql",
-            "sha256": "9e3495444911f6b84a3e1537a6bfa17e69f9752d92a09754e7b5d10aef171231"
-          },
-          {
-            "draft": "supabase/drafts/0151_staff_account_deletion.sql",
-            "migration": "supabase/migrations/0151_staff_account_deletion.sql",
-            "sha256": "ca32a0a0aac7fd9fd542aaabc64b635ba973db4f2f9c3082c46bdef82742fd01"
-          },
-          {
-            "draft": "supabase/drafts/0152_club_reports_policy.sql",
-            "migration": "supabase/migrations/0152_club_reports_policy.sql",
-            "sha256": "1683355ff872f7300aa98f8681bbbb92f0ee216b6091b84cbaf469b84296476f"
-          },
-          {
-            "draft": "supabase/drafts/0153_s9_internal_helper_grants.sql",
-            "migration": "supabase/migrations/0153_s9_internal_helper_grants.sql",
-            "sha256": "a67a9b1004627d71169819cac907d77371f14f3e4b1b6445870571949da6b611"
           }
         ],
-        "schema": "5cccb8f848906d0a61a639596593ae17",
-        "schema_note": "Main's local build after s9 (0150-0153, 145 migrations): 5cccb8f8 (#511 2be2abb1, moderation policy and the deletion boundary, scripts/release/schema-fingerprint.sh)."
+        "schema": "ae0d9b0491245be5e59a8613edd449c6"
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
-        "migration": "supabase/migrations/0153_s9_internal_helper_grants.sql",
+        "migration": "supabase/migrations/0149_internal_helper_grants.sql",
         "internal": [
-          "club_name_key(text)",
-          "club_app_log(uuid,text,text,text)",
-          "club_app_admin()",
-          "club_application_missing(club_applications)",
-          "club_application_matches(uuid)",
-          "club_free_slug(text)",
-          "claim_admin_notifications(integer)",
-          "finish_admin_notification(uuid,uuid,boolean,text)",
-          "club_applications_erase_for(uuid)",
-          "club_applications_on_data_removed()",
-          "club_application_events_append_only()",
-          "club_applicant_problem(uuid)",
-          "club_applicant_check(uuid)",
-          "staff_leave_for_deletion(uuid,uuid,text,boolean)",
-          "staff_close_internal(uuid,text)",
-          "club_operational_owner_exists(uuid,uuid)",
-          "club_hide_without_owner(uuid,text,uuid)",
-          "account_suspensions_hide_clubs()"
+          "assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone)",
+          "club_can(uuid,integer)",
+          "club_member_can(uuid,integer)",
+          "club_member_rank_at_least(uuid,integer)",
+          "club_rank(uuid)",
+          "deletion_processing_active()",
+          "handle_new_user()",
+          "lock_courts(uuid[])",
+          "next_free_slot(uuid,sport)",
+          "payment_uncertainty_window()",
+          "phone_digits(text)",
+          "phone_digits_match(text,text)",
+          "phone_matches(text,text)",
+          "phone_query(text)",
+          "rank_of(text)",
+          "require_club_member_rank(uuid,integer)",
+          "require_club_rank(uuid,integer)",
+          "unread_conversation_count()"
         ]
       },
-      "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable.",
-      "_why_s9": "0150 (self-service club registration, review fixes folded in), 0151 (staff account deletion with ownership handover) and 0152 (their final permission hardening) are required by this app (Paul, 16 Dec).",
-      "_hardening_s9": "16 Dec (s9): the final hardening is 0152 (proposal for Main): the 15 helpers that 0150 and 0151 add lose EXECUTE for public, anon and authenticated, service_role keeps it, and the strict closing check names all 285 client functions. 0149 (the s8 hardening, 18 helpers) stays reviewed in the middle. Reason: the stage rule (config/backendStage.js) is part of the installed builds' native fingerprint, so the rule cannot change in 0.9.0; the stage must end with a hardening in the frozen rule's form."
+      "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
@@ -187,12 +160,8 @@
       "booking_quote",
       "cancel_account_deletion",
       "cancel_booking",
-      "claimable_clubs",
       "close_cash_session",
       "close_my_account",
-      "club_application_save",
-      "club_application_submit",
-      "club_application_withdraw",
       "club_booking_attendance",
       "club_booking_contacts",
       "club_booking_ledger",
@@ -220,7 +189,6 @@
       "club_recent_guests",
       "club_remove_member",
       "club_set_hours",
-      "club_set_published",
       "club_set_role",
       "club_slots",
       "club_staff_close",
@@ -267,8 +235,6 @@
       "my_booking_payment",
       "my_bookings_money",
       "my_cash_session",
-      "my_club_application",
-      "my_club_applications",
       "my_clubs",
       "my_coach_id",
       "my_conversations",
@@ -300,10 +266,7 @@
       "reserve_quoted",
       "revoke_club_invitation",
       "send_feedback",
-      "set_club_base_prices",
-      "set_club_contact",
       "set_club_favourite",
-      "set_club_venue",
       "set_last_area",
       "set_player_level",
       "set_playing_areas",
@@ -317,7 +280,6 @@
       "undo_arrived",
       "undo_no_show",
       "unread_notice_counts",
-      "update_club_settings",
       "void_reception_payment",
       "withdraw_booking_note",
       "withdraw_reschedule"

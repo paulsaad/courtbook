@@ -50,7 +50,7 @@ update profiles set name = 'Person ' || ltrim(right(id::text, 2), '0'), rules_ac
 update profiles set roles = '{player,admin}' where id = pg_temp.u(3);
 insert into club_staff (club_id, profile_id) values (pg_temp.club(), pg_temp.u(4));
 -- simulated payments, and a cutoff (200 h) that puts day 5 inside it and day 10 outside it
-update clubs set payment_mode = 'simulated', cancel_cutoff_hours = 168, booking_window_days = 14 where slug = 'batroun';
+update clubs set payment_mode = 'simulated', cancel_cutoff_hours = 200, booking_window_days = 14 where slug = 'batroun';
 
 create temp table f (k text primary key, id uuid);
 insert into f select 'b_out',  pg_temp.bk(pg_temp.u(1), 10, 2, 'confirmed');    -- paid, before the cutoff → refund due

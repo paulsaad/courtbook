@@ -66,6 +66,6 @@ describe("club onboarding panel (WS5, draft 0153)", () => {
   it("the club's own managers see the checklist but no MatchSlot decision", () => {
     render(<ClubOnboarding clubId="c" rows={rows("ready_for_review")} isAdmin={false} />);
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByText(/MatchSlot approves the club once; its owner then publishes it/)).toBeTruthy();   // 0150: the owner publishes
+    expect(screen.getByText(/MatchSlot approves and publishes the club/)).toBeTruthy();
   });
 });

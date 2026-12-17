@@ -23,7 +23,6 @@ import { startCrashReporting, wrapRoot } from "../lib/crash";
 import { color, font } from "../lib/theme";
 import { AgeGate } from "../components/AgeGate";
 import { WelcomeStep } from "../components/WelcomeStep";
-import { IntroChoice } from "../components/IntroChoice";
 import { useOnline } from "../lib/online";
 import { currentFault, subscribeFault } from "../lib/testFaults";
 import { WindowInsetsContext, screenInsets } from "../lib/insets";
@@ -98,15 +97,11 @@ export function Shell() {
               <Stack.Screen name="areas" options={{ title: "Where I play" }} />
               <Stack.Screen name="my-details" options={{ title: "Your details" }} />
               <Stack.Screen name="e2e-games" options={{ title: "" }} />
-              <Stack.Screen name="register-club" options={{ title: "Register a club" }} />
-              <Stack.Screen name="club-applications/index" options={{ title: "Club applications" }} />
-              <Stack.Screen name="club-applications/[id]" options={{ title: "Application" }} />
               <Stack.Screen name="desk" options={{ headerShown: false }} />   {/* club mode (0.9.0 Track B): its own stack */}
             </Stack>
             </BehindCover>
             <WelcomeStep />
             <AgeGate />
-            <IntroChoice />
           </View>
         </SafeAreaInsetsContext.Provider>
       </WindowInsetsContext.Provider>

@@ -23,9 +23,6 @@ export const APPLE_STOP_USING =
   "To finish, remove MatchSlot from your Apple ID: Settings → [your name] → Sign in with Apple → MatchSlot → Stop Using.";
 
 /** Review 23 Nov: closing needs a recent sign-in; a stale session gets an email code first (then the same confirmation). */
-/** 0151: shown after closing when the person was the only owner of a club. */
-export const HANDOVER_TEXT =
-  "You were the only owner of a club on MatchSlot. The club is hidden and takes no new bookings until MatchSlot hands it over to another owner; existing bookings stay. MatchSlot will contact you, then your account is deleted.";
 export const REAUTH_TEXT = "For your security, enter the sign-in code we've just emailed to";
 
 /**

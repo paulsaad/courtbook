@@ -92,10 +92,6 @@ describe("cancellation, outages and the fallback", () => {
     expect(await deleteWithFallback(f.d, "intent-for-A")).toEqual({ kind: "closed", revocation: "skipped" });
     expect(f.posts[0]).toEqual({ path: "/api/account/apple-delete", token: "token-A-main", body: { method: "fallback", intent: "intent-for-A" } });
   });
-  it("16 Dec: a website without the route (404 at the intent): the existing deletion flow is used; no Apple sheet", async () => {
-    const f = fake({ intent: { status: 404, body: null } });
-    expect(await deleteWithApple(f.d)).toEqual({ kind: "not_configured" });
-  });
   it("the server feature off (503 at the intent): the existing deletion flow is used; no Apple sheet", async () => {
     const f = fake({ intent: { status: 503, body: { error: "not_configured" } } });
     expect(await deleteWithApple(f.d)).toEqual({ kind: "not_configured" });
@@ -158,13 +154,13 @@ describe("answers from the server, including a lost one", () => {
 });
 
 describe("switch", () => {
-  it("16 Dec: on by default for an Apple-linked account on iOS; \"0\" is the kill switch; never on Android or without Apple", () => {
+  it("on only with EXPO_PUBLIC_APPLE_DELETION=1, on iOS, for an account with an Apple identity", () => {
     const apple = { identities: [{ provider: "email" }, { provider: "apple" }] };
-    expect(appleDeletionOn(undefined, "ios", apple)).toBe(true);
     expect(appleDeletionOn("1", "ios", apple)).toBe(true);
-    expect(appleDeletionOn("0", "ios", apple)).toBe(false);
-    expect(appleDeletionOn(undefined, "android", apple)).toBe(false);
-    expect(appleDeletionOn(undefined, "ios", { identities: [{ provider: "email" }] })).toBe(false);
-    expect(appleDeletionOn(undefined, "ios", null)).toBe(false);
+    expect(appleDeletionOn(undefined, "ios", apple)).toBe(false);
+    expect(appleDeletionOn("true", "ios", apple)).toBe(false);
+    expect(appleDeletionOn("1", "android", apple)).toBe(false);
+    expect(appleDeletionOn("1", "ios", { identities: [{ provider: "email" }] })).toBe(false);
+    expect(appleDeletionOn("1", "ios", null)).toBe(false);
   });
 });

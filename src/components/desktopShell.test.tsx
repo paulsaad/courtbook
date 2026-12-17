@@ -47,7 +47,7 @@ describe("player navigation", () => {
     expect(top.className).toMatch(/(^| )hidden( |$)/);
     expect(top.className).toContain("lg:block");
     const labels = [...top.querySelectorAll("nav a")].map((a) => a.getAttribute("aria-label") ?? a.textContent);
-    expect(labels).toEqual(["MatchSlot home", "Home", "Courts", "Find a game", "Bookings", "For clubs", "Notifications", "Messages"]);
+    expect(labels).toEqual(["MatchSlot home", "Home", "Courts", "Find a game", "Bookings", "Notifications", "Messages"]);
     // Profile, Account settings and Sign out are in the account menu (decision B)
     expect(top.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-label")).toMatch(/^Account/);   // a11y (WS11): the visible initials are part of the name
   });
@@ -79,7 +79,7 @@ describe("player navigation", () => {
     await waitFor(() => expect(container.querySelector("header")).toBeTruthy());
     expect([...container.querySelectorAll("nav.fixed.bottom-0 a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Home", "/"], ["Courts", "/courts"], ["Games", "/play"], ["Sign in", "/login"]]);
     const hrefs = [...container.querySelectorAll("header a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["#main", "/", "/", "/courts", "/play", "/for-clubs", "/login"]);
+    expect(hrefs).toEqual(["#main", "/", "/", "/courts", "/play", "/login"]);
   });
 
   it.each([
@@ -102,35 +102,22 @@ describe("player navigation", () => {
 });
 
 describe("staff and admin desktop bar", () => {
-  it("staff, a member (owner): overview, calendar, bookings, money, payments, reports, settings of that club, and a way back to the player side", () => {
-    const { container } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun Padel & Tennis Club" active="payments" viewer={{ kind: "member", rank: 3 }} />);
+  it("staff (0.9.0): overview, calendar, bookings, money, payments, reports, settings of that club, and a way back to the player side", () => {
+    const { container } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun Padel & Tennis Club" active="payments" />);
     expect(container.querySelector("header")!.className).toContain("lg:block");
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(["/", "/staff/batroun/overview", "/staff/batroun", "/staff/batroun/bookings", "/staff/batroun/money",
       "/staff/batroun/payments", "/staff/batroun/reports", "/staff/batroun/settings", "/me", "/profile"]);
     expect(screen.getByText("Payments").getAttribute("aria-current")).toBe("page");
   });
-  it("staff bar, the platform admin (not a member, D-A1): only the desk pages it can open (0.9.0 acceptance blocker, 15 Dec)", () => {
-    const { container } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun" active="calendar" viewer={{ kind: "admin" }} />);
-    const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/", "/staff/batroun", "/staff/batroun/payments", "/staff/batroun/settings", "/me", "/profile"]);
-  });
-  it("staff bar, viewer unknown (a read failed) or not given: the calendar only (reviewer, 16 Dec)", () => {
-    for (const viewer of [{ kind: "unknown" } as const, undefined]) {
-      const { container, unmount } = render(<WorkNav area="staff" slug="batroun" clubName="Batroun" active="calendar" viewer={viewer} />);
-      const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-      expect(hrefs).toEqual(["/", "/staff/batroun", "/me", "/profile"]);
-      unmount();
-    }
-  });
-  it("admin (D9): phones get Dashboard and Profile only; desktop: Dashboard, the eight areas once each (0150: Applications), and Profile", () => {
+  it("admin (D9): phones get Dashboard and Profile only; desktop: Dashboard, the seven areas once each, and Profile", () => {
     const { container } = render(<WorkNav area="admin" active="reports" />);
     const [phone, desktop] = [...container.querySelectorAll("header")];
     expect(phone.className).toContain("lg:hidden");
     expect(desktop.className).toContain("lg:block");
     const hrefs = (h: Element) => [...h.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs(phone)).toEqual(["/", "/admin", "/profile"]);
-    expect(hrefs(desktop)).toEqual(["/", "/admin", "/admin/applications", "/admin/clubs", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices", "/profile"]);
+    expect(hrefs(desktop)).toEqual(["/", "/admin", "/admin/clubs", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices", "/profile"]);
     expect(new Set(hrefs(desktop)).size).toBe(hrefs(desktop).length);   // no destination twice
     expect(screen.getAllByText("Dashboard").every((a) => a.getAttribute("aria-current") === null)).toBe(true);
     cleanup();

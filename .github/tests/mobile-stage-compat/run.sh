@@ -76,10 +76,6 @@ plant() {  # plant <name> <file> <line to append> <expected text> <how: resolve|
 plant wrapper lib/safety.ts 'export const __planted = () => rpc("block_player", { p_wrong: 1 });' 'UNMAPPED wrapper call' resolve
 plant name lib/gameActions.ts 'export const __planted = { fn: "admin_suspend", args: {} };' 'UNACCOUNTED function name "admin_suspend"' resolve
 plant missing lib/games.ts 'export const __planted = () => supabase.rpc("planted_no_such_function", {});' 'planted_no_such_function' check
-# Paul (16 Dec): the 0.9.0 registration calls are read by the checker itself (no reviewed mapping): a call with a key the
-# function does not take, and one to a function the stage does not have, must each be caught there
-plant regkey lib/clubApplications.ts 'export const __planted = (c: RpcClient) => c.rpc("club_application_submit", { p_id: null, p_wrong: 1 });' 'p_wrong' check
-plant regfn lib/clubApplications.ts 'export const __planted = (c: RpcClient) => c.rpc("club_application_delete", { p_id: null });' 'club_application_delete' check
 echo "controls: all deliberately wrong app calls caught"
 
 bad=0

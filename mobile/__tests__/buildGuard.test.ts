@@ -312,11 +312,11 @@ describe("WS13 (12 Dec): harder numbered-database guard — inventory, names, du
   it("today's real requirements: refused (drafts), and they name the final hardening", () => {
     const real = require("../release/requirements.json");
     expect(real.backend.stage.finalHardening).toBe(H);
-    expect(real.backend.stage.drafts[real.backend.stage.drafts.length - 1]).toContain(H);   // s9: 0152, the s9 hardening
+    expect(real.backend.stage.drafts[real.backend.stage.drafts.length - 1]).toContain(H);
     // 15 Dec (#487): by the tree's stage; numbered must pass the full guard with the repository REQUIRED (inventory,
     // names, order, bytes, final hardening last)
     if (realStage().state === "drafts") expect(() => cbs13(real, { migrations: repoMigrations(pathWs13.join(__dirname, "..", "..")) })).toThrow(/not numbered yet/);
-    else { const root = pathWs13.join(__dirname, "..", ".."); expect(cbs13(real, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0153" }); }
+    else { const root = pathWs13.join(__dirname, "..", ".."); expect(cbs13(real, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0149" }); }
   });
   it("the repository's real migrations are read (sanity: 0135 is the numbered base and present)", () => {
     const list = repoMigrations(pathWs13.join(__dirname, "..", ".."))!;
@@ -393,12 +393,9 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     expect(st.reviewed.files.map((f: Record<string, string>) => f[key])).toEqual(st.drafts);
     for (const f of st.reviewed.files) expect(sha256(fs.readFileSync(path.join(repo, f[key as "draft"])))).toBe(f.sha256);
     if (rs.state === "numbered") for (const f of st.reviewed.files) expect(fs.existsSync(path.join(repo, f.draft))).toBe(false);
-    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 18 }, (_, i) => String(136 + i).padStart(4, "0")));
-    // s9 (16 Dec): the final hardening is 0152 (the 15 helpers 0150 and 0151 add); 0149's 18 stay reviewed in the middle
-    expect(st.hardening.migration).toBe("supabase/migrations/0153_s9_internal_helper_grants.sql");
-    expect(st.hardening.internal).toHaveLength(18);   // 16 Dec night (#511 83ead7a4): + the 3 helpers of the owner-suspension policy
-    expect(st.hardening.internal).toContain("staff_close_internal(uuid,text)");
-    expect(st.hardening.internal).toContain("account_suspensions_hide_clubs()");
+    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 14 }, (_, i) => String(136 + i).padStart(4, "0")));
+    expect(st.hardening.internal).toHaveLength(18);   // #441 b65541aa: 0144 also revokes phone_digits_match (Main, 12 Dec)
+    expect(st.hardening.internal).toContain("phone_digits_match(text,text)");
   });
   it("promotion rehearsal: the drafts copied under their reviewed names, numbered: allowed by the real guard (repository required)", () => {
     const root = tmpRoot();
@@ -410,17 +407,12 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     const req = JSON.parse(JSON.stringify(real));
     req.backend.stage.numbered = true;
     req.backend.stage.drafts = req.backend.stage.reviewed.files.map((f: { migration: string }) => f.migration);
-    expect(cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0153" });
-    // s9 (16 Dec): the stage rule itself (config/backendStage.js) is frozen with the installed builds' fingerprint; a
-    // stage that does not END with its hardening is still refused by it
-    const noHard = JSON.parse(JSON.stringify(req)); noHard.backend.stage.drafts = noHard.backend.stage.drafts.slice(0, -1);
-    noHard.backend.stage.reviewed.files = noHard.backend.stage.reviewed.files.slice(0, -1);
-    expect(() => cbs13(noHard, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toThrow(/final permission hardening|final hardening|incomplete|not in the stage/);
+    expect(cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0149" });
     // the same with one byte changed in a middle file, or the drafts' own (unreviewed) numbering: refused
     fs.appendFileSync(path.join(root, req.backend.stage.drafts[6]), "\n");
     expect(() => cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toThrow(/is not the reviewed file/);
     const own = JSON.parse(JSON.stringify(real)); own.backend.stage.numbered = true;
     own.backend.stage.drafts = own.backend.stage.reviewed.files.map((f: { draft: string }) => f.draft.replace("supabase/drafts/", "supabase/migrations/"));
-    expect(() => cbs13(own, { migrations: null })).toThrow(/not in order|is missing|not the reviewed inventory|same migration number twice/);
+    expect(() => cbs13(own, { migrations: null })).toThrow(/not in order|is missing|not the reviewed inventory/);
   });
 });

@@ -43,8 +43,6 @@ import { device } from "../../lib/push/PushRoot";
 import { connectivity } from "../../lib/connectivityLive";
 import { pushOn } from "../../lib/push/switch";
 import { ClubEntry } from "../../components/desk/ClubEntry";
-import { ClubOwnerEntry } from "../../components/ClubOwnerEntry";
-import { LEGAL_PAGES, openLegalPage } from "../../lib/legal";
 
 /** O3 (plan §3.2): the one case where this phone cannot stop this account's notifications at once. */
 export const OFFLINE_SIGN_OUT = "You're offline. Notifications for this account may still reach this phone until it's back online. Sign out anyway?";
@@ -168,8 +166,8 @@ export default function Profile() {
             </Pressable>
           </View>
         </View>
-        {/* P2 (5 Dec): the photo is in the header; the contact phone is in Edit profile. WS3 (Paul, 15 Dec): connecting
-            Sign in with Apple is no longer a card here; it is under Account and privacy. */}
+        {/* P2 (5 Dec): the photo is in the header; the contact phone is in Edit profile. Only Apple sign-in (iPhone) keeps a card here. */}
+        <ConnectApple key={session.session.user.id} user={session.session.user} frame={styles.card} />
         </>
       )}
       {userId ? (
@@ -222,12 +220,6 @@ export default function Profile() {
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Help & Feedback</Text>
         <Icon name="chevronRight" size={20} color={color.muted} />
       </Pressable>
-      {/* WS7 (16 Dec): privacy policy and terms reachable in the app by everyone, not only at sign-in (store requirement) */}
-      <View style={styles.legal}>
-        {LEGAL_PAGES.filter((l) => l.key !== "delete-account").map((l) => (
-          <Button key={l.key} label={l.label} variant="quiet" onPress={() => void openLegalPage(l.url)} testID={`profile-legal-${l.key}`} />
-        ))}
-      </View>
       {session.status === "signed-in" ? (
         <>
           {/* Account and privacy: signing out everywhere, blocked players and deleting the account. */}
@@ -235,9 +227,6 @@ export default function Profile() {
           <View style={styles.card}>
             <Button label={SIGN_OUT_ALL.button} variant="secondary" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
             {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
-            {/* WS3 (Paul, 15 Dec): moved from the top of Profile. Same component and rules (lib/appleLink.ts): iPhone only,
-                hidden once Apple is connected; the link only ever adds Apple to the signed-in account. */}
-            <ConnectApple key={session.session.user.id} user={session.session.user} testID="profile-apple-link" />
           </View>
           {safety.available ? (
             <>
@@ -251,7 +240,6 @@ export default function Profile() {
       ) : null}
 
       {session.status === "signed-in" || TEST_BUILD ? <View style={{ marginTop: space.lg }}><ClubEntry /></View> : null}
-      {session.status === "signed-in" ? <View style={{ marginTop: space.md }}><ClubOwnerEntry /></View> : null}
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>About this app</Text>
       <View style={styles.card}>
         {build.map((row) =>
@@ -323,7 +311,6 @@ export default function Profile() {
 }
 
 const styles = StyleSheet.create({
-  legal: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.sm, marginTop: space.sm },
   who: { flexDirection: "row", alignItems: "center", gap: space.md },
   // Direction A+ (Paul, 13 Dec): the account card is a white card (was dark emerald); initials on the emerald tint
   avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },

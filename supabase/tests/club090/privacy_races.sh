@@ -60,16 +60,11 @@ reset_man; B=$(mk "W2 b")
 chk "W2b the membership removal first; the removal waits, then is refused; nothing removed" \
   "$(LS $OWN "select club_remove_member('$CED', '$MAN2')::text" $MAN2 "$(RMSQL $B)" | J | cut -d' ' -f1,3,4) $(NAME $B)" "True ERR forbidden W2 b"
 echo "== W3 ownership transfer (the owner becomes a manager while removing)"
-# 0151 (review 16 Dec night, N-4): the new owner must be eligible (e-mail confirmed, as real accounts are at sign-in, and
-# 18+ answered; the local fixture leaves both empty for some members)
-q "update auth.users set email_confirmed_at = now() where id in ('$OWN', '$MAN2')" >/dev/null
-q "update profiles set age_confirmed_at = coalesce(age_confirmed_at, now()), age_confirmed_via = coalesce(age_confirmed_via, 'web') where id in ('$OWN', '$MAN2')" >/dev/null
 reset_man
 TRANSFER() { q "insert into club_ownership_transfers (club_id, from_owner, to_profile, keep_previous_as, status, accepted_at) values ('$CED', '$1', '$2', 'manager', 'accepted', now()) returning id"; }
 B=$(mk "W3 a"); TR=$(TRANSFER $OWN $MAN2)
 chk "W3a the owner's removal first; the transfer's approval waits, then applies; recorded as the owner's" \
   "$(LS $OWN "$(RMSQL $B)" $ADM2 "select approve_ownership_transfer('$TR', true, 'race')" | J | cut -d' ' -f1,2) $(q "select processed_by_rank from customer_removal_requests where '$B' = any(booking_ids)")" "True removed owner"
-chk "W3a2 ... and the approval did apply after waiting (the new owner owns the club)" "$(q "select role from club_staff where club_id = '$CED' and profile_id = '$MAN2'")" "owner"
 B=$(mk "W3 b"); TR=$(TRANSFER $MAN2 $OWN)
 chk "W3b the transfer back first; the removal waits, then succeeds with the role the person has at that moment" \
   "$(LS $ADM2 "select approve_ownership_transfer('$TR', true, 'race')" $OWN "$(RMSQL $B)" | J | cut -d' ' -f1,3) $(q "select processed_by_rank from customer_removal_requests where '$B' = any(booking_ids)")" "True removed owner"

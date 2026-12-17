@@ -26,14 +26,7 @@ export default async function AdminReports({ searchParams }: { searchParams: Pro
   const { data, error } = await supabase.rpc("admin_reports", { p_status: status });
   // before migration 0074 the function does not exist: say so instead of failing
   const missing = !!error && (error.code === "PGRST202" || /admin_reports/.test(error.message ?? ""));
-  const listed = (data ?? []) as Report[];
-  // 0152: a club report is linked to the club's admin page by the report's own club id (admin_report_clubs), never by
-  // reading its text. Before 0152 the function is missing and no link is shown; any other failure stops the page.
-  const clubReports = listed.filter((r) => r.target_kind === "club").map((r) => r.id);
-  const clubsRes = clubReports.length ? await supabase.rpc("admin_report_clubs", { p_reports: clubReports }) : null;
-  const clubSlug = new Map(clubsRes && !(clubsRes.error && isMissingFunction(clubsRes.error))
-    ? ((loaded(clubsRes, "the reports").data ?? []) as { report_id: string; club_slug: string }[]).map((x) => [x.report_id, x.club_slug] as const) : []);
-  const reports = listed.map((r) => (r.target_kind === "club" ? { ...r, club_slug: clubSlug.get(r.id) ?? null } : r));
+  const reports = (data ?? []) as Report[];
   // 0075: how many players blocked each reported player (moderator history); left out before 0075
   const ids = [...new Set(reports.map((r) => r.profile_id).filter((x): x is string => !!x))];
   const { data: blocks } = ids.length ? loaded(await supabase.rpc("admin_blocks_received", { p_profiles: ids }), "the reports") : { data: null };

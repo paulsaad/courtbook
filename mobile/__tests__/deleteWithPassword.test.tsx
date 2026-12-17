@@ -72,7 +72,7 @@ describe("passwordAndClose", () => {
   });
   it("the database still decides: a refusal after the password is shown, not overridden", async () => {
     const pw = pwAuth(async () => signedIn());
-    await expect(passwordAndClose(pw, async () => err("staff_role"), phoneAuth(), "s@example.com", "x")).resolves.toEqual({ ok: false, message: expect.stringMatching(/club role changed while we were closing your account, so nothing was changed\. Please try again\./) });
+    await expect(passwordAndClose(pw, async () => err("staff_role"), phoneAuth(), "s@example.com", "x")).resolves.toEqual({ ok: false, message: expect.stringMatching(/staff at a club/) });
   });
   it("review 29 Nov: a password that signs in a DIFFERENT account closes nothing, and the original session is put back", async () => {
     const pw = pwAuth(async () => signedIn("someone-else"));

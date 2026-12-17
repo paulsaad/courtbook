@@ -7,7 +7,6 @@
 # --integrated (Main's + the app's tree): also Main's src tree, and, when the contract pins them, the integrated trees.
 # 15 Dec (WS14): the contract is read from CONTRACT_REF, an immutable reviewed commit (required; never the working tree,
 # never <ref>), and <ref> must carry exactly that contract blob: a candidate cannot authorize itself by rewriting it.
-# s9 (16 Dec): when the contract has backend.s9, the reviewed table is P12's 14 rows followed by Main's s9 manifest rows.
 # Independently of the contract: the reviewed table at <ref> must equal P12's, and the 0001–0135 digest must equal the
 # literal in Main's promote_090.sh at P12-independent <ref> when that script exists.
 #   CONTRACT_REF=<reviewed commit> bash scripts/release/release-verify.sh <ref> drafts|numbered [--integrated]
@@ -35,16 +34,6 @@ rowsP = [key(r) for r in json.loads(run("show", f"{P12}:mobile/release/requireme
 rowsR = [key(r) for r in json.loads(run("show", f"{R}:{k['backend']['manifest']}").stdout or b'{"files":[]}')["files"]]
 ok = rowsP == rowsR and len(rowsP) == 14
 print(("same     " if ok else "DIFFERS  ") + "Main's manifest at the candidate = P12's reviewed table (14 rows, order, sha256)"); ok or bad.append("manifest rows")
-# s9 (16 Dec): the stage's later rows (0150, 0151) are Main's second manifest, pinned by blob in the contract; the
-# candidate's reviewed table = P12's 14 rows, then exactly that manifest's rows (migration, sha256), in order
-s9 = k["backend"].get("s9")
-if s9:
-    eq("Main's s9 manifest blob", rp(s9["manifest"]), s9["manifestBlob"])
-    rowsC = json.loads(run("show", f"{R}:mobile/release/requirements.json").stdout)["backend"]["stage"]["reviewed"]["files"]
-    later = [(r["migration"], r["sha256"]) for r in json.loads(run("show", f"{R}:{s9['manifest']}").stdout or b'{"files":[]}')["files"]]
-    extra = [(r["migration"], r["sha256"]) for r in s9.get("extraRows", [])]   # rows not yet in Main's manifest (0152)
-    ok = [key(r) for r in rowsC[:14]] == rowsP and [(r["migration"], r["sha256"]) for r in rowsC[14:]] == later + extra and len(later) == s9["rows"]
-    print(("same     " if ok else "DIFFERS  ") + f"reviewed table at the candidate = P12's 14 rows + the s9 manifest's {s9['rows']} rows + {len(extra)} contract row(s)"); ok or bad.append("s9 rows")
 pm = run("show", f"{R}:supabase/tools/promotion/promote_090.sh")
 if pm.returncode == 0:
     ok = k["backend"]["appliedDigest0001to0135"] in pm.stdout.decode()

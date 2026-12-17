@@ -339,7 +339,7 @@ select pg_temp.keep('c_far_x', pg_temp.r(pg_temp.u(10), format('select cancel_bo
 insert into t select 'C1 the player cancels days ahead (well before the 6-hour cutoff): the $1 fee is kept',
   pg_temp.got('c_far_x') = 'ok' and b.status = 'cancelled' and p.status = 'paid' and p.collected and pg_temp.charges(p.id) = 'kept', pg_temp.got('c_far_x') || ' ' || p.status || ' ' || pg_temp.charges(p.id)
 from bookings b join payments p on p.booking_id = b.id where b.id = pg_temp.bk('c_far');
-update clubs set cancel_cutoff_hours = 168 where id = pg_temp.club();   -- every booking below is now inside the cutoff (168 h: the 0152 ceiling; they are under 7 days away)
+update clubs set cancel_cutoff_hours = 1000 where id = pg_temp.club();   -- every booking below is now inside the cutoff
 select pg_temp.keep('c_near', pg_temp.paid(11, 6, 5, '10:00', '11:00', 61, 'C-near'));
 select pg_temp.keep('c_near_x', pg_temp.r(pg_temp.u(11), format('select cancel_booking(%L)::text', pg_temp.bk('c_near'))));
 update clubs set cancel_cutoff_hours = 6 where id = pg_temp.club();

@@ -7,7 +7,6 @@ set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_test
 . supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
-. supabase/tests/club090/draft_map.sh   # WS12: controls read the numbered file
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement' | { o=$(cat); e=$(echo "$o" | grep -m1 '^ERR '); [ -n "$e" ] && echo "$e" || echo "$o" | tail -1; }; }
@@ -24,7 +23,7 @@ case "${CONTROL:-}" in
   nogate)   mutate_sql $T nogate "create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as \$\$ select true \$\$" \
               "select prosrc ~ '^\s*select true\s*$' from pg_proc where oid = 'club_rank_at_least(uuid,int)'::regprocedure"; echo "CONTROL nogate: every member passes every gate" ;;
   blockfree|cancelcount)
-    orig=$(sed -n '/^create or replace function club_court_days/,/^\$\$;/p' $(draft_file supabase/drafts/0142_club_portal_reads.sql))
+    orig=$(sed -n '/^create or replace function club_court_days/,/^\$\$;/p' supabase/drafts/0142_club_portal_reads.sql)
     if [ "$CONTROL" = blockfree ]; then
       # review of #441 at 84c9c0d6: this pattern was stale since C6 (10 Dec, multiranges) and the control silently did
       # nothing; lib/mutate.sh now refuses that. The current closure sum:

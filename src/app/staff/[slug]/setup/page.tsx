@@ -3,7 +3,6 @@ import Link from "next/link";
 import { isMissingFunction } from "@/lib/missingFunction";
 import PortalShell, { Card, Empty, Problem } from "@/components/club/PortalShell";
 import { can, portalContext } from "@/lib/club/portal";
-import OwnerPublish from "./OwnerPublish";
 
 type Readiness = { item: string; ok: boolean; detail: string | null };
 type Preview = { day: string | null; court_id: string | null; court: string | null; free_starts: number; first_start: string | null; first_price: number | null; problem: string | null };
@@ -12,13 +11,13 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** B9: getting an approved club ready to take bookings, step by step (club_readiness for the rules the database
  *  enforces at publication; club_setup_preview for what players would actually be offered). Publication stays with
- *  MatchSlot approves the club once (an application, 0150, or its own review); then the OWNER publishes it here. */
+ *  MatchSlot: there is no self-service publishing and no public club registration. */
 export default async function SetupPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { club, clubs, supabase } = await portalContext(slug);
   if (!can(club.rank, "setup")) return <PortalShell club={club} clubs={clubs} active="setup" title="Courts, hours & prices"><Empty title="Set-up is for managers and owners" /></PortalShell>;
   const [clubRes, courtsRes, pricesRes, readyRes, sportsRes, previewRes] = await Promise.all([
-    supabase.from("clubs").select("open_time, close_time, slot_minutes, min_booking_minutes, max_booking_minutes, booking_window_days, cancel_cutoff_hours, payment_mode, active, timezone, approved_at").eq("id", club.club_id).single(),
+    supabase.from("clubs").select("open_time, close_time, slot_minutes, min_booking_minutes, max_booking_minutes, booking_window_days, cancel_cutoff_hours, payment_mode, active, timezone").eq("id", club.club_id).single(),
     supabase.from("courts").select("id, name, sport, surface, sort, active").eq("club_id", club.club_id).order("sort"),
     supabase.from("price_rules").select("court_id, weekday_mask, start_time, end_time, price_usd, label").eq("club_id", club.club_id).order("start_time"),
     supabase.rpc("club_readiness", { p_club: club.club_id }),
@@ -33,8 +32,7 @@ export default async function SetupPage({ params }: { params: Promise<{ slug: st
   const onbState = onb[0]?.state ?? null;
   const owner = onb.find((x) => x.item === "owner" && x.required);
   if (clubRes.error || courtsRes.error) return <PortalShell club={club} clubs={clubs} active="setup" title="Courts, hours & prices"><Problem what="the set-up" /></PortalShell>;
-  const c = clubRes.data as { open_time: string; close_time: string; slot_minutes: number; min_booking_minutes: number; max_booking_minutes: number; booking_window_days: number; cancel_cutoff_hours: number; payment_mode: string; active: boolean; timezone: string; approved_at?: string | null };
-  const approved = !!c.approved_at;   // 0150: MatchSlot approved the club once; its owner publishes it
+  const c = clubRes.data as { open_time: string; close_time: string; slot_minutes: number; min_booking_minutes: number; max_booking_minutes: number; booking_window_days: number; cancel_cutoff_hours: number; payment_mode: string; active: boolean; timezone: string };
   const courts = (courtsRes.data ?? []) as { id: string; name: string; sport: string; surface: string | null; active: boolean }[];
   const prices = (pricesRes.data ?? []) as { court_id: string | null; weekday_mask: number; start_time: string; end_time: string; price_usd: number; label: string | null }[];
   const ready = (readyRes.data ?? []) as Readiness[];
@@ -79,13 +77,7 @@ export default async function SetupPage({ params }: { params: Promise<{ slug: st
               </li>
             ))}
           </ol>
-          <p className="mt-3 text-sm text-muted">{c.active ? "Players can find and book this club." : approved
-            ? (allDone ? "Everything is in place. Publish the club when you are ready; players can then find and book it." : "When every step is done, you publish the club. Until then players cannot see it.")
-            : (allDone ? "Everything is in place. MatchSlot checks the club before it can be published." : "When every step is done, MatchSlot checks the club. Until then players cannot see it.")}</p>
-          {club.rank >= 3 && <OwnerPublish clubId={club.club_id} published={c.active} approved={approved} ready={missing.length === 0 && (!owner || owner.ok)} />}
-          {/* review 16 Dec: a manager (for example an authorised manager whose application MatchSlot approved) prepares the
-              club; only its owner publishes it */}
-          {club.rank === 2 && approved && !c.active && <p className="mt-4 border-t border-grid pt-4 text-sm text-muted" data-testid="manager-publish-note">When every step is done, the club&apos;s owner publishes it. Managers prepare the club but cannot publish it.</p>}
+          <p className="mt-3 text-sm text-muted">{c.active ? "Players can find and book this club." : allDone ? "Everything is in place. MatchSlot checks the club and publishes it; you don't need to do anything else." : "When every step is done, MatchSlot checks the club and publishes it. Until then players cannot see it."}</p>
         </Card>
         {bookable.length > 0 && (
           <Card title="What players would be offered (next 3 days)">

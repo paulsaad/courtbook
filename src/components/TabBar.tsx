@@ -37,8 +37,6 @@ export const DESKTOP_LINKS = [
   { href: "/courts", label: "Courts", signedIn: false, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
   { href: "/play", label: "Find a game", signedIn: false, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
   { href: "/me", label: "Bookings", signedIn: true, match: (p: string) => p === "/me" || p.startsWith("/me/") || p.startsWith("/me?") || p.startsWith("/bookings") },
-  // Paul's brief 16 Dec (WS2): a permanent way to the club side, signed in or out
-  { href: "/for-clubs", label: "For clubs", signedIn: false, match: (p: string) => p.startsWith("/for-clubs") },
 ];
 
 /**

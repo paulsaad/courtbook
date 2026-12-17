@@ -20,7 +20,7 @@ PSQL=${PSQL:-psql}; T=club090_mig; R=club090_mig_ref
 n=0; fails=0
 chk() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted [$3], got [$2]"; fails=$((fails+1)); fi; }
 DRAFT_UNTIL=0139 FIXTURE=0 PSQL="$PSQL" bash supabase/tests/club090/build.sh $T >/dev/null || { echo "base build failed"; exit 2; }
-DRAFT_0144=1 S9=1 FIXTURE=0 PSQL="$PSQL" bash supabase/tests/club090/build.sh $R >/dev/null || { echo "reference build failed"; exit 2; }
+DRAFT_0144=1 FIXTURE=0 PSQL="$PSQL" bash supabase/tests/club090/build.sh $R >/dev/null || { echo "reference build failed"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" -c "drop database if exists $R" >/dev/null 2>&1' EXIT
 FP="select md5(concat_ws('#',
   (select string_agg(p.oid::regprocedure::text || md5(pg_get_functiondef(p.oid)) || coalesce(array_to_string(p.proacl, ','), ''), '|' order by p.oid::regprocedure::text || md5(pg_get_functiondef(p.oid)) || coalesce(array_to_string(p.proacl, ','), '')) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f', 'p')),
@@ -45,17 +45,14 @@ PARTS="select 'P '||p.oid::regprocedure||' '||md5(pg_get_functiondef(p.oid))||' 
   union all select 'O '||tablename::text||' '||policyname::text||' '||coalesce(qual,'') from pg_policies where schemaname='public'
   union all select 'K '||conrelid::regclass::text||' '||conname::text||' '||pg_get_constraintdef(oid) from pg_constraint where connamespace='public'::regnamespace order by 1"
 parts() { $PSQL -X -q -At -d $1 -c "$PARTS"; }
-. supabase/tests/club090/draft_map.sh   # WS12: the reviewed order, as the numbered files staging applied
-LIST=$(for d in $(grep -v '^#' supabase/tests/club090/stage_plan.txt | tail -1 | cut -d' ' -f2- | tr ' ' '\n' | grep -v 0144_) supabase/drafts/0144_internal_helper_grants.sql; do draft_file "$d" || exit 3; done)
-# WS11/WS13 (16 Dec night): stage s9 too (0150-0153), each interrupted before its commit, as staging will apply them
-LIST="$LIST $(ls supabase/migrations/015[0-3]_*.sql | tr '\n' ' ')"
+LIST=$(grep -v '^#' supabase/tests/club090/stage_plan.txt | tail -1 | cut -d' ' -f2- | tr ' ' '\n' | grep -v 0144_; echo supabase/drafts/0144_internal_helper_grants.sql)
 chk "Z2 no statement that cannot run inside a transaction (CONCURRENTLY, VACUUM, ALTER SYSTEM, CREATE DATABASE)" \
   "$(grep -liE '^[^-]*\b(concurrently|vacuum|alter system|create database)\b' $LIST | tr '\n' ' ')" ""
 k=136
 for f in $LIST; do
-  if [ "${CONTROL:-}" = commit ] && [ "$(basename "$f")" = 0146_club_customers.sql ]; then
-    { echo "begin;"; cat "$f"; echo; echo "commit;"; } > /tmp/club090_mig_control.sql; f=/tmp/club090_mig_control.sql; NAMEF=0146_club_customers.sql
-    mutate_note "commit: 0146 run with its own begin/commit inside the step's transaction" grep -qx 'commit;' /tmp/club090_mig_control.sql
+  if [ "${CONTROL:-}" = commit ] && [ "$(basename "$f")" = 0151_club_customers.sql ]; then
+    { echo "begin;"; cat "$f"; echo; echo "commit;"; } > /tmp/club090_mig_control.sql; f=/tmp/club090_mig_control.sql; NAMEF=0151_club_customers.sql
+    mutate_note "commit: 0151 run with its own begin/commit inside the step's transaction" grep -qx 'commit;' /tmp/club090_mig_control.sql
   else NAMEF=$(basename "$f"); fi
   NEW=$(printf '%04d' $k)_$(echo "$NAMEF" | cut -c6-)
   B=$(fp $T); BD=$(data $T); parts $T > /tmp/club090_mig_before.txt
@@ -73,7 +70,7 @@ for f in $LIST; do
   k=$((k+1))
 done
 [ "$(fp $T)" = "$(fp $R)" ] || { echo "     (Z1 differences:)"; diff <(parts $R) <(parts $T) | head -8 | cut -c1-200; }
-chk "Z1 after the 18 interrupted-then-applied files (0136-0153), the schema equals a build that was never interrupted" "$(fp $T)" "$(fp $R)"
+chk "Z1 after the 14 interrupted-then-applied files, the schema equals a build that was never interrupted" "$(fp $T)" "$(fp $R)"
 echo; echo "$n checks, $fails failed"
 mutation_required
 [ $fails = 0 ] && echo "MIGRATION INTERRUPTION: PASS" || echo "MIGRATION INTERRUPTION: FAIL"

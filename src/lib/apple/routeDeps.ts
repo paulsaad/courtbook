@@ -43,14 +43,10 @@ const DEFINITE_CLASSES = new Set(["P0", "22", "23", "28", "40", "42"]);
 const SQLSTATE = /^[0-9A-Z]{5}$/;
 
 export function closeOutcomeOf(
-  r: { error: { message?: string; code?: string } | null; status?: number; data?: unknown } | null | undefined,
+  r: { error: { message?: string; code?: string } | null; status?: number } | null | undefined,
 ): CloseOutcome {
   if (!r) return { ok: "unknown" };
-  if (!r.error) {
-    // 0151: a club's only owner is answered with the clubs waiting for MatchSlot's hand-over (named only when there are any)
-    const handovers = Math.max(0, Number((r.data as { handovers?: unknown } | null)?.handovers ?? 0) || 0);
-    return handovers > 0 ? { ok: true, handovers } : { ok: true };
-  }
+  if (!r.error) return { ok: true };
   const code = typeof r.error.code === "string" ? r.error.code : "";
   const status = typeof r.status === "number" ? r.status : null;
   const clientError = status === null || (status >= 400 && status < 500);

@@ -20,10 +20,7 @@ if [ "${CONTROL:-}" = reapply ]; then mutate_note "reapply: 0105 applied again" 
 mutation_required
 GATED=$(python3 - <<'PYEND'
 import re
-import json, hashlib   # WS12: draft 0140 is numbered 0136 (backend-manifest-090.json; bytes checked)
-r=[f for f in json.load(open('docs/club/090/backend-manifest-090.json'))['files'] if f['draft'].endswith('0140_club_roles.sql')][0]
-assert hashlib.sha256(open(r['migration'],'rb').read()).hexdigest()==r['sha256']
-s=open(r['migration']).read()
+s=open('supabase/drafts/0140_club_roles.sql').read()
 m=re.search(r'insert into rank_map values(.*?);\n',s,re.S)
 print(' '.join(sorted(set(re.findall(r"\('([a-z_]+)', (\d)",m.group(1)) and [a for a,_ in re.findall(r"\('([a-z_]+)', (\d)",m.group(1))]))))
 PYEND

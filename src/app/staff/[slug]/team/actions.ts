@@ -12,7 +12,7 @@ const SAY: Record<string, string> = {
   too_many_invitations: "This club already has 20 open invitations. Revoke some first.",
   invitation_invalid: "This invitation can no longer be used (expired, revoked or already used).",
   not_found: "That invitation or person is no longer there.",
-  last_owner: "The club must keep an owner who can run it. Ownership moves only by a transfer.",
+  last_owner: "The club must keep an owner. Ownership moves only by a transfer.",
   account_closing: "That account is being closed.",
   already_member: "That account already works at this club.",
 };

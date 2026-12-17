@@ -37,8 +37,6 @@ ROLES_090=$($PSQL -At -d $DB -c "select to_regclass('public.club_access_log') is
 # The 0.9.0 stage is the same whether the 14 files are drafts (EXTRA_MIGRATIONS) or numbered 0136–0149 after the
 # promotion (14 Dec, rc2 numbered CI): both are detected from what is applied, never from the variable alone.
 HELPERS_0144=$( { echo "${EXTRA_MIGRATIONS:-}" | tr ' ' '\n'; ls supabase/migrations; } | grep -c "_internal_helper_grants\.sql" || true)
-# s9 (16 Dec): 0153 is a second hardening file of the same form; any number of them means the helpers are revoked
-if [ "${HELPERS_0144:-0}" -ge 1 ]; then HELPERS_0144=1; fi
 STAGE_090_NUMBERED=$([ -e supabase/migrations/0136_club_roles.sql ] && echo 1 || true)
 roles090() { [ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "update club_staff set role = 'manager' where role = 'receptionist'" >/dev/null; return 0; }
 # SELFTEST=1: deliberately break a privacy rule to prove the suite fails (expect exit 1 with 82f/I9 failing)

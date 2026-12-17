@@ -71,16 +71,3 @@ describe("reporting a profile photo (MatchSlot launch requirement)", () => {
     expect(await reportPlayerPhoto(rpc, "me", "")).toBe("You can't report or block yourself.");
   });
 });
-
-describe("0152: report a club", () => {
-  it("sends kind 'club' with the trimmed note; staff and unpublished clubs are refused in words", async () => {
-    const { reportClub } = await import("./gameSafety");
-    const calls: unknown[] = [];
-    const ok = async (fn: string, a: Record<string, unknown>) => { calls.push([fn, a]); return { error: null }; };
-    expect(await reportClub(ok as never, "c1", "inappropriate", "  fake club  ")).toBeNull();
-    expect(calls[0]).toEqual(["report_content", { p_kind: "club", p_target: "c1", p_reason: "inappropriate", p_note: "fake club" }]);
-    const refuse = (m: string) => (async () => ({ error: { message: m } })) as never;
-    expect(await reportClub(refuse("bad_target"), "c1", "spam", "")).toBe("You can't report a club you work at.");
-    expect(await reportClub(refuse("not_found"), "c1", "spam", "")).toBe("This club isn't available any more.");
-  });
-});

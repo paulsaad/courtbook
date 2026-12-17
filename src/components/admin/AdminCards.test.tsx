@@ -10,11 +10,11 @@ vi.mock("next/link", () => ({ default: ({ children, href, ...rest }: { children:
 afterEach(cleanup);
 
 const none: AdminCounts = { reports: null, photos: null, deletions: null, notices: null };
-const DEST = [["Club Applications", "/admin/applications"], ["Clubs & Courts", "/admin/clubs"], ["Payments & Refunds", "/admin/payments"], ["Reports", "/admin/reports"], ["Profile Photos", "/admin/photos"],
+const DEST = [["Clubs & Courts", "/admin/clubs"], ["Payments & Refunds", "/admin/payments"], ["Reports", "/admin/reports"], ["Profile Photos", "/admin/photos"],
   ["Sports", "/admin/sports"], ["Account Deletions", "/admin/deletions"], ["Notification Health", "/admin/notices"]];
 
 describe("admin dashboard cards", () => {
-  it("eight cards (0150: Club Applications first), each one link with an accessible name, to the right page", () => {
+  it("seven cards, each one link with an accessible name, to the right page", () => {
     render(<AdminCards counts={none} />);
     const links = screen.getAllByRole("link");
     expect(links.map((a) => [a.getAttribute("aria-label"), a.getAttribute("href")])).toEqual(DEST);
