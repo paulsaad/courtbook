@@ -4,7 +4,7 @@
   "files": [
     {
       "migration": "supabase/migrations/0154_club_application_corrections.sql",
-      "sha256": "5a93389a2b489f5f0ca6cec4ebb521c0f682652ed31220e085ba5c1b85c9aa2c",
+      "sha256": "1aff7f96cf134343cc76a60701449d4bf12f0fb12a707749fee8b6ae2fc62827",
       "preflight": "supabase/live/c090_0154_preflight.sql",
       "postcheck": "supabase/live/c090_0154_postcheck.sql",
       "authorize": "apply 0154 club application corrections on staging"
@@ -19,6 +19,6 @@
   ],
   "schema": {
     "before": "5cccb8f848906d0a61a639596593ae17",
-    "after_local_build": "fec8e531eaa4416af1f5dd5050e8706e"
+    "after_local_build": "2e41ca4c07d3cf065fdbbdcc6bab1107"
   }
 }
