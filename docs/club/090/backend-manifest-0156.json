@@ -1,0 +1,17 @@
+{
+  "_what": "Stage s11 after stage s10 (0154-0155, backend-manifest-0154.json, unchanged): 0156 push token possession hardening (P8f, Aux's finding on #510, 17 Dec: confirm_push_token refuses to prove a disabled row, so two claimants of one token can no longer both be told 'proven' with no live holder). One file, the stage's only one; applied on its own, byte for byte, with its own phrase, at the reviewed commit Paul names, and only after the s10 update is published.",
+  "base": "0155",
+  "files": [
+    {
+      "migration": "supabase/migrations/0156_push_confirm_disabled_row.sql",
+      "sha256": "5ebe303441a268fd0f907c19965dc50449e55d8666bfc87534dbf46d809c96b6",
+      "preflight": "supabase/live/c090_0156_preflight.sql",
+      "postcheck": "supabase/live/c090_0156_postcheck.sql",
+      "authorize": "apply 0156 push token hardening on staging"
+    }
+  ],
+  "schema": {
+    "before": "2e41ca4c07d3cf065fdbbdcc6bab1107",
+    "after_local_build": "4d54486d520c963155bb965801607b50"
+  }
+}

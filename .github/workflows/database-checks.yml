@@ -120,6 +120,10 @@ jobs:
           if [ -e supabase/migrations/0155_s10_internal_helper_grants.sql ]; then
             EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0154.json'))['schema']['after_local_build'])")
           fi
+          # stage s11 (0156, 17 Dec): the reviewed schema after it is in its own manifest
+          if [ -e supabase/migrations/0156_push_confirm_disabled_row.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0156.json'))['schema']['after_local_build'])")
+          fi
           EXPECT_FINGERPRINT="$EXPECT_FINGERPRINT" EXTRA_MIGRATIONS="$EXTRA_MIGRATIONS" bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
           grep '^core stage:' /tmp/run.log
       - name: Browser journeys in Chrome (staff calendar, player first booking), with their controls
