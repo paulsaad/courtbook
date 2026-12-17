@@ -65,7 +65,6 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import RegisterClub from "../app/register-club";
 import ApplicationScreen from "../app/club-applications/[id]";
 import { ClubOwnerEntry } from "../components/ClubOwnerEntry";
-import ApplicationsList from "../app/club-applications/index";
 
 let qc: QueryClient;
 beforeEach(() => { qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }); mockServer.available = true; mockServer.apps = []; mockServer.calls = []; mockServer.staleSave = false; mockNav.push.mockReset(); mockNav.replace.mockReset(); mockNav.params = {}; });
@@ -362,22 +361,26 @@ it("17 Dec: Profile names a recent approval and points to the club workspace", a
   expect(await screen.findByText("Cedar Padel is approved. Open it from your club workspace.")).toBeTruthy();
 });
 
-it("17 Dec: from a Bell notice (?decided=<its time>): approved → that club's workspace; changes requested → that application; no match → the list", async () => {
-  const T = "2026-12-17T12:00:00.123Z";
-  mockServer.apps = [{ id: "app-1", status: "approved", revision: 2, ...COMPLETE, decided_at: T, club_slug: "cedar-padel", created_at: "2026-12-16T10:00:00Z" }];
-  mockNav.params = { decided: T };
-  const r = await render(wrap(<ApplicationsList />));
+it("17 Dec: from a Bell notice (by the application's id): approved → that club's workspace; changes requested → stays on the application", async () => {
+  mockServer.apps = [{ id: "app-1", status: "approved", revision: 2, ...COMPLETE, decided_at: "2026-12-17T12:00:00Z", club_slug: "cedar-padel", created_at: "2026-12-16T10:00:00Z" }];
+  mockNav.params = { id: "app-1", from: "notice" };
+  const r = await render(wrap(<ApplicationScreen />));
   await waitFor(() => expect(mockNav.replace).toHaveBeenCalledWith({ pathname: "/desk", params: { club: "cedar-padel" } }));
   await r.unmount(); mockNav.replace.mockReset();
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  mockServer.apps = [{ id: "app-2", status: "changes_requested", revision: 2, ...COMPLETE, decided_at: T, created_at: "2026-12-16T10:00:00Z" }];
-  const r2 = await render(wrap(<ApplicationsList />));
-  await waitFor(() => expect(mockNav.replace).toHaveBeenCalledWith("/club-applications/app-2"));
-  await r2.unmount(); mockNav.replace.mockReset();
-  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  mockNav.params = { decided: "2026-12-17T15:00:00Z" };
-  await render(wrap(<ApplicationsList />));
-  expect(await screen.findByTestId("app-row-app-2")).toBeTruthy();
+  mockServer.apps = [{ id: "app-2", status: "changes_requested", revision: 2, ...COMPLETE, decided_at: "2026-12-17T12:00:00Z", created_at: "2026-12-16T10:00:00Z" }];
+  mockNav.params = { id: "app-2", from: "notice" };
+  await render(wrap(<ApplicationScreen />));
+  expect(await screen.findByTestId("app-edit")).toBeTruthy();
+  expect(mockNav.replace).not.toHaveBeenCalled();
+  mockNav.params = {};
+});
+
+it("17 Dec: an approved application opened normally (not from a notice) stays on the application", async () => {
+  mockServer.apps = [{ id: "app-1", status: "approved", revision: 2, ...COMPLETE, decided_at: "2026-12-17T12:00:00Z", club_slug: "cedar-padel", created_at: "2026-12-16T10:00:00Z" }];
+  mockNav.params = { id: "app-1" };
+  await render(wrap(<ApplicationScreen />));
+  expect(await screen.findByTestId("app-setup")).toBeTruthy();
   expect(mockNav.replace).not.toHaveBeenCalled();
   mockNav.params = {};
 });

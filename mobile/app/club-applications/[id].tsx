@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Text, AlertText } from "../../components/Text";
@@ -17,15 +17,20 @@ import { color, font, MAX_FONT_SCALE, radius, space } from "../../lib/theme";
  */
 export default function ApplicationScreen() {
   const session = useSession();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const userId = session.status === "signed-in" ? session.session.user.id : null;
   const apps = useMyApplications(userId);
+  // 17 Dec (Paul): a decision notice carries the application's id. Opened from it, an application that the server
+  // says is approved, with its club, goes on to that club's workspace (club mode re-checks the membership)
+  const found = apps.data?.kind === "ok" ? apps.data.value.find((x) => x.id === id) : undefined;
+  const workspace = from === "notice" && found?.status === "approved" && found.club_slug ? found.club_slug : null;
+  useEffect(() => { if (workspace) router.replace({ pathname: "/desk", params: { club: workspace } }); }, [workspace]);
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
   if (!userId) return <SignInPrompt title="Your club application" body="Sign in to see this application." />;
-  if (apps.isPending) return <Loading label="Loading" />;
+  if (apps.isPending || workspace) return <Loading label="Loading" />;
   if (apps.isError && !apps.data) return <ErrorState error={apps.error} onRetry={() => void apps.refetch()} />;
   if (apps.data?.kind === "unavailable") return <Empty title="Not available yet" body="Club registration isn't available on this server yet." />;
-  const a = apps.data?.kind === "ok" ? apps.data.value.find((x) => x.id === id) : undefined;
+  const a = found;
   if (!a) return <Empty title="Application not found" body="It may have been withdrawn on another device." />;
   return <Details key={`${a.id}:${a.revision}:${a.status}`} userId={userId} a={a} />;
 }

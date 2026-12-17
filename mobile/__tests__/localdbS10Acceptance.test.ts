@@ -3,15 +3,15 @@
  * REAL local database (0.9.0 s8 template + 0150–0155), through the APP's own code:
  *  - an application with a town and no street, or with "My town isn't listed" (the address names the town), and with no
  *    verification details, is complete and can be sent; the club phone is still required;
- *  - each decision writes one Bell notice (kind club_application) whose time is the application's decided_at, so the
- *    app's decisionTarget opens that application, or the club's workspace once approved;
+ *  - each decision writes one Bell notice (kind club_application) carrying the application's id (and the club's once
+ *    approved): the app opens that application, or the club's workspace once approved;
  *  - after 0155 the client functions are unchanged (286) and the two new helpers are service_role only. LOCAL ONLY.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 import { LocalDb, dbName, PEOPLE } from "./fixtures/localdb/pgrest";
-import { decisionTarget, readMyApplications, saveApplication, submitApplication, newRequestId, ApplicationError, type ApplicationFields } from "../lib/clubApplications";
+import { readMyApplications, saveApplication, submitApplication, newRequestId, ApplicationError, type ApplicationFields } from "../lib/clubApplications";
 import { noticeTarget } from "../lib/activity";
 import { serverSource, type RpcClient } from "../lib/desk/source";
 
@@ -54,7 +54,8 @@ async function decide(id: string, revision: number, decision: string, reason: st
   return r.error ? (r.error as { message: string }).message : "ok";
 }
 async function lastNotice() {
-  return (await db.sql<{ kind: string; body: string; created_at: Date }>(`select kind, body, created_at from notifications where profile_id = $1 order by created_at desc limit 1`, [A]))[0];
+  return (await db.sql<{ kind: string; body: string; application_id: string | null; club_id: string | null }>(
+    `select kind, body, application_id, club_id from notifications where profile_id = $1 order by created_at desc limit 1`, [A]))[0];
 }
 async function app(id: string) {
   const r = await readMyApplications(rpc(A), noTowns);
@@ -81,18 +82,16 @@ d("s10 (0154 + 0155) through the app", () => {
     await expect(submitApplication(rpc(A), { id: s.id, revision: s.revision })).rejects.toBeInstanceOf(ApplicationError);
   });
 
-  it("changes requested → one Bell notice; its time is decided_at, so the app opens THAT application", async () => {
+  it("changes requested → one Bell notice with the application id; the app opens THAT application", async () => {
     const s = await save(BASE("Changes Padel", { town_id: TOWN }));
     const sub = await submitApplication(rpc(A), { id: s.id, revision: s.revision });
     expect(await decide(s.id, sub.revision, "request_changes", "Add the street")).toBe("ok");   // 0154: any non-empty length
     const n = await lastNotice();
     expect(n.kind).toBe("club_application");
     expect(n.body).toMatch(/^MatchSlot asked for a change to your application for Changes Padel: Add the street$/);
-    const t = noticeTarget({ kind: n.kind, match_id: null, created_at: n.created_at.toISOString() });
-    expect(t).toEqual({ pathname: "/club-applications", params: { decided: n.created_at.toISOString() }, hint: "Opens your application" });
-    const { list, one } = await app(s.id);
-    expect(Date.parse(one.decided_at!)).toBe(n.created_at.getTime());   // same transaction
-    expect(decisionTarget(list, (t!.params as { decided: string }).decided)).toEqual({ kind: "application", id: s.id });
+    expect([n.application_id, n.club_id]).toEqual([s.id, null]);   // the stable identifier (Paul, 17 Dec)
+    expect(noticeTarget({ kind: n.kind, match_id: null, application_id: n.application_id, club_id: n.club_id }))
+      .toEqual({ pathname: "/club-applications/[id]", params: { id: s.id, from: "notice" }, hint: "Opens your application" });
   });
 
   it("approved (no reason needed) → one notice; the app opens the new club's workspace by its slug", async () => {
@@ -103,9 +102,15 @@ d("s10 (0154 + 0155) through the app", () => {
     expect((await db.sql<{ n: string }>(`select count(*) n from notifications where profile_id = $1`, [A]))[0].n).toBe(String(Number(before) + 1));
     const n = await lastNotice();
     expect(n.body).toMatch(/Approved Padel is approved\. You are the club's owner/);
-    const { list, one } = await app(s.id);
+    const { one } = await app(s.id);
     expect(one.club_slug).toBeTruthy();
-    expect(decisionTarget(list, n.created_at.toISOString())).toEqual({ kind: "workspace", club: one.club_slug });
+    expect(n.application_id).toBe(s.id);
+    const clubId = (await db.sql<{ id: string }>(`select id from clubs where slug = $1`, [one.club_slug]))[0].id;
+    // with the club's id the notice opens the workspace directly; without it, the application (which opens it from a notice)
+    expect(noticeTarget({ kind: n.kind, match_id: null, application_id: n.application_id, club_id: n.club_id }))
+      .toEqual(n.club_id ? { pathname: "/desk", params: { club: clubId }, hint: "Opens your club workspace" }
+        : { pathname: "/club-applications/[id]", params: { id: s.id, from: "notice" }, hint: "Opens your application" });
+    if (n.club_id) expect(n.club_id).toBe(clubId);
     // the workspace the app opens is one the server lists for this account
     const m = await serverSource(rpc(A) as unknown as RpcClient).memberships();   // club mode's own read
     expect(m.kind === "ok" && m.value.some((x) => x.slug === one.club_slug && x.rank === "owner")).toBe(true);
@@ -117,8 +122,7 @@ d("s10 (0154 + 0155) through the app", () => {
     expect(await decide(s.id, sub.revision, "reject", "Not a club")).toBe("ok");
     const n = await lastNotice();
     expect(n.body).toBe("Your application for Rejected Padel was not approved: Not a club");
-    const { list } = await app(s.id);
-    expect(decisionTarget(list, n.created_at.toISOString())).toEqual({ kind: "application", id: s.id });
+    expect([n.application_id, n.club_id]).toEqual([s.id, null]);
   });
 
   it("after 0155: the two new helpers are service_role only; the app's functions stay callable", async () => {

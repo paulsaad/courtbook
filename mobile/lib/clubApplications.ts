@@ -240,25 +240,6 @@ export async function searchClubsToClaim(q: string, c: RpcClient = defaultRpc): 
   return (list ?? []).filter((c) => c.name.toLowerCase().includes(term)).slice(0, 8);
 }
 
-/**
- * 17 Dec (acceptance, Main's 0154): the application a Bell notice (kind club_application) is about. The database writes
- * the decision and its notice in one transaction, so the notice's created_at equals the application's decided_at (a few
- * seconds' tolerance for clock rounding; the closest one wins). Approved with a club → its workspace; otherwise the
- * application. No decided application at that time → null (the list is shown).
- */
-export function decisionTarget(list: readonly ClubApplication[], decided: string | undefined, toleranceMs = 5_000):
-  { kind: "workspace"; club: string } | { kind: "application"; id: string } | null {
-  const t = decided ? Date.parse(decided) : NaN;
-  if (!Number.isFinite(t)) return null;
-  let best: ClubApplication | null = null, gap = Infinity;
-  for (const a of list) {
-    if (!a.decided_at) continue;
-    const d = Math.abs(Date.parse(a.decided_at) - t);
-    if (d <= toleranceMs && d < gap) { best = a; gap = d; }
-  }
-  if (!best) return null;
-  return best.status === "approved" && best.club_slug ? { kind: "workspace", club: best.club_slug } : { kind: "application", id: best.id };
-}
 
 /** Towns whose English or Arabic name contains the typed text (case and accents ignored). */
 export function matchTowns<T extends { name_en: string; name_ar?: string | null }>(towns: readonly T[], q: string): T[] {
