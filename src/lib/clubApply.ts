@@ -77,7 +77,7 @@ const ERRORS: Record<string, string> = {
   stale_revision: "This application changed in the meantime. Reload the page.",
   application_incomplete: "Some required information is missing.",
   forbidden: "You don't have access to this.",
-  reason_required: "Write a reason of at least 10 characters; the applicant sees it.",
+  reason_required: "Choose a reason (or write one); the applicant sees it.",
   verification_required: "Say how you verified the ownership.",
   self_approval: "You can't decide your own application. Another admin must.",
   already_decided: "This application has already been decided.",
@@ -97,7 +97,37 @@ const ERRORS: Record<string, string> = {
   owner_age_not_confirmed: "The owner has not confirmed being 18 or over.",
   owner_email_not_confirmed: "The owner has not confirmed their e-mail address.",
 };
+/** The ownership hand-over (0151) still asks for a reason of this length; club application decisions no longer do. */
 export const REASON_MIN = 10;
+/** 0154 (Paul, 17 Dec): ready reasons, one tap each; a note is optional. The applicant reads the sentence. */
+export const REJECT_REASONS = [
+  "We could not verify that you represent this club.",
+  "This club is already on MatchSlot.",
+  "This is not a sports club MatchSlot can list.",
+  "We could not reach you or the club.",
+];
+export const CHANGE_REASONS = [
+  "Please correct the club's location (town or address).",
+  "Please correct the club's public phone number.",
+  "Please add details so we can verify that you represent the club.",
+  "Please correct the club's name or sports.",
+];
+/** How MatchSlot verified the ownership (required to approve; recorded with the approval). */
+export const VERIFIED_BY = [
+  { value: "club_phone_callback", label: "Called the club's public number" },
+  { value: "official_page_code", label: "Code seen on the club's official page" },
+  { value: "registration_number", label: "Registration number checked" },
+  { value: "in_person", label: "Met in person" },
+  { value: "other", label: "Other" },
+] as const;
+/** The text sent with a decision: the chosen ready reason and/or the note. For an approval with no note, a sentence naming
+ *  the verification (so the record reads well before and after 0154; 0154 also records the method on its own). */
+export function decisionText(decision: "approve" | "reject" | "request_changes", preset: string, note: string, verifiedBy: string): string {
+  const parts = [preset.trim(), note.trim()].filter(Boolean);
+  if (parts.length) return parts.join(" ");
+  if (decision === "approve") return `Ownership verified: ${VERIFIED_BY.find((v) => v.value === verifiedBy)?.label ?? verifiedBy}.`;
+  return "";
+}
 /** Paul (16 Dec), version v1 in the database (club_applications.declaration_version). Change both together. */
 export const DECLARATION_TEXT =
   "I confirm that I am authorised to act on behalf of this club, and that the information in this application is accurate. I understand that MatchSlot verifies it independently.";
@@ -137,7 +167,7 @@ export function stepProblems(step: 1 | 2 | 3, v: Record<string, unknown>): Recor
     if (!Array.isArray(v.sports) || v.sports.length === 0) p.sports = "Choose at least one sport";
     if (s("description").length > 600) p.description = "At most 600 characters";
   } else if (step === 2) {
-    if (v.kind !== "claim" && !s("address") && !s("town_id")) p.address = "Give the address or choose the town";
+    if (v.kind !== "claim" && !s("address") && !s("town_id")) p.address = v.town_missing ? "Write the town (and street, if you like)" : "Choose the town, or write the address";
     if (s("address").length > 200) p.address = "At most 200 characters";
     if (v.kind !== "claim" && !s("phone")) p.phone = "The club's phone number";
     if (s("phone") && !PHONE_RE.test(s("phone"))) p.phone = "A phone number, e.g. +961 3 123 456";
@@ -151,8 +181,8 @@ export function stepProblems(step: 1 | 2 | 3, v: Record<string, unknown>): Recor
     if (s("applicant_name").length < 2) p.applicant_name = "Your full name";
     if (!PHONE_RE.test(s("applicant_phone"))) p.applicant_phone = "A phone number MatchSlot can call";
     if (!["owner", "co_owner", "authorized_manager"].includes(s("relationship"))) p.relationship = "Choose one";
-    if (!VERIFICATION.some((m) => m.value === s("verification_method"))) p.verification_method = "Choose one";
-    if (!s("evidence")) p.evidence = "Give the details MatchSlot needs to check";
+    // 0154 (Paul, 17 Dec): how MatchSlot can verify, and the details, are optional; MatchSlot verifies independently
+    if (s("verification_method") && !VERIFICATION.some((m) => m.value === s("verification_method"))) p.verification_method = "Choose one";
     if (s("evidence").length > 600) p.evidence = "At most 600 characters";
     if (v.declaration !== true) p.declaration = "Confirm the declaration to continue";
   }

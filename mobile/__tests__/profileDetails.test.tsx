@@ -25,7 +25,7 @@ jest.mock("../lib/supabase", () => ({
   },
 }));
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockPush(...a) }, usePathname: () => "/profile" }));
+jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockPush(...a) }, usePathname: () => "/profile", useFocusEffect: () => {} }));
 jest.mock("expo-updates", () => ({ channel: "production" }));
 let mockSignedIn = true;   // follow-up 27 Nov: a test signs this phone out part way through
 jest.mock("../lib/session", () => ({ useSession: () => (mockSignedIn ? { status: "signed-in", session: { user: { id: "me", email: "rana@example.test" } } } : { status: "signed-out" }) }));

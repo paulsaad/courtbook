@@ -90,8 +90,9 @@ export function CompactLockup({ narrowEmblemOnly = false }: { narrowEmblemOnly?:
   return (
     <span className="flex items-center gap-2 text-turf">
       <EmblemMark height={36} tone="light" />
-      {/* a crowded phone bar (admin: Dashboard and Profile beside it) shows the emblem alone below 380 px */}
-      <span className={`text-[18px] font-[700] leading-none tracking-[-0.015em] ${narrowEmblemOnly ? "max-[379px]:sr-only" : ""}`}>MatchSlot</span>
+      {/* a crowded phone bar (admin: Dashboard, Applications with its count, and Profile beside it) shows the emblem
+          alone below 480 px; the name stays for screen readers */}
+      <span className={`text-[18px] font-[700] leading-none tracking-[-0.015em] ${narrowEmblemOnly ? "max-[479px]:sr-only" : ""}`}>MatchSlot</span>
     </span>
   );
 }

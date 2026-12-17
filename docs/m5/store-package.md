@@ -37,7 +37,7 @@ Legend:
 | Terms of use (Apple: licence agreement link, optional) | `https://<domain>/terms` |
 | Account deletion URL (Google Data safety, required) | `https://<domain>/delete-account` |
 | Support URL (Apple, required) | **Paul**: `https://<domain>/delete-account` is not a support page; proposed: a short `/support` page or the contact email page |
-| Contact email (Google, required) | courtbook.contact@gmail.com |
+| Contact email (Google, required) | matchslot.contact@gmail.com (Paul, 17 Dec; was courtbook.contact@gmail.com) |
 
 `<domain>` is **Paul**: today the only public address is `courtbook-three.vercel.app`. The app links use one constant,
 `mobile/lib/legal.ts` `WEBSITE_URL`; change it there when the domain is decided.
