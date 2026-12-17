@@ -178,8 +178,8 @@ d("s10 notice identifiers: several applications, repeated decisions, older notic
     const n = await notices(A);
     expect(n.map((x) => x.application_id)).toEqual([a.id, a.id]);
     expect([n[0].club_id, typeof n[1].club_id]).toEqual([null, "string"]);
-    expect(target(n[0]).pathname).toBe("/club-applications/[id]");
-    expect(target(n[1]).pathname).toBe("/desk");
+    expect(target(n[0])?.pathname).toBe("/club-applications/[id]");
+    expect(target(n[1])?.pathname).toBe("/desk");
   });
 
   it("a notice written before 0154 (no ids) opens the applications list; other kinds are untouched by the new columns", async () => {
