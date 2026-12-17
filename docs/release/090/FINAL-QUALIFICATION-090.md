@@ -134,7 +134,7 @@ Flooding is bounded by one open report per person per club; there is no per-day 
 - a failure backs off and is retried, and after 12 attempts it is undelivered until "Send again";
 - no header injection.
 
-Prepared, not set: `ADMIN_NOTIFY_EMAIL=courtbook.contact@gmail.com` (staging website step, its own GO).
+Set on 17 Dec (AUTH-6) as courtbook.contact@gmail.com, then changed by Paul the same day to `ADMIN_NOTIFY_EMAIL=matchslot.contact@gmail.com`, with `GMAIL_USER=matchslot.contact@gmail.com` and `SITE_URL=https://staging.matchslot.app` (Preview).
 
 **WS9, legal-only site.**
 - 4 pages answer 200;

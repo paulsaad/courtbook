@@ -25,7 +25,7 @@ const admin: NotifyClient = {
 const outbox: { to: string; subject: string; text: string }[] = [];
 let failNext = 0;
 const mailer: Mailer = async (m) => { if (failNext > 0) { failNext--; throw Object.assign(new Error("smtp down"), { code: "smtp_421" }); } outbox.push(m); };
-const SITE = "https://matchslot.app", TO = "courtbook.contact@gmail.com";
+const SITE = "https://matchslot.app", TO = "matchslot.contact@gmail.com";
 const run = () => sendDueApplicationEmails(admin, mailer, { to: TO, site: SITE });
 
 async function main() {
@@ -33,7 +33,7 @@ async function main() {
   const APP = process.env.NOTIFY_APP!;
   // N0 configuration: the recipient is never guessed; with Paul's address and the sender and site it is configured
   ok(!notifyConfigured({ GMAIL_USER: "x", GMAIL_APP_PASSWORD: "y", SITE_URL: SITE }) && notifyConfigured({ ADMIN_NOTIFY_EMAIL: TO, GMAIL_USER: "x", GMAIL_APP_PASSWORD: "y", SITE_URL: SITE }),
-    "N0 not configured without ADMIN_NOTIFY_EMAIL; configured with courtbook.contact@gmail.com, the sender and the site (prepared, not deployed)");
+    "N0 not configured without ADMIN_NOTIFY_EMAIL; configured with matchslot.contact@gmail.com, the sender and the site (prepared, not deployed)");
   // N1 the submission was sent twice (double click): one outbox row, one email; a second run sends nothing
   const r1 = await run(); const r2 = await run();
   ok(r1.sent === 1 && r2.claimed === 0 && outbox.length === 1, "N1 a double submission gives one email; a second run sends nothing", JSON.stringify([r1, r2, outbox.length]));
