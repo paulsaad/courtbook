@@ -180,7 +180,7 @@ jobs:
         run: npm run typecheck
 
       - name: Unit tests
-        run: npm test -- --ci --testPathIgnorePatterns /node_modules/ /__tests__/fixtures/ /__tests__/localdb
+        run: npm test -- --ci
 
       - name: Release bundling, as EAS runs it (before spending a build)
         run: npm run check:bundle

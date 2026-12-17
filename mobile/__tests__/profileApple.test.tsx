@@ -25,7 +25,7 @@ jest.mock("../lib/supabase", () => ({
   },
 }));
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockPush(...a) }, usePathname: () => "/profile", useFocusEffect: () => {} }));
+jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockPush(...a) }, usePathname: () => "/profile" }));
 jest.mock("expo-updates", () => ({ channel: "production" }));
 let mockSignedIn = true;
 let mockIdentities: { provider: string }[] = [{ provider: "email" }];

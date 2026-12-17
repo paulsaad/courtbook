@@ -206,7 +206,7 @@ jobs:
         if: (inputs.action == 'publish' || inputs.action == 'check')
         run: |
           npm run typecheck
-          npm test -- --ci --testPathIgnorePatterns /node_modules/ /__tests__/fixtures/ /__tests__/localdb
+          npm test -- --ci
 
       # M5 release order: the app's legal links reach players only after the official pages are legally approved,
       # published and public. Only when a screen links to them (the deferred links PR); until then this passes, so

@@ -174,8 +174,6 @@ export default function Profile() {
       )}
       {userId ? (
         <>
-          {/* 17 Dec (acceptance): the club entries at the top of Profile, so an approved owner finds the workspace at once */}
-          <View style={{ marginTop: space.lg, gap: space.md }}><ClubEntry /><ClubOwnerEntry /></View>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>Sports and levels</Text>
           <View style={styles.card} testID="profile-levels">
             {details.data && details.data.sports.length > 0 ? (
@@ -252,7 +250,8 @@ export default function Profile() {
         </>
       ) : null}
 
-      {session.status !== "signed-in" && TEST_BUILD ? <View style={{ marginTop: space.lg }}><ClubEntry /></View> : null}
+      {session.status === "signed-in" || TEST_BUILD ? <View style={{ marginTop: space.lg }}><ClubEntry /></View> : null}
+      {session.status === "signed-in" ? <View style={{ marginTop: space.md }}><ClubOwnerEntry /></View> : null}
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>About this app</Text>
       <View style={styles.card}>
         {build.map((row) =>

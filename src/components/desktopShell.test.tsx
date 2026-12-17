@@ -123,27 +123,19 @@ describe("staff and admin desktop bar", () => {
       unmount();
     }
   });
-  it("admin (D9; 0154): phones get Dashboard, Applications and Profile; desktop: Dashboard, the eight areas once each (0150: Applications), and Profile", () => {
+  it("admin (D9): phones get Dashboard and Profile only; desktop: Dashboard, the eight areas once each (0150: Applications), and Profile", () => {
     const { container } = render(<WorkNav area="admin" active="reports" />);
     const [phone, desktop] = [...container.querySelectorAll("header")];
     expect(phone.className).toContain("lg:hidden");
     expect(desktop.className).toContain("lg:block");
     const hrefs = (h: Element) => [...h.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs(phone)).toEqual(["/", "/admin", "/admin/applications", "/profile"]);
+    expect(hrefs(phone)).toEqual(["/", "/admin", "/profile"]);
     expect(hrefs(desktop)).toEqual(["/", "/admin", "/admin/applications", "/admin/clubs", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices", "/profile"]);
     expect(new Set(hrefs(desktop)).size).toBe(hrefs(desktop).length);   // no destination twice
     expect(screen.getAllByText("Dashboard").every((a) => a.getAttribute("aria-current") === null)).toBe(true);
     cleanup();
     render(<WorkNav area="admin" active="dashboard" />);
     expect(screen.getAllByText("Dashboard").every((a) => a.getAttribute("aria-current") === "page")).toBe(true);
-  });
-  it("0154: Applications shows the applications waiting, on the desktop bar and the phone bar", () => {
-    render(<WorkNav area="admin" active="clubs" pendingApplications={3} />);
-    expect(screen.getByText("Applications (3)")).toBeTruthy();
-    expect(screen.getByTestId("admin-bar-applications").textContent).toBe("Applications3");
-    cleanup();
-    render(<WorkNav area="admin" active="clubs" pendingApplications={null} />);
-    expect(screen.queryByText(/Applications \(/)).toBeNull();
   });
   it("admin: Reports shows the open count when there is one, and no count when unknown or zero", () => {
     render(<WorkNav area="admin" active="clubs" openReports={4} />);

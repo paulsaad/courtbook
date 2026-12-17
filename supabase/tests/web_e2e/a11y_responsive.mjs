@@ -93,10 +93,6 @@ try {
         return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, help: v.help, where: v.nodes.slice(0, 3).map((x) => x.target.join(" ")), html: v.nodes.slice(0, 2).map((x) => x.html.slice(0, 220)) }));
       });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      // the outermost elements that reach past the screen's right edge, so a failure names what to fix
-      const wide = overflow > 1 ? await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1
-        && !(e.parentElement && e.parentElement.getBoundingClientRect().right > window.innerWidth + 1)).slice(0, 3)
-        .map((e) => `${e.tagName.toLowerCase()}${e.getAttribute("data-testid") ? `[data-testid=${e.getAttribute("data-testid")}]` : ""}.${String(e.className).split(" ").slice(0, 4).join(".")} (right ${Math.round(e.getBoundingClientRect().right)})`).join("; ")) : "";
       const unnamed = await page.evaluate(() => [...document.querySelectorAll("button, a[href]")].filter((e) => {
         const s = getComputedStyle(e); if (s.display === "none" || s.visibility === "hidden" || e.closest("[aria-hidden=true]")) return false;
         return !(e.getAttribute("aria-label") || e.textContent.trim() || e.getAttribute("title") || e.querySelector("img[alt]:not([alt=''])") || e.getAttribute("aria-labelledby"));
@@ -105,7 +101,7 @@ try {
       for (const v of res) report.push({ page: name, width: wname, ...v });
       const bad2 = res.filter((v) => v.impact === "critical" || v.impact === "serious");
       check(bad2.length === 0, `${name} at ${wname} (${w}px): no critical or serious accessibility violation`, bad2.map((v) => `${v.impact} ${v.id} x${v.n}: ${v.help} [${v.where.join(" | ")}]`).join("; "));
-      check(overflow <= 1, `${name} at ${wname}: nothing wider than the screen`, `${overflow}px too wide: ${wide}`);
+      check(overflow <= 1, `${name} at ${wname}: nothing wider than the screen`, `${overflow}px too wide`);
       check(unnamed === 0, `${name} at ${wname}: every button and link has a name`, `${unnamed} without a name`);
       await page.close();
     }

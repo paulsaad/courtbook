@@ -29,7 +29,7 @@ Prepared 16 Dec (night) by Main.
   - `mobile/config` byte-identical to `58318699`;
   - OTA negatives 25/25.
 - P5. No staging-db run in flight, and none between steps 6 and 8 other than this sequence's.
-- P6. Paul's decisions recorded: the notification address `courtbook.contact@gmail.com` (17 Dec: now `matchslot.contact@gmail.com`). The legal text decisions
+- P6. Paul's decisions recorded: the notification address `courtbook.contact@gmail.com`. The legal text decisions
   are **not** needed for staging.
 
 ## Steps
@@ -157,7 +157,7 @@ or age the evidence. `node --test .github/tests/stage-attestation-check.test.mjs
 5. **Phone (installed build, before the update):** open an existing club and book. Nothing has changed for the
    installed app.
 6. **Notification:**
-   - the e-mail about step 1's application reaches `matchslot.contact@gmail.com`;
+   - the e-mail about step 1's application reaches `courtbook.contact@gmail.com`;
    - it carries only a summary and a sign-in link;
    - it holds no evidence, phone number or decision link.
 

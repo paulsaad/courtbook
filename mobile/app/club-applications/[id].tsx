@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Text, AlertText } from "../../components/Text";
@@ -17,20 +17,15 @@ import { color, font, MAX_FONT_SCALE, radius, space } from "../../lib/theme";
  */
 export default function ApplicationScreen() {
   const session = useSession();
-  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const userId = session.status === "signed-in" ? session.session.user.id : null;
   const apps = useMyApplications(userId);
-  // 17 Dec (Paul): a decision notice carries the application's id. Opened from it, an application that the server
-  // says is approved, with its club, goes on to that club's workspace (club mode re-checks the membership)
-  const found = apps.data?.kind === "ok" ? apps.data.value.find((x) => x.id === id) : undefined;
-  const workspace = from === "notice" && found?.status === "approved" && found.club_slug ? found.club_slug : null;
-  useEffect(() => { if (workspace) router.replace({ pathname: "/desk", params: { club: workspace } }); }, [workspace]);
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
   if (!userId) return <SignInPrompt title="Your club application" body="Sign in to see this application." />;
-  if (apps.isPending || workspace) return <Loading label="Loading" />;
+  if (apps.isPending) return <Loading label="Loading" />;
   if (apps.isError && !apps.data) return <ErrorState error={apps.error} onRetry={() => void apps.refetch()} />;
   if (apps.data?.kind === "unavailable") return <Empty title="Not available yet" body="Club registration isn't available on this server yet." />;
-  const a = found;
+  const a = apps.data?.kind === "ok" ? apps.data.value.find((x) => x.id === id) : undefined;
   if (!a) return <Empty title="Application not found" body="It may have been withdrawn on another device." />;
   return <Details key={`${a.id}:${a.revision}:${a.status}`} userId={userId} a={a} />;
 }
@@ -65,8 +60,8 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
         {a.kind === "claim" ? <Item k="Claiming" v={a.club_name ?? "An existing club"} /> : <Item k="Club" v={a.club_name} />}
         <Item k="Sports" v={sportNames || null} optional={a.kind === "claim"} />
         <Item k="Description" v={a.description} optional />
-        <Item k="Town" v={a.town_name} optional={!!a.address || a.kind === "claim"} />
-        <Item k="Address" v={a.address} optional={!!a.town_id || a.kind === "claim"} />
+        <Item k="Town" v={a.town_name} optional={!!a.address} />
+        <Item k="Address" v={a.address} optional={!!a.town_id} />
         <Item k="Map point" v={a.lat != null ? `${a.lat}, ${a.lng}` : null} optional />
         <Item k="Club phone" v={a.phone} optional={a.kind === "claim"} />
         <Item k="E-mail" v={a.email} optional />
@@ -75,8 +70,8 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
         <Item k="Your name" v={a.applicant_name} />
         <Item k="Your phone" v={a.applicant_phone} />
         <Item k="Your role" v={a.relationship ? RELATIONSHIP_TEXT[a.relationship] : null} />
-        <Item k="How to confirm" v={a.verification_method ? METHOD_TEXT[a.verification_method].label : null} optional />
-        <Item k="Details" v={a.evidence} optional />
+        <Item k="How to confirm" v={a.verification_method ? METHOD_TEXT[a.verification_method].label : null} />
+        <Item k="Details" v={a.evidence} />
         <Item k="Declaration" v={a.declared ? "Given" : "Not given yet"} />
       </View>
 
@@ -88,7 +83,7 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
       {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} accessibilityRole="alert">{problem}</AlertText> : null}
 
       <View style={s.actions}>
-        {a.status === "approved" ? <Button label="Open your club workspace" onPress={() => router.push(a.club_slug ? { pathname: "/desk", params: { club: a.club_slug } } : "/desk")} testID="app-setup" /> : null}
+        {a.status === "approved" ? <Button label="Set up your club" onPress={() => router.push(a.club_slug ? { pathname: "/desk", params: { club: a.club_slug } } : "/desk")} testID="app-setup" /> : null}
         {canSubmit ? <Button label="Send for review" busy={m.submit.isPending} disabled={a.missing.length > 0}
           onPress={() => void run(() => m.submit.mutateAsync({ id: a.id, revision: a.revision }))} testID="app-submit" /> : null}
         {a.editable ? <Button label="Edit" variant="secondary" onPress={() => router.push(`/register-club?id=${a.id}`)} testID="app-edit" /> : null}

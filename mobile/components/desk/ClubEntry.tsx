@@ -1,6 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback } from "react";
+import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
@@ -15,33 +14,23 @@ import { color, radius, space, TOUCH } from "../../lib/theme";
  * The way into club mode, on Profile. Shown only when the server lists at least one club this account works at
  * (my_club_memberships), so an ordinary player never sees it; in test builds a second line opens the labelled sample
  * club. Reading the list here is a hint for showing the entry only: club mode reads it again when opened.
- * 17 Dec (acceptance): an owner approved a moment ago must find the entry at once. Read again every time Profile is
- * shown (not only every 5 minutes), named after the club when there is one, and placed at the top of Profile.
  */
 export function ClubEntry() {
   const session = useSession();
   const id = session.status === "signed-in" ? session.session.user.id : null;
   const q = useQuery({
-    queryKey: ["desk", id, "server", "entry"], enabled: !!id, staleTime: 0,
+    queryKey: ["desk", id, "server", "entry"], enabled: !!id, staleTime: 5 * 60_000,
     queryFn: () => serverSource(supabase as unknown as RpcClient).memberships(),
   });
-  const { refetch } = q;
-  useFocusEffect(useCallback(() => { if (id) void refetch(); }, [id, refetch]));
-  const clubs = q.data?.kind === "ok" ? q.data.value : [];
-  const n = clubs.length;
-  const one = n === 1 ? clubs[0] : null;
+  const n = q.data?.kind === "ok" ? q.data.value.length : 0;
   const sample = TEST_BUILD && sampleText ? sampleText : null;   // never in a release bundle (lib/desk/sampleBundle.ts)
   if (n === 0 && !sample) return null;
   return (
     <View style={{ gap: space.sm }}>
       {n > 0 ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={one ? `Open ${one.name}, your club workspace` : `Club workspace, ${n} clubs`}
-          onPress={() => router.push(one ? { pathname: "/desk", params: { club: one.slug } } : "/desk")} style={({ pressed }) => [st.row, pressed && { opacity: 0.85 }]} testID="profile-club-workspace">
+        <Pressable accessibilityRole="button" accessibilityLabel={`Club workspace, ${n} club${n > 1 ? "s" : ""}`} onPress={() => router.push("/desk")} style={({ pressed }) => [st.row, pressed && { opacity: 0.85 }]} testID="profile-club-workspace">
           <Icon name="court" color={color.onDark} />
-          <View style={{ flex: 1 }}>
-            <Text variant="strong" style={{ color: color.onDark }}>{one ? `Open ${one.name}` : "Club workspace"}</Text>
-            <Text variant="caption" style={{ color: color.onDarkMuted }}>{one ? "Your club workspace: set-up, calendar, walk-ins" : `${n} clubs: set-up, calendar, walk-ins`}</Text>
-          </View>
+          <View style={{ flex: 1 }}><Text variant="strong" style={{ color: color.onDark }}>Club workspace</Text><Text variant="caption" style={{ color: color.onDarkMuted }}>Calendar, walk-ins and today's work at your club</Text></View>
           <Icon name="chevronRight" color={color.onDark} />
         </Pressable>
       ) : null}
