@@ -3,14 +3,23 @@
   "version": "0.9.0",
   "_history": "Earlier releases' requirements are kept unchanged in release/history/ (0.8.0: requirements-0.8.0.json, as at build/080-c9 b4a7498d). Nothing in history is read by a release check.",
   "forbiddenBuildEnv": [
-    "EXPO_PUBLIC_PUSH",
     "EXPO_PUBLIC_FEE_PAYMENTS",
     "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS",
     "EXPO_PUBLIC_E2E",
     "EXPO_PUBLIC_PAYMENT_DEV_SERVER",
     "EXPO_PUBLIC_PHOTO_UPLOADS"
   ],
-  "_forbiddenBuildEnv": "0.9.0 (Paul, 11 Dec): push OFF, in-app payment OFF, no payment page, no emulator-test or local payment switch, profile photo uploads OFF (Paul, 13 Dec: until staging qualification and his activation) in staging/pilot/production EAS builds (config/buildGuard.js and scripts/ota-guard.mjs refuse). EXPO_PUBLIC_APPLE_* are not listed (Paul's earlier decision, unchanged).",
+  "_forbiddenBuildEnv": "0.9.0 push activation (Paul, 17 Dec): push and app-icon badges approved for STAGING by update; EXPO_PUBLIC_PUSH is allowed only because approvedFeatures.push is true. Still forbidden: in-app payment, payment page, emulator-test or local payment switch, profile photo uploads (config/buildGuard.js and scripts/ota-guard.mjs refuse). Earlier: 0.9.0 (Paul, 11 Dec): push OFF, in-app payment OFF, no payment page, no emulator-test or local payment switch, profile photo uploads OFF (Paul, 13 Dec: until staging qualification and his activation) in staging/pilot/production EAS builds (config/buildGuard.js and scripts/ota-guard.mjs refuse). EXPO_PUBLIC_APPLE_* are not listed (Paul's earlier decision, unchanged).",
+  "approvedFeatures": {
+    "push": true
+  },
+  "_approvedFeatures": "Paul, 17 Dec: push notifications and app-icon badges must be completed now. The installed staging builds already carry them natively (Android 4: expo-notifications, expo-task-manager, icon C 6845908b, google-services from matchslot-staging, required by config/firebase.js on every EAS Android staging build; iOS 5: aps-environment in the AD_HOC profile and the app's entitlements, build log run 49659427927). Activation is therefore an update, not a build. Server delivery stays behind push_delivery (Main).",
+  "approvedFeatureApps": {
+    "push": [
+      "staging"
+    ]
+  },
+  "_approvedFeatureApps": "Push is approved for the staging app only (17 Dec). Updates: scripts/ota-guard.mjs refuses EXPO_PUBLIC_PUSH on the live, pilot and preview channels. Builds: config/buildGuard.js is part of the native fingerprint, so the same scope joins it at the next native build; until then no live or pilot build is authorized and the production EAS environment has no EXPO_PUBLIC_PUSH.",
   "backend": {
     "minMigration": "0135",
     "_minMigration": "The last NUMBERED migration this release sits on (staging is recorded at 0135). It is not sufficient on its own: club mode also needs every draft in 'stage' below.",
@@ -398,13 +407,6 @@
       "what": "P8f (push only; push is OFF): two claimants confirming one token at the same instant both receive 'proven' but the later row stays disabled (nobody live; fails closed). Open until Main corrects confirm_push_token",
       "owner": "Main",
       "pr": 374
-    },
-    {
-      "id": "notification-icon",
-      "category": "independent-review",
-      "what": "push only: no Android notification small icon configured; alternatives A/B/C in docs/native/img/notification-icon-options kept for Paul's approval before push is activated",
-      "owner": "Paul",
-      "pr": 302
     }
   ],
   "external": {

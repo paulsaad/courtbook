@@ -7,9 +7,9 @@ const staging = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "staging", APP_VARIANT: 
 const pilot = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "pilot", EXPO_PUBLIC_SUPABASE_URL: L };
 
 describe("build guard (G4 in code)", () => {
-  it("0.9.0 forbids push, in-app payment, payment page hosts, the emulator-test and local payment switches, and photo uploads", () => {
+  it("0.9.0 (17 Dec) forbids in-app payment, payment page hosts, the emulator-test and local payment switches, and photo uploads; push is approved instead", () => {
     expect(forbiddenFromRequirements()).toEqual([
-      "EXPO_PUBLIC_PUSH", "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_E2E", "EXPO_PUBLIC_PAYMENT_DEV_SERVER",
+      "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_E2E", "EXPO_PUBLIC_PAYMENT_DEV_SERVER",
       "EXPO_PUBLIC_PHOTO_UPLOADS",
     ]);
   });
@@ -18,11 +18,14 @@ describe("build guard (G4 in code)", () => {
     expect(checkBuildEnv(pilot)).toBeNull();
     expect(checkBuildEnv({ ...pilot, EAS_BUILD_PROFILE: "production" })).toBeNull();
   });
-  it.each(["EXPO_PUBLIC_PUSH", "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_E2E", "EXPO_PUBLIC_PAYMENT_DEV_SERVER"])(
+  it.each(["EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_E2E", "EXPO_PUBLIC_PAYMENT_DEV_SERVER"])(
     "refuses a staging build with %s set, naming it but never its value", (k) => {
       expect(() => checkBuildEnv({ ...staging, [k]: "1-secret-value" })).toThrow(new RegExp(`${k} set`));
       expect(() => checkBuildEnv({ ...staging, [k]: "1-secret-value" })).not.toThrow(/secret-value/);
     });
+  it("17 Dec: push (approved for staging) never reveals a wrong value either", () => {
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1-secret-value" })).toThrow(/EXPO_PUBLIC_PUSH/);
+  });
   it("an empty value is not set", () => { expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "" })).toBeNull(); });
   it("refuses the staging profile building the live app, and pilot building the staging app", () => {
     expect(() => checkBuildEnv({ ...staging, APP_VARIANT: undefined })).toThrow(/must build the staging app/);
@@ -41,7 +44,9 @@ describe("build guard (G4 in code)", () => {
   it("review 10 Dec: preview (the live app's test-phone profile) is distributed, so guarded", () => {
     const preview = { ...pilot, EAS_BUILD_PROFILE: "preview" };
     expect(checkBuildEnv(preview)).toBeNull();
-    expect(() => checkBuildEnv({ ...preview, EXPO_PUBLIC_PUSH: "1" })).toThrow(/EXPO_PUBLIC_PUSH set/);
+    // 17 Dec: push is approved; the staging-only scope is enforced for updates by scripts/ota-guard.mjs (approvedFeatureApps)
+    // and joins this build guard at the next native build (config/ is part of the fingerprint)
+    expect(checkBuildEnv({ ...preview, EXPO_PUBLIC_PUSH: "1" })).toBeNull();
     expect(() => checkBuildEnv({ ...preview, EXPO_PUBLIC_SUPABASE_URL: S })).toThrow(/another project's/);
   });
   it("refuses a requirements file without a valid list", () => {
@@ -70,7 +75,12 @@ describe("build guard WS3: E2E bundle, unapproved features, payment hosts, ident
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1", EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], none)).toThrow(/does not approve payments/);
     expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true })).toBeNull();
   });
-  it("0.8.0 approves nothing (approvedFeatures absent)", () => { expect(approvedFromRequirements()).toEqual({}); });
+  it("0.9.0 (17 Dec) approves push", () => {
+    expect(approvedFromRequirements()).toEqual({ push: true });
+    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" })).toBeNull();
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "true" })).toThrow(/reads only "1"/);
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1" })).toThrow(/forbids/);
+  });
   it("approved payments: hosts checked by the app's own rule (lib/paymentPage normaliseHosts), not a second validator", () => {
     const pay = { ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1" };
     const ok = { payments: true };
@@ -183,7 +193,7 @@ describe("app.config.ts with the guard (distributed EAS builds)", () => {
     expect([c.ios.bundleIdentifier, c.android.package, c.version, c.runtimeVersion]).toEqual([IDS.staging, IDS.staging, require("../release/requirements.json").version, { policy: "appVersion" }]);
   });
   it.each([
-    ["push on", { EXPO_PUBLIC_PUSH: "1" }, /EXPO_PUBLIC_PUSH/],
+    ["push spelled other than 1", { EXPO_PUBLIC_PUSH: "yes" }, /EXPO_PUBLIC_PUSH/],
     ["payments on", { EXPO_PUBLIC_FEE_PAYMENTS: "1" }, /EXPO_PUBLIC_FEE_PAYMENTS/],
     ["emulator bundle", { E2E_BUILD: "1" }, /E2E_BUILD/],
     ["E2E switch", { EXPO_PUBLIC_E2E: "1" }, /EXPO_PUBLIC_E2E/],
