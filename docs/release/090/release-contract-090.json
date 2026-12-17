@@ -7,11 +7,11 @@
     "appCode": "9a55ea86",
     "mobileTree": {
       "drafts": "3d7b64aaab1a2ec17f1d652ecf52b99ce9e2e39a",
-      "numbered": "29021509a4c39ce173bf0794187c551136b88dcf"
+      "numbered": "24d2a27500c009f0dc1fe130a278ed2f6d463b63"
     },
     "requirementsSha256": {
       "drafts": "2254a6177606352ea103b4734ea29f74deb6866d293867e8a25683592152228b",
-      "numbered": "3a00a746d71fa2957063c0a8d1c4fc1f6072ff3977ded808e68f29af79f0953d"
+      "numbered": "1d72713968dc68280a371ef1ccf2122a77c817e51e64f803184f123f3254d7f3"
     },
     "_appCode": "9a55ea86 = 3a8cd818 + the customer_removed note text (WS4); later commits on the branch are tests, tooling and documents",
     "_mobileTree": "15 Dec: 66c156fa -> this tree by test-only changes (Jest teardown; compiled test-helper cache removed); app code still 9a55ea86; native fingerprints unchanged.",
@@ -20,7 +20,7 @@
     "_mobileTree_c3": "16 Dec night (cand/090-c3 = #508 e4af0b01 + #511 9962c91f + #510): JavaScript, tests and release data only; mobile/config byte-identical to the frozen int 58318699 (native fingerprints unchanged).",
     "_mobileTree_c4": "16 Dec night (cand/090-c4 = c3 3e4abf58 + Main's #511 81b38579 CI fixes + Aux B1 + c3 follow-ups): JavaScript, tests, tools and documents; mobile/config byte-identical to 58318699 (native fingerprints unchanged).",
     "_mobileTree_c5": "16 Dec night (cand/090-c5 = c4 + localdb suites run in CI + registration calls read by the checker + shared/types sync + #512 tests/docs): JavaScript, tests and tooling; mobile/config byte-identical to 58318699.",
-    "_mobileTree_c6": "17 Dec acceptance correction on c6 (s10; earlier: successor of c5 = c5 3cd48edb + Main's #511 283f3b0f: moderation policy and the deletion boundary fix; s9 schema fec8e531; app: s9 pins, owner-eligibility wording, hand-over text, hidden-club journey): 88aa6ca2 -> 29021509. JavaScript, tests and release data only; mobile/config byte-identical to the frozen int 58318699 (native fingerprints unchanged)."
+    "_mobileTree_c6": "16 Dec night (successor of c5 = c5 3cd48edb + Main's #511 dd7b641c: moderation policy and the deletion boundary fix; s9 schema fec8e531; app: s9 pins, owner-eligibility wording, hand-over text, hidden-club journey): 29021509 -> 24d2a275. JavaScript, tests and release data only; mobile/config byte-identical to the frozen int 58318699 (native fingerprints unchanged)."
   },
   "backend": {
     "pr": 467,
@@ -30,9 +30,9 @@
     "draftsTree": "8e2f2d37",
     "migrationsTree": {
       "drafts": "c986c569",
-      "numbered": "e2071d91",
+      "numbered": "8fcdeb47",
       "_numbered_c1": "d6095cd4 (s8, c1 and the frozen int 58318699)",
-      "_numbered_c5": "5ca09e19 (c5, #511 81b38579, s9 d9213db5)"
+      "_numbered_c5": "e2071d91 (c5, #511 81b38579, s9 d9213db5)"
     },
     "appliedDigest0001to0135": "9d690edf56c022ce",
     "_appliedDigest": "Main's method (promote_090.sh verify): sha256 of '<blob> <name>\\n' for every supabase/migrations file numbered <= 0135, first 16 hex.",
@@ -44,36 +44,36 @@
       "manifestBlob": "a006e377",
       "rows": 4,
       "pr": 511,
-      "commit": "283f3b0f",
+      "commit": "dd7b641c",
       "schemaFingerprint": "fec8e531eaa4416af1f5dd5050e8706e",
       "_review16": "16 Dec night (Paul's items 1-6): Main's final s9 bytes at #511 9962c91f: 0150 9e349544, 0151 8163b11d, 0152 0adef727, 0153 386e71bc; 286 client functions. No Aux rows outside Main's manifest.",
-      "_review16night": "16 Dec late night: Main's final s9 at #511 283f3b0f (moderation policy; deletion boundary fix in 0151). 18 internal helpers, 286 client functions, reviewed list 553 rows.",
+      "_review16night": "16 Dec late night: Main's final s9 at #511 dd7b641c (moderation policy; deletion boundary fix in 0151). 18 internal helpers, 286 client functions, reviewed list 553 rows.",
       "extraRows": [
         {
           "migration": "supabase/migrations/0154_club_application_corrections.sql",
-          "sha256": "3e51a551f8dfd694e89bb7bfa266da799ce1684834dcd3440b95654ca1b86b4b"
+          "sha256": "5a93389a2b489f5f0ca6cec4ebb521c0f682652ed31220e085ba5c1b85c9aa2c"
         },
         {
           "migration": "supabase/migrations/0155_s10_internal_helper_grants.sql",
           "sha256": "54364b9c0e4b1d1941376392b1942183fab7b6044fa2c32ef0be11c3cd409414"
         }
       ],
-      "_extraRows_s10": "17 Dec (Paul's acceptance corrections): stage s10 = s9 + 0154 + 0155 from Main's fix/090-acceptance-1 283f3b0f (docs/club/090/backend-manifest-0154.json). NOT FINAL: the town catalogue will change 0154 and the schema."
+      "_extraRows_s10": "17 Dec (Paul's acceptance corrections): stage s10 = s9 + 0154 + 0155 from Main's fix/090-acceptance-1 dd7b641c (docs/club/090/backend-manifest-0154.json, town catalogue included)."
     },
     "_s9": "16 Dec (cand/090-c2): stage s9 = s8 (0136-0149) + 0150 club applications + 0151 staff account deletion + 0152 s9 internal-helper grants (the final hardening, in the frozen rule's form: config/backendStage.js is part of the native fingerprint and is unchanged). Main's #511 2d04b1c8 for 0150/0151; 0152 is Aux's proposal pending Main. Schema after 0151: 62404b1e9b47d5f3f4e7a19776702045 (Main; grants-only 0152 to be re-measured by Main). The s8 values are kept for the c1 / frozen-int history.",
     "_schemaFingerprint_c1": "ae0d9b0491245be5e59a8613edd449c6 (s8)"
   },
   "main": {
     "reviewHead": "644103e4",
-    "srcTree": "59b14cc0",
+    "srcTree": "06c15c3c",
     "_note": "Main's half, verified by Aux on 15 Dec: 34510ed9:src = 789fb9a2 (#481 after #479's corrections). Main fills or corrects these by PR.",
     "_srcTree_c1": "16 Dec (c1): c7df44b1 -> 3191357d = #500 fix/090-club-nav-access 7c1ce0f4 (staff bar shows only sections the viewer can open; fail-closed on a failed membership read). Website only.",
     "_srcTree_c2": "16 Dec (c2): 3191357d -> d4817042 = #511 4ef003d5 + the authorised-manager wording (src/lib/clubApply.ts, applications page, decision panel; Aux proposal for Main).",
-    "_srcTree_c6": "16 Dec night (c6): 541f2b36 -> 59b14cc0 = #511 283f3b0f src (the app adds nothing under src)."
+    "_srcTree_c6": "16 Dec night (c6): 59b14cc0 -> 06c15c3c = #511 dd7b641c src (the app adds nothing under src)."
   },
   "integrated": {
     "_note": "Trial merge prep-6 4e2ebc6d + app a1517d3d (m1_0126_verify_cases.sh: Main's side), 15 Dec. Pinned only when Main and Paul confirm the exact integrated commit; until then these are the rehearsal values.",
-    "srcTree": "59b14cc0",
+    "srcTree": "06c15c3c",
     "_srcTree": "Main's 789fb9a2 + the app's 9-line privacy-page map text (src/app/privacy/page.tsx); equals rc1 #484 3e72d115:src",
     "frozenCommit": null,
     "frozenTree": null,
