@@ -13,6 +13,8 @@ export type ApplicationForm = {
   phone: string; email: string; website: string; social: string;
   applicant_name: string; applicant_phone: string; relationship: string; verification_method: string; evidence: string;
   declaration: boolean;
+  /** 0154: the town is not in the list (the address then names it) */
+  town_missing?: boolean;
   verification_code: string; decision_reason: string | null;
 };
 
@@ -167,13 +169,19 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
               </select>
             </label>
             <label className={label}>Town
-              <select className={input} value={v.town_id} disabled={!v.district} onFocus={() => { if (v.district && towns.length === 0) loadTowns(v.district); }} onChange={(e) => set("town_id", e.target.value)}>
-                <option value="">Choose</option>{towns.map((t) => <option key={t.id} value={t.id}>{t.name_en}</option>)}
+              <select className={input} value={v.town_missing ? "__missing" : v.town_id} disabled={!v.district} onFocus={() => { if (v.district && towns.length === 0) loadTowns(v.district); }}
+                onChange={(e) => { const missingTown = e.target.value === "__missing"; set("town_missing", missingTown); set("town_id", missingTown ? "" : e.target.value); }}>
+                <option value="">Choose</option>{towns.map((t) => <option key={t.id} value={t.id}>{t.name_en}{t.name_ar ? ` · ${t.name_ar}` : ""}</option>)}
+                <option value="__missing">My town isn&apos;t listed</option>
               </select>
             </label>
           </div>
-          <label className={label}>Street address{v.kind === "claim" && <span className="font-normal text-muted"> (optional)</span>}
-            <input className={input} value={v.address} maxLength={200} autoComplete="street-address" onChange={(e) => set("address", e.target.value)} {...field("address")} />{err("address")}
+          <label className={label}>{v.town_missing ? "Town and street" : "Street address"}
+            {v.kind === "claim" || (v.town_id && !v.town_missing)
+              ? <span className="font-normal text-muted">(optional: the town is enough)</span>
+              : v.town_missing ? <span className="font-normal text-muted">Write the town&apos;s name (and the street, if you like). MatchSlot adds the town to the list.</span>
+              : <span className="font-normal text-muted">Choose the town above, or write the address here</span>}
+            <input className={input} value={v.address} maxLength={200} autoComplete="street-address" placeholder={v.town_missing ? "e.g. Tourza, main road" : undefined} onChange={(e) => set("address", e.target.value)} {...field("address")} />{err("address")}
           </label>
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-medium">Map point <span className="font-normal text-muted">(optional; latitude and longitude, from Google Maps: press and hold on the club)</span></legend>
@@ -219,7 +227,7 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
             ))}{err("relationship")}
           </fieldset>
           <fieldset className="flex flex-col gap-2" {...field("verification_method")}>
-            <legend className="mb-1 text-sm font-medium">How MatchSlot can verify</legend>
+            <legend className="mb-1 text-sm font-medium">How MatchSlot can verify <span className="font-normal text-muted">(optional: MatchSlot verifies anyway, usually by calling the club&apos;s public number)</span></legend>
             {VERIFICATION.map((m) => (
               <label key={m.value} className={`flex gap-3 rounded-xl border p-3 text-[15px] ${v.verification_method === m.value ? "border-turf bg-turf-soft" : "border-grid"}`}>
                 <input type="radio" name="verification" className="mt-1" checked={v.verification_method === m.value} onChange={() => set("verification_method", m.value)} />
@@ -231,6 +239,7 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
             <p className="rounded-xl border border-grid bg-paper p-3 text-sm">Your code: <b className="font-mono text-base tracking-wider" data-testid="verification-code">{v.verification_code}</b>. Keep it posted until MatchSlot has checked it.</p>
           )}
           <label className={label}>{method?.value === "registration_number" ? "Registration number and registered name" : method?.value === "official_page_code" ? "The page where you posted the code" : method?.value === "club_phone_callback" ? "Where the club's public number is listed" : "Details"}
+            <span className="font-normal text-muted">(optional)</span>
             <textarea className={`${input} min-h-24 py-2`} maxLength={600} value={v.evidence} onChange={(e) => set("evidence", e.target.value)} {...field("evidence")} />{err("evidence")}
             <span className="text-[13px] font-normal text-muted">Only MatchSlot sees this. Please don&apos;t send ID documents.</span>
           </label>

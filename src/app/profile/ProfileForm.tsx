@@ -20,7 +20,7 @@ import { sportLabel } from "@/lib/labels";
 type Initial = { name: string; phone: string; level: string; sports: string[]; email_notifications: boolean };
 const LEVELS = [["beginner", "Beginner"], ["intermediate", "Intermediate"], ["advanced", "Advanced"]] as const;
 
-type Manage = { staffHref: string | null; isAdmin: boolean; isCoach: boolean; email: string };
+type Manage = { staffHref: string | null; isAdmin: boolean; pendingApplications?: number | null; isCoach: boolean; email: string };
 
 /**
  * Profile, and the name step (approved onboarding, 4 Dec): nothing is required at sign-up. A person without a name sees
@@ -151,6 +151,7 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
           <h2 className="eyebrow px-4 pb-1.5 pt-3.5">You manage</h2>
           {manage.staffHref && row("Staff calendar", manage.staffHref)}
           {manage.isAdmin && row("Admin dashboard", "/admin")}
+          {manage.isAdmin && row(manage.pendingApplications ? `Club applications (${manage.pendingApplications} waiting)` : "Club applications", "/admin/applications")}
           {manage.isCoach && row("Coach profile", "/coach")}
         </section>
       )}

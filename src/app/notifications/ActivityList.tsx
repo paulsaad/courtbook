@@ -17,6 +17,7 @@ export function noticeHref(n: Pick<Note, "match_id" | "booking_id"> & { kind?: s
   if (n.match_id) return `/matches/${n.match_id}`;
   if (n.booking_id) return `/bookings/${n.booking_id}`;
   if (n.kind === "notice_delivery_failed") return "/admin/notices";   // admins only (0119)
+  if (n.kind === "club_application") return "/for-clubs/applications";   // 0154: a decision on the reader's club application
   return "/";
 }
 

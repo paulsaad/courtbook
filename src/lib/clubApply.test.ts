@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyError, missingLabels, stepData, stepOf, stepProblems } from "./clubApply";
+import { applyError, decisionText, missingLabels, stepData, stepOf, stepProblems } from "./clubApply";
 
 // 0150 (16 Dec): the form's own checks mirror the database's constraints; the database checks again.
 describe("club application form rules", () => {
@@ -17,12 +17,25 @@ describe("club application form rules", () => {
     expect(stepProblems(2, { kind: "new_club", address: "a", phone: "abc" }).phone).toMatch(/phone number/);
     expect(stepProblems(2, { kind: "new_club", address: "a", phone: "+9613123456", website: "http://x.test" }).website).toMatch(/https/);
   });
-  it("step 3: name, phone, relationship, one verification method and its details", () => {
-    expect(Object.keys(stepProblems(3, {})).sort()).toEqual(["applicant_name", "applicant_phone", "declaration", "evidence", "relationship", "verification_method"]);
+  it("step 3: name, phone, relationship and the declaration; the verification method and details are optional (0154)", () => {
+    expect(Object.keys(stepProblems(3, {})).sort()).toEqual(["applicant_name", "applicant_phone", "declaration", "relationship"]);
+    expect(stepProblems(3, { applicant_name: "Rami K", applicant_phone: "+961 3 999 000", relationship: "owner", declaration: true })).toEqual({});
     expect(stepProblems(3, { applicant_name: "Rami K", applicant_phone: "+961 3 999 000", relationship: "owner", verification_method: "official_page_code", evidence: "@club", declaration: true })).toEqual({});
     // Paul (16 Dec): the declaration is mandatory
     expect(stepProblems(3, { applicant_name: "Rami K", applicant_phone: "+961 3 999 000", relationship: "owner", verification_method: "official_page_code", evidence: "@club" })).toEqual({ declaration: "Confirm the declaration to continue" });
     expect(stepProblems(3, { applicant_name: "Rami K", applicant_phone: "+961 3 999 000", relationship: "boss", verification_method: "x", evidence: "e" })).toMatchObject({ relationship: "Choose one", verification_method: "Choose one" });
+  });
+  it("0154: the town is enough; a town that isn't listed needs the address to name it", () => {
+    expect(stepProblems(2, { kind: "new_club", town_id: "t1", phone: "+961 3 999 000" })).toEqual({});
+    expect(stepProblems(2, { kind: "new_club", phone: "+961 3 999 000", town_missing: true })).toEqual({ address: "Write the town (and street, if you like)" });
+    expect(stepProblems(2, { kind: "new_club", phone: "+961 3 999 000", town_missing: true, address: "Tourza" })).toEqual({});
+    expect(stepProblems(2, { kind: "new_club", town_id: "t1" })).toEqual({ phone: "The club's phone number" });
+  });
+  it("0154: decision text — a ready reason and/or a note; an approval without a note names the verification", () => {
+    expect(decisionText("approve", "", "", "club_phone_callback")).toBe("Ownership verified: Called the club's public number.");
+    expect(decisionText("approve", "", " Met at the club ", "in_person")).toBe("Met at the club");
+    expect(decisionText("reject", "", "", "")).toBe("");
+    expect(decisionText("request_changes", "Please correct the club's public phone number.", "It rings out", "")).toBe("Please correct the club's public phone number. It rings out");
   });
   it("each step sends only its own fields (trimmed)", () => {
     const v = { kind: "new_club", club_name: " A ", sports: ["padel"], address: " street ", applicant_name: "R", evidence: " e " };
