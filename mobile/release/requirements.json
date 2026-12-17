@@ -149,7 +149,7 @@
           }
         ],
         "schema": "fec8e531eaa4416af1f5dd5050e8706e",
-        "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) built locally from Main's fix/090-acceptance-1 283f3b0f: fec8e531, equal to Main's posted local value. NOT FINAL: Main's town catalogue insert in 0154 will change it; re-pinned then."
+        "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 dd7b641c (with the town catalogue; town rows are data, so the schema fingerprint is unchanged): fec8e531, equal to Main's backend-manifest-0154.json after_local_build."
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
