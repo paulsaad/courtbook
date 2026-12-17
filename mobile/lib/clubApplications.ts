@@ -14,7 +14,7 @@ export type ClubApplication = {
   id: string; status: ApplicationStatus; revision: number;
   kind: "new_club" | "claim"; target_club_slug: string | null;
   club_name: string | null; sports: string[]; description: string | null; country: string;
-  town_id: string | null; town_name: string | null; town_other: string | null; address: string | null; lat: number | null; lng: number | null;
+  town_id: string | null; town_name: string | null; address: string | null; lat: number | null; lng: number | null;
   phone: string | null; email: string | null; website: string | null; social: string | null;
   applicant_name: string | null; applicant_phone: string | null; relationship: Relationship | null;
   verification_method: VerificationMethod | null; evidence: string | null; verification_code: string | null;
@@ -23,11 +23,11 @@ export type ClubApplication = {
   created_at: string; submitted_at: string | null; decided_at: string | null;
   editable: boolean; missing: MissingField[];
 };
-export type MissingField = "country" | "club_name" | "sports" | "town" | "address" | "phone" | "map_point" | "applicant_name" | "applicant_phone"
+export type MissingField = "country" | "club_name" | "sports" | "address" | "phone" | "map_point" | "applicant_name" | "applicant_phone"
   | "relationship" | "verification_method" | "evidence" | "declaration";
 export type ApplicationFields = Partial<{
   kind: "new_club" | "claim"; target_club_slug: string; club_name: string; sports: string[]; description: string;
-  town_id: string | null; town_other: string; address: string; lat: number | null; lng: number | null; phone: string; email: string; website: string; social: string;
+  town_id: string | null; address: string; lat: number | null; lng: number | null; phone: string; email: string; website: string; social: string;
   applicant_name: string; applicant_phone: string; relationship: Relationship; verification_method: VerificationMethod; evidence: string;
   declaration: boolean;
 }>;
@@ -52,7 +52,7 @@ export function fromServer(x: Record<string, unknown>, towns: Map<string, string
   return {
     id: x.id as string, status, revision: Number(x.revision ?? 0), kind: x.kind === "claim" ? "claim" : "new_club", target_club_slug: str("target_club_slug"),
     club_name: str("club_name"), sports: Array.isArray(x.sports) ? (x.sports as string[]) : [], description: str("description"), country: str("country") ?? "LB",
-    town_id: str("town_id"), town_name: str("town_id") ? towns.get(x.town_id as string) ?? null : null, town_other: str("town_other"), address: str("address"), lat: num(x.lat), lng: num(x.lng),
+    town_id: str("town_id"), town_name: str("town_id") ? towns.get(x.town_id as string) ?? null : null, address: str("address"), lat: num(x.lat), lng: num(x.lng),
     phone: str("phone"), email: str("email"), website: str("website"), social: str("social"),
     applicant_name: str("applicant_name"), applicant_phone: str("applicant_phone"), relationship: str("relationship") as Relationship | null,
     verification_method: str("verification_method") as VerificationMethod | null, evidence: str("evidence"), verification_code: str("verification_code"),
@@ -156,8 +156,7 @@ export async function saveApplication(c: RpcClient, a: { id: string | null; revi
     s1 = check<Saved>(await c.rpc("club_application_save", { p_id: null, p_step: 1, p_data: step1 }));
   }
   const s2 = check<Saved>(await c.rpc("club_application_save", { p_id: s1.id, p_step: 2, p_data: {
-    // 17 Dec (acceptance, Main's 0154): a town not in the list is typed instead of chosen (town_other)
-    town_id: f.town_id ?? "", town_other: f.town_id ? "" : f.town_other ?? "", address: f.address ?? "", lat: f.lat ?? "", lng: f.lng ?? "", phone: f.phone ?? "", email: f.email ?? "",
+    town_id: f.town_id ?? "", address: f.address ?? "", lat: f.lat ?? "", lng: f.lng ?? "", phone: f.phone ?? "", email: f.email ?? "",
     website: f.website ?? "", social: f.social ?? "", ...rev(s1.revision) } }));
   return check<Saved>(await c.rpc("club_application_save", { p_id: s2.id, p_step: 3, p_data: {
     applicant_name: f.applicant_name ?? "", applicant_phone: f.applicant_phone ?? "", relationship: f.relationship ?? "",
@@ -197,7 +196,7 @@ export function statusBody(a: { status: ApplicationStatus; relationship: Relatio
 }
 
 export const MISSING_TEXT: Record<MissingField, string> = {
-  country: "Country", club_name: "Club name", sports: "Sports", town: "Town", address: "Town or address", phone: "Club phone",
+  country: "Country", club_name: "Club name", sports: "Sports", address: "Town or address", phone: "Club phone",
   map_point: "A map point in Lebanon", applicant_name: "Your name", applicant_phone: "Your phone", relationship: "Your role at the club",
   verification_method: "How MatchSlot can confirm the club", evidence: "The details for that check",
   declaration: "Your declaration",
@@ -225,7 +224,7 @@ export function fieldsFrom(a: ClubApplication | null): ApplicationFields {
   if (!a) return { kind: "new_club", sports: [] };
   return {
     kind: a.kind, ...(a.target_club_slug ? { target_club_slug: a.target_club_slug } : {}), club_name: a.club_name ?? "", sports: a.sports,
-    description: a.description ?? "", town_id: a.town_id, town_other: a.town_other ?? "", address: a.address ?? "", lat: a.lat, lng: a.lng, phone: a.phone ?? "", email: a.email ?? "",
+    description: a.description ?? "", town_id: a.town_id, address: a.address ?? "", lat: a.lat, lng: a.lng, phone: a.phone ?? "", email: a.email ?? "",
     website: a.website ?? "", social: a.social ?? "", applicant_name: a.applicant_name ?? "", applicant_phone: a.applicant_phone ?? "",
     ...(a.relationship ? { relationship: a.relationship } : {}), ...(a.verification_method ? { verification_method: a.verification_method } : {}), evidence: a.evidence ?? "",
     declaration: a.declared,
@@ -239,4 +238,24 @@ export async function searchClubsToClaim(q: string, c: RpcClient = defaultRpc): 
   if (term.length < 2) return [];
   const list = check<ClaimableClub[]>(await c.rpc("claimable_clubs", {}));
   return (list ?? []).filter((c) => c.name.toLowerCase().includes(term)).slice(0, 8);
+}
+
+/**
+ * 17 Dec (acceptance, Main's 0154): the application a Bell notice (kind club_application) is about. The database writes
+ * the decision and its notice in one transaction, so the notice's created_at equals the application's decided_at (a few
+ * seconds' tolerance for clock rounding; the closest one wins). Approved with a club → its workspace; otherwise the
+ * application. No decided application at that time → null (the list is shown).
+ */
+export function decisionTarget(list: readonly ClubApplication[], decided: string | undefined, toleranceMs = 5_000):
+  { kind: "workspace"; club: string } | { kind: "application"; id: string } | null {
+  const t = decided ? Date.parse(decided) : NaN;
+  if (!Number.isFinite(t)) return null;
+  let best: ClubApplication | null = null, gap = Infinity;
+  for (const a of list) {
+    if (!a.decided_at) continue;
+    const d = Math.abs(Date.parse(a.decided_at) - t);
+    if (d <= toleranceMs && d < gap) { best = a; gap = d; }
+  }
+  if (!best) return null;
+  return best.status === "approved" && best.club_slug ? { kind: "workspace", club: best.club_slug } : { kind: "application", id: best.id };
 }

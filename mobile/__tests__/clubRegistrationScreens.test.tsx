@@ -15,12 +15,12 @@ jest.mock("../lib/sports", () => ({ useSports: () => [{ code: "padel", name: "Pa
 jest.mock("../lib/clubDirectory", () => ({ useAreaList: () => ({ data: [{ code: "north", name_en: "North", districts: [{ code: "batroun", name_en: "Batroun" }] }], isError: false }) }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}), impactAsync: jest.fn(async () => {}), notificationAsync: jest.fn(async () => {}) }));
 jest.mock("../components/MapPointPicker", () => ({ MapPointPicker: () => null }));
-// 0150's club_application_missing, for the fields this fake keeps
+// 0150's club_application_missing, for the fields this fake keeps (0154: verification optional when mockServer.s10)
 const missing = (a: App) => [
   ...(a.kind === "claim" ? [] : [!a.club_name && "club_name", !(a.sports as string[] | undefined)?.length && "sports", !a.address && !a.town_id && "address", !a.phone && "phone"]),
   !a.applicant_name && "applicant_name", !a.applicant_phone && "applicant_phone", !a.relationship && "relationship", !a.verification_method && "verification_method", !a.evidence && "evidence", !a.declaration_at && "declaration",
 ].filter(Boolean).join(", ") || null;
-const STEP: Record<number, string[]> = { 1: ["kind", "club_name", "sports", "description"], 2: ["town_id", "town_other", "address", "lat", "lng", "phone", "email", "website", "social"],
+const STEP: Record<number, string[]> = { 1: ["kind", "club_name", "sports", "description"], 2: ["town_id", "address", "lat", "lng", "phone", "email", "website", "social"],
   3: ["applicant_name", "applicant_phone", "relationship", "verification_method", "evidence"] };
 const full = (a: App) => ({ ...a, missing: missing(a) });
 jest.mock("../lib/supabase", () => ({
@@ -65,6 +65,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import RegisterClub from "../app/register-club";
 import ApplicationScreen from "../app/club-applications/[id]";
 import { ClubOwnerEntry } from "../components/ClubOwnerEntry";
+import ApplicationsList from "../app/club-applications/index";
 
 let qc: QueryClient;
 beforeEach(() => { qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }); mockServer.available = true; mockServer.apps = []; mockServer.calls = []; mockServer.staleSave = false; mockNav.push.mockReset(); mockNav.replace.mockReset(); mockNav.params = {}; });
@@ -276,7 +277,7 @@ it("review: a draft without the declaration lists it as still needed, and Send s
 });
 
 
-// ---- 17 Dec acceptance (Main's 0154 contract as proposed on #510: town_other; verification optional) ----
+// ---- 17 Dec acceptance (Main's 0154: verification optional; a missing town is written in the address) ----
 const fillBasics = async () => {
   await fireEvent.changeText(screen.getByTestId("reg-name"), "Cedar Padel");
   await press("reg-sport-padel");
@@ -287,37 +288,39 @@ const fillBasics = async () => {
   await press("reg-declaration");
 };
 
-it("17 Dec: a town from the list makes the street optional; no verification details needed; town_other is sent empty", async () => {
+it("17 Dec: a town from the list makes the address optional ('the town is enough'); no verification details needed", async () => {
   await render(wrap(<RegisterClub />));
   await screen.findByTestId("register-club");
-  expect(screen.getByLabelText("Street")).toBeTruthy();
+  expect(screen.getByLabelText("Street address")).toBeTruthy();
+  expect(screen.getByText("Choose the town above, or write the address here")).toBeTruthy();
   await press("reg-gov-north"); await press("reg-district-batroun");
   await screen.findByTestId("reg-town-t-1"); await press("reg-town-t-1");
   expect(screen.getByTestId("reg-town-current")).toBeTruthy();
-  expect(screen.getByLabelText("Street, optional")).toBeTruthy();
-  expect(screen.getByText("How can MatchSlot confirm the club? (optional)")).toBeTruthy();
+  expect(screen.getByText("Street address (optional: the town is enough)")).toBeTruthy();
+  expect(screen.getByText("How MatchSlot can verify (optional)")).toBeTruthy();
   await fillBasics();
   await press("reg-review");
   const s = saves();
-  expect(s[1].p_data).toMatchObject({ town_id: "t-1", town_other: "", address: "", phone: "+961 70 123 456" });
+  expect(s[1].p_data).toMatchObject({ town_id: "t-1", address: "", phone: "+961 70 123 456" });
+  expect(Object.keys(s[1].p_data as App)).not.toContain("town_other");
   expect(s[2].p_data).toMatchObject({ verification_method: "", evidence: "", declaration: true });
 });
 
-it("17 Dec: 'My town isn't listed' → one typed town, sent as town_other (town_id empty); back to the list clears it", async () => {
+it("17 Dec: 'My town isn't listed' → the address names the town ('Town and street'), town_id empty; back to the list", async () => {
   await render(wrap(<RegisterClub />));
   await screen.findByTestId("register-club");
+  await press("reg-gov-north"); await press("reg-district-batroun");
   await press("reg-town-missing");
-  await fireEvent.changeText(screen.getByTestId("reg-town-other"), "Kfar Hilda");
-  expect(screen.getByLabelText("Street, optional")).toBeTruthy();
+  expect(screen.getAllByText("Town and street").length).toBeGreaterThan(0);
+  expect(screen.getByText("Write the town's name (and the street, if you like). MatchSlot adds the town to the list.")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("reg-address"), "Tourza, main road");
   await fillBasics();
   await press("reg-save");
-  expect(saves()[1].p_data).toMatchObject({ town_id: "", town_other: "Kfar Hilda" });
+  expect(saves()[1].p_data).toMatchObject({ town_id: "", address: "Tourza, main road" });
   await press("reg-town-list");
-  expect(screen.queryByTestId("reg-town-other")).toBeNull();
   expect(screen.getByTestId("reg-gov-north")).toBeTruthy();
-  expect(screen.getByLabelText("Street")).toBeTruthy();
+  expect(screen.getByLabelText("Street address")).toBeTruthy();
 });
-
 it("17 Dec: each step of the town choice can go back (district → governorate)", async () => {
   await render(wrap(<RegisterClub />));
   await screen.findByTestId("register-club");
@@ -344,14 +347,12 @@ it("17 Dec: a chosen verification method can be cleared again (tap it twice), wi
   expect(saves()[2].p_data).toMatchObject({ verification_method: "", evidence: "" });
 });
 
-it("17 Dec: a typed town shows on the review screen as not in the list yet; verification rows are optional", async () => {
-  mockServer.apps = [{ id: "app-1", status: "draft", revision: 1, ...COMPLETE, town_id: null, town_other: "Kfar Hilda", address: null, verification_method: null, evidence: null, created_at: "2026-12-16T10:00:00Z" }];
+it("17 Dec: on the review screen the verification rows are optional (0154)", async () => {
+  mockServer.apps = [{ id: "app-1", status: "draft", revision: 1, ...COMPLETE, verification_method: null, evidence: null, created_at: "2026-12-16T10:00:00Z" }];
   mockNav.params = { id: "app-1" };
   await render(wrap(<ApplicationScreen />));
-  expect(await screen.findByText("Kfar Hilda (not in the list yet)")).toBeTruthy();
-  expect(screen.getByLabelText("How to confirm: not given")).toBeTruthy();
+  expect(await screen.findByLabelText("How to confirm: not given")).toBeTruthy();
   expect(screen.getByLabelText("Details: not given")).toBeTruthy();
-  expect(screen.getByLabelText("Street: not given")).toBeTruthy();
   mockNav.params = {};
 });
 
@@ -359,4 +360,24 @@ it("17 Dec: Profile names a recent approval and points to the club workspace", a
   mockServer.apps = [{ id: "app-1", status: "approved", revision: 2, ...COMPLETE, decided_at: new Date().toISOString(), club_slug: "cedar-padel", created_at: "2026-12-16T10:00:00Z" }];
   await render(wrap(<ClubOwnerEntry />));
   expect(await screen.findByText("Cedar Padel is approved. Open it from your club workspace.")).toBeTruthy();
+});
+
+it("17 Dec: from a Bell notice (?decided=<its time>): approved → that club's workspace; changes requested → that application; no match → the list", async () => {
+  const T = "2026-12-17T12:00:00.123Z";
+  mockServer.apps = [{ id: "app-1", status: "approved", revision: 2, ...COMPLETE, decided_at: T, club_slug: "cedar-padel", created_at: "2026-12-16T10:00:00Z" }];
+  mockNav.params = { decided: T };
+  const r = await render(wrap(<ApplicationsList />));
+  await waitFor(() => expect(mockNav.replace).toHaveBeenCalledWith({ pathname: "/desk", params: { club: "cedar-padel" } }));
+  await r.unmount(); mockNav.replace.mockReset();
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  mockServer.apps = [{ id: "app-2", status: "changes_requested", revision: 2, ...COMPLETE, decided_at: T, created_at: "2026-12-16T10:00:00Z" }];
+  const r2 = await render(wrap(<ApplicationsList />));
+  await waitFor(() => expect(mockNav.replace).toHaveBeenCalledWith("/club-applications/app-2"));
+  await r2.unmount(); mockNav.replace.mockReset();
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  mockNav.params = { decided: "2026-12-17T15:00:00Z" };
+  await render(wrap(<ApplicationsList />));
+  expect(await screen.findByTestId("app-row-app-2")).toBeTruthy();
+  expect(mockNav.replace).not.toHaveBeenCalled();
+  mockNav.params = {};
 });

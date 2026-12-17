@@ -41,8 +41,9 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     // through the reviewed table (draft -> migration). 16 Dec (s9, Main's rule on #510): 0150 and 0151 were numbered
     // directly by Main, 0152 is their final hardening; the plan file (Main's tooling) still ends at s8.
     const rs = realStage();
-    const after = ["supabase/migrations/0150_club_applications.sql", "supabase/migrations/0151_staff_account_deletion.sql", "supabase/migrations/0152_club_reports_policy.sql", "supabase/migrations/0153_s9_internal_helper_grants.sql"];
-    expect(req.backend.stage.name).toBe("s9");
+    const after = ["supabase/migrations/0150_club_applications.sql", "supabase/migrations/0151_staff_account_deletion.sql", "supabase/migrations/0152_club_reports_policy.sql", "supabase/migrations/0153_s9_internal_helper_grants.sql",
+      "supabase/migrations/0154_club_application_corrections.sql", "supabase/migrations/0155_s10_internal_helper_grants.sql"];
+    expect(req.backend.stage.name).toBe("s10");   // 17 Dec: s9 + 0154 + 0155 (Paul's acceptance corrections)
     expect(req.backend.stage.drafts).toEqual([...s8.map(rs.path), ...after]);
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
     expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");

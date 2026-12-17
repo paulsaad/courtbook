@@ -18,32 +18,37 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { APPLICATION_NOTICE_KINDS, fetchActivity, kindIcon, noticeTarget } from "../lib/activity";
+import { APPLICATION_NOTICE_KIND, fetchActivity, kindIcon, noticeTarget } from "../lib/activity";
+import { decisionTarget, type ClubApplication } from "../lib/clubApplications";
 import { ClubEntry } from "../components/desk/ClubEntry";
 
-describe("Bell: club application decisions", () => {
-  it("approved opens the club's workspace by the notice's club id (club mode re-checks the membership)", () => {
-    expect(noticeTarget({ kind: "club_application_approved", match_id: null, application_id: "a-1", club_id: "c-1" }))
-      .toEqual({ pathname: "/desk", params: { club: "c-1" }, hint: "Opens your club workspace" });
+describe("Bell: club application decisions (Main's 0154: kind club_application, no ids)", () => {
+  it("opens the applications screen with the notice's time, which finds the decided application", () => {
+    expect(noticeTarget({ kind: APPLICATION_NOTICE_KIND, match_id: null, created_at: "2026-12-17T12:00:00.123Z" }))
+      .toEqual({ pathname: "/club-applications", params: { decided: "2026-12-17T12:00:00.123Z" }, hint: "Opens your application" });
+    expect(kindIcon("club_application")).toBe("court");
   });
-  it("approved without a club id, rejected and changes requested open the application", () => {
-    for (const kind of APPLICATION_NOTICE_KINDS) {
-      const t = noticeTarget({ kind, match_id: null, application_id: "a-1", club_id: null });
-      expect(t).toEqual({ pathname: "/club-applications/[id]", params: { id: "a-1" }, hint: "Opens your application" });
-    }
+  const app = (id: string, status: ClubApplication["status"], decided_at: string | null, club_slug: string | null = null) =>
+    ({ id, status, decided_at, club_slug } as unknown as ClubApplication);
+  it("approved → that club's workspace; rejected or changes requested → that application; the closest within 5 s wins", () => {
+    const list = [app("a1", "approved", "2026-12-17T12:00:00.123Z", "cedar-padel"), app("a2", "rejected", "2026-12-17T12:00:03Z"), app("a3", "changes_requested", "2026-12-17T09:00:00Z")];
+    expect(decisionTarget(list, "2026-12-17T12:00:00.123Z")).toEqual({ kind: "workspace", club: "cedar-padel" });
+    expect(decisionTarget(list, "2026-12-17T12:00:03.001Z")).toEqual({ kind: "application", id: "a2" });
+    expect(decisionTarget(list, "2026-12-17T09:00:00Z")).toEqual({ kind: "application", id: "a3" });
   });
-  it("without ids: the applications list, never nothing", () => {
-    expect(noticeTarget({ kind: "club_application_changes", match_id: null })).toEqual({ pathname: "/club-applications", params: {}, hint: "Opens your applications" });
+  it("approved without a club yet → the application; nothing at that time, or no time → null (the list)", () => {
+    expect(decisionTarget([app("a1", "approved", "2026-12-17T12:00:00Z", null)], "2026-12-17T12:00:00Z")).toEqual({ kind: "application", id: "a1" });
+    expect(decisionTarget([app("a1", "rejected", "2026-12-17T12:00:00Z")], "2026-12-17T12:01:00Z")).toBeNull();
+    expect(decisionTarget([app("a1", "submitted", null)], "2026-12-17T12:00:00Z")).toBeNull();
+    expect(decisionTarget([app("a1", "rejected", "2026-12-17T12:00:00Z")], undefined)).toBeNull();
+    expect(decisionTarget([app("a1", "rejected", "2026-12-17T12:00:00Z")], "not a date")).toBeNull();
   });
-  it("icons: approved ✓, rejected ✕, changes requested info", () => {
-    expect([kindIcon("club_application_approved"), kindIcon("club_application_rejected"), kindIcon("club_application_changes")]).toEqual(["check", "close", "info"]);
+  it("the website routes the same kind to its applications page (same backend contract)", () => {
+    expect(readFileSync(join(__dirname, "../../src/app/notifications/ActivityList.tsx"), "utf8")).toContain('n.kind === "club_application"');
   });
-  it("the Bell reads the two new columns", async () => {
+  it("the Bell reads no new column (0154 adds none)", async () => {
     await fetchActivity();
-    expect(mockSelect.split(", ")).toEqual(expect.arrayContaining(["application_id", "club_id"]));
-  });
-  it("the routes exist in the app", () => {
-    for (const f of ["club-applications/[id].tsx", "club-applications/index.tsx", "desk/index.tsx"]) expect(() => readFileSync(join(__dirname, "../app", f))).not.toThrow();
+    expect(mockSelect).toBe("id, kind, match_id, booking_id, body, created_at, read_at, rev, actor_id");
   });
 });
 

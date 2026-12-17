@@ -74,7 +74,8 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
   const [gov, setGov] = useState<string | null>(null);
   const [district, setDistrict] = useState<string | null>(null);
   const [townName, setTownName] = useState<string | null>(start?.town_name ?? null);
-  const [typing, setTyping] = useState(!start?.town_id && !!start?.town_other);
+  // 0154 (Main, 17 Dec): a town missing from the list is written in the address ("Town and street"); MatchSlot adds it
+  const [typing, setTyping] = useState(!!start && !start.town_id && !!start.address);
   const [picking, setPicking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const towns = useQuery({
@@ -107,7 +108,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
     }
   };
   const method = f.verification_method;
-  const hasTown = !!f.town_id || (typing && !!f.town_other?.trim());
+  const hasTown = !!f.town_id;
 
   return (
     <KeyboardAware>
@@ -167,10 +168,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
           {f.town_id && townName ? (
             <Row text={townName} hint="Change" onPress={() => { setGov(null); setDistrict(null); setTownName(null); set("town_id", null); }} testID="reg-town-current" />
           ) : typing ? (
-            <>
-              <Input value={f.town_other ?? ""} onChangeText={(t) => set("town_other", t)} label="Town or village" maxLength={80} autoComplete="off" testID="reg-town-other" />
-              <Link text="Choose from the list instead" onPress={() => { setTyping(false); set("town_other", ""); }} testID="reg-town-list" />
-            </>
+            <Link text="Choose the town from the list instead" onPress={() => setTyping(false)} testID="reg-town-list" />
           ) : (
             <>
               {gov ? <Row text={district ? `${g?.name_en ?? ""} · ${g?.districts.find((d) => d.code === district)?.name_en ?? ""}` : g?.name_en ?? ""} hint="Back"
@@ -185,11 +183,15 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
                 : <View style={s.chips}>{(towns.data ?? []).map((t) => (
                     <Chip key={t.id} label={t.name_en} selected={f.town_id === t.id} testID={`reg-town-${t.id}`}
                       onPress={() => { set("town_id", t.id); setTownName(t.name_en); setGov(null); setDistrict(null); }} />))}</View>}
-              <Link text="My town isn't listed" onPress={() => { setTyping(true); set("town_id", null); setTownName(null); }} testID="reg-town-missing" />
+              <Link text="My town isn't listed" onPress={() => { setTyping(true); setGov(null); setDistrict(null); set("town_id", null); setTownName(null); }} testID="reg-town-missing" />
             </>
           )}
-          <Label text={hasTown ? "Street (optional)" : "Street"} />
-          <Input value={f.address ?? ""} onChangeText={(t) => set("address", t)} label={hasTown ? "Street, optional" : "Street"} maxLength={200} multiline testID="reg-address" />
+          {/* the same words as the website's form (src/app/for-clubs/apply/ApplyForm.tsx, 0154) */}
+          <Label text={typing ? "Town and street" : hasTown || claiming ? "Street address (optional: the town is enough)" : "Street address"} />
+          {typing ? <Text variant="caption">Write the town's name (and the street, if you like). MatchSlot adds the town to the list.</Text>
+            : !hasTown && !claiming ? <Text variant="caption">Choose the town above, or write the address here</Text> : null}
+          <Input value={f.address ?? ""} onChangeText={(t) => set("address", t)} label={typing ? "Town and street" : hasTown || claiming ? "Street address, optional" : "Street address"}
+            maxLength={200} multiline placeholder={typing ? "e.g. Tourza, main road" : undefined} testID="reg-address" />
           <Label text="Map point (optional)" />
           {picking ? (
             <MapPointPicker value={f.lat != null && f.lng != null ? { lat: f.lat, lng: f.lng } : null}
@@ -218,8 +220,8 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
             {RELATIONSHIPS.map((r) => <Chip key={r} role="radio" label={RELATIONSHIP_TEXT[r]} selected={f.relationship === r} onPress={() => set("relationship", r)} testID={`reg-role-${r}`} />)}
           </View>
           {f.relationship === "authorized_manager" ? <Text variant="caption">MatchSlot confirms with the owner directly before giving access. The owner becomes the club's owner; you join as its manager.</Text> : null}
-          <Label text="How can MatchSlot confirm the club? (optional)" />
-          <Text variant="caption">Optional: it helps us review faster. MatchSlot always checks independently, never only with what you give.</Text>
+          <Label text="How MatchSlot can verify (optional)" />
+          <Text variant="caption">Optional: MatchSlot verifies anyway, usually by calling the club's public number.</Text>
           <View style={s.chips}>
             {METHODS.map((m) => <Chip key={m} role="radio" label={METHOD_TEXT[m].label} selected={method === m}
               onPress={() => { if (method === m) { set("verification_method", undefined); set("evidence", ""); } else set("verification_method", m); }} testID={`reg-method-${m}`} />)}

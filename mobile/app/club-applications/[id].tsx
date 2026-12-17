@@ -60,8 +60,8 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
         {a.kind === "claim" ? <Item k="Claiming" v={a.club_name ?? "An existing club"} /> : <Item k="Club" v={a.club_name} />}
         <Item k="Sports" v={sportNames || null} optional={a.kind === "claim"} />
         <Item k="Description" v={a.description} optional />
-        <Item k="Town" v={a.town_name ?? (a.town_other ? `${a.town_other} (not in the list yet)` : null)} optional={a.kind === "claim"} />
-        <Item k="Street" v={a.address} optional={!!a.town_id || !!a.town_other || a.kind === "claim"} />
+        <Item k="Town" v={a.town_name} optional={!!a.address || a.kind === "claim"} />
+        <Item k="Address" v={a.address} optional={!!a.town_id || a.kind === "claim"} />
         <Item k="Map point" v={a.lat != null ? `${a.lat}, ${a.lng}` : null} optional />
         <Item k="Club phone" v={a.phone} optional={a.kind === "claim"} />
         <Item k="E-mail" v={a.email} optional />
