@@ -148,8 +148,8 @@
             "sha256": "54364b9c0e4b1d1941376392b1942183fab7b6044fa2c32ef0be11c3cd409414"
           }
         ],
-        "schema": "5cccb8f848906d0a61a639596593ae17",
-        "schema_note": "Main's local build after s9 (0150-0153, 145 migrations): 5cccb8f8 (#511 2be2abb1, moderation policy and the deletion boundary, scripts/release/schema-fingerprint.sh)."
+        "schema": "fec8e531eaa4416af1f5dd5050e8706e",
+        "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) built locally from Main's fix/090-acceptance-1 283f3b0f: fec8e531, equal to Main's posted local value. NOT FINAL: Main's town catalogue insert in 0154 will change it; re-pinned then."
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
