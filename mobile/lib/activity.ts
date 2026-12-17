@@ -221,7 +221,8 @@ export type NoticeTarget =
   | { pathname: "/profile"; params: Record<string, never>; hint: string }
   | { pathname: "/club-applications"; params: Record<string, never>; hint: string }
   | { pathname: "/club-applications/[id]"; params: { id: string; from: "notice" }; hint: string }
-  | { pathname: "/desk"; params: { club: string }; hint: string };
+  | { pathname: "/desk"; params: { club: string }; hint: string }
+  | { pathname: "external"; url: string; params: Record<string, never>; hint: string };
 
 /**
  * 17 Dec (acceptance, Main's 0154; Paul: a stable identifier, not a timestamp): MatchSlot's decision on the reader's club
@@ -231,13 +232,22 @@ export type NoticeTarget =
  * Without an id (a row written before the column): the applications list.
  */
 export const APPLICATION_NOTICE_KIND = "club_application";
+export const APPLICATION_SUBMITTED_NOTICE_KIND = "club_application_submitted";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Photo decisions (0111) open Profile, where the photo's current state is read from the server (never from the notice). */
 export const PHOTO_NOTICE_KINDS = ["photo_approved", "photo_declined"] as const;
 
 const BOOKING_NOTICE_KINDS = new Set(["booking_cancelled", "booking_changed", "booking_confirmed"]);
 
-export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id?: string | null; application_id?: string | null; club_id?: string | null }): NoticeTarget | null {
+export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id?: string | null; application_id?: string | null; club_id?: string | null }, website: string | null = null): NoticeTarget | null {
+  // 17 Dec: a new club application, for MatchSlot's administrators. The review is on the website (signed in there as an
+  // administrator; the page refuses anyone else). Without the application's id or the app's own website: not a link.
+  if (n.kind === APPLICATION_SUBMITTED_NOTICE_KIND) {
+    return website && n.application_id && UUID_RE.test(n.application_id)
+      ? { pathname: "external", url: `${website}/admin/applications/${n.application_id}`, params: {}, hint: "Opens the review on the website" }
+      : null;
+  }
   if (n.kind === APPLICATION_NOTICE_KIND) {
     if (n.club_id) return { pathname: "/desk", params: { club: n.club_id }, hint: "Opens your club workspace" };
     if (n.application_id) return { pathname: "/club-applications/[id]", params: { id: n.application_id, from: "notice" }, hint: "Opens your application" };
@@ -309,7 +319,7 @@ export function kindIcon(kind: string): IconName {
   switch (kind) {
     case "join_request": case "player_joined": return "players";
     case "join_accepted": case "photo_approved": return "check";
-    case "club_application": return "court";
+    case "club_application": case "club_application_submitted": return "court";
     case "join_declined": case "player_removed": case "match_cancelled": case "photo_declined": case "booking_cancelled_platform": case "booking_cancelled": return "close";
     case "booking_confirmed": return "check";
     case "booking_changed": return "clock";
