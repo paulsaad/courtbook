@@ -61,7 +61,7 @@ Each run checks, before writing anything:
 Then it runs the preflight; any STOP row means nothing is applied. Then it applies the file in one transaction,
 records it, and runs the postcheck.
 
-**What each postcheck must say** (client-callable function count): 0150 → 283; 0151 → 285; 0152 → 286; 0153 → 286, with the 15 helpers service-role only.
+**What each postcheck must say** (client-callable function count): 0150 → 283; 0151 → 285; 0152 → 286; 0153 → 286, with the 18 helpers service-role only (the frozen copy at `6e8e1429` still says 15; the 0153 postcheck itself checks 18).
 
 STOP rules:
 - **A refusal or a preflight STOP:** nothing changed. The sequence ends; Main reports.
@@ -185,3 +185,10 @@ or age the evidence. `node --test .github/tests/stage-attestation-check.test.mjs
    - the production builds pointing at live;
    - the domain moves from the legal-only project to production.
 5. Production access request, then store listing and release.
+
+## Prepared 17 Dec (after AUTH-1): the first verified staging backup (stage 0149, for AUTH-2)
+- State: int `6e8e1429` frozen; CI on int green (Workflow, Website, Database, Mobile checks); staging last attested at 0149 (run 382, 49644522457); no staging-db run since.
+- The frozen commit's backup implementation equals the reviewed digest (`backup-proof-real-tree.sh 6e8e1429`: ok), so a backup run on int is accepted by the 0150 gate.
+- Paul: GitHub → Actions → **Database backup (verified)** → Run workflow → branch `int/pilot-26nov-staging`; source `staging`; keep_days `30`; **keep_staging ticked**. Read only towards staging.
+- Expect: green run; log line `source stage: … last 0149_…`; summary line **Kept: `….tar.gpg` · sha256 `<64 hex>`**. Evidence for AUTH-2 = `<run id> <sha256>`.
+- Valid for **12 hours** and only while staging stays at 0149: take it shortly before AUTH-2.
