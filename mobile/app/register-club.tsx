@@ -15,7 +15,7 @@ import { useAccountKey } from "../lib/accountKey";
 import { useSports } from "../lib/sports";
 import { useAreaList } from "../lib/clubDirectory";
 import { supabase } from "../lib/supabase";
-import { ApplicationError, DECLARATION_TEXT, fieldsFrom, METHOD_TEXT, newRequestId, RELATIONSHIP_TEXT, searchClubsToClaim, useApplicationMutations, useMyApplications, withEdit, type ApplicationFields, type ClubApplication, type Relationship, type VerificationMethod } from "../lib/clubApplications";
+import { matchTowns, ApplicationError, DECLARATION_TEXT, fieldsFrom, METHOD_TEXT, newRequestId, RELATIONSHIP_TEXT, searchClubsToClaim, useApplicationMutations, useMyApplications, withEdit, type ApplicationFields, type ClubApplication, type Relationship, type VerificationMethod } from "../lib/clubApplications";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme";
 
 /**
@@ -75,15 +75,16 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
   const [district, setDistrict] = useState<string | null>(null);
   const [townName, setTownName] = useState<string | null>(start?.town_name ?? null);
   // 0154 (Main, 17 Dec): a town missing from the list is written in the address ("Town and street"); MatchSlot adds it
+  const [townQuery, setTownQuery] = useState("");   // 17 Dec: 0154 lists every locality (up to ~260 per district): search them
   const [typing, setTyping] = useState(!!start && !start.town_id && !!start.address);
   const [picking, setPicking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const towns = useQuery({
     queryKey: ["towns", district ?? ""], enabled: !!district, staleTime: 24 * 3_600_000,
     queryFn: async () => {
-      const { data, error } = await supabase.from("towns").select("id, name_en").eq("district_code", district!).order("name_en");
+      const { data, error } = await supabase.from("towns").select("id, name_en, name_ar").eq("district_code", district!).order("name_en");
       if (error) throw error;
-      return (data ?? []) as { id: string; name_en: string }[];
+      return (data ?? []) as { id: string; name_en: string; name_ar: string | null }[];
     },
   });
   const set = <K extends keyof ApplicationFields>(k: K, v: ApplicationFields[K]) => setF((x) => withEdit(x, { [k]: v } as Partial<ApplicationFields>));
@@ -172,7 +173,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
           ) : (
             <>
               {gov ? <Row text={district ? `${g?.name_en ?? ""} · ${g?.districts.find((d) => d.code === district)?.name_en ?? ""}` : g?.name_en ?? ""} hint="Back"
-                onPress={() => (district ? setDistrict(null) : setGov(null))} testID="reg-area-back" /> : null}
+                onPress={() => { setTownQuery(""); if (district) setDistrict(null); else setGov(null); }} testID="reg-area-back" /> : null}
               {!gov ? (
                 govs.isError ? <Text style={{ color: color.danger }}>Couldn't load the areas. Check your connection.</Text>
                   : <View style={s.chips}>{(govs.data ?? []).map((x) => <Chip key={x.code} label={x.name_en} onPress={() => setGov(x.code)} testID={`reg-gov-${x.code}`} />)}</View>
@@ -180,9 +181,13 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
                 <View style={s.chips}>{(g?.districts ?? []).map((d) => <Chip key={d.code} label={d.name_en} onPress={() => setDistrict(d.code)} testID={`reg-district-${d.code}`} />)}</View>
               ) : towns.isPending ? <Loading label="Loading towns" /> : towns.isError ? <Text style={{ color: color.danger }}>Couldn't load the towns.</Text>
                 : (towns.data ?? []).length === 0 ? <Text variant="caption" testID="reg-towns-empty">No towns listed for this district yet.</Text>
-                : <View style={s.chips}>{(towns.data ?? []).map((t) => (
+                : <>
+                  <Input value={townQuery} onChangeText={setTownQuery} label="Search towns" placeholder="Search towns" autoCorrect={false} testID="reg-town-search" />
+                  {matchTowns(towns.data ?? [], townQuery).length === 0 ? <Text variant="caption" testID="reg-towns-nomatch">No town matches. Check the spelling, or choose "My town isn't listed".</Text> : null}
+                  <View style={s.chips}>{matchTowns(towns.data ?? [], townQuery).map((t) => (
                     <Chip key={t.id} label={t.name_en} selected={f.town_id === t.id} testID={`reg-town-${t.id}`}
-                      onPress={() => { set("town_id", t.id); setTownName(t.name_en); setGov(null); setDistrict(null); }} />))}</View>}
+                      onPress={() => { set("town_id", t.id); setTownName(t.name_en); setGov(null); setDistrict(null); setTownQuery(""); }} />))}</View>
+                </>}
               <Link text="My town isn't listed" onPress={() => { setTyping(true); setGov(null); setDistrict(null); set("town_id", null); setTownName(null); }} testID="reg-town-missing" />
             </>
           )}

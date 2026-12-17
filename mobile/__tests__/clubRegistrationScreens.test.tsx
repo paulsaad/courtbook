@@ -381,3 +381,26 @@ it("17 Dec: from a Bell notice (?decided=<its time>): approved → that club's w
   expect(mockNav.replace).not.toHaveBeenCalled();
   mockNav.params = {};
 });
+
+it("17 Dec (0154: every locality, up to ~260 per district): the town list can be searched, English or Arabic, accents ignored", () => {
+  const { matchTowns } = jest.requireActual("../lib/clubApplications") as typeof import("../lib/clubApplications");
+  const towns = [{ id: "1", name_en: "Bcharré", name_ar: "بشري" }, { id: "2", name_en: "Tourza", name_ar: "طورزا" }, { id: "3", name_en: "Hadath el Jebbeh", name_ar: null }];
+  expect(matchTowns(towns, "").map((t) => t.id)).toEqual(["1", "2", "3"]);
+  expect(matchTowns(towns, "bcharre").map((t) => t.id)).toEqual(["1"]);
+  expect(matchTowns(towns, "  TOUR ").map((t) => t.id)).toEqual(["2"]);
+  expect(matchTowns(towns, "طورزا").map((t) => t.id)).toEqual(["2"]);
+  expect(matchTowns(towns, "zzz")).toEqual([]);
+});
+
+it("17 Dec: the town search narrows the chips; no match says so and offers the fallback", async () => {
+  await render(wrap(<RegisterClub />));
+  await screen.findByTestId("register-club");
+  await press("reg-gov-north"); await press("reg-district-batroun");
+  await screen.findByTestId("reg-town-t-1");
+  await fireEvent.changeText(screen.getByTestId("reg-town-search"), "bat");
+  expect(screen.getByTestId("reg-town-t-1")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("reg-town-search"), "zzz");
+  expect(screen.queryByTestId("reg-town-t-1")).toBeNull();
+  expect(screen.getByTestId("reg-towns-nomatch")).toBeTruthy();
+  expect(screen.getByTestId("reg-town-missing")).toBeTruthy();
+});

@@ -140,7 +140,7 @@
           {
             "draft": "supabase/drafts/0154_club_application_corrections.sql",
             "migration": "supabase/migrations/0154_club_application_corrections.sql",
-            "sha256": "3e51a551f8dfd694e89bb7bfa266da799ce1684834dcd3440b95654ca1b86b4b"
+            "sha256": "5a93389a2b489f5f0ca6cec4ebb521c0f682652ed31220e085ba5c1b85c9aa2c"
           },
           {
             "draft": "supabase/drafts/0155_s10_internal_helper_grants.sql",

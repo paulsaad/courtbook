@@ -259,3 +259,10 @@ export function decisionTarget(list: readonly ClubApplication[], decided: string
   if (!best) return null;
   return best.status === "approved" && best.club_slug ? { kind: "workspace", club: best.club_slug } : { kind: "application", id: best.id };
 }
+
+/** Towns whose English or Arabic name contains the typed text (case and accents ignored). */
+export function matchTowns<T extends { name_en: string; name_ar?: string | null }>(towns: readonly T[], q: string): T[] {
+  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const want = norm(q);
+  return want ? towns.filter((t) => norm(t.name_en).includes(want) || (t.name_ar ?? "").includes(q.trim())) : [...towns];
+}
