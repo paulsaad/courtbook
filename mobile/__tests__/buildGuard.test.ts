@@ -53,12 +53,14 @@ describe("build guard (G4 in code)", () => {
 });
 
 // WS3 (10 Dec): the rest of the distributed-build list, each with a build that must be refused.
-import { checkResolvedConfig, approvedFromRequirements, paymentHostsProblem, profileProblem, IDS, DISTRIBUTED, DEVELOPMENT_ONLY } from "../config/buildGuard";
+import { checkResolvedConfig, approvedFromRequirements, approvedAppsFromRequirements, paymentHostsProblem, profileProblem, IDS, DISTRIBUTED, DEVELOPMENT_ONLY } from "../config/buildGuard";
 // a release whose database changes are numbered (final review item 2); the real requirements are tested below
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { withReview, writeStage, tmpRoot, hardeningSql, INTERNAL } = require("./fixtures/numberedStage.cjs");
 const NUM = { backend: { minMigration: "0135", stage: withReview({ name: "s8", numbered: true, finalHardening: "club_roles", drafts: ["supabase/migrations/0136_club_roles.sql"] }) } };
 import { normaliseHosts, isAllowedPaymentPage } from "../lib/paymentPage";
+// WS2 (17 Dec): tests that give an approval name every app, so they check only what they are about
+const ALL = { approvedApps: { push: ["staging", "live"], payments: ["staging", "live"], photos: ["staging", "live"] } };
 describe("build guard WS3: E2E bundle, unapproved features, payment hosts, identifiers, version, runtime", () => {
   const none = {};
   it("the emulator-test bundle (E2E_BUILD) is never a distributed build", () => {
@@ -68,29 +70,29 @@ describe("build guard WS3: E2E bundle, unapproved features, payment hosts, ident
   it("push or payments switched on without approval are refused even if removed from the forbidden list", () => {
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], none)).toThrow(/does not approve push/);
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1", EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], none)).toThrow(/does not approve payments/);
-    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true })).toBeNull();
+    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, ALL)).toBeNull();
   });
   it("0.8.0 approves nothing (approvedFeatures absent)", () => { expect(approvedFromRequirements()).toEqual({}); });
   it("approved payments: hosts checked by the app's own rule (lib/paymentPage normaliseHosts), not a second validator", () => {
     const pay = { ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1" };
     const ok = { payments: true };
     const rule = { normaliseHosts };
-    expect(() => checkBuildEnv(pay, [], ok, rule)).toThrow(/PAYMENT_PAGE_HOSTS is missing/);
+    expect(() => checkBuildEnv(pay, [], ok, { ...rule, ...ALL })).toThrow(/PAYMENT_PAGE_HOSTS is missing/);
     const bads = ["localhost", "http://pay.example.com", "https://pay.example.com/", "10.0.0.1", "*.example.com", "pay", "pay.example.com:8443",
       "pay.example.com.", "pay.exämple.com", "pay%2eexample.com", "pay.example.com/path", "user@pay.example.com"];
     for (const bad of bads) {
-      expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: bad }, [], ok, rule)).toThrow(/PAYMENT_PAGE_HOSTS/);
+      expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: bad }, [], ok, { ...rule, ...ALL })).toThrow(/PAYMENT_PAGE_HOSTS/);
       // agreement with the runtime: an entry the guard refuses never opens a page in the app either
       expect(isAllowedPaymentPage(`https://pay.example.com/x`, normaliseHosts(bad))).toBe(false);
     }
-    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, localhost" }, [], ok, rule)).toThrow(/does not accept \(localhost\)/);
-    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, checkout.example.org" }, [], ok, rule)).toBeNull();
+    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, localhost" }, [], ok, { ...rule, ...ALL })).toThrow(/does not accept \(localhost\)/);
+    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, checkout.example.org" }, [], ok, { ...rule, ...ALL })).toBeNull();
     // every entry the guard accepts is one the runtime opens
     for (const h of ["pay.example.com", "checkout.example.org"]) expect(isAllowedPaymentPage(`https://${h}/start`, normaliseHosts("pay.example.com, checkout.example.org"))).toBe(true);
     // the guard loads the app's own rule itself (as in a real EAS build); without it, it refuses (never a fallback validator)
-    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok)).toBeNull();
-    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "https://pay.example.com" }, [], ok)).toThrow(/does not accept/);
-    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok, { normaliseHosts: null })).toThrow(/cannot be checked/);
+    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok, ALL)).toBeNull();
+    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "https://pay.example.com" }, [], ok, ALL)).toThrow(/does not accept/);
+    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok, { normaliseHosts: null, ...ALL })).toThrow(/cannot be checked/);
     expect(paymentHostsProblem("pay.example.com", normaliseHosts)).toBeNull();
   });
   it("the guard has no host regex of its own", () => {
@@ -216,11 +218,11 @@ describe("build guard: feature approvals and the requirements file", () => {
   it("boolean spellings: an approved switch must be exactly \"1\" (what the app reads); anything else refused; unapproved refused whatever the spelling", () => {
     const pay = { payments: true };
     for (const v of ["true", "yes", " 1", "1 ", "on", "TRUE", "0"]) {
-      expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: v }, [], { push: true })).toThrow(/reads only "1"/);
+      expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: v }, [], { push: true }, ALL)).toThrow(/reads only "1"/);
       expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: v }, [], {})).toThrow(/does not approve push/);
     }
-    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true })).toBeNull();
-    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "true", EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], pay)).toThrow(/reads only "1"/);
+    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, ALL)).toBeNull();
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "true", EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], pay, ALL)).toThrow(/reads only "1"/);
   });
   it("a switch written into eas.json's profile env is refused (a source the dashboard does not show)", () => {
     const eas = JSON.parse(JSON.stringify(require("../eas.json")));
@@ -424,5 +426,40 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     const own = JSON.parse(JSON.stringify(real)); own.backend.stage.numbered = true;
     own.backend.stage.drafts = own.backend.stage.reviewed.files.map((f: { draft: string }) => f.draft.replace("supabase/drafts/", "supabase/migrations/"));
     expect(() => cbs13(own, { migrations: null })).toThrow(/not in order|is missing|not the reviewed inventory|same migration number twice/);
+  });
+});
+
+// WS2 (Paul, 17 Dec): approved features reach only the apps release/requirements.json names, inside the build too
+describe("build guard: approvedFeatureApps (next native build)", () => {
+  const scoped = { approvedApps: { push: ["staging"] } };
+  it("push approved for staging: a staging build may carry it", () => {
+    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, scoped)).toBeNull();
+  });
+  it("FAIL: the same approval in a pilot, production or preview (live app) build", () => {
+    for (const prof of ["pilot", "production", "preview"]) {
+      expect(() => checkBuildEnv({ ...pilot, EAS_BUILD_PROFILE: prof, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, scoped)).toThrow(/only for: staging/);
+    }
+  });
+  it("FAIL: approved without naming the apps reaches no app", () => {
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, { approvedApps: {} })).toThrow(/does not say which apps/);
+    expect(() => checkBuildEnv({ ...pilot, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, { approvedApps: {} })).toThrow(/does not say which apps/);
+  });
+  it("FAIL: an unapproved feature stays refused whatever the scope says", () => {
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { push: true }, { approvedApps: { push: ["staging"], photos: ["staging"] } })).toThrow(/does not approve photos/);
+  });
+  it("no switch set: every app builds, whatever is approved", () => {
+    expect(checkBuildEnv(staging, [], { push: true }, scoped)).toBeNull();
+    expect(checkBuildEnv(pilot, [], { push: true }, scoped)).toBeNull();
+  });
+  it("FAIL: malformed scopes in the requirements file", () => {
+    const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bgs-"));
+    for (const bad of [{ push: [] }, { push: ["prod"] }, { pushh: ["staging"] }, { push: "staging" }, { push: ["staging", "staging"] }, []]) {
+      const f = path.join(dir, "r.json"); fs.writeFileSync(f, JSON.stringify({ forbiddenBuildEnv: [], approvedFeatureApps: bad }));
+      expect(() => approvedAppsFromRequirements(f)).toThrow(/approvedFeatureApps/);
+    }
+  });
+  it("this tree's requirements name no scope: {} (so any approved switch would be refused in every build)", () => {
+    expect(approvedAppsFromRequirements()).toEqual({});
   });
 });

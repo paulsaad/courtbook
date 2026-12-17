@@ -82,6 +82,19 @@ function approvedFromRequirements(file = REQ_FILE) {
   return a;
 }
 
+/** Which apps each approved feature may reach (requirements.json "approvedFeatureApps": { push: ["staging"] }).
+ *  WS2 (Paul, 17 Dec): an approved feature with no entry reaches NO app; the apps must be named. Same rule as
+ *  scripts/feature-scope.mjs, which the build workflow runs before a build; here it also holds for a build started
+ *  elsewhere. This file is part of the native fingerprint: this change belongs to the next native build only. */
+function approvedAppsFromRequirements(file = REQ_FILE) {
+  const a = readReq(file).approvedFeatureApps;
+  if (a === undefined) return {};
+  const ok = a && typeof a === "object" && !Array.isArray(a) && Object.entries(a).every(([k, v]) =>
+    k in FEATURE_SWITCH && Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every((x) => x === "staging" || x === "live"));
+  if (!ok) throw new BuildGuardError(`release/requirements.json "approvedFeatureApps" must map known features to a non-empty list of "staging" and/or "live"`);
+  return a;
+}
+
 // Payment page hosts: the app's own rule (lib/paymentPage.ts normaliseHosts, the same as the website's src/lib/
 // paymentPage.ts), loaded from that file (explicit .ts: the Expo config loader and jest both compile it). Every listed
 // entry must be one that rule keeps: an entry it would drop silently (a scheme, a port, a path, an IP address, a
@@ -130,6 +143,9 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
     if (v !== "" && approved[feature] !== true) {
       throw new BuildGuardError(`profile ${profile} has ${sw} set, but this release does not approve ${feature} (release/requirements.json "approvedFeatures").`);
     }
+    const apps = (opts.approvedApps ?? approvedAppsFromRequirements())[feature];
+    if (v !== "" && !apps) throw new BuildGuardError(`profile ${profile} has ${sw} set, but release/requirements.json "approvedFeatureApps" does not say which apps ${feature} may reach.`);
+    if (v !== "" && !apps.includes(app)) throw new BuildGuardError(`profile ${profile} has ${sw} set for the ${app} app, but this release approves ${feature} only for: ${apps.join(", ")} ("approvedFeatureApps").`);
     // the app turns a feature on only for exactly "1" (lib/push/switch.ts, lib/payments.ts): any other spelling
     // ("true", "yes", " 1") would build a binary whose guard and runtime disagree; refused
     if (v !== "" && v !== "1") throw new BuildGuardError(`profile ${profile} has ${sw}=${JSON.stringify(v.slice(0, 10))}; the app reads only "1" as on. Use "1" or leave it unset.`);
@@ -177,4 +193,4 @@ function checkResolvedConfig(cfg, env, release = readReq().version, req = undefi
   return null;
 }
 
-module.exports = { checkBuildEnv, checkResolvedConfig, forbiddenFromRequirements, approvedFromRequirements, paymentHostsProblem, profileProblem, BuildGuardError, PROJECT_REF, IDS, DISTRIBUTED, DEVELOPMENT_ONLY };
+module.exports = { checkBuildEnv, checkResolvedConfig, forbiddenFromRequirements, approvedFromRequirements, approvedAppsFromRequirements, paymentHostsProblem, profileProblem, BuildGuardError, PROJECT_REF, IDS, DISTRIBUTED, DEVELOPMENT_ONLY };

@@ -60,7 +60,8 @@ test("values are never in the message", () => {
 
 test("the in-build guard: refused without scope support (today's buildGuard.js), allowed with it", () => {
   const today = createRequire(import.meta.url)("../config/buildGuard.js");
-  assert.match(buildGuardScopeProblem(today), /does not enforce "approvedFeatureApps"/);   // control: the installed builds' guard
+  assert.equal(buildGuardScopeProblem(today), null);   // next native build: this tree's guard enforces the scope
+  assert.match(buildGuardScopeProblem({ checkBuildEnv() {} }), /does not enforce "approvedFeatureApps"/);   // control: a guard without it
   assert.match(buildGuardScopeProblem(null), /does not enforce/);
   assert.equal(buildGuardScopeProblem({ checkBuildEnv() {}, approvedAppsFromRequirements() {} }), null);
 });
@@ -75,9 +76,9 @@ test("CLI against this tree's real requirements: nothing approved, so any switch
   assert.equal(run(["--app", "staging"]).code, 1);   // no env file: refused, never assumed clean
 });
 
-test("CLI --build: refused on this tree until config/buildGuard.js enforces the scope (the next native build)", () => {
-  const r = run(["--app", "staging", "--env-file", envFile("APP_VARIANT=staging\n"), "--build"]);
-  assert.equal(r.code, 1); assert.match(r.out, /config\/buildGuard\.js does not enforce/);
+test("CLI --build: allowed on this tree (its config/buildGuard.js enforces the scope); a switch is still refused", () => {
+  assert.equal(run(["--app", "staging", "--env-file", envFile("APP_VARIANT=staging\n"), "--build"]).code, 0);
+  assert.equal(run(["--app", "pilot", "--env-file", envFile("EXPO_PUBLIC_PUSH=1\n"), "--build"]).code, 1);
 });
 
 test("mobile-build.yml runs the check on the pulled environment, with --build, before the build and before checks-only", () => {
