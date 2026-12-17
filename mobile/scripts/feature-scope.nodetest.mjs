@@ -13,7 +13,8 @@ const ON = { EXPO_PUBLIC_PUSH: "1" };
 
 test("targets: pilot and live are the live app; anything else is unknown", () => {
   assert.equal(appOf("staging"), "staging"); assert.equal(appOf("pilot"), "live"); assert.equal(appOf("live"), "live");
-  assert.equal(appOf("production"), null); assert.match(featureScopeProblem({}, "closedtest", PUSH_STAGING), /unknown target/);
+  assert.equal(appOf("closedtest"), "live");   // the Play closed test ships the live package
+  assert.equal(appOf("production"), null); assert.match(featureScopeProblem({}, "preview", PUSH_STAGING), /unknown target/);
 });
 
 test("allowed: push approved for staging, on in the staging environment; no switch anywhere", () => {
@@ -23,7 +24,7 @@ test("allowed: push approved for staging, on in the staging environment; no swit
 });
 
 test("FAIL: push approved for staging only, set for a pilot or production (live) build", () => {
-  for (const t of ["pilot", "live"]) assert.match(featureScopeProblem(ON, t, PUSH_STAGING), /approves push only for: staging/);
+  for (const t of ["pilot", "live", "closedtest"]) assert.match(featureScopeProblem(ON, t, PUSH_STAGING), /approves push only for: staging/);
 });
 
 test("FAIL: approved without naming the apps reaches no app (no default)", () => {

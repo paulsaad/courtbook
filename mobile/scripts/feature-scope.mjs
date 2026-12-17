@@ -15,7 +15,7 @@
 // With --build it also refuses a tree whose in-build guard (config/buildGuard.js) does not enforce the same rule, so the
 // next native build cannot ship without it (the rule then also holds for an EAS build started outside this workflow).
 //
-// CLI: node scripts/feature-scope.mjs --app staging|live|pilot --env-file <pulled env> [--build]
+// CLI: node scripts/feature-scope.mjs --app staging|live|pilot|closedtest --env-file <pulled env> [--build]
 // Exit 0 allowed; exit 1 refused (names only, never values). Nothing is printed from the environment file.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -26,7 +26,8 @@ const APPS = ["staging", "live"];
 /** The app an EAS target builds: pilot is the live app (same package), only its build type and channel differ. */
 export function appOf(target) {
   if (target === "staging") return "staging";
-  if (target === "live" || target === "pilot") return "live";
+  // closedtest (aux/090-closedtest): the live package on the staging database for Google Play closed testing
+  if (target === "live" || target === "pilot" || target === "closedtest") return "live";
   return null;
 }
 
