@@ -92,6 +92,11 @@ chk "A10 an unpublished club can be given its owner before it is published" "$(a
 chk "A11 a closing account cannot be made owner" "$(q "insert into account_deletions (subject_id, status, requested_via) values ('$(U 116)', 'requested', 'app')" >/dev/null; as $ADM "select admin_set_club_owner('$NOCON', '$(U 116)', 'x')")" "ERR account_closing"
 
 echo "== a second owner goes through the transfer path, never through first assignment"
+# 0151 (review 16 Dec night, N-4): a new owner must be eligible as a registration's named owner (not barred, 18+ confirmed,
+# e-mail confirmed). Real accounts confirm their e-mail at sign-in (the local auth shim leaves it empty) and answer the 18+
+# question before club work; this fixture member had not, so both are set for her.
+q "update auth.users set email_confirmed_at = now() where id = '$(U 106)'" >/dev/null
+q "update profiles set age_confirmed_at = coalesce(age_confirmed_at, now()), age_confirmed_via = coalesce(age_confirmed_via, 'web') where id = '$(U 106)'" >/dev/null
 TR=$(as "$(U 112)" "select request_ownership_transfer('$FUT', '$(U 106)', 'owner')")
 chk "T1 the owner proposes the receptionist as co-owner; she accepts; MatchSlot approves (a transfer needs an existing member)" "$(as "$(U 106)" "select accept_ownership_transfer('$TR')") $(as $ADM "select approve_ownership_transfer('$TR', true, 'co-owner confirmed')") $(q "select count(*) from club_staff where club_id = '$FUT' and role = 'owner'")" "accepted approved 2"
 

@@ -84,7 +84,7 @@ WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
 export WEB_URL=http://127.0.0.1:$PORT
 fail=0
-for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games read_rules admin_layout price_acceptance route_access club_nav a11y_responsive club_onboarding coach_contact weak_network}; do
+for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games read_rules admin_layout price_acceptance route_access club_nav a11y_responsive club_onboarding coach_contact weak_network club_apply club_report}; do
   echo "== $j"
   node "supabase/tests/web_e2e/$j.mjs" || fail=1
 done
@@ -123,6 +123,8 @@ if [ "${WITH_CONTROL:-}" = 1 ]; then
   echo "$out" | grep -E "^FAIL" | head -3
   if [ $crc != 0 ] && echo "$out" | grep -q "^FAIL C2 "; then echo "CONTROL coach_contact: caught"; else echo "CONTROL coach_contact NOT CAUGHT"; exit 1; fi
   control read_rules mark_notices_read_v R2
+  control club_apply admin_decide_club_application K5   # 0150: approving goes through the database function only
+  control club_report admin_report_clubs CR2   # 0152: the admin link comes from the report's club id, never its text
   # 0130: the server's price check, not the page, is what refuses the unseen price: without it the journey must fail
   $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 -c "create or replace function quote_money_equal(a jsonb, b jsonb) returns boolean language sql immutable as \$\$ select true \$\$" >/dev/null \
     || { echo "control setup failed"; exit 2; }

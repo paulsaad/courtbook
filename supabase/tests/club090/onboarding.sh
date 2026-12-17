@@ -27,11 +27,12 @@ FP="select md5(string_agg(x, '|' order by x)) from (
       union all select 's' || club_id || profile_id || role from club_staff
       union all select 'm' || id || club_id from club_media) z"
 BEFORE=$(q "$FP"); NCLUBS=$(q "select count(*) from clubs"); NOOWN=$(q "select count(*) from clubs c where not exists (select 1 from club_staff s where s.club_id = c.id and s.role = 'owner')")
-$PSQL -X -q -d $T -1 -f supabase/drafts/0153_club_onboarding.sql >/dev/null 2>&1 || { echo "SETUP: 0153 failed"; $PSQL -X -q -d $T -1 -f supabase/drafts/0153_club_onboarding.sql 2>&1 | grep -m3 ERROR; exit 2; }
+. supabase/tests/club090/draft_map.sh; ONB=$(draft_file supabase/drafts/0153_club_onboarding.sql) || exit 3   # WS12: numbered 0148
+$PSQL -X -q -d $T -1 -f $ONB >/dev/null 2>&1 || { echo "SETUP: 0153 failed"; $PSQL -X -q -d $T -1 -f $ONB 2>&1 | grep -m3 ERROR; exit 2; }
 if [ "${CONTROL:-}" = noapproval ]; then
   mutate_sql $T noapproval-bookings "create or replace function bookings_need_approved_club() returns trigger language plpgsql as 'begin return new; end'" \
     "select prosrc = 'begin return new; end' from pg_proc where proname = 'bookings_need_approved_club'"
-  o=$(sed -n '/^create or replace function clubs_publish_guard/,/^end \$\$;/p' supabase/drafts/0153_club_onboarding.sql)
+  o=$(sed -n '/^create or replace function clubs_publish_guard/,/^end \$\$;/p' $ONB)
   mutate_text $T noapproval-publish "$o" "$(printf '%s\n' "$o" | sed "s/if new.approved_at is null and not new.is_demo then raise exception 'club_not_approved'; end if;//")"
   echo "CONTROL noapproval: approval no longer required to publish or to take desk bookings"
 fi

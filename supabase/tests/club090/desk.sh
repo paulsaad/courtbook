@@ -14,6 +14,7 @@ trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' E
 clean() { sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement|^DETAIL' | { o=$(cat); e=$(echo "$o" | grep -m1 '^ERR '); [ -n "$e" ] && echo "$e" || echo "$o" | tail -1; }; }
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | clean; }
 . supabase/tests/lib/mutate.sh   # review of #441 at 84c9c0d6: a planted defect that does not apply stops the suite
+. supabase/tests/club090/draft_map.sh   # WS12: controls read the numbered file (0139)
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | clean; }
 anon() { $PSQL -X -q -At -d $T -c "set role anon;" -c "$1" 2>&1 | clean; }
 n=0; fails=0
@@ -37,11 +38,11 @@ book() { as $REC "select booking_id from staff_book_req('$1', '$2', $(at "$3" "$
 
 case "${CONTROL:-}" in
   "") ;;
-  silent) o=$(sed -n '/^create or replace function club_set_hours/,/^end \$\$;/p' supabase/drafts/0143_club_desk.sql); mutate_text $T silent "$o" "$(printf '%s\n' "$o" | sed "s/if n <> coalesce(p_ack_bookings, 0) then raise exception 'bookings_outside_new_hours' using detail = n::text; end if;//")"
+  silent) o=$(sed -n '/^create or replace function club_set_hours/,/^end \$\$;/p' $(draft_file supabase/drafts/0143_club_desk.sql)); mutate_text $T silent "$o" "$(printf '%s\n' "$o" | sed "s/if n <> coalesce(p_ack_bookings, 0) then raise exception 'bookings_outside_new_hours' using detail = n::text; end if;//")"
            echo "CONTROL silent: hours changes accepted whatever bookings they leave outside" ;;
-  partial) o=$(sed -n '/^create or replace function staff_block_series/,/^end \$\$;/p' supabase/drafts/0143_club_desk.sql); mutate_text $T partial "$o" "$(printf '%s\n' "$o" | sed "s/if bad > 0 then raise exception 'series_conflicts' using detail = bad::text; end if;//")"
+  partial) o=$(sed -n '/^create or replace function staff_block_series/,/^end \$\$;/p' $(draft_file supabase/drafts/0143_club_desk.sql)); mutate_text $T partial "$o" "$(printf '%s\n' "$o" | sed "s/if bad > 0 then raise exception 'series_conflicts' using detail = bad::text; end if;//")"
            echo "CONTROL partial: a series skips what is in the way" ;;
-  arrived) o=$(sed -n '/^create or replace function mark_no_show/,/^end \$\$;/p' supabase/drafts/0143_club_desk.sql); mutate_text $T arrived "$o" "$(printf '%s\n' "$o" | sed "s/if b.arrived_at is not null then raise exception 'arrived'; end if;//")"
+  arrived) o=$(sed -n '/^create or replace function mark_no_show/,/^end \$\$;/p' $(draft_file supabase/drafts/0143_club_desk.sql)); mutate_text $T arrived "$o" "$(printf '%s\n' "$o" | sed "s/if b.arrived_at is not null then raise exception 'arrived'; end if;//")"
            echo "CONTROL arrived: no-show allowed after arrival" ;;
   rawrebook) echo "CONTROL rawrebook: undo_no_show without the rebooking check (planted at C7)" ;;
   *) echo "unknown CONTROL"; exit 2 ;;

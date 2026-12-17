@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { IconBell, IconCamera, IconCard, IconCourt, IconFlag, IconRacket, IconUserOff } from "@/components/Icons";
+import { IconBell, IconCamera, IconCard, IconCheck, IconCourt, IconFlag, IconRacket, IconUserOff } from "@/components/Icons";
 import type { AdminCounts } from "@/lib/adminCounts";
 
 /** D9 dashboard cards (approved 6 Dec): one large link each (icon, title, one line), with a live count where useful. */
@@ -8,6 +8,8 @@ export type AdminCard = { href: string; title: string; text: string; Icon: (p: {
 export function adminCards(c: AdminCounts): AdminCard[] {
   const n = (v: number | null, word: string) => (v ? `${v} ${word}` : null);
   return [
+    { href: "/admin/applications", title: "Club Applications", text: "New clubs and ownership claims to review", Icon: IconCheck,
+      badge: n(c.applications ?? null, "to review"), urgent: !!c.applications },
     { href: "/admin/clubs", title: "Clubs & Courts", text: "Set up clubs, courts and staff", Icon: IconCourt },
     { href: "/admin/payments", title: "Payments & Refunds", text: "Fees, refunds due, payouts", Icon: IconCard },
     { href: "/admin/reports", title: "Reports", text: "Player and message reports", Icon: IconFlag, badge: n(c.reports, "open") },

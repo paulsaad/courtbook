@@ -11,7 +11,7 @@ type Item = { href: string; label: string; key: string };
 export type Viewer = { kind: "member"; rank: number } | { kind: "admin" } | { kind: "unknown" };
 type Props =
   | { area: "staff"; slug: string; clubName: string; active: "calendar" | "payments" | "settings" | "overview" | "bookings" | "money" | "reports" }
-  | { area: "admin"; active: "dashboard" | "clubs" | "payments" | "reports" | "photos" | "deletions" | "sports" | "notices" };
+  | { area: "admin"; active: "dashboard" | "applications" | "clubs" | "payments" | "reports" | "photos" | "deletions" | "sports" | "notices" };
 
 /**
  * Admin pages show the open-reports count on Reports, read with the same admin-only call the admin
@@ -85,6 +85,7 @@ export function WorkNavBar(props: Props & { openReports?: number | null; viewer?
     ? staffSections(props.slug, props.viewer ?? { kind: "unknown" })
     : [
         { key: "dashboard", label: "Dashboard", href: "/admin" },
+        { key: "applications", label: "Applications", href: "/admin/applications" },
         { key: "clubs", label: "Clubs", href: "/admin/clubs" },
         { key: "payments", label: "Payments", href: "/admin/payments" },
         { key: "reports", label: props.openReports ? `Reports (${props.openReports} open)` : "Reports", href: "/admin/reports" },

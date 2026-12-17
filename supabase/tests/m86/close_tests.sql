@@ -84,7 +84,7 @@ update profiles set name = 'Closer ' || ltrim(right(id::text, 2), '0'), phone = 
  where id in (select pg_temp.u(n) from generate_series(1, 12) n);
 update profiles set roles = '{player,admin}' where id = pg_temp.u(3);
 insert into club_staff (club_id, profile_id) values (pg_temp.club(), pg_temp.u(4));
-update clubs set payment_mode = 'simulated', cancel_cutoff_hours = 200, booking_window_days = 14 where slug = 'batroun';
+update clubs set payment_mode = 'simulated', cancel_cutoff_hours = 168, booking_window_days = 14 where slug = 'batroun';
 create temp table f (k text primary key, id uuid);
 grant all on f to anon, authenticated, service_role;
 insert into f select 'b1', pg_temp.bk(pg_temp.u(1), 10, 2, 'confirmed');

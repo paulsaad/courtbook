@@ -62,6 +62,8 @@ const PUSH_MAINT_MS = 2_000; // 0124 retention (push data, read provenance): las
 const PUSH_MAINT_BEFORE_MS = 55_000;   // a run already this long skips it; the next run (15 min) prunes instead
 const CLUB_RETENTION_MS = 2_000;        // 0145 note retention (WS2): its own budget, after the push retention
 const CLUB_RETENTION_BEFORE_MS = 56_000;   // a run already this long skips it; the next run erases instead
+const CLUB_APPS_MS = 6_000;              // 0150: emails to MatchSlot about club applications; its own budget, last
+const CLUB_APPS_BEFORE_MS = 52_000;      // a run already this long skips it; the next run (15 min) sends instead
 
 /** Why a run that got past the due list still answers 500 (codes only, never an account id). */
 type Problem = "records_failed" | "attention_check" | "alert_marking" | "heartbeat" | "apple_tokens";
@@ -198,7 +200,27 @@ async function runAuthorised(): Promise<NextResponse> {
     else if (cr.value && Number(cr.value.notes_overdue ?? 0) > 0) await report("clubRetentionOverdue", "club", { code: "overdue" });
     clubRetention = cr.done ? cr.value : "failed";
   }
-  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}), ...(notices ? { notices } : {}), ...(confirmations ? { confirmations } : {}), ...(pushRetention ? { pushRetention } : {}), ...(clubRetention ? { clubRetention } : {}) };
+  // 0150 (Paul's brief 16 Dec, WS5): the emails to MatchSlot about submitted club applications are retried HERE, on this
+  // existing schedule, in their own budget (the submission also tries once at once). Only when the recipient and the
+  // sender are configured (notifyConfigured); until then the rows wait and the dashboard says email is not set up.
+  // Before 0150 the function does not exist: nothing sent, no key. Never changes this run's status.
+  let clubApplications: Record<string, number> | "failed" | undefined;
+  if (Date.now() - started < CLUB_APPS_BEFORE_MS) {
+    const { notifyConfigured, notifyRecipient, sendDueApplicationEmails, smtpMailer } = await import("@/lib/adminNotify");
+    const { siteOrigin } = await import("@/lib/siteOrigin");
+    if (notifyConfigured()) {
+      const ca = await bounded(CLUB_APPS_MS, async () => {
+        const { createAdminClient } = await import("@/lib/supabase/admin");
+        try {
+          return await sendDueApplicationEmails(createAdminClient({ timeoutMs: CLUB_APPS_MS }) as never, await smtpMailer(),
+            { to: notifyRecipient() as string, site: siteOrigin(process.env.SITE_URL) as string, limit: 10, until: Date.now() + CLUB_APPS_MS - 1_500 });
+        } catch (e) { if (String((e as Error).message) === "PGRST202" || String((e as Error).message) === "42883") return undefined; throw e; }
+      });
+      if (!ca.done) await report("clubApplicationEmailFailed", "club", { code: ca.reason });
+      clubApplications = ca.done ? ca.value : "failed";
+    }
+  }
+  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}), ...(notices ? { notices } : {}), ...(confirmations ? { confirmations } : {}), ...(pushRetention ? { pushRetention } : {}), ...(clubRetention ? { clubRetention } : {}), ...(clubApplications ? { clubApplications } : {}) };
   // the heartbeat: only a run that got this far counts (a failing run lets the app's one-step closing pause)
   const beat = await deps.rpc("record_deletion_worker_run", { p_counts: summary });
   if (beat.error) {
