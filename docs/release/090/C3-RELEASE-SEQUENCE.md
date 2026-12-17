@@ -203,3 +203,17 @@ or age the evidence. `node --test .github/tests/stage-attestation-check.test.mjs
   Rollback `fa60c37b84b66d6ed806e340dfd1260833c9c8f7` (`prep/090-staging-web-c6-rollback`): tree `5bf2654d` = b25abf11's, parent W.
   Both pushes: Vercel "Canceled by Ignored Build Step" on both projects.
 - website-stage-compat of W at 0153 (ref 0149): 0 missing, 0 regressions, 0 refusals, 0 manual.
+
+## 17 Dec 11:06Z: AUTH-6 done
+- `ADMIN_NOTIFY_EMAIL=courtbook.contact@gmail.com` added to courtbook-staging (Project, Config type, Preview) before the push.
+- `staging-web` fast-forwarded `b25abf11..9db5006b`. Vercel courtbook-staging `G2ZcqoRq1rv35P3imow1ec9o21sy`: Ready, Preview,
+  35 s, source staging-web 9db5006; domains staging.matchslot.app, courtbook-staging-git-staging-web-paul-bc50.vercel.app.
+- `/api/health/m1` on both URLs: `{"m1":"switched","commit":"9db5006b5444e4f9d7dc607cd1912755f5555950"}`; `/api/health` `{"ok":true}`.
+- Production untouched: courtbook status "Canceled by Ignored Build Step" (11:06:24Z); its production deployment is still
+  `courtbook-7jjrwfewv` (main 18e4e7a, 26 Nov), Ready.
+- **Finding:** `GMAIL_USER`, `GMAIL_APP_PASSWORD` and `SITE_URL` are NOT set on courtbook-staging (Project and Shared).
+  By design (`notifyConfigured`), no admin notification is claimed or sent; rows stay in the outbox and the dashboard says
+  email is not set up. Consistent with D1 (22 Nov: notification emails off on previews). Enabling needs Paul to enter
+  the Gmail app password himself; separate decision.
+- Next, AUTH-7 (Paul): Staging database on int, action `deployed_accept`, confirm_ref `pwznauyioqykdwodwpvx`,
+  expected_sha `9db5006b5444e4f9d7dc607cd1912755f5555950`, worker_expected `active`, known_gaps empty.
