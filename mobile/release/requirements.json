@@ -140,7 +140,7 @@
           {
             "draft": "supabase/drafts/0154_club_application_corrections.sql",
             "migration": "supabase/migrations/0154_club_application_corrections.sql",
-            "sha256": "5a93389a2b489f5f0ca6cec4ebb521c0f682652ed31220e085ba5c1b85c9aa2c"
+            "sha256": "1aff7f96cf134343cc76a60701449d4bf12f0fb12a707749fee8b6ae2fc62827"
           },
           {
             "draft": "supabase/drafts/0155_s10_internal_helper_grants.sql",
@@ -148,8 +148,8 @@
             "sha256": "54364b9c0e4b1d1941376392b1942183fab7b6044fa2c32ef0be11c3cd409414"
           }
         ],
-        "schema": "fec8e531eaa4416af1f5dd5050e8706e",
-        "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 dd7b641c (with the town catalogue; town rows are data, so the schema fingerprint is unchanged): fec8e531, equal to Main's backend-manifest-0154.json after_local_build."
+        "schema": "2e41ca4c07d3cf065fdbbdcc6bab1107",
+        "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 96a4e98d (town catalogue; notifications.application_id and club_id): 2e41ca4c, equal to Main's backend-manifest-0154.json after_local_build."
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
