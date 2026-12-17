@@ -22,7 +22,9 @@ import type { IconName } from "../components/Icon";
  * marked read with mark_notifications_read (own unread rows only; the 0069 grant allows nothing but
  * read_at). Deleting notices is not in the app yet.
  */
-export type Notice = { id: string; kind: string; match_id: string | null; booking_id?: string | null; body: string; created_at: string; read_at: string | null; /** 0121: bumped on every in-place refresh; marked as (id, rev) */ rev?: number;
+export type Notice = { id: string; kind: string; match_id: string | null; booking_id?: string | null;
+  /** 17 Dec (acceptance, Main's 0154): a club application decision names the application, and the club once approved */
+  application_id?: string | null; club_id?: string | null; body: string; created_at: string; read_at: string | null; /** 0121: bumped on every in-place refresh; marked as (id, rev) */ rev?: number;
   /** who caused it (join_request: the requester); readable by the recipient (plan §12 point 2) */ actor_id?: string | null };
 
 export const activityKey = ["activity"] as const;
@@ -33,7 +35,7 @@ export const MESSAGE_KIND = "match_message";
 
 export async function fetchActivity(): Promise<Notice[]> {
   const { data, error } = await supabase.from("notifications")
-    .select("id, kind, match_id, booking_id, body, created_at, read_at, rev, actor_id")   // booking_id: 0115 (#258); rev: 0121; actor_id: read rules (0.8.0)
+    .select("id, kind, match_id, booking_id, body, created_at, read_at, rev, actor_id, application_id, club_id")   // booking_id: 0115 (#258); rev: 0121; actor_id: read rules (0.8.0); application_id, club_id: 0154
     .neq("kind", "match_message")
     .order("created_at", { ascending: false }).limit(ACTIVITY_LIMIT);
   if (error) throw error;
@@ -216,14 +218,28 @@ export function unreadCount(rows: Notice[] | undefined): number {
 export type NoticeTarget =
   | { pathname: "/chat/[id]" | "/game/[id]" | "/booking/[id]"; params: { id: string }; hint: string }
   | { pathname: "/bookings"; params: Record<string, never>; hint: string }
-  | { pathname: "/profile"; params: Record<string, never>; hint: string };
+  | { pathname: "/profile" | "/club-applications"; params: Record<string, never>; hint: string }
+  | { pathname: "/club-applications/[id]"; params: { id: string }; hint: string }
+  | { pathname: "/desk"; params: { club: string }; hint: string };
+
+/**
+ * 17 Dec (acceptance, Main's 0154): MatchSlot's decision on a club application. Approved opens the club's workspace
+ * (club mode selects it only if the server's own membership list has it, else shows the list); the other two open the
+ * application, where the reason and what to change are read from the server. Without the ids: the applications list.
+ */
+export const APPLICATION_NOTICE_KINDS = ["club_application_approved", "club_application_rejected", "club_application_changes"] as const;
 
 /** Photo decisions (0111) open Profile, where the photo's current state is read from the server (never from the notice). */
 export const PHOTO_NOTICE_KINDS = ["photo_approved", "photo_declined"] as const;
 
 const BOOKING_NOTICE_KINDS = new Set(["booking_cancelled", "booking_changed", "booking_confirmed"]);
 
-export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id?: string | null }): NoticeTarget | null {
+export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id?: string | null; application_id?: string | null; club_id?: string | null }): NoticeTarget | null {
+  if ((APPLICATION_NOTICE_KINDS as readonly string[]).includes(n.kind)) {
+    if (n.kind === "club_application_approved" && n.club_id) return { pathname: "/desk", params: { club: n.club_id }, hint: "Opens your club workspace" };
+    return n.application_id ? { pathname: "/club-applications/[id]", params: { id: n.application_id }, hint: "Opens your application" }
+      : { pathname: "/club-applications", params: {}, hint: "Opens your applications" };
+  }
   // M12 (0114): a booking cancelled because of a problem on MatchSlot's side. Notices carry no booking id, so it opens
   // the player's bookings, where the cancelled booking and its refund are shown.
   if (n.kind === "booking_cancelled_platform") return { pathname: "/bookings", params: {}, hint: "Opens your bookings" };
@@ -289,7 +305,9 @@ export function noticeParts(n: Pick<Notice, "kind" | "body">): { headline: strin
 export function kindIcon(kind: string): IconName {
   switch (kind) {
     case "join_request": case "player_joined": return "players";
-    case "join_accepted": case "photo_approved": return "check";
+    case "join_accepted": case "photo_approved": case "club_application_approved": return "check";
+    case "club_application_rejected": return "close";
+    case "club_application_changes": return "info";
     case "join_declined": case "player_removed": case "match_cancelled": case "photo_declined": case "booking_cancelled_platform": case "booking_cancelled": return "close";
     case "booking_confirmed": return "check";
     case "booking_changed": return "clock";

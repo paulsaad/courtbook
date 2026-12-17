@@ -74,6 +74,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
   const [gov, setGov] = useState<string | null>(null);
   const [district, setDistrict] = useState<string | null>(null);
   const [townName, setTownName] = useState<string | null>(start?.town_name ?? null);
+  const [typing, setTyping] = useState(!start?.town_id && !!start?.town_other);
   const [picking, setPicking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const towns = useQuery({
@@ -106,6 +107,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
     }
   };
   const method = f.verification_method;
+  const hasTown = !!f.town_id || (typing && !!f.town_other?.trim());
 
   return (
     <KeyboardAware>
@@ -160,21 +162,34 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
 
         <Section title="Location and contact">
           <Label text="Town" />
-          {townName && !gov ? (
+          {/* 17 Dec (acceptance): governorate → district → town, each step can go back, and a town missing from the list
+              is typed instead ("My town isn't listed"); MatchSlot adds it when reviewing. The street is then optional. */}
+          {f.town_id && townName ? (
             <Row text={townName} hint="Change" onPress={() => { setGov(null); setDistrict(null); setTownName(null); set("town_id", null); }} testID="reg-town-current" />
-          ) : !gov ? (
-            govs.isError ? <Text style={{ color: color.danger }}>Couldn't load the areas. Check your connection.</Text>
-              : <View style={s.chips}>{(govs.data ?? []).map((x) => <Chip key={x.code} label={x.name_en} onPress={() => setGov(x.code)} testID={`reg-gov-${x.code}`} />)}</View>
-          ) : !district ? (
-            <View style={s.chips}>{(g?.districts ?? []).map((d) => <Chip key={d.code} label={d.name_en} onPress={() => setDistrict(d.code)} testID={`reg-district-${d.code}`} />)}</View>
+          ) : typing ? (
+            <>
+              <Input value={f.town_other ?? ""} onChangeText={(t) => set("town_other", t)} label="Town or village" maxLength={80} autoComplete="off" testID="reg-town-other" />
+              <Link text="Choose from the list instead" onPress={() => { setTyping(false); set("town_other", ""); }} testID="reg-town-list" />
+            </>
           ) : (
-            towns.isPending ? <Loading label="Loading towns" /> : towns.isError ? <Text style={{ color: color.danger }}>Couldn't load the towns.</Text>
-              : <View style={s.chips}>{(towns.data ?? []).map((t) => (
-                  <Chip key={t.id} label={t.name_en} selected={f.town_id === t.id} testID={`reg-town-${t.id}`}
-                    onPress={() => { set("town_id", t.id); setTownName(t.name_en); setGov(null); }} />))}</View>
+            <>
+              {gov ? <Row text={district ? `${g?.name_en ?? ""} · ${g?.districts.find((d) => d.code === district)?.name_en ?? ""}` : g?.name_en ?? ""} hint="Back"
+                onPress={() => (district ? setDistrict(null) : setGov(null))} testID="reg-area-back" /> : null}
+              {!gov ? (
+                govs.isError ? <Text style={{ color: color.danger }}>Couldn't load the areas. Check your connection.</Text>
+                  : <View style={s.chips}>{(govs.data ?? []).map((x) => <Chip key={x.code} label={x.name_en} onPress={() => setGov(x.code)} testID={`reg-gov-${x.code}`} />)}</View>
+              ) : !district ? (
+                <View style={s.chips}>{(g?.districts ?? []).map((d) => <Chip key={d.code} label={d.name_en} onPress={() => setDistrict(d.code)} testID={`reg-district-${d.code}`} />)}</View>
+              ) : towns.isPending ? <Loading label="Loading towns" /> : towns.isError ? <Text style={{ color: color.danger }}>Couldn't load the towns.</Text>
+                : (towns.data ?? []).length === 0 ? <Text variant="caption" testID="reg-towns-empty">No towns listed for this district yet.</Text>
+                : <View style={s.chips}>{(towns.data ?? []).map((t) => (
+                    <Chip key={t.id} label={t.name_en} selected={f.town_id === t.id} testID={`reg-town-${t.id}`}
+                      onPress={() => { set("town_id", t.id); setTownName(t.name_en); setGov(null); setDistrict(null); }} />))}</View>}
+              <Link text="My town isn't listed" onPress={() => { setTyping(true); set("town_id", null); setTownName(null); }} testID="reg-town-missing" />
+            </>
           )}
-          <Label text="Address" />
-          <Input value={f.address ?? ""} onChangeText={(t) => set("address", t)} label="Address" maxLength={200} multiline testID="reg-address" />
+          <Label text={hasTown ? "Street (optional)" : "Street"} />
+          <Input value={f.address ?? ""} onChangeText={(t) => set("address", t)} label={hasTown ? "Street, optional" : "Street"} maxLength={200} multiline testID="reg-address" />
           <Label text="Map point (optional)" />
           {picking ? (
             <MapPointPicker value={f.lat != null && f.lng != null ? { lat: f.lat, lng: f.lng } : null}
@@ -203,15 +218,16 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
             {RELATIONSHIPS.map((r) => <Chip key={r} role="radio" label={RELATIONSHIP_TEXT[r]} selected={f.relationship === r} onPress={() => set("relationship", r)} testID={`reg-role-${r}`} />)}
           </View>
           {f.relationship === "authorized_manager" ? <Text variant="caption">MatchSlot confirms with the owner directly before giving access. The owner becomes the club's owner; you join as its manager.</Text> : null}
-          <Label text="How can MatchSlot confirm the club?" />
-          <Text variant="caption">MatchSlot always checks independently, never only with the number you give.</Text>
+          <Label text="How can MatchSlot confirm the club? (optional)" />
+          <Text variant="caption">Optional: it helps us review faster. MatchSlot always checks independently, never only with what you give.</Text>
           <View style={s.chips}>
-            {METHODS.map((m) => <Chip key={m} role="radio" label={METHOD_TEXT[m].label} selected={method === m} onPress={() => set("verification_method", m)} testID={`reg-method-${m}`} />)}
+            {METHODS.map((m) => <Chip key={m} role="radio" label={METHOD_TEXT[m].label} selected={method === m}
+              onPress={() => { if (method === m) { set("verification_method", undefined); set("evidence", ""); } else set("verification_method", m); }} testID={`reg-method-${m}`} />)}
           </View>
           {method ? (
             <>
-              <Label text={METHOD_TEXT[method].evidence} />
-              <Input value={f.evidence ?? ""} onChangeText={(t) => set("evidence", t)} label={METHOD_TEXT[method].evidence} maxLength={600} multiline testID="reg-evidence" />
+              <Label text={`${METHOD_TEXT[method].evidence} (optional)`} />
+              <Input value={f.evidence ?? ""} onChangeText={(t) => set("evidence", t)} label={`${METHOD_TEXT[method].evidence}, optional`} maxLength={600} multiline testID="reg-evidence" />
               {method === "official_page_code" ? <Text variant="caption">After saving, you get a code to post on that page.</Text> : null}
             </>
           ) : null}
@@ -242,6 +258,13 @@ function Input(p: React.ComponentProps<typeof TextInput> & { label: string }) {
   const { label, style, ...rest } = p;
   return <TextInput accessibilityLabel={label} placeholderTextColor={color.booked} style={[s.input, rest.multiline && { minHeight: 80, textAlignVertical: "top", paddingTop: 12 }, style]} {...rest} />;
 }
+function Link({ text, onPress, testID }: { text: string; onPress: () => void; testID: string }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={s.link} testID={testID} hitSlop={8}>
+      <Text style={{ color: color.cedar, fontFamily: font.semibold }}>{text}</Text>
+    </Pressable>
+  );
+}
 function Row({ text, hint, onPress, testID }: { text: string; hint: string; onPress: () => void; testID: string }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${text}. ${hint}`} onPress={onPress} style={s.row} testID={testID}>
@@ -263,6 +286,7 @@ const s = StyleSheet.create({
   check: { flexDirection: "row", gap: space.md, alignItems: "flex-start", minHeight: TOUCH, paddingVertical: space.sm, marginTop: space.sm },
   declaration: { borderWidth: 1, borderColor: color.line2, borderRadius: radius.md, padding: space.md, marginTop: space.md },
   actions: { gap: space.md },
+  link: { minHeight: TOUCH, justifyContent: "center", alignSelf: "flex-start" },
   box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: color.cedar, alignItems: "center", justifyContent: "center", marginTop: 1 },
   boxOn: { backgroundColor: color.cedar },
 });

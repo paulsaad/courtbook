@@ -20,7 +20,7 @@ const missing = (a: App) => [
   ...(a.kind === "claim" ? [] : [!a.club_name && "club_name", !(a.sports as string[] | undefined)?.length && "sports", !a.address && !a.town_id && "address", !a.phone && "phone"]),
   !a.applicant_name && "applicant_name", !a.applicant_phone && "applicant_phone", !a.relationship && "relationship", !a.verification_method && "verification_method", !a.evidence && "evidence", !a.declaration_at && "declaration",
 ].filter(Boolean).join(", ") || null;
-const STEP: Record<number, string[]> = { 1: ["kind", "club_name", "sports", "description"], 2: ["town_id", "address", "lat", "lng", "phone", "email", "website", "social"],
+const STEP: Record<number, string[]> = { 1: ["kind", "club_name", "sports", "description"], 2: ["town_id", "town_other", "address", "lat", "lng", "phone", "email", "website", "social"],
   3: ["applicant_name", "applicant_phone", "relationship", "verification_method", "evidence"] };
 const full = (a: App) => ({ ...a, missing: missing(a) });
 jest.mock("../lib/supabase", () => ({
@@ -273,4 +273,90 @@ it("review: a draft without the declaration lists it as still needed, and Send s
   await render(wrap(<ApplicationScreen />));
   expect(await screen.findByText(/Still needed: Your declaration\./)).toBeTruthy();
   expect(screen.getByLabelText("Declaration: Not given yet")).toBeTruthy();
+});
+
+
+// ---- 17 Dec acceptance (Main's 0154 contract as proposed on #510: town_other; verification optional) ----
+const fillBasics = async () => {
+  await fireEvent.changeText(screen.getByTestId("reg-name"), "Cedar Padel");
+  await press("reg-sport-padel");
+  await fireEvent.changeText(screen.getByTestId("reg-phone"), "+961 70 123 456");
+  await fireEvent.changeText(screen.getByTestId("reg-applicant-name"), "Rami Haddad");
+  await fireEvent.changeText(screen.getByTestId("reg-applicant-phone"), "+961 3 222 333");
+  await press("reg-role-owner");
+  await press("reg-declaration");
+};
+
+it("17 Dec: a town from the list makes the street optional; no verification details needed; town_other is sent empty", async () => {
+  await render(wrap(<RegisterClub />));
+  await screen.findByTestId("register-club");
+  expect(screen.getByLabelText("Street")).toBeTruthy();
+  await press("reg-gov-north"); await press("reg-district-batroun");
+  await screen.findByTestId("reg-town-t-1"); await press("reg-town-t-1");
+  expect(screen.getByTestId("reg-town-current")).toBeTruthy();
+  expect(screen.getByLabelText("Street, optional")).toBeTruthy();
+  expect(screen.getByText("How can MatchSlot confirm the club? (optional)")).toBeTruthy();
+  await fillBasics();
+  await press("reg-review");
+  const s = saves();
+  expect(s[1].p_data).toMatchObject({ town_id: "t-1", town_other: "", address: "", phone: "+961 70 123 456" });
+  expect(s[2].p_data).toMatchObject({ verification_method: "", evidence: "", declaration: true });
+});
+
+it("17 Dec: 'My town isn't listed' → one typed town, sent as town_other (town_id empty); back to the list clears it", async () => {
+  await render(wrap(<RegisterClub />));
+  await screen.findByTestId("register-club");
+  await press("reg-town-missing");
+  await fireEvent.changeText(screen.getByTestId("reg-town-other"), "Kfar Hilda");
+  expect(screen.getByLabelText("Street, optional")).toBeTruthy();
+  await fillBasics();
+  await press("reg-save");
+  expect(saves()[1].p_data).toMatchObject({ town_id: "", town_other: "Kfar Hilda" });
+  await press("reg-town-list");
+  expect(screen.queryByTestId("reg-town-other")).toBeNull();
+  expect(screen.getByTestId("reg-gov-north")).toBeTruthy();
+  expect(screen.getByLabelText("Street")).toBeTruthy();
+});
+
+it("17 Dec: each step of the town choice can go back (district → governorate)", async () => {
+  await render(wrap(<RegisterClub />));
+  await screen.findByTestId("register-club");
+  await press("reg-gov-north");
+  expect(screen.getByTestId("reg-district-batroun")).toBeTruthy();
+  await press("reg-area-back");
+  expect(screen.getByTestId("reg-gov-north")).toBeTruthy();
+  await press("reg-gov-north"); await press("reg-district-batroun");
+  await screen.findByTestId("reg-town-t-1");
+  await press("reg-area-back");
+  expect(screen.getByTestId("reg-district-batroun")).toBeTruthy();
+  expect(screen.getByTestId("reg-town-missing")).toBeTruthy();   // the fallback is offered at every step
+});
+
+it("17 Dec: a chosen verification method can be cleared again (tap it twice), with its details", async () => {
+  await render(wrap(<RegisterClub />));
+  await screen.findByTestId("register-club");
+  await press("reg-method-registration_number");
+  await fireEvent.changeText(screen.getByTestId("reg-evidence"), "CR 12345");
+  await press("reg-method-registration_number");
+  expect(screen.queryByTestId("reg-evidence")).toBeNull();
+  await fillBasics();
+  await press("reg-save");
+  expect(saves()[2].p_data).toMatchObject({ verification_method: "", evidence: "" });
+});
+
+it("17 Dec: a typed town shows on the review screen as not in the list yet; verification rows are optional", async () => {
+  mockServer.apps = [{ id: "app-1", status: "draft", revision: 1, ...COMPLETE, town_id: null, town_other: "Kfar Hilda", address: null, verification_method: null, evidence: null, created_at: "2026-12-16T10:00:00Z" }];
+  mockNav.params = { id: "app-1" };
+  await render(wrap(<ApplicationScreen />));
+  expect(await screen.findByText("Kfar Hilda (not in the list yet)")).toBeTruthy();
+  expect(screen.getByLabelText("How to confirm: not given")).toBeTruthy();
+  expect(screen.getByLabelText("Details: not given")).toBeTruthy();
+  expect(screen.getByLabelText("Street: not given")).toBeTruthy();
+  mockNav.params = {};
+});
+
+it("17 Dec: Profile names a recent approval and points to the club workspace", async () => {
+  mockServer.apps = [{ id: "app-1", status: "approved", revision: 2, ...COMPLETE, decided_at: new Date().toISOString(), club_slug: "cedar-padel", created_at: "2026-12-16T10:00:00Z" }];
+  await render(wrap(<ClubOwnerEntry />));
+  expect(await screen.findByText("Cedar Padel is approved. Open it from your club workspace.")).toBeTruthy();
 });
