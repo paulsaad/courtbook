@@ -92,7 +92,7 @@ d("s10 (0154 + 0155) through the app", () => {
     expect(t).toEqual({ pathname: "/club-applications", params: { decided: n.created_at.toISOString() }, hint: "Opens your application" });
     const { list, one } = await app(s.id);
     expect(Date.parse(one.decided_at!)).toBe(n.created_at.getTime());   // same transaction
-    expect(decisionTarget(list, t!.params.decided)).toEqual({ kind: "application", id: s.id });
+    expect(decisionTarget(list, (t!.params as { decided: string }).decided)).toEqual({ kind: "application", id: s.id });
   });
 
   it("approved (no reason needed) → one notice; the app opens the new club's workspace by its slug", async () => {
