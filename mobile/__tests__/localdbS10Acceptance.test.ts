@@ -139,3 +139,92 @@ d("s10 (0154 + 0155) through the app", () => {
     }
   });
 });
+
+/**
+ * Paul 17 Dec (item 3): the stable identifiers under the cases that matter on phones: several applications, repeated
+ * decisions, notices written before 0154, and an owner vs a manager. On Main's real 0154 (96a4e98d).
+ */
+d("s10 notice identifiers: several applications, repeated decisions, older notices, owner and manager", () => {
+  const notices = async (who: string) => (await db.sql<{ id: string; kind: string; application_id: string | null; club_id: string | null; body: string }>(
+    `select id, kind, application_id, club_id, body from notifications where profile_id = $1 and kind = 'club_application' order by created_at, id`, [who]));
+  const target = (n: { kind: string; application_id: string | null; club_id: string | null }) => noticeTarget({ kind: n.kind, match_id: null, application_id: n.application_id, club_id: n.club_id });
+  const sent = async (name: string, extra: ApplicationFields = {}) => {
+    const s = await save(BASE(name, { town_id: TOWN, ...extra }));
+    const sub = await submitApplication(rpc(A), { id: s.id, revision: s.revision });
+    return { id: s.id, revision: sub.revision };
+  };
+
+  it("two applications by one person, decided in the other order: each notice names its own application; the approved one its own club", async () => {
+    const a1 = await sent("First Padel"), a2 = await sent("Second Padel");
+    expect(await decide(a2.id, a2.revision, "request_changes", "Add a photo of the courts")).toBe("ok");
+    expect(await decide(a1.id, a1.revision, "approve", null)).toBe("ok");
+    const n = await notices(A);
+    expect(n.map((x) => [x.application_id, x.club_id === null])).toEqual([[a2.id, true], [a1.id, false]]);
+    const club1 = (await app(a1.id)).one.club_slug;
+    const id1 = (await db.sql<{ id: string }>(`select id from clubs where slug = $1`, [club1]))[0].id;
+    expect(n[1].club_id).toBe(id1);
+    expect(target(n[0])).toEqual({ pathname: "/club-applications/[id]", params: { id: a2.id, from: "notice" }, hint: "Opens your application" });
+    expect(target(n[1])).toEqual({ pathname: "/desk", params: { club: id1 }, hint: "Opens your club workspace" });
+  });
+
+  it("repeated decisions on one application: changes requested, edited and resent, then approved → two notices, same application id, only the approval names the club; a replayed decision writes nothing", async () => {
+    const a = await sent("Again Padel");
+    expect(await decide(a.id, a.revision, "request_changes", "Phone number please")).toBe("ok");
+    expect(await decide(a.id, a.revision, "request_changes", "Phone number please")).toBe("ok");   // the same decision again: a replay
+    expect((await notices(A)).filter((x) => x.application_id === a.id)).toHaveLength(1);              // ... that writes no second notice
+    const e = await saveApplication(rpc(A), { id: a.id, revision: (await app(a.id)).one.revision, request: newRequestId() }, BASE("Again Padel", { town_id: TOWN, address: "Main road" }));
+    const re = await submitApplication(rpc(A), { id: a.id, revision: e.revision });
+    expect(await decide(a.id, re.revision, "approve", null)).toBe("ok");
+    const n = await notices(A);
+    expect(n.map((x) => x.application_id)).toEqual([a.id, a.id]);
+    expect([n[0].club_id, typeof n[1].club_id]).toEqual([null, "string"]);
+    expect(target(n[0]).pathname).toBe("/club-applications/[id]");
+    expect(target(n[1]).pathname).toBe("/desk");
+  });
+
+  it("a notice written before 0154 (no ids) opens the applications list; other kinds are untouched by the new columns", async () => {
+    await db.sql(`insert into notifications (profile_id, kind, body) values ($1, 'club_application', 'Your application for Old Padel is approved.')`, [A]);
+    const n = (await notices(A)).at(-1)!;
+    expect([n.application_id, n.club_id]).toEqual([null, null]);
+    expect(target(n)).toEqual({ pathname: "/club-applications", params: {}, hint: "Opens your applications" });
+    expect(noticeTarget({ kind: "booking_confirmed", match_id: null, booking_id: "b-1", application_id: null, club_id: null }))
+      .toEqual({ pathname: "/booking/[id]", params: { id: "b-1" }, hint: "Opens the booking" });
+  });
+
+  it("the applicant reads the ids through the app's own Bell query; another account sees none of these rows", async () => {
+    const a = await sent("Private Padel");
+    expect(await decide(a.id, a.revision, "reject", "Not a club")).toBe("ok");
+    const mine = await db.client(A).from("notifications").select("id, kind, match_id, booking_id, body, created_at, read_at, rev, actor_id, application_id, club_id").eq("kind", "club_application");
+    expect(mine.error).toBeNull();
+    expect((mine.data as { application_id: string }[]).some((x) => x.application_id === a.id)).toBe(true);
+    const other = await db.client(PEOPLE.player).from("notifications").select("id, application_id").eq("application_id", a.id);
+    expect(other.error).toBeNull();
+    expect(other.data).toEqual([]);
+  });
+
+  it("owner vs authorised manager: both approval notices name the club; each opens a workspace club mode lists for that person, with their own role", async () => {
+    const own = await sent("Owner Padel", { relationship: "owner" });
+    expect(await decide(own.id, own.revision, "approve", null)).toBe("ok");
+    const man = await sent("Manager Padel", { relationship: "authorized_manager" });
+    // MatchSlot names the verified owner (0150: never the applicant, never the admin)
+    const r0 = await db.client(ADMIN).rpc("admin_decide_club_application", { p_id: man.id, p_decision: "approve", p_reason: null, p_revision: man.revision,
+      p_verified_by: "club_phone_callback", p_owner: PEOPLE.manager });
+    const r = r0.error ? (r0.error as { message: string }).message : "ok";
+    expect(r).toBe("ok");
+    const n = await notices(A);
+    const ofOwn = n.find((x) => x.application_id === own.id)!;
+    const roles = async () => { const m = await serverSource(rpc(A) as unknown as RpcClient).memberships(); return m.kind === "ok" ? m.value : []; };
+    expect((await roles()).find((x) => x.club_id === ofOwn.club_id)?.rank).toBe("owner");
+    if (r === "ok") {
+      const ofMan = n.find((x) => x.application_id === man.id)!;
+      expect(ofMan.club_id).toBeTruthy();
+      expect(ofMan.body).toMatch(/you are its manager/);
+      const mem = (await roles()).find((x) => x.club_id === ofMan.club_id);
+      expect(mem?.rank).toBe("manager");
+      expect(target(ofMan)).toEqual({ pathname: "/desk", params: { club: ofMan.club_id }, hint: "Opens your club workspace" });
+    }
+    // the verified owner (not the applicant) owns it: the applicant's notice never names a club they do not work at
+    const ofManClub = n.find((x) => x.application_id === man.id)!.club_id;
+    expect((await db.sql<{ role: string }>(`select role from club_staff where club_id = $1 and profile_id = $2`, [ofManClub, PEOPLE.manager]))[0]?.role).toBe("owner");
+  });
+});
