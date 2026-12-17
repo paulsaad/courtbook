@@ -37,55 +37,52 @@ const hhmm = (t: string) => t.slice(0, 5);
 const section = "flex flex-col gap-3 rounded-2xl border border-grid bg-white p-4";
 
 export default function ClubSettings({ club, courts, rules, staff, coaches, isAdmin, backHref, areas, sports, town, media, readiness, onboarding }: { club: ClubRow; courts: CourtRow[]; rules: RuleRow[]; staff: StaffRow[]; coaches: CoachReq[]; isAdmin: boolean; backHref: string; areas: Governorate[]; sports: Sport[]; town: TownWithArea | null; media: ClubMedia[]; readiness?: ReadinessRow[] | null; onboarding?: OnboardingRow[] | null }) {
-  const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
-  // UI-1 (27 Nov): a refusal (e.g. deactivating a court with upcoming bookings) is shown in the box under the club
-  // name, often far above the button that was pressed. Bring it into view, and announce it, so the page never looks
-  // as if nothing happened.
-  const errorBox = useRef<HTMLParagraphElement>(null);
-  useEffect(() => { if (error) errorBox.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }, [error]);
-  const [busy, setBusy] = useState(false);
-
-  async function run(fn: () => PromiseLike<{ error: { message: string } | null }>, after?: () => void) {
-    setBusy(true); setError(null);
-    const { error } = await fn();
-    setBusy(false);
-    if (error) { setError(friendlyError(error.message)); return false; }
-    after?.();
-    router.refresh();
-    return true;
-  }
-
-  const [f, setF] = useState<Settings>({
+  // 17 Dec (Paul): every section saves on its own. Each has its own runner (saving, saved, its own error, shown in the
+  // section), and a Save sends only that section's changes: Location and Hours share one database call
+  // (update_club_settings), so each sends its own fields with the other section's LAST SAVED values, never its unsaved
+  // edits. Unsaved edits elsewhere stay on the page (each section keeps its own state; a save only refreshes the data).
+  const sec = {
+    admin: useSection(), contact: useSection(), location: useSection(), hours: useSection(),
+    courts: useSection(), prices: useSection(), coaches: useSection(), staff: useSection(),
+  };
+  const initial: Settings = {
     open: hhmm(club.open_time), close: club.close_time.startsWith("24") ? "24:00" : hhmm(club.close_time),
     slot: club.slot_minutes, min: club.min_booking_minutes, max: club.max_booking_minutes,
     cutoff: club.cancel_cutoff_hours, hold: club.hold_minutes, window: club.booking_window_days, location: club.location_url ?? "",
     town: club.town_id, lat: club.lat == null ? "" : String(club.lat), lng: club.lng == null ? "" : String(club.lng),
-  });
-  const save = () => run(() => createClient().rpc("update_club_settings", {
-    p_club: club.id, p_open: f.open, p_close: f.close === "24:00" ? "24:00:00" : f.close, p_slot: f.slot, p_min: f.min, p_max: f.max,
-    p_cutoff: f.cutoff, p_hold: f.hold, p_window: f.window, p_location: f.location,
-    p_town: f.town, p_lat: f.lat.trim() === "" ? null : Number(f.lat), p_lng: f.lng.trim() === "" ? null : Number(f.lng),
-  }));
+  };
+  const [f, setF] = useState<Settings>(initial);
+  const [saved, setSaved] = useState<Settings>(initial);   // what the database holds for the two sections below
+  // one update_club_settings at a time: two in flight could each write the other's older values
+  const settingsBusy = sec.location.busy || sec.hours.busy;
+  const saveSettings = (which: "location" | "hours") => {
+    const keys = which === "location" ? LOCATION_KEYS : HOURS_KEYS;
+    const v: Settings = { ...saved, ...pick(f, keys) };
+    return sec[which].run(() => createClient().rpc("update_club_settings", {
+      p_club: club.id, p_open: v.open, p_close: v.close === "24:00" ? "24:00:00" : v.close, p_slot: v.slot, p_min: v.min, p_max: v.max,
+      p_cutoff: v.cutoff, p_hold: v.hold, p_window: v.window, p_location: v.location,
+      p_town: v.town, p_lat: v.lat.trim() === "" ? null : Number(v.lat), p_lng: v.lng.trim() === "" ? null : Number(v.lng),
+    }), () => setSaved((s) => ({ ...s, ...pick(v, keys) })));
+  };
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-16">
       <Link href={backHref} className="inline-flex min-h-11 items-center text-sm text-muted sm:min-h-0">‹ Back</Link>
       <h1 className="text-2xl font-semibold tracking-tight">{club.name}</h1>
-      {error && <p ref={errorBox} role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
 
       {onboarding ? <ClubOnboarding clubId={club.id} rows={onboarding} isAdmin={isAdmin} />
         : readiness && <ClubReadiness clubId={club.id} active={club.active} rows={readiness} isAdmin={isAdmin} />}
-      {isAdmin && <AdminBasics club={club} busy={busy} run={run} hasChecklist={!!readiness || !!onboarding} />}
+      {isAdmin && <AdminBasics club={club} sec={sec.admin} hasChecklist={!!readiness || !!onboarding} />}
       <ClubPhotos clubId={club.id} initial={media} />
       <ClubVenue club={club as unknown as VenueRow} />
-      <Location f={f} setF={setF} areas={areas} town={town} busy={busy} save={save} />
-      {(readiness || onboarding) && <Contact club={club} busy={busy} run={run} />}
-      <Hours f={f} setF={setF} busy={busy} save={save} />
-      <Courts clubId={club.id} courts={courts} sports={sports} busy={busy} run={run} />
-      <Prices clubId={club.id} courts={courts} rules={rules} busy={busy} run={run} open={f.open} close={f.close} />
-      <Coaches clubId={club.id} coaches={coaches} busy={busy} run={run} />
-      {isAdmin && <Staff clubId={club.id} staff={staff} busy={busy} run={run} />}
+      <Location f={f} setF={setF} areas={areas} town={town} sec={sec.location} blocked={settingsBusy} dirty={changed(f, saved, LOCATION_KEYS)} save={() => saveSettings("location")} />
+      {(readiness || onboarding) && <Contact club={club} sec={sec.contact} />}
+      <Hours f={f} setF={setF} sec={sec.hours} blocked={settingsBusy} dirty={changed(f, saved, HOURS_KEYS)} save={() => saveSettings("hours")} />
+      <Courts clubId={club.id} courts={courts} sports={sports} sec={sec.courts} />
+      {/* the quick price set-up covers the SAVED opening hours, not hours still being edited */}
+      <Prices clubId={club.id} courts={courts} rules={rules} sec={sec.prices} open={saved.open} close={saved.close} />
+      <Coaches clubId={club.id} coaches={coaches} sec={sec.coaches} />
+      {isAdmin && <Staff clubId={club.id} staff={staff} sec={sec.staff} />}
     </main>
   );
 }
@@ -93,8 +90,44 @@ export default function ClubSettings({ club, courts, rules, staff, coaches, isAd
 type Run = (fn: () => PromiseLike<{ error: { message: string } | null }>, after?: () => void) => Promise<boolean>;
 type Settings = { open: string; close: string; slot: number; min: number; max: number; cutoff: number; hold: number; window: number; location: string; town: string | null; lat: string; lng: string };
 type SetF = (f: Settings) => void;
+const LOCATION_KEYS = ["location", "town", "lat", "lng"] as const satisfies readonly (keyof Settings)[];
+const HOURS_KEYS = ["open", "close", "slot", "min", "max", "cutoff", "hold", "window"] as const satisfies readonly (keyof Settings)[];
+function pick(v: Settings, keys: readonly (keyof Settings)[]): Partial<Settings> {
+  return Object.fromEntries(keys.map((k) => [k, v[k]])) as Partial<Settings>;
+}
+function changed(a: Settings, b: Settings, keys: readonly (keyof Settings)[]) { return keys.some((k) => a[k] !== b[k]); }
 
-function Contact({ club, busy, run }: { club: ClubRow; busy: boolean; run: Run }) {
+/** One section's saving state: its own "Saving…", "Saved." and error, so a save in one section never looks like (or
+ *  blocks) another. A successful save refreshes the page's data; every section keeps what is being typed in it. */
+export type Section = { run: Run; busy: boolean; error: string | null; saved: boolean };
+function useSection(): Section {
+  const router = useRouter();
+  const [state, setState] = useState<{ busy: boolean; error: string | null; saved: boolean }>({ busy: false, error: null, saved: false });
+  const run: Run = async (fn, after) => {
+    setState({ busy: true, error: null, saved: false });
+    const { error } = await fn();
+    if (error) { setState({ busy: false, error: friendlyError(error.message), saved: false }); return false; }
+    setState({ busy: false, error: null, saved: true });
+    after?.();
+    router.refresh();
+    return true;
+  };
+  return { ...state, run };
+}
+
+/** Under a section's Save: what happened to THIS section. UI-1 (27 Nov): a refusal is brought into view and announced. */
+function SectionStatus({ sec, dirty }: { sec: Section; dirty?: boolean }) {
+  const box = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (sec.error) box.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }, [sec.error]);
+  if (sec.error) return <p ref={box} role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{sec.error}</p>;
+  if (sec.busy) return <p role="status" className="text-sm text-muted">Saving…</p>;
+  if (dirty) return <p role="status" className="text-sm text-muted">Unsaved changes in this section.</p>;
+  if (sec.saved) return <p role="status" className="text-sm text-turf">Saved.</p>;
+  return null;
+}
+
+function Contact({ club, sec }: { club: ClubRow; sec: Section }) {
+  const { busy, run } = sec;
   const c = club as unknown as { contact_phone?: string | null; contact_email?: string | null };
   const [phone, setPhone] = useState(c.contact_phone ?? "");
   const [email, setEmail] = useState(c.contact_email ?? "");
@@ -104,12 +137,14 @@ function Contact({ club, busy, run }: { club: ClubRow; busy: boolean; run: Run }
       <p className="text-xs text-muted">Shown to players on the club&apos;s page. A phone number is required before the club can be published.</p>
       <label className="flex flex-col gap-1 text-sm">Phone<input className={input} inputMode="tel" autoComplete="off" value={phone} placeholder="+961 6 123 456" onChange={(e) => setPhone(e.target.value)} /></label>
       <label className="flex flex-col gap-1 text-sm">Email (optional)<input className={input} inputMode="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-      <button disabled={busy} onClick={() => run(() => createClient().rpc("set_club_contact", { p_club: club.id, p_phone: phone, p_email: email }))} className={primary}>Save contact</button>
+      <button disabled={busy} onClick={() => run(() => createClient().rpc("set_club_contact", { p_club: club.id, p_phone: phone, p_email: email }))} className={primary}>{busy ? "Saving…" : "Save contact"}</button>
+      <SectionStatus sec={sec} />
     </section>
   );
 }
 
-function AdminBasics({ club, busy, run, hasChecklist }: { club: ClubRow; busy: boolean; run: Run; hasChecklist: boolean }) {
+function AdminBasics({ club, sec, hasChecklist }: { club: ClubRow; sec: Section; hasChecklist: boolean }) {
+  const { busy, run } = sec;
   const [name, setName] = useState(club.name);
   const [fee, setFee] = useState(String(club.service_fee_usd));
   const [active, setActive] = useState(club.active);
@@ -124,7 +159,7 @@ function AdminBasics({ club, busy, run, hasChecklist }: { club: ClubRow; busy: b
       {!hasChecklist && <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-0"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Visible to players</label>}
       <button disabled={busy} onClick={() => run(() => !/^\d{1,4}(\.\d{1,2})?$/.test(fee.trim())
         ? Promise.resolve({ error: { message: "bad_fee" } })   // whole cents only (the database also refuses finer values: 0107)
-        : createClient().from("clubs").update(hasChecklist ? { name: name.trim(), service_fee_usd: Number(fee) } : { name: name.trim(), service_fee_usd: Number(fee), active }).eq("id", club.id))} className={primary}>Save</button>
+        : createClient().from("clubs").update(hasChecklist ? { name: name.trim(), service_fee_usd: Number(fee) } : { name: name.trim(), service_fee_usd: Number(fee), active }).eq("id", club.id))} className={primary}>{busy ? "Saving…" : "Save"}</button>
 
       <div className="mt-2 border-t border-grid pt-3">
         <h3 className="text-sm font-medium">How this club takes money</h3>
@@ -151,13 +186,14 @@ function AdminBasics({ club, busy, run, hasChecklist }: { club: ClubRow; busy: b
           const { error } = await supabase.rpc("set_club_payment_mode", { p_club: club.id, p_mode: mode });
           if (error) return { error };
           return supabase.from("clubs").update({ max_upcoming_bookings: Number(cap) }).eq("id", club.id);
-        })} className={primary}>Save payment settings</button>
+        })} className={primary}>{busy ? "Saving…" : "Save payment settings"}</button>
       </div>
+      <SectionStatus sec={sec} />
     </section>
   );
 }
 
-function Hours({ f, setF, busy, save }: { f: Settings; setF: SetF; busy: boolean; save: () => Promise<boolean> }) {
+function Hours({ f, setF, sec, blocked, dirty, save }: { f: Settings; setF: SetF; sec: Section; blocked: boolean; dirty: boolean; save: () => Promise<boolean> }) {
   const set = (k: keyof Settings, v: string | number) => setF({ ...f, [k]: v });
   const num = (k: "slot" | "min" | "max" | "cutoff" | "hold" | "window", label: string, opts?: number[]) => (
     <label className="flex items-center justify-between gap-3 text-sm">{label}
@@ -182,12 +218,13 @@ function Hours({ f, setF, busy, save }: { f: Settings; setF: SetF; busy: boolean
       {num("hold", "Payment hold (minutes)")}
       {num("window", "Players can book ahead (days)")}
       <p className="text-xs text-muted">Min/max must be multiples of the grid step. 23:59 means midnight.</p>
-      <button disabled={busy} onClick={save} className={primary}>Save</button>
+      <button disabled={blocked} onClick={save} className={primary}>{sec.busy ? "Saving…" : "Save hours and rules"}</button>
+      <SectionStatus sec={sec} dirty={dirty && !sec.busy} />
     </section>
   );
 }
 
-function Location({ f, setF, areas, town, busy, save }: { f: Settings; setF: SetF; areas: Governorate[]; town: TownWithArea | null; busy: boolean; save: () => Promise<boolean> }) {
+function Location({ f, setF, areas, town, sec, blocked, dirty, save }: { f: Settings; setF: SetF; areas: Governorate[]; town: TownWithArea | null; sec: Section; blocked: boolean; dirty: boolean; save: () => Promise<boolean> }) {
   const [gov, setGov] = useState(town?.governorate_code ?? "");
   const [district, setDistrict] = useState(town?.district_code ?? "");
   const [towns, setTowns] = useState<Town[]>(town ? [{ id: town.id, district_code: town.district_code, name_en: town.name_en, name_ar: town.name_ar }] : []);
@@ -260,12 +297,14 @@ function Location({ f, setF, areas, town, busy, save }: { f: Settings; setF: Set
           </p>
         );
       })()}
-      <button disabled={busy} onClick={save} className={primary}>Save</button>
+      <button disabled={blocked} onClick={save} className={primary}>{sec.busy ? "Saving…" : "Save location"}</button>
+      <SectionStatus sec={sec} dirty={dirty && !sec.busy} />
     </section>
   );
 }
 
-function Courts({ clubId, courts, sports, busy, run }: { clubId: string; courts: CourtRow[]; sports: Sport[]; busy: boolean; run: Run }) {
+function Courts({ clubId, courts, sports, sec }: { clubId: string; courts: CourtRow[]; sports: Sport[]; sec: Section }) {
+  const { busy, run } = sec;
   const [name, setName] = useState("");
   const [confirmOff, setConfirmOff] = useState<string | null>(null);
   const [sport, setSport] = useState(sports[0]?.code ?? "other");
@@ -301,13 +340,15 @@ function Courts({ clubId, courts, sports, busy, run }: { clubId: string; courts:
           <select aria-label="Sport" className={input} value={sport} onChange={(e) => setSport(e.target.value)}>{sports.map((s) => <option key={s.code} value={s.code}>{s.name_en}</option>)}</select>
         </div>
         <input aria-label="Surface (optional)" className={input} placeholder="Surface (optional)" value={surface} onChange={(e) => setSurface(e.target.value)} />
-        <button disabled={busy} className="rounded-xl border border-grid py-2.5">Add court</button>
+        <button disabled={busy} className="rounded-xl border border-grid py-2.5">{busy ? "Saving…" : "Add court"}</button>
       </form>
+      <SectionStatus sec={sec} />
     </section>
   );
 }
 
-function Prices({ clubId, courts, rules, busy, run, open, close }: { clubId: string; courts: CourtRow[]; rules: RuleRow[]; busy: boolean; run: Run; open: string; close: string }) {
+function Prices({ clubId, courts, rules, sec, open, close }: { clubId: string; courts: CourtRow[]; rules: RuleRow[]; sec: Section; open: string; close: string }) {
+  const { busy, run } = sec;
   const [f, setF] = useState({ label: "", start: "08:00", end: "17:00", price: "", court: "", mask: 127 });
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const toggleDay = (i: number) => setF({ ...f, mask: f.mask ^ (1 << i) });
@@ -354,8 +395,9 @@ function Prices({ clubId, courts, rules, busy, run, open, close }: { clubId: str
           <select aria-label="Which courts" className={`${input} flex-1`} value={f.court} onChange={(e) => setF({ ...f, court: e.target.value })}><option value="">All courts</option>{courts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <input aria-label="Label (optional)" className={`${input} flex-1`} placeholder="Label (peak…)" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} />
         </div>
-        <button disabled={busy} className="rounded-xl border border-grid py-2.5">Add price rule</button>
+        <button disabled={busy} className="rounded-xl border border-grid py-2.5">{busy ? "Saving…" : "Add price rule"}</button>
       </form>
+      <SectionStatus sec={sec} />
     </section>
   );
 }
@@ -410,7 +452,8 @@ export function OnePrice({ clubId, hasWholeClub, busy, run, open, close }: { clu
   );
 }
 
-function Staff({ clubId, staff, busy, run }: { clubId: string; staff: StaffRow[]; busy: boolean; run: Run }) {
+function Staff({ clubId, staff, sec }: { clubId: string; staff: StaffRow[]; sec: Section }) {
+  const { busy, run } = sec;
   const [email, setEmail] = useState("");
   return (
     <section className={section}>
@@ -428,11 +471,13 @@ function Staff({ clubId, staff, busy, run }: { clubId: string; staff: StaffRow[]
         <input className={`${input} flex-1`} type="email" placeholder="staff@email.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <button disabled={busy} className="rounded-xl border border-grid px-4">Add</button>
       </form>
+      <SectionStatus sec={sec} />
     </section>
   );
 }
 
-function Coaches({ clubId, coaches, busy, run }: { clubId: string; coaches: CoachReq[]; busy: boolean; run: Run }) {
+function Coaches({ clubId, coaches, sec }: { clubId: string; coaches: CoachReq[]; sec: Section }) {
+  const { busy, run } = sec;
   const pending = coaches.filter((c) => c.status === "pending");
   const approved = coaches.filter((c) => c.status === "approved");
   const decide = (coachId: string, approve: boolean) => run(() => createClient().rpc("decide_coach_club", { p_coach: coachId, p_club: clubId, p_approve: approve }));
@@ -458,6 +503,7 @@ function Coaches({ clubId, coaches, busy, run }: { clubId: string; coaches: Coac
           </li>
         ))}
       </ul>
+      <SectionStatus sec={sec} />
     </section>
   );
 }
