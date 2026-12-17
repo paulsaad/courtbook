@@ -52,7 +52,7 @@ the same form; approval refuses if the club has gained an owner meanwhile.
 | Website tests (vitest), types, lint | see the consolidated report |
 
 ## Paul's decisions (16 Dec)
-- **Admin notification address:** `courtbook.contact@gmail.com`. It is set as `ADMIN_NOTIFY_EMAIL` in the website's
+- **Admin notification address:** `matchslot.contact@gmail.com` (Paul, 17 Dec; was courtbook.contact@gmail.com). It is set as `ADMIN_NOTIFY_EMAIL` in the website's
   server environment (staging first) at the staging website step, with its own GO. Until then nothing is sent, and the
   admin page says e-mail is not set up; applications still arrive in the queue.
 - **Mandatory declaration** (0150, wording v1): "I confirm that I am authorised to act on behalf of this club, and that
