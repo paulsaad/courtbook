@@ -7,7 +7,7 @@
     "appCode": "9a55ea86",
     "mobileTree": {
       "drafts": "3d7b64aaab1a2ec17f1d652ecf52b99ce9e2e39a",
-      "numbered": "9cceebab26b2e1ebfa64803c47ef2e30cd7d2a44"
+      "numbered": "450355f7822374735e0731467a52201be5d26c60"
     },
     "requirementsSha256": {
       "drafts": "2254a6177606352ea103b4734ea29f74deb6866d293867e8a25683592152228b",
@@ -20,7 +20,7 @@
     "_mobileTree_c3": "16 Dec night (cand/090-c3 = #508 e4af0b01 + #511 9962c91f + #510): JavaScript, tests and release data only; mobile/config byte-identical to the frozen int 58318699 (native fingerprints unchanged).",
     "_mobileTree_c4": "16 Dec night (cand/090-c4 = c3 3e4abf58 + Main's #511 81b38579 CI fixes + Aux B1 + c3 follow-ups): JavaScript, tests, tools and documents; mobile/config byte-identical to 58318699 (native fingerprints unchanged).",
     "_mobileTree_c5": "16 Dec night (cand/090-c5 = c4 + localdb suites run in CI + registration calls read by the checker + shared/types sync + #512 tests/docs): JavaScript, tests and tooling; mobile/config byte-identical to 58318699.",
-    "_mobileTree_c6": "16 Dec night (successor of c5 = c5 3cd48edb + Main's #511 f8f6896a: moderation policy and the deletion boundary fix; s9 schema 2e41ca4c; app: s9 pins, owner-eligibility wording, hand-over text, hidden-club journey): 9cceebab -> 9cceebab. JavaScript, tests and release data only; mobile/config byte-identical to the frozen int 58318699 (native fingerprints unchanged)."
+    "_mobileTree_c6": "16 Dec night (successor of c5 = c5 3cd48edb + Main's #511 f8f6896a: moderation policy and the deletion boundary fix; s9 schema 2e41ca4c; app: s9 pins, owner-eligibility wording, hand-over text, hidden-club journey): 9cceebab -> 450355f7. JavaScript, tests and release data only; mobile/config byte-identical to the frozen int 58318699 (native fingerprints unchanged)."
   },
   "backend": {
     "pr": 467,
@@ -69,7 +69,7 @@
     "_note": "Main's half, verified by Aux on 15 Dec: 34510ed9:src = 789fb9a2 (#481 after #479's corrections). Main fills or corrects these by PR.",
     "_srcTree_c1": "16 Dec (c1): c7df44b1 -> 3191357d = #500 fix/090-club-nav-access 7c1ce0f4 (staff bar shows only sections the viewer can open; fail-closed on a failed membership read). Website only.",
     "_srcTree_c2": "16 Dec (c2): 3191357d -> d4817042 = #511 4ef003d5 + the authorised-manager wording (src/lib/clubApply.ts, applications page, decision panel; Aux proposal for Main).",
-    "_srcTree_c6": "16 Dec night (c6): 88975caf -> 13a5ba41 = #511 f8f6896a src (the app adds nothing under src)."
+    "_srcTree_c6": "16 Dec night (c6): 13a5ba41 -> 13a5ba41 = #511 f8f6896a src (the app adds nothing under src)."
   },
   "integrated": {
     "_note": "Trial merge prep-6 4e2ebc6d + app a1517d3d (m1_0126_verify_cases.sh: Main's side), 15 Dec. Pinned only when Main and Paul confirm the exact integrated commit; until then these are the rehearsal values.",
