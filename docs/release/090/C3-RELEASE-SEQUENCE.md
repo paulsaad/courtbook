@@ -192,3 +192,14 @@ or age the evidence. `node --test .github/tests/stage-attestation-check.test.mjs
 - Paul: GitHub → Actions → **Database backup (verified)** → Run workflow → branch `int/pilot-26nov-staging`; source `staging`; keep_days `30`; **keep_staging ticked**. Read only towards staging.
 - Expect: green run; log line `source stage: … last 0149_…`; summary line **Kept: `….tar.gpg` · sha256 `<64 hex>`**. Evidence for AUTH-2 = `<run id> <sha256>`.
 - Valid for **12 hours** and only while staging stays at 0149: take it shortly before AUTH-2.
+
+## 17 Dec: AUTH-2–5 verified; W prepared for AUTH-6
+- Staging runs on int `6e8e1429`, all success, every preflight and postcheck row ok, each after its own verified backup:
+  0150 #383 `50023830878` (backup 50021089934), 0151 #384 `50026897015` (50024548517), 0152 #385 `50030426405`
+  (50028569289), 0153 #386 `50034340333` (50031346497). Client functions 283 → 285 → 286 → 286; 18 helpers service-role only.
+  Attestation in #386: `staging=0153 contiguous=yes applied=145`, read 10:51:19Z.
+- **W = `9db5006b5444e4f9d7dc607cd1912755f5555950`** (branch `prep/090-staging-web-c6`): tree `fec8ad11` = c6's; parents
+  `b25abf11` (staging-web today) and c6 `6e8e1429`, so `staging-web b25abf11..W` is a fast-forward.
+  Rollback `fa60c37b84b66d6ed806e340dfd1260833c9c8f7` (`prep/090-staging-web-c6-rollback`): tree `5bf2654d` = b25abf11's, parent W.
+  Both pushes: Vercel "Canceled by Ignored Build Step" on both projects.
+- website-stage-compat of W at 0153 (ref 0149): 0 missing, 0 regressions, 0 refusals, 0 manual.
