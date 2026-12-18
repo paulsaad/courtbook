@@ -166,6 +166,8 @@ export function parseLesson(x: unknown): Lesson {
     participants: arr(o.lesson_participants ?? []).map(parseParticipant).filter((p): p is Participant => p !== null), note: sn(o.note),
   };
 }
+/** The same columns with participants required (a client's history: lessons they take part in). */
+const LESSON_COLS_OF_CLIENT = "id, rev, kind, sport, during, capacity, place_club_id, place_text, status, note, clubs(name), lesson_participants!inner(id, client_id, status, price_usd, paid_usd, paid_method, attended, coach_clients(name))";
 const LESSON_COLS = "id, rev, kind, sport, during, capacity, place_club_id, place_text, status, note, clubs(name), lesson_participants(id, client_id, status, price_usd, paid_usd, paid_method, attended, coach_clients(name))";
 
 // ---------------------------------------------------------------- application and the coach's own row
@@ -305,7 +307,7 @@ export const readClients = (q: string, db: Db = client) =>
 export async function readClient(id: string, db: Db = client): Promise<Done<ClientDetail>> {
   const c = await run(() => db.from("coach_clients").select(CLIENT_COLS).eq("id", id), (d) => { const x = arr(d)[0]; if (!x) throw new Error("not_found"); return clientOf(x as ClientRow); });
   if (!c.ok) return c;
-  const h = await run(() => db.from("lessons").select(LESSON_COLS.replace("lesson_participants(", "lesson_participants!inner(")).eq("lesson_participants.client_id", id).order("during", { ascending: false }),
+  const h = await run(() => db.from("lessons").select(LESSON_COLS_OF_CLIENT).eq("lesson_participants.client_id", id).order("during", { ascending: false }),
     (d) => arr(d ?? []).map(parseLesson));
   if (!h.ok) return h;
   const history = h.value.map((l) => ({ ...l, mine: l.participants.find((p) => p.client_id === id) })).filter((l): l is Lesson & { mine: Participant } => !!l.mine);
