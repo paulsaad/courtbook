@@ -7,10 +7,9 @@ const staging = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "staging", APP_VARIANT: 
 const pilot = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "pilot", EXPO_PUBLIC_SUPABASE_URL: L };
 
 describe("build guard (G4 in code)", () => {
-  it("0.9.0 (17 Dec) forbids in-app payment, payment page hosts, the emulator-test and local payment switches, and photo uploads; push is approved instead", () => {
+  it("0.9.0 forbids in-app payment, payment page hosts, the emulator-test and local payment switches; push (17 Dec) and photos (18 Dec) are approved instead", () => {
     expect(forbiddenFromRequirements()).toEqual([
       "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_E2E", "EXPO_PUBLIC_PAYMENT_DEV_SERVER",
-      "EXPO_PUBLIC_PHOTO_UPLOADS",
     ]);
   });
   it("allows a correct staging build and a correct live build", () => {
@@ -75,8 +74,8 @@ describe("build guard WS3: E2E bundle, unapproved features, payment hosts, ident
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1", EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], none)).toThrow(/does not approve payments/);
     expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true })).toBeNull();
   });
-  it("0.9.0 (17 Dec) approves push", () => {
-    expect(approvedFromRequirements()).toEqual({ push: true });
+  it("0.9.0 approves push (17 Dec) and photos (18 Dec)", () => {
+    expect(approvedFromRequirements()).toEqual({ push: true, photos: true });
     expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" })).toBeNull();
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "true" })).toThrow(/reads only "1"/);
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1" })).toThrow(/forbids/);
