@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Alert, Platform, RefreshControl, ScrollView, Share, TextInput, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -73,6 +74,7 @@ function Team() {
   const past = inv.filter((i) => !(i.status === "pending" || i.status === "awaiting_confirmation")).slice(0, 10);
 
   return (
+    <KeyboardAware>
     <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-team"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
@@ -134,6 +136,7 @@ function Team() {
       )}
       {past.length ? <Text variant="caption">Earlier: {past.map((i) => `${i.note ?? "invitation"} (${STATUS[i.status].toLowerCase()})`).join(" · ")}</Text> : null}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 

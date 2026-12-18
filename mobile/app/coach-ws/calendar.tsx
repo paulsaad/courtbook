@@ -9,7 +9,7 @@ import { Button } from "../../components/Button";
 import { Chip } from "../../components/Chip";
 import { Loading } from "../../components/StateView";
 import { Card, SectionTitle } from "../../components/desk/ui";
-import { LessonRow, TZ } from "../../components/coach/LessonRow";
+import { LessonRow, TZ, offline, Offline } from "../../components/coach/LessonRow";
 import { useLessons } from "./today";
 import { space } from "../../lib/theme";
 
@@ -41,7 +41,7 @@ export default function Calendar() {
         })}
       </View>
       <SectionTitle>{new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</SectionTitle>
-      {q.isPending ? <Loading label="Loading the week" /> : q.isError ? <Card><Text>Couldn&apos;t load this week. Pull to try again.</Text></Card>
+      {offline(q) ? <Offline what="Your lessons" /> : q.isPending ? <Loading label="Loading the week" /> : q.isError ? <Card><Text>Couldn&apos;t load this week. Pull to try again.</Text></Card>
         : on(day).length ? on(day).map((l) => <LessonRow key={l.id} l={l} />) : <Card><Text variant="secondary" testID="cal-empty">No lessons this day.</Text></Card>}
       {day >= today ? <Button variant="secondary" label="Add a lesson this day" onPress={() => router.push({ pathname: "/coach-lesson/edit", params: { date: day } })} testID="cal-add" /> : null}
     </ScrollView>

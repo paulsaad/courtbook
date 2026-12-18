@@ -1,3 +1,5 @@
+import { offline, Offline } from "../../components/coach/LessonRow";
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -37,6 +39,7 @@ export default function Clients() {
     } finally { setBusy(false); }
   };
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="coach-clients"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: "Clients" }} />
@@ -55,7 +58,7 @@ export default function Clients() {
           <Button variant="quiet" label="Cancel" onPress={() => { setAdding(false); setMsg(null); }} />
         </Group>
       ) : <Button variant="secondary" label="Add a client" onPress={() => setAdding(true)} testID="clients-add" />}
-      {list.isPending ? <Loading label="Loading clients" /> : list.isError ? <Card><Text>Couldn&apos;t load your clients. Pull to try again.</Text></Card>
+      {offline(list) ? <Offline what="Your clients" /> : list.isPending ? <Loading label="Loading clients" /> : list.isError ? <Card><Text>Couldn&apos;t load your clients. Pull to try again.</Text></Card>
         : shown.length === 0 ? <Card><Text variant="secondary" testID="clients-none">{q || filter !== "all" ? "No client matches." : "No clients yet. Add one, or add someone while creating a lesson."}</Text></Card>
         : shown.map((c) => (
           <Pressable key={c.id} accessibilityRole="button" onPress={() => router.push({ pathname: "/coach-client/[id]", params: { id: c.id } })} testID={`client-${c.id}`}
@@ -65,5 +68,6 @@ export default function Clients() {
           </Pressable>
         ))}
     </ScrollView>
+    </KeyboardAware>
   );
 }

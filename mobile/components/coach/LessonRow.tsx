@@ -33,3 +33,9 @@ export function LessonRow({ l, showDate = false }: { l: Lesson; showDate?: boole
     </Pressable>
   );
 }
+
+/** 18 Dec (WS4): offline before the first answer (React Query pauses the read): say so, never an endless spinner. */
+export const offline = (q: { isPending: boolean; fetchStatus: string }) => q.isPending && q.fetchStatus === "paused";
+export function Offline({ what }: { what: string }) {
+  return <Text variant="secondary" testID="coach-offline">{`You're offline. ${what} load when you're back online.`}</Text>;
+}

@@ -42,6 +42,17 @@ const ANSWERS = {
     data: { sports: coach.sports, levels: coach.levels, town_id: "t-1", bio: coach.bio, whatsapp: coach.whatsapp, price_usd: 30 } }, coach },
   coaches_directory: [{ coach_id: "co-1", name: "Rami Haddad", sports: ["padel", "tennis"], levels: ["beginner", "intermediate"], price_usd: 30, whatsapp: "+96170123456", club_id: null, club_name: null, club_slug: null, town: "Tripoli" },
     { coach_id: "co-2", name: "Lea Nassar", sports: ["padel"], levels: ["advanced"], price_usd: 45, whatsapp: null, club_id: "k-1", club_name: "Batroun Padel", club_slug: "batroun", town: "Batroun" }],
+  coach_search: [
+    { coach_id: "co-1", name: "Rami Haddad", sports: ["padel", "tennis"], levels: ["beginner", "intermediate"], price_usd: 30, from_usd: 15, group_lessons: true, town: "Tripoli", district: "Tripoli",
+      governorate: "North", independent: true, clubs: [], whatsapp: "+96170123456", qualifications: 1, profile_id: "u-rami", photo_version: null },
+    { coach_id: "co-2", name: "Lea Nassar", sports: ["padel"], levels: ["advanced"], price_usd: 45, from_usd: null, group_lessons: false, town: "Batroun", district: "Batroun",
+      governorate: "North", independent: false, clubs: [{ id: "k-1", name: "Batroun Padel", slug: "batroun" }], whatsapp: null, qualifications: 0, profile_id: "u-lea", photo_version: null }],
+  lesson_chat_messages: [
+    { id: "m1", seq: 1, author_id: "u-coach", author_name: "Rami Haddad", mine: false, from_coach: true, body: "Court 2 tonight. Bring water, it'll be warm.", created_at: at(12, 5) },
+    { id: "m2", seq: 2, author_id: "u-karim", author_name: "Karim Saad", mine: false, from_coach: false, body: "I'll be 5 minutes late.", created_at: at(12, 40) },
+    { id: "m3", seq: 3, author_id: "u-me", author_name: "Lea", mine: true, from_coach: false, body: "See you there!", created_at: at(13, 2) }],
+  my_lesson_chats: [{ lesson_id: "l-2", starts_at: at(17), sport: "padel", coach_name: "Rami Haddad", am_coach: false, last_at: at(13, 2), last_body: "See you there!", unread: 2, open: true }],
+  lesson_photo_versions: [],
   coach_card: [{ coach_id: "co-1", name: "Rami Haddad", sports: ["padel", "tennis"], levels: ["beginner", "intermediate"], price_usd: 30, bio: "Padel coach for beginners and juniors, 8 years.", whatsapp: "+96170123456", clubs: [] }],
   coach_revenue: [{ lessons: 21, participants: 34, earned_usd: 645, paid_usd: 480, unpaid_usd: 165, unpaid_count: 6 }],
   my_lessons: [{ lesson_id: "l-2", starts_at: at(17), ends_at: new Date(new Date(at(17)).getTime() + 90 * 60000).toISOString(), kind: "group", sport: "padel", status: "scheduled",
@@ -67,7 +78,9 @@ const SCREENS = [
   ["coach-lesson-new", "/coach-lesson/edit", "Maya"],
   ["coach-client", "/coach-client/c-2", "Karim"],
   ["my-lessons", "/my-lessons", "Rami"],
-  ["coaches", "/coaches", "Independent"],
+  ["coaches", "/coaches", "From $15"],
+  ["lesson-chat", "/lesson-chat/l-2", "Bring water"],
+  ["messages", "/messages", "Padel lesson"],
   ["coach-public", "/coaches/co-1", "Usual hours"],
 ];
 

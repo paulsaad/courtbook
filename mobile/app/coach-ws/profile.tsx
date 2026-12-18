@@ -1,3 +1,5 @@
+import { offline, Offline } from "../../components/coach/LessonRow";
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -43,9 +45,12 @@ export default function CoachProfile() {
     return [...day, { weekday: i, start, end }];
   }));
   const run = async (part: string, f: () => Promise<Done>) => { if (busy) return; setBusy(part); try { const r = await f(); setOut((o) => ({ ...o, [part]: r })); return r; } finally { setBusy(null); } };
+  if (offline(me)) return <View style={{ padding: space.lg }}><Offline what="Your profile will" /></View>;
   if (me.isPending) return <Loading label="Loading" />;
+  if (me.isError) return <View style={{ padding: space.lg, gap: space.md }}><Text>{me.error.message}</Text><Button variant="secondary" label="Try again" onPress={() => void me.refetch()} /></View>;
   const c = me.data;
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="coach-profile">
       <Stack.Screen options={{ title: "Profile" }} />
       {c ? (
@@ -63,7 +68,7 @@ export default function CoachProfile() {
 
       <SectionTitle>Weekly hours</SectionTitle>
       <Group>
-        {!week ? <Loading label="Loading hours" /> : DAYS.map((d, i) => (
+        {hours.isError && !week ? <Text testID="hours-error">{hours.error.message}</Text> : !week ? <Loading label="Loading hours" /> : DAYS.map((d, i) => (
           <View key={d} style={{ gap: space.xs }} testID={`hours-day-${i}`}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <Text variant="label">{d}</Text>
@@ -104,5 +109,6 @@ export default function CoachProfile() {
         {offs.isSuccess && !offs.data.length ? <Text variant="caption">No days off planned.</Text> : null}
       </Group>
     </ScrollView>
+    </KeyboardAware>
   );
 }

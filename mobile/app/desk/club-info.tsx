@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -86,6 +87,7 @@ function Editor({ p, onSaved }: { p: ClubProfile; onSaved: () => Promise<void> }
   }, [p]);
   const whole = (t: string) => (/^\d{1,4}$/.test(t) ? Number(t) : NaN);
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-club-info">
       <Card><Row label={p.name} detail="Club name, as verified by MatchSlot. To change it, contact MatchSlot." last /></Card>
 
@@ -148,6 +150,7 @@ function Editor({ p, onSaved }: { p: ClubProfile; onSaved: () => Promise<void> }
           }} />
       </Group>
     </ScrollView>
+    </KeyboardAware>
   );
 }
 

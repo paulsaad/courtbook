@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -10,7 +11,7 @@ import { Chip } from "../../components/Chip";
 import { Field, Group } from "../../components/desk/form";
 import { Card, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
-import { TZ } from "../../components/coach/LessonRow";
+import { TZ, offline, Offline } from "../../components/coach/LessonRow";
 import { useSportName } from "../../lib/sportNames";
 import { cancelLesson, owed, readLesson, setAttendance, setPayment, usd, type Participant, type PayMethod } from "../../lib/coach/contract";
 import { color, space } from "../../lib/theme";
@@ -25,8 +26,9 @@ export default function LessonDetail() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [paying, setPaying] = useState<{ client: string; amount: string; method: PayMethod } | null>(null);
+  if (offline(q)) return <View style={{ padding: space.lg }}><Stack.Screen options={{ title: "Lesson" }} /><Offline what="The lesson will" /></View>;
   if (q.isPending) return <Loading label="Loading the lesson" />;
-  if (q.isError) return <View style={{ padding: space.lg, gap: space.md }}><Stack.Screen options={{ title: "Lesson" }} /><Text testID="lesson-gone">This lesson isn&apos;t available. It may have been removed.</Text><Button variant="secondary" label="Back" onPress={() => router.back()} /></View>;
+  if (q.isError) return <View style={{ padding: space.lg, gap: space.md }}><Stack.Screen options={{ title: "Lesson" }} /><Text testID="lesson-gone">{q.error.message}</Text><Button variant="secondary" label="Try again" onPress={() => void q.refetch()} /><Button variant="secondary" label="Back" onPress={() => router.back()} /></View>;
   const l = q.data;
   const end = new Date(new Date(l.start).getTime() + l.minutes * 60_000);
   const past = end.getTime() < Date.now();
@@ -49,6 +51,7 @@ export default function LessonDetail() {
     void act(`pay-${p.client_id}`, () => setPayment(p.id, Math.min(p.price_cents, p.paid_cents + add), paying.method), "Payment recorded.").then(() => setPaying(null));
   };
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="lesson-detail"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: l.kind === "group" ? "Group lesson" : "Lesson" }} />
@@ -97,5 +100,6 @@ export default function LessonDetail() {
         <Button variant="secondary" label="Cancel the lesson" busy={busy === "cancel"} onPress={onCancel} testID="lesson-cancel" />
       </> : null}
     </ScrollView>
+    </KeyboardAware>
   );
 }

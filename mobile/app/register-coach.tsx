@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../components/KeyboardAware";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -104,6 +105,7 @@ function Editor({ uid, start, coach }: { uid: string; start: CoachApplication | 
   const status = approved ? STATUS_TEXT.approved : STATUS_TEXT[a?.status ?? "none"];
 
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="register-coach">
       <Stack.Screen options={{ title: approved ? "My coach profile" : a ? "Your coach application" : "Become a coach" }} />
       {a || approved ? (
@@ -162,6 +164,7 @@ function Editor({ uid, start, coach }: { uid: string; start: CoachApplication | 
       {editable && !approved ? <Button label={resend ? "Send again" : "Send to MatchSlot"} busy={busy === "send"} disabled={busy !== null && busy !== "send"} onPress={() => void onSend()} testID="coach-send" /> : null}
       {!approved && a && (a.status === "submitted" || a.status === "changes_requested") ? <Button variant="secondary" label="Withdraw my application" busy={busy === "withdraw"} onPress={() => void onWithdraw()} testID="coach-withdraw" /> : null}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 
