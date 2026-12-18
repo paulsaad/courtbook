@@ -315,6 +315,8 @@ M3=$(as "$C1" "select lesson_chat_send('$L27', 'Court 2 today')")
 OUT=$(as "$P4" "select lesson_chat_send('$L27', 'hi')")
 UN3=$(as "$P3" "select unread from my_lesson_chats() where lesson_id = '$L27'")
 BELL=$(db "select count(*) || '/' || max(rev) from notifications where profile_id = '$P3' and kind = 'lesson_message' and lesson_id = '$L27' and read_at is null")
+CNT3=$(as "$P3" "select notices || '/' || messages from unread_notice_counts()")
+NB3=$(db "select count(*) from notifications where profile_id = '$P3' and read_at is null and kind not in ('match_message', 'lesson_message')")
 LIST=$(as "$P3" "select string_agg(author_name || ':' || body, ' / ' order by seq) from lesson_chat_messages('$L27')")
 LAST=$(db "select max(seq) from lesson_messages where lesson_id = '$L27'")
 as "$P3" "select lesson_chat_read('$L27', $LAST)" >/dev/null
@@ -327,9 +329,9 @@ RID=$(db "select id from reports where target_kind = 'lesson_message' and target
 as "$ADM" "select admin_hide_lesson_message('$RID', 'test')" >/dev/null
 GONE=$(as "$P1" "select count(*) from lesson_chat_messages('$L27') where id = '$M3'")
 CATM=$(db "select push_category('lesson_message') || '|' || push_text('lesson_message')")
-ok "K27 lesson chat: members only; one Bell row per reader and chat (3 messages -> 1 row, revision 3); unread 3 then 0; blocked terms refused; a blocked author hidden; a report; an admin hide; push 'You have a new message.'" \
-   "$(has "$OUT" not_found && [ "$UN3" = 3 ] && [ "$BELL" = "1/3" ] && echo "$LIST" | grep -q "coachA:Bring water" && [ "$AFTER" = "0/0" ] && has "$BT" message_not_allowed && [ "$HID" = 0 ] && [ "$RPN" = 1 ] && [ "$GONE" = 0 ] && [ "$CATM" = "messages|You have a new message." ] && echo yes)" \
-   "$OUT | $UN3 | $BELL | $LIST | $AFTER | $BT | $HID | $RP $RPN | $GONE | $CATM"
+ok "K27 lesson chat: members only; one Bell row per reader and chat (3 messages -> 1 row, revision 3); unread 3 then 0; counted in Messages, not in the Bell (M1); blocked terms refused; a blocked author hidden; a report; an admin hide; push 'You have a new message.'" \
+   "$(has "$OUT" not_found && [ "$UN3" = 3 ] && [ "$BELL" = "1/3" ] && [ "${CNT3#*/}" -ge 1 ] && [ "${CNT3%/*}" = "$NB3" ] && echo "$LIST" | grep -q "coachA:Bring water" && [ "$AFTER" = "0/0" ] && has "$BT" message_not_allowed && [ "$HID" = 0 ] && [ "$RPN" = 1 ] && [ "$GONE" = 0 ] && [ "$CATM" = "messages|You have a new message." ] && echo yes)" \
+   "$OUT | $UN3 | $BELL | counts $CNT3 | $LIST | $AFTER | $BT | $HID | $RP $RPN | $GONE | $CATM"
 
 # ---- K28: the Lessons preference
 P28=$(as "$P1" "select lessons from set_push_preferences(true, true, true, false)")
