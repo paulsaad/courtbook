@@ -37,7 +37,9 @@ const DISTRIBUTED = {
   // Paul (16 Dec): Google Play closed testing. The live app's identity (app.matchslot.mobile, so the closed track
   // becomes the production listing) with the STAGING database, Android only, on its own update channel. The app
   // accepts this pairing only from a binary on this channel (lib/variant.ts), never from a pilot or production one.
-  closedtest: { app: "live", backend: "staging", platform: "android", distribution: "store", channel: "closedtest", environment: "development" },
+  // 18 Dec (Paul: prepare Android closed testing AND iOS TestFlight): both platforms; the same identity, database and
+  // channel. iOS: an App Store build of app.matchslot.mobile for TestFlight only, never submitted for App Store review.
+  closedtest: { app: "live", backend: "staging", distribution: "store", channel: "closedtest", environment: "development" },
 };
 const DEVELOPMENT_ONLY = { development: { developmentClient: true, distribution: "internal", channel: "development", environment: "development" } };
 const PROFILE_APP = Object.fromEntries(Object.entries(DISTRIBUTED).map(([k, v]) => [k, v.app]));
@@ -99,6 +101,16 @@ function approvedAppsFromRequirements(file = REQ_FILE) {
   return a;
 }
 
+/** 18 Dec: the closed-test push gate (same rule as scripts/feature-scope.mjs closedTestPushGateProblem). The closed-test
+ *  profile shares the staging app's EAS environment (EAS environment variables win over eas.json), so EXPO_PUBLIC_PUSH=1
+ *  may reach its bundle; it is inert there only while lib/push/switch.ts turns push off on the closedtest channel. */
+function closedTestPushGateOk(read = (rel) => { try { return fs.readFileSync(path.join(__dirname, "..", rel), "utf8"); } catch { return ""; } }) {
+  const sw = read("lib/push/switch.ts"), v = read("lib/variant.ts");
+  return /export function pushOn\(channel: string \| null = installedChannel\(\)\)/.test(sw)
+    && /if \(channel === CLOSED_TEST_CHANNEL\) return false;\s*\/\/ closed-test push gate/.test(sw)
+    && /export const CLOSED_TEST_CHANNEL = "closedtest";/.test(v);
+}
+
 // Payment page hosts: the app's own rule (lib/paymentPage.ts normaliseHosts, the same as the website's src/lib/
 // paymentPage.ts), loaded from that file (explicit .ts: the Expo config loader and jest both compile it). Every listed
 // entry must be one that rule keeps: an entry it would drop silently (a scheme, a port, a path, an IP address, a
@@ -144,6 +156,10 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
   if ((env.E2E_BUILD ?? "") !== "") throw new BuildGuardError(`profile ${profile} has E2E_BUILD set: the emulator-test bundle is never a distributed build.`);
   for (const [feature, sw] of Object.entries(FEATURE_SWITCH)) {
     const v = env[sw] ?? "";
+    if (v !== "" && feature === "push" && profile === "closedtest") {   // inert in the closed-test app (gate above)
+      if (!(opts.closedTestPushGateOk ?? closedTestPushGateOk)()) throw new BuildGuardError(`profile closedtest has ${sw} set, but lib/push/switch.ts no longer turns push off on the closedtest channel (the closed-test push gate); the switch would reach the closed-test app.`);
+      continue;
+    }
     if (v !== "" && approved[feature] !== true) {
       throw new BuildGuardError(`profile ${profile} has ${sw} set, but this release does not approve ${feature} (release/requirements.json "approvedFeatures").`);
     }
@@ -204,4 +220,4 @@ function checkResolvedConfig(cfg, env, release = readReq().version, req = undefi
   return null;
 }
 
-module.exports = { checkBuildEnv, checkResolvedConfig, forbiddenFromRequirements, approvedFromRequirements, approvedAppsFromRequirements, paymentHostsProblem, profileProblem, BuildGuardError, PROJECT_REF, IDS, DISTRIBUTED, DEVELOPMENT_ONLY };
+module.exports = { checkBuildEnv, checkResolvedConfig, closedTestPushGateOk, forbiddenFromRequirements, approvedFromRequirements, approvedAppsFromRequirements, paymentHostsProblem, profileProblem, BuildGuardError, PROJECT_REF, IDS, DISTRIBUTED, DEVELOPMENT_ONLY };

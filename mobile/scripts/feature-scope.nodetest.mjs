@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { featureScopeProblem, scopeShapeProblem, buildGuardScopeProblem, appOf } from "./feature-scope.mjs";
+import { featureScopeProblem, closedTestPushGateProblem, scopeShapeProblem, buildGuardScopeProblem, appOf } from "./feature-scope.mjs";
 
 const PUSH_STAGING = { approvedFeatures: { push: true }, approvedFeatureApps: { push: ["staging"] } };
 const ON = { EXPO_PUBLIC_PUSH: "1" };
@@ -24,7 +24,7 @@ test("allowed: push approved for staging, on in the staging environment; no swit
 });
 
 test("FAIL: push approved for staging only, set for a pilot or production (live) build", () => {
-  for (const t of ["pilot", "live", "closedtest"]) assert.match(featureScopeProblem(ON, t, PUSH_STAGING), /approves push only for: staging/);
+  for (const t of ["pilot", "live"]) assert.match(featureScopeProblem(ON, t, PUSH_STAGING), /approves push only for: staging/);
 });
 
 test("FAIL: approved without naming the apps reaches no app (no default)", () => {
@@ -97,6 +97,9 @@ test("18 Dec: closedtest approves the closed-test target only", () => {
   assert.equal(featureScopeProblem(PH, "closedtest", R), null);
   assert.equal(featureScopeProblem(PH, "staging", R), null);
   for (const t of ["pilot", "live"]) assert.match(featureScopeProblem(PH, t, R), /approves photos only for: staging, closedtest/);
-  assert.match(featureScopeProblem({ EXPO_PUBLIC_PUSH: "1" }, "closedtest", R), /approves push only for: staging/);
+  // push in the shared environment is inert for the closed test while the channel gate holds; refused without it
+  assert.equal(featureScopeProblem({ EXPO_PUBLIC_PUSH: "1" }, "closedtest", R), null);
+  assert.match(featureScopeProblem({ EXPO_PUBLIC_PUSH: "1" }, "closedtest", R, { switch: "export function pushOn() {}", variant: "" }), /closed-test push gate/);
+  assert.equal(closedTestPushGateProblem("", ""), closedTestPushGateProblem("x", "y"));
   assert.equal(scopeShapeProblem(R), null);
 });

@@ -48,8 +48,20 @@ export function scopeShapeProblem(req) {
   return null;
 }
 
+
+/** 18 Dec (Paul: push off in the closed test). The closed-test target shares the staging app's EAS environment, so its
+ *  bundle can carry EXPO_PUBLIC_PUSH=1. That switch is inert there ONLY while lib/push/switch.ts turns push off on the
+ *  closedtest channel. null when the gate is in place, else the problem. Same check in config/buildGuard.js. */
+export function closedTestPushGateProblem(switchSource, variantSource) {
+  const ok = /export function pushOn\(channel: string \| null = installedChannel\(\)\)/.test(switchSource ?? "")
+    && /if \(channel === CLOSED_TEST_CHANNEL\) return false;\s*\/\/ closed-test push gate/.test(switchSource ?? "")
+    && /export const CLOSED_TEST_CHANNEL = "closedtest";/.test(variantSource ?? "");
+  return ok ? null : "EXPO_PUBLIC_PUSH is set for the closed test, but lib/push/switch.ts no longer turns push off on the closedtest channel (the closed-test push gate); the switch would reach the closed-test app";
+}
+const readSrc = (rel) => { try { return readFileSync(new URL(rel, import.meta.url), "utf8"); } catch { return ""; } };
+
 /** null when the environment may go to this target, else the reason (switch names only, never values). */
-export function featureScopeProblem(env, target, req) {
+export function featureScopeProblem(env, target, req, sources = { switch: readSrc("../lib/push/switch.ts"), variant: readSrc("../lib/variant.ts") }) {
   const app = appOf(target);
   if (!app) return `unknown target "${String(target).slice(0, 20)}"`;
   const shape = scopeShapeProblem(req);
@@ -57,6 +69,11 @@ export function featureScopeProblem(env, target, req) {
   for (const [feature, switches] of Object.entries(FEATURE_SWITCHES)) {
     const set = switches.filter((s) => (env[s] ?? "") !== "");
     if (!set.length) continue;
+    if (feature === "push" && target === "closedtest") {   // inert in the closed-test app while the channel gate holds
+      const g = closedTestPushGateProblem(sources.switch, sources.variant);
+      if (g) return g;
+      continue;
+    }
     if (req?.approvedFeatures?.[feature] !== true) return `${set.join(", ")} set, but this release does not approve ${feature} ("approvedFeatures")`;
     const apps = req?.approvedFeatureApps?.[feature];
     if (!apps) return `${set.join(", ")} set, but "approvedFeatureApps" does not say which apps ${feature} may reach; name them`;

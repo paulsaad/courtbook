@@ -57,7 +57,7 @@ describe("build guard (G4 in code)", () => {
 });
 
 // WS3 (10 Dec): the rest of the distributed-build list, each with a build that must be refused.
-import { checkResolvedConfig, approvedFromRequirements, approvedAppsFromRequirements, paymentHostsProblem, profileProblem, IDS, DISTRIBUTED, DEVELOPMENT_ONLY } from "../config/buildGuard";
+import { checkResolvedConfig, closedTestPushGateOk, approvedFromRequirements, approvedAppsFromRequirements, paymentHostsProblem, profileProblem, IDS, DISTRIBUTED, DEVELOPMENT_ONLY } from "../config/buildGuard";
 // a release whose database changes are numbered (final review item 2); the real requirements are tested below
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { withReview, writeStage, tmpRoot, hardeningSql, INTERNAL } = require("./fixtures/numberedStage.cjs");
@@ -489,8 +489,19 @@ describe("build guard: the closedtest scope", () => {
       expect(() => checkBuildEnv({ ...pilot, EAS_BUILD_PROFILE: prof, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { push: true, photos: true }, scope)).toThrow(/only for: staging, closedtest/);
     }
   });
-  it("FAIL: push (staging only) in the closed-test build", () => {
-    expect(() => checkBuildEnv({ ...closed, EXPO_PUBLIC_PUSH: "1" }, [], { push: true, photos: true }, scope)).toThrow(/approves push only for: staging/);
+  it("push in the shared environment: inert in the closed-test build while the channel gate holds (this tree)", () => {
+    expect(checkBuildEnv({ ...closed, EXPO_PUBLIC_PUSH: "1" }, [], { push: true, photos: true }, scope)).toBeNull();
+  });
+  it("FAIL: the same build once lib/push/switch.ts loses the closed-test push gate", () => {
+    expect(() => checkBuildEnv({ ...closed, EXPO_PUBLIC_PUSH: "1" }, [], { push: true, photos: true }, { ...scope, closedTestPushGateOk: () => false })).toThrow(/closed-test push gate/);
+  });
+  it("the gate covers push only: photos still need their closedtest approval, and pilot/production never get push", () => {
+    expect(() => checkBuildEnv({ ...closed, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { push: true, photos: true }, { approvedApps: { push: ["staging"], photos: ["staging"] } })).toThrow(/only for: staging/);
+    expect(() => checkBuildEnv({ ...pilot, EXPO_PUBLIC_PUSH: "1" }, [], { push: true, photos: true }, scope)).toThrow(/only for: staging/);
+  });
+  it("the gate check reads the real files", () => {
+    expect(closedTestPushGateOk()).toBe(true);
+    expect(closedTestPushGateOk(() => "")).toBe(false);
   });
   it("FAIL: a staging-only approval does not reach the closed test", () => {
     expect(() => checkBuildEnv({ ...closed, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { photos: true }, { approvedApps: { photos: ["staging"] } })).toThrow(/only for: staging/);
