@@ -19,43 +19,49 @@ const user = { id: "11111111-1111-4111-8111-111111111111", aud: "authenticated",
 const session = { access_token: "x.y.z", refresh_token: "r", token_type: "bearer", expires_in: 360000, expires_at: Math.floor(Date.now() / 1000) + 360000, user };
 const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);   // Beirut's date (UTC+2)
 const at = (h, m = 0) => `${today}T${String(h - 2).padStart(2, "0")}:${String(m).padStart(2, "0")}:00+00:00`;
-const fields = { display_name: "Rami Haddad", bio: "Padel coach for beginners and juniors, 8 years.", sports: ["padel", "tennis"], levels: ["beginner", "intermediate"],
-  town_id: "t-1", areas: "Tripoli, Koura", qualifications: [{ title: "Level 2 coach", issuer: "Lebanese Padel Federation", year: 2022 }],
-  offerings: [{ kind: "individual", sport: "padel", minutes: 60, price_cents: 3000, capacity: null }, { kind: "group", sport: "padel", minutes: 90, price_cents: 1500, capacity: 4 }],
-  phone: "+961 70 123 456", contact_via: "whatsapp", declaration: true };
-const part = (id, name, price, paid, attended = null) => ({ client_id: id, name, price_cents: price, paid_cents: paid, method: paid ? "cash" : null, attended });
+const range = (h, m, minutes) => { const a = new Date(at(h, m)); return `["${a.toISOString()}","${new Date(a.getTime() + minutes * 60000).toISOString()}")`; };
+const part = (id, client, name, price, paid, attended = null) => ({ id, client_id: client, status: "in", price_usd: price, paid_usd: paid, paid_method: paid ? "cash" : null, attended, coach_clients: { name } });
 const lessons = [
-  { id: "l-1", rev: 1, kind: "individual", sport: "padel", start: at(9), minutes: 60, capacity: null, place_club_id: null, place_text: "Tripoli Sports Club, court 2", note: null, status: "scheduled", participants: [part("c-1", "Maya Khoury", 3000, 3000, true)] },
-  { id: "l-2", rev: 1, kind: "group", sport: "padel", start: at(17), minutes: 90, capacity: 4, place_club_id: null, place_text: "Batroun Padel", note: "Bring balls", status: "scheduled",
-    participants: [part("c-2", "Karim Saad", 1500, 0), part("c-3", "Lea Nassar", 1500, 1500), part("c-4", "Omar Fares", 1500, 0)] },
-  { id: "l-3", rev: 1, kind: "individual", sport: "tennis", start: at(19, 30), minutes: 60, capacity: null, place_club_id: null, place_text: null, note: null, status: "scheduled", participants: [part("c-5", "Nour Haddad", 3500, 0)] },
+  { id: "l-1", rev: 1, kind: "individual", sport: "padel", during: range(9, 0, 60), capacity: 1, place_club_id: null, place_text: "Tripoli Sports Club, court 2", status: "scheduled", note: null, clubs: null,
+    lesson_participants: [part("p-1", "c-1", "Maya Khoury", "30.00", "30.00", true)] },
+  { id: "l-2", rev: 1, kind: "group", sport: "padel", during: range(17, 0, 90), capacity: 4, place_club_id: null, place_text: "Batroun Padel", status: "scheduled", note: "Bring balls", clubs: null,
+    lesson_participants: [part("p-2", "c-2", "Karim Saad", "15.00", "0"), part("p-3", "c-3", "Lea Nassar", "15.00", "15.00"), part("p-4", "c-4", "Omar Fares", "15.00", "0")] },
+  { id: "l-3", rev: 1, kind: "individual", sport: "tennis", during: range(19, 30, 60), capacity: 1, place_club_id: null, place_text: null, status: "scheduled", note: null, clubs: null,
+    lesson_participants: [part("p-5", "c-5", "Nour Haddad", "35.00", "0")] },
 ];
+const lp = (l, i) => ({ status: "in", price_usd: l.lesson_participants[i].price_usd, paid_usd: l.lesson_participants[i].paid_usd, lessons: { during: l.during, status: "scheduled" } });
 const clients = [
-  { id: "c-1", name: "Maya Khoury", phone: "+961 3 111 222", linked: true, notes: null, upcoming: 2, unpaid_cents: 0, last_lesson: at(9) },
-  { id: "c-2", name: "Karim Saad", phone: null, linked: false, notes: "Left-handed", upcoming: 1, unpaid_cents: 4500, last_lesson: at(17) },
-  { id: "c-5", name: "Nour Haddad", phone: "+961 71 333 444", linked: true, notes: null, upcoming: 1, unpaid_cents: 3500, last_lesson: null },
+  { id: "c-1", name: "Maya Khoury", phone: "+961 3 111 222", notes: null, profile_id: "u-maya", lesson_participants: [lp(lessons[0], 0)] },
+  { id: "c-2", name: "Karim Saad", phone: null, notes: "Left-handed", profile_id: null, lesson_participants: [lp(lessons[1], 0)] },
+  { id: "c-5", name: "Nour Haddad", phone: "+961 71 333 444", notes: null, profile_id: "u-nour", lesson_participants: [lp(lessons[2], 0)] },
 ];
-const days = [...Array(7)].map((_, i) => new Date(Date.parse(`${today}T00:00:00Z`) - (6 - i) * 864e5).toISOString().slice(0, 10));
+const coach = { id: "co-1", sports: ["padel", "tennis"], levels: ["beginner", "intermediate"], town_id: "t-1", bio: "Padel coach for beginners and juniors, 8 years.",
+  whatsapp: "+96170123456", price_usd: 30, independent_at: "2026-12-10T10:00:00Z", active: true, blocked: false };
 const ANSWERS = {
-  my_coach: [{ coach_id: "co-1", status: "approved", listed: true }],
-  my_coach_application: [{ id: "a-1", revision: 3, status: "approved", reason: null, updated_at: "2026-12-10T10:00:00Z", fields }],
-  coach_lessons: lessons, coach_lesson: [lessons[1]], coach_clients: clients,
-  coach_client: [{ ...clients[1], history: [{ ...lessons[1], mine: lessons[1].participants[0] }] }],
-  coach_revenue: [{ earned_cents: 64500, paid_cents: 48000, unpaid_cents: 16500, lessons: 21, by_day: days.map((d, i) => ({ day: d, earned_cents: [6000, 9000, 0, 12000, 7500, 15000, 15000][i], paid_cents: [6000, 9000, 0, 9000, 7500, 12000, 4500][i] })) }],
-  coach_hours: [{ weekday: 0, start: "16:00", end: "21:00" }, { weekday: 2, start: "16:00", end: "21:00" }, { weekday: 5, start: "09:00", end: "13:00" }],
-  my_lessons: [{ id: "l-2", start: at(17), minutes: 90, kind: "group", sport: "padel", coach_name: "Rami Haddad", coach_id: "co-1", place: "Batroun Padel", status: "scheduled", price_cents: 1500, paid_cents: 0 }],
+  my_coach_application: { application: { id: "a-1", revision: 2, status: "approved", reason: null, updated_at: "2026-12-10T10:00:00Z",
+    data: { sports: coach.sports, levels: coach.levels, town_id: "t-1", bio: coach.bio, whatsapp: coach.whatsapp, price_usd: 30 } }, coach },
+  coach_revenue: [{ lessons: 21, participants: 34, earned_usd: 645, paid_usd: 480, unpaid_usd: 165, unpaid_count: 6 }],
+  my_lessons: [{ lesson_id: "l-2", starts_at: at(17), ends_at: new Date(new Date(at(17)).getTime() + 90 * 60000).toISOString(), kind: "group", sport: "padel", status: "scheduled",
+    coach_id: "co-1", coach_name: "Rami Haddad", place_club: null, place_text: "Batroun Padel", price_usd: 15, paid_usd: 0 }],
   unread_notice_counts: [{ notices: 0, messages: 0 }],
+};
+const TABLES = {
+  lessons: lessons, coach_clients: clients, coach_clubs: [],
+  coach_offerings: [{ id: "o-1", kind: "individual", sport: "padel", minutes: 60, price_usd: "30.00", capacity: 1 }, { id: "o-2", kind: "group", sport: "padel", minutes: 90, price_usd: "15.00", capacity: 4 }],
+  coach_qualifications: [{ id: "q-1", title: "Level 2 coach", issuer: "Lebanese Padel Federation", year: 2022 }],
+  availability_rules: [{ weekday: 0, start_time: "16:00:00", end_time: "21:00:00" }, { weekday: 2, start_time: "16:00:00", end_time: "21:00:00" }, { weekday: 5, start_time: "09:00:00", end_time: "13:00:00" }],
+  towns: [{ id: "t-1", name_en: "Tripoli", name_ar: "طرابلس" }, { id: "t-2", name_en: "Tourza", name_ar: "طورزا" }],
 };
 const SCREENS = [
   ["welcome", "/", null],   // signed out: the three roles
-  ["register-coach", "/register-coach", "Rami"],
+  ["register-coach", "/register-coach", "Lesson types"],
   ["coach-today", "/coach-ws/today", "Karim"],
   ["coach-calendar", "/coach-ws/calendar", "Padel"],
   ["coach-clients", "/coach-ws/clients", "Nour"],
   ["coach-money", "/coach-ws/money", "$"],
-  ["coach-profile", "/coach-ws/profile", "Rami"],
+  ["coach-profile", "/coach-ws/profile", "Listed"],
   ["coach-lesson", "/coach-lesson/l-2", "Karim"],
-  ["coach-lesson-new", "/coach-lesson/edit", "New lesson"],
+  ["coach-lesson-new", "/coach-lesson/edit", "Maya"],
   ["coach-client", "/coach-client/c-2", "Karim"],
   ["my-lessons", "/my-lessons", "Rami"],
 ];
@@ -72,7 +78,8 @@ for (const [w, h] of [[393, 852]]) {
       if (u.includes("/auth/v1/user")) return route.fulfill({ json: user });
       const rpc = /\/rpc\/([a-z_]+)/.exec(u)?.[1];
       if (rpc && ANSWERS[rpc]) return route.fulfill({ json: ANSWERS[rpc] });
-      if (u.includes("/rest/v1/towns")) return route.fulfill({ json: [{ id: "t-1", name_en: "Tripoli", name_ar: "طرابلس" }, { id: "t-2", name_en: "Tourza", name_ar: "طورزا" }] });
+      const table = /\/rest\/v1\/([a-z_]+)/.exec(u)?.[1];
+      if (table && TABLES[table]) return route.fulfill({ json: table === "lessons" && u.includes("id=eq.") ? TABLES.lessons.filter((l) => u.includes(`id=eq.${l.id}`)) : TABLES[table] });
       if (u.includes("/rest/v1/profiles")) return route.fulfill({ json: { id: user.id, display_name: "Rami Haddad", age_confirmed_at: "2026-01-01T00:00:00Z", rules_accepted_at: "2026-01-01T00:00:00Z" } });
       return route.fulfill({ json: [] });
     });
