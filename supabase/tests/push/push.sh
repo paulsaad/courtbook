@@ -418,11 +418,16 @@ inlist=$(echo $PUSHABLE | sed "s/[a-z_]*/'&'/g; s/ /,/g")
 expect "L1 every pushable kind maps to one of the two fixed texts (no kind falls through to null)" \
   "$(q "select string_agg(distinct coalesce(push_text(k), 'NULL'), '|' order by coalesce(push_text(k), 'NULL')) from unnest(array[$inlist]) k")" \
   "You have a booking update.|You have a game update."
-expect "L1b the only texts push_text can produce: four (chat single and grouped, game, booking)" \
-  "$(q "select string_agg(distinct t, '|' order by t) from (select push_text(k) t from unnest(array[$inlist, 'chat']) k union select push_text('chat', true)) x")" \
-  "You have a booking update.|You have a game update.|You have a new message.|You have new messages."
-NONPUSH="match_message photo_approved photo_declined photo_reported refund_due account_suspended account_deleted payment_received credit_purchased club_cancelled staff_role walk_in desk_booking some_future_kind"
-expect "L2 every other kind (photos, refunds, payments, credits, staff, account, chat notices, unknown ones) has no category" \
+# 0157 (18 Dec): account alerts (club applications, the administrators' review notice, photo reviews) are category
+# 'account' with their own fixed text; every other kind below stays in-app only
+ACCOUNT="'club_application','club_application_submitted','photo_approved','photo_declined'"
+expect "L1a account kinds: category account, the fixed account text" \
+  "$(q "select string_agg(distinct push_category(k) || ':' || push_text(k), '|') from unnest(array[$ACCOUNT]) k")" "account:You have an account update."
+expect "L1b the only texts push_text can produce: five (chat single and grouped, game, booking, account)" \
+  "$(q "select string_agg(distinct t, '|' order by t) from (select push_text(k) t from unnest(array[$inlist, $ACCOUNT, 'chat']) k union select push_text('chat', true)) x")" \
+  "You have a booking update.|You have a game update.|You have a new message.|You have an account update.|You have new messages."
+NONPUSH="match_message photo_reported refund_due account_suspended account_deleted payment_received credit_purchased club_cancelled staff_role walk_in desk_booking some_future_kind"
+expect "L2 every other kind (reported photos, refunds, payments, credits, staff, account, chat notices, unknown ones) has no category" \
   "$(q "select count(*) from unnest(array[$(echo $NONPUSH | sed "s/[a-z_]*/'&'/g; s/ /,/g")]) k where push_category(k) is not null")" "0"
 q "delete from push_outbox; delete from notifications where profile_id = '$P1'" >/dev/null
 q "delete from push_devices where profile_id = '$P1' or installation = '$I1'" >/dev/null; r=$(reg $P1 $S1 $I1 "$TOK1" ios)

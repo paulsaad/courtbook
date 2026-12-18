@@ -73,16 +73,29 @@ The required sequence is tested in `push.sh` R10–R10f:
 | Authorisation | Re-checked at claim, immediately before sending: owner, device enabled, 30-day lease, auth session, closing, suspension, 24 h expiry, read state, current rev, category preference, blocks, hidden game, game membership, conversation access. |
 | Window that cannot be closed | A change committed **after** `claim_push_work` returned and before Expo delivers (at most the sender's run, about 1 minute, plus provider delay) can still produce one push for something just read, blocked or left. The text is generic (D10) and a tap re-checks the account (O7). |
 
-## 4. Activation (each step separately authorized; none done)
+## 4. Activation (each step separately authorized; none done) — revised 18 Dec for stage s11 (0156–0158)
 
-1. Apply 0124 on staging: `authorize = apply 0124 push infrastructure on staging` (preflight, apply, postcheck).
-2. Paul:
-   - creates the push_sender JWT (or decides on the login-role alternative, §1);
-   - creates the Expo access token;
-   - stores both as server-only Vercel variables on `courtbook-staging` (`SUPABASE_PUSH_SENDER_JWT`, `EXPO_ACCESS_TOKEN`).
-3. Add the one-minute schedule for `/api/internal/push/send` to `vercel.json` (a reviewed commit). Until then nothing
-   calls the route.
-4. Set `PUSH_ENABLED=1` on staging only, then run the device checklist (plan §10).
-5. Android needs Aux's `GOOGLE_SERVICES_JSON` (FCM). iOS needs the APNs key in EAS.
+The sender is scheduled IN THE DATABASE (0157): pg_cron job `matchslot-push-send`, every minute, runs
+`push_send_tick()`, which calls this route through pg_net. Vercel's per-minute schedules need a paid plan, and a
+GitHub schedule is too coarse (≥5 min, often late); the database schedule costs nothing extra. The tick calls only when
+ALL of: `push_delivery` = 'on' (the database switch), and Supabase Vault holds `push_send_url`
+(`https://<site>/api/internal/push/send`, nothing else accepted) and `push_cron_secret` (the same value as the site's
+`CRON_SECRET`). The route then needs `PUSH_ENABLED=1`, `EXPO_ACCESS_TOKEN` and `SUPABASE_PUSH_SENDER_JWT`.
 
-Turning it off: `PUSH_ENABLED=0` (the next run sends nothing; queued jobs expire after 24 h).
+1. Apply 0156, 0157, 0158 on staging, one at a time, each after a verified backup, with its own phrase
+   (docs/club/090/backend-manifest-0156.json). 0157's preflight requires pg_net and pg_cron to be available; its postcheck
+   requires the schedule to exist. Push stays off.
+2. Paul (values never in chat or the repository):
+   - Supabase Vault (staging project → Database → Vault, or SQL `select vault.create_secret('<value>', '<name>')`):
+     `push_send_url` and `push_cron_secret`;
+   - Vercel `courtbook-staging` (server only): `EXPO_ACCESS_TOKEN` (Expo robot token), `SUPABASE_PUSH_SENDER_JWT`,
+     `PUSH_ENABLED=1` (CRON_SECRET already exists: it is the value Vault's `push_cron_secret` must match);
+   - EAS staging profile: `EXPO_PUBLIC_PUSH=1` for the app update (Aux).
+3. Deploy the website that matches stage s11 (section saves call set_club_location / set_club_hours, which 0157 adds).
+4. `staging-db` action `push_switch_status` (read only), then `push_switch_on` with
+   `authorize = turn push delivery on on staging` (refused unless 0158 is recorded, the schedule exists and both Vault
+   secrets exist). Then the device checklist (plan §10).
+
+Turning it off (emergency): `staging-db` action `push_switch_off` (no phrase; the next minute's tick does nothing and
+any claim hands out nothing), and/or `PUSH_ENABLED=0` on Vercel (needs a redeploy to take effect). Queued jobs expire
+after 24 h; nothing is lost from the Bell.
