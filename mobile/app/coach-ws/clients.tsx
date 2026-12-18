@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -37,6 +38,7 @@ export default function Clients() {
     } finally { setBusy(false); }
   };
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="coach-clients"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: "Clients" }} />
@@ -65,5 +67,6 @@ export default function Clients() {
           </Pressable>
         ))}
     </ScrollView>
+    </KeyboardAware>
   );
 }

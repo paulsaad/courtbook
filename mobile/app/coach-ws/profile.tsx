@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -46,6 +47,7 @@ export default function CoachProfile() {
   if (me.isPending) return <Loading label="Loading" />;
   const c = me.data;
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="coach-profile">
       <Stack.Screen options={{ title: "Profile" }} />
       {c ? (
@@ -104,5 +106,6 @@ export default function CoachProfile() {
         {offs.isSuccess && !offs.data.length ? <Text variant="caption">No days off planned.</Text> : null}
       </Group>
     </ScrollView>
+    </KeyboardAware>
   );
 }

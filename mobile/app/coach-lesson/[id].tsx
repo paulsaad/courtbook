@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -49,6 +50,7 @@ export default function LessonDetail() {
     void act(`pay-${p.client_id}`, () => setPayment(p.id, Math.min(p.price_cents, p.paid_cents + add), paying.method), "Payment recorded.").then(() => setPaying(null));
   };
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="lesson-detail"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: l.kind === "group" ? "Group lesson" : "Lesson" }} />
@@ -97,5 +99,6 @@ export default function LessonDetail() {
         <Button variant="secondary" label="Cancel the lesson" busy={busy === "cancel"} onPress={onCancel} testID="lesson-cancel" />
       </> : null}
     </ScrollView>
+    </KeyboardAware>
   );
 }

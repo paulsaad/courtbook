@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useEffect, useRef, useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -92,6 +93,7 @@ function Editor({ rules, onSaved }: { rules: PriceRule[]; onSaved: () => Promise
       { text: "Cancel", style: "cancel" }, { text: "Replace prices", onPress: () => void save() }])
     : void save();
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-prices">
       <SectionTitle>Now</SectionTitle>
       <Card style={{ padding: 0 }}>
@@ -122,6 +124,7 @@ function Editor({ rules, onSaved }: { rules: PriceRule[]; onSaved: () => Promise
       </Group>
       <Text variant="caption">Prices are per hour of booking, for every court. Busy-hour prices must fall within the opening hours and must not overlap on the same day.</Text>
     </ScrollView>
+    </KeyboardAware>
   );
 }
 

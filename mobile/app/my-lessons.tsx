@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../components/KeyboardAware";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -41,7 +42,8 @@ export default function MyLessons() {
     </Card>
   );
   return (
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="my-lessons"
+    <KeyboardAware>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="my-lessons"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: "My lessons" }} />
       {q.isPending ? <Loading label="Loading your lessons" /> : q.isError ? <Card><Text>Couldn&apos;t load your lessons. Pull to try again.</Text></Card> : <>
@@ -51,6 +53,7 @@ export default function MyLessons() {
         {before.length ? <><SectionTitle>Past</SectionTitle>{before.slice(0, 30).map(row)}</> : null}
       </>}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 

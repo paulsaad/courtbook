@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Linking, ScrollView, Share, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -32,6 +33,7 @@ export default function ClientDetail() {
     try { const r = await saveClient(c.id, edit); if (!r.ok) { setMsg(r.text); return; } setEdit(null); setMsg(null); await qc.invalidateQueries({ queryKey: ["coach-client", id] }); await qc.invalidateQueries({ queryKey: ["coach-clients"] }); } finally { setBusy(false); }
   };
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="client-detail">
       <Stack.Screen options={{ title: c.name }} />
       {edit ? (
@@ -64,6 +66,7 @@ export default function ClientDetail() {
         </View>
       )) : <Card><Text variant="secondary">No past lessons.</Text></Card>}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 

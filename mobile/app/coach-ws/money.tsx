@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { Stack } from "expo-router";
@@ -30,6 +31,7 @@ export default function Money() {
   const unpaid = (lessons.data ?? []).filter((l) => l.status === "scheduled" && l.participants.some((p) => owed(p) > 0)).sort((a, b) => a.start.localeCompare(b.start));
   const max = Math.max(1, ...(rev.data?.by_day ?? []).map((d) => d.earned_cents));
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="coach-money"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: "Money" }} />
@@ -65,5 +67,6 @@ export default function Money() {
         : <Card><Text variant="secondary" testID="money-none-unpaid">Nothing unpaid in this period.</Text></Card>}
       <Text variant="caption">Record or correct a payment from the lesson. MatchSlot takes no payments and charges nothing.</Text>
     </ScrollView>
+    </KeyboardAware>
   );
 }

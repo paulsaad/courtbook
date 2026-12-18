@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useEffect, useRef, useState } from "react";
 import { useToday } from "../../lib/days";
 import { requireClub } from "../../components/desk/RequireClub";
@@ -67,6 +68,7 @@ function Money() {
   const elsewhere = pending.filter((p) => p.booking !== row?.booking_id);   // the open sheet shows its own
 
   return (
+    <KeyboardAware>
     <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-money"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
@@ -112,6 +114,7 @@ function Money() {
         )
       ) : <NotYet title="Couldn't read today's money" body="Pull down to try again." />}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 

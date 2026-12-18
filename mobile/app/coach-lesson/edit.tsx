@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -94,6 +95,7 @@ function Form({ lesson, date, client }: { lesson: import("../../lib/coach/contra
   };
 
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="lesson-edit">
       <Stack.Screen options={{ title: lesson ? "Change lesson" : "New lesson" }} />
       <Group>
@@ -134,5 +136,6 @@ function Form({ lesson, date, client }: { lesson: import("../../lib/coach/contra
       {problem ? <Text accessibilityRole="alert" style={{ color: color.danger }} testID="le-problem">{problem}</Text> : null}
       <Button label={lesson ? "Save the change" : "Create the lesson"} busy={busy} onPress={() => void save()} testID="le-save" />
     </ScrollView>
+    </KeyboardAware>
   );
 }
