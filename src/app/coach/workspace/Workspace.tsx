@@ -12,7 +12,7 @@ type Lesson = { id: string; kind: "individual" | "group"; sport: string; during:
 type Client = { id: string; name: string; phone: string | null; notes: string | null; profile_id: string | null; archived_at: string | null; link_code: string | null; link_expires_at: string | null };
 type Offering = { id: string; kind: "individual" | "group"; sport: string; minutes: number; price_usd: number; capacity: number; active: boolean };
 export type WsData = {
-  coachId: string; blocked: boolean; independent: boolean; lessons: Lesson[]; clients: Client[]; offerings: Offering[];
+  coachId: string; coachSports: string[]; blocked: boolean; independent: boolean; lessons: Lesson[]; clients: Client[]; offerings: Offering[];
   quals: { id: string; title: string; issuer: string | null; year: number | null }[];
   rules: { id: string; weekday: number; start_time: string; end_time: string }[];
   excs: { id: string; date: string; start_time: string | null; end_time: string | null; available: boolean }[];
@@ -146,7 +146,7 @@ function NewLesson({ d }: { d: WsData }) {
   const { busy, error, done, run } = useRun();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"individual" | "group">("individual");
-  const [sport, setSport] = useState(d.offerings[0]?.sport ?? d.sports[0]?.code ?? "");
+  const [sport, setSport] = useState(d.offerings[0]?.sport ?? d.coachSports[0] ?? d.sports[0]?.code ?? "");
   const [date, setDate] = useState(beirutDate(new Date(Date.now() + 864e5)));
   const [time, setTime] = useState("16:00");
   const [minutes, setMinutes] = useState(60);
@@ -176,7 +176,7 @@ function NewLesson({ d }: { d: WsData }) {
         {o.kind === "group" ? "Group" : "Individual"} · {d.sports.find((s) => s.code === o.sport)?.name ?? o.sport} · {o.minutes} min · {usd(o.price_usd)}</button>)}</div>}
       <div className="grid grid-cols-2 gap-2">
         <label className="flex flex-col gap-1 text-sm">Type<select className={input} value={kind} onChange={(e) => setKind(e.target.value as "individual" | "group")}><option value="individual">Individual</option><option value="group">Group</option></select></label>
-        <label className="flex flex-col gap-1 text-sm">Sport<select className={input} value={sport} onChange={(e) => setSport(e.target.value)}>{d.sports.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}</select></label>
+        <label className="flex flex-col gap-1 text-sm">Sport<select className={input} value={sport} onChange={(e) => setSport(e.target.value)}>{[...d.sports].sort((a, b) => Number(d.coachSports.includes(b.code)) - Number(d.coachSports.includes(a.code))).map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}</select></label>
         <label className="flex flex-col gap-1 text-sm">Date<input type="date" className={input} value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="flex flex-col gap-1 text-sm">Start<input type="time" step={900} className={input} value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <label className="flex flex-col gap-1 text-sm">Minutes<input type="number" min={15} max={480} step={15} className={input} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} /></label>
@@ -262,7 +262,7 @@ function Money({ d, lessons, clientName }: { d: WsData; lessons: (Lesson & { sta
 
 function Profile({ d }: { d: WsData }) {
   const { busy, error, done, run } = useRun();
-  const [o, setO] = useState({ kind: "individual", sport: d.sports[0]?.code ?? "", minutes: 60, price: "30", capacity: 4 });
+  const [o, setO] = useState({ kind: "individual", sport: d.coachSports[0] ?? d.sports[0]?.code ?? "", minutes: 60, price: "30", capacity: 4 });
   const [q, setQ] = useState({ title: "", issuer: "", year: "" });
   const [hours, setHours] = useState(d.rules.map((r) => ({ weekday: r.weekday, start: r.start_time.slice(0, 5), end: r.end_time.slice(0, 5) })));
   const [off, setOff] = useState("");

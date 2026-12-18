@@ -17,7 +17,7 @@ export default async function CoachWorkspacePage({ searchParams }: { searchParam
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login?next=/coach/workspace");
-  const { data: coach } = loaded(await supabase.from("coaches").select("id, independent_at, blocked_at, active").eq("profile_id", user.id).maybeSingle(), "your coach workspace");
+  const { data: coach } = loaded(await supabase.from("coaches").select("id, independent_at, blocked_at, active, sports").eq("profile_id", user.id).maybeSingle(), "your coach workspace");
   if (!coach) redirect("/coach/apply");
   const now = new Date();
   const back = new Date(now.getTime() - 30 * 864e5).toISOString(), ahead = new Date(now.getTime() + 60 * 864e5).toISOString();
@@ -37,7 +37,7 @@ export default async function CoachWorkspacePage({ searchParams }: { searchParam
   ]), "your coach workspace");
   const ref = await loadRefData(supabase);
   const data: WsData = {
-    coachId: coach.id, blocked: !!coach.blocked_at, independent: !!coach.independent_at, lessons: (lessons ?? []) as WsData["lessons"],
+    coachId: coach.id, coachSports: (coach.sports ?? []) as string[], blocked: !!coach.blocked_at, independent: !!coach.independent_at, lessons: (lessons ?? []) as WsData["lessons"],
     clients: (clients ?? []) as WsData["clients"], offerings: (offerings ?? []) as WsData["offerings"], quals: (quals ?? []) as WsData["quals"],
     rules: (rules ?? []) as WsData["rules"], excs: (excs ?? []) as WsData["excs"], clubs: (clubs ?? []) as WsData["clubs"],
     money: ((money ?? []) as WsData["money"][]).at(0) ?? null, from, to,
