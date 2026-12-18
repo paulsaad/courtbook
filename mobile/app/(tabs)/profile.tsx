@@ -44,6 +44,7 @@ import { connectivity } from "../../lib/connectivityLive";
 import { pushOn } from "../../lib/push/switch";
 import { ClubEntry } from "../../components/desk/ClubEntry";
 import { ClubOwnerEntry } from "../../components/ClubOwnerEntry";
+import { CoachEntry } from "../../components/CoachEntry";
 import { LEGAL_PAGES, openLegalPage } from "../../lib/legal";
 
 /** O3 (plan §3.2): the one case where this phone cannot stop this account's notifications at once. */
@@ -175,7 +176,7 @@ export default function Profile() {
       {userId ? (
         <>
           {/* 17 Dec (acceptance): the club entries at the top of Profile, so an approved owner finds the workspace at once */}
-          <View style={{ marginTop: space.lg, gap: space.md }}><ClubEntry /><ClubOwnerEntry /></View>
+          <View style={{ marginTop: space.lg, gap: space.md }}><ClubEntry /><ClubOwnerEntry /><CoachEntry /></View>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>Sports and levels</Text>
           <View style={styles.card} testID="profile-levels">
             {details.data && details.data.sports.length > 0 ? (

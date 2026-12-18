@@ -82,6 +82,8 @@ export const ROUTE_SEGMENTS = new Set([
   "desk", "overview", "calendar", "find", "more", "walk-in", "close", "closure", "money", "reports", "settings", "hours", "staff-close", "team", "join",
   // 16 Dec: self-service club registration
   "register-club", "club-applications", "club-info", "prices",
+  // 18 Dec: independent coaching (the coach workspace, lessons, clients, a player's lessons)
+  "register-coach", "coach-ws", "today", "clients", "coach-lesson", "coach-client", "my-lessons",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -131,6 +133,10 @@ export const API_SEGMENTS = new Set([
   "my_club_applications", "my_club_application", "club_application_save", "club_application_submit", "club_application_withdraw", "claimable_clubs",
   // 16 Dec: club management from the phone (existing owner functions) + publish (0150)
   "set_club_base_prices", "set_club_venue", "set_club_contact", "club_set_published", "update_club_settings",
+  // 18 Dec: independent coaching (lib/coach/api.ts: the contract with Main)
+  "my_coach_application", "save_coach_application", "submit_coach_application", "withdraw_coach_application", "my_coach", "set_coach_listed",
+  "coach_lessons", "coach_lesson", "create_lesson", "update_lesson", "cancel_lesson", "set_attendance", "set_lesson_payment", "coach_clients",
+  "coach_client", "save_client", "coach_revenue", "coach_hours", "set_coach_hours", "add_coach_exception", "save_coach_profile", "my_lessons",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 
