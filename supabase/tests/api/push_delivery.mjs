@@ -80,7 +80,7 @@ const r1 = await run();
 const toA = sent.filter((m) => m.to === devices[A].token && m.title === "MatchSlot");
 for (const [kind, , text, channel] of CASES) {
   const m = toA.find((x) => x.data?.k === kind);
-  ok(`D1 ${kind}: one alert, '${text}', channel ${channel}`, !!m && toA.filter((x) => x.data?.k === kind).length === 1 && m.body === text && m.channelId === channel && m.data?.n === ids[kind],
+  ok(`D1 ${kind}: one alert, '${text}', channel ${channel}`, !!m && toA.filter((x) => x.data?.k === kind).length === 1 && m.body === text && m.channelId === channel && m.data?.id === ids[kind],
      JSON.stringify(m ?? null));
 }
 const leaks = toA.filter((m) => /Batroun|Maya|Haddad|Tourza|USD|Rami|qualifications|17:00/.test(JSON.stringify(m)));
@@ -92,27 +92,27 @@ sent = [];
 const ib = await notice(B, "booking_cancelled", "Your booking at Batroun was cancelled");
 await run();
 const iosMsg = sent.find((m) => m.to === devices[B].token && m.title === "MatchSlot");
-ok("D2 iOS: the booking text, no Android channel, a badge", iosMsg?.body === "You have a booking update." && !("channelId" in iosMsg) && typeof iosMsg.badge === "number" && iosMsg.data?.n === ib, JSON.stringify(iosMsg ?? null));
+ok("D2 iOS: the booking text, no Android channel, a badge", iosMsg?.body === "You have a booking update." && !("channelId" in iosMsg) && typeof iosMsg.badge === "number" && iosMsg.data?.id === ib, JSON.stringify(iosMsg ?? null));
 
 // D3: a transient failure is retried later, sent once
 sent = []; failNext = "503";
 const tr = await notice(A, "join_accepted", "Omar accepted you");
 const r3 = await run();
-const afterFail = sent.filter((m) => m.data?.n === tr).length;
-await q("update push_outbox set next_attempt_at = now() - interval '1 second' where notice_id = $1 and status = 'pending'", [tr]);
+const afterFail = sent.filter((m) => m.data?.id === tr).length;
+await q("update push_outbox set next_attempt_at = now() - interval '1 second' where notice_id = $1", [tr]);   // the backoff, passed
 sent = [];
 await run();
-const retried = sent.filter((m) => m.data?.n === tr).length;
+const retried = sent.filter((m) => m.data?.id === tr).length;
 sent = []; await run();
-ok("D3 Expo unavailable: the alert waits and is sent once on a later run (never dropped, never twice)", r3.retrying >= 1 && afterFail === 0 && retried === 1 && sent.filter((m) => m.data?.n === tr).length === 0,
-   JSON.stringify({ r3, afterFail, retried }));
+ok("D3 Expo unavailable: the alert waits and is sent once on a later run (never dropped, never twice)", r3.retrying >= 1 && afterFail === 0 && retried === 1 && sent.filter((m) => m.data?.id === tr).length === 0,
+   JSON.stringify({ r3, afterFail, retried, rows: await q("select status, attempts, next_attempt_at > now() later from push_outbox where notice_id = $1", [tr]) }));
 
 // D5: Lessons off
 const pref = await session(A, devices[A].sid).rpc("set_push_preferences", { p_messages: true, p_games: true, p_bookings: true, p_lessons: false });
 sent = [];
 const lo = await notice(A, "lesson_update", "x"); const go = await notice(A, "booking_changed", "y");
 await run();
-ok("D5 Lessons switched off: the lesson alert is not sent, the booking alert is", !pref.error && !sent.some((m) => m.data?.n === lo) && sent.some((m) => m.data?.n === go), JSON.stringify(pref.error ?? sent.map((m) => m.data?.k)));
+ok("D5 Lessons switched off: the lesson alert is not sent, the booking alert is", !pref.error && !sent.some((m) => m.data?.id === lo) && sent.some((m) => m.data?.id === go), JSON.stringify(pref.error ?? sent.map((m) => m.data?.k)));
 
 // D4: DeviceNotRegistered disables the device
 sent = []; failNext = "DeviceNotRegistered";
