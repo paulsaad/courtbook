@@ -69,11 +69,11 @@ describe("Profile header photo control (P2)", () => {
     expect(sheet.getByText(PHOTO_TEXT.sheetTitle)).toBeTruthy();
     expect(sheet.getByTestId("my-photo")).toBeTruthy();
     const add = await sheet.findByTestId("photo-choose");
-    expect(add.props.accessibilityLabel).toBe(PHOTO_TEXT.add);
+    expect(add.props.accessibilityLabel).toBe(PHOTO_TEXT.choose);   // 18 Dec wording
     const { StyleSheet: SS } = jest.requireActual("react-native");
     const look = SS.flatten(typeof add.props.style === "function" ? add.props.style({ pressed: false }) : add.props.style);
     expect(look.backgroundColor).toBe(color.cedar);
-    expect(SS.flatten(within(add).getByText(PHOTO_TEXT.add).props.style).color).toBe(color.onDark);
+    expect(SS.flatten(within(add).getByText(PHOTO_TEXT.choose).props.style).color).toBe(color.onDark);
     for (const t of [PHOTO_TEXT.rules, PHOTO_TEXT.whoChecked, PHOTO_TEXT.who, PHOTO_TEXT.uploadsUnavailable]) expect(sheet.queryByText(t)).toBeNull();
     expect(sheet.queryByTestId("photo-rules")).toBeNull();
     expect(SS.flatten(sheet.getByTestId("my-photo").props.style).width).toBe(96);
@@ -157,9 +157,43 @@ describe("the sheet stays open while an upload runs (its answer is shown, nothin
 
 // iPhone 11, 5 Dec: taps seemed to do nothing, and the chosen photo never appeared. Every step is now said at once;
 // the chosen photo is shown marked "not saved yet" and never as published; the server's answer replaces it.
+describe("after a save (18 Dec photo UX)", () => {
+  it("the sheet closes by itself and the profile shows the new photo; a refused replacement keeps the sheet open and the old photo", async () => {
+    server([row({ state: "approved", approved_version: 4 })]);
+    const send = jest.fn(async () => ({ status: 200, body: { version: 5, state: "approved" } }));
+    const actions = { pick: async () => ({ uri: "file:///cache/out.jpg", type: "image/jpeg", size: 1000, temp: [] }),
+      deps: () => ({ online: () => true, session: async () => ({ userId: "A", token: "tok" }), server: "https://s", send }), cleanup: jest.fn() };
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 34 } }}>
+        <QueryClientProvider client={qc()}><ProfilePhotoHeader userId="A" name="Rana" avatarStyle={avatar} actions={actions} /></QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    await fireEvent.press(screen.getByTestId("profile-photo-open"));
+    await fireEvent.press(await screen.findByTestId("photo-choose"));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByTestId("photo-sheet")).toBeNull());
+  });
+  it("a refused replacement: the sheet stays open with one short sentence; the old photo is still offered (Remove)", async () => {
+    server([row({ state: "approved", approved_version: 4 })]);
+    const send = jest.fn(async () => ({ status: 422, body: { error: "This photo can't be used. Choose another one." } }));
+    const actions = { pick: async () => ({ uri: "file:///cache/out.jpg", type: "image/jpeg", size: 1000, temp: [] }),
+      deps: () => ({ online: () => true, session: async () => ({ userId: "A", token: "tok" }), server: "https://s", send }), cleanup: jest.fn() };
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 34 } }}>
+        <QueryClientProvider client={qc()}><ProfilePhotoHeader userId="A" name="Rana" avatarStyle={avatar} actions={actions} /></QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    await fireEvent.press(screen.getByTestId("profile-photo-open"));
+    await fireEvent.press(await screen.findByTestId("photo-choose"));
+    expect(await screen.findByTestId("photo-problem")).toHaveTextContent("This photo can't be used. Choose another one.");
+    expect(screen.getByTestId("photo-sheet")).toBeTruthy();
+    expect(screen.getByTestId("photo-remove")).toBeTruthy();
+  });
+});
+
 describe("feedback from the first tap to the server's answer", () => {
   function deferred<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; }
-  it("opening → chosen (shown, not saved) → sending → paused: the chosen photo goes, the reason stays", async () => {
+  it("opening (spinner) → chosen (dimmed, Saving…) → paused: the chosen photo goes, the reason stays", async () => {
     server([row({ state: "none" })]);
     const picked = deferred<Prepared | null>();
     let tell!: (uri: string) => void;
@@ -177,15 +211,15 @@ describe("feedback from the first tap to the server's answer", () => {
     );
     await fireEvent.press(screen.getByTestId("profile-photo-open"));
     await fireEvent.press(await screen.findByTestId("photo-choose"));
-    expect(screen.getByTestId("photo-working")).toHaveTextContent(PHOTO_TEXT.opening);      // at once, before the picker answers
+    // 18 Dec (photo UX): a spinner on the button at once, no sentence while the picker opens
     expect(screen.getByTestId("photo-choose").props.accessibilityState).toMatchObject({ busy: true });
+    expect(screen.queryByTestId("photo-working")).toBeNull();
     await act(async () => { tell("file:///cache/picked.jpg"); });
-    expect(screen.getByTestId("photo-chosen")).toBeTruthy();                                   // the chosen photo appears
-    expect(screen.getByTestId("photo-working")).toHaveTextContent(PHOTO_TEXT.preparing);
-    expect(PHOTO_TEXT.preparing).toMatch(/not saved yet/);
+    expect(screen.getByTestId("photo-chosen")).toBeTruthy();                                   // the chosen photo appears, dimmed (not saved)
+    expect(screen.getByTestId("photo-working")).toHaveTextContent(PHOTO_TEXT.saving);
     await act(async () => { picked.resolve({ uri: "file:///cache/out.jpg", type: "image/jpeg", size: 1000, temp: [] }); });
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId("photo-working")).toHaveTextContent(PHOTO_TEXT.uploading);
+    expect(screen.getByTestId("photo-working")).toHaveTextContent(PHOTO_TEXT.saving);
     expect(screen.getByTestId("photo-chosen")).toBeTruthy();
     await act(async () => { answer.resolve({ status: 503, body: { error: PHOTO_TEXT.paused } }); });
     await waitFor(() => expect(screen.queryByTestId("photo-chosen")).toBeNull());             // never shown as published
