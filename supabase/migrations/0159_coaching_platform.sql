@@ -549,12 +549,18 @@ end $$;
 create or replace function update_lesson(p_lesson uuid, p_rev int, p_start timestamptz, p_minutes int, p_capacity int,
                                          p_place_club uuid, p_place_text text, p_booking uuid, p_note text) returns int
 language plpgsql security definer set search_path = public as $$
-declare me uuid := my_coach_id(); l lessons%rowtype; r tstzrange; n int;
+declare me uuid := my_coach_id(); l lessons%rowtype; r tstzrange; n int; cur uuid;
 begin
   if me is null or not coach_can_work(me) then raise exception 'not_a_coach'; end if;
+  -- Lock order (staging review, 18 Dec): bookings BEFORE the lesson, the same order as a booking cancellation (the
+  -- booking row, then its trigger's lessons). The lesson's current and new bookings are locked first (by id), then the
+  -- lesson; a link that changed in between is a stale screen. The opposite order could deadlock with a cancellation.
+  select booking_id into cur from lessons where id = p_lesson and coach_id = me;
+  if not found then raise exception 'not_found'; end if;
+  perform 1 from bookings where id in (cur, p_booking) order by id for share;
   select * into l from lessons where id = p_lesson and coach_id = me for update;
   if not found then raise exception 'not_found'; end if;
-  if l.rev <> p_rev then raise exception 'stale_lesson'; end if;
+  if l.rev <> p_rev or l.booking_id is distinct from cur then raise exception 'stale_lesson'; end if;
   if l.status <> 'scheduled' then raise exception 'lesson_cancelled'; end if;
   if lower(l.during) < now() then raise exception 'lesson_past'; end if;
   if p_start < now() then raise exception 'lesson_in_past'; end if;
@@ -562,9 +568,8 @@ begin
   r := tstzrange(p_start, p_start + make_interval(mins => p_minutes), '[)');
   select count(*) into n from lesson_participants where lesson_id = p_lesson and status = 'in';
   if l.kind = 'group' and (p_capacity is null or p_capacity < n) then raise exception 'lesson_capacity_below_participants'; end if;
-  -- WS2: the booking row is locked first, so a cancellation either commits before (and the check below sees it) or
-  -- waits for this lesson to commit (and its trigger then unlinks it)
-  if p_booking is not null then perform 1 from bookings where id = p_booking for share; end if;
+  -- the bookings are already locked (above): a cancellation committed before is seen here; one after waits for this
+  -- lesson and its trigger then unlinks it
   if not lesson_booking_ok(me, p_booking, r) then raise exception 'lesson_booking_invalid'; end if;
   begin
     update lessons set during = r, capacity = case when kind = 'individual' then 1 else p_capacity end, place_club_id = p_place_club,

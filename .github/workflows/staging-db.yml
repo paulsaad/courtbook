@@ -101,7 +101,7 @@ jobs:
       # secret. The result is reported by the preflight (row R8) or required by the 0136 apply; this step never fails.
       - name: Verified staging backup (rel080_preflight)
         id: backup
-        if: inputs.action == 'rel080_preflight' || (inputs.action == 'apply' && (inputs.migrations == '0136' || inputs.migrations == '0150' || inputs.migrations == '0151' || inputs.migrations == '0152' || inputs.migrations == '0154' || inputs.migrations == '0155' || inputs.migrations == '0156' || inputs.migrations == '0157' || inputs.migrations == '0158' || inputs.migrations == '0153'))
+        if: inputs.action == 'rel080_preflight' || (inputs.action == 'apply' && (inputs.migrations == '0136' || inputs.migrations == '0150' || inputs.migrations == '0151' || inputs.migrations == '0152' || inputs.migrations == '0154' || inputs.migrations == '0155' || inputs.migrations == '0156' || inputs.migrations == '0157' || inputs.migrations == '0158' || inputs.migrations == '0159' || inputs.migrations == '0160' || inputs.migrations == '0161' || inputs.migrations == '0153'))
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -216,7 +216,7 @@ jobs:
           BACKUP_CREATED: ${{ needs.placement.outputs.backup_created }}
           BACKUP_STAGE: ${{ needs.placement.outputs.backup_stage }}
         run: |
-          if ! printf '%s\n' "$MIGRATIONS" | tr ', ' '\n\n' | grep -qxE '0136|015[0-8]'; then echo "this run does not name 0136 or 0150-0158: nothing to check here"; exit 0; fi
+          if ! printf '%s\n' "$MIGRATIONS" | tr ', ' '\n\n' | grep -qxE '0136|015[0-9]|016[01]'; then echo "this run does not name 0136 or 0150-0161: nothing to check here"; exit 0; fi
           bash .github/scripts/c090-backup-gate.sh
 
       - name: Refuse a database that is not ours to initialise
@@ -305,7 +305,7 @@ jobs:
           # only when EVERY earlier step in this list is recorded and NO later one is. No step can be skipped, and none
           # can run after a later one. Each step block below calls order_check after its own authorization and ordering
           # checks and before its preflight, so those keep their messages; this is the single order they all agree with.
-          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144 0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155 0156 0157 0158"
+          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144 0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155 0156 0157 0158 0159 0160 0161"
           order_check() {  # <number>
             local num=$1 o before=yes missing= later=
             for o in $ORDER; do
@@ -549,9 +549,12 @@ jobs:
           # immutable decision emails and the sender's schedule (inert until push_delivery is on and the Vault secrets
           # exist), 0158 the stage's final hardening; after 0155, one at a time, the same way, from their own manifest
           # (docs/club/090/backend-manifest-0156.json).
-          if echo "$plan" | grep -qE '^015[0-8]_'; then
+          # Stage s12 (Main, 18 Dec; release candidate cand/092-rc accepted by Paul): 0159 independent coaching platform,
+          # 0160 lesson chat, coaching e-mails and lifecycle, 0161 the stage's final hardening; after 0158, one at a time,
+          # the same way, from their own manifest (docs/club/090/backend-manifest-0159.json).
+          if echo "$plan" | grep -qE '^01(5[0-9]|6[01])_'; then
             mig_c=$(echo "$plan" | head -1 | cut -c1-4)
-            man_c=$(case $mig_c in 0154|0155) echo docs/club/090/backend-manifest-0154.json;; 0156|0157|0158) echo docs/club/090/backend-manifest-0156.json;; *) echo docs/club/090/backend-manifest-0150.json;; esac)
+            man_c=$(case $mig_c in 0154|0155) echo docs/club/090/backend-manifest-0154.json;; 0156|0157|0158) echo docs/club/090/backend-manifest-0156.json;; 0159|0160|0161) echo docs/club/090/backend-manifest-0159.json;; *) echo docs/club/090/backend-manifest-0150.json;; esac)
             [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply $mig_c on its own (migrations: $mig_c): nothing was applied."; exit 1; }
             name_c=$plan
             want_c=$(python3 -c "import json,sys; m=json.load(open(sys.argv[2])); r=[f['sha256'] for f in m['files'] if f['migration']=='supabase/migrations/'+sys.argv[1]]; print(r[0] if len(r)==1 else '')" "$name_c" "$man_c") \
@@ -569,7 +572,7 @@ jobs:
               || { echo "::error::$mig_c: the file, its checks or its manifest differ from the reviewed commit $EXPECTED_SHA. Nothing was applied."; exit 1; }
             git diff --quiet HEAD -- "supabase/migrations/$name_c" "$man_c" "$pre_c" "$post_c" \
               || { echo "::error::$mig_c: the checked-out files differ from their commit. Nothing was applied."; exit 1; }
-            prev_c=$(case $mig_c in 0150) echo 0149;; 0151) echo 0150;; 0152) echo 0151;; 0153) echo 0152;; 0154) echo 0153;; 0155) echo 0154;; 0156) echo 0155;; 0157) echo 0156;; 0158) echo 0157;; esac)
+            prev_c=$(case $mig_c in 0150) echo 0149;; 0151) echo 0150;; 0152) echo 0151;; 0153) echo 0152;; 0154) echo 0153;; 0155) echo 0154;; 0156) echo 0155;; 0157) echo 0156;; 0158) echo 0157;; 0159) echo 0158;; 0160) echo 0159;; 0161) echo 0160;; esac)
             grep -qE "^${prev_c}_" /tmp/applied.txt || { echo "::error::$mig_c needs $prev_c applied first. Nothing was applied."; exit 1; }
             order_check $mig_c
             bash .github/scripts/c090-backup-gate.sh || exit 1
@@ -583,7 +586,7 @@ jobs:
           for name in $plan; do
             num=${name:0:4}
             [ "$((10#$num))" -ge 99 ] || continue
-            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149|0150|0151|0152|0153|0154|0155|0156|0157|0158) ;;
+            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149|0150|0151|0152|0153|0154|0155|0156|0157|0158|0159|0160|0161) ;;
               *) echo "::error::$name has no reviewed step in this workflow (read-only preflight, postcheck, authorization): nothing was applied."; exit 1 ;;
             esac
           done

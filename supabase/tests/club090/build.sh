@@ -37,7 +37,7 @@ DRAFT_LIST=$(grep -v '^#' supabase/tests/club090/stage_plan.txt | tail -1 | cut 
 # the drafts' reviewed order and selection, applied as their numbered files (the bytes staging applies)
 NUMBERED=""; for f in $DRAFT_LIST; do NUMBERED="$NUMBERED $(draft_file "$f")" || exit 3; done
 # S9=1 (16 Dec): after the complete s8 stage, stage s9 (0150-0153), the 0.9.0 release stage
-[ "${S12:-0}" = 1 ] && S11=1   # S12=1 (18 Dec): draft stage s12 (0159-0161 coaching) after s11
+[ "${S12:-0}" = 1 ] && S11=1   # S12=1 (18 Dec): stage s12 (0159-0161 coaching) after s11
 [ "${S11:-0}" = 1 ] && S10=1   # S11=1 (18 Dec): stage s11 (0156-0158, push release) after s10
 [ "${S10:-0}" = 1 ] && S9=1   # S10=1 (17 Dec): stage s10 (0154-0155, Paul's acceptance corrections) after s9
 [ "${S9:-0}" = 1 ] && [ "${DRAFTS:-all}" = all ] && [ -z "${DRAFT_UNTIL:-}" ] && NUMBERED="$NUMBERED $(ls supabase/migrations/015[0-3]_*.sql | tr '\n' ' ')"

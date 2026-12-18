@@ -72,6 +72,24 @@ the page together; `src/app/legal.test.tsx` checks the statements of absence aga
 | Report, block; hide message; suspension stops posting, joining, organising, messaging | `report_content`, `block_player`, `admin_hide_message`, `admin_suspend`, `assert_active` (`account_suspended`). Verified on staging: `web_accept` M0–M11. |
 | Lessons arranged directly with the coach | No coach booking function; coach pages show the coach's chosen contact. |
 
+## 0.9.0 OTA release: profile photos and coaching (Main, 18 Dec)
+
+| Statement | Evidence |
+| --- | --- |
+| Automatic check of a new photo before publication, no person reviews it first; a reduced copy at most 640 × 640 | `src/app/api/player-photo/route.ts` (claim, cap, `screenPhoto`, publish); `screeningCopy` and `SCREENING_MAX_SIDE = 640` in `src/lib/playerPhoto/screening.ts`; 0117 retires the pre-approval writers |
+| Google Cloud Vision receives the copy, not the name or account | `screenPhoto` sends one image, one feature (`SAFE_SEARCH_DETECTION`); authentication is keyless federation (`googleAuth.ts`), the request carries no user field |
+| Not passed or not checkable → not stored | route: nothing is written before `publish_player_photo`; every non-pass outcome returns before it (screening tests) |
+| Rules acceptance time; upload times for one day; 10 an hour | `profiles.photo_rules_accepted_at` (0117); `claim_photo_upload` (0101: deletes rows older than 1 day, refuses at 10 in an hour) |
+| Photo seen by players of a shared lesson for 30 days; a listed coach's photo on the coach profile | `can_see_player_photo` as patched by 0160 section F; `coach_search`, `coach_public_profile`, `lesson_photo_versions` |
+| Coach application contents, history, verified email and 18+ checks, emails | `coach_application_clean`, `submit_coach_application`, `admin_decide_coach_application` (0159); `coach_app_email_queue`, `claim_coach_emails` (0160); `sendDueCoachEmails`, `coachEmail` (`src/lib/adminNotify.ts`) |
+| Club application decision emailed to the applicant | `claim_decision_emails` (0157); `src/lib/adminNotify.ts` |
+| Client list, link code stored hashed, 72 hours | `coach_clients`, `coach_client_link_code`, `accept_coach_client_link` (0159); coaching suite K20 |
+| Lesson contents; payments recorded by the coach only | `lessons`, `lesson_participants` (`price_usd`, `paid_usd`, `paid_method`, `attended`), `set_lesson_payment` (0159); no payment provider is called |
+| Who sees coaching data | `coach_visible_to_me`, `coach_public_profile`, `coach_search`, `my_lessons` (0159–0160); row security on the 7 coaching tables and the 2 chat tables (0159/0160 postchecks) |
+| Lesson chat members; sender names; "Former member" | `lesson_chat_members`, `lesson_chat_messages` (0160) |
+| Lifecycle: future lessons cancelled or left on closing or suspension; amounts kept without names; "Former client" | `coaching_withdraw`, `coaching_on_suspension`, `coaching_on_closing`, `coach_client_forget` (0160); `lessons.coach_id on delete set null` (0159); coaching suite |
+| The app asks for no camera permission (camera comes with the next native build, with its own wording) | `mobile/app.json` (`cameraPermission: false`, `android.permission.CAMERA` blocked); `src/app/legal.test.tsx` |
+
 ## Still marked on the pages
 
 | Page | Item | Kind |
@@ -86,6 +104,8 @@ the page together; `src/app/legal.test.tsx` checks the statements of absence aga
 | privacy | Provider list, locations, transfers outside Lebanon | legal |
 | privacy | Disclosure to authorities | legal |
 | privacy, delete-account | Retention of anonymised bookings and payments; server record retention; "within 30 days" | legal (L6, M2b) |
+| privacy | How long Google Cloud Vision keeps a checked copy, under its terms | legal |
+| privacy | How long lessons, their payment records, lesson chats and coach applications are kept | decision |
 | privacy | Rights under Lebanese law (Law 81/2018) and response time | legal |
 | privacy | Under-18 accounts are closed | proposed |
 | privacy, terms | Notice of changes in the app | proposed |

@@ -1,4 +1,4 @@
--- 0160 s12 coaching postcheck: read only (Main, 18 Dec; DRAFT stage, prepared, never run). Every row must be OK.
+-- 0160 s12 coaching postcheck: read only (Main, 18 Dec; stage s12 of the accepted release candidate, prepared, never run). Every row must be OK.
 
 select '0160_coaching_chat_lifecycle.sql recorded, the latest', (coalesce((select max(name) from staging_meta.applied), 'none'))::text, case when coalesce(((select max(name) from staging_meta.applied) = '0160_coaching_chat_lifecycle.sql'), false) then 'OK' else 'STOP' end
 union all select 'lesson chat tables exist, no direct client access', ((select string_agg(c.relname, ',') from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname = any (array['lesson_messages','lesson_chat_reads'])))::text, case when coalesce(((select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname = any (array['lesson_messages','lesson_chat_reads']) and c.relrowsecurity and not has_table_privilege('authenticated', c.oid, 'select')) = 2), false) then 'OK' else 'STOP' end

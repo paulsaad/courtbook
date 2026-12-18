@@ -1,4 +1,4 @@
--- 0159 s12 coaching preflight: read only (Main, 18 Dec; DRAFT stage, prepared, never run). Every row must be OK.
+-- 0159 s12 coaching preflight: read only (Main, 18 Dec; stage s12 of the accepted release candidate, prepared, never run). Every row must be OK.
 
 select '0158_s11_internal_helper_grants.sql recorded (stage s11 complete)', ((select count(*) from staging_meta.applied where name = '0158_s11_internal_helper_grants.sql'))::text, case when coalesce((exists (select 1 from staging_meta.applied where name = '0158_s11_internal_helper_grants.sql')), false) then 'OK' else 'STOP' end
 union all select 'nothing later than 0158', (coalesce((select string_agg(name, ', ') from staging_meta.applied where name > '0158_s11_internal_helper_grants.sql'), 'none'))::text, case when coalesce((not exists (select 1 from staging_meta.applied where name > '0158_s11_internal_helper_grants.sql')), false) then 'OK' else 'STOP' end
