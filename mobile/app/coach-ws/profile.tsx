@@ -1,3 +1,5 @@
+import { offline, Offline } from "../../components/coach/LessonRow";
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -12,7 +14,7 @@ import { Card, Row, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
 import { TZ } from "../../components/coach/LessonRow";
 import { useSession } from "../../lib/session";
-import { readHours, readMyCoach, saveHours, setDayOff, setListed, type Done, type HourRule } from "../../lib/coach/contract";
+import { clearDay, hoursProblem, readDaysOff, readHours, readMyCoach, saveHours, setDayOff, setListed, type Done, type HourRule } from "../../lib/coach/contract";
 import { coachKey } from "./_layout";
 import { space } from "../../lib/theme";
 
@@ -25,16 +27,30 @@ export default function CoachProfile() {
   const me = useQuery({ queryKey: coachKey(uid), queryFn: async () => { const r = await readMyCoach(); if (!r.ok) throw new Error(r.text); return r.value; } });
   const coachId = me.data?.coach_id ?? null;
   const hours = useQuery({ queryKey: ["coach-hours", coachId], enabled: !!coachId, queryFn: async () => { const r = await readHours(coachId!); if (!r.ok) throw new Error(r.text); return r.value; } });
-  const [week, setWeek] = useState<(HourRule | null)[] | null>(null);
+  // 18 Dec (WS1): several periods per weekday (0159 set_coach_hours takes any number; overlaps refused)
+  const [week, setWeek] = useState<HourRule[][] | null>(null);
   const [out, setOut] = useState<Record<string, Done | null>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const today = useToday(TZ);
   const [off, setOff] = useState({ date: shiftDate(today, 1) });
-  useEffect(() => { if (hours.data && !week) setWeek(DAYS.map((_, i) => hours.data!.find((h) => h.weekday === i) ?? null)); }, [hours.data, week]);
+  const offs = useQuery({ queryKey: ["coach-days-off", coachId, today], enabled: !!coachId, queryFn: async () => { const r = await readDaysOff(coachId!, today); if (!r.ok) throw new Error(r.text); return r.value; } });
+  useEffect(() => { if (hours.data && !week) setWeek(DAYS.map((_, i) => hours.data!.filter((h) => h.weekday === i).sort((a, b) => a.start.localeCompare(b.start)))); }, [hours.data, week]);
+  const setPeriod = (i: number, k: number, p: Partial<HourRule> | null) =>
+    setWeek((wk) => wk && wk.map((day, j) => (j !== i ? day : p === null ? day.filter((_, n) => n !== k) : day.map((r, n) => (n === k ? { ...r, ...p } : r)))));
+  const addPeriod = (i: number) => setWeek((wk) => wk && wk.map((day, j) => {
+    if (j !== i) return day;
+    const last = day[day.length - 1];
+    const start = last ? (last.end < "21:00" ? last.end : "21:00") : "16:00";
+    const end = start >= "21:00" ? "22:00" : last ? "22:00" : "21:00";
+    return [...day, { weekday: i, start, end }];
+  }));
   const run = async (part: string, f: () => Promise<Done>) => { if (busy) return; setBusy(part); try { const r = await f(); setOut((o) => ({ ...o, [part]: r })); return r; } finally { setBusy(null); } };
+  if (offline(me)) return <View style={{ padding: space.lg }}><Offline what="Your profile will" /></View>;
   if (me.isPending) return <Loading label="Loading" />;
+  if (me.isError) return <View style={{ padding: space.lg, gap: space.md }}><Text>{me.error.message}</Text><Button variant="secondary" label="Try again" onPress={() => void me.refetch()} /></View>;
   const c = me.data;
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="coach-profile">
       <Stack.Screen options={{ title: "Profile" }} />
       {c ? (
@@ -52,26 +68,30 @@ export default function CoachProfile() {
 
       <SectionTitle>Weekly hours</SectionTitle>
       <Group>
-        {!week ? <Loading label="Loading hours" /> : DAYS.map((d, i) => (
-          <View key={d} style={{ gap: space.xs }}>
+        {hours.isError && !week ? <Text testID="hours-error">{hours.error.message}</Text> : !week ? <Loading label="Loading hours" /> : DAYS.map((d, i) => (
+          <View key={d} style={{ gap: space.xs }} testID={`hours-day-${i}`}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <Text variant="label">{d}</Text>
-              <Chip label={week[i] ? "Not working" : "Working"} onPress={() => setWeek(week.map((w, j) => (j === i ? (w ? null : { weekday: i, start: "16:00", end: "21:00" }) : w)))} testID={`hours-toggle-${i}`} />
+              <Chip label={week[i].length ? "Add a period" : "Working"} onPress={() => addPeriod(i)} testID={`hours-add-${i}`} />
             </View>
-            {week[i] ? <View style={{ flexDirection: "row", gap: space.sm }}>
-              <View style={{ flex: 1 }}><TimeField label="From" value={week[i]!.start} onChange={(v) => setWeek(week.map((w, j) => (j === i && w ? { ...w, start: v } : w)))} /></View>
-              <View style={{ flex: 1 }}><TimeField label="To" value={week[i]!.end} onChange={(v) => setWeek(week.map((w, j) => (j === i && w ? { ...w, end: v } : w)))} /></View>
-            </View> : <Text variant="caption">Not working</Text>}
+            {week[i].length ? week[i].map((r, k) => (
+              <View key={k} style={{ flexDirection: "row", gap: space.sm, alignItems: "flex-end" }} testID={`hours-period-${i}-${k}`}>
+                <View style={{ flex: 1 }}><TimeField label="From" value={r.start} onChange={(v) => setPeriod(i, k, { start: v })} /></View>
+                <View style={{ flex: 1 }}><TimeField label="To" value={r.end} onChange={(v) => setPeriod(i, k, { end: v })} /></View>
+                <Button variant="secondary" label="Remove" onPress={() => setPeriod(i, k, null)} testID={`hours-remove-${i}-${k}`} />
+              </View>
+            )) : <Text variant="caption">Not working</Text>}
           </View>
         ))}
         <Outcome done={out.hours ?? null} testID="hours-outcome" />
         <Button label="Save weekly hours" busy={busy === "hours"} disabled={!week || (busy !== null && busy !== "hours")} testID="hours-save"
           onPress={() => {
-            const rules = (week ?? []).filter((w): w is HourRule => !!w);
-            if (rules.some((r) => r.start >= r.end)) { setOut((o) => ({ ...o, hours: { ok: false, code: "local", text: "Each day ends after it starts." } })); return; }
+            const rules = (week ?? []).flat();
+            const bad = hoursProblem(rules);
+            if (bad) { setOut((o) => ({ ...o, hours: { ok: false, code: "local", text: bad } })); return; }
             void run("hours", () => saveHours(rules)).then((r) => { if (r?.ok) void qc.invalidateQueries({ queryKey: ["coach-hours"] }); });
           }} />
-        <Text variant="caption">Hours guide your calendar and what players see. A lesson outside them asks you to confirm.</Text>
+        <Text variant="caption">Your usual hours, shown on your calendar. You can still add a lesson at another time.</Text>
       </Group>
 
       <SectionTitle>Day off</SectionTitle>
@@ -79,8 +99,16 @@ export default function CoachProfile() {
         <Field label="Date (YYYY-MM-DD)" value={off.date} onChangeText={(t) => setOff({ ...off, date: t })} maxLength={10} testID="off-date" />
         <Outcome done={out.off ?? null} testID="off-outcome" />
         <Button variant="secondary" label="Add day off" busy={busy === "off"} disabled={busy !== null && busy !== "off"} testID="off-save"
-          onPress={() => { if (!/^\d{4}-\d{2}-\d{2}$/.test(off.date) || off.date < today) { setOut((o) => ({ ...o, off: { ok: false, code: "local", text: "Choose today or a later date." } })); return; } void run("off", () => setDayOff(off.date)); }} />
+          onPress={() => { if (!/^\d{4}-\d{2}-\d{2}$/.test(off.date) || off.date < today) { setOut((o) => ({ ...o, off: { ok: false, code: "local", text: "Choose today or a later date." } })); return; } void run("off", () => setDayOff(off.date)).then((r) => { if (r?.ok) void qc.invalidateQueries({ queryKey: ["coach-days-off"] }); }); }} />
+        {(offs.data ?? []).map((o) => (
+          <View key={o.date} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }} testID={`off-${o.date}`}>
+            <Text>{o.date}</Text>
+            <Button variant="secondary" label="Working again" disabled={busy !== null} onPress={() => void run("off", () => clearDay(o.date)).then((r) => { if (r?.ok) void qc.invalidateQueries({ queryKey: ["coach-days-off"] }); })} testID={`off-clear-${o.date}`} />
+          </View>
+        ))}
+        {offs.isSuccess && !offs.data.length ? <Text variant="caption">No days off planned.</Text> : null}
       </Group>
     </ScrollView>
+    </KeyboardAware>
   );
 }

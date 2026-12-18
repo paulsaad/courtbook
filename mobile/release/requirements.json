@@ -6,16 +6,19 @@
     "EXPO_PUBLIC_FEE_PAYMENTS",
     "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS",
     "EXPO_PUBLIC_E2E",
-    "EXPO_PUBLIC_PAYMENT_DEV_SERVER",
-    "EXPO_PUBLIC_PHOTO_UPLOADS"
+    "EXPO_PUBLIC_PAYMENT_DEV_SERVER"
   ],
-  "_forbiddenBuildEnv": "0.9.0 push activation (Paul, 17 Dec): push and app-icon badges approved for STAGING by update; EXPO_PUBLIC_PUSH is allowed only because approvedFeatures.push is true. Still forbidden: in-app payment, payment page, emulator-test or local payment switch, profile photo uploads (config/buildGuard.js and scripts/ota-guard.mjs refuse). Earlier: 0.9.0 (Paul, 11 Dec): push OFF, in-app payment OFF, no payment page, no emulator-test or local payment switch, profile photo uploads OFF (Paul, 13 Dec: until staging qualification and his activation) in staging/pilot/production EAS builds (config/buildGuard.js and scripts/ota-guard.mjs refuse). EXPO_PUBLIC_APPLE_* are not listed (Paul's earlier decision, unchanged).",
+  "_forbiddenBuildEnv": "0.9.0 push activation (Paul, 17 Dec): push and app-icon badges approved for STAGING by update; EXPO_PUBLIC_PUSH is allowed only because approvedFeatures.push is true. 18 Dec: EXPO_PUBLIC_PHOTO_UPLOADS allowed for staging only because approvedFeatures.photos is true. Still forbidden: in-app payment, payment page, emulator-test or local payment switch (config/buildGuard.js and scripts/ota-guard.mjs refuse). Earlier: 0.9.0 (Paul, 11 Dec): push OFF, in-app payment OFF, no payment page, no emulator-test or local payment switch, profile photo uploads OFF (Paul, 13 Dec: until staging qualification and his activation) in staging/pilot/production EAS builds (config/buildGuard.js and scripts/ota-guard.mjs refuse). EXPO_PUBLIC_APPLE_* are not listed (Paul's earlier decision, unchanged).",
   "approvedFeatures": {
-    "push": true
+    "push": true,
+    "photos": true
   },
-  "_approvedFeatures": "Paul, 17 Dec: push notifications and app-icon badges must be completed now. The installed staging builds already carry them natively (Android 4: expo-notifications, expo-task-manager, icon C 6845908b, google-services from matchslot-staging, required by config/firebase.js on every EAS Android staging build; iOS 5: aps-environment in the AD_HOC profile and the app's entitlements, build log run 49659427927). Activation is therefore an update, not a build. Server delivery stays behind push_delivery (Main).",
+  "_approvedFeatures": "Paul, 17 Dec: push notifications and app-icon badges must be completed now. The installed staging builds already carry them natively (Android 4: expo-notifications, expo-task-manager, icon C 6845908b, google-services from matchslot-staging, required by config/firebase.js on every EAS Android staging build; iOS 5: aps-environment in the AD_HOC profile and the app's entitlements, build log run 49659427927). Activation is therefore an update, not a build. Server delivery stays behind push_delivery (Main). Paul, 18 Dec: player profile photos are a high-priority feature now, not a future enhancement (gallery, crop, preview, save, replace, remove; automatic screening, no manual approval). The installed staging builds carry expo-image-picker, expo-image-manipulator and expo-image (build tree 58318699) and the system photo picker needs no permission, so this is an update. The camera is NOT in those builds (Android CAMERA blocked, no iOS camera usage text): it comes with the next native build. Server: photo_uploads_paused off and the screening key, Paul's actions (Main).",
   "approvedFeatureApps": {
     "push": [
+      "staging"
+    ],
+    "photos": [
       "staging"
     ]
   },
@@ -255,7 +258,7 @@
       "_hardening_s9": "16 Dec (s9): the final hardening is 0152 (proposal for Main): the 15 helpers that 0150 and 0151 add lose EXECUTE for public, anon and authenticated, service_role keeps it, and the strict closing check names all 285 client functions. 0149 (the s8 hardening, 18 helpers) stays reviewed in the middle. Reason: the stage rule (config/backendStage.js) is part of the installed builds' native fingerprint, so the rule cannot change in 0.9.0; the stage must end with a hardening in the frozen rule's form.",
       "_why_s10": "17 Dec (Paul's acceptance corrections, Main's fix/090-acceptance-1): 0154 (application corrections: verification optional, decision notices) and 0155 (its final hardening in 0153's form: exactly the 2 new server helpers). The 18 s9 helpers stay revoked by 0153 (kept in the middle, reviewed). Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
       "_why_s11": "18 Dec (Paul's overnight brief WS2-WS5; Main's #515 next/090-push 91102682, docs/club/090/backend-manifest-0156.json): 0156 push token possession hardening (P8f), 0157 push events and section saves (club application alerts to administrators, account category, set_club_location / set_club_hours, sender schedule), 0158 the stage's final hardening in 0155's form (exactly 2 helpers). The push update needs s11: the app saves club hours and location through 0157's own calls. Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
-      "_why_s12": "18 Dec (coaching candidate only; Main's #516 next/090-coaching 76ce57be, draft stage s12): 0159 the independent coaching platform (applications, offerings, qualifications, clients, lessons, payments, lesson notices and push), 0160 its final hardening (6 helpers). The push candidate stays on s11. Data only: mobile/config unchanged. 18 Dec (Main, cand/092-rc): s12 revised to 0159 (review round), 0160 coaching chat, lifecycle, e-mails, Lessons preference, search and photos, 0161 the final hardening (15 helpers, 326 client functions); schema cd28453ee772c9ac547f7de3bf497c5f (docs/club/090/backend-manifest-0159.json). Mechanical update by Main; Aux to confirm."
+      "_why_s12": "18 Dec (Main #516 next/090-coaching 3bb2a770, revised after Paul's WS1–WS3): 0159 coaching platform, 0160 lesson chat, Lessons preference, block/suspend/close lifecycle, search and public profile, lesson photos; 0161 final hardening (15 helpers). Schema cd28453e. Data only: mobile/config unchanged."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
@@ -434,7 +437,16 @@
       "set_lesson_payment",
       "set_lesson_attendance",
       "coach_revenue",
-      "my_lessons"
+      "my_lessons",
+      "photo_rules_accepted",
+      "coach_search",
+      "lesson_chat_messages",
+      "lesson_chat_read",
+      "lesson_chat_send",
+      "lesson_chat_unread",
+      "lesson_photo_versions",
+      "my_lesson_chats",
+      "push_preferences_all"
     ],
     "_functions": "Every database function the app calls (generated from the source: __tests__/releaseRequirements090.test.ts fails on any difference). Each must exist and be executable by 'authenticated' at the stage above (supabase/tests/club090/app_functions.sh)."
   },

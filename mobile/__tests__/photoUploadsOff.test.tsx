@@ -55,11 +55,14 @@ it("an existing photo can still be removed (privacy), but not changed", async ()
   expect(screen.getByText(PHOTOS_UNAVAILABLE)).toBeTruthy();
 });
 
-it("distributed builds and updates refuse EXPO_PUBLIC_PHOTO_UPLOADS while 'photos' is not approved", () => {
-  expect(forbiddenFromRequirements()).toContain("EXPO_PUBLIC_PHOTO_UPLOADS");
+it("18 Dec (Paul, WS2): photos approved for the STAGING app only; any other app, or a value other than 1, is refused", () => {
+  expect(forbiddenFromRequirements()).not.toContain("EXPO_PUBLIC_PHOTO_UPLOADS");
   const req = JSON.parse(readFileSync(join(__dirname, "..", "release", "requirements.json"), "utf8"));
-  expect(req.approvedFeatures?.photos ?? false).toBe(false);
+  expect(req.approvedFeatures.photos).toBe(true);
+  expect(req.approvedFeatureApps.photos).toEqual(["staging"]);
   const staging = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "staging", APP_VARIANT: "staging", EXPO_PUBLIC_SUPABASE_URL: "https://pwznauyioqykdwodwpvx.supabase.co" };
-  expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PHOTO_UPLOADS: "1" })).toThrow(/EXPO_PUBLIC_PHOTO_UPLOADS/);
-  expect(readFileSync(join(__dirname, "..", "scripts", "ota-guard.mjs"), "utf8")).toMatch(/"EXPO_PUBLIC_PHOTO_UPLOADS"/);
+  expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PHOTO_UPLOADS: "1" })).toBeNull();
+  expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PHOTO_UPLOADS: "true" })).toThrow(/reads only "1"/);
+  // the live and pilot apps: refused by the feature scope, shared by the build and update guards
+  expect(readFileSync(join(__dirname, "..", "scripts", "ota-guard.mjs"), "utf8")).toMatch(/featureScopeProblem/);
 });

@@ -7,10 +7,9 @@ const staging = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "staging", APP_VARIANT: 
 const pilot = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "pilot", EXPO_PUBLIC_SUPABASE_URL: L };
 
 describe("build guard (G4 in code)", () => {
-  it("0.9.0 (17 Dec) forbids in-app payment, payment page hosts, the emulator-test and local payment switches, and photo uploads; push is approved instead", () => {
+  it("0.9.0 forbids in-app payment, payment page hosts, the emulator-test and local payment switches; push (17 Dec) and photos (18 Dec) are approved instead", () => {
     expect(forbiddenFromRequirements()).toEqual([
       "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_E2E", "EXPO_PUBLIC_PAYMENT_DEV_SERVER",
-      "EXPO_PUBLIC_PHOTO_UPLOADS",
     ]);
   });
   it("allows a correct staging build and a correct live build", () => {
@@ -75,8 +74,8 @@ describe("build guard WS3: E2E bundle, unapproved features, payment hosts, ident
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1", EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], none)).toThrow(/does not approve payments/);
     expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true })).toBeNull();
   });
-  it("0.9.0 (17 Dec) approves push", () => {
-    expect(approvedFromRequirements()).toEqual({ push: true });
+  it("0.9.0 approves push (17 Dec) and photos (18 Dec)", () => {
+    expect(approvedFromRequirements()).toEqual({ push: true, photos: true });
     expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" })).toBeNull();
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "true" })).toThrow(/reads only "1"/);
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1" })).toThrow(/forbids/);
@@ -403,12 +402,12 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     expect(st.reviewed.files.map((f: Record<string, string>) => f[key])).toEqual(st.drafts);
     for (const f of st.reviewed.files) expect(sha256(fs.readFileSync(path.join(repo, f[key as "draft"])))).toBe(f.sha256);
     if (rs.state === "numbered") for (const f of st.reviewed.files) expect(fs.existsSync(path.join(repo, f.draft))).toBe(false);
-    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 26 }, (_, i) => String(136 + i).padStart(4, "0")));   // 18 Dec: s12 = s11 + 0159 + 0160 + 0161 (coaching candidate, Main's review round)
+    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 26 }, (_, i) => String(136 + i).padStart(4, "0")));   // 18 Dec: s12 = s11 + 0159 + 0160 + 0161 (coaching candidate)
     // s9 (16 Dec): the final hardening is 0152 (the 15 helpers 0150 and 0151 add); 0149's 18 stay reviewed in the middle
     // 17 Dec (s10, Main's fix/090-acceptance-1): the final hardening is 0155, exactly the 2 helpers 0154 adds; 0153's 18 stay
     // reviewed in the middle (and revoked by 0153 itself)
     // 18 Dec (s11, Main's #515): the final hardening is 0158, exactly the 2 helpers 0157 adds; 0155's 2 stay reviewed in the middle
-    // s12 (coaching candidate, Main's #516 review round): the final hardening is 0161, exactly the 15 helpers 0159 and 0160 add
+    // s12 (coaching candidate, Main's #516 1fb29326): the final hardening is 0161, exactly the 15 helpers 0159 and 0160 add
     expect(st.hardening.migration).toBe("supabase/migrations/0161_s12_internal_helper_grants.sql");
     expect(st.hardening.internal).toHaveLength(15);
     expect(st.hardening._s11_internal).toEqual(["club_app_notify_admins()", "push_send_tick()"]);

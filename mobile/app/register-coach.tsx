@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../components/KeyboardAware";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -37,6 +38,14 @@ export default function RegisterCoach() {
   if (!uid) return <><Stack.Screen options={{ title: "Become a coach" }} /><SignInPrompt title="Sign in to register as a coach" body="One account can be a player, a coach and a club owner." /></>;
   if (q.isPending) return <Loading label="Loading your application" />;
   if (q.isError) return <View style={{ padding: space.lg, gap: space.md }}><Text>Couldn&apos;t load your application. Check the connection.</Text><Button variant="secondary" label="Try again" onPress={() => void q.refetch()} /></View>;
+  if (q.data.coach?.blocked) return (
+    <View style={{ padding: space.lg, gap: space.md }} testID="coach-blocked">
+      <Stack.Screen options={{ title: "Coach profile" }} />
+      <Text variant="title">Your coach profile is blocked</Text>
+      <Text variant="secondary">You can't apply or change it while it is blocked. Contact MatchSlot if you think this is a mistake.</Text>
+      <Button variant="secondary" label="Help and contact" onPress={() => router.push("/help")} />
+    </View>
+  );
   return <Editor key={`${q.data.application?.id ?? "new"}:${q.data.application?.revision ?? 0}:${q.data.coach?.independent ?? false}`} uid={uid} start={q.data.application} coach={q.data.coach} />;
 }
 
@@ -96,6 +105,7 @@ function Editor({ uid, start, coach }: { uid: string; start: CoachApplication | 
   const status = approved ? STATUS_TEXT.approved : STATUS_TEXT[a?.status ?? "none"];
 
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="register-coach">
       <Stack.Screen options={{ title: approved ? "My coach profile" : a ? "Your coach application" : "Become a coach" }} />
       {a || approved ? (
@@ -154,6 +164,7 @@ function Editor({ uid, start, coach }: { uid: string; start: CoachApplication | 
       {editable && !approved ? <Button label={resend ? "Send again" : "Send to MatchSlot"} busy={busy === "send"} disabled={busy !== null && busy !== "send"} onPress={() => void onSend()} testID="coach-send" /> : null}
       {!approved && a && (a.status === "submitted" || a.status === "changes_requested") ? <Button variant="secondary" label="Withdraw my application" busy={busy === "withdraw"} onPress={() => void onWithdraw()} testID="coach-withdraw" /> : null}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 

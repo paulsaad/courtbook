@@ -216,7 +216,7 @@ export function unreadCount(rows: Notice[] | undefined): number {
  * are not links.
  */
 export type NoticeTarget =
-  | { pathname: "/chat/[id]" | "/game/[id]" | "/booking/[id]" | "/coach-lesson/[id]"; params: { id: string }; hint: string }
+  | { pathname: "/chat/[id]" | "/game/[id]" | "/booking/[id]" | "/coach-lesson/[id]" | "/lesson-chat/[id]"; params: { id: string }; hint: string }
   | { pathname: "/register-coach" | "/coach-ws/today" | "/my-lessons"; params: Record<string, never>; hint: string }
   | { pathname: "/bookings"; params: Record<string, never>; hint: string }
   | { pathname: "/profile"; params: Record<string, never>; hint: string }
@@ -252,6 +252,7 @@ export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id
   // my own: the application screen. Lessons: the coach's notices open the lesson, a participant's open My lessons.
   if (n.kind === "coach_application_submitted") return website ? { pathname: "external", url: `${website}/admin/coach-applications`, params: {}, hint: "Opens the review on the website" } : null;
   if (n.kind === "coach_application") return { pathname: "/register-coach", params: {}, hint: "Opens your coach application" };
+  if (n.kind === "lesson_message") return n.lesson_id && UUID_RE.test(n.lesson_id) ? { pathname: "/lesson-chat/[id]", params: { id: n.lesson_id }, hint: "Opens the lesson chat" } : null;
   if (n.kind === "lesson_left" || n.kind === "lesson_booking_unlinked") return n.lesson_id && UUID_RE.test(n.lesson_id)
     ? { pathname: "/coach-lesson/[id]", params: { id: n.lesson_id }, hint: "Opens the lesson" } : { pathname: "/coach-ws/today", params: {}, hint: "Opens your coach workspace" };
   if (n.kind === "lesson_update" || n.kind === "lesson_cancelled") return { pathname: "/my-lessons", params: {}, hint: "Opens your lessons" };

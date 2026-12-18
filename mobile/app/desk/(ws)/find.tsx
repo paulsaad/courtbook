@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../../components/KeyboardAware";
 import { useEffect, useState } from "react";
 import { useToday } from "../../../lib/days";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
@@ -62,6 +63,7 @@ export default function Find() {
   const hits = found ? found.rows.filter((b) => matchBooking(b, found.who[b.id], term)).sort((a, b) => a.start_at.localeCompare(b.start_at)).slice(0, 20) : [];
   const courts = info.data?.kind === "ok" ? info.data.value.courts : [];
   return (
+    <KeyboardAware>
     <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-find">
       {d.useSample ? <SampleBanner /> : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
@@ -120,5 +122,6 @@ export default function Find() {
       )}
       <View />
     </ScrollView>
+    </KeyboardAware>
   );
 }

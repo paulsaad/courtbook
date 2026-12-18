@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import { Redirect, Tabs } from "expo-router";
+import { Redirect, Tabs, router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../components/Icon";
@@ -32,7 +32,15 @@ export default function CoachWorkspace() {
   if (session.status === "loading" || (uid && me.isPending)) return <Loading label="Opening your workspace" />;
   if (!uid) return <Redirect href="/sign-in" />;
   if (me.isError) return <View style={{ padding: space.lg, gap: space.md }}><Text>Couldn&apos;t open your workspace. Check the connection.</Text><Button variant="secondary" label="Try again" onPress={() => void me.refetch()} /></View>;
-  if (!me.data || me.data.status === "blocked") return <Redirect href="/register-coach" />;
+  if (!me.data) return <Redirect href="/register-coach" />;
+  // 18 Dec (WS1): a blocked coach sees why, not a form; lessons and clients stay closed (0159 coach_can_work refuses them)
+  if (me.data.status === "blocked") return (
+    <View style={{ padding: space.lg, gap: space.md }} testID="coach-blocked">
+      <Text variant="title">Your coach profile is blocked</Text>
+      <Text variant="secondary">Players can't find you and your workspace is closed. Contact MatchSlot if you think this is a mistake.</Text>
+      <Button variant="secondary" label="Help and contact" onPress={() => router.push("/help")} testID="coach-blocked-help" />
+    </View>
+  );
   return (
     <Tabs screenOptions={{
       tabBarActiveTintColor: color.cedar, tabBarInactiveTintColor: color.muted,

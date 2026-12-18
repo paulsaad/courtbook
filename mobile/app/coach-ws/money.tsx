@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { Stack } from "expo-router";
@@ -10,7 +11,7 @@ import { Chip } from "../../components/Chip";
 import { Field } from "../../components/desk/form";
 import { Card, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
-import { LessonRow, TZ } from "../../components/coach/LessonRow";
+import { LessonRow, TZ, offline, Offline } from "../../components/coach/LessonRow";
 import { owed, readRevenue, usd } from "../../lib/coach/contract";
 import { useLessons } from "./today";
 import { color, space } from "../../lib/theme";
@@ -30,6 +31,7 @@ export default function Money() {
   const unpaid = (lessons.data ?? []).filter((l) => l.status === "scheduled" && l.participants.some((p) => owed(p) > 0)).sort((a, b) => a.start.localeCompare(b.start));
   const max = Math.max(1, ...(rev.data?.by_day ?? []).map((d) => d.earned_cents));
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="coach-money"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: "Money" }} />
@@ -41,11 +43,13 @@ export default function Money() {
         <View style={{ flex: 1 }}><Field label="To" value={custom.to} onChangeText={(t) => setCustom({ ...custom, to: t })} maxLength={10} testID="money-to" /></View>
       </View> : null}
       {!okRange ? <Text style={{ color: color.danger }}>Check the dates (YYYY-MM-DD, from before to).</Text>
-        : rev.isPending ? <Loading label="Adding it up" /> : rev.isError ? <Card><Text>Couldn&apos;t load the totals. Pull to try again.</Text></Card> : (
+        : offline(rev) ? <Offline what="Your totals" /> : rev.isPending ? <Loading label="Adding it up" /> : rev.isError ? <Card><Text>Couldn&apos;t load the totals. Pull to try again.</Text></Card> : (
           <Card>
             <Text variant="label" testID="money-earned">Earned {usd(rev.data.earned_cents)}</Text>
-            <Text testID="money-paid" style={{ color: color.cedarDeep }}>Paid {usd(rev.data.paid_cents)}</Text>
-            <Text testID="money-unpaid" style={{ color: rev.data.unpaid_cents ? color.danger : color.ink }}>Still owed {usd(rev.data.unpaid_cents)}</Text>
+            {/* s12: collected = every payment on this period's lessons, including lessons cancelled since */}
+            <Text testID="money-paid" style={{ color: color.cedarDeep }}>Collected {usd(rev.data.paid_cents)}</Text>
+            {rev.data.collected_cancelled_cents ? <Text variant="caption" testID="money-collected-cancelled">{`Includes ${usd(rev.data.collected_cancelled_cents)} from cancelled lessons or removed players`}</Text> : null}
+            <Text testID="money-unpaid" style={{ color: rev.data.unpaid_cents ? color.danger : color.ink }}>{`Still owed ${usd(rev.data.unpaid_cents)}${rev.data.unpaid_count ? ` · ${rev.data.unpaid_count} ${rev.data.unpaid_count === 1 ? "payment" : "payments"}` : ""}`}</Text>
             <Text variant="caption">{rev.data.lessons} lesson{rev.data.lessons === 1 ? "" : "s"}, cancelled lessons not counted. Figures from MatchSlot&apos;s records of what you entered.</Text>
             {rev.data.by_day.length > 1 ? (
               <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 3, height: 90, marginTop: space.sm }} accessibilityLabel="Earned by day" testID="money-chart">
@@ -63,5 +67,6 @@ export default function Money() {
         : <Card><Text variant="secondary" testID="money-none-unpaid">Nothing unpaid in this period.</Text></Card>}
       <Text variant="caption">Record or correct a payment from the lesson. MatchSlot takes no payments and charges nothing.</Text>
     </ScrollView>
+    </KeyboardAware>
   );
 }

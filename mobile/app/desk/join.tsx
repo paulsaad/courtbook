@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -33,6 +34,7 @@ export default function Join() {
     return <View style={{ padding: space.lg, gap: space.md }}><Text variant="heading">Sign in first</Text><Text variant="secondary">Sign in with the account you will use at the club, then open the invitation again.</Text></View>;
   }
   return (
+    <KeyboardAware>
     <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-join">
       {d.useSample ? <SampleBanner /> : null}
       <Text variant="heading" accessibilityRole="header">Join a club's team</Text>
@@ -44,5 +46,6 @@ export default function Join() {
       <Button label="Accept the invitation" disabled={!token} busy={busy} onPress={() => void accept()} testID="join-accept" />
       <Button variant="quiet" label="Back" onPress={() => router.back()} />
     </ScrollView>
+    </KeyboardAware>
   );
 }

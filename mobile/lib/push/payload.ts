@@ -85,8 +85,8 @@ const ADMIN_KINDS = new Set(["coach_reported", "photo_reported", "notice_deliver
 const BOOKING_KINDS = new Set(["booking_confirmed", "booking_changed", "booking_cancelled", "booking_cancelled_platform"]);
 export type PushTarget =
   | { pathname: "/booking/[id]" | "/game/[id]" | "/chat/[id]"; params: { id: string; focus?: "requests" } }
-  | { pathname: "/activity" | "/" | "/bookings" | "/club-applications" | "/profile" | "/my-lessons" | "/register-coach" | "/coach-ws/today"; params?: undefined }
-  | { pathname: "/coach-lesson/[id]"; params: { id: string } }
+  | { pathname: "/activity" | "/" | "/bookings" | "/club-applications" | "/profile" | "/my-lessons" | "/register-coach" | "/coach-ws/today" | "/messages"; params?: undefined }
+  | { pathname: "/coach-lesson/[id]" | "/lesson-chat/[id]"; params: { id: string } }
   | { pathname: "/club-applications/[id]"; params: { id: string; from: "notice" } }
   | { pathname: "/desk"; params: { club: string } };
 
@@ -115,6 +115,8 @@ export function pushTarget(push: Push | null, signedIn: string | null): PushTarg
   if (push.k === APPLICATION_SUBMITTED_KIND || ADMIN_KINDS.has(push.k)) return { pathname: "/activity" };
   // s12 (0159): a decision on my coach application opens it; lessons: the coach's own notices open that lesson in the
   // workspace, a participant's open My lessons (the player's own figures only); without a usable id, the list
+  // s12 (0160): a lesson chat message opens that chat (category messages, payload l)
+  if (push.k === "lesson_message") return push.l && UUID.test(push.l) ? { pathname: "/lesson-chat/[id]", params: { id: push.l } } : { pathname: "/messages" };
   if (push.k === "coach_application") return { pathname: "/register-coach" };
   if (push.k === "coach_application_submitted") return { pathname: "/activity" };
   if (push.k === "lesson_left" || push.k === "lesson_booking_unlinked") return push.l && UUID.test(push.l) ? { pathname: "/coach-lesson/[id]", params: { id: push.l } } : { pathname: "/coach-ws/today" };

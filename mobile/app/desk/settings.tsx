@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
 import { Linking, ScrollView, View } from "react-native";
@@ -37,6 +38,7 @@ function Settings() {
   if (info.data?.kind !== "ok") return <ClubReadFailed read={info.data} onRetry={() => info.refetch()} />;
   const { club: c, courts } = info.data.value;
   return (
+    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-settings">
       {d.useSample ? <SampleBanner /> : null}
       {manager ? (
@@ -102,6 +104,7 @@ function Settings() {
           courts.map((k, i) => <Row key={k.id} label={k.name} detail={sportName(k.sport)} last={i === courts.length - 1} />)}
       </Card>
     </ScrollView>
+    </KeyboardAware>
   );
 }
 
