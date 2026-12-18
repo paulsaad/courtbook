@@ -36,19 +36,23 @@ const court = { id: "k1", name: "Padel 1", sport: "padel", surface: null, sort: 
 const view = () => render(<ClubSettings club={club as never} courts={[court] as never} rules={[]} staff={[]} coaches={[]} isAdmin={false} backHref="/"
   areas={[]} sports={[{ code: "padel", name_en: "Padel" } as never]} town={null} media={[]} readiness={null} />);
 const sectionOf = (heading: string) => screen.getByRole("heading", { name: heading }).closest("section") as HTMLElement;
-const settingsCalls = () => calls.filter(([k]) => k === "rpc:update_club_settings").map(([, a]) => a);
+// 0157: Location and Hours each have their own database call, which keeps the OTHER section as the database holds it
+const settingsCalls = () => calls.filter(([k]) => k === "rpc:set_club_location" || k === "rpc:set_club_hours" || k === "rpc:update_club_settings");
+const hoursCalls = () => calls.filter(([k]) => k === "rpc:set_club_hours").map(([, a]) => a);
+const locationCalls = () => calls.filter(([k]) => k === "rpc:set_club_location").map(([, a]) => a);
 
 beforeEach(() => { calls.length = 0; hold = false; pending = null; rpcError = null; refresh.mockClear(); });
 afterEach(cleanup);
 
 describe("club settings: each section saves on its own", () => {
-  it("Save in Hours sends the hours change and the LAST SAVED location, never the location still being edited", async () => {
+  it("Save in Hours sends the hours only (set_club_hours, no location field at all), never the location still being edited", async () => {
     view();
     fireEvent.change(within(sectionOf("Location")).getByLabelText("Map link"), { target: { value: "https://maps.example/new" } });
     fireEvent.change(within(sectionOf("Hours and booking rules")).getByLabelText("Payment hold (minutes)"), { target: { value: "15" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save hours and rules" })); });
     expect(settingsCalls()).toHaveLength(1);
-    expect(settingsCalls()[0]).toMatchObject({ p_hold: 15, p_location: "https://maps.example/old" });
+    expect(hoursCalls()[0]).toMatchObject({ p_club: "c", p_hold: 15, p_open: "08:00", p_close: "23:00" });
+    expect(Object.keys(hoursCalls()[0]).filter((k) => /location|town|lat|lng/.test(k))).toEqual([]);
     // the unsaved location edit is still there, and that section says so
     expect((within(sectionOf("Location")).getByLabelText("Map link") as HTMLInputElement).value).toBe("https://maps.example/new");
     expect(within(sectionOf("Location")).getByText("Unsaved changes in this section.")).toBeTruthy();
@@ -57,19 +61,20 @@ describe("club settings: each section saves on its own", () => {
     expect(within(sectionOf("Location")).queryByText("Saved.")).toBeNull();
   });
 
-  it("then Save in Location sends the location change and the hours just saved", async () => {
+  it("then Save in Location sends the location only (set_club_location, no hours field at all)", async () => {
     view();
     fireEvent.change(within(sectionOf("Hours and booking rules")).getByLabelText("Payment hold (minutes)"), { target: { value: "15" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save hours and rules" })); });
     fireEvent.change(within(sectionOf("Location")).getByLabelText("Map link"), { target: { value: "https://maps.example/new" } });
     fireEvent.change(within(sectionOf("Hours and booking rules")).getByLabelText("Payment hold (minutes)"), { target: { value: "20" } });   // not saved
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save location" })); });
-    expect(settingsCalls()[1]).toMatchObject({ p_location: "https://maps.example/new", p_hold: 15 });
+    expect(locationCalls()[0]).toMatchObject({ p_club: "c", p_location: "https://maps.example/new", p_town: null, p_lat: null, p_lng: null });
+    expect(Object.keys(locationCalls()[0]).filter((k) => /open|close|slot|min|max|cutoff|hold|window/.test(k))).toEqual([]);
     expect((within(sectionOf("Hours and booking rules")).getByLabelText("Payment hold (minutes)") as HTMLInputElement).value).toBe("20");
     expect(within(sectionOf("Hours and booking rules")).getByText("Unsaved changes in this section.")).toBeTruthy();
   });
 
-  it("each section shows its own Saving…; the two settings saves never overlap; other sections stay usable", async () => {
+  it("each section shows its own Saving…; Location stays usable while Hours saves (the database serialises the two); other sections too", async () => {
     hold = true;
     view();
     fireEvent.change(within(sectionOf("Hours and booking rules")).getByLabelText("Payment hold (minutes)"), { target: { value: "15" } });
@@ -78,8 +83,9 @@ describe("club settings: each section saves on its own", () => {
     expect(within(hours).getByRole("button", { name: "Saving…" })).toBeTruthy();
     expect(within(hours).getByRole("status").textContent).toBe("Saving…");
     expect(within(sectionOf("Location")).queryByText("Saving…")).toBeNull();
-    // Location's Save waits for it (one database call at a time); Courts are not blocked
-    expect((within(sectionOf("Location")).getByRole("button", { name: "Save location" }) as HTMLButtonElement).disabled).toBe(true);
+    // Location is not blocked (set_club_location and set_club_hours each lock the club row and write only their own
+    // columns, so they cannot overwrite each other); Courts are not blocked
+    expect((within(sectionOf("Location")).getByRole("button", { name: "Save location" }) as HTMLButtonElement).disabled).toBe(false);
     expect((within(sectionOf("Courts")).getByRole("button", { name: "Add court" }) as HTMLButtonElement).disabled).toBe(false);
     await act(async () => { pending?.({ data: null, error: null }); });
     expect(within(hours).getByText("Saved.")).toBeTruthy();
@@ -107,6 +113,7 @@ describe("club settings: each section saves on its own", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Add court" })); });
     expect(calls.find(([k]) => k === "insert:courts")?.[1]).toMatchObject({ name: "Padel 2" });
     expect(settingsCalls()).toHaveLength(0);
+    expect(calls.some(([k]) => k === "rpc:update_club_settings")).toBe(false);
     expect(within(sectionOf("Courts")).getByText("Saved.")).toBeTruthy();
     expect((within(sectionOf("Location")).getByLabelText("Map link") as HTMLInputElement).value).toBe("https://maps.example/new");
     expect((within(sectionOf("Hours and booking rules")).getByLabelText("Payment hold (minutes)") as HTMLInputElement).value).toBe("15");

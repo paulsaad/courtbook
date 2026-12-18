@@ -38,9 +38,10 @@ const section = "flex flex-col gap-3 rounded-2xl border border-grid bg-white p-4
 
 export default function ClubSettings({ club, courts, rules, staff, coaches, isAdmin, backHref, areas, sports, town, media, readiness, onboarding }: { club: ClubRow; courts: CourtRow[]; rules: RuleRow[]; staff: StaffRow[]; coaches: CoachReq[]; isAdmin: boolean; backHref: string; areas: Governorate[]; sports: Sport[]; town: TownWithArea | null; media: ClubMedia[]; readiness?: ReadinessRow[] | null; onboarding?: OnboardingRow[] | null }) {
   // 17 Dec (Paul): every section saves on its own. Each has its own runner (saving, saved, its own error, shown in the
-  // section), and a Save sends only that section's changes: Location and Hours share one database call
-  // (update_club_settings), so each sends its own fields with the other section's LAST SAVED values, never its unsaved
-  // edits. Unsaved edits elsewhere stay on the page (each section keeps its own state; a save only refreshes the data).
+  // section), and a Save sends only that section's fields: Location through set_club_location, Hours and rules through
+  // set_club_hours (0157). Each locks the club row and keeps the OTHER section's values as the database holds them, so
+  // two pages, or two sections saved at once, can never write each other's older values. Unsaved edits elsewhere stay
+  // on the page (each section keeps its own state; a save only refreshes the data).
   const sec = {
     admin: useSection(), contact: useSection(), location: useSection(), hours: useSection(),
     courts: useSection(), prices: useSection(), coaches: useSection(), staff: useSection(),
@@ -53,16 +54,20 @@ export default function ClubSettings({ club, courts, rules, staff, coaches, isAd
   };
   const [f, setF] = useState<Settings>(initial);
   const [saved, setSaved] = useState<Settings>(initial);   // what the database holds for the two sections below
-  // one update_club_settings at a time: two in flight could each write the other's older values
-  const settingsBusy = sec.location.busy || sec.hours.busy;
   const saveSettings = (which: "location" | "hours") => {
     const keys = which === "location" ? LOCATION_KEYS : HOURS_KEYS;
-    const v: Settings = { ...saved, ...pick(f, keys) };
-    return sec[which].run(() => createClient().rpc("update_club_settings", {
-      p_club: club.id, p_open: v.open, p_close: v.close === "24:00" ? "24:00:00" : v.close, p_slot: v.slot, p_min: v.min, p_max: v.max,
-      p_cutoff: v.cutoff, p_hold: v.hold, p_window: v.window, p_location: v.location,
-      p_town: v.town, p_lat: v.lat.trim() === "" ? null : Number(v.lat), p_lng: v.lng.trim() === "" ? null : Number(v.lng),
-    }), () => setSaved((s) => ({ ...s, ...pick(v, keys) })));
+    const v = f;
+    const call = which === "location"
+      ? () => createClient().rpc("set_club_location", {
+          p_club: club.id, p_location: v.location, p_town: v.town,
+          p_lat: v.lat.trim() === "" ? null : Number(v.lat), p_lng: v.lng.trim() === "" ? null : Number(v.lng),
+        })
+      : () => createClient().rpc("set_club_hours", {
+          p_club: club.id, p_open: v.open, p_close: v.close === "24:00" ? "24:00:00" : v.close, p_slot: v.slot, p_min: v.min, p_max: v.max,
+          p_cutoff: v.cutoff, p_hold: v.hold, p_window: v.window,
+        });
+    const sent = pick(v, keys);
+    return sec[which].run(call, () => setSaved((s) => ({ ...s, ...sent })));
   };
 
   return (
@@ -75,9 +80,9 @@ export default function ClubSettings({ club, courts, rules, staff, coaches, isAd
       {isAdmin && <AdminBasics club={club} sec={sec.admin} hasChecklist={!!readiness || !!onboarding} />}
       <ClubPhotos clubId={club.id} initial={media} />
       <ClubVenue club={club as unknown as VenueRow} />
-      <Location f={f} setF={setF} areas={areas} town={town} sec={sec.location} blocked={settingsBusy} dirty={changed(f, saved, LOCATION_KEYS)} save={() => saveSettings("location")} />
+      <Location f={f} setF={setF} areas={areas} town={town} sec={sec.location} blocked={sec.location.busy} dirty={changed(f, saved, LOCATION_KEYS)} save={() => saveSettings("location")} />
       {(readiness || onboarding) && <Contact club={club} sec={sec.contact} />}
-      <Hours f={f} setF={setF} sec={sec.hours} blocked={settingsBusy} dirty={changed(f, saved, HOURS_KEYS)} save={() => saveSettings("hours")} />
+      <Hours f={f} setF={setF} sec={sec.hours} blocked={sec.hours.busy} dirty={changed(f, saved, HOURS_KEYS)} save={() => saveSettings("hours")} />
       <Courts clubId={club.id} courts={courts} sports={sports} sec={sec.courts} />
       {/* the quick price set-up covers the SAVED opening hours, not hours still being edited */}
       <Prices clubId={club.id} courts={courts} rules={rules} sec={sec.prices} open={saved.open} close={saved.close} />
