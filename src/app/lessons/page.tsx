@@ -16,7 +16,7 @@ export default async function LessonsPage() {
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 p-5 pb-16 md:max-w-2xl lg:max-w-[720px]">
       <Link href="/" className="inline-flex min-h-11 items-center text-sm text-muted sm:min-h-0">‹ Home</Link>
       <h1 className="text-2xl font-semibold tracking-tight">My lessons</h1>
-      <MyLessons rows={(data ?? []) as MyLesson[]} />
+      <MyLessons rows={(data ?? []) as MyLesson[]} now={new Date().getTime()} />
     </main>
   );
 }

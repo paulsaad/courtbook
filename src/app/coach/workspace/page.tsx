@@ -40,7 +40,7 @@ export default async function CoachWorkspacePage({ searchParams }: { searchParam
     coachId: coach.id, coachSports: (coach.sports ?? []) as string[], blocked: !!coach.blocked_at, independent: !!coach.independent_at, lessons: (lessons ?? []) as WsData["lessons"],
     clients: (clients ?? []) as WsData["clients"], offerings: (offerings ?? []) as WsData["offerings"], quals: (quals ?? []) as WsData["quals"],
     rules: (rules ?? []) as WsData["rules"], excs: (excs ?? []) as WsData["excs"], clubs: (clubs ?? []) as WsData["clubs"],
-    money: ((money ?? []) as WsData["money"][]).at(0) ?? null, from, to,
+    money: ((money ?? []) as WsData["money"][]).at(0) ?? null, from, to, now: now.getTime(),
     sports: ref.sports.filter((s: { code: string; active: boolean }) => s.code !== "other" && s.active).map((s: { code: string; name_en: string }) => ({ code: s.code, name: s.name_en })),
   };
   return (

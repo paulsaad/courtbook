@@ -9,7 +9,7 @@ import { fmtDay, fmtTime, paidLabel, usd } from "@/lib/coaching";
 export type MyLesson = { lesson_id: string; starts_at: string; ends_at: string; kind: string; sport: string; status: string; coach_id: string; coach_name: string | null;
   place_club: string | null; place_text: string | null; price_usd: number; paid_usd: number };
 
-export default function MyLessons({ rows }: { rows: MyLesson[] }) {
+export default function MyLessons({ rows, now }: { rows: MyLesson[]; now: number }) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,7 @@ export default function MyLessons({ rows }: { rows: MyLesson[] }) {
       {rows.length === 0 ? <p className="card p-4 text-muted">No lessons. A coach who adds you as a client can link you with a code.</p> : (
         <ul className="flex flex-col gap-2" data-testid="my-lessons">
           {rows.map((l) => {
-            const start = new Date(l.starts_at), end = new Date(l.ends_at), future = end.getTime() > Date.now();
+            const start = new Date(l.starts_at), end = new Date(l.ends_at), future = end.getTime() > now;
             return (
               <li key={l.lesson_id} className={`card flex flex-col gap-1 p-4 ${l.status === "cancelled" ? "opacity-60" : ""}`}>
                 <b>{fmtDay(start)} · {fmtTime(start)}–{fmtTime(end)}</b>
