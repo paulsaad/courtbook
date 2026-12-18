@@ -1,0 +1,76 @@
+# Staging release (proposal, 18 Dec): one start for a whole stage's migrations instead of one backup and one apply per
+# migration started by hand. For each migration, in order: "Database backup (verified)" (staging, kept), its proof
+# (staging-backup-proof.py, c090), then "Staging database" apply of that migration with the backup as evidence and the
+# migration's own authorization phrase. Stops at the first refusal or failure (.github/scripts/staging-release.py).
+#
+# What it does NOT change: every started run is the existing workflow with its existing gates, and still waits for its
+# environment's approval (staging-backup, staging-db) on GitHub; this workflow holds no secret, never approves, and
+# never connects to a database. Paul still types each migration's own phrase (separated by ';'), once, at the start.
+name: Staging release
+run-name: "Staging release: ${{ inputs.migrations }} at ${{ inputs.expected_sha }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      migrations:
+        description: "The migrations to apply, in order, consecutive, e.g. '0160 0161' (each must be in a stage manifest)"
+        type: string
+        required: true
+      expected_sha:
+        description: "The full reviewed commit; this run must be started from the branch at exactly this commit"
+        type: string
+        required: true
+      confirm_ref:
+        description: "The staging project ref, exactly as 'Staging database: check' reports it"
+        type: string
+        required: true
+      authorizations:
+        description: "Each migration's own phrase from its manifest, in the same order, separated by ';' (e.g. 'apply 0160 … on staging; apply 0161 … on staging')"
+        type: string
+        required: true
+
+# One release at a time. Not the staging-shared-data group: the runs this starts join that group themselves.
+concurrency:
+  group: staging-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan (no network, no secret)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Inputs against this commit's manifests and migrations
+        env:
+          MIGRATIONS: ${{ inputs.migrations }}
+          AUTHORIZATIONS: ${{ inputs.authorizations }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          CONFIRM_REF: ${{ inputs.confirm_ref }}
+          HEAD_SHA: ${{ github.sha }}
+        run: python3 -I .github/scripts/staging-release.py plan
+  release:
+    name: Backup, prove, apply, one migration at a time
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350   # GitHub's limit is 6 h; each started run's approval wait counts
+    permissions:
+      contents: read
+      actions: write       # start db-backup.yml and staging-db.yml, read their runs and logs
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Release
+        env:
+          MIGRATIONS: ${{ inputs.migrations }}
+          AUTHORIZATIONS: ${{ inputs.authorizations }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          CONFIRM_REF: ${{ inputs.confirm_ref }}
+          HEAD_SHA: ${{ github.sha }}
+          REF: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -I .github/scripts/staging-release.py run
