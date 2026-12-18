@@ -130,7 +130,7 @@ export const API_SEGMENTS = new Set([
   // 16 Dec: self-service club registration (0150, #511: the one backend shared with the website)
   "my_club_applications", "my_club_application", "club_application_save", "club_application_submit", "club_application_withdraw", "claimable_clubs",
   // 16 Dec: club management from the phone (existing owner functions) + publish (0150)
-  "set_club_base_prices", "set_club_venue", "set_club_contact", "club_set_published", "update_club_settings",
+  "set_club_base_prices", "set_club_venue", "set_club_contact", "club_set_published", "update_club_settings", "set_club_hours", "set_club_location",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 

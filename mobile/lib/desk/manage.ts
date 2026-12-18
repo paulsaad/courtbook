@@ -114,6 +114,7 @@ export const CANCEL_NOTICE = { default: 6, max: 168 } as const;
 export function cutoffProblem(hours: number): string | null {
   return Number.isInteger(hours) && hours >= 0 && hours <= CANCEL_NOTICE.max ? null : WORDS.bad_cutoff;
 }
+const LOCATION_KEYS = ["location_url", "town_id", "lat", "lng"] as const;
 const SETTINGS = "open_time, close_time, slot_minutes, min_booking_minutes, max_booking_minutes, cancel_cutoff_hours, hold_minutes, booking_window_days, location_url, town_id, lat, lng";
 const one = (c: RpcClient, t: string, cols: string, club: string) =>
   (table(c, t).select(cols).eq("id", club) as unknown as { order(c: string): PromiseLike<{ data: unknown; error: unknown }> }).order("id");
@@ -122,6 +123,16 @@ export async function saveSettings(c: RpcClient, club: string, patch: Partial<Cl
   if (!cur.ok) return cur;
   if (!cur.value) return refused({ message: "forbidden" });
   const s = { ...cur.value, ...patch };
+  // s11 (0157, 18 Dec): each section is written by its own server call, which locks the club and keeps the OTHER
+  // section's current values, so a stale read here can never overwrite the location while saving the rules, or the reverse.
+  const keys = Object.keys(patch);
+  if (keys.length && keys.every((k) => (LOCATION_KEYS as readonly string[]).includes(k))) {
+    return guard(() => c.rpc("set_club_location", { p_club: club, p_location: s.location_url, p_town: s.town_id, p_lat: s.lat, p_lng: s.lng }), () => null);
+  }
+  if (keys.length && keys.every((k) => !(LOCATION_KEYS as readonly string[]).includes(k))) {
+    return guard(() => c.rpc("set_club_hours", { p_club: club, p_open: s.open_time, p_close: s.close_time, p_slot: s.slot_minutes, p_min: s.min_booking_minutes,
+      p_max: s.max_booking_minutes, p_cutoff: s.cancel_cutoff_hours, p_hold: s.hold_minutes, p_window: s.booking_window_days }), () => null);
+  }
   return guard(() => c.rpc("update_club_settings", { p_club: club, p_open: s.open_time, p_close: s.close_time, p_slot: s.slot_minutes, p_min: s.min_booking_minutes,
     p_max: s.max_booking_minutes, p_cutoff: s.cancel_cutoff_hours, p_hold: s.hold_minutes, p_window: s.booking_window_days, p_location: s.location_url,
     p_town: s.town_id, p_lat: s.lat, p_lng: s.lng }), () => null);

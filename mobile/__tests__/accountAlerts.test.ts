@@ -83,3 +83,13 @@ describe("18 Dec: administrator-only notices open their website page", () => {
     expect(noticeTarget({ kind: "something_new", match_id: null }, SITE2)).toBeNull();
   });
 });
+
+describe("s11 (0157): photo decisions are pushed in the account category", () => {
+  it("open Profile from a push, as the Bell row does; another account's opens Home", () => {
+    for (const k of ["photo_approved", "photo_declined"]) {
+      expect(pushTarget(parsePush(n({ k })), ME)).toEqual({ pathname: "/profile" });
+      expect(noticeTarget({ kind: k, match_id: null })).toMatchObject({ pathname: "/profile" });
+      expect(pushTarget(parsePush(n({ k, p: OTHER })), ME)).toEqual({ pathname: "/" });
+    }
+  });
+});
