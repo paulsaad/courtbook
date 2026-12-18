@@ -8,7 +8,8 @@
 // expired and whose profile Apple marks ACTIVE. Ad hoc or development credentials (the test-phone
 // builds) do not count. Missing, expired or the wrong kind: refused here, before a build is spent.
 // Usage: node eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging|closedtest]
-// (closedtest: Android only, the live package, so it is signed with the live app's upload key: one signing line on Play)
+// (closedtest: the live package on the staging database; Android is signed with the live app's upload key, one signing line
+// on Play; iOS (18 Dec, TestFlight) with the live app's App Store credentials, like pilot)
 const [bundleId, platform, appName = ""] = process.argv.slice(2);
 const token = process.env.EXPO_TOKEN;
 if (!bundleId || !["android", "ios"].includes(platform) || !["", "live", "pilot", "staging", "closedtest"].includes(appName) || !token) {
@@ -76,7 +77,7 @@ if ((platform === "android" ? android : iosAll).length === 0) {
 // that value in either case and nothing else (expired, invalid, empty, padded or missing: refused).
 const profileActive = (status) => typeof status === "string" && status.toLowerCase() === "active";
 
-if (platform === "ios" && appName === "pilot") {
+if (platform === "ios" && (appName === "pilot" || appName === "closedtest")) {
   const now = Date.now();
   const valid = (d) => typeof d === "string" && Number.isFinite(Date.parse(d)) && Date.parse(d) > now;
   const appStore = ios.filter((b) => b.iosDistributionType === "APP_STORE");
@@ -86,10 +87,10 @@ if (platform === "ios" && appName === "pilot") {
     const why = appStore.length === 0
       ? `none of type APP_STORE (found: ${[...new Set(ios.map((b) => b.iosDistributionType))].join(", ")})`
       : "the APP_STORE certificate or provisioning profile has expired or is not active";
-    console.log(`::error::The iOS pilot (App Store / TestFlight) build needs valid App Store distribution credentials in EAS for ${bundleId}: ${why}. Nothing was built.`);
+    console.log(`::error::The iOS ${appName} (App Store / TestFlight) build needs valid App Store distribution credentials in EAS for ${bundleId}: ${why}. Nothing was built.`);
     process.exit(1);
   }
-  console.log(`iOS pilot: App Store distribution credentials valid (${usable.length}).`);
+  console.log(`iOS ${appName}: App Store distribution credentials valid (${usable.length}).`);
 }
 
 // WS2 (10 Dec, after #22): the profile EAS will sign with must already carry what the app needs. Applies to the named
@@ -97,10 +98,10 @@ if (platform === "ios" && appName === "pilot") {
 // written by the workflow to IOS_REQUIRED_ENTITLEMENTS_FILE. Missing file → refused (never "no requirement").
 if (platform === "ios" && appName) {
   const TEAM = "28GH75WDR6";
-  const BUNDLES = { live: "app.matchslot.mobile", pilot: "app.matchslot.mobile", staging: "app.matchslot.mobile.staging" };
+  const BUNDLES = { live: "app.matchslot.mobile", pilot: "app.matchslot.mobile", closedtest: "app.matchslot.mobile", staging: "app.matchslot.mobile.staging" };
   // The distribution EAS will sign for comes from the profile in eas.json (internal → AD_HOC, store/absent → APP_STORE),
   // not from this script's idea of the app (review 10 Dec: check the profile EAS will actually use).
-  const PROFILE_OF = { live: "preview", pilot: "pilot", staging: "staging" };
+  const PROFILE_OF = { live: "preview", pilot: "pilot", closedtest: "closedtest", staging: "staging" };
   let distribution;
   try {
     const eas = JSON.parse(readFileSync(new URL("../../mobile/eas.json", import.meta.url), "utf8"));

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       app:
-        description: "Which app: live (CourtBook test phones, APK), pilot (CourtBook for Google Play closed testing, app bundle; live database), staging (CourtBook Staging, staging database) or closedtest (Android only: the live package on the STAGING database, for the Play closed-testing track only; never promoted to production)"
+        description: "Which app: live (CourtBook test phones, APK), pilot (CourtBook for Google Play closed testing, app bundle; live database), staging (CourtBook Staging, staging database) or closedtest (the live package on the STAGING database: Android for the Play closed-testing track, iOS for TestFlight; never promoted to production or submitted for App Store review)"
         type: choice
         options: ["live", "pilot", "staging", "closedtest"]
         default: "live"
@@ -85,9 +85,6 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: The closed test is Android only (Google Play closed testing)
-        if: inputs.app == 'closedtest' && inputs.platform != 'android'
-        run: echo "::error::The closed test (live package on the staging database) is built for Android only. Nothing was built."; exit 1
       - name: App, branch and secret placement
         env:
           APP: ${{ inputs.app }}
@@ -265,6 +262,10 @@ jobs:
           echo "Open expo.dev, go to the courtbook project, then Builds."
           if [ "${{ inputs.app }}" = pilot ] && [ "${{ inputs.platform }}" = ios ]; then
             echo "Pilot (iOS): an App Store build for TestFlight. Upload it to App Store Connect (eas submit or Transporter) when approved."
+            echo "Nothing is sent to Apple by this workflow."
+          elif [ "${{ inputs.app }}" = closedtest ] && [ "${{ inputs.platform }}" = ios ]; then
+            echo "CLOSED TEST (iOS): the live bundle app.matchslot.mobile on the STAGING database, for TestFlight ONLY. Upload it to App Store Connect by hand (Transporter, or eas submit when approved),"
+            echo "give testers access in TestFlight only, and NEVER submit this build for App Store review: the App Store release is a separate production-profile build (docs/release/091/STORE-091.md §3)."
             echo "Nothing is sent to Apple by this workflow."
           elif [ "${{ inputs.app }}" = closedtest ]; then
             echo "CLOSED TEST (Android): the live package on the STAGING database. Upload the .aab by hand ONLY to Play Console > Test and release > Closed testing,"

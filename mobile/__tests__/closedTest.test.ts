@@ -1,6 +1,7 @@
 /**
  * Paul (16 Dec, architecture approved for preparation only): Google Play closed testing = the live app's identity
- * (app.matchslot.mobile) on the STAGING database, Android only, profile and native update channel "closedtest".
+ * (app.matchslot.mobile) on the STAGING database, Android (Play closed testing) and iOS (TestFlight, 18 Dec), profile and native
+ * update channel "closedtest".
  * Two independent locks, each tested over every combination:
  *   build guard (config/buildGuard.js): profile × package × database × platform;
  *   the app at start (lib/variant.ts checkConnection): package × database × native channel.
@@ -29,10 +30,10 @@ describe("build guard: every profile × app variant × database × platform", ()
     "staging|staging|staging|android", "staging|staging|staging|ios",
     "preview|live|live|android", "preview|live|live|ios", "pilot|live|live|android", "pilot|live|live|ios",
     "production|live|live|android", "production|live|live|ios",
-    "closedtest|live|staging|android",
+    "closedtest|live|staging|android", "closedtest|live|staging|ios",   // iOS: TestFlight (18 Dec)
     // the closed test builds with the staging app's EAS environment, which holds APP_VARIANT=staging: ignored for this
     // profile (app.config.ts builds the live package; checkResolvedConfig enforces it, tested below)
-    "closedtest|staging|staging|android",
+    "closedtest|staging|staging|android", "closedtest|staging|staging|ios",
   ]);
   for (const profile of ["staging", "preview", "pilot", "production", "closedtest"]) {
     for (const variant of ["staging", "live"]) {
@@ -49,9 +50,13 @@ describe("build guard: every profile × app variant × database × platform", ()
       }
     }
   }
-  test("closedtest: no feature switch, and the resolved package must be the live one", () => {
-    for (const sw of ["EXPO_PUBLIC_PUSH", "EXPO_PUBLIC_PHOTO_UPLOADS", "EXPO_PUBLIC_FEE_PAYMENTS"]) {
-      expect(build({ EAS_BUILD_PROFILE: "closedtest", EAS_BUILD_PLATFORM: "android", EXPO_PUBLIC_SUPABASE_URL: staging, [sw]: "1" })).toMatch(/does not approve/);
+  test("closedtest (18 Dec): photos approved for it, push inert (channel gate), payments refused; the resolved package must be the live one", () => {
+    for (const platform of ["android", "ios"]) {
+      const env = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "closedtest", EAS_BUILD_PLATFORM: platform, EXPO_PUBLIC_SUPABASE_URL: staging };
+      const real = (e: Record<string, string>) => { try { return guard.checkBuildEnv(e) ?? "allowed"; } catch (x) { return (x as Error).message; } };   // this tree's requirements
+      expect(real({ ...env, EXPO_PUBLIC_PHOTO_UPLOADS: "1" })).toBe("allowed");
+      expect(real({ ...env, EXPO_PUBLIC_PUSH: "1" })).toBe("allowed");   // off in the app on the closedtest channel
+      expect(real({ ...env, EXPO_PUBLIC_FEE_PAYMENTS: "1" })).toMatch(/forbids|does not approve/);
     }
     const cfg = { ios: { bundleIdentifier: BUNDLE_ID.production }, android: { package: BUNDLE_ID.staging }, version: "0.9.0", runtimeVersion: { policy: "appVersion" } };
     expect(() => guard.checkResolvedConfig(cfg, { EAS_BUILD: "true", EAS_BUILD_PROFILE: "closedtest" }, "0.9.0", {})).toThrow(/must build Android package app\.matchslot\.mobile/);

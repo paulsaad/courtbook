@@ -49,6 +49,15 @@ check "iOS pilot: App Store credentials found among others accepted" "$(run ios 
 fixture "[]"
 check "iOS pilot: no iOS credentials at all refused" "$(run ios pilot)" 1
 check "Android pilot: unchanged, the keystore is enough" "$(run android pilot)" 0
+# 18 Dec: the iOS closed test (TestFlight) signs like the pilot: the live bundle's App Store credentials
+fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
+check "iOS closedtest: valid App Store credentials accepted" "$(run ios closedtest)" 0
+fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE)]"
+check "iOS closedtest: only ad hoc credentials refused" "$(run ios closedtest)" 1
+fixture "[$(cred APP_STORE $PAST $FUTURE ACTIVE)]"
+check "iOS closedtest: expired App Store certificate refused" "$(run ios closedtest)" 1
+fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
+check "iOS closedtest: the staging bundle is refused" "$(BUNDLE=app.matchslot.mobile.staging run ios closedtest)" 1
 check "an unknown app name is a usage error" "$(run ios store)" 2
 
 # --- WS2 (10 Dec): the profile's content is checked against the app (build #22 failed in Xcode for want of this) ---
