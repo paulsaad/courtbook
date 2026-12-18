@@ -7,7 +7,7 @@ import * as SecureStore from "expo-secure-store";
  * an account type. The flag is device-wide and holds no personal data. Someone already signed in never sees it.
  */
 const KEY = "intro-choice-seen-v1";
-export type IntroChoice = "player" | "club_owner" | "sign_in";
+export type IntroChoice = "player" | "coach" | "club_owner" | "sign_in";
 
 export function useIntroSeen(signedIn: boolean | null) {
   const [seen, setSeen] = useState<boolean | null>(null);   // null: not read yet (never shown while unknown)

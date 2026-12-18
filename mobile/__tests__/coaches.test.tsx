@@ -22,6 +22,8 @@ import Coach, { AVAILABILITY_NOTE, NO_NUMBER, OPEN_FAILED } from "../app/coaches
 import { ClubCoachesLink } from "../components/ClubCoachesLink";
 
 const rpc = supabase.rpc as jest.Mock;
+/** A server before s12: no coach_search (the directory answers); 18 Dec. */
+const directoryOnly = (data: unknown) => rpc.mockImplementation(async (fn: string) => fn === "coach_search" ? { data: null, error: { code: "PGRST202", message: "Could not find the function" } } : { data, error: null });
 const from = supabase.from as jest.Mock;
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 function wrap(ui: ReactNode) {
@@ -104,14 +106,14 @@ describe("the directory", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
   it("lists coaches with sports, club, town and price; a row opens the coach for that club", async () => {
-    rpc.mockResolvedValue({ data: [row({}), row({ coach_id: "k2", name: null, club_id: "c2", club_name: "Tripoli Courts", town: null, price_usd: 30, sports: ["tennis"] })], error: null });
+    directoryOnly([row({}), row({ coach_id: "k2", name: null, club_id: "c2", club_name: "Tripoli Courts", town: null, price_usd: 30, sports: ["tennis"] })]);
     await render(wrap(<Coaches />));
     expect(await screen.findByText("Rami Khoury")).toBeTruthy();
     expect(rpc).toHaveBeenCalledWith("coaches_directory");
     expect(screen.getByText("Batroun Padel Club · Batroun")).toBeTruthy();
     expect(screen.getByText("Coach")).toBeTruthy();                 // a coach without a name
     expect(screen.getByText("$30/h")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("coach-k1-c1"));
+    fireEvent.press(screen.getByTestId("coach-k1"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/coaches/[id]", params: { id: "k1", club: "c1" } });
   });
   it("?club= shows only that club's coaches", async () => {
@@ -120,6 +122,52 @@ describe("the directory", () => {
     await render(wrap(<Coaches />));
     expect(await screen.findByText("Lea")).toBeTruthy();
     expect(screen.queryByText("Rami Khoury")).toBeNull();
+  });
+  it("18 Dec (s12): one row per coach with every place; an independent coach opens without a club", async () => {
+    directoryOnly([row({}), row({ club_id: "c2", club_name: "Tripoli Courts", town: "Tripoli" }),
+      row({ coach_id: "k3", name: "Nour", club_id: null, club_name: null, club_slug: null, town: "Koura", price_usd: null, sports: ["tennis"], levels: ["advanced"] })]);
+    await render(wrap(<Coaches />));
+    expect(await screen.findByText("Batroun Padel Club · Batroun · Tripoli Courts · Tripoli")).toBeTruthy();
+    expect(screen.getAllByText("Rami Khoury")).toHaveLength(1);
+    expect(screen.getByText("Independent · Koura")).toBeTruthy();
+    expect(screen.getByText("Price on request")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("coach-k3"));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/coaches/[id]", params: { id: "k3" } });
+  });
+  it("18 Dec: search by town, then filters (independent, level, price); Clear shows all again", async () => {
+    directoryOnly([row({ price_usd: 40, levels: ["beginner"] }),
+      row({ coach_id: "k3", name: "Nour", club_id: null, club_name: null, club_slug: null, town: "Koura", price_usd: 20, sports: ["tennis"], levels: ["advanced"] })]);
+    await render(wrap(<Coaches />));
+    await screen.findByText("Nour");
+    await act(async () => { fireEvent.changeText(screen.getByTestId("coach-search"), "kour"); });
+    expect(screen.queryByText("Rami Khoury")).toBeNull();
+    expect(screen.getByText("Nour")).toBeTruthy();
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-clear")); });
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-kind-club")); });
+    expect(screen.queryByText("Nour")).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-kind-club")); });
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-price-30")); });
+    expect(screen.queryByText("Rami Khoury")).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-level-beginner")); });
+    expect(screen.getByText("No coach matches")).toBeTruthy();
+  });
+  it("s12 coach_search: one row per coach, From the cheapest lesson, group lessons filter, search by district", async () => {
+    rpc.mockImplementation(async (fn: string) => fn !== "coach_search" ? { data: [], error: null } : { data: [
+      { coach_id: "k1", name: "Rami Khoury", sports: ["padel"], levels: ["beginner"], price_usd: 40, from_usd: "25.00", group_lessons: true, town: "Tripoli", district: "Tripoli",
+        governorate: "North", independent: true, clubs: [{ id: "c1", name: "Batroun Padel Club", slug: "b" }], whatsapp: null, profile_id: "p1", photo_version: null },
+      { coach_id: "k2", name: "Lea", sports: ["tennis"], levels: ["advanced"], price_usd: 30, from_usd: null, group_lessons: false, town: "Zgharta", district: "Zgharta",
+        governorate: "North", independent: true, clubs: [], whatsapp: null, profile_id: "p2", photo_version: null }], error: null });
+    await render(wrap(<Coaches />));
+    expect(await screen.findByText("Independent · Tripoli · Batroun Padel Club")).toBeTruthy();
+    expect(screen.getByText("From $25")).toBeTruthy();
+    expect(screen.getByText("$30/h")).toBeTruthy();
+    expect(rpc).toHaveBeenCalledWith("coach_search", { p_sport: null, p_level: null, p_governorate: null, p_district: null, p_max_price: null, p_query: null });
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-group")); });
+    expect(screen.queryByText("Lea")).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-group")); });
+    await act(async () => { fireEvent.changeText(screen.getByTestId("coach-search"), "zghar"); });
+    expect(screen.queryByText("Rami Khoury")).toBeNull();
+    expect(screen.getByText("Lea")).toBeTruthy();
   });
   it("none: an empty state, not a blank screen", async () => {
     rpc.mockResolvedValue({ data: [], error: null });

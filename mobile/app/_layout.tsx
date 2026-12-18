@@ -101,6 +101,13 @@ export function Shell() {
               <Stack.Screen name="register-club" options={{ title: "Register a club" }} />
               <Stack.Screen name="club-applications/index" options={{ title: "Club applications" }} />
               <Stack.Screen name="club-applications/[id]" options={{ title: "Application" }} />
+              <Stack.Screen name="register-coach" options={{ title: "Become a coach" }} />
+              <Stack.Screen name="coach-ws" options={{ headerShown: false }} />
+              <Stack.Screen name="coach-lesson/[id]" options={{ title: "Lesson" }} />
+              <Stack.Screen name="coach-lesson/edit" options={{ title: "Lesson" }} />
+              <Stack.Screen name="lesson-chat/[id]" options={{ title: "Lesson chat" }} />
+              <Stack.Screen name="coach-client/[id]" options={{ title: "Client" }} />
+              <Stack.Screen name="my-lessons" options={{ title: "My lessons" }} />
               <Stack.Screen name="desk" options={{ headerShown: false }} />   {/* club mode (0.9.0 Track B): its own stack */}
             </Stack>
             </BehindCover>

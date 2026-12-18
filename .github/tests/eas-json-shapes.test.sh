@@ -5,7 +5,8 @@
 # The filters are read from the workflow file itself, so the test always checks what the workflow really runs.
 # Shapes (eas-cli 28.1.1 source; printJsonOnlyOutput drops nulls and __typename):
 #   eas update --json                  → [ {id, createdAt, group, branch, message, runtimeVersion, platform, …} ]
-#   eas update:view <group> --json     → the same list (plus signed file URLs)
+#   eas update:view <group> --json     → the same list (plus signed file URLs): createdAt, raw message, gitCommitHash.
+#                                          The order check reads time and commit HERE (17 Dec night, run #76)
 #   eas update:republish … --json      → the raw UpdateFragment list: {id, group, platform, runtime{…}, branch{id,name}, …}
 #   eas update:list --branch … --json  → {name, id, currentPage: [ {message, runtimeVersion, isRollBackToEmbedded,
 #                                          group, platforms, …} ]}   (no createdAt: the time is inside message)

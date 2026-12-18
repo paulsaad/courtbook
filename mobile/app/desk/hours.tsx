@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { useToday } from "../../lib/days";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -74,6 +75,7 @@ function Hours() {
   };
 
   return (
+    <KeyboardAware>
     <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-hours">
       {d.useSample ? <SampleBanner /> : null}
       {!canEdit ? <Card><Text variant="secondary">Managers and owners change the hours. You can see them here.</Text></Card> : null}
@@ -156,6 +158,7 @@ function Hours() {
         )) : <View style={{ padding: space.lg }}><Text variant="secondary">None. Every future booking is inside the hours.</Text></View>}
       </Card>
     </ScrollView>
+    </KeyboardAware>
   );
 }
 

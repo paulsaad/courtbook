@@ -1,0 +1,31 @@
+{
+  "_what": "Stage s12 after stage s11 (0156-0158, backend-manifest-0156.json): 0159 independent coaching platform (applications, independent listing, offerings, qualifications, personal hours, private clients with hashed rate-limited link codes, lessons with a coach+time exclusion constraint and capacity, booking link under a row lock, participants with historical prices and payment records, server totals that never hide collected money, retention without names), 0160 lesson chat (unread, report, block, admin hide), Lessons push preference, coaching e-mails, block/suspension/closing lifecycle, search and public profile, lesson and coach photos, 0161 its final hardening (326 client functions). Release candidate cand/092-rc (accepted 18 Dec); in the staging workflow; each file applies only with its phrase, after a verified backup; NOT authorized.",
+  "base": "0158",
+  "files": [
+    {
+      "migration": "supabase/migrations/0159_coaching_platform.sql",
+      "sha256": "5049601f6313279ded13a31ef99afead1897c0541ada6b570cc151427e577d14",
+      "preflight": "supabase/live/c090_0159_preflight.sql",
+      "postcheck": "supabase/live/c090_0159_postcheck.sql",
+      "authorize": "apply 0159 coaching platform on staging"
+    },
+    {
+      "migration": "supabase/migrations/0160_coaching_chat_lifecycle.sql",
+      "sha256": "8984a49afc344f706d0d0d97cc5e5b9af5beaf016a1ff1bf30e2e1f1178e9bd1",
+      "preflight": "supabase/live/c090_0160_preflight.sql",
+      "postcheck": "supabase/live/c090_0160_postcheck.sql",
+      "authorize": "apply 0160 coaching chat and lifecycle on staging"
+    },
+    {
+      "migration": "supabase/migrations/0161_s12_internal_helper_grants.sql",
+      "sha256": "543a09e5f6341d9ca19f3c504aa8d3604339ae204f0864b054f9b16474cee16b",
+      "preflight": "supabase/live/c090_0161_preflight.sql",
+      "postcheck": "supabase/live/c090_0161_postcheck.sql",
+      "authorize": "apply 0161 s12 final hardening on staging"
+    }
+  ],
+  "schema": {
+    "before": "c36a051bf96d628685ab6358bbebdd45",
+    "after_local_build": "abcb258d2813450fd3e46e0cb181fd93"
+  }
+}

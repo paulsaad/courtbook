@@ -74,7 +74,10 @@ def main():
             {k: v for k, v in A["meta"].items() if "updates" in k})
         icon = A["meta_res"].get("com.google.firebase.messaging.default_notification_icon")
         chk(f"N8 {name}: notification icon: either unset (pending approval) or the gated monochrome resource", icon in (None, "@drawable/notification_icon"), icon)
-    chk("N9 channels: exactly messages, games, bookings, each with a name and a description", [c[0] for c in channels] == ["messages", "games", "bookings"], channels)
+    # 17-18 Dec (#514, s11 0157): a fourth channel, 'account', for club application and photo decisions (created at launch
+    # by JavaScript, so it reaches the installed builds by update; the sender maps "You have an account update." to it)
+    chk("N9 channels: exactly messages, games, bookings, account, lessons (s12), each with a name and a description",
+        [c[0] for c in channels] == ["messages", "games", "bookings", "account", "lessons"] and all(c[1] and c[2] for c in channels), channels)
     chk("N10 iOS badge: no plugin option turns badges off; the permission request asks for badges", "allowBadge: true" in (MOBILE / "lib/push/native.ts").read_text())
     chk("N11 expo-notifications library declares POST_NOTIFICATIONS and its FCM service", "POST_NOTIFICATIONS" in lib_man and "ExpoFirebaseMessagingService" in lib_man)
     chk("N12 enableBackgroundRemoteNotifications is false (iOS best effort: the badge comes from the push itself)", notif.get("enableBackgroundRemoteNotifications") is False)
