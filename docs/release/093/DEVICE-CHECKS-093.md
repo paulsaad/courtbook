@@ -1,0 +1,49 @@
+# MatchSlot 19 Dec — one device session (Android build 4 + iPhone build 5, after the s12 update)
+
+Only what is new or corrected. Booking, matchmaking, club and earlier accepted flows are **not** repeated.
+Two phones, two accounts: **A** (player who becomes a coach) and **B** (player / client). Write ✔ or ✘ and a screenshot for ✘.
+
+## 0. Update installed (both phones)
+0.1 Open the app, close it fully, open again. Profile → About this app: new Update ID, Published today, Commit = R12's first 8 characters.
+
+## 1. Profile photo (s12; real screening)
+1.1 B, Profile → tap the avatar. See "Use a photo suitable for everyone to see." and "By adding a photo, you agree to our Photo rules."
+1.2 Tap **Photo rules**: the full rules open in place. Tap again: they close.
+1.3 Tap **Add photo** → choose a normal photo of yourself → drag/pinch → **Use photo**. See "Saving…", then the sheet closes and the
+    new photo shows. No other message.
+1.4 Open the sheet again: the two lines are gone; buttons **Change photo** / **Remove photo**.
+1.5 Change photo with a heavily zoomed crop (pinch to the maximum). The saved photo is sharp at the size shown.
+1.6 Change photo with an unsuitable picture (e.g. a picture of a weapon or a drawing that breaks the rules). See "This photo can't be used.
+    Your current photo hasn't changed." and the previous photo stays.
+1.7 Airplane mode, Change photo → choose → Use photo: an offline message; the current photo stays. Airplane mode off.
+1.8 A sees B's photo where they share a game or lesson. Remove photo (confirm): B shows initials on both phones.
+1.9 Repeat 1.1–1.4 on the other platform (iPhone ↔ Android).
+
+## 2. Coaching (s12)
+2.1 A: Profile → Become a coach → fill and send. Main/admin approves on the website. A gets a notice (and a push, if push is on).
+2.2 A: Coach workspace → Clients → add "Test client" → Link code. B: enter the code → linked.
+2.3 A: Calendar → new group lesson today (capacity 2), add B. B: Profile → My lessons shows it.
+2.4 A: create a second lesson overlapping the first → "This time overlaps another of your lessons."
+2.5 A: open the lesson → mark B present → record a payment (cash). Money shows it; the amount paid can't exceed the price.
+2.6 B: My lessons → Message the coach → send. A sees the unread mark on the lesson chat; opening it clears the mark.
+2.7 A: change the lesson time → B gets "lesson update". A: cancel the lesson → B sees it cancelled.
+2.8 B: Home → Find a coach → filter by sport → A is listed (photo, price, hours).
+
+## 3. Push (only after Paul's separate push GO and `push_switch_on`)
+3.1 Each phone allows notifications when asked. Settings → Notifications shows Messages, Games, Bookings, Lessons switches.
+3.2 App **open**: B sends A a game chat message → in-app banner, no duplicate system notification.
+3.3 App **in background**: repeat → one system notification; tap → that chat opens.
+3.4 App **closed** (swiped away): repeat → notification; tap → the app opens on that chat.
+3.5 Lessons: 2.7 again with B's app closed → "You have a lesson update."; tap → My lessons.
+3.6 Bookings: B books and cancels a test court → booking notifications; tap → the booking.
+3.7 Turn **Lessons** off on B → repeat 3.5 → no notification (the Bell still shows it).
+3.8 Badge: after reading everything, the app icon badge clears (iPhone; Android launcher dot).
+3.9 Sign out on B → A sends a message → B's phone gets nothing. Sign in as another account on B → still nothing for the old account.
+3.10 Same platform pair reversed (each test once per platform is enough: 3.2–3.4 on both, 3.5–3.9 on one each).
+
+## 4. Corrected defects
+None found tonight that need a device check. If Main or Aux corrects one before the session, it is added here with its row.
+
+## Stop rules
+- Anything that loses a photo, shows another person's data, or notifies a signed-out account: stop and report.
+- A wrong text or layout: note it, continue.
