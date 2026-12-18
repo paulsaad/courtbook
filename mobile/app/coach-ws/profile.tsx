@@ -12,7 +12,7 @@ import { Card, Row, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
 import { TZ } from "../../components/coach/LessonRow";
 import { useSession } from "../../lib/session";
-import { addDayOff, readHours, readMyCoach, saveHours, setListed, type Done, type HourRule } from "../../lib/coach/api";
+import { readHours, readMyCoach, saveHours, setDayOff, setListed, type Done, type HourRule } from "../../lib/coach/api";
 import { coachKey } from "./_layout";
 import { space } from "../../lib/theme";
 
@@ -23,12 +23,13 @@ export default function CoachProfile() {
   const uid = session.status === "signed-in" ? session.session.user.id : "";
   const qc = useQueryClient();
   const me = useQuery({ queryKey: coachKey(uid), queryFn: async () => { const r = await readMyCoach(); if (!r.ok) throw new Error(r.text); return r.value; } });
-  const hours = useQuery({ queryKey: ["coach-hours"], queryFn: async () => { const r = await readHours(); if (!r.ok) throw new Error(r.text); return r.value; } });
+  const coachId = me.data?.coach_id ?? null;
+  const hours = useQuery({ queryKey: ["coach-hours", coachId], enabled: !!coachId, queryFn: async () => { const r = await readHours(coachId!); if (!r.ok) throw new Error(r.text); return r.value; } });
   const [week, setWeek] = useState<(HourRule | null)[] | null>(null);
   const [out, setOut] = useState<Record<string, Done | null>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const today = useToday(TZ);
-  const [off, setOff] = useState({ date: shiftDate(today, 1), note: "" });
+  const [off, setOff] = useState({ date: shiftDate(today, 1) });
   useEffect(() => { if (hours.data && !week) setWeek(DAYS.map((_, i) => hours.data!.find((h) => h.weekday === i) ?? null)); }, [hours.data, week]);
   const run = async (part: string, f: () => Promise<Done>) => { if (busy) return; setBusy(part); try { const r = await f(); setOut((o) => ({ ...o, [part]: r })); return r; } finally { setBusy(null); } };
   if (me.isPending) return <Loading label="Loading" />;
@@ -40,7 +41,7 @@ export default function CoachProfile() {
         <Card>
           <Text variant="label" testID="coach-listed-state">{c.status === "paused" || !c.listed ? "Paused: players don't see you" : "Listed: players can find you"}</Text>
           <Button variant="secondary" label={c.listed ? "Pause my listing" : "List me again"} busy={busy === "listed"}
-            onPress={() => void run("listed", () => setListed(!c.listed)).then((r) => { if (r?.ok) void qc.invalidateQueries({ queryKey: coachKey(uid) }); })} testID="coach-listed-toggle" />
+            onPress={() => void run("listed", () => setListed(c.coach_id, !c.listed)).then((r) => { if (r?.ok) void qc.invalidateQueries({ queryKey: coachKey(uid) }); })} testID="coach-listed-toggle" />
           <Outcome done={out.listed ?? null} />
         </Card>
       ) : null}
@@ -76,10 +77,9 @@ export default function CoachProfile() {
       <SectionTitle>Day off</SectionTitle>
       <Group>
         <Field label="Date (YYYY-MM-DD)" value={off.date} onChangeText={(t) => setOff({ ...off, date: t })} maxLength={10} testID="off-date" />
-        <Field label="Note for yourself (optional)" value={off.note} onChangeText={(t) => setOff({ ...off, note: t })} maxLength={120} />
         <Outcome done={out.off ?? null} testID="off-outcome" />
         <Button variant="secondary" label="Add day off" busy={busy === "off"} disabled={busy !== null && busy !== "off"} testID="off-save"
-          onPress={() => { if (!/^\d{4}-\d{2}-\d{2}$/.test(off.date) || off.date < today) { setOut((o) => ({ ...o, off: { ok: false, code: "local", text: "Choose today or a later date." } })); return; } void run("off", () => addDayOff(off.date, off.note)); }} />
+          onPress={() => { if (!/^\d{4}-\d{2}-\d{2}$/.test(off.date) || off.date < today) { setOut((o) => ({ ...o, off: { ok: false, code: "local", text: "Choose today or a later date." } })); return; } void run("off", () => setDayOff(off.date)); }} />
       </Group>
     </ScrollView>
   );

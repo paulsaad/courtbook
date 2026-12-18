@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Alert, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { clubLocalToUtc, hhmm} from "@shared/time";
@@ -13,14 +13,14 @@ import { Loading } from "../../components/StateView";
 import { TZ } from "../../components/coach/LessonRow";
 import { useSports } from "../../lib/sports";
 import {
-  createLesson, newRequestId, readApplicationOfferings, readClients, readLesson, updateLesson, usd, type LessonInput, type LessonKind,
+  addParticipant, removeParticipant, createLesson, readApplicationOfferings, readClients, readLesson, updateLesson, usd, type LessonInput, type LessonKind,
 } from "../../lib/coach/api";
 import { color, space } from "../../lib/theme";
 
 /**
  * New or changed lesson (coach-managed; a future player request becomes a lesson through the same server call). The
- * server refuses overlaps with the coach's other lessons, a full group, a past start and a stale screen; hours and days
- * off only ask for a confirmation. Its words are shown as they come.
+ * server (Main's s12, 0159) refuses overlaps with the coach's other lessons, a full group, a past start and a stale
+ * screen; its words are shown as they come. Changing who takes part goes through add/remove participant, one by one.
  */
 export default function LessonEdit() {
   const p = useLocalSearchParams<{ id?: string; date?: string; client?: string }>();
@@ -49,7 +49,6 @@ function Form({ lesson, date, client }: { lesson: import("../../lib/coach/api").
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [request] = useState(newRequestId);
   const shown = useMemo(() => (clients.data ?? []).filter((c) => !q.trim() || c.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 20), [clients.data, q]);
   // the coach's own lesson types fill the length and price; they can be changed for this lesson
   const offer = (offers.data ?? []).find((o) => o.kind === kind && o.sport === sport);
@@ -71,18 +70,22 @@ function Form({ lesson, date, client }: { lesson: import("../../lib/coach/api").
     return { kind, sport, start: clubLocalToUtc(day, time, TZ).toISOString(), minutes: m, capacity: cap, place_club_id: lesson?.place_club_id ?? null,
       place_text: place.trim() || null, note: note.trim() || null, participants: parts };
   };
-  const save = async (confirmOutside: boolean) => {
+  const save = async () => {
     const v = input(); if (typeof v === "string") { setProblem(v); return; }
+    if (!lesson && v.participants.some((x) => x.price_cents !== v.participants[0].price_cents)) { setProblem("A new lesson has one price for everyone; change a client's price after saving."); return; }
     setBusy(true); setProblem(null);
     try {
-      const r = lesson ? await updateLesson(lesson.id, lesson.rev, v, confirmOutside) : await createLesson(request, v, confirmOutside);
+      const r = lesson ? await updateLesson(lesson.id, lesson.rev, v) : await createLesson(v);
       if (!r.ok) {
-        if (r.code === "outside_hours") {
-          Alert.alert("Outside your hours", `${r.text} Save it anyway?`, [{ text: "Change it", style: "cancel" }, { text: "Save anyway", onPress: () => void save(true) }]);
-          return;
-        }
-        if (r.code === "stale_revision") await qc.invalidateQueries({ queryKey: ["coach-lesson", lesson?.id ?? ""] });
+        // a stale screen, or a lost answer whose lesson was in fact saved (the retry overlaps it): read again
+        if (r.code === "stale_lesson" || r.code === "lesson_overlap") { await qc.invalidateQueries({ queryKey: ["coach-lesson"] }); await qc.invalidateQueries({ queryKey: ["coach-lessons"] }); }
         setProblem(r.text); return;
+      }
+      if (lesson) {
+        // participants changed on this screen: removed first (frees room in a full group), then added at their price
+        const before = new Set(lesson.participants.map((x) => x.client_id)), after = new Set(v.participants.map((x) => x.client_id));
+        for (const x of lesson.participants) if (!after.has(x.client_id)) { const d = await removeParticipant(lesson.id, x.client_id); if (!d.ok) { setProblem(d.text); await qc.invalidateQueries({ queryKey: ["coach-lesson"] }); return; } }
+        for (const x of v.participants) if (!before.has(x.client_id)) { const d = await addParticipant(lesson.id, x.client_id, x.price_cents); if (!d.ok) { setProblem(d.text); await qc.invalidateQueries({ queryKey: ["coach-lesson"] }); return; } }
       }
       await qc.invalidateQueries({ queryKey: ["coach-lessons"] });
       await qc.invalidateQueries({ queryKey: ["coach-lesson"] });
@@ -129,7 +132,7 @@ function Form({ lesson, date, client }: { lesson: import("../../lib/coach/api").
 
       <Field label="Note for yourself (optional)" value={note} onChangeText={setNote} maxLength={300} multiline testID="le-note" />
       {problem ? <Text accessibilityRole="alert" style={{ color: color.danger }} testID="le-problem">{problem}</Text> : null}
-      <Button label={lesson ? "Save the change" : "Create the lesson"} busy={busy} onPress={() => void save(false)} testID="le-save" />
+      <Button label={lesson ? "Save the change" : "Create the lesson"} busy={busy} onPress={() => void save()} testID="le-save" />
     </ScrollView>
   );
 }

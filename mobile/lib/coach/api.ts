@@ -1,43 +1,42 @@
 /**
- * Independent coaching: the app's side of the contract with Main (Aux, 18 Dec; "Aux coaching plan §7.7"). Every rule is
- * the server's: the phone offers, the server decides (who may, overlaps, capacity, stale edits), and every refusal comes
- * back in plain words. Money is in whole US cents, computed by the server; nothing is charged online.
+ * Independent coaching: the app's side of Main's s12 contract (#516 next/090-coaching, 0159_coaching_platform.sql;
+ * #510 18 Dec ~01:15Z). Every rule is the server's: the phone offers, the server decides (who may, overlaps, capacity,
+ * stale edits), and every refusal comes back in plain words (the website's words, src/lib/types.ts). Amounts are US
+ * dollars on the server (numeric(8,2)); the app works in whole cents and converts at the edge. Nothing is charged online.
  *
- * RPCs (security definer; each refuses another coach's rows):
- *   my_coach_application() → application | null          save_coach_application(p_id, p_revision, p_request, p_fields)
- *   submit_coach_application(p_id, p_revision)            withdraw_coach_application(p_id)
- *   my_coach() → { coach_id, status, listed } | null      set_coach_listed(p_listed)
- *   coach_lessons(p_from, p_to) → lessons                 create_lesson(p_request, p_lesson, p_confirm_outside)
- *   update_lesson(p_lesson, p_rev, p_fields, p_confirm_outside)   cancel_lesson(p_lesson, p_rev, p_reason)
- *   set_attendance(p_lesson, p_client, p_attended)        set_lesson_payment(p_lesson, p_client, p_paid_cents, p_method)
- *   coach_clients(p_q) → clients                          coach_client(p_client) → client with history
- *   save_client(p_client, p_name, p_phone, p_notes)       coach_revenue(p_from, p_to) → totals by day
- *   coach_hours() / set_coach_hours(p_rules)              add_coach_exception(p_date, p_available, p_start, p_end, p_note)
- *   my_lessons() → the player's own lessons (own payment state only)
- * Refusal codes (raise exception '<code>'): lesson_overlap, capacity_exceeded, past_start, outside_hours (only when
- * p_confirm_outside is false), stale_revision, not_coach, not_found, invalid_offering, declaration_required,
- * application_incomplete, client_has_lessons.
+ * Writes (security definer RPCs):
+ *   submit_coach_application(p_id, p_revision, p_data) → {id,status,revision}   withdraw_coach_application(p_id, p_revision)
+ *   save_coach_offering / remove_coach_offering        save_coach_qualification / remove_coach_qualification
+ *   set_coach_hours(p_weekly)  set_coach_day(p_date, p_available|null, p_start, p_end)
+ *   save_coach_client(p_id, p_name, p_phone, p_notes) → id    archive_coach_client(p_id, p_archived)    coach_client_link_code(p_id)
+ *   create_lesson(…) → id    update_lesson(p_lesson, p_rev, …) → rev    cancel_lesson(p_lesson, p_rev, p_reason)
+ *   add_lesson_participant / remove_lesson_participant    set_lesson_payment(p_participant, p_paid, p_method)
+ *   set_lesson_attendance(p_participant, p_attended)
+ * Reads: my_coach_application() → {application, coach}; coach_revenue(p_from, p_to); my_lessons(p_from); tables through
+ * RLS: coach_offerings, coach_qualifications, coach_clients, lessons, lesson_participants, availability_rules.
+ * Profile edits of an approved coach (bio, WhatsApp, price, listed): the coaches row, as the website's coach page does.
  */
 import { supabase } from "../supabase";
 
-export type RpcClient = { rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }> };
-const client: RpcClient = supabase as unknown as RpcClient;
+type Res = PromiseLike<{ data: unknown; error: unknown }>;
+export type RpcClient = { rpc(fn: string, args: Record<string, unknown>): Res };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = RpcClient & { from(t: string): any };
+const client = supabase as unknown as Db;
+
 export type Done<T = null> = { ok: true; value: T } | { ok: false; code: string; text: string };
-
-export type AppStatus = "draft" | "submitted" | "changes_requested" | "rejected" | "approved" | "withdrawn";
+export type AppStatus = "submitted" | "changes_requested" | "rejected" | "approved" | "withdrawn";
 export type LessonKind = "individual" | "group";
-export type Offering = { kind: LessonKind; sport: string; minutes: number; price_cents: number; capacity: number | null };
-export type Qualification = { title: string; issuer: string; year: number | null };
-export type ContactVia = "whatsapp" | "phone";
-export type CoachFields = {
-  display_name: string; bio: string; sports: string[]; levels: string[]; town_id: string | null; areas: string;
-  qualifications: Qualification[]; offerings: Offering[]; phone: string; contact_via: ContactVia; declaration: boolean;
-};
-export type CoachApplication = { id: string; revision: number; status: AppStatus; reason: string | null; fields: CoachFields; updated_at: string };
-export type Coach = { coach_id: string; status: "approved" | "paused" | "blocked"; listed: boolean };
-
-export type Participant = { client_id: string; name: string; price_cents: number; paid_cents: number; method: PayMethod | null; attended: boolean | null };
 export type PayMethod = "cash" | "transfer" | "other";
+/** What an application carries (0159 coach_application_clean). Price in cents here, USD on the server. */
+export type CoachFields = { sports: string[]; levels: string[]; town_id: string | null; bio: string; whatsapp: string; price_cents: number | null; declaration: boolean };
+export type CoachApplication = { id: string; revision: number; status: AppStatus; reason: string | null; fields: CoachFields; updated_at: string };
+export type CoachRow = { id: string; sports: string[]; levels: string[]; town_id: string | null; bio: string; whatsapp: string; price_cents: number | null;
+  independent: boolean; active: boolean; blocked: boolean };
+export type Coach = { coach_id: string; status: "approved" | "paused" | "blocked"; listed: boolean };
+export type Offering = { id: string | null; kind: LessonKind; sport: string; minutes: number; price_cents: number; capacity: number | null };
+export type Qualification = { id: string | null; title: string; issuer: string; year: number | null };
+export type Participant = { id: string; client_id: string; name: string; price_cents: number; paid_cents: number; method: PayMethod | null; attended: boolean | null };
 export type Lesson = {
   id: string; rev: number; kind: LessonKind; sport: string; start: string; minutes: number; capacity: number | null;
   place_club_id: string | null; place_name: string | null; place_text: string | null; status: "scheduled" | "cancelled";
@@ -48,35 +47,63 @@ export type ClientDetail = Client & { history: (Lesson & { mine: Participant })[
 export type Revenue = { earned_cents: number; paid_cents: number; unpaid_cents: number; lessons: number; by_day: { day: string; earned_cents: number; paid_cents: number }[] };
 export type MyLesson = { id: string; start: string; minutes: number; kind: LessonKind; sport: string; coach_name: string; coach_id: string; place: string | null;
   status: "scheduled" | "cancelled"; price_cents: number; paid_cents: number };
+export type HourRule = { weekday: number; start: string; end: string };   // weekday 0 = Monday … 6 = Sunday (availability_rules)
 
-/** Refusals in the coach's words; never the database's text. */
+/** Refusals in the coach's words (the website's, src/lib/types.ts on #516); never the database's text. */
 export const WORDS: Record<string, string> = {
-  lesson_overlap: "This time overlaps another of your lessons. Choose another time.",
-  capacity_exceeded: "The group is full. Raise the group size or remove someone first.",
-  past_start: "A lesson can't start in the past.",
-  outside_hours: "This is outside your weekly hours or on a day off.",
-  stale_revision: "This lesson changed since you opened it. It has been reloaded; check it and try again.",
-  not_coach: "Only an approved coach can do this.",
+  coach_sports_required: "Choose at least one sport.",
+  coach_sport_unknown: "That sport is not in the list.",
+  coach_levels_required: "Choose the levels you coach.",
+  coach_town_required: "Choose your town.",
+  coach_bio_too_long: "Keep the description under 1,000 characters.",
+  coach_whatsapp_required: "Enter a WhatsApp number (digits, with the country code).",
+  coach_price_invalid: "Enter a price between 0 and 1,000 USD.",
+  coach_declaration_required: "Tick the declaration to send.",
+  coach_application_open: "You already have an application in review.",
+  coach_application_not_editable: "This application can't be changed now. Pull down to reload.",
+  coach_application_not_open: "This application was already decided. Pull down to reload.",
+  coach_already_approved: "You are already listed as an independent coach.",
+  coach_blocked: "Your coach profile is blocked. Contact MatchSlot.",
+  age_not_confirmed: "Confirm that you are 18 or older first (Profile).",
+  not_a_coach: "Only an approved coach can do this.",
+  lesson_overlap: "This time overlaps another of your lessons.",
+  lesson_full: "This lesson is full.",
+  lesson_in_past: "A lesson can't start in the past.",
+  lesson_past: "This lesson is over: only attendance and payments can change.",
+  stale_lesson: "This lesson changed in the meantime. It has been reloaded; check it and try again.",
+  lesson_cancelled: "This lesson is cancelled.",
+  lesson_booking_invalid: "That court booking is not yours or does not cover the lesson's time.",
+  lesson_capacity_below_participants: "The capacity can't be lower than the number of participants.",
+  bad_lesson_length: "Choose a length between 15 minutes and 8 hours.",
+  bad_lesson: "Check the lesson's details.",
+  bad_price: "Enter a price of $0 or more.",
+  bad_amount: "Enter an amount of $0 or more.",
+  bad_method: "Choose how it was paid.",
+  paid_above_price: "The amount paid can't be more than the price.",
+  hours_overlap: "Two of your time ranges overlap on the same day.",
+  bad_hours: "Check the hours: the end must be after the start.",
+  link_invalid: "That code is not valid or has expired. Ask your coach for a new one.",
+  stale_revision: "This changed in the meantime. Pull down to reload.",
+  forbidden: "You can't do this with this account.",
   not_found: "This is no longer available.",
-  invalid_offering: "Check the lesson types: a sport, a length, a price, and a group size for group lessons.",
-  declaration_required: "Tick the declaration to send your application.",
-  application_incomplete: "Some required details are missing.",
-  client_has_lessons: "This client has upcoming lessons. Cancel or move them first.",
   network: "No connection. Check it and try again.",
   unknown: "That didn't work. Try again.",
 };
 export function refusal(error: unknown): { code: string; text: string } {
   const m = typeof error === "string" ? error : ((error as { message?: string } | null)?.message ?? "");
-  const code = Object.keys(WORDS).find((k) => m.includes(k)) ?? (/fetch|network|timeout/i.test(m) ? "network" : "unknown");
+  // whole codes only, longest first: "lesson_past" must not match inside "lesson_in_past"
+  const code = Object.keys(WORDS).sort((a, b) => b.length - a.length).find((k) => new RegExp(`(^|[^a-z_])${k}([^a-z_]|$)`).test(m))
+    ?? (/fetch|network|timeout/i.test(m) ? "network" : "unknown");
   return { code, text: WORDS[code] };
 }
-async function call<T>(fn: string, args: Record<string, unknown>, parse: (d: unknown) => T, c: RpcClient = client): Promise<Done<T>> {
+async function run<T>(q: () => Res, parse: (d: unknown) => T): Promise<Done<T>> {
   try {
-    const { data, error } = await c.rpc(fn, args);
+    const { data, error } = await q();
     if (error) return { ok: false, ...refusal(error) };
     return { ok: true, value: parse(data) };
   } catch (e) { return { ok: false, ...refusal(e) }; }
 }
+const call = <T>(fn: string, args: Record<string, unknown>, parse: (d: unknown) => T, c: RpcClient = client) => run(() => c.rpc(fn, args), parse);
 
 // ---------------------------------------------------------------- parsing (anything unexpected is refused, never guessed)
 const obj = (x: unknown): Record<string, unknown> => { if (!x || typeof x !== "object" || Array.isArray(x)) throw new Error("unexpected answer"); return x as Record<string, unknown>; };
@@ -85,142 +112,247 @@ const s = (x: unknown): string => { if (typeof x !== "string") throw new Error("
 const sn = (x: unknown): string | null => (x == null ? null : s(x));
 const n = (x: unknown): number => { const v = typeof x === "string" ? Number(x) : x; if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("unexpected answer"); return v; };
 const nn = (x: unknown): number | null => (x == null ? null : n(x));
-const STATUSES: AppStatus[] = ["draft", "submitted", "changes_requested", "rejected", "approved", "withdrawn"];
+const strs = (x: unknown): string[] => (x == null ? [] : arr(x).map(s));
+const one = (x: unknown) => (Array.isArray(x) ? (x[0] ?? null) : x);
+/** USD (the server's numeric) ↔ whole cents (the app's). */
+export const toCents = (usdValue: unknown) => Math.round(n(usdValue) * 100);
+export const toUsd = (cents: number) => Math.round(cents) / 100;
+const STATUSES: AppStatus[] = ["submitted", "changes_requested", "rejected", "approved", "withdrawn"];
 
 export function parseFields(x: unknown): CoachFields {
   const f = obj(x ?? {});
-  return {
-    display_name: (f.display_name as string) ?? "", bio: (f.bio as string) ?? "",
-    sports: Array.isArray(f.sports) ? f.sports.map(s) : [], levels: Array.isArray(f.levels) ? f.levels.map(s) : [],
-    town_id: sn(f.town_id), areas: (f.areas as string) ?? "",
-    qualifications: Array.isArray(f.qualifications) ? f.qualifications.map((q) => { const o = obj(q); return { title: s(o.title), issuer: (o.issuer as string) ?? "", year: nn(o.year) }; }) : [],
-    offerings: Array.isArray(f.offerings) ? f.offerings.map(parseOffering) : [],
-    phone: (f.phone as string) ?? "", contact_via: f.contact_via === "phone" ? "phone" : "whatsapp", declaration: f.declaration === true,
-  };
-}
-export function parseOffering(x: unknown): Offering {
-  const o = obj(x);
-  const kind = o.kind === "group" ? "group" : o.kind === "individual" ? "individual" : (() => { throw new Error("unexpected answer"); })();
-  return { kind, sport: s(o.sport), minutes: n(o.minutes), price_cents: n(o.price_cents), capacity: nn(o.capacity) };
+  return { sports: strs(f.sports), levels: strs(f.levels), town_id: sn(f.town_id), bio: (f.bio as string | null) ?? "", whatsapp: (f.whatsapp as string | null) ?? "",
+    price_cents: f.price_usd == null ? null : toCents(f.price_usd), declaration: f.declaration === true };
 }
 export function parseApplication(x: unknown): CoachApplication | null {
   if (x == null) return null;
-  const o = obj(Array.isArray(x) ? (x[0] ?? null) : x);
+  const o = obj(one(x));
   const status = s(o.status) as AppStatus;
   if (!STATUSES.includes(status)) throw new Error("unexpected answer");
-  return { id: s(o.id), revision: n(o.revision), status, reason: sn(o.reason), fields: parseFields(o.fields), updated_at: s(o.updated_at) };
+  return { id: s(o.id), revision: n(o.revision), status, reason: sn(o.reason), fields: parseFields(o.data), updated_at: s(o.updated_at) };
 }
-function parseParticipant(x: unknown): Participant {
+export function parseCoachRow(x: unknown): CoachRow | null {
+  if (x == null) return null;
   const o = obj(x);
-  const method = o.method == null ? null : (["cash", "transfer", "other"].includes(o.method as string) ? (o.method as PayMethod) : (() => { throw new Error("unexpected answer"); })());
-  return { client_id: s(o.client_id), name: s(o.name), price_cents: n(o.price_cents), paid_cents: n(o.paid_cents ?? 0), method, attended: o.attended == null ? null : o.attended === true };
+  return { id: s(o.id), sports: strs(o.sports), levels: strs(o.levels), town_id: sn(o.town_id), bio: (o.bio as string | null) ?? "", whatsapp: (o.whatsapp as string | null) ?? "",
+    price_cents: o.price_usd == null ? null : toCents(o.price_usd), independent: o.independent_at != null, active: o.active === true, blocked: o.blocked === true };
+}
+/** A tstzrange as PostgREST returns it: ["2026-12-20 15:00:00+00","2026-12-20 16:00:00+00") */
+export function parseRange(r: unknown): { start: string; minutes: number } {
+  const m = /^[[(]"?([^",]+)"?,"?([^",)\]]+)"?[)\]]$/.exec(s(r));
+  if (!m) throw new Error("unexpected answer");
+  const iso = (t: string) => Date.parse(t.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00"));
+  const a = iso(m[1]), b = iso(m[2]);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) throw new Error("unexpected answer");
+  return { start: new Date(a).toISOString(), minutes: Math.round((b - a) / 60000) };
+}
+const METHODS = ["cash", "transfer", "other"];
+function parseParticipant(x: unknown): Participant | null {
+  const o = obj(x);
+  if (o.status !== "in") return null;   // left or removed: not in the lesson
+  const method = o.paid_method == null ? null : METHODS.includes(o.paid_method as string) ? (o.paid_method as PayMethod) : (() => { throw new Error("unexpected answer"); })();
+  const c = o.coach_clients == null ? null : obj(o.coach_clients);
+  return { id: s(o.id), client_id: s(o.client_id), name: c ? s(c.name) : "Former client", price_cents: toCents(o.price_usd), paid_cents: toCents(o.paid_usd ?? 0),
+    method, attended: o.attended == null ? null : o.attended === true };
 }
 export function parseLesson(x: unknown): Lesson {
   const o = obj(x);
+  const { start, minutes } = parseRange(o.during);
+  const club = o.clubs == null ? null : obj(o.clubs);
   return {
-    id: s(o.id), rev: n(o.rev), kind: o.kind === "group" ? "group" : "individual", sport: s(o.sport), start: s(o.start), minutes: n(o.minutes), capacity: nn(o.capacity),
-    place_club_id: sn(o.place_club_id), place_name: sn(o.place_name), place_text: sn(o.place_text), status: o.status === "cancelled" ? "cancelled" : "scheduled",
-    participants: arr(o.participants ?? []).map(parseParticipant), note: sn(o.note),
+    id: s(o.id), rev: n(o.rev), kind: o.kind === "group" ? "group" : "individual", sport: s(o.sport), start, minutes, capacity: o.kind === "group" ? nn(o.capacity) : null,
+    place_club_id: sn(o.place_club_id), place_name: club ? sn(club.name) : null, place_text: sn(o.place_text), status: o.status === "cancelled" ? "cancelled" : "scheduled",
+    participants: arr(o.lesson_participants ?? []).map(parseParticipant).filter((p): p is Participant => p !== null), note: sn(o.note),
   };
 }
-function parseClient(x: unknown): Client {
-  const o = obj(x);
-  return { id: s(o.id), name: s(o.name), phone: sn(o.phone), linked: o.linked === true, notes: sn(o.notes), upcoming: n(o.upcoming ?? 0), unpaid_cents: n(o.unpaid_cents ?? 0), last_lesson: sn(o.last_lesson) };
-}
+const LESSON_COLS = "id, rev, kind, sport, during, capacity, place_club_id, place_text, status, note, clubs(name), lesson_participants(id, client_id, status, price_usd, paid_usd, paid_method, attended, coach_clients(name))";
 
-// ---------------------------------------------------------------- application
-export const readMyApplication = (c?: RpcClient) => call("my_coach_application", {}, parseApplication, c);
-export const readMyCoach = (c?: RpcClient) => call("my_coach", {}, (d) => { if (d == null) return null; const o = obj(Array.isArray(d) ? (d[0] ?? null) : d); return { coach_id: s(o.coach_id), status: s(o.status) as Coach["status"], listed: o.listed === true }; }, c);
-export function newRequestId(): string {
-  // a fresh id per attempt, so a retried first save is recognised by the server, never doubled
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => { const r = (Math.random() * 16) | 0; return (ch === "x" ? r : (r & 0x3) | 0x8).toString(16); });
+// ---------------------------------------------------------------- application and the coach's own row
+export const readMyApplicationAndCoach = (c?: RpcClient) =>
+  call("my_coach_application", {}, (d) => { const o = d == null ? {} : obj(one(d)); return { application: parseApplication(o.application ?? null), coach: parseCoachRow(o.coach ?? null) }; }, c);
+export async function readMyApplication(c?: RpcClient): Promise<Done<CoachApplication | null>> {
+  const r = await readMyApplicationAndCoach(c);
+  return r.ok ? { ok: true, value: r.value.application } : r;
 }
-export const saveApplication = (a: { id: string | null; revision: number | null; request: string }, f: CoachFields, c?: RpcClient) =>
-  call("save_coach_application", { p_id: a.id, p_revision: a.revision, p_request: a.request, p_fields: f }, (d) => { const o = obj(Array.isArray(d) ? d[0] : d); return { id: s(o.id), revision: n(o.revision) }; }, c);
-export const submitApplication = (a: { id: string; revision: number }, c?: RpcClient) => call("submit_coach_application", { p_id: a.id, p_revision: a.revision }, () => null, c);
-export const withdrawApplication = (id: string, c?: RpcClient) => call("withdraw_coach_application", { p_id: id }, () => null, c);
-export const setListed = (listed: boolean, c?: RpcClient) => call("set_coach_listed", { p_listed: listed }, () => null, c);
+/** The workspace is for a coach who may work (0159 coach_can_work: approved independently or at a club, not blocked). */
+export async function readMyCoach(db: Db = client): Promise<Done<Coach | null>> {
+  const r = await readMyApplicationAndCoach(db);
+  if (!r.ok) return r;
+  const k = r.value.coach;
+  if (!k) return { ok: true, value: null };
+  if (k.blocked) return { ok: true, value: { coach_id: k.id, status: "blocked", listed: false } };
+  let atClub = false;
+  if (!k.independent) {
+    const q = await run(() => db.from("coach_clubs").select("status").eq("coach_id", k.id).eq("status", "approved").limit(1), (d) => arr(d ?? []).length > 0);
+    atClub = q.ok && q.value;
+  }
+  if (!k.independent && !atClub) return { ok: true, value: null };
+  return { ok: true, value: { coach_id: k.id, status: k.active ? "approved" : "paused", listed: k.active } };
+}
+export const submitApplication = (a: { id: string | null; revision: number | null }, f: CoachFields, c?: RpcClient) =>
+  call("submit_coach_application", { p_id: a.id, p_revision: a.revision, p_data: { sports: f.sports, levels: f.levels, town_id: f.town_id, bio: f.bio.trim(),
+    whatsapp: f.whatsapp.trim(), price_usd: f.price_cents == null ? null : toUsd(f.price_cents), declaration: f.declaration } },
+  (d) => { const o = obj(one(d)); return { id: s(o.id), status: s(o.status) as AppStatus, revision: n(o.revision) }; }, c);
+export const withdrawApplication = (a: { id: string; revision: number }, c?: RpcClient) => call("withdraw_coach_application", { p_id: a.id, p_revision: a.revision }, () => null, c);
+/** An approved coach's own profile (the website's coach page writes the same row). */
+export const saveCoachProfile = (coachId: string, f: Pick<CoachFields, "sports" | "levels" | "bio" | "whatsapp" | "price_cents">, db: Db = client) =>
+  run(() => db.from("coaches").update({ sports: f.sports, levels: f.levels, bio: f.bio.trim() || null, whatsapp: f.whatsapp.trim() || null,
+    price_usd: f.price_cents == null ? null : toUsd(f.price_cents) }).eq("id", coachId).select("id"), (d) => { if (!arr(d).length) throw new Error("not_found"); return null; });
+export const setListed = (coachId: string, listed: boolean, db: Db = client) =>
+  run(() => db.from("coaches").update({ active: listed }).eq("id", coachId).select("id"), (d) => { if (!arr(d).length) throw new Error("not_found"); return null; });
 
-/** What must still be filled before sending; the server checks again. */
-export type Missing = "name" | "sports" | "levels" | "town" | "offerings" | "phone" | "declaration";
+/** What must still be filled before sending; the server checks again (0159 coach_application_clean). */
+export type Missing = "sports" | "levels" | "town" | "whatsapp" | "price" | "bio" | "declaration";
 export function missing(f: CoachFields): Missing[] {
   const m: Missing[] = [];
-  if (!f.display_name.trim()) m.push("name");
   if (!f.sports.length) m.push("sports");
   if (!f.levels.length) m.push("levels");
-  if (!f.town_id && !f.areas.trim()) m.push("town");
-  if (!f.offerings.length || f.offerings.some((o) => offeringProblem(o) !== null)) m.push("offerings");
-  if (!/^\+?[0-9 ]{7,20}$/.test(f.phone.trim())) m.push("phone");
+  if (!f.town_id) m.push("town");
+  if (!/^\+?[0-9]{7,15}$/.test(f.whatsapp.replace(/[^0-9+]/g, ""))) m.push("whatsapp");
+  if (f.price_cents != null && (f.price_cents < 0 || f.price_cents > 100000)) m.push("price");
+  if (f.bio.trim().length > 1000) m.push("bio");
   if (!f.declaration) m.push("declaration");
   return m;
 }
 export const MISSING_TEXT: Record<Missing, string> = {
-  name: "Your name as players will see it", sports: "At least one sport", levels: "The levels you coach", town: "Your town or the areas you work in",
-  offerings: "At least one lesson type with its length and price", phone: "A contact phone number", declaration: "The declaration",
+  sports: "At least one sport", levels: "The levels you coach", town: "Your town", whatsapp: "A WhatsApp number with the country code",
+  price: "A price between $0 and $1,000", bio: "A description under 1,000 characters", declaration: "The declaration",
 };
-export function offeringProblem(o: Offering): string | null {
-  if (!o.sport) return "Choose a sport.";
-  if (!Number.isInteger(o.minutes) || o.minutes < 30 || o.minutes > 240) return "Length: 30 to 240 minutes.";
-  if (!Number.isInteger(o.price_cents) || o.price_cents < 0 || o.price_cents > 100000) return "Price: 0 to $1,000.";
-  if (o.kind === "group" && (o.capacity == null || o.capacity < 2 || o.capacity > 30)) return "Group size: 2 to 30.";
-  return null;
-}
 export const DECLARATION_TEXT = "I confirm the details are true, that I am 18 or older, that I hold the qualifications I list, and that MatchSlot may check them and contact me.";
-export const STATUS_TEXT: Record<AppStatus, { label: string; body: string }> = {
-  draft: { label: "Not sent yet", body: "Finish the details and send your application." },
+export const STATUS_TEXT: Record<AppStatus | "none", { label: string; body: string }> = {
+  none: { label: "Not sent yet", body: "Fill in the details and send your application." },
   submitted: { label: "In review", body: "MatchSlot is reviewing your application. You'll get a notice when it's decided." },
   changes_requested: { label: "Changes requested", body: "MatchSlot asked for changes. Edit your application and send it again." },
-  rejected: { label: "Not approved", body: "MatchSlot couldn't approve this application." },
+  rejected: { label: "Not approved", body: "MatchSlot couldn't approve this application. You can apply again." },
   approved: { label: "Approved", body: "You're a MatchSlot coach. Your coach workspace is ready." },
-  withdrawn: { label: "Withdrawn", body: "You withdrew this application. You can start again at any time." },
+  withdrawn: { label: "Withdrawn", body: "You withdrew this application. You can apply again at any time." },
 };
-export const emptyFields = (): CoachFields => ({ display_name: "", bio: "", sports: [], levels: [], town_id: null, areas: "", qualifications: [], offerings: [], phone: "", contact_via: "whatsapp", declaration: false });
+export const emptyFields = (): CoachFields => ({ sports: [], levels: [], town_id: null, bio: "", whatsapp: "", price_cents: null, declaration: false });
 
-// ---------------------------------------------------------------- lessons, clients, money
-export const readLessons = (from: string, to: string, c?: RpcClient) => call("coach_lessons", { p_from: from, p_to: to }, (d) => arr(d ?? []).map(parseLesson), c);
+// ---------------------------------------------------------------- lesson types and qualifications (an approved coach's)
+export function offeringProblem(o: Offering): string | null {
+  if (!o.sport) return "Choose a sport.";
+  if (!Number.isInteger(o.minutes) || o.minutes < 15 || o.minutes > 480) return "Length: 15 minutes to 8 hours.";
+  if (!Number.isInteger(o.price_cents) || o.price_cents < 0 || o.price_cents > 100000) return "Price: $0 to $1,000.";
+  if (o.kind === "group" && (o.capacity == null || o.capacity < 2 || o.capacity > 50)) return "Group size: 2 to 50.";
+  return null;
+}
+export const readOfferings = (coachId: string, db: Db = client) =>
+  run(() => db.from("coach_offerings").select("id, kind, sport, minutes, price_usd, capacity").eq("coach_id", coachId).eq("active", true).order("created_at"),
+    (d) => arr(d ?? []).map((x): Offering => { const o = obj(x); return { id: s(o.id), kind: o.kind === "group" ? "group" : "individual", sport: s(o.sport), minutes: n(o.minutes),
+      price_cents: toCents(o.price_usd), capacity: o.kind === "group" ? n(o.capacity) : null }; }));
+export const saveOffering = (o: Offering, c?: RpcClient) =>
+  call("save_coach_offering", { p_id: o.id, p_kind: o.kind, p_sport: o.sport, p_minutes: o.minutes, p_price: toUsd(o.price_cents), p_capacity: o.kind === "group" ? o.capacity : 1 }, (d) => s(one(d)), c);
+export const removeOffering = (id: string, c?: RpcClient) => call("remove_coach_offering", { p_id: id }, () => null, c);
+export const readQualifications = (coachId: string, db: Db = client) =>
+  run(() => db.from("coach_qualifications").select("id, title, issuer, year").eq("coach_id", coachId).order("created_at"),
+    (d) => arr(d ?? []).map((x): Qualification => { const o = obj(x); return { id: s(o.id), title: s(o.title), issuer: (o.issuer as string | null) ?? "", year: nn(o.year) }; }));
+export const saveQualification = (q: Qualification, c?: RpcClient) =>
+  call("save_coach_qualification", { p_id: q.id, p_title: q.title.trim(), p_issuer: q.issuer.trim() || null, p_year: q.year }, (d) => s(one(d)), c);
+export const removeQualification = (id: string, c?: RpcClient) => call("remove_coach_qualification", { p_id: id }, () => null, c);
+/** The coach's own lesson types, to prefill a new lesson's length and price. */
+export async function readApplicationOfferings(): Promise<Done<Offering[]>> {
+  const k = await readMyCoach();
+  if (!k.ok) return k;
+  return k.value ? readOfferings(k.value.coach_id) : { ok: true, value: [] };
+}
+
+// ---------------------------------------------------------------- lessons
+const dayStartUtc = (d: string) => new Date(Date.parse(`${d}T00:00:00+02:00`) - 3600e3).toISOString();   // Beirut, with an hour's margin (DST)
+/** Lessons overlapping [from, to] (club-local dates, inclusive), cancelled ones included (shown as cancelled). */
+export const readLessons = (from: string, to: string, db: Db = client) =>
+  run(() => db.from("lessons").select(LESSON_COLS).overlaps("during", `[${dayStartUtc(from)},${new Date(Date.parse(dayStartUtc(to)) + 26 * 3600e3).toISOString()})`).order("during"),
+    (d) => arr(d ?? []).map(parseLesson));
+export const readLesson = (id: string, db: Db = client) =>
+  run(() => db.from("lessons").select(LESSON_COLS).eq("id", id), (d) => { const x = arr(d)[0]; if (!x) throw new Error("not_found"); return parseLesson(x); });
 export type LessonInput = { kind: LessonKind; sport: string; start: string; minutes: number; capacity: number | null; place_club_id: string | null;
   place_text: string | null; note: string | null; participants: { client_id: string; price_cents: number }[] };
-export const createLesson = (request: string, l: LessonInput, confirmOutside: boolean, c?: RpcClient) =>
-  call("create_lesson", { p_request: request, p_lesson: l, p_confirm_outside: confirmOutside }, (d) => s(obj(Array.isArray(d) ? d[0] : d).id), c);
-export const updateLesson = (id: string, rev: number, l: LessonInput, confirmOutside: boolean, c?: RpcClient) =>
-  call("update_lesson", { p_lesson: id, p_rev: rev, p_fields: l, p_confirm_outside: confirmOutside }, (d) => n(obj(Array.isArray(d) ? d[0] : d).rev), c);
-export const cancelLesson = (id: string, rev: number, reason: string, c?: RpcClient) => call("cancel_lesson", { p_lesson: id, p_rev: rev, p_reason: reason || null }, () => null, c);
-export const setAttendance = (lesson: string, clientId: string, attended: boolean, c?: RpcClient) => call("set_attendance", { p_lesson: lesson, p_client: clientId, p_attended: attended }, () => null, c);
-export const setPayment = (lesson: string, clientId: string, paidCents: number, method: PayMethod | null, c?: RpcClient) =>
-  call("set_lesson_payment", { p_lesson: lesson, p_client: clientId, p_paid_cents: paidCents, p_method: method }, () => null, c);
-export const readClients = (q: string, c?: RpcClient) => call("coach_clients", { p_q: q.trim() || null }, (d) => arr(d ?? []).map(parseClient), c);
-export const readClient = (id: string, c?: RpcClient) => call("coach_client", { p_client: id }, (d) => {
-  const o = obj(Array.isArray(d) ? d[0] : d);
-  return { ...parseClient(o), history: arr(o.history ?? []).map((h) => { const l = parseLesson(h); const mine = parseParticipant(obj(h).mine); return { ...l, mine }; }) } as ClientDetail;
-}, c);
+/** One price for everyone in a new lesson (0159 create_lesson p_price). A lost answer cannot create a second lesson: the
+ *  server refuses an overlapping one (lessons_no_overlap), and the screen then reads the day again. */
+export const createLesson = (l: LessonInput, c?: RpcClient) =>
+  call("create_lesson", { p_kind: l.kind, p_sport: l.sport, p_start: l.start, p_minutes: l.minutes, p_capacity: l.kind === "group" ? l.capacity : 1,
+    p_place_club: l.place_club_id, p_place_text: l.place_text, p_booking: null, p_clients: l.participants.map((p) => p.client_id),
+    p_price: toUsd(l.participants[0]?.price_cents ?? 0), p_note: l.note }, (d) => s(one(d)), c);
+export const updateLesson = (id: string, rev: number, l: LessonInput, c?: RpcClient) =>
+  call("update_lesson", { p_lesson: id, p_rev: rev, p_start: l.start, p_minutes: l.minutes, p_capacity: l.kind === "group" ? l.capacity : 1,
+    p_place_club: l.place_club_id, p_place_text: l.place_text, p_booking: null, p_note: l.note }, (d) => n(one(d)), c);
+export const cancelLesson = (id: string, rev: number, reason: string, c?: RpcClient) => call("cancel_lesson", { p_lesson: id, p_rev: rev, p_reason: reason.trim() || null }, () => null, c);
+export const addParticipant = (lesson: string, clientId: string, priceCents: number, c?: RpcClient) =>
+  call("add_lesson_participant", { p_lesson: lesson, p_client: clientId, p_price: toUsd(priceCents) }, (d) => s(one(d)), c);
+export const removeParticipant = (lesson: string, clientId: string, c?: RpcClient) => call("remove_lesson_participant", { p_lesson: lesson, p_client: clientId }, () => null, c);
+export const setAttendance = (participantId: string, attended: boolean, c?: RpcClient) => call("set_lesson_attendance", { p_participant: participantId, p_attended: attended }, () => null, c);
+export const setPayment = (participantId: string, paidCents: number, method: PayMethod | null, c?: RpcClient) =>
+  call("set_lesson_payment", { p_participant: participantId, p_paid: toUsd(paidCents), p_method: paidCents > 0 ? method : null }, () => null, c);
+
+// ---------------------------------------------------------------- clients
+type ClientRow = { id: string; name: string; phone: string | null; notes: string | null; profile_id: string | null;
+  lesson_participants?: { status: string; price_usd: unknown; paid_usd: unknown; lessons: { during: string; status: string } | null }[] };
+function clientOf(r: ClientRow, now = Date.now()): Client {
+  let upcoming = 0, unpaid = 0, last: string | null = null;
+  for (const p of r.lesson_participants ?? []) {
+    if (p.status !== "in" || !p.lessons || p.lessons.status === "cancelled") continue;
+    const { start } = parseRange(p.lessons.during);
+    if (Date.parse(start) >= now) upcoming += 1; else if (!last || start > last) last = start;
+    unpaid += Math.max(0, toCents(p.price_usd) - toCents(p.paid_usd ?? 0));
+  }
+  return { id: s(r.id), name: s(r.name), phone: sn(r.phone), linked: r.profile_id != null, notes: sn(r.notes), upcoming, unpaid_cents: unpaid, last_lesson: last };
+}
+const CLIENT_COLS = "id, name, phone, notes, profile_id, lesson_participants(status, price_usd, paid_usd, lessons(during, status))";
+export const readClients = (q: string, db: Db = client) =>
+  run(() => { let x = db.from("coach_clients").select(CLIENT_COLS).is("archived_at", null); if (q.trim()) x = x.ilike("name", `%${q.trim().replace(/[%_]/g, "")}%`); return x.order("name"); },
+    (d) => arr(d ?? []).map((r) => clientOf(r as ClientRow)));
+export async function readClient(id: string, db: Db = client): Promise<Done<ClientDetail>> {
+  const c = await run(() => db.from("coach_clients").select(CLIENT_COLS).eq("id", id), (d) => { const x = arr(d)[0]; if (!x) throw new Error("not_found"); return clientOf(x as ClientRow); });
+  if (!c.ok) return c;
+  const h = await run(() => db.from("lessons").select(LESSON_COLS.replace("lesson_participants(", "lesson_participants!inner(")).eq("lesson_participants.client_id", id).order("during", { ascending: false }),
+    (d) => arr(d ?? []).map(parseLesson));
+  if (!h.ok) return h;
+  const history = h.value.map((l) => ({ ...l, mine: l.participants.find((p) => p.client_id === id) })).filter((l): l is Lesson & { mine: Participant } => !!l.mine);
+  return { ok: true, value: { ...c.value, history } };
+}
 export const saveClient = (id: string | null, f: { name: string; phone: string; notes: string }, c?: RpcClient) =>
-  call("save_client", { p_client: id, p_name: f.name.trim(), p_phone: f.phone.trim() || null, p_notes: f.notes.trim() || null }, (d) => s(obj(Array.isArray(d) ? d[0] : d).id), c);
-export const readRevenue = (from: string, to: string, c?: RpcClient) => call("coach_revenue", { p_from: from, p_to: to }, (d) => {
-  const o = obj(Array.isArray(d) ? d[0] : d);
-  return { earned_cents: n(o.earned_cents), paid_cents: n(o.paid_cents), unpaid_cents: n(o.unpaid_cents), lessons: n(o.lessons),
-    by_day: arr(o.by_day ?? []).map((x) => { const b = obj(x); return { day: s(b.day), earned_cents: n(b.earned_cents), paid_cents: n(b.paid_cents) }; }) } as Revenue;
-}, c);
-export const readMyLessons = (c?: RpcClient) => call("my_lessons", {}, (d) => arr(d ?? []).map((x) => {
+  call("save_coach_client", { p_id: id, p_name: f.name.trim(), p_phone: f.phone.trim() || null, p_notes: f.notes.trim() || null }, (d) => s(one(d)), c);
+export const archiveClient = (id: string, archived: boolean, c?: RpcClient) => call("archive_coach_client", { p_id: id, p_archived: archived }, () => null, c);
+/** An 8-character code (7 days) the client enters in their app to see their lessons with this coach. */
+export const linkCode = (id: string, c?: RpcClient) => call("coach_client_link_code", { p_id: id }, (d) => s(one(d)), c);
+export const acceptLink = (code: string, c?: RpcClient) => call("accept_coach_client_link", { p_code: code.trim().toUpperCase() }, () => null, c);
+
+// ---------------------------------------------------------------- money (the server's totals; the chart from the same lessons)
+export async function readRevenue(from: string, to: string, db: Db = client): Promise<Done<Revenue>> {
+  const t = await call("coach_revenue", { p_from: from, p_to: to }, (d) => { const o = obj(one(d)); return { earned_cents: toCents(o.earned_usd), paid_cents: toCents(o.paid_usd),
+    unpaid_cents: toCents(o.unpaid_usd), lessons: n(o.lessons) }; }, db);
+  if (!t.ok) return t;
+  const l = await readLessons(from, to, db);
+  if (!l.ok) return l;
+  const days = new Map<string, { earned_cents: number; paid_cents: number }>();
+  for (const x of l.value) {
+    if (x.status !== "scheduled") continue;
+    const day = new Date(x.start).toLocaleDateString("en-CA", { timeZone: "Asia/Beirut" });
+    if (day < from || day > to) continue;
+    const v = days.get(day) ?? { earned_cents: 0, paid_cents: 0 };
+    for (const p of x.participants) { v.earned_cents += p.price_cents; v.paid_cents += p.paid_cents; }
+    days.set(day, v);
+  }
+  return { ok: true, value: { ...t.value, by_day: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({ day, ...v })) } };
+}
+
+/** The player's own lessons (linked clients only; their own price and payment). */
+export const readMyLessons = (c?: RpcClient) => call("my_lessons", {}, (d) => arr(d ?? []).map((x): MyLesson => {
   const o = obj(x);
-  return { id: s(o.id), start: s(o.start), minutes: n(o.minutes), kind: o.kind === "group" ? "group" : "individual", sport: s(o.sport), coach_name: s(o.coach_name),
-    coach_id: s(o.coach_id), place: sn(o.place), status: o.status === "cancelled" ? "cancelled" : "scheduled", price_cents: n(o.price_cents), paid_cents: n(o.paid_cents ?? 0) } as MyLesson;
+  const start = s(o.starts_at), end = s(o.ends_at);
+  return { id: s(o.lesson_id), start, minutes: Math.round((Date.parse(end) - Date.parse(start)) / 60000), kind: o.kind === "group" ? "group" : "individual", sport: s(o.sport),
+    coach_name: s(o.coach_name), coach_id: s(o.coach_id), place: sn(o.place_club) ?? sn(o.place_text), status: o.status === "cancelled" ? "cancelled" : "scheduled",
+    price_cents: toCents(o.price_usd), paid_cents: toCents(o.paid_usd ?? 0) };
 }), c);
 
 /** A participant still owes: price minus paid (the server's figures). */
 export const owed = (p: Pick<Participant, "price_cents" | "paid_cents">) => Math.max(0, p.price_cents - p.paid_cents);
 export const usd = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
 
-// ---------------------------------------------------------------- one lesson, weekly hours, days off, profile edits
-export const readLesson = (id: string, c?: RpcClient) => call("coach_lesson", { p_lesson: id }, (d) => parseLesson(Array.isArray(d) ? d[0] : d), c);
-export type HourRule = { weekday: number; start: string; end: string };   // weekday 0 = Monday … 6 = Sunday (availability_rules)
-export const readHours = (c?: RpcClient) => call("coach_hours", {}, (d) => arr(d ?? []).map((x) => { const o = obj(x); return { weekday: n(o.weekday), start: s(o.start), end: s(o.end) } as HourRule; }), c);
-export const saveHours = (rules: HourRule[], c?: RpcClient) => call("set_coach_hours", { p_rules: rules }, () => null, c);
-export const addDayOff = (date: string, note: string, c?: RpcClient) =>
-  call("add_coach_exception", { p_date: date, p_available: false, p_start: null, p_end: null, p_note: note.trim() || null }, () => null, c);
-/** An approved coach's own profile edits (prices, bio, areas, contact); the server decides what needs a new review. */
-export const saveProfile = (f: CoachFields, c?: RpcClient) => call("save_coach_profile", { p_fields: f }, (d) => (d == null ? "saved" : (obj(Array.isArray(d) ? d[0] : d).result as string) ?? "saved"), c);
-/** The coach's own lesson types (from the approved application), to prefill a new lesson's length and price. */
-export async function readApplicationOfferings(c?: RpcClient): Promise<Done<Offering[]>> {
-  const r = await readMyApplication(c);
-  return r.ok ? { ok: true, value: r.value?.fields.offerings ?? [] } : r;
-}
+// ---------------------------------------------------------------- weekly hours and days off
+export const readHours = (coachId: string, db: Db = client) =>
+  run(() => db.from("availability_rules").select("weekday, start_time, end_time").eq("coach_id", coachId).is("club_id", null).order("weekday"),
+    (d) => arr(d ?? []).map((x): HourRule => { const o = obj(x); return { weekday: n(o.weekday), start: s(o.start_time).slice(0, 5), end: s(o.end_time).slice(0, 5) }; }));
+export const saveHours = (rules: HourRule[], c?: RpcClient) => call("set_coach_hours", { p_weekly: rules }, () => null, c);
+export const setDayOff = (date: string, c?: RpcClient) => call("set_coach_day", { p_date: date, p_available: false, p_start: null, p_end: null }, () => null, c);
+export const clearDay = (date: string, c?: RpcClient) => call("set_coach_day", { p_date: date, p_available: null, p_start: null, p_end: null }, () => null, c);

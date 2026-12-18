@@ -46,7 +46,7 @@ export default function LessonDetail() {
     const p = l.participants.find((x) => x.client_id === paying.client)!;
     const add = Math.round(Number(paying.amount) * 100);
     if (!Number.isFinite(add) || add < 0) { setMsg({ ok: false, text: "Check the amount." }); return; }
-    void act(`pay-${p.client_id}`, () => setPayment(l.id, p.client_id, Math.min(p.price_cents, p.paid_cents + add), paying.method), "Payment recorded.").then(() => setPaying(null));
+    void act(`pay-${p.client_id}`, () => setPayment(p.id, Math.min(p.price_cents, p.paid_cents + add), paying.method), "Payment recorded.").then(() => setPaying(null));
   };
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="lesson-detail"
@@ -70,8 +70,8 @@ export default function LessonDetail() {
           <Text variant="caption">Price {usd(p.price_cents)} · paid {usd(p.paid_cents)}{p.method ? ` (${p.method})` : ""}</Text>
           {!cancelled ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
             <>
-              <Chip role="radio" label="Came" selected={p.attended === true} onPress={() => void act(`att-${p.client_id}`, () => setAttendance(l.id, p.client_id, true), "Attendance saved.")} testID={`att-yes-${p.client_id}`} />
-              <Chip role="radio" label="Didn't come" selected={p.attended === false} onPress={() => void act(`att-${p.client_id}`, () => setAttendance(l.id, p.client_id, false), "Attendance saved.")} testID={`att-no-${p.client_id}`} />
+              <Chip role="radio" label="Came" selected={p.attended === true} onPress={() => void act(`att-${p.client_id}`, () => setAttendance(p.id, true), "Attendance saved.")} testID={`att-yes-${p.client_id}`} />
+              <Chip role="radio" label="Didn't come" selected={p.attended === false} onPress={() => void act(`att-${p.client_id}`, () => setAttendance(p.id, false), "Attendance saved.")} testID={`att-no-${p.client_id}`} />
             </>
             {owed(p) ? <Chip label="Record payment" onPress={() => pay(p)} testID={`pay-${p.client_id}`} /> : <Chip label="Correct payment" onPress={() => setPaying({ client: p.client_id, amount: "0", method: p.method ?? "cash" })} testID={`pay-fix-${p.client_id}`} />}
           </View> : null}
@@ -84,7 +84,7 @@ export default function LessonDetail() {
               <Button label="Save payment" busy={busy === `pay-${p.client_id}`} onPress={owed(p) ? savePay : () => {
                 const total = Math.round(Number(paying.amount) * 100);
                 if (!Number.isFinite(total) || total < 0 || total > p.price_cents) { setMsg({ ok: false, text: `Enter 0 to ${usd(p.price_cents)}.` }); return; }
-                void act(`pay-${p.client_id}`, () => setPayment(l.id, p.client_id, total, total ? paying.method : null), "Payment corrected.").then(() => setPaying(null));
+                void act(`pay-${p.client_id}`, () => setPayment(p.id, total, total ? paying.method : null), "Payment corrected.").then(() => setPaying(null));
               }} testID="pay-save" />
             </Group>
           ) : null}
