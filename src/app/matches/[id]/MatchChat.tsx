@@ -1,5 +1,4 @@
 "use client";
-import Avatar from "@/components/Avatar";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -38,7 +37,7 @@ async function currentUserId(supabase: { auth?: { getSession?: () => Promise<{ d
 // with the sequence number (review of #288, finding 3): the same ids with different numbers are a different thread
 const signature = (rows: Msg[]) => rows.map((r) => `${r.id}:${r.seq ?? "-"}:${r.deleted ? 1 : 0}${r.blocked ? 1 : 0}`).join(",");
 
-export default function MatchChat({ matchId, meId, tz, initial, finished, hidden, hasName = true, photos }: { matchId: string; meId: string; tz: string; initial: Msg[]; finished: boolean; hidden: boolean; /** WS3: co-players' photo addresses (the same visibility as the player list); initials otherwise */ photos?: Record<string, string>; hasName?: boolean }) {
+export default function MatchChat({ matchId, meId, tz, initial, finished, hidden, hasName = true }: { matchId: string; meId: string; tz: string; initial: Msg[]; finished: boolean; hidden: boolean; hasName?: boolean }) {
   const router = useRouter();
   const [gone, setGone] = useState(hidden);
   const [msgs, setMsgs] = useState<Msg[]>(initial);
@@ -284,9 +283,7 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
             <div key={x.id} className="flex flex-col">
               {newDay && <div className="my-2 flex items-center gap-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted"><span className="h-px flex-1 bg-grid" />{dayLabel(x.created_at)}<span className="h-px flex-1 bg-grid" /></div>}
               <div className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"} ${sameSender ? "" : "mt-1.5"}`}>
-                {!mine && (photos?.[x.profile_id] && !x.blocked
-                  ? <span className={sameSender ? "invisible" : ""}><Avatar name={x.name} src={photos[x.profile_id]} size={32} /></span>
-                  : <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-full bg-turf text-[12px] font-semibold text-white ${sameSender ? "invisible" : ""}`}>{initials(x.name)}</span>)}
+                {!mine && <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-full bg-turf text-[12px] font-semibold text-white ${sameSender ? "invisible" : ""}`}>{initials(x.name)}</span>}
                 <div className={`group max-w-[78%] rounded-[18px] px-3.5 py-2 shadow-[0_1px_1px_rgba(0,42,25,0.04)] ${x.deleted ? "border border-dashed border-[#c9cfcb] bg-white text-muted" : mine ? "rounded-br-md bg-turf text-white" : "rounded-bl-md bg-white text-ink"}`}>
                   {!mine && !x.deleted && !x.blocked && !sameSender && (
                     <div className="flex items-start justify-between gap-2">

@@ -24,6 +24,4 @@ EXPO_PUBLIC_SUPABASE_URL=https://fakeproj.supabase.co EXPO_PUBLIC_SUPABASE_ANON_
 mkdir -p "$TOOLS"; [ -d "$TOOLS/node_modules/playwright-core" ] || (cd "$TOOLS" && npm init -y >/dev/null && npm i playwright-core@1 >/dev/null)
 cp scripts/layout/*.mjs "$TOOLS/"
 (cd "$TOOLS" && WEBOUT="$OUT" node check-panel.mjs && WEBOUT="$OUT" node check-ticket.mjs && WEBOUT="$OUT" PHOTO="$PHOTO" node check-info.mjs && WEBOUT="$OUT" node check-pending.mjs)
-# 18 Dec: coaching screens, screenshots for review only (never fails; behaviour is proven by coachScreens.test.tsx)
-(cd "$TOOLS" && WEBOUT="$OUT" node check-coach.mjs || echo "coaching screenshots: not taken")
 echo "Remove the web-only packages again with: npm ci"

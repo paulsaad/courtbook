@@ -23,23 +23,18 @@ export type Claimed = {
 export type JobResult = { job: number; ok: true; ticket: string } | { job: number; ok: false; error: string; transient: boolean };
 
 /** The four lock-screen texts (D10). The database chooses one; anything else is refused here too (defence in depth). */
-export const PUSH_TEXTS = new Set(["You have a new message.", "You have new messages.", "You have a game update.", "You have a booking update.",
-  "You have an account update.",     // 0157 (s11): push_category 'account' (club application and photo decisions)
-  "You have a lesson update."]);     // 0159 (s12): push_category 'lessons'
-
+export const PUSH_TEXTS = new Set(["You have a new message.", "You have new messages.", "You have a game update.", "You have a booking update."]);
 
 /** Android channel for each text (Aux, 13 Dec, #461). The app creates exactly these three channels at launch
  *  (`mobile/lib/push/PushRoot.tsx` ANDROID_CHANNELS, in 0.8.0 and 0.9.0); a channel the app has not created would land
  *  in Android's fallback "Miscellaneous" channel, outside the player's per-channel settings. The text is chosen by the
  *  database from the notice kind (0124 push_text / push_category: chat -> messages, game kinds -> games, booking kinds
  *  -> bookings, every other kind -> no alert at all), so the lookup is total: a text without a channel is refused. */
-export const ANDROID_CHANNEL_BY_TEXT: Readonly<Record<string, "messages" | "games" | "bookings" | "account" | "lessons">> = Object.freeze({
+export const ANDROID_CHANNEL_BY_TEXT: Readonly<Record<string, "messages" | "games" | "bookings">> = Object.freeze({
   "You have a new message.": "messages",
   "You have new messages.": "messages",
   "You have a game update.": "games",
   "You have a booking update.": "bookings",
-  "You have an account update.": "account",   // 0157; the app creates the account channel at launch (#514)
-  "You have a lesson update.": "lessons",     // 0159; the app creates the lessons channel at launch (coaching update)
 });
 
 /** Expo message for one claimed job. Alerts: title + one D10 text, high priority, TTL 24 h, collapse id (iOS) and tag

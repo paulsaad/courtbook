@@ -278,7 +278,7 @@
    "refresh",
    "call"
   ],
-  "why": "createClient().rpc(fn, args) inside call(); every call(\"fn\", {...}) and refresh(\"fn\", {...}) in this file; 0160: admin_hide_lesson_message(p_report, p_reason) for a reported lesson message",
+  "why": "createClient().rpc(fn, args) inside call(); every call(\"fn\", {...}) and refresh(\"fn\", {...}) in this file",
   "calls": [
    {
     "kind": "rpc",
@@ -392,15 +392,6 @@
     "keys": [
      "p_profile",
      "p_reason"
-    ],
-    "admin": false
-   },
-   {
-    "kind": "rpc",
-    "fn": "admin_hide_lesson_message",
-    "keys": [
-     "p_reason",
-     "p_report"
     ],
     "admin": false
    }
@@ -610,7 +601,7 @@
    "48329cdf1226989f"
   ],
   "wrappers": [],
-  "why": "0112 adminRpc: (fn, args, signal) => admin.rpc(fn, args), the service-role client; its deps.rpc(\"apple_token_\u2026\", {...}) calls in lib/apple/storedTokens.ts are extracted directly (admin)",
+  "why": "0112 adminRpc: (fn, args, signal) => admin.rpc(fn, args), the service-role client; its deps.rpc(\"apple_token_…\", {...}) calls in lib/apple/storedTokens.ts are extracted directly (admin)",
   "calls": []
  }
 ]

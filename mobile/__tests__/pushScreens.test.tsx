@@ -21,38 +21,13 @@ const show = async () => {
 };
 beforeEach(() => { rpc.mockReset(); mockPermission.current = "granted"; });
 
-it("a server before s12 (no push_preferences_all): the three switches from push_preferences, no Lessons row", async () => {
-  rpc.mockImplementation(async (fn: string) => (fn === "push_preferences_all"
-    ? { data: null, error: { code: "PGRST202", message: "Could not find the function" } }
-    : { data: [{ messages: true, games: false, bookings: true }], error: null }));
-  await show();
-  expect(await screen.findByTestId("push-pref-messages")).toBeTruthy();
-  expect(screen.getByTestId("push-pref-games").props.value).toBe(false);
-  expect(screen.queryByTestId("push-pref-lessons")).toBeNull();
-  expect(rpc.mock.calls.map((c) => c[0]).slice(0, 2)).toEqual(["push_preferences_all", "push_preferences"]);
-});
-
-it("s12: four switches from push_preferences_all, Lessons included", async () => {
-  rpc.mockResolvedValue({ data: [{ messages: true, games: true, bookings: true, lessons: false }], error: null });
-  await show();
-  expect(await screen.findByTestId("push-pref-lessons")).toBeTruthy();
-  expect(screen.getByTestId("push-pref-lessons").props.value).toBe(false);
-});
-
-it("another failure of push_preferences_all is an error, not a silent fall-back", async () => {
-  rpc.mockImplementation(async (fn: string) => (fn === "push_preferences_all" ? { data: null, error: { code: "PGRST301", message: "JWT expired" } } : { data: [{ messages: true, games: true, bookings: true }], error: null }));
-  await show();
-  await waitFor(() => expect(rpc).toHaveBeenCalled());
-  expect(rpc.mock.calls.every((c) => c[0] !== "push_preferences")).toBe(true);
-});
-
 it("three switches with the server's values, and the push-only line", async () => {
   rpc.mockResolvedValue({ data: [{ messages: true, games: false, bookings: true }], error: null });
   await show();
   expect(await screen.findByTestId("push-pref-messages")).toBeTruthy();
   expect(screen.getByTestId("push-pref-games").props.value).toBe(false);
   expect(screen.getByTestId("push-only-note")).toHaveTextContent(PUSH_ONLY_NOTE);
-  expect(rpc.mock.calls[0][0]).toBe("push_preferences_all");
+  expect(rpc.mock.calls[0][0]).toBe("push_preferences");
 });
 
 it("a switch saves all three; the server's answer is shown", async () => {
@@ -75,7 +50,7 @@ it("permission off in the phone's settings: said plainly, with a way there; the 
 
 describe("non-interference (§3.9): push code calls only its own functions", () => {
   const dir = join(__dirname, "..", "lib", "push");
-  const ALLOWED = new Set(["register_push_device", "forget_push_device", "confirm_push_token", "push_preferences", "push_preferences_all", "set_push_preferences"]);
+  const ALLOWED = new Set(["register_push_device", "forget_push_device", "confirm_push_token", "push_preferences", "set_push_preferences"]);
   it("no booking, cancellation, payment or mark function anywhere in lib/push", () => {
     for (const f of readdirSync(dir)) {
       const s = readFileSync(join(dir, f), "utf8");
@@ -90,7 +65,7 @@ describe("overnight review §12: preference saves", () => {
   const prefs = (m: boolean, g: boolean, b: boolean) => ({ data: [{ messages: m, games: g, bookings: b }], error: null });
   it("rapid changes are sent one after another, in order; the last change's answer is what stays", async () => {
     const answers: ((v: unknown) => void)[] = [];
-    rpc.mockImplementation((fn: string) => (fn === "push_preferences_all" ? Promise.resolve(prefs(true, true, true)) : new Promise((r) => answers.push(r))));
+    rpc.mockImplementation((fn: string) => (fn === "push_preferences" ? Promise.resolve(prefs(true, true, true)) : new Promise((r) => answers.push(r))));
     await show();
     const sw = await screen.findByTestId("push-pref-messages");
     await act(async () => { fireEvent(sw, "valueChange", false); });
@@ -106,7 +81,7 @@ describe("overnight review §12: preference saves", () => {
     expect(screen.getByTestId("push-pref-messages").props.value).toBe(false);
   });
   it("a save that fails: says so; the earlier choice still applies (the switch returns to the server's value)", async () => {
-    rpc.mockImplementation(async (fn: string) => (fn === "push_preferences_all" ? prefs(true, true, true) : { data: null, error: { message: "boom" } }));
+    rpc.mockImplementation(async (fn: string) => (fn === "push_preferences" ? prefs(true, true, true) : { data: null, error: { message: "boom" } }));
     await show();
     const sw = await screen.findByTestId("push-pref-bookings");
     await act(async () => { fireEvent(sw, "valueChange", false); });

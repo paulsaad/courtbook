@@ -211,22 +211,3 @@ export function rng(seed: number) {
   const next = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   return { next, int: (n: number) => Math.floor(next() * n), pick: <T>(xs: readonly T[]) => xs[Math.floor(next() * xs.length)], chance: (p: number) => next() < p };
 }
-
-/**
- * 18 Dec (s11): the release stage above the s8 template, in the reviewed order, read from release/requirements.json
- * (0150 onwards), so every localdb suite runs on the stage this tree is released against instead of its own list.
- * `upto` stops after that migration number (a suite testing one migration's own behaviour).
- */
-export function releaseStageAboveS8(upto?: string): string[] {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const req = require("../../../release/requirements.json") as { backend: { stage: { drafts: string[] } } };
-  const files = req.backend.stage.drafts.map((f) => f.replace(/^.*\//, "").replace(/\.sql$/, "")).filter((f) => f.slice(0, 4) >= "0150");
-  return upto ? files.filter((f) => f.slice(0, 4) <= upto) : files;
-}
-export async function applyReleaseStage(db: LocalDb, upto?: string): Promise<void> {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { readFileSync } = require("fs") as typeof import("fs");
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { join } = require("path") as typeof import("path");
-  for (const f of releaseStageAboveS8(upto)) await db.sql(readFileSync(join(__dirname, `../../../../supabase/migrations/${f}.sql`), "utf8"));
-}

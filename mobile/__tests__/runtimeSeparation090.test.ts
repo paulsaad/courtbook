@@ -83,10 +83,6 @@ describe("the OTA guard every update runs", () => {
     return { code: r.status, out: r.stdout + r.stderr };
   };
   const GUARD = numberedGuard();   // a copy whose database changes are numbered (final review item 2): runtime checks only
-  it("17 Dec: a staging update with push on (approved for staging) is allowed, runtime 0.9.0", () => {
-    const r = run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_PUSH=1\n`);
-    expect(r.code).toBe(0); expect(r.out).toMatch(/runtime 0\.9\.0/);
-  });
   it("a correct staging update states runtime 0.9.0", () => {
     const r = run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\n`);
     expect(r.code).toBe(0); expect(r.out).toMatch(/runtime 0\.9\.0/);
@@ -96,10 +92,7 @@ describe("the OTA guard every update runs", () => {
     ["pilot channel wired to the staging database", "pilot", `EXPO_PUBLIC_SUPABASE_URL=${S}\n`],
     ["live channel wired to the staging database", "live", `EXPO_PUBLIC_SUPABASE_URL=${S}\n`],
     ["staging channel wired to the live database", "staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${L}\n`],
-    ["conflicting switch: in-app payment on in the channel's environment", "staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_FEE_PAYMENTS=1\n`],
-    ["push on in the pilot channel (approved for staging only, 17 Dec)", "pilot", `EXPO_PUBLIC_SUPABASE_URL=${L}\nEXPO_PUBLIC_PUSH=1\n`],
-    ["push on in the live channel (approved for staging only, 17 Dec)", "live", `EXPO_PUBLIC_SUPABASE_URL=${L}\nEXPO_PUBLIC_PUSH=1\n`],
-    ["push spelled other than 1 on staging", "staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_PUSH=true\n`],
+    ["conflicting switch: push on in the channel's environment", "staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_PUSH=1\n`],
     ["an unknown channel", "production", `EXPO_PUBLIC_SUPABASE_URL=${L}\n`],
   ])("%s: refused", (_t, app, env) => expect(run(app, env).code).toBe(1));
 });
