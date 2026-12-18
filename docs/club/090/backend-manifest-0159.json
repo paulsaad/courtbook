@@ -11,7 +11,7 @@
     },
     {
       "migration": "supabase/migrations/0160_coaching_chat_lifecycle.sql",
-      "sha256": "f89f664a607643c86fd0525ce628415b00b599583f43f73adcf776df0694e6bc",
+      "sha256": "9dc9a1853cf170b4f8f5eab188ecf479231c6725588b396147d3b46d38103166",
       "preflight": "supabase/live/c090_0160_preflight.sql",
       "postcheck": "supabase/live/c090_0160_postcheck.sql",
       "authorize": "apply 0160 coaching chat and lifecycle on staging"
@@ -26,6 +26,6 @@
   ],
   "schema": {
     "before": "26da266ce87d453a3919290507085281",
-    "after_local_build": "87cd379ae5f371cf768ca1c216241965"
+    "after_local_build": "eb44f303dd98e5a92b945fdb3b2c80c0"
   }
 }

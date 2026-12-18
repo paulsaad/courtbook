@@ -154,14 +154,14 @@ try {
   const lessonId = q(`select l.id from lessons l join coaches c on c.id = l.coach_id where c.profile_id = '${U.coach}' and l.status = 'scheduled' order by l.created_at limit 1`);
   q(`update profiles set rules_accepted_at = now() where id in ('${U.coach}', '${U.player}')`);
   await go(coach, `/lessons/${lessonId}`);
-  await coach.getByLabel("Message").fill("See you at the court, bring water");
+  await coach.getByLabel("Message", { exact: true }).fill("See you at the court, bring water");
   await coach.getByRole("button", { name: "Send" }).click();
   await coach.getByTestId("lesson-chat").getByText("See you at the court, bring water").waitFor();
   await go(player, "/messages");
   const list = await player.getByTestId("lesson-chats").innerText();
   await go(player, `/lessons/${lessonId}`);
   await player.getByTestId("lesson-chat").getByText("See you at the court, bring water").waitFor();
-  await player.getByLabel("Message").fill("Thanks, see you");
+  await player.getByLabel("Message", { exact: true }).fill("Thanks, see you");
   await player.getByRole("button", { name: "Send" }).click();
   await player.getByTestId("lesson-chat").getByText("Thanks, see you").waitFor();
   await shot(player, "J8-lesson-chat");
