@@ -1,5 +1,12 @@
 # Automatic photo screening (#222): what is built, what is not (5 Dec; migration 0117)
 
+> **18 Dec — keyless only. Do not create an API key or a service-account key.** Screening authenticates only through
+> Workload Identity Federation (Vercel OIDC → Google STS → one service account). The website reads exactly four non-secret
+> settings (`GCP_PROJECT_NUMBER`, `GCP_WORKLOAD_IDENTITY_POOL_ID`, `GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID`,
+> `GCP_SERVICE_ACCOUNT_EMAIL`) and no key of any kind (`src/lib/playerPhoto/googleAuth.ts`). Activation steps:
+> `docs/release/092/RELEASE-REGISTER-092.md` §6. Any text below that mentions a key is history, kept for the record.
+
+
 **State: draft, not wired, not configured. Photo uploads stay paused.** No call to Google is possible: nothing imports
 the screening module (a test enforces this), and there is no key anywhere. The design is
 `docs/profile-photo/AUTOMATIC-SCREENING-PROPOSAL.md` (PR #222).
@@ -31,20 +38,20 @@ each fail at least one test; a harmless change does not.
 ## Not built yet
 1. **App (Aux):** the rules screen, the immediate result, removal of the waiting UI, per `API-CONTRACT.md`.
 2. **Admin pages:** hide "Photos to review" (it will be empty), link `photo_reported` notices to Reports.
-3. **Configuration (Paul, each approved):** Google Cloud project with only the Vision API, a restricted key, quotas read and lowered, leaked-key exposure accepted, then `PHOTO_SCREENING_KEY` on staging only.
+3. **Configuration (Paul, each approved):** Google Cloud project with only the Vision API, keyless federation (no key), quotas read and lowered, then the four `GCP_*` values on staging only.
 4. **Migration numbering and release:** the draft becomes a numbered migration; the route and the migration ship together (the route calls functions only the migration creates). Then calibration and device acceptance.
 
 ## Cost, as built
 - Our route: 1 request = 1 image × 1 feature = 1 billable unit; no retry.
 - Enforced ceiling with the cap at 500 a day: 15,500 units a month, minus 1,000 free = **$21.75 a month at most**
   ($1.50 per 1,000), whatever the traffic.
-- A leaked key is not bound by our cap: only Google's own quotas bound it (proposal §5.4, still to read on the console).
+- There is no key to leak. Code that could obtain a federated token (only courtbook-staging Preview deployments) is bound by Google's quotas and the budget, not by our cap.
 
 ## Deployment order (shortest safe sequence; each step approved)
 1. **0117 on staging** (`staging-db` apply 0117). The preflight requires uploads **paused**; the postcheck confirms they still are. From then on, the old website route answers "paused" (`set_player_photo` answers `uploads_paused`), so nothing breaks before the website release.
 2. **Website with the new route** (the integrated candidate). Uploads still answer `uploads_paused`.
 3. **App OTA with the new photo sheet** (Aux, per `API-CONTRACT.md`).
-4. **Configuration (Paul):** the Google Cloud project, the restricted key, quotas read and lowered, the leaked-key exposure accepted, then `PHOTO_SCREENING_KEY` on staging only.
+4. **Configuration (Paul):** the Google Cloud project, keyless federation (no key), quotas read and lowered, then the four `GCP_*` values on staging only.
 5. **Calibration** on staging: switch uploads on for the test only, run the permitted and refused sets, record the results, switch them off again.
 6. **Staging acceptance**, then Paul switches uploads on.
 

@@ -31,7 +31,9 @@ say "MatchSlot Google Cloud read-only check — $(date -u '+%Y-%m-%d %H:%M UTC')
 
 # ------------------------------------------------------------------ projects
 projects=$(ro projects list --format="value(projectId,name,projectNumber)")
-SCREEN=$(echo "$projects" | awk -F'\t' 'tolower($1 $2) ~ /photo-screening|photo screening/ { print $1; exit }')
+# 18 Dec: the staging path may live in its own project (GCP-ISOLATION-10DEC: matchslot-photo-staging); prefer it when present
+SCREEN=$(echo "$projects" | awk -F'\t' 'tolower($1 $2) ~ /photo-staging|photo staging/ { print $1; exit }')
+[ -n "$SCREEN" ] || SCREEN=$(echo "$projects" | awk -F'\t' 'tolower($1 $2) ~ /photo-screening|photo screening/ { print $1; exit }')
 SCREEN_NO=$(echo "$projects" | awk -F'\t' -v p="$SCREEN" '$1 == p { print $3 }')
 COURT=$(echo "$projects" | awk -F'\t' 'tolower($1 $2) ~ /courtbook|matchslot/ && tolower($1 $2) !~ /photo/ { print $1 }' | tr '\n' ' ')
 [ -n "$SCREEN" ] && say "$(mark ok) 1 screening project: $SCREEN (number $SCREEN_NO)" || say "$(mark att) 1 no project named like 'photo-screening' was found: tell Main the project list"
@@ -77,7 +79,9 @@ if [ -n "$SCREEN" ]; then
   svc=$(ro services list --enabled --project="$SCREEN" --format="value(config.name)")
   for s in vision.googleapis.com pubsub.googleapis.com cloudfunctions.googleapis.com iamcredentials.googleapis.com sts.googleapis.com; do
     echo "$svc" | grep -qx "$s" && st="enabled" || st="off"
-    case "$s:$st" in vision.googleapis.com:enabled) m=att; why="Vision is on: say so to Main (runbook step 9 comes after 1–8)";; vision.googleapis.com:off) m=ok; why="off, as expected before step 9";; *) m=note; why="";; esac
+    # 18 Dec (activation phase): federation needs Vision, STS and IAM Credentials on
+    case "$s:$st" in vision.googleapis.com:enabled|sts.googleapis.com:enabled|iamcredentials.googleapis.com:enabled) m=ok; why="";;
+      vision.googleapis.com:off|sts.googleapis.com:off|iamcredentials.googleapis.com:off) m=att; why="needed for keyless screening: tell Main";; *) m=note; why="";; esac
     say "$(mark $m) 8 API $s: $st ${why:+— $why}"
   done
   sas=$(ro iam service-accounts list --project="$SCREEN" --format="value(email)")
@@ -94,6 +98,45 @@ if [ -n "$SCREEN" ]; then
   say "$(mark note) 13 functions: ${fn:-none (runbook step 4 not done)}"
   pools=$(ro iam workload-identity-pools list --location=global --project="$SCREEN" --format="value(name)" | sed 's#.*/##' | paste -sd' ' -)
   say "$(mark note) 14 workload identity pools: ${pools:-none (runbook step 9.2 not done)}"
+  # 18 Dec: what the website's federation needs (src/lib/playerPhoto/googleAuth.ts; Vercel OIDC, team issuer). staging-web
+  # is a PREVIEW deployment of courtbook-staging, so the token's subject is
+  # owner:<team>:project:courtbook-staging:environment:preview. A condition that admits only production refuses it.
+  WANT_ENV=preview
+  for pool in $pools; do
+    provs=$(ro iam workload-identity-pools providers list --workload-identity-pool="$pool" --location=global --project="$SCREEN" \
+      --format="value(name,state,oidc.issuerUri,oidc.allowedAudiences,attributeCondition,attributeMapping)")
+    [ -z "$provs" ] && say "$(mark att) 16 pool $pool has no provider" && continue
+    while IFS=$'\t' read -r pname pstate piss paud pcond pmap; do
+      [ -z "$pname" ] && continue
+      pid=${pname##*/}
+      say "$(mark note) 16 provider $pool/$pid: state $pstate; issuer ${piss:-none}; audiences ${paud:-default}"
+      say "         condition: ${pcond:-NONE}"
+      say "         mapping: $(echo "$pmap" | tr ';' ' ')"
+      case "$piss" in https://oidc.vercel.com/*) say "$(mark ok) 17 issuer is Vercel's team issuer (team ${piss#https://oidc.vercel.com/})";;
+        *) say "$(mark att) 17 issuer is not https://oidc.vercel.com/<team>: tell Main";; esac
+      if [ -z "$pcond" ]; then say "$(mark att) 18 no attribute condition: any Vercel project of the team could get a token — tell Main"
+      elif echo "$pcond" | grep -q "courtbook-staging" && echo "$pcond" | grep -q "$WANT_ENV"; then
+        say "$(mark ok) 18 the condition names courtbook-staging and $WANT_ENV (staging-web's environment)"
+      elif echo "$pcond" | grep -q "courtbook-staging"; then
+        say "$(mark att) 18 the condition names courtbook-staging but not $WANT_ENV: staging-web is a Preview deployment, so its tokens are REFUSED — tell Main"
+      else say "$(mark att) 18 the condition does not name courtbook-staging — tell Main"; fi
+      [ "$pstate" = ACTIVE ] || say "$(mark att) 19 provider $pid is $pstate, not ACTIVE"
+    done <<< "$provs"
+  done
+  for sa in $sas; do
+    case "$sa" in *-compute@developer.gserviceaccount.com|*@cloudservices.gserviceaccount.com) continue;; esac
+    users=$(ro iam service-accounts get-iam-policy "$sa" --project="$SCREEN" --format=json | grep -o '"principal[^"]*"' | tr -d '"' | paste -sd' ' -)
+    roles=$(ro projects get-iam-policy "$SCREEN" --flatten=bindings --filter="bindings.members:serviceAccount:$sa" --format="value(bindings.role)" | paste -sd' ' -)
+    say "$(mark note) 20 service account $sa: project roles [${roles:-none}]; workload identity users [${users:-none}]"
+    if [ -n "$users" ]; then
+      echo "$roles" | grep -qE 'roles/(owner|editor)' && say "$(mark att) 21 $sa has owner/editor: tell Main (only Service Usage Consumer is needed)" \
+        || say "$(mark ok) 21 $sa is the impersonated account; roles: ${roles:-none}"
+    fi
+  done
+  q=$(ro beta quotas preferences list --project="$SCREEN" --format="value(quotaId,quotaConfig.preferredValue)" | grep -i vision); rc=$?
+  [ -n "$q" ] && say "$(mark note) 22 Vision quota overrides: $(echo "$q" | tr '\t\n' '= ' )" \
+    || say "$(mark note) 22 Vision quotas: not readable from here. Look instead: IAM & Admin → Quotas & system limits → filter 'Cloud Vision API' (Requests per minute should be 10)"
+  say "$(mark note) 23 for Vercel (courtbook-staging, Preview, branch staging-web): GCP_PROJECT_NUMBER=$SCREEN_NO, GCP_WORKLOAD_IDENTITY_POOL_ID=<pool above>, GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID=<provider above>, GCP_SERVICE_ACCOUNT_EMAIL=<the account in line 21>"
 fi
 for p in $COURT; do
   n=$(ro projects get-iam-policy "$p" --format=json | grep -c "billing-cutoff\|photo-screening")

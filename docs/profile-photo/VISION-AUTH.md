@@ -1,7 +1,14 @@
 # Photo screening: how the website authenticates to Google Vision, cost protection, and SafeSearch's limits
 
+> **18 Dec — keyless only. Do not create an API key or a service-account key.** Screening authenticates only through
+> Workload Identity Federation (Vercel OIDC → Google STS → one service account). The website reads exactly four non-secret
+> settings (`GCP_PROJECT_NUMBER`, `GCP_WORKLOAD_IDENTITY_POOL_ID`, `GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID`,
+> `GCP_SERVICE_ACCOUNT_EMAIL`) and no key of any kind (`src/lib/playerPhoto/googleAuth.ts`). Activation steps:
+> `docs/release/092/RELEASE-REGISTER-092.md` §6. Any text below that mentions a key is history, kept for the record.
+
+
 Prepared 6 Dec (overnight); revised 6 Dec after Paul's decision to develop option D (draft code below). **Nothing is configured, bought or created.** Uploads stay paused.
-This complements `VISION-CONFIG.md` (the API-key steps, quotas and the arithmetic of a leaked key).
+This complements `VISION-CONFIG.md` (quotas, cost and, as history only, the retired API-key arithmetic).
 
 ## 1. The four ways to authenticate, compared
 
@@ -84,7 +91,7 @@ Then sections 3 (quotas, budget, kill switch) and the staging test in section 5.
 - `screening.ts`: when the four `GCP_*` settings are all present and well-formed, Vision is called with
   `Authorization: Bearer`, and **never** with the API key even if one is set. **Federation is selected as soon as any
   one of the four is set**; a partial or malformed set then refuses every photo (`auth_config_invalid`, fail closed)
-  and never falls back to the key (review of #288). None of the four set: the key path; neither: `not_configured`. Any federation failure: `unavailable`
+  and never falls back to the key (review of #288). None of the four set: `not_configured` (the key path was removed on 7 Dec; no key is read). Any federation failure: `unavailable`
   `auth_<reason>`, Vision is not called, the photo is refused (fail closed), Sentry gets the code only.
 - Tests (`googleAuth.test.ts`, 13): the exact STS and IAM requests; reuse and renewal of the token; every failure
   path (refused, unavailable, unreadable, thrown, hung); no Vercel token; the key never sent when federation is set up;

@@ -1,5 +1,12 @@
 # Google Cloud Vision (SafeSearch) for photo screening: configuration, quotas and cost controls
 
+> **18 Dec — keyless only. Do not create an API key or a service-account key.** Screening authenticates only through
+> Workload Identity Federation (Vercel OIDC → Google STS → one service account). The website reads exactly four non-secret
+> settings (`GCP_PROJECT_NUMBER`, `GCP_WORKLOAD_IDENTITY_POOL_ID`, `GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID`,
+> `GCP_SERVICE_ACCOUNT_EMAIL`) and no key of any kind (`src/lib/playerPhoto/googleAuth.ts`). Activation steps:
+> `docs/release/092/RELEASE-REGISTER-092.md` §6. Any text below that mentions a key is history, kept for the record.
+
+
 > **Superseded for authentication (7 Dec).** The website no longer accepts an API key: `PHOTO_SCREENING_KEY` is not
 > read anywhere and must not be created. Screening authenticates only through Workload Identity Federation
 > (`VISION-AUTH.md` option D; `GCP-RUNBOOK.md` revision 2). The quota, cost and privacy reasoning below still holds;
@@ -12,7 +19,7 @@ reviewed, configured and tested, and resuming them is its own approval.
 `VISION-AUTH.md` for the comparison, the exact steps, the costs and SafeSearch's limits. The quota, budget and
 kill-switch steps below apply to either choice.
 
-What the code needs: one environment variable, `PHOTO_SCREENING_KEY`, on the **staging** website only. The server
+Historical (5 Dec, retired 7 Dec): the code once needed one environment variable, `PHOTO_SCREENING_KEY`, on the **staging** website only. The server
 sends one request per upload to `https://vision.googleapis.com/v1/images:annotate`, with one feature
 (`SAFE_SEARCH_DETECTION`), a 640 px JPEG copy (never the original), and the key in the `x-goog-api-key` header (never
 in a URL). No key, or a key shorter than 20 characters, means "screening unavailable": nothing is sent and nothing is
@@ -31,7 +38,7 @@ published (`src/lib/playerPhoto/screening.ts`).
    this key and its bill apart from anything else (Firebase for push later is a different project).
 2. **Billing.** Link a billing account. This is the purchase step.
 3. **API.** APIs & Services → Library → **Cloud Vision API** → Enable. Enable nothing else.
-4. **Key.** APIs & Services → Credentials → Create credentials → API key. Then **Edit API key**:
+4. **Key: DO NOT DO (superseded 7 Dec).** ~~APIs & Services → Credentials → Create credentials → API key.~~ Then **Edit API key**:
    - Name: `matchslot-staging-photo-screening`.
    - **API restrictions → Restrict key → Cloud Vision API** only.
    - Application restrictions: leave **None**. Vercel's outgoing addresses are not fixed, so an IP restriction would
@@ -52,8 +59,8 @@ published (`src/lib/playerPhoto/screening.ts`).
    arrive with a delay, so costs incurred before billing is disabled are still billed. Google's newer per-service
    "spend cap" budgets do **not** cover the Vision API (checked 5 Dec). Main can prepare the function and its exact
    console steps for a separate approval.
-7. **Vercel (staging only).** Vercel → project **courtbook-staging** → Settings → Environment Variables → Add:
-   - Key `PHOTO_SCREENING_KEY`, value the key, **Sensitive**;
+7. **Vercel (staging only), superseded:** enter the four `GCP_*` values instead (register §6). Historical text:
+   - ~~Key `PHOTO_SCREENING_KEY`, value the key, Sensitive~~ (retired: never create it);
    - Environment: **Preview**, branch **staging-web** only. Never Production, never Development.
    - A variable takes effect at the next deployment of staging-web (with the next authorized deployment; no separate
      redeploy is needed if one is planned).
@@ -77,8 +84,10 @@ published (`src/lib/playerPhoto/screening.ts`).
    people needed; the test images are generated).
 2. Resume uploads on staging (`supabase/recovery/0111_resume_photo_uploads.sql`, its own approval), test on the two
    phones: an ordinary photo is published; a refused one shows the server's sentence; removal works.
-3. Production: only through a reviewed release, with its own key in its own project.
+3. Production: only through a reviewed release, with its own federation (own project, pool, provider and account; no key).
 
-## Rotating or revoking
-Credentials → the key → **Regenerate** (or Delete), then replace `PHOTO_SCREENING_KEY` in Vercel and deploy. While no
-valid key is set, uploads are refused as "screening unavailable": nothing unscreened is ever published.
+## Rotating or revoking (keyless)
+There is no key to rotate. To cut access at once: Google Cloud → IAM & Admin → Workload Identity Federation → the
+provider → **Disable** (or remove the service account's Workload Identity User binding). Uploads then answer
+"screening unavailable" and nothing unscreened is ever published. To pause uploads without touching Google, run
+`supabase/recovery/0111_pause_photo_uploads.sql` on staging.
