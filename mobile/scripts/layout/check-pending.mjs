@@ -46,8 +46,8 @@ for (const [w, h] of [[375, 667], [393, 852]]) {
   await ctx.addInitScript(([sess, p]) => {
     localStorage.setItem("sb-fakeproj-auth-token", JSON.stringify(sess));
     localStorage.setItem(`courtbook.pending-reservation.v1.${p.userId}`, JSON.stringify(p));
-    // closed test (8e503e53): per-account records are keyed by database too (<ref>.<account>); the web build's is fakeproj
-    localStorage.setItem(`courtbook.pending-reservation.v1.fakeproj.${p.userId}`, JSON.stringify(p));
+    // closed test (8e503e53): per-account records are keyed by database too (<ref>.<account>); the web build has no 20-character ref: "none"
+    localStorage.setItem(`courtbook.pending-reservation.v1.none.${p.userId}`, JSON.stringify(p));
   }, [session, pending]);
   const page = await ctx.newPage();
   const sent = [];
