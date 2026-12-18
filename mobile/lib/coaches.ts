@@ -11,9 +11,10 @@ import { APP_NAME } from "./brand";
  * (0020, 0022), so a signed-out visitor makes no call. Booking a coach stays outside the app: the player contacts the
  * coach on WhatsApp, as on the website. Nothing here writes.
  */
+/** One row per coach and club; s12 (0159) adds one row per INDEPENDENT coach, with no club (club_* null). */
 export type CoachRow = {
-  coach_id: string; name: string | null; sports: string[]; levels: string[]; price_usd: number;
-  whatsapp: string | null; club_id: string; club_name: string; club_slug: string; town: string | null;
+  coach_id: string; name: string | null; sports: string[]; levels: string[]; price_usd: number | string | null;
+  whatsapp: string | null; club_id: string | null; club_name: string | null; club_slug: string | null; town: string | null;
 };
 export type CoachClub = { id: string; name: string; slug: string; timezone: string };
 export type CoachCard = {
@@ -79,8 +80,38 @@ export function levelsLine(codes: readonly string[]): string {
 }
 
 /** "$25/h", whole dollars as on the website. */
-export function priceLine(usd: number | string): string {
-  return `$${Number(usd).toFixed(0)}/h`;
+export function priceLine(usd: number | string | null | undefined): string {
+  return usd == null || usd === "" || !Number.isFinite(Number(usd)) ? "Price on request" : `$${Number(usd).toFixed(0)}/h`;
+}
+
+/**
+ * 18 Dec (WS1, discovery): one entry per coach, whatever the number of clubs, with every place they coach (their clubs,
+ * and their own town when independently listed). The directory's order (by name) is kept.
+ */
+export type CoachEntry = CoachRow & { places: string[]; towns: string[]; independent: boolean; atClubs: boolean };
+export function groupCoaches(rows: readonly CoachRow[] | undefined): CoachEntry[] {
+  const by = new Map<string, CoachEntry>();
+  for (const r of rows ?? []) {
+    const e = by.get(r.coach_id) ?? { ...r, places: [], towns: [], independent: false, atClubs: false };
+    if (r.club_id) { e.atClubs = true; if (r.club_name) e.places.push(r.town ? `${r.club_name} · ${r.town}` : r.club_name); } else { e.independent = true; e.places.push(r.town ? `Independent · ${r.town}` : "Independent"); }
+    if (r.town && !e.towns.includes(r.town)) e.towns.push(r.town);
+    by.set(r.coach_id, e);
+  }
+  return [...by.values()];
+}
+
+export type CoachFilter = { q: string; sport: string | null; level: string | null; kind: "all" | "independent" | "club"; maxPrice: number | null };
+export const NO_FILTER: CoachFilter = { q: "", sport: null, level: null, kind: "all", maxPrice: null };
+const fold = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+/** Name or town search, sport, level, independent or at a club, and a price ceiling (a coach with no price stays in). */
+export function filterCoaches(list: readonly CoachEntry[], f: CoachFilter): CoachEntry[] {
+  const q = fold(f.q.trim());
+  return list.filter((c) =>
+    (!q || fold(c.name ?? "").includes(q) || c.towns.some((t) => fold(t).includes(q)) || c.places.some((p) => fold(p).includes(q)))
+    && (!f.sport || c.sports.includes(f.sport))
+    && (!f.level || c.levels.includes(f.level))
+    && (f.kind === "all" || (f.kind === "independent" ? c.independent : c.atClubs))
+    && (f.maxPrice == null || c.price_usd == null || Number(c.price_usd) <= f.maxPrice));
 }
 
 /** The club to show: the one the player came from, else the coach's first club. */

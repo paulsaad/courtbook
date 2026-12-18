@@ -92,7 +92,7 @@ export const API_SEGMENTS = new Set([
   "bookings", "club_media", "clubs", "courts", "match_messages", "matches", "notifications", "payment_attempts", "payments", "price_rules",
   "profiles", "sports", "towns",
   // 18 Dec: coaching tables read through RLS (Main's s12, 0159)
-  "coaches", "coach_offerings", "coach_qualifications", "coach_clients", "coach_clubs", "lessons", "lesson_participants", "availability_rules",
+  "coaches", "coach_offerings", "coach_qualifications", "coach_clients", "coach_clubs", "lessons", "lesson_participants", "availability_rules", "availability_exceptions",
   // 0.9.0 club workspace: the desk table read and the website's desk functions (lib/desk/source.ts), and Main's new ones
   "blocks", "block_series", "club_staff", "desk_bookings", "club_booking_contacts", "club_courts_free_now", "staff_book_req",
   "desk_request_outcome", "desk_withdraw_request", "club_cancel_booking", "mark_no_show", "quote_move", "move_booking_priced",
@@ -124,7 +124,7 @@ export const API_SEGMENTS = new Set([
   // coaches in the app (30 Nov)
   "coach_availability", "coach_card", "coaches_directory",
   // profile pictures in the app (B3, 2 Dec): names of database functions only, never an image or a player
-  "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "accept_photo_rules", "unread_notice_count", "mark_notices_read_for", "my_coach_id", "player_photo", "remove_player_photo",
+  "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "accept_photo_rules", "photo_rules_accepted", "unread_notice_count", "mark_notices_read_for", "my_coach_id", "player_photo", "remove_player_photo",
   // notification read state and the Messages inbox (Main's contract, #199, 5 Dec night)
   "unread_notice_counts", "mark_conversation_read", "mark_notices_read_v", "my_conversations", "conversation_messages",
   // 0.8.0 push (CONTRACT-080 §3): names only, never a token, installation id or secret

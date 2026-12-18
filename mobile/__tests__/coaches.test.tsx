@@ -111,7 +111,7 @@ describe("the directory", () => {
     expect(screen.getByText("Batroun Padel Club · Batroun")).toBeTruthy();
     expect(screen.getByText("Coach")).toBeTruthy();                 // a coach without a name
     expect(screen.getByText("$30/h")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("coach-k1-c1"));
+    fireEvent.press(screen.getByTestId("coach-k1"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/coaches/[id]", params: { id: "k1", club: "c1" } });
   });
   it("?club= shows only that club's coaches", async () => {
@@ -120,6 +120,34 @@ describe("the directory", () => {
     await render(wrap(<Coaches />));
     expect(await screen.findByText("Lea")).toBeTruthy();
     expect(screen.queryByText("Rami Khoury")).toBeNull();
+  });
+  it("18 Dec (s12): one row per coach with every place; an independent coach opens without a club", async () => {
+    rpc.mockResolvedValue({ data: [row({}), row({ club_id: "c2", club_name: "Tripoli Courts", town: "Tripoli" }),
+      row({ coach_id: "k3", name: "Nour", club_id: null, club_name: null, club_slug: null, town: "Koura", price_usd: null, sports: ["tennis"], levels: ["advanced"] })], error: null });
+    await render(wrap(<Coaches />));
+    expect(await screen.findByText("Batroun Padel Club · Batroun · Tripoli Courts · Tripoli")).toBeTruthy();
+    expect(screen.getAllByText("Rami Khoury")).toHaveLength(1);
+    expect(screen.getByText("Independent · Koura")).toBeTruthy();
+    expect(screen.getByText("Price on request")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("coach-k3"));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/coaches/[id]", params: { id: "k3" } });
+  });
+  it("18 Dec: search by town, then filters (independent, level, price); Clear shows all again", async () => {
+    rpc.mockResolvedValue({ data: [row({ price_usd: 40, levels: ["beginner"] }),
+      row({ coach_id: "k3", name: "Nour", club_id: null, club_name: null, club_slug: null, town: "Koura", price_usd: 20, sports: ["tennis"], levels: ["advanced"] })], error: null });
+    await render(wrap(<Coaches />));
+    await screen.findByText("Nour");
+    await act(async () => { fireEvent.changeText(screen.getByTestId("coach-search"), "kour"); });
+    expect(screen.queryByText("Rami Khoury")).toBeNull();
+    expect(screen.getByText("Nour")).toBeTruthy();
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-clear")); });
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-kind-club")); });
+    expect(screen.queryByText("Nour")).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-kind-club")); });
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-price-30")); });
+    expect(screen.queryByText("Rami Khoury")).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-level-beginner")); });
+    expect(screen.getByText("No coach matches")).toBeTruthy();
   });
   it("none: an empty state, not a blank screen", async () => {
     rpc.mockResolvedValue({ data: [], error: null });

@@ -359,3 +359,20 @@ export const readHours = (coachId: string, db: Db = client) =>
 export const saveHours = (rules: HourRule[], c?: RpcClient) => call((k) => k.rpc("set_coach_hours", { p_weekly: rules }), () => null, c);
 export const setDayOff = (date: string, c?: RpcClient) => call((k) => k.rpc("set_coach_day", { p_date: date, p_available: false, p_start: null, p_end: null }), () => null, c);
 export const clearDay = (date: string, c?: RpcClient) => call((k) => k.rpc("set_coach_day", { p_date: date, p_available: null, p_start: null, p_end: null }), () => null, c);
+/** Upcoming days off (0159 availability_exceptions, the coach's own, no club): date order. */
+export type DayOff = { date: string };
+export const readDaysOff = (coachId: string, from: string, db: Db = client) =>
+  run(() => db.from("availability_exceptions").select("date, available").eq("coach_id", coachId).is("club_id", null).gte("date", from).order("date"),
+    (d) => arr(d ?? []).map((x) => obj(x)).filter((o) => o.available === false).map((o): DayOff => ({ date: s(o.date) })));
+
+/** Several periods a day are allowed; the server refuses overlaps (hours_overlap). Same check here, before sending. */
+export function hoursProblem(rules: HourRule[]): string | null {
+  for (const r of rules) if (!/^\d\d:\d\d$/.test(r.start) || !/^\d\d:\d\d$/.test(r.end) || r.start >= r.end) return WORDS.bad_hours;
+  const byDay = new Map<number, HourRule[]>();
+  for (const r of rules) byDay.set(r.weekday, [...(byDay.get(r.weekday) ?? []), r]);
+  for (const day of byDay.values()) {
+    const sorted = [...day].sort((a, b) => a.start.localeCompare(b.start));
+    for (let i = 1; i < sorted.length; i++) if (sorted[i].start < sorted[i - 1].end) return WORDS.hours_overlap;
+  }
+  return null;
+}
