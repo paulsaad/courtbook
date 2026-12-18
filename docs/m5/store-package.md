@@ -89,10 +89,10 @@ collected data. Change a row here and in `app.json` together, and App Store Conn
 | Contact Info → Phone Number | Yes (optional) | Yes | App Functionality | optional, for the club about a booking |
 | User Content → Emails or Text Messages | Yes | Yes | App Functionality | game chat (in-app messages between a game's players; Apple counts non-SMS messages here). Decided 1 Dec |
 | User Content → Other User Content | Yes | Yes | App Functionality | game notes, reports (with a copy of the reported content) |
-| User Content → Photos or Videos | Yes (optional) | Yes | App Functionality | optional profile picture (0101, B3), seen only by the player and their co-players in a game (until 30 days after it), never public; copied into a report as evidence. Picked from the system photo picker; no camera, no library access |
+| User Content → Photos or Videos | No (0.9.x: profile photo uploads off) | — | — | 18 Dec (WS17, next native build): profile photo uploads stay off (EXPO_PUBLIC_PHOTO_UPLOADS is a forbidden build variable), so nothing is collected. Before photos are switched on: this row returns to "Yes (optional) / Yes / App Functionality" (optional profile picture, 0101, B3, system photo picker, no camera or library access), with the manifest, Data safety and privacy policy, in that order |
 | User Content → Customer Support | Yes | Yes | App Functionality | "Report an app problem / Suggest an improvement" (`send_feedback`) |
 | Identifiers → User ID | Yes | Yes | App Functionality | account ID |
-| Identifiers → Device ID | **Yes** | **Proposed: No for the push-OFF 0.8.0 binary (decision P-PRIV, §2a)**; Yes from the build that turns push on | App Functionality, **Analytics** | Push-OFF binary (§2a): (1) the expo-updates client ID (random per installation, sent to Expo on each update check, never to MatchSlot, not tied to an account); (2) Sentry's native installation ID in crash reports (not linked). **No push token or push installation ID is collected:** the app never asks for a token or registers, and the server refuses registration while delivery is off (0135 A1, `push_disabled`). Push-ON build (later, new native build): the push installation ID and Expo push token are stored with the account (`push_devices.profile_id`), so Linked = Yes from that build, declared before it ships |
+| Identifiers → Device ID | **Yes** | **Yes from the next native build (push on, 18 Dec, WS17)**; earlier, the push-OFF 0.8.0 binary: No (decision P-PRIV, §2a) | App Functionality, **Analytics** | Push-ON build: the push installation ID and Expo push token are stored with the account (`push_devices.profile_id`), so Linked = Yes. Also collected: the expo-updates client ID (random per installation, sent to Expo, never to MatchSlot) and Sentry's native installation ID in crash reports. Push-OFF 0.8.0 binary (§2a): no push token or push installation ID collected (0135 A1, `push_disabled`) |
 | Purchases → Purchase History | Yes | Yes | App Functionality | bookings with their prices (paid at the desk today) |
 | Diagnostics → Crash Data | Yes | No | App Functionality | Sentry error reports: no account, name, email or IP; error text withheld. Native crashes also carry an installation ID and device details (§9 E2) |
 | Other Data → Other Data Types | Yes | Yes | App Functionality | 18+ answer, sports and playing level, community-rules acceptance |
@@ -160,7 +160,7 @@ The choice is made on what this binary does, not on what makes a later activatio
 | Personal info → Other info (18+ answer, sports, level) | Yes | No | App functionality |
 | Financial info → Purchase history | Yes | No | App functionality |
 | Messages → Other in-app messages | Yes | **Yes** (only if you chat) | App functionality |
-| Photos and videos → Photos | Yes | **Yes** (only if you add a profile picture) | App functionality |
+| Photos and videos → Photos | No (0.9.x: profile photo uploads off; 18 Dec, WS17) | — | — |
 | App activity → Other user-generated content (game notes, reports, feedback) | Yes | **Yes** | App functionality |
 | App info and performance → Crash logs | Yes | No | Analytics (to fix problems) |
 | App info and performance → Diagnostics | Yes | No | Analytics |
