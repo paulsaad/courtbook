@@ -142,6 +142,9 @@ jobs:
       - name: 0124 answer shapes through PostgREST (register, forget, preferences, mark, push_sender's reach)
         env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
         run: bash supabase/tests/api/push_api.sh
+      - name: Push delivery per category through PostgREST and the website sender (WS4, stand-in Expo)
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: bash supabase/tests/api/push_delivery.sh
       - name: Screenshot of the step that stopped (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
