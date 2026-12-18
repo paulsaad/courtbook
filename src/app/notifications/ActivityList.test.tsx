@@ -90,6 +90,7 @@ describe("where a notice opens (0115 booking notices, 5 Dec contract)", () => {
     expect(noticeHref({ match_id: null, kind: "lesson_cancelled", lesson_id: "l1" })).toBe("/lessons");
     expect(noticeHref({ match_id: null, kind: "lesson_left", lesson_id: "l1" })).toBe("/coach/workspace?tab=calendar");
     expect(noticeHref({ match_id: null, kind: "lesson_booking_unlinked", lesson_id: "l1" })).toBe("/coach/workspace?tab=calendar");
+    expect(noticeHref({ match_id: null, kind: "lesson_message", lesson_id: "l1" })).toBe("/lessons/l1");
   });
   it("the list links a club-cancelled booking notice to the booking", () => {
     render(<ActivityList initial={[{ id: "x", kind: "booking_cancelled", match_id: null, booking_id: "b9", body: "Batroun Club cancelled your booking for Mon 07 Dec, 10:00.", created_at: "2026-12-05T10:00:00Z", read_at: null }]} />);

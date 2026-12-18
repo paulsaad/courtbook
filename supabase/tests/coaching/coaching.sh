@@ -17,7 +17,7 @@
 #   K14 a blocked coach is unlisted at once and cannot create lessons
 #   K15 the participant's price is kept when the offering's price later changes (historical price)
 #   K16 push: lesson notices are category 'lessons' with the fixed text; the payload carries the lesson id ('l')
-#   K17 client functions after 0161: 325
+#   K17 client functions after 0161: 326
 #   K18-K31 review round (18 Dec): booking race, collected money kept, link codes, eligibility, optional contact,
 #   blocked/suspended/closing lifecycle, retention, lesson chat, Lessons preference, e-mails, search, photos
 # CONTROL=noexcl     the exclusion constraint on lessons is dropped        -> K8 must FAIL
@@ -213,7 +213,7 @@ ok "K16 a lesson alert: 'You have a lesson update.', the lesson's id in 'l', not
 
 # ---- K17
 N=$(db "select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f','p') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))")
-ok "K17 client-callable functions after 0161: 325 (288 + 37)" "$( [ "$N" = 325 ] && echo yes)" "$N"
+ok "K17 client-callable functions after 0161: 326 (288 + 38)" "$( [ "$N" = 326 ] && echo yes)" "$N"
 
 
 # ======================================================================== review round (18 Dec)
@@ -323,7 +323,8 @@ db "insert into blocked_terms (term, lang) values ('zzbadword', 'en') on conflic
 as "$P3" "select block_player('$P1')" >/dev/null
 HID=$(as "$P3" "select count(*) from lesson_chat_messages('$L27') where author_id = '$P1'")
 RP=$(as "$P1" "select report_content('lesson_message', '$M3', 'spam', null)"); RPN=$(db "select count(*) from reports where target_kind = 'lesson_message' and target_key = '$M3' and profile_id = '$C1'")
-as "$ADM" "select admin_hide_lesson_message('$M3', 'test')" >/dev/null
+RID=$(db "select id from reports where target_kind = 'lesson_message' and target_key = '$M3'")
+as "$ADM" "select admin_hide_lesson_message('$RID', 'test')" >/dev/null
 GONE=$(as "$P1" "select count(*) from lesson_chat_messages('$L27') where id = '$M3'")
 CATM=$(db "select push_category('lesson_message') || '|' || push_text('lesson_message')")
 ok "K27 lesson chat: members only; one Bell row per reader and chat (3 messages -> 1 row, revision 3); unread 3 then 0; blocked terms refused; a blocked author hidden; a report; an admin hide; push 'You have a new message.'" \
@@ -332,7 +333,7 @@ ok "K27 lesson chat: members only; one Bell row per reader and chat (3 messages 
 
 # ---- K28: the Lessons preference
 P28=$(as "$P1" "select lessons from set_push_preferences(true, true, true, false)")
-OLD3=$(as "$P1" "select bookings from set_push_preferences(true, true, true)"); KEPT=$(as "$P1" "select lessons from push_preferences()")
+OLD3=$(as "$P1" "select bookings from set_push_preferences(true, true, true)"); KEPT=$(as "$P1" "select lessons from push_preferences_all()")
 db "update app_settings set value = 'on' where key = 'push_delivery'" >/dev/null
 N28=$(db "insert into notifications (profile_id, kind, body, lesson_id) values ('$P1', 'lesson_update', 'x', '$L27') returning id")
 db "select push_prepare(500)" >/dev/null
