@@ -115,11 +115,7 @@ jobs:
           DB_URL=$([ "$SOURCE" = live ] && echo "$LIVE_DB_URL" || echo "$STAGING_DB_URL")
           mkdir -p /tmp/backup && cd /tmp/backup
           supabase db dump --db-url "$DB_URL" -f roles.sql --role-only
-          # --keep-comments (18 Dec, staging backup #38): without it the CLI deletes EVERY line that starts with "--" from the
-          # schema dump (EXTRA_SED=/^--/d, pg-dump.env.ts), including lines inside function bodies, so a restored function
-          # could differ from the source (0159's coach_client_link_code did). With it the dump keeps bodies byte for byte;
-          # pg_dump's own comment lines stay as comments. Rehearsed: supabase/tests/ops/cli_dump_rehearsal.sh.
-          supabase db dump --db-url "$DB_URL" -f schema.sql --keep-comments
+          supabase db dump --db-url "$DB_URL" -f schema.sql
           supabase db dump --db-url "$DB_URL" -f data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
           ls -l /tmp/backup | awk 'NR>1 {print $5, $9}'
 

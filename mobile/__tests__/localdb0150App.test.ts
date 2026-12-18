@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
-import { LocalDb, dbName, PEOPLE, U, applyReleaseStage } from "./fixtures/localdb/pgrest";
+import { LocalDb, dbName, PEOPLE, U } from "./fixtures/localdb/pgrest";
 import { readMyApplications, saveApplication, submitApplication, withdrawApplication, newRequestId, searchClubsToClaim, ApplicationError, type ApplicationFields } from "../lib/clubApplications";
 import { serverSource, type RpcClient } from "../lib/desk/source";
 import { addCourt, setCourtActive, setBasePrices, saveVenue, saveContact, publishClub, readCourts, saveLocation, saveSettings, readClubProfile, readPriceRules, updateCourt } from "../lib/desk/manage";
@@ -25,7 +25,10 @@ beforeAll(async () => {
   if (!TEMPLATE) return;
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);   // local auth shim
-  await applyReleaseStage(db);   // 18 Dec: the whole release stage above s8 (s11: 0150–0158), from requirements.json
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0151_staff_account_deletion.sql"), "utf8"));
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0152_club_reports_policy.sql"), "utf8"));
+  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0153_s9_internal_helper_grants.sql"), "utf8"));   // s9 hardening: every app call still works after it
   for (const [id, mail] of [[A, "app.a@club090.test"], [NEW, "new@club090.test"]]) {
     await db.sql(`insert into auth.users (id, email) values ($1, $2) on conflict do nothing`, [id, mail]);
     await db.sql(`update profiles set name = 'Person', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = $1`, [id]);
@@ -87,7 +90,7 @@ d("0150 through the app's code", () => {
   it("an incomplete draft cannot be sent, and says what is missing; refusals come back as words", async () => {
     const s = await saveApplication(rpc(A), { id: null, revision: null, request: newRequestId() }, { kind: "new_club", club_name: "Half Club", sports: ["padel"] });
     const r = await readMyApplications(rpc(A), noTowns);
-    expect(r.kind === "ok" && r.value.find((v) => v.id === s.id)!.missing).toEqual(["address", "phone", "applicant_name", "applicant_phone", "relationship", "declaration"]);   // 18 Dec: on the release stage, 0154 makes verification optional (Paul 17 Dec)
+    expect(r.kind === "ok" && r.value.find((v) => v.id === s.id)!.missing).toEqual(["address", "phone", "applicant_name", "applicant_phone", "relationship", "verification_method", "evidence", "declaration"]);
     await expect(submitApplication(rpc(A), { id: s.id, revision: s.revision })).rejects.toBeInstanceOf(ApplicationError);
     await expect(saveApplication(rpc(A), { id: s.id, revision: s.revision, request: "x" }, { ...FULL("Half Club"), website: "http://not-https.example" })).rejects.toMatchObject({ code: "bad_value" });
   });

@@ -34,13 +34,9 @@ export default function PrivacyPage() {
           <li><b>Your name</b>, so a club knows who booked and the players in your games know who you are.</li>
           <li><b>Phone number</b>, only if you add one. The club you book with can see it, to reach you about the booking.</li>
           <li><b>Your sports and playing level</b>, which you choose yourself, to match you with suitable games.</li>
-          <li><b>Your profile photo</b>, only if you add one. Before a new photo is published, a reduced copy (at most
-            640 × 640 pixels) is checked automatically for inappropriate content by Google Cloud Vision (see “Who can see
-            what”); no person reviews it first. A photo that passes is published at once: our server keeps a new small
-            copy (256 × 256 pixels) and discards the file you chose, with its location and other details. A photo that
-            does not pass, or that cannot be checked at that moment, is not stored. We also keep when you accepted the
-            photo rules, and the times of your uploads for one day, to limit uploads to 10 an hour. You can change or
-            remove your photo at any time.{" "}
+          <li><b>Your profile photo</b>, only if you add one. Our server keeps a new small copy (256 × 256 pixels) and
+            discards the file you chose, with its location and other details. You can change or remove it at any time. A
+            new photo is checked by our photo moderators before anyone else can see it.{" "}
             <Pending kind="legal">Wording and legal basis to be confirmed (profile-photo privacy review).</Pending></li>
           <li><b>Your answer to “Are you 18 or over?”</b>, with when and where you gave it (app or website). We keep
             nothing else about your age.</li>
@@ -81,20 +77,6 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>If you are a coach: your coach profile, including the price, description and WhatsApp number you choose to
             show to signed-in players.</li>
-          <li>If you apply to be listed as an independent coach: your application (sports, levels, town, description,
-            price, and a WhatsApp number if you add one) and its history: when it was sent, changed and decided, by whom,
-            and the reason given. Before you can send it, we check that your email address is verified and that you
-            answered that you are 18 or over. We email a short notice to MatchSlot’s administrator when you send it, and
-            email you the decision and any reason.</li>
-          <li>If you are a listed coach: what you add to your coach profile (your lesson offers and prices,
-            qualifications, your own working hours and days off), and your client list: each client’s name, and the
-            phone number and notes you choose to write. A client can link their MatchSlot account to your list with a
-            one-time code you give them; we keep only a scrambled form of the code, and it expires after 72 hours.</li>
-          <li><b>Lessons</b>: the sport, time and place (a club, or a place the coach describes), a court booking linked to
-            it, who takes part, the price agreed, what the coach records as paid (the amount, and cash, transfer or
-            other), and attendance. Lessons are paid between player and coach, not through MatchSlot; MatchSlot only
-            keeps what the coach records.</li>
-          <li>Messages sent in a lesson’s chat.</li>
           <li>If you work at a club: your staff role, the bookings, blocks and changes you make, and the photos you upload
             for the club.</li>
         </ul>
@@ -107,8 +89,7 @@ export default function PrivacyPage() {
           <li>Its history: when it was saved, sent, changed and decided, by whom, and the reason given for a decision.
             This is how we check that a club is run by the people who register it.</li>
           <li>When you send an application, we email a short notice to MatchSlot’s administrator with the club’s name,
-            its town and your name. The decision is taken only on our signed-in admin page, and we email you the
-            decision and any reason.</li>
+            its town and your name. The decision is taken only on our signed-in admin page.</li>
         </ul>
 
         <h3 className="mt-2 font-semibold">Error reports and server records</h3>
@@ -165,18 +146,11 @@ export default function PrivacyPage() {
           <li><b>Other players</b> see the name of a game’s organiser, the game’s details, and how many have joined. Only
             the players in a game see each other’s names and that game’s chat. Other players never see your email address
             or phone number through MatchSlot.</li>
-          <li><b>Your profile photo</b>, if you add one, is seen by you; by the organiser and accepted players of a game
-            you share (not a cancelled one), until 30 days after that game; and by the coach and players of a lesson you
-            share (not a cancelled one), until 30 days after that lesson. If you are a listed coach, your photo is part
-            of your coach profile and signed-in players see it there. Never by someone you blocked or who blocked you.
-            Other than a listed coach’s, a photo is never shown in public lists or search. If someone reports you, a copy
-            is kept with the report for our moderators.</li>
-          <li><b>Coaching</b>: a listed coach’s profile (name, photo, description, sports, levels, town, prices and
-            lesson offers, qualifications, working hours, days off in the next 30 days, clubs, and the WhatsApp number if
-            they show it) is seen by signed-in players. A coach application is seen only by you and by MatchSlot’s
-            administrators. A coach sees their own client list and lessons. A player who has linked their account sees
-            their own lessons, with the coach’s name, the price and what was recorded as paid. A lesson’s chat, with the
-            name of each sender, is seen by its coach and the players taking part.</li>
+          <li><b>Your profile photo</b>, if you add one, is seen by you and by the organiser and accepted players of a
+            game you share (not a cancelled one), until 30 days after that game. Never by someone you blocked or who
+            blocked you, and never in public lists or search. A new photo is first seen only by you and our photo
+            moderators; until they approve it, other players see your previous photo or your initials. If someone
+            reports you, a copy is kept with the report for our moderators.</li>
           <li><b>A club’s staff</b> see your name and phone number (if you gave one) for your bookings at that club
             only.</li>
           <li><b>Anyone</b> can see whether a court is free or busy, but not who booked it.</li>
@@ -186,7 +160,7 @@ export default function PrivacyPage() {
           <li><b>MatchSlot’s administrators</b> can see what is needed to run the service, handle reports, and process
             deletion requests.</li>
           <li><b>Our service providers</b> process data for us: Supabase (database and sign-in, hosted in Frankfurt,
-            Germany), Vercel (website, Frankfurt), Resend (sending our emails, such as sign-in codes), Google (Gmail, which carries our emails about club and coach applications, to our administrator and to the person who applied), Google (Google sign-in if you use it), Google Cloud Vision (the automatic check of new profile photos: it receives the reduced copy of the photo, not your name or account), Apple
+            Germany), Vercel (website, Frankfurt), Resend (sending our emails, such as sign-in codes), Google (Gmail, which carries our notice of a new club application to our administrator), Google (Google sign-in if you use it), Apple
             (Sign in with Apple), Sentry (error reports), and Expo (delivering app updates).{" "}
             <Pending kind="legal">Confirm the list, where each provider processes data, and the wording on transfers
             outside Lebanon.</Pending></li>
@@ -216,20 +190,11 @@ export default function PrivacyPage() {
             are kept while their report is open or under a legal hold, and while a suspension they concern is still
             in force.</li>
           <li>Your profile photo is deleted when you remove it, and hidden at once and then deleted when your account is
-            deleted. A copy kept with a report follows that report’s rules above. A photo that does not pass the
-            automatic check is never stored. Photos approved by a moderator before automatic checking began have a record
-            of that decision (which photo version, approved or not, a reason code, the moderator and the time, but not the
-            image), kept also after your account is deleted.{" "}
+            deleted. A copy kept with a report follows that report’s rules above. A photo that is not approved is
+            deleted at once. We keep a record of each approval decision (which photo version, approved or not, a reason
+            code, the moderator and the time, but not the image), also after your account is deleted.{" "}
             <Pending kind="legal">How long the decision record is kept, and when it is anonymised (photo moderation
-            review). How long Google Cloud Vision keeps a checked copy, under its terms.</Pending></li>
-          <li>Coaching: when a coach’s account is closed or suspended, their future lessons are cancelled and the players
-            are told; when a player’s account is closed or suspended, they are taken out of future lessons and the coach
-            is told. Past lessons and their payment records are kept. If a coach’s account is deleted, their client list
-            is deleted and their lessons and amounts are kept without names. If a client’s account is deleted, the coach
-            keeps the lessons and amounts, with the client shown as “Former client” and no phone number or notes. Lesson
-            chat messages are kept with the lesson; a message whose sender’s account is deleted shows “Former member”.{" "}
-            <Pending kind="decision">How long lessons, their payment records, lesson chats and coach applications are
-            kept.</Pending></li>
+            review).</Pending></li>
           <li>A club application is kept while your account exists. If you delete your account, an application still
             open is withdrawn, and the personal and verification details in every application you made are erased. The
             record that a decision was taken, when and why, is kept, so the club’s ownership can still be explained.</li>

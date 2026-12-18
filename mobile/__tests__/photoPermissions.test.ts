@@ -27,12 +27,9 @@ describe("profile photo: no media, camera or microphone permission", () => {
     expect(Object.keys(expo.ios?.infoPlist ?? {}).filter((k) => /UsageDescription$/.test(k))).toEqual([]);
   });
 
-  it("the system library picker without a permission; the camera (18 Dec) only through takePhoto, behind cameraInBinary", () => {
+  it("the app opens only the system library picker, never the camera or a permission request", () => {
     const src = readFileSync(join(__dirname, "../lib/photoPicker.ts"), "utf8");
     expect(src).toMatch(/launchImageLibraryAsync/);
-    expect(src).not.toMatch(/getMediaLibraryPermissions|requestMediaLibraryPermissions/);
-    // the one camera request lives in takePhoto; the sheet calls it only where the binary has the camera (playerPhoto.test)
-    expect(src.match(/requestCameraPermissionsAsync|launchCameraAsync/g)).toEqual(["requestCameraPermissionsAsync", "launchCameraAsync"]);
-    expect(src.slice(src.indexOf("export async function takePhoto"))).toMatch(/^export async function takePhoto[\s\S]*requestCameraPermissionsAsync[\s\S]*launchCameraAsync/);
+    expect(src).not.toMatch(/launchCameraAsync|request\w*Permissions?Async|getMediaLibraryPermissions/);
   });
 });

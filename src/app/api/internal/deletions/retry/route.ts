@@ -206,7 +206,7 @@ async function runAuthorised(): Promise<NextResponse> {
   // Before 0150 the function does not exist: nothing sent, no key. Never changes this run's status.
   let clubApplications: Record<string, number> | "failed" | undefined;
   if (Date.now() - started < CLUB_APPS_BEFORE_MS) {
-    const { notifyConfigured, notifyRecipient, senderConfigured, sendDueApplicationEmails, sendDueDecisionEmails, sendDueCoachEmails, smtpMailer } = await import("@/lib/adminNotify");
+    const { notifyConfigured, notifyRecipient, senderConfigured, sendDueApplicationEmails, sendDueDecisionEmails, smtpMailer } = await import("@/lib/adminNotify");
     const { siteOrigin } = await import("@/lib/siteOrigin");
     if (senderConfigured()) {
       const ca = await bounded(CLUB_APPS_MS, async () => {
@@ -221,10 +221,8 @@ async function runAuthorised(): Promise<NextResponse> {
         } catch (e) { if (!(String((e as Error).message) === "PGRST202" || String((e as Error).message) === "42883")) throw e; }
         // 0154: the applicants' decision emails (before 0154: undefined, nothing sent)
         const d = await sendDueDecisionEmails(admin, await smtpMailer(), { site: siteOrigin(process.env.SITE_URL) as string, limit: 10, until });
-        // 0160: coaching e-mails (MatchSlot's notice needs the recipient; each decision goes to the applicant)
-        const k = await sendDueCoachEmails(admin, await smtpMailer(), { to: notifyConfigured() ? notifyRecipient() : null, site: siteOrigin(process.env.SITE_URL) as string, limit: 10, until });
-        if (!sent && !d && !k) return undefined;
-        return { ...(sent ?? {}), ...(d ? { decisions_sent: d.sent, decisions_failed: d.failed } : {}), ...(k ? { coach_sent: k.sent, coach_failed: k.failed } : {}) };
+        if (!sent && !d) return undefined;
+        return { ...(sent ?? {}), ...(d ? { decisions_sent: d.sent, decisions_failed: d.failed } : {}) };
       });
       if (!ca.done) await report("clubApplicationEmailFailed", "club", { code: ca.reason });
       clubApplications = ca.done ? ca.value : "failed";

@@ -1,4 +1,3 @@
-import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,7 +44,6 @@ function Courts() {
   if (!courts.data?.ok) return <View style={{ padding: space.lg }}><NotYet title="Couldn't read the courts" body={courts.data?.text ?? "Check the connection and try again."} /><Button variant="secondary" label="Try again" onPress={() => void courts.refetch()} /></View>;
   const list = courts.data.value;
   return (
-    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-courts">
       <SectionTitle>{`Courts (${list.filter((k) => k.active).length} in service)`}</SectionTitle>
       <Card style={{ padding: 0 }}>
@@ -70,7 +68,6 @@ function Courts() {
           onPress={() => run(async () => { const r = await addCourt(client, club.club_id, { name: adding.name, sport: adding.sport, surface: adding.surface }); if (r.ok) setAdding({ ...adding, name: "", surface: "" }); return r; })} />
       </Group>
     </ScrollView>
-    </KeyboardAware>
   );
 }
 

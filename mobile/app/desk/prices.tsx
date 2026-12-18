@@ -1,5 +1,4 @@
-import { KeyboardAware } from "../../components/KeyboardAware";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireClub } from "../../components/desk/RequireClub";
@@ -45,9 +44,7 @@ function Prices() {
   if (d.useSample) return <View style={{ padding: space.lg }}><SampleBanner /><NotYet title="Not in the sample club" body="Prices are changed on a real club only." /></View>;
   if (rules.isLoading) return <Loading label="Loading prices" />;
   if (!rules.data?.ok) return <View style={{ padding: space.lg }}><NotYet title="Couldn't read the prices" body={rules.data?.text ?? "Check the connection and try again."} /><Button variant="secondary" label="Try again" onPress={() => void rules.refetch()} /></View>;
-  // 18 Dec: not rebuilt on new data (a key on the update time threw away unsaved edits on any refresh, e.g. returning to
-  // the app, and hid "Saved."); the editor follows new values only while it has no pending edits
-  return <Editor rules={rules.data.value} onSaved={async () => {
+  return <Editor key={rules.dataUpdatedAt} rules={rules.data.value} onSaved={async () => {
     await Promise.all([rules.refetch(), qc.invalidateQueries({ queryKey: deskKey(d, "onboarding") })]);
   }} />;
 }
@@ -60,14 +57,6 @@ function Editor({ rules, onSaved }: { rules: PriceRule[]; onSaved: () => Promise
   const [peaks, setPeaks] = useState<PeakForm[]>(start.peaks);
   const [out, setOut] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
-  const prev = useRef(rules);
-  useEffect(() => {
-    const was = prev.current; prev.current = rules;
-    if (was === rules) return;
-    const old = formFrom(was), next = formFrom(rules);
-    if (base === old.base && JSON.stringify(peaks) === JSON.stringify(old.peaks)) { setBase(next.base); setPeaks(next.peaks); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rules]);
   const setPeak = (i: number, p: Partial<PeakForm>) => setPeaks(peaks.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const local = (): string | null => {
     if (amount(base) === null) return "Enter the price per booking hour, for example 20.";
@@ -93,7 +82,6 @@ function Editor({ rules, onSaved }: { rules: PriceRule[]; onSaved: () => Promise
       { text: "Cancel", style: "cancel" }, { text: "Replace prices", onPress: () => void save() }])
     : void save();
   return (
-    <KeyboardAware>
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-prices">
       <SectionTitle>Now</SectionTitle>
       <Card style={{ padding: 0 }}>
@@ -124,7 +112,6 @@ function Editor({ rules, onSaved }: { rules: PriceRule[]; onSaved: () => Promise
       </Group>
       <Text variant="caption">Prices are per hour of booking, for every court. Busy-hour prices must fall within the opening hours and must not overlap on the same day.</Text>
     </ScrollView>
-    </KeyboardAware>
   );
 }
 

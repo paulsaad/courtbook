@@ -7,7 +7,6 @@
 // Exit 0: allowed. Exit 1: refused (reason printed; values never printed).
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { featureScopeProblem } from "./feature-scope.mjs";
 const require = createRequire(import.meta.url);
 const { checkBuildEnv, BuildGuardError, forbiddenFromRequirements } = require("../config/buildGuard.js");
 const { checkReleaseRuntime, RuntimeError } = require("../config/releaseRuntime.js");
@@ -20,9 +19,6 @@ const refuse = (m) => { console.log(`::error::${m} Nothing was published.`); pro
 if (process.argv[2] === "--runner-env") {
   let forbidden;
   try { forbidden = forbiddenFromRequirements(); } catch { refuse("release/requirements.json has no forbiddenBuildEnv list."); }
-  // 17 Dec: an APPROVED feature switch (push) is still never taken from the runner: it comes only from the channel's EAS
-  // environment, which the build guard below judges. So every feature switch is refused here, approved or not.
-  forbidden = [...new Set([...forbidden, "EXPO_PUBLIC_PUSH", "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_PHOTO_UPLOADS"])];
   const set = forbidden.filter((n) => Object.prototype.hasOwnProperty.call(process.env, n));
   if (set.length) refuse(`${set.join(", ")} set in the publishing step's own environment.`);
   console.log(`OTA guard: none of the ${forbidden.length} forbidden switches is set in the publishing step's environment.`);
@@ -45,16 +41,6 @@ if (namesFile) {
   const watched = new Set([...forbiddenFromRequirements(), "EXPO_PUBLIC_PUSH", "EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS", "EXPO_PUBLIC_PHOTO_UPLOADS"]);
   const hidden = names.filter((n) => watched.has(n) && !(n in env));
   if (hidden.length) refuse(`${hidden.join(", ")} exist in the EAS environment but their values are hidden from this check.`);
-}
-// 17–18 Dec (Paul: push and badges now, staging phones): an approved feature reaches only the apps
-// release/requirements.json "approvedFeatureApps" names; approved with no apps named reaches none. One rule for updates
-// and builds: scripts/feature-scope.mjs (the build workflow runs the same function before any native build).
-// config/buildGuard.js is part of the native fingerprint, so the rule joins the in-build guard at the next native build.
-{
-  let req;
-  try { req = JSON.parse(readFileSync(new URL("../release/requirements.json", import.meta.url), "utf8")); } catch { refuse("release/requirements.json could not be read."); }
-  const p = featureScopeProblem(env, app, req);
-  if (p) refuse(`Feature scope: ${p}.`);
 }
 try {
   checkBuildEnv({ ...env, EAS_BUILD: "true", EAS_BUILD_PROFILE: PROFILE[app] });
