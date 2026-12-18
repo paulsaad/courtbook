@@ -34,13 +34,13 @@ describe("toExpoMessage (D10 texts, TTL, collapse)", () => {
     const v = job(3, { platform: "android", title: null, body: null, ttl: 600, collapse: null, badge: null, data: { v: 1, t: "v", i: "inst", n: "a".repeat(64) } });
     expect(toExpoMessage(v)).not.toHaveProperty("channelId");
   });
-  it("the mapping is total over the four texts and names only channels the app creates (mobile/lib/push/PushRoot.tsx)", () => {
+  it("the mapping is total over the five texts and names only channels the app creates (mobile/lib/push/PushRoot.tsx)", () => {
     expect(Object.keys(ANDROID_CHANNEL_BY_TEXT).sort()).toEqual([...PUSH_TEXTS].sort());
     const src = readFileSync(join(__dirname, "..", "..", "..", "mobile", "lib", "push", "PushRoot.tsx"), "utf8");
     const block = src.match(/ANDROID_CHANNELS = \[([\s\S]*?)\] as const;/);
     expect(block).not.toBeNull();
     const appIds = [...block![1].matchAll(/id: "([a-z]+)"/g)].map((x) => x[1]).sort();
-    expect(appIds).toEqual(["bookings", "games", "messages"]);
+    expect(appIds).toEqual(["account", "bookings", "games", "messages"]);   // 0157: account (#514)
     for (const c of Object.values(ANDROID_CHANNEL_BY_TEXT)) expect(appIds).toContain(c);
   });
   it("an Android alert whose text has no channel is refused, not sent to a fallback channel", () => {
@@ -58,12 +58,12 @@ describe("toExpoMessage (D10 texts, TTL, collapse)", () => {
     expect(toExpoMessage(sync(2))).toEqual({ to: sync(2).token, data: sync(2).data, priority: "high", ttl: 0, badge: 1 });
     expect(toExpoMessage(sync(2, "android"))).toEqual({ to: sync(2).token, data: sync(2, "android").data, priority: "high", ttl: 0 });
   });
-  it("refuses any text outside the four (defence in depth: a name, a club, an amount never reaches a lock screen)", () => {
+  it("refuses any text outside the five (defence in depth: a name, a club, an amount never reaches a lock screen)", () => {
     for (const body of ["Jana sent you a message", "Your booking at Batroun is confirmed", "", null]) {
       expect(() => toExpoMessage(job(1, { body }))).toThrow("push_text_refused");
     }
     expect(() => toExpoMessage(job(1, { title: "Batroun Club" }))).toThrow("push_text_refused");
-    expect([...PUSH_TEXTS].sort()).toEqual(["You have a booking update.", "You have a game update.", "You have a new message.", "You have new messages."]);
+    expect([...PUSH_TEXTS].sort()).toEqual(["You have a booking update.", "You have a game update.", "You have a new message.", "You have an account update.", "You have new messages."]);   // 0157: account
   });
 });
 
