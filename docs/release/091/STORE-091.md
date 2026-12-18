@@ -87,7 +87,7 @@ configured.** Texts need Paul's approval. Builds on `090-final/store/STORE-LISTI
 **Path (06422438):** the `closedtest` profile now builds iOS as well. It is the same identity, database and channel as Android: the live bundle `app.matchslot.mobile` on the **staging** database, channel `closedtest`. The app connects to staging only (`lib/variant.ts`). Push is off by the channel gate. Signing uses the live bundle's **App Store** credentials, which the credential check verifies as for pilot. The build is for **TestFlight only**: never submitted for App Store review. The App Store release is a separate production-profile build on the live database.
 
 **Checks before the first iOS closed-test build (Main reads, Paul confirms; nothing is changed by Aux):**
-- **I1 Sign in with Apple on staging:** staging Supabase → Authentication → Providers → Apple must accept the **live** bundle ID `app.matchslot.mobile` as a client ID, besides the staging one. Otherwise Apple sign-in fails in the TestFlight app.
+- **I1 Sign in with Apple on staging:** staging Supabase → Authentication → Providers → Apple → **Client IDs** must list the **live** bundle ID `app.matchslot.mobile` besides the staging one. Supabase accepts any listed ID as the token audience for native sign-in; the order matters only for web sign-in, where the Services ID must come first. Otherwise Apple sign-in fails in the TestFlight app.
 - **I2 Apple account deletion (token revocation) on staging:** the revocation uses the bundle ID as client. Staging's configuration is for `app.matchslot.mobile.staging`, so a closed-test Apple account may not revoke correctly. Either configure staging for both bundle IDs, or note it as a known gap of the test (deletion still works; only Apple's link is not revoked).
 - **I3 Google sign-in:** `matchslot://auth-callback` allowed on staging auth. This is the same item as for Android (#510 item 1).
 
@@ -176,6 +176,8 @@ One stale label (minor, not changed): Home's "Find a coach" tile has the screen-
 
 ## 5. Privacy declarations against 0.9.1
 
+**Status 18 Dec:** the privacy page is revised by Main: 609c9dda (OTA: screening, visibility, coaching) and 0f21f634 (this branch only: the camera only on "Take a photo", notifications). Legal approval with counsel is still Paul's (P5). The table in §5.3 records what was stale before those commits.
+
 ### 5.1 Apple (manifest and App Store Connect answers)
 - **Photos or Videos:** Yes, linked, App Functionality. Restored on this branch, as WS17 recorded ("before photos are switched on").
 - **Camera string:** added.
@@ -198,24 +200,57 @@ Four statements on the current page (`src/app/privacy/page.tsx`, Main `3bb2a770`
 
 ## 6. Screenshots
 
-**Previews (this branch, `store/previews/`): NOT FOR UPLOAD.** These are rendered from the app's own screens in a browser, with test data and illustrated avatars, by `store/store-previews.mjs` (`make_avatars.py` makes the avatars). They exist to agree the set and the framing. Sizes:
-- Play: 1080 × 2160 (2:1);
-- iPhone: 1206 × 2622 (the 6.3" slot).
+**Previews (`store/previews/`): NOT FOR UPLOAD.** They are rendered from the app's screens with test data and illustrated avatars, to agree the set and the framing only.
 
-| Preview | Shows |
-|---|---|
-| 01-coaches | Find a coach: search, filters, photos, "From $15" |
-| 02-coach-profile | a coach's lessons, qualification, usual hours, WhatsApp |
-| 03-my-lessons | link with your coach; an upcoming group lesson; Message the coach |
-| 04-lesson-chat | the lesson chat with photos |
-| 05-coach-today | the coach's day |
-| 06-coach-money | collected and still owed |
-| 07-profile-photo | profile with photo, coach workspace and My lessons entries |
+**Official size rules (checked 18 Dec):**
+- **Google Play phone:** 2 to 8 screenshots, PNG or JPEG, each side 320–3,840 px. The longer side may be at most **2.3 ×** the shorter. Raw Galaxy A17 captures (1080 × 2340, 2.17) are accepted as they are; the earlier "2:1 limit" note was wrong. Feature graphic exactly 1024 × 500, no alpha. Icon 512 × 512, 32-bit PNG, at most 1 MB. Short description at most 80 characters.
+- **App Store (only for an App Store submission; TestFlight needs no screenshots):** 1–10 per size, no alpha. Raw iPhone 11 captures (828 × 1792) fit **no** slot. `compose_screenshots.py appstore` frames them to 1206 × 2622 (Dynamic Island, medium display), with brand-green margins, without drawing on the app.
 
-**Store set (genuine captures only, as agreed for 0.9.0):** from the closed-test build on the staging demo data, once s12 and the photos are live there:
-- Galaxy A17 for Play;
-- iPhone 11 for TestFlight / App Store (only when P4 is decided).
+**Final capture list (genuine captures only, after the s12 update is installed; demo accounts; Paul's own or consented photos):**
 
-Proposed order (8 slots): Home · club day and booking · Find a coach · coach profile · My lessons / lesson chat · games · club workspace · profile with photo. The device script `mobile/e2e/screens/maestro/store-scenes.yaml` now also captures scenes 20–24 (coaches, coach profile, My lessons, lesson chat, profile photo). Photos in captures: Paul's own or consented testers' photos only, or illustrations; never a stranger.
+| # | Screen | Account | How |
+|---|---|---|---|
+| 1 | Welcome and role selection | signed out | first launch (closed-test build for the Play set: no STAGING mark) |
+| 2 | Discover clubs: Courts list or map | player | Courts tab → Map |
+| 3 | Book a court: club day with free times and prices, then the ticket | player | tap a club → a free time |
+| 4 | Find players: Games, open games at your level | player | Games tab |
+| 5 | Discover coaches: Find a coach with photos and filters | player | Home → Find a coach |
+| 6 | Coach workspace: Today, or Money | coach | Profile → Coach workspace |
+| 7 | Profile and avatar: profile with photo; optionally the crop screen | player | Profile; tap the photo |
+| 8 | Club management: calendar or courts and prices | club owner | Profile → Club workspace |
 
-**Before upload, look at every image** (090-final §3 list, plus): no WhatsApp number of a real person; no client phone numbers on coach screens (use demo clients); no "Waiting for approval" or test banners.
+**Device script:** `mobile/e2e/screens/maestro/store-scenes.yaml` (scenes 01–13 and 20–24).
+
+**Before upload:**
+- no real person's name, phone, WhatsApp or e-mail;
+- no STAGING or test banner, no status bar;
+- no "Waiting for approval";
+- nothing cut off.
+
+## 7. Version identity of the closed-test build
+
+| | Android | iOS |
+|---|---|---|
+| Identifier | `app.matchslot.mobile` | `app.matchslot.mobile` |
+| Version shown | 0.9.0 | 0.9.0 |
+| Build number | versionCode set by EAS (`appVersionSource: remote`, autoIncrement): the next number for this identity, shared with pilot and production, so always higher than anything uploaded | buildNumber, the same way |
+| Runtime / channel | 0.9.0 / `closedtest` (staging updates never reach it) | the same |
+| Database | staging only (`lib/variant.ts`; refused elsewhere) | the same |
+| Signing | the live upload key (Play App Signing) | the live App Store distribution certificate and profile (credential check as for pilot) |
+| Release name (Play) / What to Test (TestFlight) | `CLOSED TEST staging - do not promote` | "Test version on test data; do not submit for review" |
+
+## 8. Tester onboarding (both platforms)
+- **Android:**
+  1. Join the Google Group.
+  2. Open the opt-in link and tap "Become a tester".
+  3. Install from Play.
+  4. Keep it installed for 14 days.
+  The message text is in `090-final/CLOSED-TEST-CAMPAIGN-090.md` §2.
+- **iPhone:**
+  1. Install **TestFlight** from the App Store.
+  2. Open the invitation e-mail or public link, then Accept and Install.
+  3. Updates arrive in TestFlight.
+  External testers can join only after the first build passes Beta App Review. Up to 100 internal testers (App Store Connect users) need no review.
+- **Everyone:** this is test data, so nobody pays and no club expects you. Sign in with an e-mail code, Google or Apple.
+- **Feedback:** Profile → Help → "Report an app problem". Or use the form (6 questions, the campaign §5), with a screenshot (Android: Power + Volume down; iPhone: Side + Volume up).
+- **Tester checklist:** the campaign's 14-day plan, plus the photos and coaching rows in §2.1 of this document.
