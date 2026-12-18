@@ -8,7 +8,7 @@ import { Text } from "../../components/Text";
 import { Button } from "../../components/Button";
 import { Loading } from "../../components/StateView";
 import { Card, SectionTitle } from "../../components/desk/ui";
-import { LessonRow, TZ } from "../../components/coach/LessonRow";
+import { LessonRow, TZ, offline, Offline } from "../../components/coach/LessonRow";
 import { owed, readLessons, usd, type Lesson } from "../../lib/coach/contract";
 import { space } from "../../lib/theme";
 
@@ -32,7 +32,7 @@ export default function Today() {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: "Today" }} />
       <Button label="New lesson" onPress={() => router.push({ pathname: "/coach-lesson/edit", params: { date: today } })} testID="today-new-lesson" />
-      {q.isPending ? <Loading label="Loading your lessons" /> : q.isError ? (
+      {offline(q) ? <Offline what="Your lessons" /> : q.isPending ? <Loading label="Loading your lessons" /> : q.isError ? (
         <Card><Text>Couldn&apos;t load your lessons. Pull to try again.</Text></Card>
       ) : <>
         <SectionTitle>{new Date().toLocaleDateString("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" })}</SectionTitle>

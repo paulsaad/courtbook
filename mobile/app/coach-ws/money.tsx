@@ -11,7 +11,7 @@ import { Chip } from "../../components/Chip";
 import { Field } from "../../components/desk/form";
 import { Card, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
-import { LessonRow, TZ } from "../../components/coach/LessonRow";
+import { LessonRow, TZ, offline, Offline } from "../../components/coach/LessonRow";
 import { owed, readRevenue, usd } from "../../lib/coach/contract";
 import { useLessons } from "./today";
 import { color, space } from "../../lib/theme";
@@ -43,7 +43,7 @@ export default function Money() {
         <View style={{ flex: 1 }}><Field label="To" value={custom.to} onChangeText={(t) => setCustom({ ...custom, to: t })} maxLength={10} testID="money-to" /></View>
       </View> : null}
       {!okRange ? <Text style={{ color: color.danger }}>Check the dates (YYYY-MM-DD, from before to).</Text>
-        : rev.isPending ? <Loading label="Adding it up" /> : rev.isError ? <Card><Text>Couldn&apos;t load the totals. Pull to try again.</Text></Card> : (
+        : offline(rev) ? <Offline what="Your totals" /> : rev.isPending ? <Loading label="Adding it up" /> : rev.isError ? <Card><Text>Couldn&apos;t load the totals. Pull to try again.</Text></Card> : (
           <Card>
             <Text variant="label" testID="money-earned">Earned {usd(rev.data.earned_cents)}</Text>
             {/* s12: collected = every payment on this period's lessons, including lessons cancelled since */}

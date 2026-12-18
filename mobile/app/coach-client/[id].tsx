@@ -8,7 +8,7 @@ import { Button } from "../../components/Button";
 import { Field, Group } from "../../components/desk/form";
 import { Card, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
-import { LessonRow } from "../../components/coach/LessonRow";
+import { LessonRow, offline, Offline } from "../../components/coach/LessonRow";
 import { linkCode, readClient, saveClient, usd } from "../../lib/coach/contract";
 import { color, space } from "../../lib/theme";
 
@@ -20,8 +20,9 @@ export default function ClientDetail() {
   const [edit, setEdit] = useState<{ name: string; phone: string; notes: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  if (offline(q)) return <View style={{ padding: space.lg }}><Stack.Screen options={{ title: "Client" }} /><Offline what="The client will" /></View>;
   if (q.isPending) return <Loading label="Loading the client" />;
-  if (q.isError) return <View style={{ padding: space.lg }}><Stack.Screen options={{ title: "Client" }} /><Text testID="client-gone">This client isn&apos;t available.</Text></View>;
+  if (q.isError) return <View style={{ padding: space.lg }}><Stack.Screen options={{ title: "Client" }} /><Text testID="client-gone">{q.error.message}</Text><Button variant="secondary" label="Try again" onPress={() => void q.refetch()} /></View>;
   const c = q.data;
   const now = Date.now();
   const upcoming = c.history.filter((l) => l.status === "scheduled" && new Date(l.start).getTime() > now).sort((a, b) => a.start.localeCompare(b.start));

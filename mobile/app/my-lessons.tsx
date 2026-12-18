@@ -11,7 +11,7 @@ import { Text } from "../components/Text";
 import { Card, SectionTitle } from "../components/desk/ui";
 import { Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
-import { TZ } from "../components/coach/LessonRow";
+import { TZ, offline, Offline } from "../components/coach/LessonRow";
 import { useSession } from "../lib/session";
 import { useSportName } from "../lib/sportNames";
 import { acceptLink, lessonChatsKey, LINK_CODE, readMyLessons, usd } from "../lib/coach/contract";
@@ -46,7 +46,7 @@ export default function MyLessons() {
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="my-lessons"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: "My lessons" }} />
-      {q.isPending ? <Loading label="Loading your lessons" /> : q.isError ? <Card><Text>Couldn&apos;t load your lessons. Pull to try again.</Text></Card> : <>
+      {offline(q) ? <Offline what="Your lessons" /> : q.isPending ? <Loading label="Loading your lessons" /> : q.isError ? <Card><Text>Couldn&apos;t load your lessons. Pull to try again.</Text></Card> : <>
         <LinkWithCoach onLinked={() => void q.refetch()} />
         <SectionTitle>Upcoming</SectionTitle>
         {ahead.length ? ahead.map(row) : <Card><Text variant="secondary" testID="my-lessons-none">No lessons ahead. Find a coach in Coaches.</Text></Card>}
