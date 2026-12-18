@@ -12,7 +12,9 @@ import {
   acceptPhotoRules, liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, photoKeys, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
   type Prepared, type RemoveDeps, type UploadDeps,
 } from "../lib/playerPhoto";
-import { deleteTemp, pickSquarePhoto } from "../lib/photoPicker";
+import { cropPhoto, deleteTemp, pickPhoto, type CropRect, type Picked } from "../lib/photoPicker";
+import { PhotoCropper } from "./PhotoCropper";
+import { File } from "expo-file-system";
 import { supabase } from "../lib/supabase";
 import { PHOTOS_UNAVAILABLE, photoUploadsOn } from "../lib/photoSwitch";
 
@@ -93,7 +95,7 @@ export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
  * cannot reach another account even if the stored session changes while it is in flight. One operation at a time,
  * from the first tap (a ref, not the busy state, which only takes effect a render later).
  */
-export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, onBusy, preview, rulesRpc }: {
+export function ProfilePhotoActions({ userId, pick, pickRaw, crop, rulesAccepted, deps, removeDeps, cleanup, onBusy, preview, rulesRpc }: {
   userId: string;
   /** In the photo sheet: the photo shown above the buttons (the chosen one, marked "not saved yet", while it is sent). */
   preview?: { name: string | null; style: object };
@@ -101,7 +103,12 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
   rulesRpc?: (fn: string) => Promise<{ error: unknown }>;
   /** Told when an upload or removal starts and ends (the photo sheet keeps itself open meanwhile). */
   onBusy?: (busy: boolean) => void;
+  /** Tests only, the older seam: a photo already prepared (no crop screen). */
   pick?: (onPicked?: (uri: string) => void) => Promise<Prepared | null>;
+  /** Tests only: the picker (upright working copy), the crop, and whether the rules are accepted already. */
+  pickRaw?: () => Promise<Picked | null>;
+  crop?: (p: Picked, r: CropRect) => Promise<Prepared>;
+  rulesAccepted?: () => Promise<boolean | null>;
   deps?: () => UploadDeps;
   removeDeps?: () => RemoveDeps;
   cleanup?: (uris: readonly string[] | undefined) => void;
@@ -113,6 +120,9 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
   // what is happening now, said on the button at once (device test 5 Dec: taps seemed to do nothing for seconds)
   const [busy, setBusy] = useState<"opening" | "preparing" | "upload" | "remove" | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);   // the picked photo, shown as NOT saved until the server answers
+  // 18 Dec (WS2): the crop screen, while the person chooses the square; resolved by Use photo / Choose another / Cancel
+  const [cropping, setCropping] = useState<Picked | null>(null);
+  const cropAnswer = useRef<((a: { use: CropRect } | "another" | "cancel") => void) | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const has = !!me && (me.approved != null || me.pending != null);
   // Uploads only where every new photo is held for a moderator (0111, my_photo present). Before 0111 a photo would be
@@ -133,7 +143,8 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
     setSaid(null);
     setBusy(null);
     setChosen(null);
-    return () => { epoch.current += 1; running.current = false; };
+    setCropping(null);
+    return () => { epoch.current += 1; running.current = false; cropAnswer.current?.("cancel"); };
   }, [userId]);
   const begin = () => { const e = epoch.current; return () => epoch.current === e; };
   const removeTemp = cleanup ?? deleteTemp;
@@ -158,9 +169,36 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
         if (!live()) return;
         if (fresh.isError || fresh.data?.preapproval !== true) { setBusy(null); setSaid({ ok: false, text: PHOTO_TEXT.uploadsUnavailable }); return; }
       }
-      const picked = (uri: string) => { if (live()) { setChosen(uri); setBusy("preparing"); } };
-      try { file = await (pick ?? pickSquarePhoto)(picked); }
-      catch { if (live()) { setChosen(null); setSaid({ ok: false, text: PHOTO_TEXT.prepareFailed }); } return; }
+      // 18 Dec (WS2): the one-time rules BEFORE the picker (no wasted attempt, no "choose it again"). Unknown: ask the server.
+      const accepted = await (rulesAccepted ?? readRulesAccepted)();
+      if (!live()) return;
+      if (accepted === false && !(await askRulesFirst(live))) return;
+      if (pick) {
+        const picked = (uri: string) => { if (live()) { setChosen(uri); setBusy("preparing"); } };
+        try { file = await pick(picked); }
+        catch { if (live()) { setChosen(null); setSaid({ ok: false, text: PHOTO_TEXT.prepareFailed }); } return; }
+      } else {
+        // pick → crop and preview → prepare; "Choose another" picks again; Cancel ends with nothing sent
+        for (;;) {
+          let raw: Picked | null;
+          try { raw = await (pickRaw ?? pickPhoto)(); }
+          catch { if (live()) setSaid({ ok: false, text: PHOTO_TEXT.prepareFailed }); return; }
+          if (!raw || !live()) { if (raw) removeTemp(raw.temp); return; }
+          setBusy(null);
+          setCropping(raw);
+          const answer = await new Promise<{ use: CropRect } | "another" | "cancel">((res) => { cropAnswer.current = res; });
+          cropAnswer.current = null;
+          if (!live()) { removeTemp(raw.temp); return; }
+          setCropping(null);
+          if (answer === "cancel") { removeTemp(raw.temp); return; }
+          if (answer === "another") { removeTemp(raw.temp); setBusy("opening"); continue; }
+          setBusy("preparing");
+          try { file = await (crop ?? cropPhoto)(raw, answer.use); }
+          catch { removeTemp(raw.temp); if (live()) setSaid({ ok: false, text: PHOTO_TEXT.prepareFailed }); return; }
+          setChosen(file.uri);
+          break;
+        }
+      }
       if (!file || !live()) return;                                 // cancelled, or the account or screen changed: nothing sent
       setChosen((c) => c ?? file!.uri);
       setBusy("upload");
@@ -175,6 +213,15 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
       }
       const r = await uploadPhoto(file, (deps ?? liveUploadDeps)(), who, live);
       if (!live() || ("aborted" in r && r.aborted)) return;
+      // 18 Dec (WS2): shown at once. The saved version's picture is the file just sent (the server re-encodes the same
+      // image), so it goes straight into the cache under its new version; the server's own copy replaces it on the next read.
+      if (r.ok && r.state === "approved") {
+        try {
+          const b64 = await new File(file.uri).base64();
+          client.setQueryData(photoKeys.image(who, who, r.version), `data:image/jpeg;base64,${b64}`);
+          client.setQueryData(photoKeys.mine(who), (m: unknown) => (m && typeof m === "object" ? { ...(m as object), state: "approved", approved: r.version, pending: null, declined: null } : m));
+        } catch { /* best effort: the read below brings it anyway */ }
+      }
       changed();                                                    // whatever happened, the server's version is read again
       setBusy(null);
       setChosen(null);                                              // from now on the photo shown is the server's (never an unsaved one)
@@ -198,6 +245,21 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
         setSaid(out === "accepted" ? { ok: true, text: PHOTO_TEXT.rulesAccepted } : { ok: false, text: PHOTO_TEXT.rulesFailed });
       } },
     ]);
+  }
+
+  /** The rules before the first photo: resolves true once accepted on the server, false otherwise (nothing sent). */
+  function askRulesFirst(live: () => boolean): Promise<boolean> {
+    return new Promise((done) => {
+      Alert.alert(PHOTO_TEXT.rulesTitle, `${PHOTO_TEXT.rulesAllowed}\n\n${PHOTO_TEXT.rulesNotAllowed}\n\n${PHOTO_TEXT.rulesChecks}`, [
+        { text: PHOTO_TEXT.rulesNotNow, style: "cancel", onPress: () => { if (live()) setSaid({ ok: false, text: PHOTO_TEXT.rulesRequired }); done(false); } },
+        { text: PHOTO_TEXT.rulesAgree, onPress: async () => {
+          if (!live()) { done(false); return; }
+          const out = await acceptPhotoRules(rulesRpc ?? (async () => await supabase.rpc("accept_photo_rules")), live);
+          if (out !== "accepted" && live()) setSaid({ ok: false, text: PHOTO_TEXT.rulesFailed });
+          done(out === "accepted" && live());
+        } },
+      ], { cancelable: false });
+    });
   }
 
   function confirmRemove() {
@@ -226,6 +288,9 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
 
   const working = busy === "opening" ? PHOTO_TEXT.opening : busy === "preparing" ? PHOTO_TEXT.preparing
     : busy === "upload" ? PHOTO_TEXT.uploading : busy === "remove" ? PHOTO_TEXT.removing : null;
+  if (cropping) {
+    return <PhotoCropper photo={cropping} onUse={(r) => cropAnswer.current?.({ use: r })} onAnother={() => cropAnswer.current?.("another")} onCancel={() => cropAnswer.current?.("cancel")} />;
+  }
   return (
     <View style={styles.actions} testID="photo-actions">
       {preview ? (
@@ -282,3 +347,11 @@ const styles = StyleSheet.create({
   photoButtonText: { fontFamily: font.semibold, fontSize: 16, color: color.onDark },
   statusLine: { textAlign: "center", paddingTop: 2 },
 });
+
+/** Whether this account accepted the photo rules (0117 photo_rules_accepted); null when unknown (the upload asks then). */
+async function readRulesAccepted(): Promise<boolean | null> {
+  try {
+    const { data, error } = await supabase.rpc("photo_rules_accepted");
+    return error ? null : data === true ? true : data === false ? false : null;
+  } catch { return null; }
+}

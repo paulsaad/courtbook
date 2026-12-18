@@ -51,6 +51,58 @@ export async function pickSquarePhoto(onPicked?: (uri: string) => void): Promise
   }
 }
 
+/**
+ * 18 Dec (WS2, Paul: "crop and preview"): the picked photo, upright, for the crop screen. Decoding through the image
+ * manipulator applies the photo's orientation (a sideways phone photo arrives the right way up), and the working copy is
+ * at most WORK_SIDE px (fast to show and to pan), JPEG without metadata. Its exact size is what the crop is measured in.
+ * null when the person cancels. The picker's own copy and the working copy are both temporary (deleteTemp).
+ */
+export const WORK_SIDE = 2048;
+export type Picked = { uri: string; width: number; height: number; temp: string[] };
+export async function pickPhoto(onPicked?: (uri: string) => void): Promise<Picked | null> {
+  const r = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ["images"], allowsEditing: false, allowsMultipleSelection: false, exif: false, quality: 1,
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+  });
+  if (r.canceled || !r.assets?.[0]) return null;
+  const a = r.assets[0];
+  const temp = [a.uri];
+  try { onPicked?.(a.uri); } catch { /* showing it is best effort */ }
+  try {
+    const first = await ImageManipulator.manipulate(a.uri).renderAsync();   // upright: orientation applied
+    const long = Math.max(first.width, first.height);
+    const ctx = ImageManipulator.manipulate(a.uri);
+    if (long > WORK_SIDE) ctx.resize(first.width >= first.height ? { width: WORK_SIDE } : { height: WORK_SIDE });
+    const img = await ctx.renderAsync();
+    const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.92 });
+    temp.push(out.uri);
+    return { uri: out.uri, width: img.width, height: img.height, temp };
+  } catch (e) {
+    deleteTemp(temp);
+    throw e;
+  }
+}
+
+/** The square chosen on the crop screen, in the working copy's pixels; cut and shrunk to ≤ SHRINK_TO, JPEG 0.85. */
+export type CropRect = { originX: number; originY: number; width: number; height: number };
+export async function cropPhoto(p: Picked, rect: CropRect): Promise<Prepared> {
+  const r = clampRect(rect, p.width, p.height);
+  const ctx = ImageManipulator.manipulate(p.uri);
+  ctx.crop(r);
+  if (r.width > SHRINK_TO) ctx.resize({ width: SHRINK_TO, height: SHRINK_TO });
+  const img = await ctx.renderAsync();
+  const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
+  return { uri: out.uri, type: "image/jpeg", size: null, temp: [...p.temp, out.uri] };
+}
+
+/** A square inside the image, whole pixels: what the crop screen asks for, never beyond the image's edges. */
+export function clampRect(r: CropRect, w: number, h: number): CropRect {
+  const side = Math.max(1, Math.min(Math.round(r.width), w, h));
+  const x = Math.min(Math.max(0, Math.round(r.originX)), w - side);
+  const y = Math.min(Math.max(0, Math.round(r.originY)), h - side);
+  return { originX: x, originY: y, width: side, height: side };
+}
+
 /** The centre square of a w × h image; null when it is already square or its size is unknown. */
 export function centreSquare(w: number, h: number): { originX: number; originY: number; width: number; height: number } | null {
   if (!(w > 0 && h > 0) || w === h) return null;
