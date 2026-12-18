@@ -71,8 +71,8 @@ import json,sys
 m=json.load(sys.stdin)
 print(' '.join(sorted(t['NSPrivacyCollectedDataType'].replace('NSPrivacyCollectedDataType','')+':'+('L' if t['NSPrivacyCollectedDataTypeLinked'] else '-')+('T' if t['NSPrivacyCollectedDataTypeTracking'] else '')+':'+','.join(p.replace('NSPrivacyCollectedDataTypePurpose','') for p in t['NSPrivacyCollectedDataTypePurposes']) for t in m.get('NSPrivacyCollectedDataTypes',[]))))")
     # 18 Dec (WS17, next native build): push on -> Device ID LINKED; profile photo uploads off -> no Photos or Videos.
-    want="CoarseLocation:-:AppFunctionality CrashData:-:AppFunctionality CustomerSupport:L:AppFunctionality DeviceID:L:AppFunctionality,Analytics EmailAddress:L:AppFunctionality EmailsOrTextMessages:L:AppFunctionality Name:L:AppFunctionality OtherDataTypes:L:AppFunctionality OtherUserContent:L:AppFunctionality PhoneNumber:L:AppFunctionality PurchaseHistory:L:AppFunctionality UserID:L:AppFunctionality"
-    chk "I1 $variant: declares the collected data of store-package §2 (12 types), none for tracking" "$([ "$collected" = "$want" ] && echo true)" "$collected"
+    want="CoarseLocation:-:AppFunctionality CrashData:-:AppFunctionality CustomerSupport:L:AppFunctionality DeviceID:L:AppFunctionality,Analytics EmailAddress:L:AppFunctionality EmailsOrTextMessages:L:AppFunctionality Name:L:AppFunctionality OtherDataTypes:L:AppFunctionality OtherUserContent:L:AppFunctionality PhoneNumber:L:AppFunctionality PhotosorVideos:L:AppFunctionality PurchaseHistory:L:AppFunctionality UserID:L:AppFunctionality"
+    chk "I1 $variant: declares the collected data of store-package §2 (13 types; Photos or Videos back with photos on, 18 Dec), none for tracking" "$([ "$collected" = "$want" ] && echo true)" "$collected"
   fi
   pkg=$(grep -o 'package="[^"]*"' "$man" | head -1); grep -q 'applicationId' "$d/android/app/build.gradle" && pkg=$(grep -o "applicationId '[^']*'" "$d/android/app/build.gradle")
   bid=$(plist "$info" | python3 -c "import json,sys; print(json.load(sys.stdin).get('CFBundleIdentifier',''))")
