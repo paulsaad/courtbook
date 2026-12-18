@@ -1,31 +1,54 @@
--- 0160 — final permission hardening of DRAFT stage s12 (Main, 18 Dec; after 0159 coaching), in 0158's form (the stage
--- rule: the stage ends with an internal-helper-grants hardening whose revokes are exactly the recorded list and whose
--- strict closing check names every client function).
--- The 6 internal functions 0159 adds lose EXECUTE for public, anon and authenticated (0159 already revokes them;
--- restated in the hardening's form); then the closing check: the functions a client role can execute are EXACTLY
--- s11's 288 plus 0159's 27 = 315. No BEGIN or COMMIT of its own (applied with psql -1).
+-- 0161 — final permission hardening of DRAFT stage s12 (Main, 18 Dec; after 0159 coaching and 0160 coaching chat and
+-- lifecycle), in 0158's form (the stage rule: the stage ends with an internal-helper-grants hardening whose revokes are
+-- exactly the recorded list and whose strict closing check names every client function).
+-- The 15 internal functions 0159 and 0160 add lose EXECUTE for public, anon and authenticated (each file already
+-- revokes them; restated in the hardening's form); claim_coach_emails stays the server's (service role). Then the closing
+-- check: the functions a client role can execute are EXACTLY s11's 288 plus s12's 36 = 324.
+-- No BEGIN or COMMIT of its own (applied with psql -1).
 
-revoke execute on function coach_can_work(uuid) from public, anon, authenticated;
+revoke execute on function claim_coach_emails(integer) from public, anon, authenticated;
+revoke execute on function coach_app_email_queue() from public, anon, authenticated;
 revoke execute on function coach_application_clean(jsonb) from public, anon, authenticated;
+revoke execute on function coach_can_work(uuid) from public, anon, authenticated;
+revoke execute on function coach_client_forget() from public, anon, authenticated;
+revoke execute on function coaching_on_block() from public, anon, authenticated;
+revoke execute on function coaching_on_closing() from public, anon, authenticated;
+revoke execute on function coaching_on_suspension() from public, anon, authenticated;
+revoke execute on function coaching_withdraw(uuid,boolean,boolean,text) from public, anon, authenticated;
+revoke execute on function lesson_booking_cancelled() from public, anon, authenticated;
+revoke execute on function lesson_booking_ok(uuid,uuid,tstzrange) from public, anon, authenticated;
+revoke execute on function lesson_chat_members(uuid) from public, anon, authenticated;
+revoke execute on function lesson_chat_open(uuid) from public, anon, authenticated;
 revoke execute on function lesson_notify(uuid,text,text,uuid) from public, anon, authenticated;
 revoke execute on function lesson_when(tstzrange) from public, anon, authenticated;
-revoke execute on function lesson_booking_ok(uuid,uuid,tstzrange) from public, anon, authenticated;
-revoke execute on function lesson_booking_cancelled() from public, anon, authenticated;
+grant execute on function claim_coach_emails(integer) to service_role;
 
 do $$
-declare internal text[] := array['coach_can_work(uuid)',
+declare internal text[] := array['claim_coach_emails(integer)',
+    'coach_app_email_queue()',
     'coach_application_clean(jsonb)',
-    'lesson_notify(uuid,text,text,uuid)',
-    'lesson_when(tstzrange)',
+    'coach_can_work(uuid)',
+    'coach_client_forget()',
+    'coaching_on_block()',
+    'coaching_on_closing()',
+    'coaching_on_suspension()',
+    'coaching_withdraw(uuid,boolean,boolean,text)',
+    'lesson_booking_cancelled()',
     'lesson_booking_ok(uuid,uuid,tstzrange)',
-    'lesson_booking_cancelled()']::text[];
-        kept text[] := array['accept_club_invitation(text)', 'admin_report_clubs(uuid[])',
+    'lesson_chat_members(uuid)',
+    'lesson_chat_open(uuid)',
+    'lesson_notify(uuid,text,text,uuid)',
+    'lesson_when(tstzrange)']::text[];
+        kept text[] := array[
+    'accept_club_invitation(text)',
+    'accept_coach_client_link(text)',
     'accept_community_rules()',
     'accept_ownership_transfer(uuid)',
     'accept_photo_rules()',
     'accept_reschedule(uuid)',
     'add_booking_note(uuid,text,uuid)',
     'add_club_staff(uuid,text)',
+    'add_lesson_participant(uuid,uuid,numeric)',
     'add_town(text,text,text)',
     'admin_account_by_email(text)',
     'admin_account_deletions()',
@@ -36,9 +59,12 @@ declare internal text[] := array['coach_can_work(uuid)',
     'admin_club_application(uuid)',
     'admin_club_applications(text)',
     'admin_clubs_onboarding()',
+    'admin_coach_applications(text)',
     'admin_decide_club_application(uuid,text,text,integer,text,uuid)',
+    'admin_decide_coach_application(uuid,text,text,integer)',
     'admin_deletion_progress()',
     'admin_deletion_worker()',
+    'admin_hide_lesson_message(uuid,text)',
     'admin_hide_message(uuid)',
     'admin_may_change_club()',
     'admin_moderation_log(uuid,uuid)',
@@ -46,6 +72,7 @@ declare internal text[] := array['coach_can_work(uuid)',
     'admin_platform_fault(uuid,text)',
     'admin_record_deletion_request(uuid)',
     'admin_reopen_report(uuid,text)',
+    'admin_report_clubs(uuid[])',
     'admin_report_messages(uuid)',
     'admin_report_state(uuid[])',
     'admin_reports(text)',
@@ -60,6 +87,7 @@ declare internal text[] := array['coach_can_work(uuid)',
     'admin_unblock_coach(uuid,text)',
     'admin_unsuspend(uuid,text)',
     'approve_ownership_transfer(uuid,boolean,text)',
+    'archive_coach_client(uuid,boolean)',
     'areas()',
     'assert_club_editor(uuid)',
     'assert_valid_court_slot(uuid,uuid,timestamp with time zone,timestamp with time zone)',
@@ -72,6 +100,7 @@ declare internal text[] := array['coach_can_work(uuid)',
     'bookings_validate_slot()',
     'cancel_account_deletion()',
     'cancel_booking(uuid,boolean)',
+    'cancel_lesson(uuid,integer,text)',
     'cancel_ownership_transfer(uuid)',
     'cents(numeric)',
     'claimable_clubs()',
@@ -140,7 +169,12 @@ declare internal text[] := array['coach_can_work(uuid)',
     'club_visible_to_me(uuid,boolean)',
     'coach_availability(uuid,uuid,date,integer)',
     'coach_card(uuid)',
+    'coach_client_is_me(uuid)',
+    'coach_client_link_code(uuid)',
     'coach_listed_at(uuid,uuid)',
+    'coach_public_profile(uuid)',
+    'coach_revenue(date,date)',
+    'coach_search(text,text,text,text,numeric,text)',
     'coach_visible_to_me(uuid)',
     'coaches_at_club(uuid)',
     'coaches_directory(text,text)',
@@ -150,6 +184,7 @@ declare internal text[] := array['coach_can_work(uuid)',
     'confirm_push_token(uuid,text,text)',
     'conversation_messages(uuid,bigint,bigint,integer)',
     'create_club_invitation(uuid,text,text)',
+    'create_lesson(text,text,timestamp with time zone,integer,integer,uuid,text,uuid,uuid[],numeric,text)',
     'credit_balance(uuid)',
     'decide_coach_club(uuid,uuid,boolean)',
     'decide_join(uuid,uuid,boolean)',
@@ -182,7 +217,13 @@ declare internal text[] := array['coach_can_work(uuid)',
     'is_photo_moderator()',
     'is_staff_of(uuid)',
     'join_match(uuid)',
+    'leave_lesson(uuid)',
     'leave_match(uuid)',
+    'lesson_chat_messages(uuid,bigint,integer)',
+    'lesson_chat_read(uuid,bigint)',
+    'lesson_chat_send(uuid,text)',
+    'lesson_chat_unread()',
+    'lesson_is_mine(uuid)',
     'mark_arrived(uuid)',
     'mark_conversation_read(uuid,bigint)',
     'mark_messages_read(uuid)',
@@ -220,9 +261,12 @@ declare internal text[] := array['coach_can_work(uuid)',
     'my_club_application(uuid)',
     'my_club_applications()',
     'my_clubs()',
+    'my_coach_application()',
     'my_coach_id()',
     'my_conversations(integer,timestamp with time zone,uuid)',
     'my_favourite_clubs()',
+    'my_lesson_chats()',
+    'my_lessons(timestamp with time zone)',
     'my_levels()',
     'my_payment_state(uuid)',
     'my_pending_photo()',
@@ -264,6 +308,9 @@ declare internal text[] := array['coach_can_work(uuid)',
     'release_held_deletion(uuid)',
     'release_hold(uuid)',
     'remove_club_staff(uuid,uuid)',
+    'remove_coach_offering(uuid)',
+    'remove_coach_qualification(uuid)',
+    'remove_lesson_participant(uuid,uuid)',
     'remove_player(uuid,uuid)',
     'remove_player_photo()',
     'report_content(text,uuid,text,text)',
@@ -275,17 +322,27 @@ declare internal text[] := array['coach_can_work(uuid)',
     'resolve_reconciliation_issue(uuid,text)',
     'retry_notice_now(bigint)',
     'revoke_club_invitation(uuid)',
+    'save_coach_client(uuid,text,text,text)',
+    'save_coach_offering(uuid,text,text,integer,numeric,integer)',
+    'save_coach_qualification(uuid,text,text,integer)',
     'send_feedback(text,text,text)',
     'set_club_base_prices(uuid,numeric,jsonb,boolean)',
     'set_club_contact(uuid,text,text)',
     'set_club_favourite(uuid,boolean)',
+    'set_club_hours(uuid,time without time zone,time without time zone,integer,integer,integer,integer,integer,integer)',
+    'set_club_location(uuid,text,uuid,numeric,numeric)',
     'set_club_payment_mode(uuid,text)',
     'set_club_venue(uuid,text,text,text,boolean,boolean,boolean,boolean,boolean,boolean,boolean)',
+    'set_coach_day(date,boolean,time without time zone,time without time zone)',
+    'set_coach_hours(jsonb)',
     'set_last_area(text,text,uuid)',
+    'set_lesson_attendance(uuid,boolean)',
+    'set_lesson_payment(uuid,numeric,text)',
     'set_match_status(uuid,match_status)',
     'set_player_level(sport,integer)',
     'set_playing_areas(jsonb)',
     'set_push_preferences(boolean,boolean,boolean)',
+    'set_push_preferences(boolean,boolean,boolean,boolean)',
     'shorten_booking(uuid,timestamp with time zone,timestamp with time zone,numeric,timestamp with time zone,timestamp with time zone,uuid)',
     'staff_block(uuid,uuid,timestamp with time zone,timestamp with time zone,text)',
     'staff_block_series(uuid,uuid[],integer,text,text,date,date,text,boolean)',
@@ -293,6 +350,7 @@ declare internal text[] := array['coach_can_work(uuid)',
     'staff_book_req(uuid,uuid,timestamp with time zone,timestamp with time zone,text,text,uuid)',
     'staff_end_block_series(uuid,date)',
     'start_payment_attempt(uuid,uuid)',
+    'submit_coach_application(uuid,integer,jsonb)',
     'sync_match_with_booking()',
     'unblock_player(uuid)',
     'undo_arrived(uuid)',
@@ -300,39 +358,12 @@ declare internal text[] := array['coach_can_work(uuid)',
     'unread_notice_count()',
     'unread_notice_counts()',
     'update_club_settings(uuid,time without time zone,time without time zone,integer,integer,integer,integer,integer,integer,text,uuid,numeric,numeric)',
+    'update_lesson(uuid,integer,timestamp with time zone,integer,integer,uuid,text,uuid,text)',
     'update_match(uuid,integer,integer,integer,text,text)',
     'void_reception_payment(bigint,text,uuid)',
     'withdraw_booking_note(bigint)',
-    'withdraw_reschedule(uuid)',
-    'set_club_location(uuid,text,uuid,numeric,numeric)',
-    'set_club_hours(uuid,time without time zone,time without time zone,integer,integer,integer,integer,integer,integer)',
-    'lesson_is_mine(uuid)',
-    'coach_client_is_me(uuid)',
-    'admin_coach_applications(text)',
-    'submit_coach_application(uuid,integer,jsonb)',
     'withdraw_coach_application(uuid,integer)',
-    'my_coach_application()',
-    'admin_decide_coach_application(uuid,text,text,integer)',
-    'save_coach_offering(uuid,text,text,integer,numeric,integer)',
-    'remove_coach_offering(uuid)',
-    'save_coach_qualification(uuid,text,text,integer)',
-    'remove_coach_qualification(uuid)',
-    'set_coach_hours(jsonb)',
-    'set_coach_day(date,boolean,time without time zone,time without time zone)',
-    'save_coach_client(uuid,text,text,text)',
-    'archive_coach_client(uuid,boolean)',
-    'coach_client_link_code(uuid)',
-    'accept_coach_client_link(text)',
-    'create_lesson(text,text,timestamp with time zone,integer,integer,uuid,text,uuid,uuid[],numeric,text)',
-    'update_lesson(uuid,integer,timestamp with time zone,integer,integer,uuid,text,uuid,text)',
-    'cancel_lesson(uuid,integer,text)',
-    'add_lesson_participant(uuid,uuid,numeric)',
-    'remove_lesson_participant(uuid,uuid)',
-    'leave_lesson(uuid)',
-    'set_lesson_payment(uuid,numeric,text)',
-    'set_lesson_attendance(uuid,boolean)',
-    'coach_revenue(date,date)',
-    'my_lessons(timestamp with time zone)']::text[];
+    'withdraw_reschedule(uuid)']::text[];
         missing text; granted text; unexpected text; absent text;
 begin
   select string_agg(x, ', ') into missing from unnest(internal) x where to_regprocedure(x) is null;
@@ -345,8 +376,8 @@ begin
        and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))) q
    where s <> all (kept);
   select string_agg(x, ', ') into absent from unnest(kept) x where to_regprocedure(x) is null;
-  if missing is not null then raise exception '0160: internal helpers missing (wrong stage or order): %', missing; end if;
-  if granted is not null then raise exception '0160: internal helpers still executable by a client role: %', granted; end if;
-  if unexpected is not null then raise exception '0160: functions executable by a client role that the reviewed list does not have: %', unexpected; end if;
-  if absent is not null then raise exception '0160: reviewed client functions missing: %', absent; end if;
+  if missing is not null then raise exception '0161: internal helpers missing (wrong stage or order): %', missing; end if;
+  if granted is not null then raise exception '0161: internal helpers still executable by a client role: %', granted; end if;
+  if unexpected is not null then raise exception '0161: functions executable by a client role that the reviewed list does not have: %', unexpected; end if;
+  if absent is not null then raise exception '0161: reviewed client functions missing: %', absent; end if;
 end $$;
