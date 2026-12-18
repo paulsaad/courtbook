@@ -11,7 +11,7 @@ const ERR: Record<string, string> = {
   bad_outcome: "Choose an outcome.", owner_account_closing: "That account is restricted or being closed.",
 };
 
-/** 0151: a club's only owner deleted their account. The club keeps working until MatchSlot hands it to a verified new
+/** 0151: a club's only owner deleted their account. The club is hidden (no new bookings; existing ones, staff and money stay) until MatchSlot hands it to a verified new
  *  owner (found by their MatchSlot e-mail) or takes it off MatchSlot. Then the person's deletion continues by itself. */
 export default function HandoversPanel({ rows, failed = false }: { rows: Handover[]; failed?: boolean }) {
   if (failed) return <p role="alert" className="mx-auto w-full max-w-3xl p-4 text-sm text-cedar">Couldn&apos;t load the club hand-overs. Reload the page.</p>;
@@ -19,7 +19,7 @@ export default function HandoversPanel({ rows, failed = false }: { rows: Handove
   return (
     <section className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4" aria-labelledby="ho-h">
       <h2 id="ho-h" className="text-lg font-semibold">Club hand-overs waiting ({rows.length})</h2>
-      <p className="text-sm text-muted">The only owner of these clubs deleted their account. The clubs keep working; their deletion waits for you.</p>
+      <p className="text-sm text-muted">The only owner of these clubs deleted their account. The clubs are hidden meanwhile (existing bookings stay); their deletion waits for you. A new owner publishes the club again.</p>
       {rows.map((h) => <HandoverRow key={h.id} h={h} />)}
     </section>
   );

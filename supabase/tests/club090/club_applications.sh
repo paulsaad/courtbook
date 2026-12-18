@@ -115,8 +115,9 @@ ok "B2 MatchSlot sees the application with its verification details and history"
 as "$ADM" "select admin_club_application('$APP')" >/dev/null; as "$ADM2" "select admin_club_application('$APP')" >/dev/null
 V=$(db "select string_agg(actor::text, ',' order by id) from club_application_events where application_id = '$APP' and action = 'viewed'")
 ok "B2b each admin's opening is recorded, once per 10 minutes (no repeat rows)" "$(is "$V" "$ADM,$ADM2" && echo yes)" "$V"
-R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', '   ', $(rev "$APP"), 'official_page_code')")
-ok "B3 a reason is required" "$(has "$R" reason_required && echo yes)" "$R"
+# 0154 (Paul, 17 Dec): no minimum reason; a reason is still needed to reject or ask for changes (any length)
+R=$(as "$ADM" "select admin_decide_club_application('$APP', 'reject', '   ', $(rev "$APP"), null)")
+ok "B3 rejecting needs a reason (0154: of any length; approving needs none)" "$(has "$R" reason_required && echo yes)" "$R"
 R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', 'checked twice', $(rev "$APP"), null)")
 ok "B3b approval requires saying how ownership was verified" "$(has "$R" verification_required && echo yes)" "$R"
 R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', 'checked twice', $(( $(rev "$APP") - 1 )), 'official_page_code')")
@@ -127,7 +128,7 @@ R=$(as "$P1" "select decision_reason from my_club_applications() where id = '$AP
 ok "B5b the applicant sees MatchSlot's request" "$(has "$R" 'commercial registration' && echo yes)" "$R"
 save "$P1" "'$APP'" 3 "${S3/Instagram @cedarpadel; code posted in the bio/CR 123456; Instagram @cedarpadel}" >/dev/null
 R=$(as "$P1" "select club_application_submit('$APP', $(rev "$APP"))")
-ok "B5c edited and resubmitted (a new revision), a second email queued" "$(has "$R" '"status": "submitted"' && [ "$(db "select count(*) from admin_notifications where application_id = '$APP'")" = 2 ] && echo yes)" "$R"
+ok "B5c edited and resubmitted (a new revision), a second email to MatchSlot queued (0154: the applicant's decision email is counted apart)" "$(has "$R" '"status": "submitted"' && [ "$(db "select count(*) from admin_notifications where application_id = '$APP' and kind = 'club_application_submitted'")" = 2 ] && echo yes)" "$R"
 R=$(as "$ADM" "select admin_decide_club_application('$APP', 'approve', 'old view of it', $V1, 'registration_number')")
 ok "B5d a decision on the first submission's view is refused after the resubmission" "$(has "$R" stale_revision && echo yes)" "$R"
 # self-approval: an admin applies
@@ -198,8 +199,8 @@ M=$(mk manager1); OW=$(mk realowner1)
 MA=$(jget "$(save "$M" null 1 "${S1/Cedar Padel Arena/Manager Run Club}")" id); save "$M" "'$MA'" 2 "$S2" >/dev/null
 save "$M" "'$MA'" 3 "${S3/\"relationship\":\"owner\"/\"relationship\":\"authorized_manager\"}" >/dev/null
 as "$M" "select club_application_submit('$MA', $(rev "$MA"))" >/dev/null
-R=$(as "$ADM" "select admin_decide_club_application('$MA', 'approve', 'too short', $(rev "$MA"), 'other')")
-ok "R1 a decision reason needs at least 10 characters" "$(has "$R" reason_required && echo yes)" "$R"
+R=$(as "$ADM" "select admin_decide_club_application('$MA', 'request_changes', '', $(rev "$MA"), null)")
+ok "R1 asking for changes needs a reason (0154: no minimum length)" "$(has "$R" reason_required && echo yes)" "$R"
 R=$(as "$ADM" "select admin_decide_club_application('$MA', 'approve', 'owner confirmed by call', $(rev "$MA"), 'club_phone_callback')")
 ok "R5 an authorised manager's club needs MatchSlot to name the verified owner" "$(has "$R" owner_required && echo yes)" "$R"
 R=$(as "$ADM" "select admin_decide_club_application('$MA', 'approve', 'owner confirmed by call', $(rev "$MA"), 'club_phone_callback', '$M')")

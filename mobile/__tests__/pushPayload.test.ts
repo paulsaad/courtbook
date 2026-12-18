@@ -8,7 +8,7 @@ const c = (o: Record<string, unknown> = {}) => ({ v: 1, t: "c", m: "00000000-000
 
 describe("parsePush: exact shapes only", () => {
   it("notice, chat and sync", () => {
-    expect(parsePush(n())).toEqual({ t: "n", id: "n1", r: 2, k: "join_request", b: null, m: "00000000-0000-4000-8000-0000000000a1", p: ME, g: 7 });
+    expect(parsePush(n())).toEqual({ t: "n", id: "n1", r: 2, k: "join_request", b: null, m: "00000000-0000-4000-8000-0000000000a1", a: null, c: null, p: ME, g: 7 });
     expect(parsePush(c())).toEqual({ t: "c", m: "00000000-0000-4000-8000-0000000000a1", s: 41, p: ME, g: 8 });
     expect(parsePush({ v: 1, t: "r", p: ME, g: 9, badge: 3, clear: [{ n: "n1", r: 2 }, { c: "00000000-0000-4000-8000-0000000000a1", s: 41 }] }))
       .toEqual({ t: "r", p: ME, g: 9, badge: 3, clear: [{ n: "n1", r: 2 }, { c: "00000000-0000-4000-8000-0000000000a1", s: 41 }] });

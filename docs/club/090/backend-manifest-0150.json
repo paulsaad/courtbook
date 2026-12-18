@@ -11,21 +11,21 @@
     },
     {
       "migration": "supabase/migrations/0151_staff_account_deletion.sql",
-      "sha256": "8163b11d7872b018d40e3d9879f552fd0a429174cc4161e1af9d7b56431fe777",
+      "sha256": "ca32a0a0aac7fd9fd542aaabc64b635ba973db4f2f9c3082c46bdef82742fd01",
       "preflight": "supabase/live/c090_0151_preflight.sql",
       "postcheck": "supabase/live/c090_0151_postcheck.sql",
       "authorize": "apply 0151 staff account deletion on staging"
     },
     {
       "migration": "supabase/migrations/0152_club_reports_policy.sql",
-      "sha256": "0adef7273a4677d616221cadca7e9999e654459bc865c00cd359f09b0e91ebb6",
+      "sha256": "1683355ff872f7300aa98f8681bbbb92f0ee216b6091b84cbaf469b84296476f",
       "preflight": "supabase/live/c090_0152_preflight.sql",
       "postcheck": "supabase/live/c090_0152_postcheck.sql",
       "authorize": "apply 0152 club reports and policy on staging"
     },
     {
       "migration": "supabase/migrations/0153_s9_internal_helper_grants.sql",
-      "sha256": "386e71bcde118bf1c1f5075317664605114493426abfd60411887ec8da9338ed",
+      "sha256": "a67a9b1004627d71169819cac907d77371f14f3e4b1b6445870571949da6b611",
       "preflight": "supabase/live/c090_0153_preflight.sql",
       "postcheck": "supabase/live/c090_0153_postcheck.sql",
       "authorize": "apply 0153 s9 hardening on staging"
@@ -33,6 +33,6 @@
   ],
   "schema": {
     "before": "ae0d9b0491245be5e59a8613edd449c6",
-    "after_local_build": "d9213db5c5ce046c73430214698be75d"
+    "after_local_build": "5cccb8f848906d0a61a639596593ae17"
   }
 }

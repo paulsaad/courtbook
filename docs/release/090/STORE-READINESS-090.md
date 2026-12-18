@@ -3,7 +3,7 @@
 ## Paul's decisions (16 Dec, afternoon)
 | # | Decision | Status |
 |---|---|---|
-| 1 | New-application e-mails go to `courtbook.contact@gmail.com` | set as `ADMIN_NOTIFY_EMAIL` at the staging website step (its own GO) |
+| 1 | New-application e-mails go to `matchslot.contact@gmail.com` (Paul, 17 Dec) | set as `ADMIN_NOTIFY_EMAIL` at the staging website step (its own GO) |
 | 2 | Mandatory declaration; independent verification kept | 0150 (v1 wording), website form; Aux: app form |
 | 3 | Legal-pages-only site, no recurring cost; no DNS or deploy yet | prepared: `LEGAL-SITE-PLAN.md` (steps L1–L7) |
 | 4 | Operator, address, governing law | **Operator decided (evening): Paul, personally, under his legal name.** Address and governing law pending; the pages stay marked for those and for his full legal name |
@@ -176,7 +176,7 @@ when the time comes. The password sign-in for reviewers already exists in the ap
 ## WS13. Google Play
 
 Recorded facts (Paul): personal verified account; app record created; free; no ads; not a government app; no
-financial features; no health; content rating provisional; IARC contact `courtbook.contact@gmail.com`.
+financial features; no health; content rating provisional; IARC contact `matchslot.contact@gmail.com` (Paul, 17 Dec).
 
 | Outstanding | Depends on | Ready material |
 | --- | --- | --- |

@@ -14,7 +14,7 @@ import { Field, Outcome } from "../../components/desk/form";
 import { publishClub, type Done } from "../../lib/desk/manage";
 import type { RpcClient } from "../../lib/desk/source";
 import { supabase } from "../../lib/supabase";
-import { NO_OWNER_TEXT, onboardingLines, setupStatus, setupSummary, websiteFor } from "../../lib/desk/setup";
+import { ownerNotice, onboardingLines, setupStatus, setupSummary, websiteFor } from "../../lib/desk/setup";
 import { useSportName } from "../../lib/sportNames";
 import { space } from "../../lib/theme";
 
@@ -79,7 +79,7 @@ function Settings() {
                   {club.rank === "owner" ? <Publish state={onb.data.value[0].state} missing={sm.missing.length} onDone={() => void onb.refetch()} /> : null}
                   {web ? <Button variant="quiet" label="Open club setup on the website" onPress={() => void Linking.openURL(web)} testID="setup-website" /> : null}
                 </Card>
-                {onb.data.value.some((r) => r.item === "owner" && !r.ok && r.required) ? <NotYet title="No owner yet" body={NO_OWNER_TEXT} /> : null}
+                {(() => { const n = ownerNotice(onb.data.value); return n ? <NotYet title={n.title} body={n.body} /> : null; })()}
                 {sm.missing.length ? <Card style={{ padding: 0 }}>{sm.missing.map(row)}</Card> : null}
                 {sm.recommended.length ? (showRec ? <><Text variant="label">Recommended</Text><Card style={{ padding: 0 }}>{sm.recommended.map(row)}</Card></>
                   : <Button variant="quiet" label={`Show ${sm.recommended.length} recommended item${sm.recommended.length > 1 ? "s" : ""}`} onPress={() => setShowRec(true)} />) : null}

@@ -9,6 +9,7 @@
 #   push_off.sh nogate claim_push_work without the delivery switch                -> O2
 #   push_off.sh regopen register_push_device accepting while off (A1, as #369)     -> O4
 #   p801.sh oldmove    a moved token stays proven (F-801-B)                         -> F2a
+#   p8f.sh nop8f       a disabled row can still be proven (0135, before 0156)         -> G1
 set -u
 cd "$(dirname "$0")/../../.."
 fails=0
@@ -26,5 +27,7 @@ for pair in "oldlimits:F1 " "oldmove:F2a "; do
   out=$(CONTROL=$c bash supabase/tests/push/p801.sh 2>&1)
   if echo "$out" | grep -q "^FAIL $want"; then echo "ok   p801 CONTROL=$c is caught by ${want% }"; else echo "FAIL p801 CONTROL=$c was NOT caught by ${want% }"; fails=$((fails + 1)); fi
 done
+out=$(CONTROL=nop8f bash supabase/tests/push/p8f.sh 2>&1)
+if echo "$out" | grep -q "^FAIL G1 "; then echo "ok   p8f CONTROL=nop8f is caught by G1"; else echo "FAIL p8f CONTROL=nop8f was NOT caught by G1"; fails=$((fails + 1)); fi
 [ $fails = 0 ] && echo "push controls: every planted fault caught" || echo "push controls: FAILURES"
 exit $fails

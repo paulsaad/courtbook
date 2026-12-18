@@ -26,6 +26,9 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const photo = await loadMyPhoto(supabase);
   const levels = Object.fromEntries(((lv ?? []) as { sport: string; level: number }[]).map((r) => [r.sport, r.level]));
   const isAdmin = p?.roles?.includes("admin") ?? false;
+  // 0154 (Paul's acceptance, 17 Dec): an admin sees the club applications waiting, one tap from Profile (best effort)
+  const pendingApplications = isAdmin ? await supabase.rpc("admin_club_applications", { p_status: "submitted" })
+    .then((r) => (Array.isArray(r.data) ? r.data.length : null), () => null) : null;
   const safeNext = safeNextPath(next);
   return (
     <ProfileForm
@@ -37,7 +40,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       levels={levels}
       areas={ref.areas}
       photo={photo ? { userId: user.id, ...photo } : undefined}
-      manage={{ staffHref: isAdmin || (staffCount ?? 0) > 0 ? "/staff" : null, isAdmin, isCoach: (coachCount ?? 0) > 0, email: user.email ?? user.phone ?? "" }}
+      manage={{ staffHref: isAdmin || (staffCount ?? 0) > 0 ? "/staff" : null, isAdmin, pendingApplications, isCoach: (coachCount ?? 0) > 0, email: user.email ?? user.phone ?? "" }}
     />
   );
 }

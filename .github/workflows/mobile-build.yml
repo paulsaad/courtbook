@@ -183,7 +183,7 @@ jobs:
         run: npm run typecheck
 
       - name: Unit tests
-        run: npm test -- --ci
+        run: npm test -- --ci --testPathIgnorePatterns /node_modules/ /__tests__/fixtures/ /__tests__/localdb
 
       - name: Release bundling, as EAS runs it (before spending a build)
         run: npm run check:bundle
@@ -231,6 +231,20 @@ jobs:
       # and in checks_only it is reported, not skipped.
       - name: The database changes this release needs are numbered migrations (refused while they are drafts)
         run: node -e 'const {checkBackendStage}=require("./config/backendStage"); const r=checkBackendStage(require("./release/requirements.json")); console.log("numbered:", JSON.stringify(r))'
+
+      # WS2 (Paul, 17 Dec): an approved feature reaches only the apps release/requirements.json names
+      # ("approvedFeatureApps"; push is approved for the staging phones only). Checked on this build's own EAS
+      # environment, and --build also refuses a tree whose in-build guard (config/buildGuard.js) does not enforce the same
+      # rule, so the next native build carries it inside the build too. Names only; the pulled file is deleted.
+      - name: Approved features reach only the apps they are approved for (build and in-build guard)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          bash ../.github/scripts/eas-build-env.sh "$EAS_ENV" "$d/app.env"
+          node scripts/feature-scope.mjs --app "$APP" --env-file "$d/app.env" --build
 
       - name: Checks only (no build)
         if: inputs.checks_only

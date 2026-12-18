@@ -66,8 +66,8 @@ export default function DeleteAccountInfo() {
         </ul>
       </section>
       <p className="text-sm text-muted">Club staff: deleting your account ends your roles at the club; the club keeps its
-        bookings and records. If you are a club&apos;s only owner, your account is closed at once and the club keeps working
-        while MatchSlot hands it to another owner (or takes it off MatchSlot); then your account is deleted. MatchSlot
+        bookings and records. If you are a club&apos;s only owner, your account is closed at once and the club is hidden
+        (no new bookings; existing bookings stay) while MatchSlot hands it to another owner; then your account is deleted. MatchSlot
         admins: another admin removes your role first.</p>
       <LegalLinks current="/delete-account" />
     </main>

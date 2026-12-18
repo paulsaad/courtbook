@@ -47,7 +47,9 @@ describe("OTA guard", () => {
     else { expect(r.out).not.toMatch(/not numbered yet/); expect(r.code).toBe(0); }
     // either way, the same real guard still refuses the live database and a switch on the staging channel
     expect(run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${L}\n`, undefined, join(__dirname, "..", "scripts", "ota-guard.mjs")).code).toBe(1);
-    expect(run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_PUSH=1\n`, undefined, join(__dirname, "..", "scripts", "ota-guard.mjs")).code).toBe(1);
+    // 17 Dec: push is approved for staging, so a switch that is NOT approved (payments) or a wrong spelling of push is refused
+    expect(run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_FEE_PAYMENTS=1\n`, undefined, join(__dirname, "..", "scripts", "ota-guard.mjs")).code).toBe(1);
+    expect(run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_PUSH=true\n`, undefined, join(__dirname, "..", "scripts", "ota-guard.mjs")).code).toBe(1);
   });
 });
 

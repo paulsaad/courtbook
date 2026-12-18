@@ -76,6 +76,13 @@ describe("where a notice opens (0115 booking notices, 5 Dec contract)", () => {
     expect(noticeHref({ match_id: null, booking_id: null })).toBe("/");
     expect(noticeHref({ match_id: null })).toBe("/");
     expect(noticeHref({ match_id: null, booking_id: null, kind: "notice_delivery_failed" })).toBe("/admin/notices");                               // before 0115: no booking_id column read
+    // 0154 (Paul, 17 Dec): a club application decision opens its own application by id; an old notice (no id): the list
+    expect(noticeHref({ match_id: null, booking_id: null, kind: "club_application", application_id: "a1b2" })).toBe("/for-clubs/applications#application-a1b2");
+    expect(noticeHref({ match_id: null, booking_id: null, kind: "club_application", application_id: null })).toBe("/for-clubs/applications");
+    expect(noticeHref({ match_id: null, kind: "club_application" })).toBe("/for-clubs/applications");
+    // 0157: administrators' "New club application to review" opens that application's review page
+    expect(noticeHref({ match_id: null, booking_id: null, kind: "club_application_submitted", application_id: "a1b2" })).toBe("/admin/applications/a1b2");
+    expect(noticeHref({ match_id: null, kind: "club_application_submitted", application_id: null })).toBe("/admin/applications");
   });
   it("the list links a club-cancelled booking notice to the booking", () => {
     render(<ActivityList initial={[{ id: "x", kind: "booking_cancelled", match_id: null, booking_id: "b9", body: "Batroun Club cancelled your booking for Mon 07 Dec, 10:00.", created_at: "2026-12-05T10:00:00Z", read_at: null }]} />);

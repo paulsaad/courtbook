@@ -33,7 +33,9 @@ export const CLOSED_TEXT =
   "such as past bookings and payments, are kept without your name.";
 
 export const CLOSE_MESSAGES: Record<string, string> = {
-  staff_role: `You are staff at a club, so this account can't be deleted here. Contact ${APP_NAME} support.`,
+  // 0151 (N-1, website DeleteAccount.tsx): staff can delete their accounts; staff_role now only answers a club role
+  // that changed while the account was being closed. Nothing was changed, so try again.
+  staff_role: "Your club role changed while we were closing your account, so nothing was changed. Please try again.",
   admin_role: `Admin accounts can't be deleted here. Contact ${APP_NAME} support.`,
 };
 export const CLOSE_FAILED = "That didn't work, and nothing was changed. Please try again.";
@@ -66,15 +68,16 @@ async function signOutEverywhere(auth: CloseAuth) {
 }
 
 export type CloseResult = { ok: true; handovers?: number } | { ok: false; message: string } | { ok: false; reauth: true };
-/** 16 Dec (decision 5, draft 0152): shown after the account of a club's only owner is closed and handed over. */
-export const HANDOVER_TEXT = "You were the only owner of a club, so MatchSlot will hand it to a new owner or hide it. Until then the club keeps working; its bookings and records stay. Your account is closed and you can't use it any more.";
+/** 16 Dec (decision 5, draft 0152): shown after the account of a club's only owner is closed and handed over. 16 Dec night
+ * (Main's 0151, Paul's deletion boundary check): the club is hidden at once while the hand-over is pending. */
+export const HANDOVER_TEXT = "You were the only owner of a club on MatchSlot. The club is hidden and takes no new bookings until MatchSlot hands it over to another owner; existing bookings stay. MatchSlot will contact you, then your account is deleted.";   // = src/lib/deletion/copy.ts (#511 2be2abb1)
 
 export async function closeMyAccount(rpc: Rpc, auth: CloseAuth): Promise<CloseResult> {
   let error: { message?: string } | null = null;
   let data: unknown = null;
   try { ({ data, error } = await rpc("close_my_account", { p_via: "app" })); } catch { error = { message: "network" }; }
   // club staff (0152): close_my_account itself ends the club roles, or holds a sole owner's account while MatchSlot hands
-  // the club over; its answer says how many clubs wait. A server before 0152 still answers staff_role (contact support).
+  // the club over; its answer says how many clubs wait. staff_role = the club role changed during the close (0151 N-1).
   const handovers = Number((data as { handovers?: unknown } | null)?.handovers ?? 0) || 0;
   if (error) {
     if (error.message === "reauth_required") return { ok: false, reauth: true };   // nothing written; ask for a code

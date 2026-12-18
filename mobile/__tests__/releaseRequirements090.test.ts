@@ -41,13 +41,15 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     // through the reviewed table (draft -> migration). 16 Dec (s9, Main's rule on #510): 0150 and 0151 were numbered
     // directly by Main, 0152 is their final hardening; the plan file (Main's tooling) still ends at s8.
     const rs = realStage();
-    const after = ["supabase/migrations/0150_club_applications.sql", "supabase/migrations/0151_staff_account_deletion.sql", "supabase/migrations/0152_club_reports_policy.sql", "supabase/migrations/0153_s9_internal_helper_grants.sql"];
-    expect(req.backend.stage.name).toBe("s9");
+    const after = ["supabase/migrations/0150_club_applications.sql", "supabase/migrations/0151_staff_account_deletion.sql", "supabase/migrations/0152_club_reports_policy.sql", "supabase/migrations/0153_s9_internal_helper_grants.sql",
+      "supabase/migrations/0154_club_application_corrections.sql", "supabase/migrations/0155_s10_internal_helper_grants.sql",
+      "supabase/migrations/0156_push_confirm_disabled_row.sql", "supabase/migrations/0157_push_events_and_section_saves.sql", "supabase/migrations/0158_s11_internal_helper_grants.sql"];
+    expect(req.backend.stage.name).toBe("s11");   // 18 Dec: s10 + 0156 + 0157 + 0158 (the push release's server side, Main's #515)
     expect(req.backend.stage.drafts).toEqual([...s8.map(rs.path), ...after]);
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
     expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");
     for (const f of [...s8.map(rs.path), ...after]) expect(fs.existsSync(path.join(root, "..", f))).toBe(true);
-    expect(req.backend.stage.reviewed.schema).toBe("d9213db5c5ce046c73430214698be75d");
+    expect(req.backend.stage.reviewed.schema).toBe("26da266ce87d453a3919290507085281");   // s11 (Main #515 91102682); s10 was 2e41ca4c
   });
 
   it("the contract is Main's 0.9.0 backend (#423 and its successors up to #467 club/090-c9), never #374's 0.8.0 commit", () => {

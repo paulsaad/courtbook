@@ -102,7 +102,7 @@ describe("links into the games screens", () => {
     [{ kind: "join_accepted", match_id: "g1" }, "game"], [{ kind: "booking_cancelled_platform", match_id: null }, "bookings"],
   ])("notice %j opens the %s screen", async (n, name) => {
     const t = noticeTarget(n)!;
-    const url = t.pathname.replace("[id]", String(t.params.id ?? ""));
+    const url = t.pathname.replace("[id]", String((t.params as { id?: string }).id ?? ""));
     await renderRouter(map, { initialUrl: url });
     expect(screen.getByText(new RegExp(`^${name}:`))).toBeTruthy();
   });

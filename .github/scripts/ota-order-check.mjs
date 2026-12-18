@@ -1,35 +1,112 @@
 #!/usr/bin/env node
 // WS7 (11 Dec): an update never replaces a NEWER one by accident. Before `eas update` publishes, the latest update on
-// this channel for the same runtime is found (eas update:list --json; our publish message ends "[branch@sha7]"), and
-// this workflow's commit must CONTAIN that commit (git merge-base --is-ancestor). Older or diverged code is refused:
-// going back is the explicit rollback action, never a publish. Anything that cannot be told (no commit in the message,
-// a commit not in this repository's history) refuses too.
-//   node ota-order-check.mjs <update-list.json> <runtime version>
+// this channel for the same runtime is found, and this workflow's commit must CONTAIN that update's commit
+// (git merge-base --is-ancestor). Older or diverged code is refused: going back is the explicit rollback action, never
+// a publish. Anything that cannot be told refuses too.
+//
+// 17 Dec night (run #76, the first publish after an existing update): the real Expo answers, eas-cli 28.5.0
+// (build/update/utils.js, build/update/queries.js), are NOT what the first version assumed:
+//   eas update:list --branch B --json  → {name, id, currentPage: [{branch, message, runtimeVersion, isRollBackToEmbedded,
+//        rolloutPercentage, codeSigningKey, group, platforms}]}. NO createdAt, and `message` is reformatted as
+//        "\"<message, cut at 512>\" (<time ago> by <actor>)", so it neither ends with the commit nor gives a time.
+//   eas update:view <group> --json     → [{id, createdAt (ISO), group, branch, message (raw), runtimeVersion, platform,
+//        manifestPermalink, isRollBackToEmbedded, gitCommitHash (40 hex), assetMapUrl, sourceMapUrl}] (one per platform),
+//        the same fragment `eas update --json` prints (run #74's real output: createdAt "2026-12-17T19:04:26.396Z",
+//        message "… [int/pilot-26nov-staging@9597dba]", gitCommitHash "9597dba432a6…").
+// So: the list says WHICH groups exist for this runtime (any order; never trusted for time or commit); each group's own
+// view gives its publication time and its commit. The same rules as before, on data Expo really returns:
+//   - the latest is decided by publication time as an instant (every candidate's time must be readable);
+//   - its commit is gitCommitHash, and when the message names one too ("…@sha]"), the two must agree;
+//   - a group that names no commit at all, or two commits, or that its view does not confirm, refuses;
+//   - two different commits published at the same instant refuse (the latest cannot be told).
+//
+//   node ota-order-check.mjs --groups <update-list.json> <runtime>          prints the candidate group IDs (UUIDs only)
+//   node ota-order-check.mjs <update-list.json> <runtime> <views dir>       <views dir>/<group>.json = that group's view
 // Exit 0: first update for this runtime, the same commit, or a descendant. Exit 1: refused (reason printed).
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 
-const [file, runtime] = process.argv.slice(2);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SHA = /^[0-9a-f]{40}$/;
 const refuse = (m) => { console.log(`::error::${m} Nothing was published.`); process.exit(1); };
-let list;
-try { list = JSON.parse(readFileSync(file, "utf8")); } catch { refuse("The channel's update list could not be read."); }
-const groups = Array.isArray(list?.currentPage) ? list.currentPage : Array.isArray(list) ? list : null;
-if (!groups) refuse("The channel's update list has an unexpected shape.");
-const mine = groups.filter((g) => g && g.runtimeVersion === runtime && !g.isRollBackToEmbedded);
-// WS23 (pilot campaign): "latest" is decided by the publication time as an instant; an entry whose time cannot be read
-// makes the order unknowable, so nothing is published (a string sort would have put it last and hidden it)
-if (mine.some((g) => !Number.isFinite(Date.parse(String(g.createdAt ?? ""))))) refuse(`An update for runtime ${runtime} on this channel has no readable publication time; the latest one cannot be told.`);
-mine.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-if (!mine.length) { console.log(`No earlier update for runtime ${runtime} on this channel: first one.`); process.exit(0); }
-const latest = mine[0];
-const m = /@([0-9a-f]{7,40})\]\s*$/.exec(String(latest.message ?? ""));
-if (!m) refuse(`The latest update for runtime ${runtime} (group ${latest.group}) does not say which commit it came from.`);
-const git = (...a) => { try { return execFileSync("git", a, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return null; } };
-const published = git("rev-parse", "--verify", "--quiet", `${m[1]}^{commit}`);
-if (!published) refuse(`The latest update's commit ${m[1]} is not in this repository's history here (shallow checkout or another repository).`);
-const head = git("rev-parse", "HEAD");
-if (published === head) { console.log(`::warning::This commit is already the latest update for runtime ${runtime} (group ${latest.group}); publishing it again changes nothing.`); process.exit(0); }
-if (git("merge-base", "--is-ancestor", published, "HEAD") === null) {
-  refuse(`This commit does not contain the latest update's commit ${published.slice(0, 7)} (group ${latest.group}): publishing would replace newer code with older or diverged code. To go back, use the rollback action.`);
+const readJson = (f, what) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return refuse(`${what} could not be read.`); } };
+
+/** The groups of this runtime that carry code (not a roll back to the built-in code), from update:list. */
+export function candidateGroups(list, runtime) {
+  const groups = Array.isArray(list?.currentPage) ? list.currentPage : Array.isArray(list) ? list : null;
+  if (!groups) return { error: "The channel's update list has an unexpected shape." };
+  const mine = groups.filter((g) => g && g.runtimeVersion === runtime && g.isRollBackToEmbedded !== true);
+  if (mine.some((g) => typeof g.group !== "string" || !UUID.test(g.group))) {
+    return { error: `An update for runtime ${runtime} on this channel has no valid group ID; the latest one cannot be told.` };
+  }
+  return { groups: [...new Set(mine.map((g) => g.group.toLowerCase()))] };
 }
-console.log(`Order: this commit contains the latest update's commit ${published.slice(0, 7)} for runtime ${runtime}.`);
+
+/** One group's publication time and commit, from its own update:view answer; or the reason it cannot be told. */
+export function groupFacts(group, runtime, view) {
+  const updates = Array.isArray(view) ? view : Array.isArray(view?.updates) ? view.updates : null;
+  if (!updates || updates.length === 0) return { error: `The update group ${group} could not be confirmed (its view is empty or unreadable).` };
+  let at = null; const commits = [];
+  for (const u of updates) {
+    if (!u || String(u.group).toLowerCase() !== group) return { error: `The view of group ${group} lists another group's update.` };
+    if (u.runtimeVersion !== runtime) return { error: `The view of group ${group} is not for runtime ${runtime}.` };
+    const t = Date.parse(String(u.createdAt ?? ""));
+    if (!Number.isFinite(t)) return { error: `An update of group ${group} has no readable publication time; the latest one cannot be told.` };
+    at = at === null ? t : Math.max(at, t);
+    const full = typeof u.gitCommitHash === "string" && SHA.test(u.gitCommitHash) ? u.gitCommitHash.toLowerCase() : null;
+    const short = /@([0-9a-f]{7,40})\]\s*$/.exec(String(u.message ?? ""))?.[1]?.toLowerCase() ?? null;
+    if (full && short && !full.startsWith(short)) return { error: `Group ${group} names two different commits (${short} in its message, ${full.slice(0, 7)} recorded by Expo).` };
+    const c = full ?? short;
+    if (!c) return { error: `The update group ${group} does not say which commit it came from.` };
+    commits.push(c);
+  }
+  // a short and a full form of one commit are the same commit; anything else is two
+  const longest = commits.reduce((a, b) => (b.length > a.length ? b : a));
+  if (commits.some((c) => !longest.startsWith(c))) return { error: `The update group ${group} names more than one commit.` };
+  return { group, at, commit: longest };
+}
+
+/** The latest group by publication time; two different commits at the same latest instant cannot be told apart. */
+export function latestOf(facts) {
+  const sorted = [...facts].sort((a, b) => b.at - a.at);
+  const top = sorted[0];
+  const clash = sorted.some((f) => f.at === top.at && !(f.commit.startsWith(top.commit) || top.commit.startsWith(f.commit)));
+  if (clash) return { error: "Two different commits were published at the same instant; the latest one cannot be told." };
+  return { latest: top };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const args = process.argv.slice(2);
+  if (args[0] === "--groups") {
+    const [, file, runtime] = args;
+    if (!file || !runtime) refuse("usage: ota-order-check.mjs --groups <update-list.json> <runtime>.");
+    const c = candidateGroups(readJson(file, "The channel's update list"), runtime);
+    if (c.error) refuse(c.error);
+    for (const g of c.groups) console.log(g);
+    process.exit(0);
+  }
+  const [file, runtime, views] = args;
+  if (!file || !runtime || !views) refuse("usage: ota-order-check.mjs <update-list.json> <runtime> <views dir>.");
+  const c = candidateGroups(readJson(file, "The channel's update list"), runtime);
+  if (c.error) refuse(c.error);
+  if (!c.groups.length) { console.log(`No earlier update for runtime ${runtime} on this channel: first one.`); process.exit(0); }
+  const facts = [];
+  for (const g of c.groups) {
+    const f = groupFacts(g, runtime, readJson(join(views, `${g}.json`), `The view of update group ${g}`));
+    if (f.error) refuse(f.error);
+    facts.push(f);
+  }
+  const l = latestOf(facts);
+  if (l.error) refuse(l.error);
+  const latest = l.latest;
+  const git = (...a) => { try { return execFileSync("git", a, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return null; } };
+  const published = git("rev-parse", "--verify", "--quiet", `${latest.commit}^{commit}`);
+  if (!published) refuse(`The latest update's commit ${latest.commit.slice(0, 7)} is not in this repository's history here (shallow checkout or another repository).`);
+  const head = git("rev-parse", "HEAD");
+  if (published === head) { console.log(`::warning::This commit is already the latest update for runtime ${runtime} (group ${latest.group}); publishing it again changes nothing.`); process.exit(0); }
+  if (git("merge-base", "--is-ancestor", published, "HEAD") === null) {
+    refuse(`This commit does not contain the latest update's commit ${published.slice(0, 7)} (group ${latest.group}): publishing would replace newer code with older or diverged code. To go back, use the rollback action.`);
+  }
+  console.log(`Order: this commit contains the latest update's commit ${published.slice(0, 7)} (group ${latest.group}, published ${new Date(latest.at).toISOString()}) for runtime ${runtime}.`);
+}

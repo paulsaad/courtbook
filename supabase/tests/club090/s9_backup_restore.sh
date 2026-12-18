@@ -4,7 +4,7 @@
 #   B1 a full dump of the 0149 database restores to the same schema (fingerprint; or, where pg_dump normalises an owner-only
 #      ACL, the same objects and effective privileges) and the same row counts
 #   B2 0150-0153 applied in order on the RESTORED copy, each in one transaction: the same schema as a direct s9 build
-#      (club090, fingerprint d9213db5)
+#      (club090, the fingerprint in backend-manifest-0150.json)
 #   B3 the recovery of last resort: restoring the 0149 dump over a fresh database gives back 0149 exactly (ae0d9b04),
 #      data included; nothing of s9 remains
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/s9_backup_restore.sh

@@ -38,7 +38,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
       ) : (
         <ul className="flex flex-col gap-3">
           {rows.map((r) => (
-            <li key={r.id} className="card flex flex-col gap-2 p-4" data-testid="application-row" data-status={r.status}>
+            <li key={r.id} id={`application-${r.id}`} className="card flex scroll-mt-24 flex-col gap-2 p-4 target:ring-2 target:ring-turf" data-testid="application-row" data-status={r.status}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[17px] font-semibold">{r.club_name ?? "Untitled club"}{r.kind === "claim" && <span className="ml-2 text-sm font-normal text-muted">existing club</span>}</p>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${pill[r.status]}`}>{STATUS_LABEL[r.status]}</span>
