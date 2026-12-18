@@ -94,8 +94,8 @@ function approvedAppsFromRequirements(file = REQ_FILE) {
   const a = readReq(file).approvedFeatureApps;
   if (a === undefined) return {};
   const ok = a && typeof a === "object" && !Array.isArray(a) && Object.entries(a).every(([k, v]) =>
-    k in FEATURE_SWITCH && Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every((x) => x === "staging" || x === "live"));
-  if (!ok) throw new BuildGuardError(`release/requirements.json "approvedFeatureApps" must map known features to a non-empty list of "staging" and/or "live"`);
+    k in FEATURE_SWITCH && Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every((x) => x === "staging" || x === "live" || x === "closedtest"));
+  if (!ok) throw new BuildGuardError(`release/requirements.json "approvedFeatureApps" must map known features to a non-empty list of "staging", "live" and/or "closedtest"`);
   return a;
 }
 
@@ -149,7 +149,9 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
     }
     const apps = (opts.approvedApps ?? approvedAppsFromRequirements())[feature];
     if (v !== "" && !apps) throw new BuildGuardError(`profile ${profile} has ${sw} set, but release/requirements.json "approvedFeatureApps" does not say which apps ${feature} may reach.`);
-    if (v !== "" && !apps.includes(app)) throw new BuildGuardError(`profile ${profile} has ${sw} set for the ${app} app, but this release approves ${feature} only for: ${apps.join(", ")} ("approvedFeatureApps").`);
+    // "closedtest" (18 Dec): approves the closed-test profile ONLY (the live package on the staging database), never
+    // pilot, production or preview, which "live" would also reach
+    if (v !== "" && !apps.includes(app) && !(profile === "closedtest" && apps.includes("closedtest"))) throw new BuildGuardError(`profile ${profile} has ${sw} set for the ${app} app, but this release approves ${feature} only for: ${apps.join(", ")} ("approvedFeatureApps").`);
     // the app turns a feature on only for exactly "1" (lib/push/switch.ts, lib/payments.ts): any other spelling
     // ("true", "yes", " 1") would build a binary whose guard and runtime disagree; refused
     if (v !== "" && v !== "1") throw new BuildGuardError(`profile ${profile} has ${sw}=${JSON.stringify(v.slice(0, 10))}; the app reads only "1" as on. Use "1" or leave it unset.`);

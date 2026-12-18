@@ -13,13 +13,14 @@
     "push": true,
     "photos": true
   },
-  "_approvedFeatures": "Paul, 17 Dec: push notifications and app-icon badges must be completed now. The installed staging builds already carry them natively (Android 4: expo-notifications, expo-task-manager, icon C 6845908b, google-services from matchslot-staging, required by config/firebase.js on every EAS Android staging build; iOS 5: aps-environment in the AD_HOC profile and the app's entitlements, build log run 49659427927). Activation is therefore an update, not a build. Server delivery stays behind push_delivery (Main). Paul, 18 Dec: player profile photos are a high-priority feature now, not a future enhancement (gallery, crop, preview, save, replace, remove; automatic screening, no manual approval). The installed staging builds carry expo-image-picker, expo-image-manipulator and expo-image (build tree 58318699) and the system photo picker needs no permission, so this is an update. The camera is NOT in those builds (Android CAMERA blocked, no iOS camera usage text): it comes with the next native build. Server: photo_uploads_paused off and the screening key, Paul's actions (Main).",
+  "_approvedFeatures": "Paul, 17 Dec: push notifications and app-icon badges must be completed now. The installed staging builds already carry them natively (Android 4: expo-notifications, expo-task-manager, icon C 6845908b, google-services from matchslot-staging, required by config/firebase.js on every EAS Android staging build; iOS 5: aps-environment in the AD_HOC profile and the app's entitlements, build log run 49659427927). Activation is therefore an update, not a build. Server delivery stays behind push_delivery (Main). Paul, 18 Dec: player profile photos are a high-priority feature now, not a future enhancement (gallery, crop, preview, save, replace, remove; automatic screening, no manual approval). The installed staging builds carry expo-image-picker, expo-image-manipulator and expo-image (build tree 58318699) and the system photo picker needs no permission, so this is an update. The camera is NOT in those builds (Android CAMERA blocked, no iOS camera usage text): it comes with the next native build. Server: photo_uploads_paused off and the screening key, Paul's actions (Main). Closed-test branch only (Aux, 18 Dec, for Paul's decision): photos also for the closed-test build (\"closedtest\" reaches that profile only, never pilot, production or preview), because that build adds the camera for \"Take a photo\"; push stays staging only (the closed-test profile carries no push configuration).",
   "approvedFeatureApps": {
     "push": [
       "staging"
     ],
     "photos": [
-      "staging"
+      "staging",
+      "closedtest"
     ]
   },
   "_approvedFeatureApps": "Push is approved for the staging app only (17 Dec). Updates: scripts/ota-guard.mjs refuses EXPO_PUBLIC_PUSH on the live, pilot and preview channels. Builds: config/buildGuard.js is part of the native fingerprint, so the same scope joins it at the next native build; until then no live or pilot build is authorized and the production EAS environment has no EXPO_PUBLIC_PUSH.",

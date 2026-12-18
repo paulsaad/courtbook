@@ -43,9 +43,9 @@ describe("build guard (G4 in code)", () => {
   it("review 10 Dec: preview (the live app's test-phone profile) is distributed, so guarded", () => {
     const preview = { ...pilot, EAS_BUILD_PROFILE: "preview" };
     expect(checkBuildEnv(preview)).toBeNull();
-    // 17 Dec: push is approved; the staging-only scope is enforced for updates by scripts/ota-guard.mjs (approvedFeatureApps)
-    // and joins this build guard at the next native build (config/ is part of the fingerprint)
-    expect(checkBuildEnv({ ...preview, EXPO_PUBLIC_PUSH: "1" })).toBeNull();
+    // 17 Dec: push is approved for staging only; from this (next) native build the build guard enforces that scope too,
+    // so a preview (live app) build with the push switch is refused (04756c24 on the closed-test branch)
+    expect(() => checkBuildEnv({ ...preview, EXPO_PUBLIC_PUSH: "1" })).toThrow(/only for: staging/);
     expect(() => checkBuildEnv({ ...preview, EXPO_PUBLIC_SUPABASE_URL: S })).toThrow(/another project's/);
   });
   it("refuses a requirements file without a valid list", () => {
@@ -472,7 +472,27 @@ describe("build guard: approvedFeatureApps (next native build)", () => {
       expect(() => approvedAppsFromRequirements(f)).toThrow(/approvedFeatureApps/);
     }
   });
-  it("this tree's requirements name no scope: {} (so any approved switch would be refused in every build)", () => {
-    expect(approvedAppsFromRequirements()).toEqual({});
+  it("this tree's requirements: photos for staging and the closed test; push for staging only (18 Dec)", () => {
+    expect(approvedAppsFromRequirements()).toEqual({ push: ["staging"], photos: ["staging", "closedtest"] });
+  });
+});
+
+// 18 Dec: "closedtest" approves the closed-test profile only (live package, staging database), never another live build
+describe("build guard: the closedtest scope", () => {
+  const closed = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "closedtest", EAS_BUILD_PLATFORM: "android", APP_VARIANT: "staging", EXPO_PUBLIC_SUPABASE_URL: S };
+  const scope = { approvedApps: { push: ["staging"], photos: ["staging", "closedtest"] } };
+  it("photos approved for closedtest: the closed-test build may carry the photo switch", () => {
+    expect(checkBuildEnv({ ...closed, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { push: true, photos: true }, scope)).toBeNull();
+  });
+  it("FAIL: the closedtest approval never reaches pilot, production or preview", () => {
+    for (const prof of ["pilot", "production", "preview"]) {
+      expect(() => checkBuildEnv({ ...pilot, EAS_BUILD_PROFILE: prof, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { push: true, photos: true }, scope)).toThrow(/only for: staging, closedtest/);
+    }
+  });
+  it("FAIL: push (staging only) in the closed-test build", () => {
+    expect(() => checkBuildEnv({ ...closed, EXPO_PUBLIC_PUSH: "1" }, [], { push: true, photos: true }, scope)).toThrow(/approves push only for: staging/);
+  });
+  it("FAIL: a staging-only approval does not reach the closed test", () => {
+    expect(() => checkBuildEnv({ ...closed, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { photos: true }, { approvedApps: { photos: ["staging"] } })).toThrow(/only for: staging/);
   });
 });

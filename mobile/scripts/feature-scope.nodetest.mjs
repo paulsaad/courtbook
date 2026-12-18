@@ -90,3 +90,13 @@ test("mobile-build.yml runs the check on the pulled environment, with --build, b
   const step = wf.slice(wf.lastIndexOf("- name:", i), i);
   assert.match(step, /eas-build-env\.sh "\$EAS_ENV"/);
 });
+
+test("18 Dec: closedtest approves the closed-test target only", () => {
+  const R = { approvedFeatures: { push: true, photos: true }, approvedFeatureApps: { push: ["staging"], photos: ["staging", "closedtest"] } };
+  const PH = { EXPO_PUBLIC_PHOTO_UPLOADS: "1" };
+  assert.equal(featureScopeProblem(PH, "closedtest", R), null);
+  assert.equal(featureScopeProblem(PH, "staging", R), null);
+  for (const t of ["pilot", "live"]) assert.match(featureScopeProblem(PH, t, R), /approves photos only for: staging, closedtest/);
+  assert.match(featureScopeProblem({ EXPO_PUBLIC_PUSH: "1" }, "closedtest", R), /approves push only for: staging/);
+  assert.equal(scopeShapeProblem(R), null);
+});

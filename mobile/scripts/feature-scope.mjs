@@ -21,7 +21,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 export const FEATURE_SWITCHES = { push: ["EXPO_PUBLIC_PUSH"], payments: ["EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS"], photos: ["EXPO_PUBLIC_PHOTO_UPLOADS"] };
-const APPS = ["staging", "live"];
+const APPS = ["staging", "live", "closedtest"];   // "closedtest": the closed-test target only (18 Dec)
 
 /** The app an EAS target builds: pilot is the live app (same package), only its build type and channel differ. */
 export function appOf(target) {
@@ -42,7 +42,7 @@ export function scopeShapeProblem(req) {
   if (!s || typeof s !== "object" || Array.isArray(s)) return '"approvedFeatureApps" must be an object';
   for (const [k, v] of Object.entries(s)) {
     if (!(k in FEATURE_SWITCHES)) return `"approvedFeatureApps" names an unknown feature (${k.slice(0, 20)})`;
-    if (!Array.isArray(v) || v.length === 0 || v.some((x) => !APPS.includes(x)) || new Set(v).size !== v.length) return `"approvedFeatureApps".${k} must be a non-empty list of "staging" and/or "live"`;
+    if (!Array.isArray(v) || v.length === 0 || v.some((x) => !APPS.includes(x)) || new Set(v).size !== v.length) return `"approvedFeatureApps".${k} must be a non-empty list of "staging", "live" and/or "closedtest"`;
     if (a?.[k] !== true) return `"approvedFeatureApps".${k} names apps for a feature that "approvedFeatures" does not approve`;
   }
   return null;
@@ -60,7 +60,7 @@ export function featureScopeProblem(env, target, req) {
     if (req?.approvedFeatures?.[feature] !== true) return `${set.join(", ")} set, but this release does not approve ${feature} ("approvedFeatures")`;
     const apps = req?.approvedFeatureApps?.[feature];
     if (!apps) return `${set.join(", ")} set, but "approvedFeatureApps" does not say which apps ${feature} may reach; name them`;
-    if (!apps.includes(app)) return `${set.join(", ")} set for the ${app} app (target ${target}), but this release approves ${feature} only for: ${apps.join(", ")}`;
+    if (!apps.includes(app) && !(target === "closedtest" && apps.includes("closedtest"))) return `${set.join(", ")} set for the ${app} app (target ${target}), but this release approves ${feature} only for: ${apps.join(", ")}`;
   }
   return null;
 }
