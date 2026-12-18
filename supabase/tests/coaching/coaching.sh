@@ -17,7 +17,7 @@
 #   K14 a blocked coach is unlisted at once and cannot create lessons
 #   K15 the participant's price is kept when the offering's price later changes (historical price)
 #   K16 push: lesson notices are category 'lessons' with the fixed text; the payload carries the lesson id ('l')
-#   K17 client functions after 0161: 324
+#   K17 client functions after 0161: 325
 #   K18-K31 review round (18 Dec): booking race, collected money kept, link codes, eligibility, optional contact,
 #   blocked/suspended/closing lifecycle, retention, lesson chat, Lessons preference, e-mails, search, photos
 # CONTROL=noexcl     the exclusion constraint on lessons is dropped        -> K8 must FAIL
@@ -213,7 +213,7 @@ ok "K16 a lesson alert: 'You have a lesson update.', the lesson's id in 'l', not
 
 # ---- K17
 N=$(db "select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f','p') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))")
-ok "K17 client-callable functions after 0161: 324 (288 + 36)" "$( [ "$N" = 324 ] && echo yes)" "$N"
+ok "K17 client-callable functions after 0161: 325 (288 + 37)" "$( [ "$N" = 325 ] && echo yes)" "$N"
 
 
 # ======================================================================== review round (18 Dec)
@@ -360,7 +360,14 @@ ok "K30 search by sport, district, price and name finds the independent coach; a
 OTHER_P=$(mk strangerP)
 # ---- K31: photos between a coach and their participants
 PH="$(db "select can_see_player_photo('$P1', '$C1')")/$(db "select can_see_player_photo('$C1', '$P1')")/$(db "select can_see_player_photo('$OTHER_P', '$C1')" 2>/dev/null)"
-ok "K31 a coach and their participant see each other's photo; a stranger does not" "$( [ "$PH" = "t/t/f" ] && echo yes)" "$PH"
+# a stranger sees a LISTED coach's photo (public coach profile) but never a participant's
+PH2="$(db "select can_see_player_photo('$OTHER_P', '$P1')")"
+WEBP="decode('524946460000000057454250' || repeat('00', 52), 'hex')"
+db "insert into player_photos (profile_id, image, width, height) values ('$P1', $WEBP, 64, 64), ('$C1', $WEBP, 64, 64)" >/dev/null
+LPV=$(as "$P3" "select count(*) from lesson_photo_versions('$L27')")/$(as "$OTHER_P" "select count(*) from lesson_photo_versions('$L27')")
+CSV=$(as "$OTHER_P" "select (photo_version is not null)::text from coach_search(null, null, null, null, null, 'coachA')")
+ok "K31 photos: a coach and their participant see each other's; a stranger sees the listed coach's (public profile) but not the participant's; lesson_photo_versions for members only (player3 blocked player1 in K27: only the coach)" \
+   "$( [ "$PH" = "t/t/t" ] && [ "$PH2" = f ] && [ "$LPV" = "1/0" ] && [ "$CSV" = true ] && echo yes)" "$PH | $PH2 | $LPV | $CSV"
 
 echo "summary: $pass PASS, $fail FAIL"
 [ $fail = 0 ] && echo "COACHING (0159): PASS" || echo "COACHING (0159): FAIL"

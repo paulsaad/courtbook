@@ -15,7 +15,8 @@
 --      coach_public_profile (offerings, qualifications, weekly hours, clubs, town); report_content's coach rule now
 --      includes independent coaches
 --   F. profile photos: the coach and the participants of a lesson (not cancelled, until 30 days after it ends) see each
---      other's photos, as co-players of a game do
+--      other's photos, as co-players of a game do; a listed coach's photo is part of their public coach profile (any
+--      signed-in player who is not blocked sees it); lesson_photo_versions gives a lesson's visible photos
 -- No BEGIN or COMMIT of its own (applied with psql -1).
 
 -- ------------------------------------------------------------------ A. lesson chat
@@ -391,12 +392,12 @@ create trigger coach_clients_forget before update of profile_id on coach_clients
 create or replace function coach_search(p_sport text default null, p_level text default null, p_governorate text default null,
   p_district text default null, p_max_price numeric default null, p_query text default null)
 returns table (coach_id uuid, name text, sports sport[], levels player_level[], price_usd numeric, from_usd numeric, group_lessons boolean,
-  town text, district text, governorate text, independent boolean, clubs jsonb, whatsapp text, qualifications int)
+  town text, district text, governorate text, independent boolean, clubs jsonb, whatsapp text, qualifications int, profile_id uuid, photo_version int)
 language sql stable security definer set search_path = public as $$
   with seen as (
     select c.* from coaches c where auth.uid() is not null and coach_visible_to_me(c.id)),
   card as (
-    select s.id, p.name, s.sports, s.levels, s.price_usd, s.whatsapp, s.independent_at is not null independent,
+    select s.id, s.profile_id, p.name, s.sports, s.levels, s.price_usd, s.whatsapp, s.independent_at is not null independent,
            (select min(o.price_usd) from coach_offerings o where o.coach_id = s.id and o.active) from_usd,
            exists (select 1 from coach_offerings o where o.coach_id = s.id and o.active and o.kind = 'group') group_lessons,
            tw.name_en town, d.code district, d.governorate_code governorate,
@@ -406,7 +407,8 @@ language sql stable security definer set search_path = public as $$
            (select count(*)::int from coach_qualifications q where q.coach_id = s.id) quals
       from seen s join profiles p on p.id = s.profile_id
       left join towns tw on tw.id = s.town_id left join districts d on d.code = tw.district_code)
-  select id, name, sports, levels, price_usd, from_usd, group_lessons, town, district, governorate, independent, clubs, whatsapp, quals
+  select id, name, sports, levels, price_usd, from_usd, group_lessons, town, district, governorate, independent, clubs, whatsapp, quals,
+         profile_id, (select ph.version from player_photos ph where ph.profile_id = card.profile_id and can_see_player_photo(auth.uid(), card.profile_id))
     from card
    where (p_sport is null or p_sport::sport = any (sports))
      and (p_level is null or p_level::player_level = any (levels))
@@ -426,7 +428,8 @@ $$;
 create or replace function coach_public_profile(p_coach uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
-    'coach_id', c.id, 'profile_id', c.profile_id, 'name', p.name, 'bio', c.bio, 'sports', c.sports, 'levels', c.levels,
+    'coach_id', c.id, 'profile_id', c.profile_id, 'name', p.name,
+    'photo_version', (select ph.version from player_photos ph where ph.profile_id = c.profile_id and can_see_player_photo(auth.uid(), c.profile_id)), 'bio', c.bio, 'sports', c.sports, 'levels', c.levels,
     'price_usd', c.price_usd, 'whatsapp', c.whatsapp, 'independent', c.independent_at is not null, 'active', c.active,
     'town', (select t.name_en from towns t where t.id = c.town_id),
     'offerings', coalesce((select jsonb_agg(jsonb_build_object('kind', o.kind, 'sport', o.sport, 'minutes', o.minutes, 'price_usd', o.price_usd, 'capacity', o.capacity)
@@ -450,6 +453,13 @@ declare def text; k int;
         not players_blocked(p_viewer, p_subject)
         and exists ($o$;
   new text := $n$      or (
+        -- 0160: a listed coach's photo belongs to their public coach profile
+        not players_blocked(p_viewer, p_subject)
+        and exists (select 1 from coaches c where c.profile_id = p_subject and coach_profile_listable(c.id)
+                     and (c.independent_at is not null or exists (select 1 from coach_clubs cc join clubs k on k.id = cc.club_id
+                                                                  where cc.coach_id = c.id and cc.status = 'approved' and k.active)))
+      )
+      or (
         not players_blocked(p_viewer, p_subject)
         -- 0160: members of the same lesson (its coach and participants), until 30 days after it ends
         and exists (select 1 from lessons l
@@ -467,6 +477,13 @@ begin
   execute replace(def, old, new);
 end $$;
 
+-- a lesson's members whose photo the reader may see (as match_photo_versions for a game)
+create or replace function lesson_photo_versions(p_lesson uuid) returns table (profile_id uuid, version int)
+language sql stable security definer set search_path = public as $$
+  select m.profile_id, ph.version from lesson_chat_members(p_lesson) m join player_photos ph on ph.profile_id = m.profile_id
+   where exists (select 1 from lesson_chat_members(p_lesson) x where x.profile_id = auth.uid()) and can_see_player_photo(auth.uid(), m.profile_id);
+$$;
+
 -- ------------------------------------------------------------------ grants
 do $$
 declare f text;
@@ -474,7 +491,7 @@ begin
   foreach f in array array[
     'lesson_chat_send(uuid,text)', 'lesson_chat_messages(uuid,bigint,integer)', 'lesson_chat_read(uuid,bigint)', 'my_lesson_chats()',
     'lesson_chat_unread()', 'admin_hide_lesson_message(uuid,text)', 'push_preferences()',
-    'set_push_preferences(boolean,boolean,boolean,boolean)', 'coach_search(text,text,text,text,numeric,text)', 'coach_public_profile(uuid)'] loop
+    'set_push_preferences(boolean,boolean,boolean,boolean)', 'coach_search(text,text,text,text,numeric,text)', 'coach_public_profile(uuid)', 'lesson_photo_versions(uuid)'] loop
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;

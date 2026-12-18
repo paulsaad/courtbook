@@ -1,9 +1,9 @@
--- 0161 — final permission hardening of DRAFT stage s12 (Main, 18 Dec; after 0159 coaching and 0160 coaching chat and
--- lifecycle), in 0158's form (the stage rule: the stage ends with an internal-helper-grants hardening whose revokes are
--- exactly the recorded list and whose strict closing check names every client function).
+-- 0161 — final permission hardening of DRAFT stage s12 (Main, 18 Dec; after 0159 coaching and 0160 coaching chat,
+-- lifecycle, discovery and photos), in 0158's form (the stage rule: the stage ends with an internal-helper-grants
+-- hardening whose revokes are exactly the recorded list and whose strict closing check names every client function).
 -- The 15 internal functions 0159 and 0160 add lose EXECUTE for public, anon and authenticated (each file already
 -- revokes them; restated in the hardening's form); claim_coach_emails stays the server's (service role). Then the closing
--- check: the functions a client role can execute are EXACTLY s11's 288 plus s12's 36 = 324.
+-- check: the functions a client role can execute are EXACTLY s11's 288 plus s12's 37 = 325.
 -- No BEGIN or COMMIT of its own (applied with psql -1).
 
 revoke execute on function claim_coach_emails(integer) from public, anon, authenticated;
@@ -224,6 +224,7 @@ declare internal text[] := array['claim_coach_emails(integer)',
     'lesson_chat_send(uuid,text)',
     'lesson_chat_unread()',
     'lesson_is_mine(uuid)',
+    'lesson_photo_versions(uuid)',
     'mark_arrived(uuid)',
     'mark_conversation_read(uuid,bigint)',
     'mark_messages_read(uuid)',
