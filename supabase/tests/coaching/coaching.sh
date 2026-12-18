@@ -323,7 +323,8 @@ db "insert into blocked_terms (term, lang) values ('zzbadword', 'en') on conflic
 as "$P3" "select block_player('$P1')" >/dev/null
 HID=$(as "$P3" "select count(*) from lesson_chat_messages('$L27') where author_id = '$P1'")
 RP=$(as "$P1" "select report_content('lesson_message', '$M3', 'spam', null)"); RPN=$(db "select count(*) from reports where target_kind = 'lesson_message' and target_key = '$M3' and profile_id = '$C1'")
-as "$ADM" "select admin_hide_lesson_message('$M3', 'test')" >/dev/null
+RID=$(db "select id from reports where target_kind = 'lesson_message' and target_key = '$M3'")
+as "$ADM" "select admin_hide_lesson_message('$RID', 'test')" >/dev/null
 GONE=$(as "$P1" "select count(*) from lesson_chat_messages('$L27') where id = '$M3'")
 CATM=$(db "select push_category('lesson_message') || '|' || push_text('lesson_message')")
 ok "K27 lesson chat: members only; one Bell row per reader and chat (3 messages -> 1 row, revision 3); unread 3 then 0; blocked terms refused; a blocked author hidden; a report; an admin hide; push 'You have a new message.'" \

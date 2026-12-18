@@ -145,16 +145,18 @@ language sql stable security definer set search_path = public as $$
   select coalesce(sum(unread), 0)::int from my_lesson_chats();
 $$;
 
--- an administrator hides a lesson message (audited); the report keeps its snapshot
-create or replace function admin_hide_lesson_message(p_message uuid, p_reason text) returns void
+-- an administrator hides a reported lesson message, from its report (audited); the report keeps its snapshot
+create or replace function admin_hide_lesson_message(p_report uuid, p_reason text) returns void
 language plpgsql security definer set search_path = public as $$
-declare a uuid;
+declare a uuid; m uuid;
 begin
   if not is_admin() then raise exception 'forbidden'; end if;
   if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
-  update lesson_messages set hidden_at = now(), hidden_by = auth.uid() where id = p_message and hidden_at is null returning author into a;
+  select target_key into m from reports where id = p_report and target_kind = 'lesson_message';
+  if m is null then raise exception 'not_found'; end if;
+  update lesson_messages set hidden_at = now(), hidden_by = auth.uid() where id = m and hidden_at is null returning author into a;
   if not found then raise exception 'not_found'; end if;
-  perform log_moderation('hide_message', null, a, null, left('lesson message ' || p_message || ': ' || btrim(p_reason), 1000));
+  perform log_moderation('hide_message', p_report, a, null, left('lesson message ' || m || ': ' || btrim(p_reason), 1000));
 end $$;
 
 -- reports: kind 'lesson_message' (a member reports another member's message); coaches listed independently too
