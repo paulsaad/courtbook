@@ -5,7 +5,7 @@ import { SHRINK_TO, type Prepared } from "./playerPhoto";
 
 /**
  * B3: the system photo picker only (no camera, no library permission: iOS 14+ and Android 13+ need none for it), one
- * image. Then cropped to the centre square and shrunk on the phone to at most 1024 px as JPEG, in one pass, which also
+ * image. Then cropped to the centre square and shrunk on the phone to at most 640 px as JPEG, in one pass, which also
  * drops the original's metadata; the server re-encodes again anyway. Returns null when the person cancels.
  *
  * Speed (iPhone 11, 5 Dec: opening the picker and choosing a photo were both slow, with nothing on screen meanwhile):
@@ -57,7 +57,7 @@ export async function pickSquarePhoto(onPicked?: (uri: string) => void): Promise
  * at most WORK_SIDE px (fast to show and to pan), JPEG without metadata. Its exact size is what the crop is measured in.
  * null when the person cancels. The picker's own copy and the working copy are both temporary (deleteTemp).
  */
-export const WORK_SIDE = 2048;
+export const WORK_SIDE = 1600;   // 18 Dec: the crop screen needs no more (a 4× zoom still gives ≥ 400 px for a 256 px photo)
 export type Picked = { uri: string; width: number; height: number; temp: string[] };
 export async function pickPhoto(onPicked?: (uri: string) => void): Promise<Picked | null> {
   const r = await ImagePicker.launchImageLibraryAsync({
@@ -87,18 +87,18 @@ export async function takePhoto(): Promise<CameraOutcome> {
 async function uprightCopy(uri: string): Promise<Picked> {
   const temp = [uri];
   try {
-    const first = await ImageManipulator.manipulate(uri).renderAsync();
-    const long = Math.max(first.width, first.height);
-    const ctx = ImageManipulator.manipulate(uri);
-    if (long > WORK_SIDE) ctx.resize(first.width >= first.height ? { width: WORK_SIDE } : { height: WORK_SIDE });
-    const img = await ctx.renderAsync();
-    const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.92 });
+    // 18 Dec (photo UX): ONE decode, downsampled while decoding (expo-image-manipulator 58 load options, native in the
+    // installed builds 4 and 5): a 12 MP phone photo is never decoded at full size, and the orientation is baked in by
+    // the decoder (iOS ImageDownsampling.swift, Android ImageDownsampling.kt). Before: a full-size render only to read
+    // the size, then a second full decode to resize.
+    const img = await ImageManipulator.manipulate(uri, { maxWidth: WORK_SIDE, maxHeight: WORK_SIDE }).renderAsync();
+    const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
     temp.push(out.uri);
     return { uri: out.uri, width: img.width, height: img.height, temp };
   } catch (e) { deleteTemp(temp); throw e; }
 }
 
-/** The square chosen on the crop screen, in the working copy's pixels; cut and shrunk to ≤ SHRINK_TO, JPEG 0.85. */
+/** The square chosen on the crop screen, in the working copy's pixels; cut and shrunk to ≤ SHRINK_TO (640), JPEG 0.85. */
 export type CropRect = { originX: number; originY: number; width: number; height: number };
 export async function cropPhoto(p: Picked, rect: CropRect): Promise<Prepared> {
   const r = clampRect(rect, p.width, p.height);
