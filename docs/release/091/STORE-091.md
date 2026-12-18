@@ -9,9 +9,9 @@ configured.** Texts need Paul's approval. Builds on `090-final/store/STORE-LISTI
 | # | Decision | Why it blocks | Recommendation |
 |---|---|---|---|
 | P1 | **Photos in the closed test.** Approve profile photos for the closed-test build (`approvedFeatureApps.photos = ["staging", "closedtest"]`, prepared on this branch). | The camera permission exists for "Take a photo". Without photos the closed-test build asks for nothing it uses, and the photo button is absent. | Approve. `closedtest` reaches that profile only, never pilot, production or preview (tests). |
-| P2 | **Push in the closed test.** It stays **off** (the profile carries no push configuration since 16 Dec). | Push for the live package needs its own Firebase file, APNs key and FCM credentials. | Keep off for the closed test; decide for production later. |
-| P3 | **The closed test's EAS environment.** Today it shares `development` with the staging app. Once you set `EXPO_PUBLIC_PUSH=1` and `EXPO_PUBLIC_PHOTO_UPLOADS=1` there for the staging update, the closed-test build **is refused**: push is not approved for it (correctly). | One environment cannot carry push for staging and not for the closed test. | **(a)** a custom EAS environment `closedtest` (Expo **Production or Enterprise plan** only) with the staging Supabase address and key, `EXPO_PUBLIC_PHOTO_UPLOADS=1`, and no push; `eas.json` then names it (a one-line change, with the guard's `DISTRIBUTED` entry). **(b)** If the plan has no custom environments: build the closed test **before** setting the push switch, and keep closed-test updates on hold while staging has push. (b) is fragile; (a) is clean. |
-| P4 | **TestFlight path** (§3). The closed-test profile is Android only by design (guard and workflow refuse iOS). | No iOS binary can be made for testers today. | Decide whether iOS testers join the closed test now (a new `closedtest` iOS path, the same shape as Android) or after Play production access. |
+| P2 | **Push in the closed test: off** (Paul, 18 Dec). | — | **Done in code (8165ac92):** `pushOn()` is false on the `closedtest` channel, which is fixed in the binary at build time. The closed-test profile also carries no push configuration. |
+| P3 | **Environment isolation without an Expo upgrade** (Paul, 18 Dec). EAS environment variables **win over** `eas.json` during a build, and `eas update` **ignores** `eas.json`, so `eas.json` cannot isolate the closed test. | Solved, no plan change needed. | **Done (8165ac92):** the closed test keeps sharing `development`. Its bundle may carry the staging push switch, and the app ignores it on the `closedtest` channel. The build and update guards accept that switch for the closed test **only while the gate line exists** in `lib/push/switch.ts` (static check, with tests that refuse without it). Photos reach the closed test by its own approval (`"closedtest"`). Payments stay forbidden. Nothing else in the shared environment changes behaviour: database and Sentry are staging's by design. |
+| P4 | **TestFlight** (Paul, 18 Dec: prepare it). | — | **Path prepared (06422438):** `closedtest` builds iOS too (live bundle `app.matchslot.mobile`, staging database, channel `closedtest`). The workflow prints "TestFlight only, never submit for App Store review". The credential check needs valid App Store credentials, as for pilot (56/0). Remaining before a build: §3 checks I1–I3. |
 | P5 | **Privacy-page wording** (§5): camera, coaching data and photo visibility. Main's text, legal review. | The page must match the build before it is uploaded (Play and Apple both read it). | Approve Main's revision when it comes. |
 
 ## 1. What the closed-test build contains (branch `aux/091-closedtest`)
@@ -84,13 +84,12 @@ configured.** Texts need Paul's approval. Builds on `090-final/store/STORE-LISTI
 
 ## 3. iOS TestFlight readiness
 
-**Gap:** there is no iOS path for the closed test (guard `DISTRIBUTED.closedtest.platform = "android"`, workflow refuses iOS). The `pilot`/`production` iOS profiles are the live app on the **live** database. A TestFlight build therefore needs decision P4 first.
+**Path (06422438):** the `closedtest` profile now builds iOS as well. It is the same identity, database and channel as Android: the live bundle `app.matchslot.mobile` on the **staging** database, channel `closedtest`. The app connects to staging only (`lib/variant.ts`). Push is off by the channel gate. Signing uses the live bundle's **App Store** credentials, which the credential check verifies as for pilot. The build is for **TestFlight only**: never submitted for App Store review. The App Store release is a separate production-profile build on the live database.
 
-**If P4 = iOS testers now**, the change is the Android one mirrored:
-- guard and workflow: allow `ios` for `closedtest` (store distribution, live bundle ID `app.matchslot.mobile`, staging database, channel `closedtest`);
-- `eas.json` `closedtest`: an `ios` block (no simulator, store distribution, autoIncrement).
-
-None of this is made yet; it is the release tooling, kept separate.
+**Checks before the first iOS closed-test build (Main reads, Paul confirms; nothing is changed by Aux):**
+- **I1 Sign in with Apple on staging:** staging Supabase → Authentication → Providers → Apple must accept the **live** bundle ID `app.matchslot.mobile` as a client ID, besides the staging one. Otherwise Apple sign-in fails in the TestFlight app.
+- **I2 Apple account deletion (token revocation) on staging:** the revocation uses the bundle ID as client. Staging's configuration is for `app.matchslot.mobile.staging`, so a closed-test Apple account may not revoke correctly. Either configure staging for both bundle IDs, or note it as a known gap of the test (deletion still works; only Apple's link is not revoked).
+- **I3 Google sign-in:** `matchslot://auth-callback` allowed on staging auth. This is the same item as for Android (#510 item 1).
 
 **Ready already (checked on this branch):**
 
@@ -104,7 +103,7 @@ None of this is made yet; it is the release tooling, kept separate.
 | Account deletion in the app (5.1.1(v)) | yes |
 | UGC: report, block, moderation (1.2) | yes (messages, players, games, coaches, clubs; photo moderation) |
 | Reviewer account and notes | §2.3 (same account; staging) |
-| Push entitlement | `expo-notifications` adds `aps-environment`; the App ID needs the Push capability even with push off at run time |
+| Push entitlement | `expo-notifications` adds `aps-environment`; the App ID needs the Push capability even with push off at run time (the credential check compares the profile with the app's required entitlements) |
 
 **Paul, in App Store Connect / Apple Developer (each a GO):**
 1. Register the App ID `app.matchslot.mobile` (Sign in with Apple, Push Notifications), unless it exists.
