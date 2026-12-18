@@ -24,7 +24,7 @@
     "minMigration": "0135",
     "_minMigration": "The last NUMBERED migration this release sits on (staging is recorded at 0135). It is not sufficient on its own: club mode also needs every draft in 'stage' below.",
     "stage": {
-      "name": "s11",
+      "name": "s12",
       "plan": "supabase/tests/club090/stage_plan.txt",
       "drafts": [
         "supabase/migrations/0136_club_roles.sql",
@@ -49,7 +49,9 @@
         "supabase/migrations/0155_s10_internal_helper_grants.sql",
         "supabase/migrations/0156_push_confirm_disabled_row.sql",
         "supabase/migrations/0157_push_events_and_section_saves.sql",
-        "supabase/migrations/0158_s11_internal_helper_grants.sql"
+        "supabase/migrations/0158_s11_internal_helper_grants.sql",
+        "supabase/migrations/0159_coaching_platform.sql",
+        "supabase/migrations/0160_s12_internal_helper_grants.sql"
       ],
       "numbered": true,
       "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
@@ -173,18 +175,33 @@
             "draft": "supabase/drafts/0158_s11_internal_helper_grants.sql",
             "migration": "supabase/migrations/0158_s11_internal_helper_grants.sql",
             "sha256": "c6d04f99630f41331e09e17c9a6b9e380723ccf3c299cda1b615c19a9a65a1f2"
+          },
+          {
+            "draft": "supabase/drafts/0159_coaching_platform.sql",
+            "migration": "supabase/migrations/0159_coaching_platform.sql",
+            "sha256": "d60b21b5e73add89af354ec53bcf8c275d68f32c9d32e2c7c676871d9ecdb842"
+          },
+          {
+            "draft": "supabase/drafts/0160_s12_internal_helper_grants.sql",
+            "migration": "supabase/migrations/0160_s12_internal_helper_grants.sql",
+            "sha256": "5a26864027c85251718779ddb22ff5429ee19d92f2dce7a9b1feb1ae5bcb5784"
           }
         ],
-        "schema": "26da266ce87d453a3919290507085281",
+        "schema": "1afa385e53b021a5ba8f05690c95a37f",
         "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 96a4e98d (town catalogue; notifications.application_id and club_id): 2e41ca4c, equal to Main's backend-manifest-0154.json after_local_build.",
-        "_schema_s10": "2e41ca4c07d3cf065fdbbdcc6bab1107"
+        "_schema_s10": "2e41ca4c07d3cf065fdbbdcc6bab1107",
+        "_schema_s11": "26da266ce87d453a3919290507085281"
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
-        "migration": "supabase/migrations/0158_s11_internal_helper_grants.sql",
+        "migration": "supabase/migrations/0160_s12_internal_helper_grants.sql",
         "internal": [
-          "club_app_notify_admins()",
-          "push_send_tick()"
+          "coach_can_work(uuid)",
+          "coach_application_clean(jsonb)",
+          "lesson_notify(uuid,text,text,uuid)",
+          "lesson_when(tstzrange)",
+          "lesson_booking_ok(uuid,uuid,tstzrange)",
+          "lesson_booking_cancelled()"
         ],
         "_s9_internal": [
           "club_name_key(text)",
@@ -211,13 +228,19 @@
           "club_app_notify_decision(uuid)",
           "claim_decision_emails(integer)"
         ],
-        "_s10_migration": "supabase/migrations/0155_s10_internal_helper_grants.sql"
+        "_s10_migration": "supabase/migrations/0155_s10_internal_helper_grants.sql",
+        "_s11_internal": [
+          "club_app_notify_admins()",
+          "push_send_tick()"
+        ],
+        "_s11_migration": "supabase/migrations/0158_s11_internal_helper_grants.sql"
       },
       "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable.",
       "_why_s9": "0150 (self-service club registration, review fixes folded in), 0151 (staff account deletion with ownership handover) and 0152 (their final permission hardening) are required by this app (Paul, 16 Dec).",
       "_hardening_s9": "16 Dec (s9): the final hardening is 0152 (proposal for Main): the 15 helpers that 0150 and 0151 add lose EXECUTE for public, anon and authenticated, service_role keeps it, and the strict closing check names all 285 client functions. 0149 (the s8 hardening, 18 helpers) stays reviewed in the middle. Reason: the stage rule (config/backendStage.js) is part of the installed builds' native fingerprint, so the rule cannot change in 0.9.0; the stage must end with a hardening in the frozen rule's form.",
       "_why_s10": "17 Dec (Paul's acceptance corrections, Main's fix/090-acceptance-1): 0154 (application corrections: verification optional, decision notices) and 0155 (its final hardening in 0153's form: exactly the 2 new server helpers). The 18 s9 helpers stay revoked by 0153 (kept in the middle, reviewed). Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
-      "_why_s11": "18 Dec (Paul's overnight brief WS2-WS5; Main's #515 next/090-push 91102682, docs/club/090/backend-manifest-0156.json): 0156 push token possession hardening (P8f), 0157 push events and section saves (club application alerts to administrators, account category, set_club_location / set_club_hours, sender schedule), 0158 the stage's final hardening in 0155's form (exactly 2 helpers). The push update needs s11: the app saves club hours and location through 0157's own calls. Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged."
+      "_why_s11": "18 Dec (Paul's overnight brief WS2-WS5; Main's #515 next/090-push 91102682, docs/club/090/backend-manifest-0156.json): 0156 push token possession hardening (P8f), 0157 push events and section saves (club application alerts to administrators, account category, set_club_location / set_club_hours, sender schedule), 0158 the stage's final hardening in 0155's form (exactly 2 helpers). The push update needs s11: the app saves club hours and location through 0157's own calls. Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
+      "_why_s12": "18 Dec (coaching candidate only; Main's #516 next/090-coaching 76ce57be, draft stage s12): 0159 the independent coaching platform (applications, offerings, qualifications, clients, lessons, payments, lesson notices and push), 0160 its final hardening (6 helpers). The push candidate stays on s11. Data only: mobile/config unchanged."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
@@ -374,7 +397,29 @@
       "withdraw_booking_note",
       "withdraw_reschedule",
       "set_club_hours",
-      "set_club_location"
+      "set_club_location",
+      "my_coach_application",
+      "submit_coach_application",
+      "withdraw_coach_application",
+      "save_coach_offering",
+      "remove_coach_offering",
+      "save_coach_qualification",
+      "remove_coach_qualification",
+      "set_coach_hours",
+      "set_coach_day",
+      "save_coach_client",
+      "archive_coach_client",
+      "coach_client_link_code",
+      "accept_coach_client_link",
+      "create_lesson",
+      "update_lesson",
+      "cancel_lesson",
+      "add_lesson_participant",
+      "remove_lesson_participant",
+      "set_lesson_payment",
+      "set_lesson_attendance",
+      "coach_revenue",
+      "my_lessons"
     ],
     "_functions": "Every database function the app calls (generated from the source: __tests__/releaseRequirements090.test.ts fails on any difference). Each must exist and be executable by 'authenticated' at the stage above (supabase/tests/club090/app_functions.sh)."
   },

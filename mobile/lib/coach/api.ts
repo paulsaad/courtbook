@@ -103,7 +103,8 @@ async function run<T>(q: () => Res, parse: (d: unknown) => T): Promise<Done<T>> 
     return { ok: true, value: parse(data) };
   } catch (e) { return { ok: false, ...refusal(e) }; }
 }
-const call = <T>(fn: string, args: Record<string, unknown>, parse: (d: unknown) => T, c: RpcClient = client) => run(() => c.rpc(fn, args), parse);
+/** Each call names its function and argument keys literally (checked against the database by mobile-stage-compat). */
+const call = <T>(q: (k: RpcClient) => Res, parse: (d: unknown) => T, c: RpcClient = client) => run(() => q(c), parse);
 
 // ---------------------------------------------------------------- parsing (anything unexpected is refused, never guessed)
 const obj = (x: unknown): Record<string, unknown> => { if (!x || typeof x !== "object" || Array.isArray(x)) throw new Error("unexpected answer"); return x as Record<string, unknown>; };
@@ -169,7 +170,7 @@ const LESSON_COLS = "id, rev, kind, sport, during, capacity, place_club_id, plac
 
 // ---------------------------------------------------------------- application and the coach's own row
 export const readMyApplicationAndCoach = (c?: RpcClient) =>
-  call("my_coach_application", {}, (d) => { const o = d == null ? {} : obj(one(d)); return { application: parseApplication(o.application ?? null), coach: parseCoachRow(o.coach ?? null) }; }, c);
+  call((k) => k.rpc("my_coach_application", {}), (d) => { const o = d == null ? {} : obj(one(d)); return { application: parseApplication(o.application ?? null), coach: parseCoachRow(o.coach ?? null) }; }, c);
 export async function readMyApplication(c?: RpcClient): Promise<Done<CoachApplication | null>> {
   const r = await readMyApplicationAndCoach(c);
   return r.ok ? { ok: true, value: r.value.application } : r;
@@ -190,10 +191,10 @@ export async function readMyCoach(db: Db = client): Promise<Done<Coach | null>> 
   return { ok: true, value: { coach_id: k.id, status: k.active ? "approved" : "paused", listed: k.active } };
 }
 export const submitApplication = (a: { id: string | null; revision: number | null }, f: CoachFields, c?: RpcClient) =>
-  call("submit_coach_application", { p_id: a.id, p_revision: a.revision, p_data: { sports: f.sports, levels: f.levels, town_id: f.town_id, bio: f.bio.trim(),
-    whatsapp: f.whatsapp.trim(), price_usd: f.price_cents == null ? null : toUsd(f.price_cents), declaration: f.declaration } },
+  call((k) => k.rpc("submit_coach_application", { p_id: a.id, p_revision: a.revision, p_data: { sports: f.sports, levels: f.levels, town_id: f.town_id, bio: f.bio.trim(),
+    whatsapp: f.whatsapp.trim(), price_usd: f.price_cents == null ? null : toUsd(f.price_cents), declaration: f.declaration } }),
   (d) => { const o = obj(one(d)); return { id: s(o.id), status: s(o.status) as AppStatus, revision: n(o.revision) }; }, c);
-export const withdrawApplication = (a: { id: string; revision: number }, c?: RpcClient) => call("withdraw_coach_application", { p_id: a.id, p_revision: a.revision }, () => null, c);
+export const withdrawApplication = (a: { id: string; revision: number }, c?: RpcClient) => call((k) => k.rpc("withdraw_coach_application", { p_id: a.id, p_revision: a.revision }), () => null, c);
 /** An approved coach's own profile (the website's coach page writes the same row). */
 export const saveCoachProfile = (coachId: string, f: Pick<CoachFields, "sports" | "levels" | "bio" | "whatsapp" | "price_cents">, db: Db = client) =>
   run(() => db.from("coaches").update({ sports: f.sports, levels: f.levels, bio: f.bio.trim() || null, whatsapp: f.whatsapp.trim() || null,
@@ -242,14 +243,14 @@ export const readOfferings = (coachId: string, db: Db = client) =>
     (d) => arr(d ?? []).map((x): Offering => { const o = obj(x); return { id: s(o.id), kind: o.kind === "group" ? "group" : "individual", sport: s(o.sport), minutes: n(o.minutes),
       price_cents: toCents(o.price_usd), capacity: o.kind === "group" ? n(o.capacity) : null }; }));
 export const saveOffering = (o: Offering, c?: RpcClient) =>
-  call("save_coach_offering", { p_id: o.id, p_kind: o.kind, p_sport: o.sport, p_minutes: o.minutes, p_price: toUsd(o.price_cents), p_capacity: o.kind === "group" ? o.capacity : 1 }, (d) => s(one(d)), c);
-export const removeOffering = (id: string, c?: RpcClient) => call("remove_coach_offering", { p_id: id }, () => null, c);
+  call((k) => k.rpc("save_coach_offering", { p_id: o.id, p_kind: o.kind, p_sport: o.sport, p_minutes: o.minutes, p_price: toUsd(o.price_cents), p_capacity: o.kind === "group" ? o.capacity : 1 }), (d) => s(one(d)), c);
+export const removeOffering = (id: string, c?: RpcClient) => call((k) => k.rpc("remove_coach_offering", { p_id: id }), () => null, c);
 export const readQualifications = (coachId: string, db: Db = client) =>
   run(() => db.from("coach_qualifications").select("id, title, issuer, year").eq("coach_id", coachId).order("created_at"),
     (d) => arr(d ?? []).map((x): Qualification => { const o = obj(x); return { id: s(o.id), title: s(o.title), issuer: (o.issuer as string | null) ?? "", year: nn(o.year) }; }));
 export const saveQualification = (q: Qualification, c?: RpcClient) =>
-  call("save_coach_qualification", { p_id: q.id, p_title: q.title.trim(), p_issuer: q.issuer.trim() || null, p_year: q.year }, (d) => s(one(d)), c);
-export const removeQualification = (id: string, c?: RpcClient) => call("remove_coach_qualification", { p_id: id }, () => null, c);
+  call((k) => k.rpc("save_coach_qualification", { p_id: q.id, p_title: q.title.trim(), p_issuer: q.issuer.trim() || null, p_year: q.year }), (d) => s(one(d)), c);
+export const removeQualification = (id: string, c?: RpcClient) => call((k) => k.rpc("remove_coach_qualification", { p_id: id }), () => null, c);
 /** The coach's own lesson types, to prefill a new lesson's length and price. */
 export async function readApplicationOfferings(): Promise<Done<Offering[]>> {
   const k = await readMyCoach();
@@ -270,19 +271,19 @@ export type LessonInput = { kind: LessonKind; sport: string; start: string; minu
 /** One price for everyone in a new lesson (0159 create_lesson p_price). A lost answer cannot create a second lesson: the
  *  server refuses an overlapping one (lessons_no_overlap), and the screen then reads the day again. */
 export const createLesson = (l: LessonInput, c?: RpcClient) =>
-  call("create_lesson", { p_kind: l.kind, p_sport: l.sport, p_start: l.start, p_minutes: l.minutes, p_capacity: l.kind === "group" ? l.capacity : 1,
+  call((k) => k.rpc("create_lesson", { p_kind: l.kind, p_sport: l.sport, p_start: l.start, p_minutes: l.minutes, p_capacity: l.kind === "group" ? l.capacity : 1,
     p_place_club: l.place_club_id, p_place_text: l.place_text, p_booking: null, p_clients: l.participants.map((p) => p.client_id),
-    p_price: toUsd(l.participants[0]?.price_cents ?? 0), p_note: l.note }, (d) => s(one(d)), c);
+    p_price: toUsd(l.participants[0]?.price_cents ?? 0), p_note: l.note }), (d) => s(one(d)), c);
 export const updateLesson = (id: string, rev: number, l: LessonInput, c?: RpcClient) =>
-  call("update_lesson", { p_lesson: id, p_rev: rev, p_start: l.start, p_minutes: l.minutes, p_capacity: l.kind === "group" ? l.capacity : 1,
-    p_place_club: l.place_club_id, p_place_text: l.place_text, p_booking: null, p_note: l.note }, (d) => n(one(d)), c);
-export const cancelLesson = (id: string, rev: number, reason: string, c?: RpcClient) => call("cancel_lesson", { p_lesson: id, p_rev: rev, p_reason: reason.trim() || null }, () => null, c);
+  call((k) => k.rpc("update_lesson", { p_lesson: id, p_rev: rev, p_start: l.start, p_minutes: l.minutes, p_capacity: l.kind === "group" ? l.capacity : 1,
+    p_place_club: l.place_club_id, p_place_text: l.place_text, p_booking: null, p_note: l.note }), (d) => n(one(d)), c);
+export const cancelLesson = (id: string, rev: number, reason: string, c?: RpcClient) => call((k) => k.rpc("cancel_lesson", { p_lesson: id, p_rev: rev, p_reason: reason.trim() || null }), () => null, c);
 export const addParticipant = (lesson: string, clientId: string, priceCents: number, c?: RpcClient) =>
-  call("add_lesson_participant", { p_lesson: lesson, p_client: clientId, p_price: toUsd(priceCents) }, (d) => s(one(d)), c);
-export const removeParticipant = (lesson: string, clientId: string, c?: RpcClient) => call("remove_lesson_participant", { p_lesson: lesson, p_client: clientId }, () => null, c);
-export const setAttendance = (participantId: string, attended: boolean, c?: RpcClient) => call("set_lesson_attendance", { p_participant: participantId, p_attended: attended }, () => null, c);
+  call((k) => k.rpc("add_lesson_participant", { p_lesson: lesson, p_client: clientId, p_price: toUsd(priceCents) }), (d) => s(one(d)), c);
+export const removeParticipant = (lesson: string, clientId: string, c?: RpcClient) => call((k) => k.rpc("remove_lesson_participant", { p_lesson: lesson, p_client: clientId }), () => null, c);
+export const setAttendance = (participantId: string, attended: boolean, c?: RpcClient) => call((k) => k.rpc("set_lesson_attendance", { p_participant: participantId, p_attended: attended }), () => null, c);
 export const setPayment = (participantId: string, paidCents: number, method: PayMethod | null, c?: RpcClient) =>
-  call("set_lesson_payment", { p_participant: participantId, p_paid: toUsd(paidCents), p_method: paidCents > 0 ? method : null }, () => null, c);
+  call((k) => k.rpc("set_lesson_payment", { p_participant: participantId, p_paid: toUsd(paidCents), p_method: paidCents > 0 ? method : null }), () => null, c);
 
 // ---------------------------------------------------------------- clients
 type ClientRow = { id: string; name: string; phone: string | null; notes: string | null; profile_id: string | null;
@@ -311,15 +312,15 @@ export async function readClient(id: string, db: Db = client): Promise<Done<Clie
   return { ok: true, value: { ...c.value, history } };
 }
 export const saveClient = (id: string | null, f: { name: string; phone: string; notes: string }, c?: RpcClient) =>
-  call("save_coach_client", { p_id: id, p_name: f.name.trim(), p_phone: f.phone.trim() || null, p_notes: f.notes.trim() || null }, (d) => s(one(d)), c);
-export const archiveClient = (id: string, archived: boolean, c?: RpcClient) => call("archive_coach_client", { p_id: id, p_archived: archived }, () => null, c);
+  call((k) => k.rpc("save_coach_client", { p_id: id, p_name: f.name.trim(), p_phone: f.phone.trim() || null, p_notes: f.notes.trim() || null }), (d) => s(one(d)), c);
+export const archiveClient = (id: string, archived: boolean, c?: RpcClient) => call((k) => k.rpc("archive_coach_client", { p_id: id, p_archived: archived }), () => null, c);
 /** An 8-character code (7 days) the client enters in their app to see their lessons with this coach. */
-export const linkCode = (id: string, c?: RpcClient) => call("coach_client_link_code", { p_id: id }, (d) => s(one(d)), c);
-export const acceptLink = (code: string, c?: RpcClient) => call("accept_coach_client_link", { p_code: code.trim().toUpperCase() }, () => null, c);
+export const linkCode = (id: string, c?: RpcClient) => call((k) => k.rpc("coach_client_link_code", { p_id: id }), (d) => s(one(d)), c);
+export const acceptLink = (code: string, c?: RpcClient) => call((k) => k.rpc("accept_coach_client_link", { p_code: code.trim().toUpperCase() }), () => null, c);
 
 // ---------------------------------------------------------------- money (the server's totals; the chart from the same lessons)
 export async function readRevenue(from: string, to: string, db: Db = client): Promise<Done<Revenue>> {
-  const t = await call("coach_revenue", { p_from: from, p_to: to }, (d) => { const o = obj(one(d)); return { earned_cents: toCents(o.earned_usd), paid_cents: toCents(o.paid_usd),
+  const t = await call((k) => k.rpc("coach_revenue", { p_from: from, p_to: to }), (d) => { const o = obj(one(d)); return { earned_cents: toCents(o.earned_usd), paid_cents: toCents(o.paid_usd),
     unpaid_cents: toCents(o.unpaid_usd), lessons: n(o.lessons) }; }, db);
   if (!t.ok) return t;
   const l = await readLessons(from, to, db);
@@ -337,7 +338,7 @@ export async function readRevenue(from: string, to: string, db: Db = client): Pr
 }
 
 /** The player's own lessons (linked clients only; their own price and payment). */
-export const readMyLessons = (c?: RpcClient) => call("my_lessons", {}, (d) => arr(d ?? []).map((x): MyLesson => {
+export const readMyLessons = (c?: RpcClient) => call((k) => k.rpc("my_lessons", {}), (d) => arr(d ?? []).map((x): MyLesson => {
   const o = obj(x);
   const start = s(o.starts_at), end = s(o.ends_at);
   return { id: s(o.lesson_id), start, minutes: Math.round((Date.parse(end) - Date.parse(start)) / 60000), kind: o.kind === "group" ? "group" : "individual", sport: s(o.sport),
@@ -353,6 +354,6 @@ export const usd = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 
 export const readHours = (coachId: string, db: Db = client) =>
   run(() => db.from("availability_rules").select("weekday, start_time, end_time").eq("coach_id", coachId).is("club_id", null).order("weekday"),
     (d) => arr(d ?? []).map((x): HourRule => { const o = obj(x); return { weekday: n(o.weekday), start: s(o.start_time).slice(0, 5), end: s(o.end_time).slice(0, 5) }; }));
-export const saveHours = (rules: HourRule[], c?: RpcClient) => call("set_coach_hours", { p_weekly: rules }, () => null, c);
-export const setDayOff = (date: string, c?: RpcClient) => call("set_coach_day", { p_date: date, p_available: false, p_start: null, p_end: null }, () => null, c);
-export const clearDay = (date: string, c?: RpcClient) => call("set_coach_day", { p_date: date, p_available: null, p_start: null, p_end: null }, () => null, c);
+export const saveHours = (rules: HourRule[], c?: RpcClient) => call((k) => k.rpc("set_coach_hours", { p_weekly: rules }), () => null, c);
+export const setDayOff = (date: string, c?: RpcClient) => call((k) => k.rpc("set_coach_day", { p_date: date, p_available: false, p_start: null, p_end: null }), () => null, c);
+export const clearDay = (date: string, c?: RpcClient) => call((k) => k.rpc("set_coach_day", { p_date: date, p_available: null, p_start: null, p_end: null }), () => null, c);

@@ -93,3 +93,29 @@ describe("s11 (0157): photo decisions are pushed in the account category", () =>
     }
   });
 });
+
+describe("s12 (0159): coaching notices", () => {
+  const L = "55555555-5555-4555-8555-555555555555";
+  it("a lesson for a participant opens My lessons; for the coach, that lesson (or the workspace without an id)", () => {
+    for (const k of ["lesson_update", "lesson_cancelled"]) {
+      expect(pushTarget(parsePush(n({ k, l: L })), ME)).toEqual({ pathname: "/my-lessons" });
+      expect(noticeTarget({ kind: k, match_id: null, lesson_id: L })).toMatchObject({ pathname: "/my-lessons" });
+    }
+    for (const k of ["lesson_left", "lesson_booking_unlinked"]) {
+      expect(pushTarget(parsePush(n({ k, l: L })), ME)).toEqual({ pathname: "/coach-lesson/[id]", params: { id: L } });
+      expect(pushTarget(parsePush(n({ k, l: "not-a-uuid" })), ME)).toEqual({ pathname: "/coach-ws/today" });
+      expect(noticeTarget({ kind: k, match_id: null, lesson_id: L })).toMatchObject({ pathname: "/coach-lesson/[id]", params: { id: L } });
+    }
+  });
+  it("a coach application: the applicant's decision opens the application; a new one, for administrators, the website", () => {
+    expect(pushTarget(parsePush(n({ k: "coach_application", ca: APP })), ME)).toEqual({ pathname: "/register-coach" });
+    expect(pushTarget(parsePush(n({ k: "coach_application_submitted", ca: APP })), ME)).toEqual({ pathname: "/activity" });
+    expect(noticeTarget({ kind: "coach_application_submitted", match_id: null }, SITE)).toMatchObject({ pathname: "external", url: `${SITE}/admin/coach-applications` });
+    expect(noticeTarget({ kind: "coach_application_submitted", match_id: null })).toBeNull();
+  });
+  it("another account's lesson alert opens Home; a non-string lesson id makes the notice invalid", () => {
+    expect(pushTarget(parsePush(n({ k: "lesson_update", l: L, p: OTHER })), ME)).toEqual({ pathname: "/" });
+    expect(parsePush(n({ l: 5 }))).toBeNull();
+    expect(parsePush(n({ ca: {} }))).toBeNull();
+  });
+});
