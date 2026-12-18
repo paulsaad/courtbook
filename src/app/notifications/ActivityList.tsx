@@ -9,11 +9,11 @@ import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { BOOKING_OFFLINE as OFFLINE, isNetworkFailure } from "@/lib/reserve";
 
-export type Note = { id: string; kind: string; match_id: string | null; booking_id?: string | null; application_id?: string | null; body: string; created_at: string; read_at: string | null; rev?: number };
+export type Note = { id: string; kind: string; match_id: string | null; booking_id?: string | null; application_id?: string | null; coach_application_id?: string | null; lesson_id?: string | null; body: string; created_at: string; read_at: string | null; rev?: number };
 
 /** Where a notice opens: its game; else its booking (0115 booking notices: cancelled, changed, confirmed by the club or
  *  the server); else Home. The booking page re-checks that the booking is the reader's own. */
-export function noticeHref(n: Pick<Note, "match_id" | "booking_id"> & { kind?: string; application_id?: string | null }): string {
+export function noticeHref(n: Pick<Note, "match_id" | "booking_id"> & { kind?: string; application_id?: string | null; coach_application_id?: string | null; lesson_id?: string | null }): string {
   if (n.match_id) return `/matches/${n.match_id}`;
   if (n.booking_id) return `/bookings/${n.booking_id}`;
   if (n.kind === "notice_delivery_failed") return "/admin/notices";   // admins only (0119)
@@ -21,6 +21,12 @@ export function noticeHref(n: Pick<Note, "match_id" | "booking_id"> & { kind?: s
   // the list page re-reads the reader's own applications and marks this one. No id (none written before 0154): the list.
   if (n.kind === "club_application") return n.application_id ? `/for-clubs/applications#application-${encodeURIComponent(n.application_id)}` : "/for-clubs/applications";
   // 0157: a new club application to review (MatchSlot administrators only); the review page checks the reader is one
+  // 0159: coaching
+  if (n.kind === "coach_application_submitted") return n.coach_application_id ? `/admin/coach-applications?open=${encodeURIComponent(n.coach_application_id)}` : "/admin/coach-applications";
+  if (n.kind === "coach_application") return "/coach/apply";
+  if (n.kind === "lesson_left" || n.kind === "lesson_booking_unlinked") return "/coach/workspace?tab=calendar";   // to the coach
+  if (n.kind === "lesson_update" || n.kind === "lesson_cancelled") return "/lessons";                          // to a participant
+  if (n.kind === "lesson_message") return n.lesson_id ? `/lessons/${encodeURIComponent(n.lesson_id)}` : "/lessons";   // 0160: that lesson's chat
   if (n.kind === "club_application_submitted") return n.application_id ? `/admin/applications/${encodeURIComponent(n.application_id)}` : "/admin/applications";
   return "/";
 }
