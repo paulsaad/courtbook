@@ -16,7 +16,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   // 0119: the authoritative count first delivers this player's queued notices, so the list below includes them
   // (best effort: a failure here never stops the page; the scheduled run delivers them anyway)
   await supabase.rpc("unread_notice_count").then(() => undefined, () => undefined);
-  const read = await supabase.from("notifications").select("id, kind, match_id, booking_id, application_id, body, created_at, read_at, rev").eq("profile_id", user.id).neq("kind", "match_message").order("created_at", { ascending: false }).limit(50);
+  const read = await supabase.from("notifications").select("id, kind, match_id, booking_id, application_id, coach_application_id, lesson_id, body, created_at, read_at, rev").eq("profile_id", user.id).neq("kind", "match_message").order("created_at", { ascending: false }).limit(50);
   const { data } = loaded(read, "your activity");
   const rows = (data ?? []) as Note[];
   return (

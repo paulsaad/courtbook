@@ -1,0 +1,24 @@
+{
+  "_what": "DRAFT stage s12 after stage s11 (0156-0158, backend-manifest-0156.json): 0159 independent coaching platform (applications, independent listing, offerings, qualifications, personal hours, private clients, lessons with a coach+time exclusion constraint and capacity, participants with historical prices and payment records, server totals, lesson notices and push category 'lessons'), 0160 its final hardening (315 client functions). Prepared on next/090-coaching; NOT authorized; not in the staging workflow yet (no staging-db step until Paul accepts the coaching candidate).",
+  "base": "0158",
+  "files": [
+    {
+      "migration": "supabase/migrations/0159_coaching_platform.sql",
+      "sha256": "d60b21b5e73add89af354ec53bcf8c275d68f32c9d32e2c7c676871d9ecdb842",
+      "preflight": "supabase/live/c090_0159_preflight.sql",
+      "postcheck": "supabase/live/c090_0159_postcheck.sql",
+      "authorize": "apply 0159 coaching platform on staging"
+    },
+    {
+      "migration": "supabase/migrations/0160_s12_internal_helper_grants.sql",
+      "sha256": "5a26864027c85251718779ddb22ff5429ee19d92f2dce7a9b1feb1ae5bcb5784",
+      "preflight": "supabase/live/c090_0160_preflight.sql",
+      "postcheck": "supabase/live/c090_0160_postcheck.sql",
+      "authorize": "apply 0160 s12 final hardening on staging"
+    }
+  ],
+  "schema": {
+    "before": "26da266ce87d453a3919290507085281",
+    "after_local_build": "1afa385e53b021a5ba8f05690c95a37f"
+  }
+}
