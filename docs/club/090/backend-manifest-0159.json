@@ -4,7 +4,7 @@
   "files": [
     {
       "migration": "supabase/migrations/0159_coaching_platform.sql",
-      "sha256": "7a658aa27227756347e24a9c2a08354671db6bba9c42b9a13c097202eeffc033",
+      "sha256": "5049601f6313279ded13a31ef99afead1897c0541ada6b570cc151427e577d14",
       "preflight": "supabase/live/c090_0159_preflight.sql",
       "postcheck": "supabase/live/c090_0159_postcheck.sql",
       "authorize": "apply 0159 coaching platform on staging"
@@ -25,7 +25,7 @@
     }
   ],
   "schema": {
-    "before": "26da266ce87d453a3919290507085281",
-    "after_local_build": "46e22f8c70157e6faa0b1f8331719aa2"
+    "before": "c36a051bf96d628685ab6358bbebdd45",
+    "after_local_build": "abcb258d2813450fd3e46e0cb181fd93"
   }
 }

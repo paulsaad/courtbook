@@ -178,12 +178,12 @@
           {
             "draft": "supabase/drafts/0158_s11_internal_helper_grants.sql",
             "migration": "supabase/migrations/0158_s11_internal_helper_grants.sql",
-            "sha256": "c6d04f99630f41331e09e17c9a6b9e380723ccf3c299cda1b615c19a9a65a1f2"
+            "sha256": "f8022d0dafc08c582cd82b196532e0e2cbc9e8b9e00ea25c217062e24273a42a"
           },
           {
             "draft": "supabase/drafts/0159_coaching_platform.sql",
             "migration": "supabase/migrations/0159_coaching_platform.sql",
-            "sha256": "7a658aa27227756347e24a9c2a08354671db6bba9c42b9a13c097202eeffc033"
+            "sha256": "5049601f6313279ded13a31ef99afead1897c0541ada6b570cc151427e577d14"
           },
           {
             "draft": "supabase/drafts/0160_coaching_chat_lifecycle.sql",
@@ -196,10 +196,10 @@
             "sha256": "543a09e5f6341d9ca19f3c504aa8d3604339ae204f0864b054f9b16474cee16b"
           }
         ],
-        "schema": "46e22f8c70157e6faa0b1f8331719aa2",
+        "schema": "abcb258d2813450fd3e46e0cb181fd93",
         "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 96a4e98d (town catalogue; notifications.application_id and club_id): 2e41ca4c, equal to Main's backend-manifest-0154.json after_local_build.",
         "_schema_s10": "2e41ca4c07d3cf065fdbbdcc6bab1107",
-        "_schema_s11": "26da266ce87d453a3919290507085281"
+        "_schema_s11": "c36a051bf96d628685ab6358bbebdd45"
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
