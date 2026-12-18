@@ -132,6 +132,20 @@ export default function PrivacyPage() {
             security and to fix problems.</li>
         </ul>
 
+        <h3 className="mt-2 font-semibold">Notifications</h3>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>Only if you allow notifications on your phone: the app registers the phone with our server, so we can tell
+            you about your bookings, games, messages, lessons and account. We keep a random identifier for this
+            installation of the app, the delivery address Expo gives your phone (a push token), whether it is an
+            iPhone or an Android phone, the app version, when the app last checked in, and which kinds of notice you
+            chose to get. A notification says only what kind of thing happened (for example “You have a new
+            message.”), never the message itself; you open the app to read it. You can turn notifications off in the
+            app’s notification settings or in your phone’s settings, and signing out removes the phone from your
+            account.{" "}
+            <Pending kind="legal">How long device and delivery records are kept (they are deleted automatically after a
+            period without use).</Pending></li>
+        </ul>
+
         <h3 className="mt-2 font-semibold">On your device</h3>
         <ul className="list-disc space-y-1 pl-5">
           <li>The app keeps your sign-in in the phone’s secure storage. The website keeps your sign-in in cookies and
@@ -153,8 +167,11 @@ export default function PrivacyPage() {
             independent free map service (see “Who can see what”). Like any website, it receives your network (IP)
             address and which area is on screen; when Near me centres the map, that area shows roughly where you are.
             MatchSlot does not send it your position, your account or what you book.</li>
-          <li>The app does not ask for access to your contacts, camera or microphone. If you add a profile photo, you choose
-            one picture in your phone’s own photo picker; the app does not read the rest of your photo library.</li>
+          <li>The app does not ask for access to your contacts or microphone. It asks to use the camera only when you
+            choose to take your profile photo with it, and uses it only for that picture: the picture is not saved to
+            your phone’s photo library, and the app’s temporary copies are deleted once the upload is over or you
+            cancel. If you choose a photo instead, you pick one picture in your phone’s own photo picker; the app does
+            not read the rest of your photo library. Older versions of the app have no camera option.</li>
           <li>We show no advertising, use no advertising or analytics trackers, do not track you across other apps or
             websites, and do not sell information about you.</li>
         </ul>
@@ -187,7 +204,7 @@ export default function PrivacyPage() {
             deletion requests.</li>
           <li><b>Our service providers</b> process data for us: Supabase (database and sign-in, hosted in Frankfurt,
             Germany), Vercel (website, Frankfurt), Resend (sending our emails, such as sign-in codes), Google (Gmail, which carries our emails about club and coach applications, to our administrator and to the person who applied), Google (Google sign-in if you use it), Google Cloud Vision (the automatic check of new profile photos: it receives the reduced copy of the photo, not your name or account), Apple
-            (Sign in with Apple), Sentry (error reports), and Expo (delivering app updates).{" "}
+            (Sign in with Apple), Sentry (error reports), Expo (delivering app updates and notifications), and Apple and Google, which carry notifications to iPhones and Android phones.{" "}
             <Pending kind="legal">Confirm the list, where each provider processes data, and the wording on transfers
             outside Lebanon.</Pending></li>
           <li><b>OpenFreeMap</b> (openfreemap.org) supplies the app’s map images. It is not our service provider: your

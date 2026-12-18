@@ -175,19 +175,31 @@ describe("M5 privacy policy: what it says is absent stays absent in the code", (
     }
   });
 
-  it("“The app does not ask for access to your contacts, camera or microphone”: no such library and no such permission", () => {
-    expect(deps.filter((d) => /contacts|media-library|camera|audio|av$|expo-av|microphone/i.test(d))).toEqual([]);
+  it("“does not ask for access to your contacts or microphone”: no such library and no such permission", () => {
+    expect(deps.filter((d) => /contacts|media-library|expo-camera|audio|av$|expo-av|microphone/i.test(d))).toEqual([]);
     expect(appJson.android?.permissions ?? []).toEqual([]);
     expect(Object.keys(appJson.ios?.infoPlist ?? {}).filter((k) => /UsageDescription$/.test(k))).toEqual([]);
+    expect(appJson.android?.blockedPermissions).toEqual(expect.arrayContaining(["android.permission.RECORD_AUDIO"]));
   });
 
-  it("“you choose one picture in your phone’s own photo picker; the app does not read the rest of your photo library”", () => {
-    // #194 (profile photos) adds expo-image-picker for the system picker only: every permission it could ask for is off
+  it("“asks to use the camera only when you choose to take your profile photo”: the image picker's camera, its own wording, nothing else", () => {
+    // native build after 0.9.0 (Aux, aux/091-closedtest): expo-image-picker's camera, asked at the moment the player taps
+    // "Take a photo" (mobile/lib/photoPicker.ts takePhoto: requestCameraPermissionsAsync, then launchCameraAsync)
     if (!deps.includes("expo-image-picker")) return;
     const plugin = (appJson.plugins ?? []).find((p: unknown) => Array.isArray(p) && p[0] === "expo-image-picker") as [string, Record<string, unknown>] | undefined;
-    expect(plugin?.[1]).toMatchObject({ photosPermission: false, cameraPermission: false, microphonePermission: false });
+    expect(plugin?.[1]).toMatchObject({ photosPermission: false, microphonePermission: false });
+    expect(plugin?.[1].cameraPermission).toBe("MatchSlot uses the camera only when you choose to take your profile photo.");
+    expect(appJson.android?.blockedPermissions ?? []).not.toContain("android.permission.CAMERA");
+    const picker = readFileSync("mobile/lib/photoPicker.ts", "utf8");
+    expect(picker).toMatch(/requestCameraPermissionsAsync\(\)[\s\S]*launchCameraAsync/);       // asked at the tap, then the camera
+    expect(picker).not.toMatch(/saveToLibraryAsync|MediaLibrary/);                              // never written to the library
+    expect(picker).toMatch(/export function deleteTemp/);                                       // temporary copies are deleted
+  });
+
+  it("“you pick one picture in your phone’s own photo picker; the app does not read the rest of your photo library”", () => {
+    if (!deps.includes("expo-image-picker")) return;
     expect(appJson.android?.blockedPermissions).toEqual(expect.arrayContaining([
-      "android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.RECORD_AUDIO", "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
     ]));
     expect(Object.keys(appJson.ios?.infoPlist ?? {}).filter((k) => /Photo|Camera|Microphone/.test(k))).toEqual([]);
