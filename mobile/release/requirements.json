@@ -189,7 +189,7 @@
           {
             "draft": "supabase/drafts/0160_coaching_chat_lifecycle.sql",
             "migration": "supabase/migrations/0160_coaching_chat_lifecycle.sql",
-            "sha256": "7d3a488ba0f4111484443b71c0b00823494d82c4fa101880c518d18c774dcb5d"
+            "sha256": "8984a49afc344f706d0d0d97cc5e5b9af5beaf016a1ff1bf30e2e1f1178e9bd1"
           },
           {
             "draft": "supabase/drafts/0161_s12_internal_helper_grants.sql",
@@ -197,7 +197,7 @@
             "sha256": "543a09e5f6341d9ca19f3c504aa8d3604339ae204f0864b054f9b16474cee16b"
           }
         ],
-        "schema": "cd28453ee772c9ac547f7de3bf497c5f",
+        "schema": "cee00ee97f9db70bde85c3edd8f2dce9",
         "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 96a4e98d (town catalogue; notifications.application_id and club_id): 2e41ca4c, equal to Main's backend-manifest-0154.json after_local_build.",
         "_schema_s10": "2e41ca4c07d3cf065fdbbdcc6bab1107",
         "_schema_s11": "26da266ce87d453a3919290507085281"

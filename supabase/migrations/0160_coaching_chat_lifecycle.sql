@@ -270,6 +270,24 @@ begin
                                       or (push_category(n.kind) = 'lessons' and not p_lessons) or (push_category(n.kind) = 'messages' and not p_messages)))));
 end $$;
 
+-- M1 (Aux, 18 Dec): a lesson chat counts as a conversation, as a game chat does: in Messages (one per chat with unread
+-- messages), not in the Bell. Its Bell row stays only for the push and the icon badge (one per chat, as a game chat).
+do $$
+declare def text; k int;
+  o1 text := $o$kind <> 'match_message';$o$;
+  n1 text := $n$kind not in ('match_message', 'lesson_message');$n$;
+  o2 text := $o$messages := unread_conversation_count();$o$;
+  n2 text := $n$messages := unread_conversation_count() + (select count(*)::int from my_lesson_chats() c where c.unread > 0);$n$;
+begin
+  def := pg_get_functiondef('unread_notice_counts()'::regprocedure);
+  k := (length(def) - length(replace(def, o1, ''))) / length(o1);
+  if k <> 1 then raise exception '0160: unread_notice_counts notices: % occurrences', k; end if;
+  def := replace(def, o1, n1);
+  k := (length(def) - length(replace(def, o2, ''))) / length(o2);
+  if k <> 1 then raise exception '0160: unread_notice_counts messages: % occurrences', k; end if;
+  execute replace(def, o2, n2);
+end $$;
+
 -- ------------------------------------------------------------------ C. coaching e-mails
 alter table admin_notifications add column if not exists coach_application_id uuid references coach_applications(id) on delete cascade;
 alter table admin_notifications drop constraint if exists admin_notifications_kind_check;
