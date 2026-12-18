@@ -1,6 +1,7 @@
 // Profile photo flow, before/after (photo UX, 18 Dec). Called by photo_flow.sh; ACTUAL renders of the real build at a
 // phone viewport, against the local scratch API. Measures what the browser sends from the tap to the answer.
-// MODE=before: the old flow (rules dialog, then picker, then upload). MODE=after: choose → crop → save.
+// MODE=before: the old flow (rules dialog, then picker, then upload). MODE=after: Paul's approved design (18 Dec): two
+// lines and "Add/Change photo" (the tap records the agreement and opens the picker) → crop → Use photo.
 // A real Save reaches the real route (claim, decode, re-encode) and stops at screening (not configured locally: 503).
 // The "published" and "rejected" states are answered by a browser stub (route.fulfill), labelled STUB in the index.
 import fs, { readFileSync } from "node:fs";
@@ -42,7 +43,7 @@ const t0 = () => { log = []; return Date.now(); };
 
 await page.goto(`${WEB}/profile`, { waitUntil: "networkidle" });
 await page.getByText("Change photo").waitFor();
-await shot("1-profile", "Profile with the current photo");
+await shot("1-profile", MODE === "before" ? "Profile with the current photo" : "First photo: the two lines above the button (rules not yet agreed)");
 
 if (MODE === "before") {
   t0();
@@ -60,16 +61,20 @@ if (MODE === "before") {
   results.real = { ms, beforePicker, requests: [...log], sent: await page.evaluate(() => window.__sent.slice(-1)), error: await page.locator("p[role=alert]").textContent() };
   check("old flow: the rules dialog opened before the picker", results.shots.some((s) => s.file.endsWith("2-rules.png")));
 } else {
-  // the picker opens inside the tap; no request before it
+  await page.getByRole("button", { name: "Photo rules" }).click();
+  await shot("1b-photo-rules", "Photo rules link: the full rules in place");
+  await page.getByRole("button", { name: "Photo rules" }).click();
+  // the tap records the agreement and opens the picker together (the picker must open inside the tap)
   let t = t0();
   let chooser = page.waitForEvent("filechooser");
   await page.getByText("Change photo").click();
   await (await chooser).setFiles(PHOTO);
-  check("no request between the tap and the picker", log.length === 0, JSON.stringify(log));
+  await page.waitForTimeout(300);
+  check("the tap's only request is the agreement", log.length === 1 && log[0].path.endsWith("/rpc/accept_photo_rules"), JSON.stringify(log));
   const dialog = page.getByRole("dialog", { name: "Your photo" });
   await dialog.waitFor();
   await page.waitForTimeout(200);
-  await shot("2-crop", "Choose: the crop step (one line of rules, Save, Cancel)");
+  await shot("2-crop", "Crop: the hint, Use photo, Cancel (no rules text)");
   // accessibility of the crop step (axe-core, WCAG 2.1 A/AA; as a11y_responsive.mjs: critical and serious fail)
   await page.addScriptTag({ content: readFileSync(`${process.env.PW_MODULE}/axe-core/axe.min.js`, "utf8") });
   const axe = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-testid=photo-crop]"),
@@ -82,11 +87,8 @@ if (MODE === "before") {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down(); await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 30, { steps: 6 }); await page.mouse.up();
   await shot("3-crop-adjusted", "Crop: zoomed and moved");
-  await page.getByText("photo rules").click();
-  await shot("3b-rules-open", "The full rules, only if tapped");
-  await page.getByText("photo rules").click();
   t = t0();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Use photo" }).click();
   await page.locator("p[role=alert]").waitFor({ timeout: 30000 });
   const ms = Date.now() - t;
   results.real = { ms, requests: [...log], sent: await page.evaluate(() => window.__sent.slice(-1)), error: await page.locator("p[role=alert]").textContent() };
@@ -104,7 +106,7 @@ if (MODE === "before") {
   await (await chooser).setFiles(PHOTO);
   await dialog.waitFor();
   await page.getByRole("slider", { name: "Zoom" }).fill("2.2");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Use photo" }).click();
   await page.getByTestId("photo-spinner").waitFor();
   await shot("5-saving", "STUB answer (delayed): saving, the current photo stays under a spinner");
   await page.getByTestId("photo-spinner").waitFor({ state: "detached" });
@@ -120,10 +122,16 @@ if (MODE === "before") {
   await page.getByText("Change photo").click();
   await (await chooser).setFiles(PHOTO);
   await dialog.waitFor();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Use photo" }).click();
   await page.locator("p[role=alert]").waitFor();
   await shot("7-rejected", "STUB answer: rejected by the screening; the photo from before is kept");
   check("rejected: the previous photo is kept", (await page.locator("img[alt='Your photo']").getAttribute("data-version")) === "999");
+  check("agreed: the two lines are gone", (await page.getByTestId("photo-first").count()) === 0);
+  await page.unroute("**/api/player-photo");
+  await page.getByText("Remove photo").click();
+  await page.getByTestId("photo-remove-confirm").waitFor();
+  await shot("8-remove-confirm", "Remove photo asks once");
+  await page.getByRole("button", { name: "Cancel" }).click();
 }
 
 fs.writeFileSync(`${OUT}/${MODE}.json`, JSON.stringify(results, null, 2));

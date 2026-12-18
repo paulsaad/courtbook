@@ -12,6 +12,8 @@
  */
 export const OUT_MAX = 640;
 export const ZOOM_MAX = 4;
+/** The app's upload quality (aux/093-photo-ux: 0.90 at 640 px; no visible difference from 1024 px at the stored 256). */
+export const JPEG_QUALITY = 0.9;
 /** Never zoom in so far that the chosen square is smaller than the stored picture (256 px), when the photo allows it. */
 export const MIN_SIDE = 256;
 
@@ -82,7 +84,7 @@ export async function decodePhoto(file: Blob): Promise<Decoded | null> {
   }
 }
 
-/** Encode the chosen square as a JPEG (quality 0.85). null: the browser could not encode it. */
+/** Encode the chosen square as a JPEG (JPEG_QUALITY, the app's 0.90). null: the browser could not encode it. */
 export async function encodeSquare(d: Decoded, s: Square): Promise<Blob | null> {
   const out = outSide(s);
   const canvas = document.createElement("canvas");
@@ -92,7 +94,7 @@ export async function encodeSquare(d: Decoded, s: Square): Promise<Blob | null> 
   if (!ctx) return null;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(d.source, s.sx, s.sy, s.side, s.side, 0, 0, out, out);
-  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", JPEG_QUALITY));
   // a browser that cannot make a JPEG returns PNG (much larger): refuse that rather than send it
   return blob && blob.type === "image/jpeg" ? blob : null;
 }
