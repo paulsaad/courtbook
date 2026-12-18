@@ -2,7 +2,7 @@ import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { hhmm } from "@shared/time";
 import { Text } from "../Text";
-import { owed, usd, type Lesson } from "../../lib/coach/api";
+import { owed, usd, type Lesson } from "../../lib/coach/contract";
 import { useSportName } from "../../lib/sportNames";
 import { color, radius, space } from "../../lib/theme";
 

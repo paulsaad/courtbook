@@ -12,7 +12,7 @@ import { Card, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
 import { TZ } from "../../components/coach/LessonRow";
 import { useSportName } from "../../lib/sportNames";
-import { cancelLesson, owed, readLesson, setAttendance, setPayment, usd, type Participant, type PayMethod } from "../../lib/coach/api";
+import { cancelLesson, owed, readLesson, setAttendance, setPayment, usd, type Participant, type PayMethod } from "../../lib/coach/contract";
 import { color, space } from "../../lib/theme";
 
 /** One lesson: when, where, who; attendance and payment per participant; change or cancel. Figures are the server's. */
@@ -32,7 +32,7 @@ export default function LessonDetail() {
   const past = end.getTime() < Date.now();
   const cancelled = l.status === "cancelled";
   const refresh = async () => { await Promise.all([q.refetch(), qc.invalidateQueries({ queryKey: ["coach-lessons"] }), qc.invalidateQueries({ queryKey: ["coach-revenue"] }), qc.invalidateQueries({ queryKey: ["coach-clients"] })]); };
-  const act = async (key: string, f: () => Promise<import("../../lib/coach/api").Done>, ok: string) => {
+  const act = async (key: string, f: () => Promise<import("../../lib/coach/contract").Done>, ok: string) => {
     if (busy) return; setBusy(key); setMsg(null);
     try { const r = await f(); setMsg(r.ok ? { ok: true, text: ok } : { ok: false, text: r.text }); if (r.ok || r.code === "stale_revision") await refresh(); } finally { setBusy(null); }
   };

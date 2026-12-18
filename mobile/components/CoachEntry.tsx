@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { useSession } from "../lib/session";
-import { readMyApplication, readMyCoach, STATUS_TEXT } from "../lib/coach/api";
+import { readMyApplication, readMyCoach, STATUS_TEXT } from "../lib/coach/contract";
 import { color, radius, space, TOUCH } from "../lib/theme";
 
 /**

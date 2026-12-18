@@ -1,6 +1,6 @@
 /**
  * 18 Dec (WS8, WS10): coach registration and the lesson editor against a fake server answering with the contract's
- * shapes and refusal codes (lib/coach/api.ts). The server itself is Main's; these prove what the phone sends and shows.
+ * shapes and refusal codes (lib/coach/contract.ts). The server itself is Main's; these prove what the phone sends and shows.
  */
 type Row = Record<string, unknown>;
 const mockDb = {

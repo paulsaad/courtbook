@@ -14,7 +14,7 @@ import { TZ } from "../../components/coach/LessonRow";
 import { useSports } from "../../lib/sports";
 import {
   addParticipant, removeParticipant, createLesson, readApplicationOfferings, readClients, readLesson, updateLesson, usd, type LessonInput, type LessonKind,
-} from "../../lib/coach/api";
+} from "../../lib/coach/contract";
 import { color, space } from "../../lib/theme";
 
 /**
@@ -31,7 +31,7 @@ export default function LessonEdit() {
   return <Form key={existing.data?.rev ?? "new"} lesson={existing.data ?? null} date={p.date ?? today} client={p.client ?? null} />;
 }
 
-function Form({ lesson, date, client }: { lesson: import("../../lib/coach/api").Lesson | null; date: string; client: string | null }) {
+function Form({ lesson, date, client }: { lesson: import("../../lib/coach/contract").Lesson | null; date: string; client: string | null }) {
   const qc = useQueryClient();
   const sports = useSports();
   const offers = useQuery({ queryKey: ["coach-offerings"], queryFn: async () => { const r = await readApplicationOfferings(); return r.ok ? r.value : []; } });

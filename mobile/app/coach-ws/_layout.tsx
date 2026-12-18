@@ -7,7 +7,7 @@ import { Text } from "../../components/Text";
 import { Loading } from "../../components/StateView";
 import { Button } from "../../components/Button";
 import { useSession } from "../../lib/session";
-import { readMyCoach } from "../../lib/coach/api";
+import { readMyCoach } from "../../lib/coach/contract";
 import { color, font, space } from "../../lib/theme";
 
 /**

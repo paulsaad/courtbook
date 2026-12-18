@@ -9,7 +9,7 @@ import { Button } from "../../components/Button";
 import { Loading } from "../../components/StateView";
 import { Card, SectionTitle } from "../../components/desk/ui";
 import { LessonRow, TZ } from "../../components/coach/LessonRow";
-import { owed, readLessons, usd, type Lesson } from "../../lib/coach/api";
+import { owed, readLessons, usd, type Lesson } from "../../lib/coach/contract";
 import { space } from "../../lib/theme";
 
 export const lessonsKey = (from: string, to: string) => ["coach-lessons", from, to] as const;

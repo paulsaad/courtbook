@@ -11,7 +11,7 @@ import { Field } from "../../components/desk/form";
 import { Card, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
 import { LessonRow, TZ } from "../../components/coach/LessonRow";
-import { owed, readRevenue, usd } from "../../lib/coach/api";
+import { owed, readRevenue, usd } from "../../lib/coach/contract";
 import { useLessons } from "./today";
 import { color, space } from "../../lib/theme";
 

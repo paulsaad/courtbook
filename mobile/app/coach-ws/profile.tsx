@@ -12,7 +12,7 @@ import { Card, Row, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
 import { TZ } from "../../components/coach/LessonRow";
 import { useSession } from "../../lib/session";
-import { readHours, readMyCoach, saveHours, setDayOff, setListed, type Done, type HourRule } from "../../lib/coach/api";
+import { readHours, readMyCoach, saveHours, setDayOff, setListed, type Done, type HourRule } from "../../lib/coach/contract";
 import { coachKey } from "./_layout";
 import { space } from "../../lib/theme";
 

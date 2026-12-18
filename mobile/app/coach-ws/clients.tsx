@@ -9,7 +9,7 @@ import { Chip } from "../../components/Chip";
 import { Field, Group } from "../../components/desk/form";
 import { Card, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
-import { readClients, saveClient, usd } from "../../lib/coach/api";
+import { readClients, saveClient, usd } from "../../lib/coach/contract";
 import { color, radius, space } from "../../lib/theme";
 
 /** The coach's private client list: only this coach sees it (the server's rule). Search, filter, add. */

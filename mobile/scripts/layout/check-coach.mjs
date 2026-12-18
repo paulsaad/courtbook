@@ -1,5 +1,5 @@
 // 18 Dec (WS9–WS13): screenshots of the coaching screens at phone sizes, in the browser build with faked answers in the
-// shapes of the coaching contract (lib/coach/api.ts). For review only: a screen that does not come up is reported and
+// shapes of the coaching contract (lib/coach/contract.ts). For review only: a screen that does not come up is reported and
 // photographed as it is, and never fails the layout job (the screens' behaviour is proven by coachScreens.test.tsx).
 import { chromium } from "playwright-core";
 import http from "node:http";

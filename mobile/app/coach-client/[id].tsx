@@ -8,7 +8,7 @@ import { Field, Group } from "../../components/desk/form";
 import { Card, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
 import { LessonRow } from "../../components/coach/LessonRow";
-import { readClient, saveClient, usd } from "../../lib/coach/api";
+import { readClient, saveClient, usd } from "../../lib/coach/contract";
 import { color, space } from "../../lib/theme";
 
 /** One client: contact, private notes, totals, upcoming lessons and history (with this coach only). */

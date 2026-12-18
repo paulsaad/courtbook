@@ -1,5 +1,5 @@
 /**
- * 18 Dec (WS8–WS13): the coaching contract on the phone (lib/coach/api.ts) against Main's s12 (#516, 0159). Refusals come
+ * 18 Dec (WS8–WS13): the coaching contract on the phone (lib/coach/contract.ts) against Main's s12 (#516, 0159). Refusals come
  * back as plain words, never as server codes; anything unexpected in an answer is refused, never guessed; the server's
  * USD become whole cents and back without drift.
  */
@@ -7,7 +7,7 @@ jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(
 import {
   WORDS, refusal, missing, offeringProblem, emptyFields, owed, usd, toCents, toUsd, parseApplication, parseLesson, parseRange, createLesson, updateLesson,
   submitApplication, setPayment, saveHours, readMyApplicationAndCoach, type CoachFields, type RpcClient,
-} from "../lib/coach/api";
+} from "../lib/coach/contract";
 
 const fake = (answer: { data?: unknown; error?: unknown } | Error) => {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];

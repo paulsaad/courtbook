@@ -17,7 +17,7 @@ import {
   DECLARATION_TEXT, MISSING_TEXT, STATUS_TEXT, emptyFields, missing, offeringProblem, readMyApplicationAndCoach, readOfferings, readQualifications, removeOffering,
   removeQualification, saveCoachProfile, saveOffering, saveQualification, submitApplication, usd, withdrawApplication,
   type CoachApplication, type CoachFields, type CoachRow, type Offering,
-} from "../lib/coach/api";
+} from "../lib/coach/contract";
 import { color, space } from "../lib/theme";
 
 /**

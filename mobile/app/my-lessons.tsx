@@ -10,7 +10,7 @@ import { SignInPrompt } from "../components/SignInPrompt";
 import { TZ } from "../components/coach/LessonRow";
 import { useSession } from "../lib/session";
 import { useSportName } from "../lib/sportNames";
-import { readMyLessons, usd } from "../lib/coach/api";
+import { readMyLessons, usd } from "../lib/coach/contract";
 import { color, space } from "../lib/theme";
 
 /** A player's coaching lessons: when, where, with whom, and what they still owe the coach (their own figures only). */
