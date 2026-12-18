@@ -1,0 +1,31 @@
+{
+  "_what": "DRAFT stage s12 after stage s11 (0156-0158, backend-manifest-0156.json): 0159 independent coaching platform (applications, independent listing, offerings, qualifications, personal hours, private clients with hashed rate-limited link codes, lessons with a coach+time exclusion constraint and capacity, booking link under a row lock, participants with historical prices and payment records, server totals that never hide collected money, retention without names), 0160 lesson chat (unread, report, block, admin hide), Lessons push preference, coaching e-mails, block/suspension/closing lifecycle, search and public profile, lesson and coach photos, 0161 its final hardening (325 client functions). Prepared on next/090-coaching; NOT authorized; not in the staging workflow until Paul accepts the coaching candidate.",
+  "base": "0158",
+  "files": [
+    {
+      "migration": "supabase/migrations/0159_coaching_platform.sql",
+      "sha256": "05eb070eb9e82deedb83fb7777306c6334f4aa1fa0edc06d7a7e5c089ee00da0",
+      "preflight": "supabase/live/c090_0159_preflight.sql",
+      "postcheck": "supabase/live/c090_0159_postcheck.sql",
+      "authorize": "apply 0159 coaching platform on staging"
+    },
+    {
+      "migration": "supabase/migrations/0160_coaching_chat_lifecycle.sql",
+      "sha256": "f89f664a607643c86fd0525ce628415b00b599583f43f73adcf776df0694e6bc",
+      "preflight": "supabase/live/c090_0160_preflight.sql",
+      "postcheck": "supabase/live/c090_0160_postcheck.sql",
+      "authorize": "apply 0160 coaching chat and lifecycle on staging"
+    },
+    {
+      "migration": "supabase/migrations/0161_s12_internal_helper_grants.sql",
+      "sha256": "4d276cea22e177a2de5124dc45f4370ec8c0cbef4b43c547a316ff9dec23855f",
+      "preflight": "supabase/live/c090_0161_preflight.sql",
+      "postcheck": "supabase/live/c090_0161_postcheck.sql",
+      "authorize": "apply 0161 s12 final hardening on staging"
+    }
+  ],
+  "schema": {
+    "before": "26da266ce87d453a3919290507085281",
+    "after_local_build": "87cd379ae5f371cf768ca1c216241965"
+  }
+}

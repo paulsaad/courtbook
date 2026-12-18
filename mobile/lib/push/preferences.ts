@@ -30,7 +30,10 @@ export function useSetPushPrefs(me: string | null) {
     scope: { id: `push-prefs:${me ?? ""}` },
     mutationFn: async (p: PushPrefs) => {
       const owner = me, gen = cacheGeneration();
-      const { data, error } = await supabase.rpc("set_push_preferences", { p_messages: p.messages, p_games: p.games, p_bookings: p.bookings });
+      // s12: four switches when the server reported Lessons; otherwise the three-switch call (Lessons untouched)
+      const { data, error } = typeof p.lessons === "boolean"
+        ? await supabase.rpc("set_push_preferences", { p_messages: p.messages, p_games: p.games, p_bookings: p.bookings, p_lessons: p.lessons })
+        : await supabase.rpc("set_push_preferences", { p_messages: p.messages, p_games: p.games, p_bookings: p.bookings });
       if (error) throw error;
       return { owner, gen, saved: parsePrefs(data) };
     },
