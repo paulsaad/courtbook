@@ -159,7 +159,6 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_BACKGROUND_LOCATION",
-        "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",
@@ -216,7 +215,7 @@
         "expo-image-picker",
         {
           "photosPermission": false,
-          "cameraPermission": false,
+          "cameraPermission": "MatchSlot uses the camera only when you choose to take your profile photo.",
           "microphonePermission": false
         }
       ],

@@ -5,8 +5,8 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 const expo = (appJson as { expo: any }).expo;
+// 18 Dec (next native build, WS2): the camera, for "Take a photo" only; every other media permission stays blocked
 const MEDIA = [
-  "android.permission.CAMERA",
   "android.permission.RECORD_AUDIO",
   "android.permission.READ_MEDIA_IMAGES",
   "android.permission.READ_MEDIA_VIDEO",
@@ -16,14 +16,15 @@ const MEDIA = [
 ];
 
 describe("profile photo: no media, camera or microphone permission", () => {
-  it("Android blocks every media, camera and microphone permission and requests none", () => {
+  it("Android blocks every media and microphone permission; the camera is no longer blocked (next native build)", () => {
     expect(expo.android.blockedPermissions).toEqual(expect.arrayContaining(MEDIA));
+    expect(expo.android.blockedPermissions).not.toContain("android.permission.CAMERA");
     expect(expo.android.permissions ?? []).toEqual([]);
   });
 
-  it("the picker plugin declares no photo, camera or microphone permission (no iOS usage text)", () => {
+  it("the picker plugin: camera text only (Take a photo); no photo-library or microphone permission", () => {
     const plugin = expo.plugins.find((p: unknown) => Array.isArray(p) && p[0] === "expo-image-picker");
-    expect(plugin?.[1]).toEqual({ photosPermission: false, cameraPermission: false, microphonePermission: false });
+    expect(plugin?.[1]).toEqual({ photosPermission: false, cameraPermission: "MatchSlot uses the camera only when you choose to take your profile photo.", microphonePermission: false });
     expect(Object.keys(expo.ios?.infoPlist ?? {}).filter((k) => /UsageDescription$/.test(k))).toEqual([]);
   });
 

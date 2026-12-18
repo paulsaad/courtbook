@@ -8,6 +8,7 @@
 // photoUploadsOff.test.tsx).
 process.env.EXPO_PUBLIC_PHOTO_UPLOADS = "1";
 const mockRpc = jest.fn();
+jest.mock("../lib/photoSwitch", () => ({ ...jest.requireActual("../lib/photoSwitch"), cameraInBinary: () => false }));   // the library flow; the camera sheet: photoCrop.test
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...a), auth: { getSession: jest.fn() } } }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
 const mockViewer = { id: "me" as string | null };

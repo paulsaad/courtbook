@@ -119,8 +119,8 @@ describe("the photo sheet: rules, crop, send, shown at once", () => {
 });
 
 describe("the camera: only where the binary has it", () => {
-  it("the installed 0.9.0 builds do not (picker without camera text, Android CAMERA blocked): no camera button", () => {
-    expect(cameraInBinary()).toBe(false);
+  it("this branch's binary (next native build) has the camera; without the text or with CAMERA blocked, no button", () => {
+    expect(cameraInBinary()).toBe(true);
     expect(cameraInBinary({ expo: { plugins: [["expo-image-picker", { cameraPermission: "Take your profile photo." }]], android: { blockedPermissions: [] } } })).toBe(true);
     expect(cameraInBinary({ expo: { plugins: [["expo-image-picker", { cameraPermission: "x" }]], android: { blockedPermissions: ["android.permission.CAMERA"] } } })).toBe(false);
     expect(cameraInBinary({ expo: { plugins: [["expo-image-picker", { cameraPermission: false }]] } })).toBe(false);
