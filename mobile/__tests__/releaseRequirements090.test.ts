@@ -51,7 +51,7 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
     expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");
     for (const f of [...s8.map(rs.path), ...after]) expect(fs.existsSync(path.join(root, "..", f))).toBe(true);
-    expect(req.backend.stage.reviewed.schema).toBe("87cd379ae5f371cf768ca1c216241965");   // s12 (Main #516 1fb29326); s11 26da266c, s10 2e41ca4c
+    expect(req.backend.stage.reviewed.schema).toBe("cd28453ee772c9ac547f7de3bf497c5f");   // s12 (Main #516 3bb2a770); s11 26da266c, s10 2e41ca4c
   });
 
   it("the contract is Main's 0.9.0 backend (#423 and its successors up to #467 club/090-c9), never #374's 0.8.0 commit", () => {

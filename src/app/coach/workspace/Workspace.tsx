@@ -17,7 +17,7 @@ export type WsData = {
   rules: { id: string; weekday: number; start_time: string; end_time: string }[];
   excs: { id: string; date: string; start_time: string | null; end_time: string | null; available: boolean }[];
   clubs: { id: string; name: string }[]; sports: { code: string; name: string }[];
-  money: { lessons: number; participants: number; earned_usd: number; paid_usd: number; unpaid_usd: number; unpaid_count: number } | null;
+  money: { lessons: number; participants: number; earned_usd: number; paid_usd: number; unpaid_usd: number; unpaid_count: number; collected_cancelled_usd: number } | null;
   from: string; to: string;
   /** the server's clock when the page was rendered (render stays pure) */
   now: number;
@@ -37,7 +37,8 @@ function useRun() {
     setBusy(true); setError(null); setDone(null);
     const { data, error } = await fn();
     setBusy(false);
-    if (error) { setError(friendlyError(error.message)); return false; }
+    // a lesson can't take someone who blocked the coach (or was blocked): said in lesson words, not the game wording
+    if (error) { setError(/\bblocked\b/.test(error.message) ? "This person can't be added to your lessons." : friendlyError(error.message)); return false; }
     if (ok) setDone(ok);
     after?.(data);
     router.refresh();
@@ -97,6 +98,7 @@ function LessonCard({ l, d, clientName }: { l: Lesson & { start: Date; end: Date
       {open && (
         <div className="flex flex-col gap-2 border-t border-grid pt-2">
           {l.booking_id && <p className="text-sm text-muted">Court booking linked.</p>}
+          {inside.length > 0 && <a href={`/lessons/${l.id}`} className="self-start text-sm text-action underline">Lesson chat</a>}
           {l.note && <p className="text-sm">{l.note}</p>}
           <ul className="flex flex-col gap-2">
             {inside.map((p) => <ParticipantRow key={p.id} p={p} name={clientName.get(p.client_id ?? "") ?? "Removed client"} lesson={l} past={past} />)}
@@ -222,7 +224,7 @@ function Clients({ d }: { d: WsData }) {
               <div className="flex flex-wrap items-center gap-2"><b className="text-base">{c.name}</b>{c.phone && <a className="underline" href={`https://wa.me/${c.phone.replace(/[^0-9]/g, "")}`}>WhatsApp</a>}
                 {c.profile_id ? <span className="text-turf">MatchSlot account linked</span> : <button type="button" className="underline" disabled={busy}
                   onClick={() => run(() => createClient().rpc("coach_client_link_code", { p_id: c.id }), undefined, (x) => setCode({ id: c.id, code: String(x) }))}>Link to their MatchSlot account</button>}</div>
-              {code?.id === c.id && <p role="status">Give them this code (valid 7 days): <b className="font-mono">{code.code}</b>. They enter it under My lessons.</p>}
+              {code?.id === c.id && <p role="status">Give them this code (valid 72 hours, once): <b className="font-mono tracking-wider">{code.code}</b>. They enter it under My lessons, signed in to MatchSlot.</p>}
               {c.notes && <p className="whitespace-pre-line text-muted">{c.notes}</p>}
               <p className="text-muted">{h.length} lesson{h.length === 1 ? "" : "s"} in the last 30 / next 60 days{due > 0 ? ` · ${usd(due)} unpaid` : ""}</p>
               <button type="button" className="self-start text-xs underline" disabled={busy} onClick={() => run(() => createClient().rpc("archive_coach_client", { p_id: c.id, p_archived: true }))}>Archive</button>
@@ -247,10 +249,10 @@ function Money({ d, lessons, clientName }: { d: WsData; lessons: (Lesson & { sta
       </form>
       <section className="grid grid-cols-3 gap-2" data-testid="coach-money">
         <div className="card p-3"><p className="text-sm text-muted">Earned</p><p className="text-xl font-semibold">{usd(m?.earned_usd ?? 0)}</p></div>
-        <div className="card p-3"><p className="text-sm text-muted">Paid</p><p className="text-xl font-semibold">{usd(m?.paid_usd ?? 0)}</p></div>
+        <div className="card p-3"><p className="text-sm text-muted">Collected</p><p className="text-xl font-semibold">{usd(m?.paid_usd ?? 0)}</p></div>
         <div className="card p-3"><p className="text-sm text-muted">Unpaid ({m?.unpaid_count ?? 0})</p><p className="text-xl font-semibold text-cedar">{usd(m?.unpaid_usd ?? 0)}</p></div>
       </section>
-      <p className="text-sm text-muted">{m?.lessons ?? 0} lessons, {m?.participants ?? 0} participants. Totals are computed by MatchSlot from your lessons; nothing is charged.</p>
+      <p className="text-sm text-muted">{m?.lessons ?? 0} lessons, {m?.participants ?? 0} participants. Earned counts lessons that take place; Collected counts every payment you recorded{Number(m?.collected_cancelled_usd ?? 0) > 0 ? `, including ${usd(m!.collected_cancelled_usd)} on cancelled lessons or removed participants (settle any refund directly)` : ""}. Totals are computed by MatchSlot; nothing is charged.</p>
       <h2 className="font-medium">Unpaid (last 30 / next 60 days)</h2>
       {unpaid.length === 0 ? <p className="card p-4 text-muted">Nothing unpaid.</p> : (
         <ul className="flex flex-col gap-2">{unpaid.map(({ l, p }) => (

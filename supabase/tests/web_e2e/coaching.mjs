@@ -7,6 +7,8 @@
 //   J5 the coach creates a lesson for that client in the workspace; the player sees it on /lessons with price, Unpaid
 //   J6 the coach marks it paid; the Money tab totals it; the player's line says Paid
 //   J7 an overlapping lesson is refused with the overlap message
+//   J8 lesson chat: the coach writes, the player sees it under Messages (Lesson, 1 unread) and replies; the coach sees the reply
+//   J9 the directory filters: tennis + Bsharri finds the coach; padel does not
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
@@ -90,7 +92,8 @@ try {
   const listed = await coach.getByTestId("coach-approved").isVisible();
   await go(player, "/coaches");
   const dirText = await player.locator("main").innerText();
-  check(told === "1" && listed && /Coaching coach/.test(dirText), "J3 the coach is told and listed; the directory shows them", `told ${told}, listed ${listed}`);
+  await shot(player, "J3-directory");
+  check(told === "1" && listed && /Coaching coach/.test(dirText), "J3 the coach is told and listed; the directory shows them", `told ${told}, listed ${listed}, directory: ${dirText.slice(0, 300)}`);
 
   // J4
   await go(coach, "/coach/workspace?tab=clients");
@@ -98,7 +101,7 @@ try {
   await coach.getByRole("button", { name: "Add client" }).click();
   await coach.getByTestId("coach-clients").getByText("Coaching player").waitFor();
   await coach.getByRole("button", { name: "Link to their MatchSlot account" }).click();
-  const code = (await coach.getByRole("status").filter({ hasText: "valid 7 days" }).locator("b").innerText()).trim();
+  const code = (await coach.getByRole("status").filter({ hasText: "valid 72 hours" }).locator("b").innerText()).trim();
   await shot(coach, "J4-clients");
   await go(player, "/lessons");
   await player.getByLabel("Code from your coach").fill(code);
@@ -134,7 +137,7 @@ try {
   await shot(coach, "J6-money");
   await go(player, "/lessons");
   const mine2 = await player.getByTestId("my-lessons").innerText();
-  check(/Earned\s*\$30/.test(money) && /Paid\s*\$30/.test(money) && /Paid/.test(mine2) && !/Unpaid/.test(mine2), "J6 marked paid: Money totals it; the player's line says Paid", `${money} | ${mine2}`);
+  check(/Earned\s*\$30/.test(money) && /Collected\s*\$30/.test(money) && /Paid/.test(mine2) && !/Unpaid/.test(mine2), "J6 marked paid: Money totals it; the player's line says Paid", `${money} | ${mine2}`);
 
   // J7
   await go(coach, "/coach/workspace?tab=calendar");
@@ -146,6 +149,33 @@ try {
   const alert = await coach.getByRole("alert").first().innerText().catch(() => "");
   check(/overlaps another of your lessons/.test(alert), "J7 an overlapping lesson is refused with the overlap message", alert);
   await shot(coach, "J7-overlap");
+
+  // J8
+  const lessonId = q(`select l.id from lessons l join coaches c on c.id = l.coach_id where c.profile_id = '${U.coach}' and l.status = 'scheduled' order by l.created_at limit 1`);
+  q(`update profiles set rules_accepted_at = now() where id in ('${U.coach}', '${U.player}')`);
+  await go(coach, `/lessons/${lessonId}`);
+  await coach.getByLabel("Message", { exact: true }).fill("See you at the court, bring water");
+  await coach.getByRole("button", { name: "Send" }).click();
+  await coach.getByTestId("lesson-chat").getByText("See you at the court, bring water").waitFor();
+  await go(player, "/messages");
+  const list = await player.getByTestId("lesson-chats").innerText();
+  await go(player, `/lessons/${lessonId}`);
+  await player.getByTestId("lesson-chat").getByText("See you at the court, bring water").waitFor();
+  await player.getByLabel("Message", { exact: true }).fill("Thanks, see you");
+  await player.getByRole("button", { name: "Send" }).click();
+  await player.getByTestId("lesson-chat").getByText("Thanks, see you").waitFor();
+  await shot(player, "J8-lesson-chat");
+  await go(coach, `/lessons/${lessonId}`);
+  const coachSees = await coach.getByTestId("lesson-chat").innerText();
+  check(/Lesson/.test(list) && /1 unread|\b1\b/.test(list) && /Thanks, see you/.test(coachSees), "J8 lesson chat both ways; Messages lists it as a Lesson with 1 unread", list);
+
+  // J9
+  await go(player, `/coaches?sport=tennis&district=${TOWN[1]}`);
+  const found = await player.getByTestId("coach-results").innerText().catch(() => "");
+  await shot(player, "J9-directory");
+  await go(player, "/coaches?sport=padel&q=Coaching");
+  const none = await player.locator("main").innerText();
+  check(/Coaching coach/.test(found) && /Independent/.test(found) && /No coach matches/.test(none), "J9 the directory finds the coach by sport and district; another sport does not", found);
 } catch (e) {
   fails++; console.log(`FAIL journey stopped: ${e.message.split("\n")[0]}`);
 } finally {

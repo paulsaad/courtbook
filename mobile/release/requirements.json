@@ -188,15 +188,15 @@
           {
             "draft": "supabase/drafts/0160_coaching_chat_lifecycle.sql",
             "migration": "supabase/migrations/0160_coaching_chat_lifecycle.sql",
-            "sha256": "f89f664a607643c86fd0525ce628415b00b599583f43f73adcf776df0694e6bc"
+            "sha256": "7d3a488ba0f4111484443b71c0b00823494d82c4fa101880c518d18c774dcb5d"
           },
           {
             "draft": "supabase/drafts/0161_s12_internal_helper_grants.sql",
             "migration": "supabase/migrations/0161_s12_internal_helper_grants.sql",
-            "sha256": "4d276cea22e177a2de5124dc45f4370ec8c0cbef4b43c547a316ff9dec23855f"
+            "sha256": "543a09e5f6341d9ca19f3c504aa8d3604339ae204f0864b054f9b16474cee16b"
           }
         ],
-        "schema": "87cd379ae5f371cf768ca1c216241965",
+        "schema": "cd28453ee772c9ac547f7de3bf497c5f",
         "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 96a4e98d (town catalogue; notifications.application_id and club_id): 2e41ca4c, equal to Main's backend-manifest-0154.json after_local_build.",
         "_schema_s10": "2e41ca4c07d3cf065fdbbdcc6bab1107",
         "_schema_s11": "26da266ce87d453a3919290507085281"
@@ -258,7 +258,7 @@
       "_hardening_s9": "16 Dec (s9): the final hardening is 0152 (proposal for Main): the 15 helpers that 0150 and 0151 add lose EXECUTE for public, anon and authenticated, service_role keeps it, and the strict closing check names all 285 client functions. 0149 (the s8 hardening, 18 helpers) stays reviewed in the middle. Reason: the stage rule (config/backendStage.js) is part of the installed builds' native fingerprint, so the rule cannot change in 0.9.0; the stage must end with a hardening in the frozen rule's form.",
       "_why_s10": "17 Dec (Paul's acceptance corrections, Main's fix/090-acceptance-1): 0154 (application corrections: verification optional, decision notices) and 0155 (its final hardening in 0153's form: exactly the 2 new server helpers). The 18 s9 helpers stay revoked by 0153 (kept in the middle, reviewed). Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
       "_why_s11": "18 Dec (Paul's overnight brief WS2-WS5; Main's #515 next/090-push 91102682, docs/club/090/backend-manifest-0156.json): 0156 push token possession hardening (P8f), 0157 push events and section saves (club application alerts to administrators, account category, set_club_location / set_club_hours, sender schedule), 0158 the stage's final hardening in 0155's form (exactly 2 helpers). The push update needs s11: the app saves club hours and location through 0157's own calls. Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
-      "_why_s12": "18 Dec (Main #516 next/090-coaching 1fb29326, revised after Paul's WS1–WS3): 0159 coaching platform, 0160 lesson chat, Lessons preference, block/suspend/close lifecycle, search and public profile, lesson photos; 0161 final hardening (15 helpers). Schema 87cd379a. Data only: mobile/config unchanged."
+      "_why_s12": "18 Dec (Main #516 next/090-coaching 3bb2a770, revised after Paul's WS1–WS3): 0159 coaching platform, 0160 lesson chat, Lessons preference, block/suspend/close lifecycle, search and public profile, lesson photos; 0161 final hardening (15 helpers). Schema cd28453e. Data only: mobile/config unchanged."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
@@ -445,7 +445,8 @@
       "lesson_chat_send",
       "lesson_chat_unread",
       "lesson_photo_versions",
-      "my_lesson_chats"
+      "my_lesson_chats",
+      "push_preferences_all"
     ],
     "_functions": "Every database function the app calls (generated from the source: __tests__/releaseRequirements090.test.ts fails on any difference). Each must exist and be executable by 'authenticated' at the stage above (supabase/tests/club090/app_functions.sh)."
   },

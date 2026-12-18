@@ -96,3 +96,30 @@ describe("decision emails to applicants (0154)", () => {
     expect(await sendDueDecisionEmails(before, async () => {}, { site: "https://s.test" })).toBeUndefined();
   });
 });
+
+describe("0160 coaching e-mails", async () => {
+  const { coachEmail, sendDueCoachEmails } = await import("./adminNotify");
+  const base = { id: "n1", lease: "l1", coach_application_id: "ca1", email: "coach@x.test" };
+  it("MatchSlot's notice names the applicant and links the review; decisions say what was decided", () => {
+    const s = coachEmail({ ...base, kind: "coach_application_submitted", email: null, snapshot: { applicant_name: "Rami\nK", sports: ["tennis"], town: "Tourza", revision: 2 } }, "https://m.test");
+    expect(s.subject).toBe("New coach application: Rami K (resubmitted)");
+    expect(s.text).toContain("https://m.test/admin/coach-applications?open=ca1");
+    expect(coachEmail({ ...base, kind: "coach_application_decision", snapshot: { decision: "approved" } }, "https://m.test").text).toContain("/coach/workspace");
+    expect(coachEmail({ ...base, kind: "coach_application_decision", snapshot: { decision: "changes_requested", reason: "Add hours" } }, "https://m.test").text).toContain("Add hours");
+    expect(coachEmail({ ...base, kind: "coach_application_decision", snapshot: { decision: "rejected", reason: "No" } }, "https://m.test").subject).toBe("Your coach application on MatchSlot");
+  });
+  it("sends each to the right person; without MatchSlot's recipient its notice waits (failed, not sent)", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    const rows = [{ ...base, kind: "coach_application_submitted", email: null, snapshot: {} }, { ...base, id: "n2", kind: "coach_application_decision", snapshot: { decision: "approved" } }];
+    const admin = { rpc: async (fn: string, args?: Record<string, unknown>) => { calls.push([fn, args]); return fn === "claim_coach_emails" ? { data: rows, error: null } : { data: "sent", error: null }; } };
+    const sent: string[] = [];
+    const out = await sendDueCoachEmails(admin, async (m) => { sent.push(m.to); }, { to: null, site: "https://m.test" });
+    expect(out).toEqual({ claimed: 2, sent: 1, failed: 1 });
+    expect(sent).toEqual(["coach@x.test"]);
+    expect(calls.find(([f, a]) => f === "finish_admin_notification" && a?.p_id === "n1")?.[1]).toMatchObject({ p_ok: false, p_error: "no_email" });
+  });
+  it("before 0160 (no claim function) nothing is sent", async () => {
+    const admin = { rpc: async () => ({ data: null, error: { code: "PGRST202", message: "missing" } }) };
+    expect(await sendDueCoachEmails(admin, async () => {}, { to: "a@b", site: "https://m.test" })).toBeUndefined();
+  });
+});
