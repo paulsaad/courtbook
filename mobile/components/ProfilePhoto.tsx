@@ -130,8 +130,8 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, 
   const cropAnswer = useRef<((a: { use: CropRect } | "another" | "cancel") => void) | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const has = !!me && (me.approved != null || me.pending != null);
-  // 18 Dec (photo UX): whether this account agreed to the photo rules, read when the sheet opens. false: the button says
-  // "Agree and choose a photo" under the one-line rules, and that tap is the agreement. null (unknown): the server decides.
+  // 18 Dec (photo UX): whether this account agreed to the photo rules, read when the sheet opens. false: two short lines
+  // ("By adding a photo, you agree to our Photo rules.") above "Add photo", and that tap is the agreement. null: the server decides.
   const rules = useQuery({ queryKey: ["photo-rules", userId], queryFn: () => (rulesAccepted ?? readRulesAccepted)(), staleTime: 60_000, enabled: photoUploadsOn() });
   const mustAgree = rules.data === false;
   const [showRules, setShowRules] = useState(false);
@@ -180,7 +180,7 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, 
         if (!live()) return;
         if (fresh.isError || fresh.data?.preapproval !== true) { setBusy(null); setSaid({ ok: false, text: PHOTO_TEXT.uploadsUnavailable }); return; }
       }
-      // 18 Dec (photo UX): the first photo's tap ("Agree and choose a photo", under the one-line rules) is the agreement:
+      // 18 Dec (photo UX): the first photo's "Add photo" tap, under "By adding a photo, you agree to our Photo rules.", is the agreement:
       // recorded on the server before the picker opens. Unknown: the server checks at upload (403 → the line is shown).
       const accepted = rules.data ?? (await (rulesAccepted ?? readRulesAccepted)());
       if (!live()) return;
@@ -301,12 +301,13 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, 
         <>
           {mustAgree ? (
             <View style={styles.rulesBox} testID="photo-rules-line">
-              <Text variant="secondary" style={styles.statusLine}>{PHOTO_TEXT.rules}</Text>
-              <Pressable accessibilityRole="button" onPress={() => setShowRules((x) => !x)} hitSlop={8} testID="photo-rules-more">
-                <Text style={styles.rulesLink}>{PHOTO_TEXT.fullRules}</Text>
-              </Pressable>
+              <Text variant="secondary" style={styles.statusLine}>{PHOTO_TEXT.firstLine}</Text>
+              <Text variant="secondary" style={styles.statusLine}>
+                {PHOTO_TEXT.consentLead}
+                <Text accessibilityRole="link" onPress={() => setShowRules((x) => !x)} style={styles.rulesLink} testID="photo-rules-more">{PHOTO_TEXT.fullRules}</Text>.
+              </Text>
               {showRules ? (
-                <View testID="photo-rules-full">
+                <View style={{ gap: space.xs }} testID="photo-rules-full">
                   <Text variant="secondary">{PHOTO_TEXT.rulesAllowed}</Text>
                   <Text variant="secondary">{PHOTO_TEXT.rulesNotAllowed}</Text>
                   <Text variant="secondary">{PHOTO_TEXT.rulesChecks}</Text>
@@ -314,7 +315,7 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, 
               ) : null}
             </View>
           ) : null}
-          <PhotoButton label={mustAgree ? PHOTO_TEXT.agreeAndChoose : withCamera ? CHOOSE_FROM_LIBRARY : has ? PHOTO_TEXT.change : PHOTO_TEXT.choose}
+          <PhotoButton label={withCamera && !mustAgree ? CHOOSE_FROM_LIBRARY : has ? PHOTO_TEXT.change : PHOTO_TEXT.add}
                        busy={busy === "opening" || busy === "preparing" || busy === "upload"}
                        disabled={!!busy} onPress={() => void choose("library")} testID="photo-choose" />
           {withCamera ? <Button variant="secondary" label={TAKE_PHOTO} disabled={!!busy} onPress={() => void choose("camera")} testID="photo-camera" /> : null}

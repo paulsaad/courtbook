@@ -210,14 +210,14 @@ describe("the one-time photo rules", () => {
   beforeEach(() => mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo" ? { data: [{ state: "approved", approved_version: 5, pending_version: null, declined_version: null, declined_at: null }], error: null } : { data: null, error: null })));
   type Btn = { text: string; onPress?: () => Promise<void> | void };
   const rulesAnswer = () => up({ send: jest.fn(async () => ({ status: 403, body: { error: "Please accept the photo rules first." } })) });
-  it("403 rules (18 Dec photo UX): the one-line rules and 'Agree and choose a photo' appear in the sheet, no dialog; the next tap records them once and sends again", async () => {
+  it("403 rules (18 Dec photo UX): the two short lines ('By adding a photo, you agree to our Photo rules.') appear above Add photo, no dialog; the next tap records them once and sends again", async () => {
     const alert = jest.spyOn(Alert, "alert");
     const d = rulesAnswer();
     const rulesRpc = jest.fn(async () => ({ error: null }));
     await render(<QueryClientProvider client={qc()}><ProfilePhotoActions userId="A" pick={async () => file} deps={() => d} cleanup={jest.fn()} rulesRpc={rulesRpc} /></QueryClientProvider>);
     await fireEvent.press(await screen.findByTestId("photo-choose"));
     expect(await screen.findByText(PHOTO_TEXT.rulesRequired)).toBeTruthy();
-    expect(await screen.findByText(PHOTO_TEXT.agreeAndChoose)).toBeTruthy();
+    expect(await screen.findByTestId("photo-rules-line")).toBeTruthy();
     expect(rulesRpc).not.toHaveBeenCalled();
     expect(d.send).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByTestId("photo-choose"));
@@ -232,10 +232,10 @@ describe("the one-time photo rules", () => {
     const client = qc();
     const view = await render(<QueryClientProvider client={client}><ProfilePhotoActions userId="A" pick={async () => file} deps={() => rulesAnswer()} cleanup={jest.fn()} rulesRpc={rulesRpc} /></QueryClientProvider>);
     await fireEvent.press(await screen.findByTestId("photo-choose"));
-    expect(await screen.findByText(PHOTO_TEXT.agreeAndChoose)).toBeTruthy();
+    expect(await screen.findByTestId("photo-rules-line")).toBeTruthy();
     signInAs("B");
     await view.rerender(<QueryClientProvider client={client}><ProfilePhotoActions userId="B" pick={jest.fn()} deps={() => up()} cleanup={jest.fn()} rulesRpc={rulesRpc} rulesAccepted={async () => true} /></QueryClientProvider>);
-    await waitFor(() => expect(screen.queryByText(PHOTO_TEXT.agreeAndChoose)).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("photo-rules-line")).toBeNull());
     expect(screen.queryByText(PHOTO_TEXT.rulesRequired)).toBeNull();
     expect(rulesRpc).not.toHaveBeenCalled();
   });

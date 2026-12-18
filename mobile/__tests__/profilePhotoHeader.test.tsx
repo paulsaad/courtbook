@@ -69,11 +69,11 @@ describe("Profile header photo control (P2)", () => {
     expect(sheet.getByText(PHOTO_TEXT.sheetTitle)).toBeTruthy();
     expect(sheet.getByTestId("my-photo")).toBeTruthy();
     const add = await sheet.findByTestId("photo-choose");
-    expect(add.props.accessibilityLabel).toBe(PHOTO_TEXT.choose);   // 18 Dec wording
+    expect(add.props.accessibilityLabel).toBe(PHOTO_TEXT.add);   // 18 Dec wording
     const { StyleSheet: SS } = jest.requireActual("react-native");
     const look = SS.flatten(typeof add.props.style === "function" ? add.props.style({ pressed: false }) : add.props.style);
     expect(look.backgroundColor).toBe(color.cedar);
-    expect(SS.flatten(within(add).getByText(PHOTO_TEXT.choose).props.style).color).toBe(color.onDark);
+    expect(SS.flatten(within(add).getByText(PHOTO_TEXT.add).props.style).color).toBe(color.onDark);
     for (const t of [PHOTO_TEXT.rules, PHOTO_TEXT.whoChecked, PHOTO_TEXT.who, PHOTO_TEXT.uploadsUnavailable]) expect(sheet.queryByText(t)).toBeNull();
     expect(sheet.queryByTestId("photo-rules")).toBeNull();
     expect(SS.flatten(sheet.getByTestId("my-photo").props.style).width).toBe(96);

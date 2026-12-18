@@ -78,9 +78,10 @@ export const PHOTO_TEXT = {
   rulesAgree: "I agree",
   rulesNotNow: "Not now",
   rulesAccepted: "Thanks. Choose your photo again to upload it.",
-  // 18 Dec (photo UX): the first photo's one tap agrees to the rules (the line above it says what they are)
-  agreeAndChoose: "Agree and choose a photo",
-  choose: "Choose a photo",
+  // 18 Dec (photo UX, Paul's wording): two short lines above "Add photo" on the first photo; "Photo rules" is a link to the
+  // full rules. Tapping Add photo records the agreement (accept_photo_rules) before the picker opens: no dialog.
+  firstLine: "Use a photo suitable for everyone to see.",
+  consentLead: "By adding a photo, you agree to our ",
   fullRules: "Photo rules",
   saving: "Saving…",
   rulesFailed: "Something went wrong. Try again.",

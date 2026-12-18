@@ -4,7 +4,8 @@
  */
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), auth: { getSession: jest.fn() } } }));
 const mockLaunch = jest.fn();
-const mockCtx = { crop: jest.fn(), resize: jest.fn(), renderAsync: jest.fn(async () => ({ width: 1600, height: 1200, saveAsync: async () => ({ uri: "file:///cache/out.jpg" }) })) };
+const mockSave = jest.fn(async (_o?: unknown) => ({ uri: "file:///cache/out.jpg" }));
+const mockCtx = { crop: jest.fn(), resize: jest.fn(), renderAsync: jest.fn(async () => ({ width: 1600, height: 1200, saveAsync: mockSave })) };
 const mockManipulate = jest.fn((..._a: unknown[]) => mockCtx);
 jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: (...a: unknown[]) => mockLaunch(...a), UIImagePickerPreferredAssetRepresentationMode: { Current: "current" } }));
 jest.mock("expo-image-manipulator", () => ({ ImageManipulator: { manipulate: (...a: unknown[]) => mockManipulate(...a) }, SaveFormat: { JPEG: "jpeg" } }));
@@ -12,7 +13,7 @@ jest.mock("expo-file-system", () => ({ Paths: { cache: { uri: "file:///cache/" }
 import { centreSquare, cropPhoto, pickPhoto, pickSquarePhoto, WORK_SIDE } from "../lib/photoPicker";
 import { SHRINK_TO } from "../lib/playerPhoto";
 
-beforeEach(() => { mockLaunch.mockReset(); mockManipulate.mockClear(); Object.values(mockCtx).forEach((f) => (f as jest.Mock).mockClear()); });
+beforeEach(() => { mockLaunch.mockReset(); mockManipulate.mockClear(); mockSave.mockClear(); Object.values(mockCtx).forEach((f) => (f as jest.Mock).mockClear()); });
 
 it("the system picker, no editing (no legacy iOS picker), no transcoding", async () => {
   mockLaunch.mockResolvedValue({ canceled: true });
@@ -55,10 +56,11 @@ it("the picked photo is decoded ONCE, downsampled while decoding to the working 
   expect(mockCtx.resize).not.toHaveBeenCalled();
   expect(p).toMatchObject({ uri: "file:///cache/out.jpg", width: 1600, height: 1200, temp: ["file:///cache/pick.heic", "file:///cache/out.jpg"] });
 });
-it("the crop: one decode of the working copy, the square, shrunk to 640", async () => {
+it("the crop: one decode of the working copy, the square, shrunk to 640, JPEG 0.90", async () => {
   const r = await cropPhoto({ uri: "file:///cache/work.jpg", width: 1600, height: 1200, temp: ["a", "file:///cache/work.jpg"] }, { originX: 200, originY: 0, width: 1200, height: 1200 });
   expect(mockManipulate).toHaveBeenCalledTimes(1);
   expect(mockCtx.crop).toHaveBeenCalledWith({ originX: 200, originY: 0, width: 1200, height: 1200 });
   expect(mockCtx.resize).toHaveBeenCalledWith({ width: 640, height: 640 });
+  expect(mockSave).toHaveBeenLastCalledWith({ format: "jpeg", compress: 0.9 });
   expect(r.temp).toEqual(["a", "file:///cache/work.jpg", "file:///cache/out.jpg"]);
 });
