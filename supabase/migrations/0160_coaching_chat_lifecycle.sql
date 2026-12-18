@@ -4,8 +4,8 @@
 --      rate limit, read state and unread counts; one Bell row per lesson chat and reader (updated, never piled up),
 --      push "You have a new message." (category messages); blocked authors hidden from the blocker; report a message
 --      (report_content kind 'lesson_message'); an administrator can hide one
---   B. a Lessons push preference (push_settings.lessons; set_push_preferences with four switches; the three-switch
---      version keeps working for the installed app)
+--   B. a Lessons push preference (push_settings.lessons; set_push_preferences with four switches and
+--      push_preferences_all to read them; the three-switch versions keep working for the installed app)
 --   C. coaching e-mails: a new coach application to MatchSlot, the decision to the applicant (admin_notifications kinds
 --      coach_application_submitted / coach_application_decision, with an immutable snapshot); claim_coach_emails
 --   D. lifecycle: a coach blocked, suspended or closing their account has every future lesson cancelled and each
@@ -241,8 +241,9 @@ begin
   execute replace(def, o2, n2);
 end $$;
 
-drop function if exists push_preferences();
-create function push_preferences(out messages boolean, out games boolean, out bookings boolean, out lessons boolean)
+-- the four switches in one read (push_preferences() keeps its three for installed apps: changing its result would also
+-- break re-applying 0124, which the migration suite proves)
+create or replace function push_preferences_all(out messages boolean, out games boolean, out bookings boolean, out lessons boolean)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
@@ -492,7 +493,7 @@ declare f text;
 begin
   foreach f in array array[
     'lesson_chat_send(uuid,text)', 'lesson_chat_messages(uuid,bigint,integer)', 'lesson_chat_read(uuid,bigint)', 'my_lesson_chats()',
-    'lesson_chat_unread()', 'admin_hide_lesson_message(uuid,text)', 'push_preferences()',
+    'lesson_chat_unread()', 'admin_hide_lesson_message(uuid,text)', 'push_preferences_all()',
     'set_push_preferences(boolean,boolean,boolean,boolean)', 'coach_search(text,text,text,text,numeric,text)', 'coach_public_profile(uuid)', 'lesson_photo_versions(uuid)'] loop
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);

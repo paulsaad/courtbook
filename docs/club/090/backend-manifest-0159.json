@@ -11,14 +11,14 @@
     },
     {
       "migration": "supabase/migrations/0160_coaching_chat_lifecycle.sql",
-      "sha256": "9dc9a1853cf170b4f8f5eab188ecf479231c6725588b396147d3b46d38103166",
+      "sha256": "7d3a488ba0f4111484443b71c0b00823494d82c4fa101880c518d18c774dcb5d",
       "preflight": "supabase/live/c090_0160_preflight.sql",
       "postcheck": "supabase/live/c090_0160_postcheck.sql",
       "authorize": "apply 0160 coaching chat and lifecycle on staging"
     },
     {
       "migration": "supabase/migrations/0161_s12_internal_helper_grants.sql",
-      "sha256": "4d276cea22e177a2de5124dc45f4370ec8c0cbef4b43c547a316ff9dec23855f",
+      "sha256": "543a09e5f6341d9ca19f3c504aa8d3604339ae204f0864b054f9b16474cee16b",
       "preflight": "supabase/live/c090_0161_preflight.sql",
       "postcheck": "supabase/live/c090_0161_postcheck.sql",
       "authorize": "apply 0161 s12 final hardening on staging"
@@ -26,6 +26,6 @@
   ],
   "schema": {
     "before": "26da266ce87d453a3919290507085281",
-    "after_local_build": "eb44f303dd98e5a92b945fdb3b2c80c0"
+    "after_local_build": "cd28453ee772c9ac547f7de3bf497c5f"
   }
 }
