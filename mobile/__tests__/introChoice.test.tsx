@@ -15,13 +15,13 @@ import { IntroChoice } from "../components/IntroChoice";
 beforeEach(() => { mockState.status = "signed-out"; for (const k of Object.keys(mockFlags)) delete mockFlags[k]; mockPush.mockReset(); });
 const show = async () => { const r = await render(<IntroChoice />); await act(async () => {}); return r; };
 
-it("first launch, signed out: the approved words, Player first and primary, Club Owner and sign-in present", async () => {
+it("first launch, signed out: the approved words, Player first and primary, Coach, Club Owner and sign-in present", async () => {
   await show();
   expect(screen.getByTestId("intro-choice")).toBeTruthy();
   expect(screen.getByText("MatchSlot")).toBeTruthy();
   expect(screen.getByText("FIND · BOOK · PLAY")).toBeTruthy();
   const buttons = screen.getAllByRole("button").map((b) => b.props.accessibilityLabel);
-  expect(buttons).toEqual(["Player", "Club Owner", "I already have an account · Sign in"]);
+  expect(buttons).toEqual(["Player", "Coach", "Club Owner", "I already have an account · Sign in"]);   // 18 Dec: three roles
   // no long explanations: the only text is the name, the tagline and the three buttons
   expect(screen.queryAllByText(/./).map((t) => t.props.children).filter((c) => typeof c === "string")).toEqual(
     expect.arrayContaining(["MatchSlot", "FIND · BOOK · PLAY"]));
@@ -29,6 +29,7 @@ it("first launch, signed out: the approved words, Player first and primary, Club
 
 it.each([
   ["Player", "intro-player", null],
+  ["Coach", "intro-coach", "/register-coach"],
   ["Club Owner", "intro-club-owner", "/register-club"],
   ["Sign in", "intro-sign-in", "/sign-in"],
 ])("%s closes it for good and opens its journey", async (_n, id, path) => {

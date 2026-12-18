@@ -1,0 +1,32 @@
+{
+  "_what": "Stage s11 after stage s10 (0154-0155, backend-manifest-0154.json, unchanged), three files, each applied on its own, byte for byte, with its own phrase, at the reviewed commit Paul names, after a verified backup at staging's stage, preflight before and postcheck after: 0156 push token possession hardening (P8f, Aux's finding on #510, 17 Dec); 0157 push events and section saves (18 Dec, Paul's overnight brief WS2-WS5): club-application submissions notify every MatchSlot administrator (Bell + push category 'account'), account alerts carry the application and club ids, decision emails keep an immutable snapshot of their decision, the club settings Location and Hours save through their own functions under the club row's lock, and the push sender is scheduled once a minute in the database (pg_cron + pg_net, Vault secrets push_send_url and push_cron_secret), inert while push_delivery is 'off' or the secrets are absent; 0158 the stage's final permission hardening (288 client functions), with the 18 Dec security correction after staging run #401: the tick queues a short-lived HMAC token instead of the secret, because pg_net's queue stays readable through platform grants the project cannot revoke. Nothing in this stage turns push on.",
+  "base": "0155",
+  "files": [
+    {
+      "migration": "supabase/migrations/0156_push_confirm_disabled_row.sql",
+      "sha256": "5ebe303441a268fd0f907c19965dc50449e55d8666bfc87534dbf46d809c96b6",
+      "preflight": "supabase/live/c090_0156_preflight.sql",
+      "postcheck": "supabase/live/c090_0156_postcheck.sql",
+      "authorize": "apply 0156 push token hardening on staging"
+    },
+    {
+      "migration": "supabase/migrations/0157_push_events_and_section_saves.sql",
+      "sha256": "a8957088ec177edb4162874c5d9d2cf8256dcedf82f01dff29d9b403eb94d7a8",
+      "preflight": "supabase/live/c090_0157_preflight.sql",
+      "postcheck": "supabase/live/c090_0157_postcheck.sql",
+      "authorize": "apply 0157 push events and section saves on staging"
+    },
+    {
+      "migration": "supabase/migrations/0158_s11_internal_helper_grants.sql",
+      "sha256": "f8022d0dafc08c582cd82b196532e0e2cbc9e8b9e00ea25c217062e24273a42a",
+      "preflight": "supabase/live/c090_0158_preflight.sql",
+      "postcheck": "supabase/live/c090_0158_postcheck.sql",
+      "authorize": "apply 0158 s11 final hardening on staging"
+    }
+  ],
+  "schema": {
+    "before": "2e41ca4c07d3cf065fdbbdcc6bab1107",
+    "after_local_build": "c36a051bf96d628685ab6358bbebdd45",
+    "after_0156_only": "4d54486d520c963155bb965801607b50"
+  }
+}

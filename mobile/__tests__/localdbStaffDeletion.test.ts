@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 jest.mock("../shared/signOutAll", () => ({ revokeAllSessions: async () => "ended" }));
-import { LocalDb, dbName, PEOPLE, U } from "./fixtures/localdb/pgrest";
+import { LocalDb, dbName, PEOPLE, U, applyReleaseStage } from "./fixtures/localdb/pgrest";
 import { closeMyAccount, CLOSE_MESSAGES } from "../lib/accountClosing";
 
 const TEMPLATE = dbName();
@@ -26,10 +26,7 @@ beforeAll(async () => {
   if (!TEMPLATE) return;
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);   // local auth shim
-  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0150_club_applications.sql"), "utf8"));
-  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0151_staff_account_deletion.sql"), "utf8"));
-  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0152_club_reports_policy.sql"), "utf8"));
-  await db.sql(readFileSync(join(__dirname, "../../supabase/migrations/0153_s9_internal_helper_grants.sql"), "utf8"));   // s9 hardening: every app call still works after it
+  await applyReleaseStage(db);   // 18 Dec: the whole release stage above s8 (s11: 0150–0158), from requirements.json
   await db.sql(`insert into deletion_worker (id, last_run_at) values (true, now()) on conflict (id) do update set last_run_at = now()`);
   await db.sql(`insert into auth.users (id, email) values ($1, 'co@club090.test') on conflict do nothing`, [CO]);
   await db.sql(`update auth.users set email_confirmed_at = now()`);

@@ -8,6 +8,16 @@ import { normalizePhone, waNumber } from "@/lib/phone";
 import { codeList, sportList } from "@/lib/labels";
 import { isMalformedId } from "@/lib/ids";
 import CoachReport from "./CoachReport";
+import Avatar from "@/components/Avatar";
+import { photoUrl } from "@/lib/playerPhoto/shared";
+import { usd } from "@/lib/coaching";
+
+/** 0160: the public profile's extra parts (offerings, qualifications, personal hours, town, photo). */
+type Pub = { profile_id: string; independent: boolean; town: string | null; photo_version: number | null;
+  offerings: { kind: string; sport: string; minutes: number; price_usd: number; capacity: number }[];
+  qualifications: { title: string; issuer: string | null; year: number | null }[];
+  hours: { weekday: number; start: string; end: string }[]; days_off: string[] };
+const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 type Card = { coach_id: string; name: string | null; sports: string[]; levels: string[]; price_usd: number; bio: string | null; whatsapp: string | null; clubs: { id: string; name: string; slug: string; timezone: string }[] };
 type Win = { day: string; start_time: string; end_time: string; source: string };
@@ -24,6 +34,8 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
   const { data } = loaded(cardRead, "this coach");
   const card = ((data ?? []) as Card[])[0];
   if (!card) notFound();
+  const { data: pubData } = loaded(await supabase.rpc("coach_public_profile", { p_coach: id }), "this coach");
+  const pub = (pubData ?? null) as Pub | null;
   const { data: sportRows } = loaded(await supabase.from("sports").select("code, name_en"), "this coach");   // the catalogue's names
   const sportNames = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((x) => [x.code, x.name_en]));
   const club = card.clubs.find((c) => c.slug === qClub) ?? card.clubs[0];
@@ -39,15 +51,40 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-28">
-      <Link href={club ? `/club/${club.slug}/coaches` : "/"} className="text-sm text-muted">‹ Coaches</Link>
+      <Link href={club ? `/club/${club.slug}/coaches` : "/coaches"} className="text-sm text-muted">‹ Coaches</Link>
       <div>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3"><h1 className="text-[28px] font-bold tracking-[-0.02em]">{card.name ?? "Coach"}</h1><span className="text-lg font-semibold">${Number(card.price_usd).toFixed(0)}/h</span></div>
-        <p className="text-sm text-muted">{sportList(card.sports, sportNames)}{card.levels.length ? ` · ${codeList(card.levels)}` : ""}</p>
+        <div className="flex items-center gap-3">
+          <Avatar name={card.name} src={pub?.photo_version ? photoUrl(pub.profile_id, pub.photo_version) : null} size={64} />
+          <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline justify-between gap-x-3"><h1 className="text-[28px] font-bold tracking-[-0.02em]">{card.name ?? "Coach"}</h1><span className="text-lg font-semibold">${Number(card.price_usd).toFixed(0)}/h</span></div></div>
+        </div>
+        <p className="mt-1 text-sm text-muted">{sportList(card.sports, sportNames)}{card.levels.length ? ` · ${codeList(card.levels)}` : ""}{pub?.town ? ` · ${pub.town}` : ""}{pub?.independent ? " · Independent coach" : ""}</p>
         {card.bio && <p className="mt-2">{card.bio}</p>}
         {card.clubs.length > 1 && (
           <div className="mt-3 flex gap-2">{card.clubs.map((c) => <Link key={c.id} href={`/coaches/${id}?club=${c.slug}`} className={`rounded-full border px-3 py-1 text-sm ${c.id === club?.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>)}</div>
         )}
       </div>
+
+      {pub && pub.offerings.length > 0 && (
+        <section className="rounded-2xl border border-grid bg-white p-4" data-testid="coach-offerings">
+          <h2 className="mb-2 font-medium">Lessons and prices</h2>
+          <ul className="divide-y divide-grid text-sm">{pub.offerings.map((o, i) => (
+            <li key={i} className="flex justify-between gap-3 py-2"><span>{o.kind === "group" ? `Group (up to ${o.capacity})` : "Individual"} · {sportNames.get(o.sport) ?? o.sport} · {o.minutes} min</span><b>{usd(o.price_usd)}{o.kind === "group" ? " per person" : ""}</b></li>))}</ul>
+        </section>
+      )}
+      {pub && pub.qualifications.length > 0 && (
+        <section className="rounded-2xl border border-grid bg-white p-4">
+          <h2 className="mb-2 font-medium">Qualifications</h2>
+          <ul className="list-disc pl-5 text-sm">{pub.qualifications.map((q, i) => <li key={i}>{q.title}{q.issuer ? `, ${q.issuer}` : ""}{q.year ? ` (${q.year})` : ""}</li>)}</ul>
+        </section>
+      )}
+      {!club && pub && pub.hours.length > 0 && (
+        <section className="rounded-2xl border border-grid bg-white p-4">
+          <h2 className="mb-2 font-medium">Usual hours</h2>
+          <ul className="text-sm">{pub.hours.map((h, i) => <li key={i}>{WEEK[h.weekday]} {h.start}–{h.end}</li>)}</ul>
+          {pub.days_off.length > 0 && <p className="mt-2 text-xs text-muted">Away: {pub.days_off.join(", ")}</p>}
+          <p className="mt-2 text-xs text-muted">Agree the exact time with the coach.</p>
+        </section>
+      )}
 
       {club && (
         <section className="rounded-2xl border border-grid bg-white p-4">

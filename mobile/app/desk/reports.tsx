@@ -1,3 +1,4 @@
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { useToday } from "../../lib/days";
 import { RefreshControl, ScrollView, TextInput, View } from "react-native";
@@ -104,6 +105,7 @@ function Reports() {
   if (!allowed) return <View style={{ padding: space.lg }}><Text>Reports are for the club's managers and owner.</Text></View>;
   const u = usage.data?.kind === "ok" ? usage.data.value : null;
   return (
+    <KeyboardAware>
     <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-reports" refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
       <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel="Period">
@@ -189,6 +191,7 @@ function Reports() {
         </>
       ) : null}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 

@@ -80,6 +80,17 @@ describe("where a notice opens (0115 booking notices, 5 Dec contract)", () => {
     expect(noticeHref({ match_id: null, booking_id: null, kind: "club_application", application_id: "a1b2" })).toBe("/for-clubs/applications#application-a1b2");
     expect(noticeHref({ match_id: null, booking_id: null, kind: "club_application", application_id: null })).toBe("/for-clubs/applications");
     expect(noticeHref({ match_id: null, kind: "club_application" })).toBe("/for-clubs/applications");
+    // 0157: administrators' "New club application to review" opens that application's review page
+    expect(noticeHref({ match_id: null, booking_id: null, kind: "club_application_submitted", application_id: "a1b2" })).toBe("/admin/applications/a1b2");
+    expect(noticeHref({ match_id: null, kind: "club_application_submitted", application_id: null })).toBe("/admin/applications");
+    // 0159: coaching notices
+    expect(noticeHref({ match_id: null, kind: "coach_application_submitted", coach_application_id: "c1" })).toBe("/admin/coach-applications?open=c1");
+    expect(noticeHref({ match_id: null, kind: "coach_application" })).toBe("/coach/apply");
+    expect(noticeHref({ match_id: null, kind: "lesson_update", lesson_id: "l1" })).toBe("/lessons");
+    expect(noticeHref({ match_id: null, kind: "lesson_cancelled", lesson_id: "l1" })).toBe("/lessons");
+    expect(noticeHref({ match_id: null, kind: "lesson_left", lesson_id: "l1" })).toBe("/coach/workspace?tab=calendar");
+    expect(noticeHref({ match_id: null, kind: "lesson_booking_unlinked", lesson_id: "l1" })).toBe("/coach/workspace?tab=calendar");
+    expect(noticeHref({ match_id: null, kind: "lesson_message", lesson_id: "l1" })).toBe("/lessons/l1");
   });
   it("the list links a club-cancelled booking notice to the booking", () => {
     render(<ActivityList initial={[{ id: "x", kind: "booking_cancelled", match_id: null, booking_id: "b9", body: "Batroun Club cancelled your booking for Mon 07 Dec, 10:00.", created_at: "2026-12-05T10:00:00Z", read_at: null }]} />);

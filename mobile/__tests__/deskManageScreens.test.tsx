@@ -5,6 +5,7 @@
  */
 type Row = Record<string, unknown>;
 const mockDb = {
+  hold: {} as Partial<Record<string, Promise<void>>>,   // 18 Dec: an rpc held open until the test releases it
   courts: [] as Row[], rules: [] as Row[],
   club: { name: "نادي الأرز Cedars", description: "", arrival_notes: "", address: "طرابلس، شارع المعرض", has_parking: false, has_changing_rooms: false, has_showers: false,
     has_equipment_rental: false, has_cafe: false, has_floodlights: false, has_drinking_water: false, contact_phone: "+961 6 123 456", contact_email: "",
@@ -40,7 +41,7 @@ jest.mock("../lib/supabase", () => {
     update: (row: Row) => ({ eq: (_c: string, id: unknown) => ({ select: async () => { mockDb.calls.push({ fn: `update:${t}`, args: { id, ...row } });
       const k = mockDb.courts.find((x) => x.id === id); if (k) Object.assign(k, row); return { data: k ? [{ id }] : [], error: null }; } }) }),
   });
-  return { supabase: { from, rpc: async (fn: string, args: Row) => { mockDb.calls.push({ fn, args }); return answer(fn, null); } } };
+  return { supabase: { from, rpc: async (fn: string, args: Row) => { mockDb.calls.push({ fn, args }); if (mockDb.hold[fn]) await mockDb.hold[fn]; return answer(fn, null); } } };
 });
 
 import { Alert } from "react-native";
@@ -56,7 +57,7 @@ let alert: jest.SpyInstance;
 beforeEach(() => {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mockDb.courts = [{ id: "k-1", club_id: "club-1", name: "Court 1", sport: "padel", surface: null, active: true, sort: 1 }];
-  mockDb.rules = []; mockDb.calls = []; mockDb.refuse = {};
+  mockDb.rules = []; mockDb.calls = []; mockDb.refuse = {}; mockDb.hold = {};
   mockDb.onb = [{ state: "approved", item: "courts", required: true, ok: true, detail: null }];
   mockDesk.club.rank = "owner";
   alert = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => { const b = (buttons ?? []).find((x) => x.style !== "cancel"); b?.onPress?.(); });
@@ -132,34 +133,108 @@ it("Club information: venue keeps Arabic text exactly; the map point and booking
   expect(calls("set_club_venue")[0]).toMatchObject({ p_club: "club-1", p_description: "ملاعب بادل مغطاة", p_address: "طرابلس، شارع المعرض", p_parking: true, p_showers: false });
   await press("info-set-point");
   await press("fake-map-pick");
-  expect(calls("update_club_settings")[0]).toEqual({ p_club: "club-1", p_open: "08:00:00", p_close: "23:00:00", p_slot: 30, p_min: 60, p_max: 120, p_cutoff: 24, p_hold: 10,
-    p_window: 14, p_location: null, p_town: "town-1", p_lat: 34.4367, p_lng: 35.8497 });
+  // s11 (0157): each section through its own call; the server keeps the other section's current values
+  expect(calls("set_club_location")[0]).toEqual({ p_club: "club-1", p_location: null, p_town: "town-1", p_lat: 34.4367, p_lng: 35.8497 });
   await press("info-slot-60");
   await fireEvent.changeText(screen.getByTestId("info-max"), "180");
   await press("info-save-rules");
-  expect(calls("update_club_settings")[1]).toMatchObject({ p_slot: 60, p_min: 60, p_max: 180, p_cutoff: 24, p_town: "town-1", p_open: "08:00:00" });
+  expect(calls("set_club_hours")[0]).toEqual({ p_club: "club-1", p_open: "08:00:00", p_close: "23:00:00", p_slot: 60, p_min: 60, p_max: 180, p_cutoff: 24, p_hold: 10, p_window: 14 });
+  expect(calls("update_club_settings")).toHaveLength(0);
   mockDb.refuse.set_club_contact = { message: 'new row for relation "clubs" violates check constraint "clubs_contact_phone_check"', code: "23514" };
   await fireEvent.changeText(screen.getByTestId("info-phone"), "12");
   await press("info-save-contact");
   expect(screen.getByTestId("info-outcome-contact").props.children).toBe("Check the phone number and e-mail.");
 });
 
+it("18 Dec (the website's shared-save defect): each section keeps its own result, marks its own unsaved edits, and names what it saves", async () => {
+  await render(wrap(<ClubInfo />));
+  await screen.findByTestId("desk-club-info");
+  expect(screen.getByText("Save description and facilities")).toBeTruthy();
+  expect(screen.getByText("Save contact")).toBeTruthy();
+  expect(screen.getByText("Save booking rules")).toBeTruthy();
+  expect(screen.queryByText("Unsaved changes in this section.")).toBeNull();
+  await fireEvent.changeText(screen.getByTestId("info-phone"), "+961 6 999 999");
+  expect(screen.getByTestId("info-unsaved-contact")).toBeTruthy();
+  expect(screen.queryByTestId("info-unsaved-venue")).toBeNull();
+  expect(screen.queryByTestId("info-unsaved-rules")).toBeNull();
+  await press("info-fac-parking");
+  await press("info-save-venue");
+  expect(calls("set_club_venue")).toHaveLength(1);
+  expect(calls("set_club_contact")).toHaveLength(0);                             // the contact's edit is not saved by the venue's Save
+  mockDb.refuse.set_club_contact = { message: 'new row for relation "clubs" violates check constraint "clubs_contact_phone_check"', code: "23514" };
+  await press("info-save-contact");
+  expect(screen.getByTestId("info-outcome-contact").props.children).toBe("Check the phone number and e-mail.");
+  expect(screen.getByTestId("info-outcome-venue")).toBeTruthy();                // the venue's own result stays
+  await fireEvent.changeText(screen.getByTestId("info-phone"), "+961 6 999 998");
+  expect(screen.queryByTestId("info-outcome-contact")).toBeNull();               // editing clears that section's old result only
+  expect(screen.getByTestId("info-outcome-venue")).toBeTruthy();
+});
+
+it("18 Dec: a save in one section never discards another section's unsaved edits (the form is not rebuilt)", async () => {
+  await render(wrap(<ClubInfo />));
+  await screen.findByTestId("desk-club-info");
+  await fireEvent.changeText(screen.getByTestId("info-phone"), "+961 6 555 555");
+  await fireEvent.changeText(screen.getByTestId("info-max"), "150");
+  await press("info-fac-parking");
+  await press("info-save-venue");                                                // saves, then the club is read again
+  await act(async () => {});
+  expect(screen.getByTestId("info-phone").props.value).toBe("+961 6 555 555");   // still there
+  expect(screen.getByTestId("info-max").props.value).toBe("150");
+  expect(screen.getByTestId("info-unsaved-contact")).toBeTruthy();
+  expect(screen.getByTestId("info-outcome-venue")).toBeTruthy();                // "Saved." stays visible
+});
+
+it("18 Dec: Prices keeps an unsaved price through a background refresh (e.g. returning to the app), and shows Saved. after saving", async () => {
+  await render(wrap(<Prices />));
+  await screen.findByTestId("prices-none");
+  await fireEvent.changeText(screen.getByTestId("price-base"), "25");
+  await act(async () => { await qc.invalidateQueries(); });
+  await act(async () => {});
+  expect(screen.getByTestId("price-base").props.value).toBe("25");
+  await press("prices-save");
+  await act(async () => {});
+  expect(calls("set_club_base_prices")).toHaveLength(1);
+  expect(screen.getByTestId("prices-outcome").props.children).toBe("Saved.");
+});
+
+it("18 Dec: two saves never overlap (the rules and the map point both rewrite the club's settings)", async () => {
+  await render(wrap(<ClubInfo />));
+  await screen.findByTestId("desk-club-info");
+  let release!: () => void;
+  mockDb.hold.set_club_hours = new Promise<void>((r) => { release = r; });
+  await press("info-slot-60");
+  await fireEvent.press(screen.getByTestId("info-save-rules"));                 // held open
+  await act(async () => {});
+  await fireEvent.press(screen.getByTestId("info-set-point"));                  // disabled while the rules save runs
+  await fireEvent.press(screen.getByTestId("info-save-contact"));
+  await act(async () => {});
+  expect(screen.queryByTestId("fake-map-pick")).toBeNull();
+  expect(calls("set_club_hours")).toHaveLength(1);
+  expect(calls("set_club_location")).toHaveLength(0);
+  expect(calls("set_club_contact")).toHaveLength(0);
+  await act(async () => { release(); });
+  await act(async () => {});
+  await press("info-set-point");
+  await press("fake-map-pick");
+  expect(calls("set_club_location")).toHaveLength(1);
+});
+
 it("Paul 16 Dec: cancellation notice 0-168 hours, checked on the phone and by the server (0152), in plain words", async () => {
   await render(wrap(<ClubInfo />));
   await screen.findByTestId("desk-club-info");
-  const before = calls("update_club_settings").length;
+  const before = calls("set_club_hours").length;
   await fireEvent.changeText(screen.getByTestId("info-cutoff"), "169");
   await press("info-save-rules");
-  expect(calls("update_club_settings")).toHaveLength(before);                    // never sent
+  expect(calls("set_club_hours")).toHaveLength(before);                    // never sent
   expect(screen.getByTestId("info-outcome-rules").props.children).toBe("The cancellation notice must be between 0 and 168 hours (7 days).");
   await fireEvent.changeText(screen.getByTestId("info-cutoff"), "168");
   await press("info-save-rules");
-  expect(calls("update_club_settings").at(-1)).toMatchObject({ p_cutoff: 168 });
+  expect(calls("set_club_hours").at(-1)).toMatchObject({ p_cutoff: 168 });
   await fireEvent.changeText(screen.getByTestId("info-cutoff"), "0");
   await press("info-save-rules");
-  expect(calls("update_club_settings").at(-1)).toMatchObject({ p_cutoff: 0 });
+  expect(calls("set_club_hours").at(-1)).toMatchObject({ p_cutoff: 0 });
   // an older phone's value refused by the server's own check: the same words, never the database's
-  mockDb.refuse.update_club_settings = { message: 'new row for relation "clubs" violates check constraint "clubs_cancel_cutoff_hours_max"', code: "23514" };
+  mockDb.refuse.set_club_hours = { message: 'new row for relation "clubs" violates check constraint "clubs_cancel_cutoff_hours_max"', code: "23514" };
   await fireEvent.changeText(screen.getByTestId("info-cutoff"), "48");
   await press("info-save-rules");
   expect(screen.getByTestId("info-outcome-rules").props.children).toBe("The cancellation notice must be between 0 and 168 hours (7 days).");

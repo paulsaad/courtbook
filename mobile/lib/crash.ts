@@ -82,6 +82,8 @@ export const ROUTE_SEGMENTS = new Set([
   "desk", "overview", "calendar", "find", "more", "walk-in", "close", "closure", "money", "reports", "settings", "hours", "staff-close", "team", "join",
   // 16 Dec: self-service club registration
   "register-club", "club-applications", "club-info", "prices",
+  // 18 Dec: independent coaching (the coach workspace, lessons, clients, a player's lessons)
+  "register-coach", "coach-ws", "today", "clients", "coach-lesson", "coach-client", "my-lessons", "lesson-chat",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -89,6 +91,8 @@ export const API_SEGMENTS = new Set([
   // tables
   "bookings", "club_media", "clubs", "courts", "match_messages", "matches", "notifications", "payment_attempts", "payments", "price_rules",
   "profiles", "sports", "towns",
+  // 18 Dec: coaching tables read through RLS (Main's s12, 0159)
+  "coaches", "coach_offerings", "coach_qualifications", "coach_clients", "coach_clubs", "lessons", "lesson_participants", "availability_rules", "availability_exceptions",
   // 0.9.0 club workspace: the desk table read and the website's desk functions (lib/desk/source.ts), and Main's new ones
   "blocks", "block_series", "club_staff", "desk_bookings", "club_booking_contacts", "club_courts_free_now", "staff_book_req",
   "desk_request_outcome", "desk_withdraw_request", "club_cancel_booking", "mark_no_show", "quote_move", "move_booking_priced",
@@ -120,17 +124,23 @@ export const API_SEGMENTS = new Set([
   // coaches in the app (30 Nov)
   "coach_availability", "coach_card", "coaches_directory",
   // profile pictures in the app (B3, 2 Dec): names of database functions only, never an image or a player
-  "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "accept_photo_rules", "unread_notice_count", "mark_notices_read_for", "my_coach_id", "player_photo", "remove_player_photo",
+  "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "accept_photo_rules", "photo_rules_accepted", "unread_notice_count", "mark_notices_read_for", "my_coach_id", "player_photo", "remove_player_photo",
   // notification read state and the Messages inbox (Main's contract, #199, 5 Dec night)
   "unread_notice_counts", "mark_conversation_read", "mark_notices_read_v", "my_conversations", "conversation_messages",
   // 0.8.0 push (CONTRACT-080 §3): names only, never a token, installation id or secret
-  "register_push_device", "forget_push_device", "confirm_push_token", "push_preferences", "set_push_preferences",
+  "register_push_device", "forget_push_device", "confirm_push_token", "push_preferences", "push_preferences_all", "set_push_preferences",
   // M1 (0.8.0, CONTRACT-080 §1): the player's own bookings through owner-only functions
   "my_booking", "my_postable_bookings", "my_booking_payment", "my_bookings_money", "my_booking_by_token",
   // 16 Dec: self-service club registration (0150, #511: the one backend shared with the website)
   "my_club_applications", "my_club_application", "club_application_save", "club_application_submit", "club_application_withdraw", "claimable_clubs",
   // 16 Dec: club management from the phone (existing owner functions) + publish (0150)
-  "set_club_base_prices", "set_club_venue", "set_club_contact", "club_set_published", "update_club_settings",
+  "set_club_base_prices", "set_club_venue", "set_club_contact", "club_set_published", "update_club_settings", "set_club_hours", "set_club_location",
+  // 18 Dec: independent coaching (lib/coach/contract.ts on Main's s12, #516 0159)
+  "my_coach_application", "submit_coach_application", "withdraw_coach_application", "save_coach_offering", "remove_coach_offering",
+  "save_coach_qualification", "remove_coach_qualification", "set_coach_hours", "set_coach_day", "save_coach_client", "archive_coach_client",
+  "coach_client_link_code", "accept_coach_client_link", "create_lesson", "update_lesson", "cancel_lesson", "add_lesson_participant",
+  "remove_lesson_participant", "set_lesson_payment", "set_lesson_attendance", "coach_revenue", "my_lessons",
+  "coach_search", "lesson_chat_messages", "lesson_chat_send", "lesson_chat_read", "my_lesson_chats", "lesson_chat_unread", "lesson_photo_versions",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 

@@ -288,7 +288,12 @@ jobs:
           set -euo pipefail
           rv=$(npx expo-updates runtimeversion:resolve --platform ios | jq -r .runtimeVersion)
           eas update:list --branch "$CHANNEL" --limit 50 --json --non-interactive > "$RUNNER_TEMP/updates.json"
-          node ../.github/scripts/ota-order-check.mjs "$RUNNER_TEMP/updates.json" "$rv"
+          # 17 Dec night (run #76): update:list gives no time and a reformatted message; each candidate group's own
+          # update:view gives its publication time and commit (ota-order-check.mjs header). Group IDs are UUIDs only.
+          views="$RUNNER_TEMP/update-views"; mkdir -p "$views"
+          if ! groups=$(node ../.github/scripts/ota-order-check.mjs --groups "$RUNNER_TEMP/updates.json" "$rv"); then echo "$groups"; exit 1; fi
+          for g in $groups; do eas update:view "$g" --json > "$views/$g.json"; done
+          node ../.github/scripts/ota-order-check.mjs "$RUNNER_TEMP/updates.json" "$rv" "$views"
       - name: Publish
         if: inputs.action == 'publish'
         env:

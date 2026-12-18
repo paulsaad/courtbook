@@ -31,6 +31,8 @@ export const ANDROID_CHANNELS = [
   { id: "messages", name: "Messages", description: "New messages in your game chats." },
   { id: "games", name: "Games", description: "Join requests and changes to games you organise or play in." },
   { id: "bookings", name: "Bookings", description: "Confirmations, changes and cancellations of your court bookings." },
+  { id: "account", name: "Account", description: "Decisions on your club or coach application, and new applications for MatchSlot's team." },
+  { id: "lessons", name: "Lessons", description: "New, changed and cancelled coaching lessons." },
 ] as const;
 const BADGE_TASK = "matchslot-badge-sync";
 
