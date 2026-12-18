@@ -6,6 +6,47 @@
 -- nothing here re-grants; restated in the hardening's form, which the stage rule reads); then the closing
 -- check: the functions a client role can execute are EXACTLY s10's 286 plus 0157's two section saves (set_club_location,
 -- set_club_hours) = 288. No BEGIN or COMMIT of its own (applied with psql -1).
+--
+-- Security correction (18 Dec, staging run #401, forward-only; 0157 is applied and is not changed): 0157's tick queued
+-- GET requests whose Authorization header was the reusable CRON_SECRET, and relied on revoking client access to pg_net's
+-- queue. On managed Supabase that cannot work: net.http_request_queue, net._http_response and schema net are owned by
+-- the platform role (supabase_admin), which granted their privileges (to PUBLIC among others), and a grant can only be
+-- revoked by its grantor; staging reported "no privileges could be revoked" and the postcheck stopped. So the secret
+-- must never be queued. From here the tick queues a short-lived proof instead:
+--   Authorization: Bearer v1.<unix seconds>.<hex HMAC-SHA256(key = the Vault secret, "matchslot-push-send.<seconds>")>
+-- The website (src/lib/push/tickToken.ts) accepts it within 120 s. A reader of the queue learns nothing of the secret
+-- and can at most ask the sender to run now, which the schedule does every minute anyway. HMAC is computed with
+-- Postgres's built-in sha256() (RFC 2104), so no extension and no search_path dependency. Same signature, owner,
+-- settings and grants as 0157's (create or replace keeps them; 0157's revoke from all roles stands, restated below).
+
+create or replace function push_send_tick() returns text
+language plpgsql security definer set search_path = public as $$
+declare url text; secret text; k bytea; ipad bytea; opad bytea; i int; epoch bigint; token text;
+begin
+  if not push_delivery_on() then return 'off'; end if;
+  if to_regnamespace('net') is null or to_regclass('vault.decrypted_secrets') is null then return 'not_available'; end if;
+  execute 'select (select decrypted_secret from vault.decrypted_secrets where name = ''push_send_url''),
+                  (select decrypted_secret from vault.decrypted_secrets where name = ''push_cron_secret'')' into url, secret;
+  if url is null or secret is null or length(secret) < 32 or url !~ '^https://[^/?#]+/api/internal/push/send$' then
+    return 'not_configured';
+  end if;
+  -- HMAC-SHA256 (RFC 2104): keys longer than the 64-byte block are hashed first, then zero-padded to the block
+  k := convert_to(secret, 'UTF8');
+  if length(k) > 64 then k := sha256(k); end if;
+  k := k || decode(repeat('00', 64 - length(k)), 'hex');
+  ipad := k; opad := k;
+  for i in 0..63 loop
+    ipad := set_byte(ipad, i, get_byte(k, i) # 54);
+    opad := set_byte(opad, i, get_byte(k, i) # 92);
+  end loop;
+  epoch := floor(extract(epoch from clock_timestamp()))::bigint;
+  token := 'v1.' || epoch || '.' ||
+           encode(sha256(opad || sha256(ipad || convert_to('matchslot-push-send.' || epoch, 'UTF8'))), 'hex');
+  execute 'select net.http_get(url := $1, headers := jsonb_build_object(''authorization'', ''Bearer '' || $2), timeout_milliseconds := 55000)'
+    using url, token;
+  return 'called';
+end $$;
+revoke all on function push_send_tick() from public, anon, authenticated, service_role;
 
 revoke execute on function club_app_notify_admins() from public, anon, authenticated;
 revoke execute on function push_send_tick() from public, anon, authenticated;

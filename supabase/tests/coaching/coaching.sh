@@ -26,6 +26,7 @@
 # CONTROL=nolock     create_lesson checks the booking without locking it  -> K18 must FAIL
 # CONTROL=hidepaid   revenue counts payments of active rows only (old)    -> K19 must FAIL
 # CONTROL=lessonfirst update_lesson locks the lesson before the booking     -> K18b must FAIL
+# CONTROL=pgcrypto   the link code uses pgcrypto's digest() again (old 0159) -> K20 must FAIL (pgcrypto is in extensions)
 #   PSQL="sudo -u postgres psql" bash supabase/tests/coaching/coaching.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -34,6 +35,10 @@ PSQL=${PSQL:-psql}; T=coach_q; SRC=${SRC:-club090}
   || { echo "needs $SRC at stage s9 (S9=1 bash supabase/tests/club090/build.sh)"; exit 2; }
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "cannot copy $SRC"; exit 2; }
 [ -n "${KEEP:-}" ] || trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
+# As on Supabase (18 Dec): pgcrypto lives in schema extensions, which functions with search_path = public do not see.
+# Locally it was in public, which hid 0159's digest()/gen_random_bytes() calls; every suite after this runs as staging does.
+$PSQL -X -q -d $T -v ON_ERROR_STOP=1 -c "create schema if not exists extensions; alter extension pgcrypto set schema extensions" >/dev/null \
+  || { echo "cannot move pgcrypto to schema extensions"; exit 2; }
 for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[01]_*.sql; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/coach.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/coach.err; exit 2; }
 done
@@ -47,6 +52,7 @@ db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 [ "${CONTROL:-}" = nolock ] && mutate_fn $T 'create_lesson(text,text,timestamp with time zone,integer,integer,uuid,text,uuid,uuid[],numeric,text)' \
   "  if p_booking is not null then perform 1 from bookings where id = p_booking for share; end if;" ""
 [ "${CONTROL:-}" = hidepaid ] && mutate_fn $T 'coach_revenue(date,date)' "coalesce(sum(paid_usd), 0)," "coalesce(sum(paid_usd) filter (where active), 0),"
+[ "${CONTROL:-}" = pgcrypto ] && mutate_fn $T 'coach_client_link_code(uuid)' "encode(sha256(convert_to(code, 'UTF8')), 'hex')" "encode(digest(code, 'sha256'), 'hex')"
 [ "${CONTROL:-}" = lessonfirst ] && mutate_fn $T 'update_lesson(uuid,integer,timestamp with time zone,integer,integer,uuid,text,uuid,text)' \
   "  perform 1 from bookings where id in (cur, p_booking) order by id for share;
   select * into l from lessons where id = p_lesson and coach_id = me for update;" "  select * into l from lessons where id = p_lesson and coach_id = me for update;

@@ -51,7 +51,7 @@ STAGE_OK = re.compile(r"(\d+) applied, last (\d{4}_[a-z0-9_]+\.sql)")
 # blobs cannot. .github/tests/staging-backup-proof-090.py recomputes the digest from the tree under test, so any change to
 # these files fails CI until this constant is changed in the same reviewed change.
 IMPLEMENTATION_FILES = ['.github/certs/supabase-ca.crt', '.github/scripts/backup-restore-precheck.py', '.github/scripts/backup-target.py', '.github/scripts/db-security-detail.sql', '.github/scripts/db-security-restore.sql', '.github/scripts/db-snapshot.sql', '.github/scripts/live-ca-check.sh', '.github/workflows/db-backup.yml']
-IMPLEMENTATION_DIGEST = "f09b80fdab407715832b14a1a65ad62cd04e089a5f5a3e9c60c0b07e01b5d154"
+IMPLEMENTATION_DIGEST = "d487e80c98d88754ccfae857444f1b653e240f19368ea02e9c8765a348015dcc"
 KEEP_BRANCHES = {"int/pilot-26nov-staging", "ops/080-staging-preflight", "ops/staging-backup-keep", "main"}
 
 

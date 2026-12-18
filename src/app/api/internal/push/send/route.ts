@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { bearerMatches } from "@/lib/deletion/request";
+import { tickTokenMatches } from "@/lib/push/tickToken";
 import { report } from "@/lib/report";
 import { runPushSender, type PushDb } from "@/lib/push/sender";
 import type { Post } from "@/lib/push/expo";
 import { finishPushCheckIn, runHealthy, startPushCheckIn } from "@/lib/push/monitor";
 
 /**
- * 0124: the push sender (plan §3.6). GET with Authorization: Bearer CRON_SECRET, called once a minute by the
+ * 0124: the push sender (plan §3.6). GET with Authorization: Bearer CRON_SECRET, or (0158) the short-lived HMAC token the
+ * database's tick sends instead of the secret (src/lib/push/tickToken.ts), called once a minute by the
  * DATABASE's schedule (0157: pg_cron job 'matchslot-push-send' -> push_send_tick() -> pg_net), which calls only while the
  * database's push_delivery is 'on' and Vault holds push_send_url and push_cron_secret (the same value as CRON_SECRET).
  * Not in vercel.json: Vercel's per-minute schedules need a paid plan (docs/notifications/PUSH-SENDER.md).
@@ -19,7 +21,10 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  const auth = bearerMatches(request.headers.get("authorization"), process.env.CRON_SECRET);
+  const header = request.headers.get("authorization");
+  let auth = bearerMatches(header, process.env.CRON_SECRET);
+  // 0158: the database's tick sends a short-lived HMAC token (src/lib/push/tickToken.ts), never the secret itself
+  if (auth === "no" && tickTokenMatches(header, process.env.CRON_SECRET, Math.floor(Date.now() / 1000)) === "ok") auth = "ok";
   if (auth === "unset") return NextResponse.json({ error: "not_configured" }, { status: 503 });
   if (auth === "no") return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (process.env.PUSH_ENABLED !== "1") return NextResponse.json({ skipped: "disabled" });

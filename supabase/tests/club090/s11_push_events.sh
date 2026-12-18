@@ -17,6 +17,7 @@
 # CONTROL=noadmins    no administrators' notice on submission (as 0156)                     -> E1 must FAIL
 # CONTROL=sharedsave  set_club_location writes the hours the page last saw (stale)          -> E7 must FAIL
 # CONTROL=leaky       the account text names the club                                       -> E5 must FAIL
+# CONTROL=oldtick     0157's tick, the secret in the queued header (before 0158's fix)      -> E9b must FAIL
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/s11_push_events.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -62,6 +63,11 @@ as "$ADM" "select admin_decide_club_application('$A5', 'request_changes', 'Add t
 for f in supabase/migrations/0157_*.sql supabase/migrations/0158_*.sql; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/s11.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/s11.err; exit 2; }
 done
+# CONTROL=oldtick: 0157's tick (the secret in the queued header) instead of 0158's -> E9b must FAIL
+[ "${CONTROL:-}" = oldtick ] && { awk '/^create or replace function push_send_tick\(\)/,/^end \$\$;/' supabase/migrations/0157_*.sql \
+  | $PSQL -X -q -d $T -v ON_ERROR_STOP=1 >/dev/null || { echo "control oldtick not applied"; exit 2; }
+  [ "$(db "select prosrc like '%http_get%' and prosrc not like '%matchslot-push-send.%' from pg_proc where proname = 'push_send_tick'")" = t ] \
+    && mut_ok "push_send_tick is 0157's (the secret in the header)"; }
 # the 0157 postcheck's decision-email row, as staging will run it (that row alone: staging_meta is not here)
 PC=$(grep "^union all select 'decision emails" supabase/live/c090_0157_postcheck.sql | sed 's/^union all //' \
      | $PSQL -X -At -d $T -F '|' -c "set default_transaction_read_only = on" -f - 2>&1)
@@ -157,19 +163,35 @@ ok "E8 the schedule tick: off while delivery is off; does nothing without pg_net
 
 # ---- E9: the tick's call, with stand-ins for pg_net and Vault (this test database has neither; staging's postcheck
 #      proves the real schedule): no secrets -> not_configured; a URL that is not the sender route -> not_configured;
-#      both right -> one GET to the route with the bearer header, 'called'
+#      both right -> one GET to the route with a short-lived HMAC token (0158), never the secret, 'called'
 db "create schema net; create table net.calls (url text, headers jsonb, timeout int);
     create function net.http_get(url text, headers jsonb, timeout_milliseconds int) returns bigint language sql as
       'insert into net.calls values (url, headers, timeout_milliseconds) returning 1::bigint';
     create schema vault; create table vault.decrypted_secrets (name text, decrypted_secret text)" >/dev/null
 T4=$(db "select push_send_tick()")
-db "insert into vault.decrypted_secrets values ('push_send_url', 'https://evil.example/steal'), ('push_cron_secret', 's3cret-test')" >/dev/null
+SEC=s3cret-test-0123456789abcdef0123456789ab     # 40 characters (the tick refuses a secret under 32)
+db "insert into vault.decrypted_secrets values ('push_send_url', 'https://evil.example/steal'), ('push_cron_secret', '$SEC')" >/dev/null
 T5=$(db "select push_send_tick()")
 db "update vault.decrypted_secrets set decrypted_secret = 'https://staging.matchslot.app/api/internal/push/send' where name = 'push_send_url'" >/dev/null
 T6=$(db "select push_send_tick()")
-CALLS=$(db "select count(*) || '|' || min(url) || '|' || min(headers->>'authorization') || '|' || min(timeout) from net.calls")
-ok "E9 the tick: not_configured without secrets or with a foreign URL; with both, one GET to the sender route with the bearer secret" \
-   "$( [ "$T4/$T5/$T6" = "not_configured/not_configured/called" ] && [ "$CALLS" = "1|https://staging.matchslot.app/api/internal/push/send|Bearer s3cret-test|55000" ] && echo yes)" "$T4/$T5/$T6; $CALLS"
+CALLS=$(db "select count(*) || '|' || min(url) || '|' || min(timeout) from net.calls")
+HDR=$(db "select headers->>'authorization' from net.calls")
+# the website's own check (src/lib/push/tickToken.ts logic, Node's HMAC: an implementation independent of the SQL one)
+vfy() { node -e '
+  const [h, s] = process.argv.slice(1); const m = /^Bearer v1\.(\d{9,12})\.([0-9a-f]{64})$/.exec(h);
+  if (!m) { console.log("malformed"); process.exit(); }
+  const mac = require("crypto").createHmac("sha256", s).update("matchslot-push-send." + m[1]).digest("hex");
+  console.log(mac === m[2] && Math.abs(Date.now() / 1000 - Number(m[1])) <= 120 ? "valid" : "invalid");' "$1" "$2"; }
+V1=$(vfy "$HDR" "$SEC"); V0=$(vfy "$HDR" "another-secret-0123456789abcdef01234567")
+ok "E9 the tick: not_configured without secrets, with a foreign URL or a short secret; with both, one GET to the sender route" \
+   "$( [ "$T4/$T5/$T6" = "not_configured/not_configured/called" ] && [ "$CALLS" = "1|https://staging.matchslot.app/api/internal/push/send|55000" ] && echo yes)" "$T4/$T5/$T6; $CALLS"
+ok "E9b 0158: the queued header is a fresh HMAC token the website accepts, never the secret (staging run #401: pg_net's queue is readable by PUBLIC on Supabase)" \
+   "$( echo "$HDR" | grep -qF "$SEC" || { [ "$V1" = valid ] && [ "$V0" = invalid ] && echo yes; })" "$HDR | $V1 / $V0"
+# a key longer than SHA-256's 64-byte block is hashed first (RFC 2104): the website must agree
+LONG=$(printf 'L%.0s' $(seq 80))
+db "update vault.decrypted_secrets set decrypted_secret = '$LONG' where name = 'push_cron_secret'; delete from net.calls" >/dev/null
+db "select push_send_tick()" >/dev/null; HDR2=$(db "select headers->>'authorization' from net.calls")
+ok "E9c an 80-character secret (longer than the HMAC block) gives a token the website accepts" "$( [ "$(vfy "$HDR2" "$LONG")" = valid ] && echo yes)" "$HDR2"
 
 echo "summary: $pass PASS, $fail FAIL"
 [ $fail = 0 ] && echo "S11 PUSH EVENTS: PASS" || echo "S11 PUSH EVENTS: FAIL"

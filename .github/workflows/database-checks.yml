@@ -72,6 +72,23 @@ jobs:
             if bash "supabase/tests/$s"; then echo "::endgroup::"; echo "PASS $s"; else echo "::endgroup::"; echo "::error::FAIL $s"; fail=1; fi
           done < supabase/tests/ci-suites.txt
           exit $fail
+  backup-dump-rehearsal:
+    # Staging backup #38 (18 Dec): the CLI 3.2.0 dump scripts (verbatim fixtures) on stages 0158-0161 built like staging;
+    # without --keep-comments the restored function code differs from 0159 on (reproduced), with it every check is equal.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the runner's local PostgreSQL
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: Let the postgres OS user read the checkout
+        run: d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+      - name: Stage s9 build (club090)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: S9=1 bash supabase/tests/club090/build.sh club090 > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+      - name: CLI dump rehearsal at 0158, 0159, 0160, 0161 (default mode reproduces #38; --keep-comments restores equal)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash supabase/tests/ops/cli_dump_rehearsal.sh 2>/tmp/dump-warnings.log
   browser-journeys:
     # The staff calendar and a new player's first booking in Chrome against this commit's website, built for the runner's own scratch database behind
     # PostgREST (supabase/tests/web_e2e/run.sh). Never reaches staging or live: the website is built with the

@@ -26,6 +26,18 @@ describe("/api/internal/push/send (0124 sender route)", () => {
     expect((await GET("Bearer nope")).status).toBe(401);
     expect(run).not.toHaveBeenCalled();
   });
+  it("0158: the database tick's HMAC token is accepted when fresh, refused when stale, forged or for another secret", async () => {
+    const { tickTokenMac } = await import("@/lib/push/tickToken");
+    process.env.CRON_SECRET = SECRET; process.env.PUSH_ENABLED = "0";
+    const now = Math.floor(Date.now() / 1000);
+    const tok = (e: number, k = SECRET) => `Bearer v1.${e}.${tickTokenMac(k, e)}`;
+    expect(await (await GET(tok(now))).json()).toEqual({ skipped: "disabled" });          // authorized, then the kill switch
+    expect((await GET(tok(now - 121))).status).toBe(401);                                 // older than the window
+    expect((await GET(tok(now + 121))).status).toBe(401);                                 // from the future
+    expect((await GET(tok(now, "t".repeat(40)))).status).toBe(401);                       // signed with another secret
+    expect((await GET(`Bearer v1.${now}.${"0".repeat(64)}`)).status).toBe(401);           // forged
+    expect(run).not.toHaveBeenCalled();
+  });
   it("the kill switch: PUSH_ENABLED off answers skipped and sends nothing", async () => {
     process.env.CRON_SECRET = SECRET; process.env.PUSH_ENABLED = "0"; process.env.EXPO_ACCESS_TOKEN = "x";
     expect(await (await GET(`Bearer ${SECRET}`)).json()).toEqual({ skipped: "disabled" });

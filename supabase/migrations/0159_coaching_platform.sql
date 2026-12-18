@@ -381,11 +381,14 @@ revoke all on coach_link_attempts from anon, authenticated;
 
 create or replace function coach_client_link_code(p_id uuid) returns text
 language plpgsql security definer set search_path = public as $$
-declare me uuid := my_coach_id(); alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; b bytea := gen_random_bytes(10); code text := ''; i int;
+-- built-ins only (18 Dec): on Supabase pgcrypto lives in schema extensions, which search_path = public does not see;
+-- gen_random_uuid() is Postgres's own strong random source and sha256() its own hash (no extension needed)
+declare me uuid := my_coach_id(); alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        b bytea := sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')); code text := ''; i int;
 begin
   if me is null or not coach_can_work(me) then raise exception 'not_a_coach'; end if;
   for i in 0..9 loop code := code || substr(alphabet, 1 + (get_byte(b, i) % 32), 1); end loop;
-  update coach_clients set link_code = encode(digest(code, 'sha256'), 'hex'), link_expires_at = now() + interval '72 hours'
+  update coach_clients set link_code = encode(sha256(convert_to(code, 'UTF8')), 'hex'), link_expires_at = now() + interval '72 hours'
    where id = p_id and coach_id = me and profile_id is null and archived_at is null;
   if not found then raise exception 'not_found'; end if;
   return code;
@@ -404,7 +407,7 @@ begin
   if (select count(*) from coach_link_attempts where profile_id = me and at > now() - interval '1 hour') >= 5 then
     raise exception 'link_rate_limited';
   end if;
-  h := encode(digest(upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')), 'sha256'), 'hex');
+  h := encode(sha256(convert_to(upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')), 'UTF8')), 'hex');
   select * into c from coach_clients where link_code = h and link_expires_at > now() and archived_at is null for update;
   if not found or exists (select 1 from coaches where id = c.coach_id and profile_id = me) then
     insert into coach_link_attempts (profile_id) values (me);
