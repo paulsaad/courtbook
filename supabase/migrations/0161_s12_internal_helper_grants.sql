@@ -3,7 +3,7 @@
 -- hardening whose revokes are exactly the recorded list and whose strict closing check names every client function).
 -- The 15 internal functions 0159 and 0160 add lose EXECUTE for public, anon and authenticated (each file already
 -- revokes them; restated in the hardening's form); claim_coach_emails stays the server's (service role). Then the closing
--- check: the functions a client role can execute are EXACTLY s11's 288 plus s12's 37 = 325.
+-- check: the functions a client role can execute are EXACTLY s11's 288 plus s12's 38 = 326.
 -- No BEGIN or COMMIT of its own (applied with psql -1).
 
 revoke execute on function claim_coach_emails(integer) from public, anon, authenticated;
@@ -295,6 +295,7 @@ declare internal text[] := array['claim_coach_emails(integer)',
     'protect_profile_roles()',
     'push_health()',
     'push_preferences()',
+    'push_preferences_all()',
     'quote_move(uuid,uuid,timestamp with time zone,timestamp with time zone)',
     'quote_price(uuid,timestamp with time zone,timestamp with time zone)',
     'quote_prices(jsonb)',
