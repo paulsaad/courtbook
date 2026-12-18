@@ -44,7 +44,10 @@ export type Lesson = {
 };
 export type Client = { id: string; name: string; phone: string | null; linked: boolean; notes: string | null; upcoming: number; unpaid_cents: number; last_lesson: string | null };
 export type ClientDetail = Client & { history: (Lesson & { mine: Participant })[] };
-export type Revenue = { earned_cents: number; paid_cents: number; unpaid_cents: number; lessons: number; by_day: { day: string; earned_cents: number; paid_cents: number }[] };
+/** s12 (1fb29326): paid = COLLECTED on the period's lessons, even those cancelled since or with a participant removed
+ *  (collected_cancelled is that part); earned, unpaid and lessons count active rows only. */
+export type Revenue = { earned_cents: number; paid_cents: number; unpaid_cents: number; unpaid_count: number; collected_cancelled_cents: number; lessons: number;
+  by_day: { day: string; earned_cents: number; paid_cents: number }[] };
 export type MyLesson = { id: string; start: string; minutes: number; kind: LessonKind; sport: string; coach_name: string; coach_id: string; place: string | null;
   status: "scheduled" | "cancelled"; price_cents: number; paid_cents: number };
 export type HourRule = { weekday: number; start: string; end: string };   // weekday 0 = Monday … 6 = Sunday (availability_rules)
@@ -56,7 +59,17 @@ export const WORDS: Record<string, string> = {
   coach_levels_required: "Choose the levels you coach.",
   coach_town_required: "Choose your town.",
   coach_bio_too_long: "Keep the description under 1,000 characters.",
-  coach_whatsapp_required: "Enter a WhatsApp number (digits, with the country code).",
+  coach_whatsapp_invalid: "Enter a WhatsApp number with digits only and the country code, or leave it empty.",
+  email_not_confirmed: "Confirm your e-mail address first: open the link we sent you, then try again.",
+  link_rate_limited: "Too many wrong codes. Wait an hour, then try again.",
+  link_already: "You're already linked to this coach.",
+  blocked: "This can't be done: one of you has blocked the other.",
+  chat_closed: "This lesson's chat has closed.",
+  rules_not_accepted: "Accept the community rules first (Profile).",
+  message_not_allowed: "You can't send messages in this chat.",
+  slow_down: "You're sending messages too fast. Wait a moment.",
+  bad_message: "Write a message of up to 1,000 characters.",
+  account_suspended: "Your account is suspended.",
   coach_price_invalid: "Enter a price between 0 and 1,000 USD.",
   coach_declaration_required: "Tick the declaration to send.",
   coach_application_open: "You already have an application in review.",
@@ -211,14 +224,15 @@ export function missing(f: CoachFields): Missing[] {
   if (!f.sports.length) m.push("sports");
   if (!f.levels.length) m.push("levels");
   if (!f.town_id) m.push("town");
-  if (!/^\+?[0-9]{7,15}$/.test(f.whatsapp.replace(/[^0-9+]/g, ""))) m.push("whatsapp");
+  // s12 (1fb29326): WhatsApp is optional; when given, digits with the country code
+  if (f.whatsapp.trim() && !/^\+?[0-9]{7,15}$/.test(f.whatsapp.replace(/[\s()-]/g, ""))) m.push("whatsapp");
   if (f.price_cents != null && (f.price_cents < 0 || f.price_cents > 100000)) m.push("price");
   if (f.bio.trim().length > 1000) m.push("bio");
   if (!f.declaration) m.push("declaration");
   return m;
 }
 export const MISSING_TEXT: Record<Missing, string> = {
-  sports: "At least one sport", levels: "The levels you coach", town: "Your town", whatsapp: "A WhatsApp number with the country code",
+  sports: "At least one sport", levels: "The levels you coach", town: "Your town", whatsapp: "A valid WhatsApp number (or none)",
   price: "A price between $0 and $1,000", bio: "A description under 1,000 characters", declaration: "The declaration",
 };
 export const DECLARATION_TEXT = "I confirm the details are true, that I am 18 or older, that I hold the qualifications I list, and that MatchSlot may check them and contact me.";
@@ -318,12 +332,19 @@ export const saveClient = (id: string | null, f: { name: string; phone: string; 
 export const archiveClient = (id: string, archived: boolean, c?: RpcClient) => call((k) => k.rpc("archive_coach_client", { p_id: id, p_archived: archived }), () => null, c);
 /** An 8-character code (7 days) the client enters in their app to see their lessons with this coach. */
 export const linkCode = (id: string, c?: RpcClient) => call((k) => k.rpc("coach_client_link_code", { p_id: id }), (d) => s(one(d)), c);
-export const acceptLink = (code: string, c?: RpcClient) => call((k) => k.rpc("accept_coach_client_link", { p_code: code.trim().toUpperCase() }), () => null, c);
+/** s12 (1fb29326): 10 characters (A–Z without I and O, digits 2–9), any case, 72 h. A wrong or expired code is ANSWERED
+ *  ({error: "link_invalid"}, so it can be counted), not raised; the coach's name comes back on success. */
+export const LINK_CODE = /^[A-HJ-NP-Z2-9]{10}$/;
+export const acceptLink = (code: string, c?: RpcClient) => call((k) => k.rpc("accept_coach_client_link", { p_code: code.replace(/\s/g, "").toUpperCase() }), (d): { coach: string } => {
+  const o = obj(one(d));
+  if (typeof o.error === "string") throw new Error(o.error);
+  return { coach: typeof o.coach === "string" ? o.coach : "your coach" };
+}, c);
 
 // ---------------------------------------------------------------- money (the server's totals; the chart from the same lessons)
 export async function readRevenue(from: string, to: string, db: Db = client): Promise<Done<Revenue>> {
   const t = await call((k) => k.rpc("coach_revenue", { p_from: from, p_to: to }), (d) => { const o = obj(one(d)); return { earned_cents: toCents(o.earned_usd), paid_cents: toCents(o.paid_usd),
-    unpaid_cents: toCents(o.unpaid_usd), lessons: n(o.lessons) }; }, db);
+    unpaid_cents: toCents(o.unpaid_usd), unpaid_count: n(o.unpaid_count ?? 0), collected_cancelled_cents: toCents(o.collected_cancelled_usd ?? 0), lessons: n(o.lessons) }; }, db);
   if (!t.ok) return t;
   const l = await readLessons(from, to, db);
   if (!l.ok) return l;
@@ -376,3 +397,26 @@ export function hoursProblem(rules: HourRule[]): string | null {
   }
   return null;
 }
+
+// ---------------------------------------------------------------- lesson chat (s12 0160)
+export type ChatMessage = { id: string; seq: number; author_id: string; author_name: string; mine: boolean; from_coach: boolean; body: string; created_at: string };
+export type LessonChat = { lesson_id: string; starts_at: string; sport: string; coach_name: string; am_coach: boolean; last_at: string | null; last_body: string | null; unread: number; open: boolean };
+export const chatMessages = (lesson: string, after = 0, c?: RpcClient) =>
+  call((k) => k.rpc("lesson_chat_messages", { p_lesson: lesson, p_after: after, p_limit: 100 }), (d) => arr(d ?? []).map((x): ChatMessage => {
+    const o = obj(x);
+    return { id: s(o.id), seq: n(o.seq), author_id: s(o.author_id), author_name: (o.author_name as string | null) ?? "Former member", mine: o.mine === true, from_coach: o.from_coach === true, body: s(o.body), created_at: s(o.created_at) };
+  }), c);
+export const chatSend = (lesson: string, body: string, c?: RpcClient) => call((k) => k.rpc("lesson_chat_send", { p_lesson: lesson, p_body: body.trim() }), (d) => s(one(d)), c);
+export const chatRead = (lesson: string, seq: number, c?: RpcClient) => call((k) => k.rpc("lesson_chat_read", { p_lesson: lesson, p_seq: seq }), () => null, c);
+export const myLessonChats = (c?: RpcClient) => call((k) => k.rpc("my_lesson_chats", {}), (d) => arr(d ?? []).map((x): LessonChat => {
+  const o = obj(x);
+  return { lesson_id: s(o.lesson_id), starts_at: s(o.starts_at), sport: s(o.sport), coach_name: (o.coach_name as string | null) ?? "Coach", am_coach: o.am_coach === true,
+    last_at: sn(o.last_at), last_body: sn(o.last_body), unread: n(o.unread ?? 0), open: o.open === true };
+}), c);
+export const lessonChatUnread = (c?: RpcClient) => call((k) => k.rpc("lesson_chat_unread", {}), (d) => n(one(d) ?? 0), c);
+export const lessonPhotoVersions = (lesson: string, c?: RpcClient) =>
+  call((k) => k.rpc("lesson_photo_versions", { p_lesson: lesson }), (d) => new Map(arr(d ?? []).map((x) => { const o = obj(x); return [s(o.profile_id), n(o.version)] as const; })), c);
+export const CHAT_MAX = 1000;
+export const lessonChatKey = (lesson: string) => ["lesson-chat", lesson] as const;
+export const lessonChatsKey = ["lesson-chats"] as const;
+export const lessonUnreadKey = ["lesson-chat-unread"] as const;

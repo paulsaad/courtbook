@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { Linking, ScrollView, Share, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "../../components/Text";
@@ -8,7 +8,7 @@ import { Field, Group } from "../../components/desk/form";
 import { Card, SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
 import { LessonRow } from "../../components/coach/LessonRow";
-import { readClient, saveClient, usd } from "../../lib/coach/contract";
+import { linkCode, readClient, saveClient, usd } from "../../lib/coach/contract";
 import { color, space } from "../../lib/theme";
 
 /** One client: contact, private notes, totals, upcoming lessons and history (with this coach only). */
@@ -52,6 +52,7 @@ export default function ClientDetail() {
           <Button variant="secondary" label="Edit" onPress={() => setEdit({ name: c.name, phone: c.phone ?? "", notes: c.notes ?? "" })} testID="client-edit" />
         </Card>
       )}
+      {!c.linked ? <LinkInvite clientId={c.id} name={c.name} /> : null}
       <Button label="New lesson with this client" onPress={() => router.push({ pathname: "/coach-lesson/edit", params: { client: c.id } })} testID="client-new-lesson" />
       <SectionTitle>Upcoming</SectionTitle>
       {upcoming.length ? upcoming.map((l) => <LessonRow key={l.id} l={l} showDate />) : <Card><Text variant="secondary">No lessons ahead.</Text></Card>}
@@ -63,5 +64,33 @@ export default function ClientDetail() {
         </View>
       )) : <Card><Text variant="secondary">No past lessons.</Text></Card>}
     </ScrollView>
+  );
+}
+
+/**
+ * 18 Dec (WS1, s12): link this client to their MatchSlot account, so they see their lessons, their own payments and the
+ * lesson chat. A 10-character code, valid 72 hours; a new code replaces the previous one (the server keeps only a hash).
+ */
+function LinkInvite({ clientId, name }: { clientId: string; name: string }) {
+  const [code, setCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const get = async () => {
+    setBusy(true); setProblem(null);
+    try { const r = await linkCode(clientId); if (r.ok) setCode(r.value); else setProblem(r.text); } finally { setBusy(false); }
+  };
+  const message = (c: string) => `Hi ${name}, to see our lessons in MatchSlot: open Profile → My lessons → "Link with your coach" and enter ${c}. The code works for 3 days.`;
+  return (
+    <Card>
+      <Text variant="label">Link to their MatchSlot account</Text>
+      <Text variant="secondary">They then see their lessons and payments, and can message you about a lesson.</Text>
+      {code ? <>
+        <Text variant="title" selectable accessibilityLabel={`Code ${code.split("").join(" ")}`} testID="client-link-code">{code}</Text>
+        <Text variant="caption">Valid for 72 hours. A new code replaces this one.</Text>
+        <Button label="Send the code" onPress={() => void Share.share({ message: message(code) })} testID="client-link-share" />
+      </> : null}
+      {problem ? <Text accessibilityRole="alert" style={{ color: color.danger }} testID="client-link-problem">{problem}</Text> : null}
+      <Button variant="secondary" label={code ? "Get a new code" : "Get a link code"} busy={busy} onPress={() => void get()} testID="client-link-get" />
+    </Card>
   );
 }

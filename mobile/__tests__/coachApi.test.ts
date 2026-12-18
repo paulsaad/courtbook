@@ -37,9 +37,10 @@ describe("what still has to be filled before sending (0159 coach_application_cle
     expect(missing({ ...full(), price_cents: null })).toEqual([]);
   });
   it("an empty one lists everything required, in the screen's order", () =>
-    expect(missing(emptyFields())).toEqual(["sports", "levels", "town", "whatsapp", "declaration"]));
-  it("WhatsApp: 7–15 digits, spaces allowed; price $0–$1,000; bio under 1,000", () => {
+    expect(missing(emptyFields())).toEqual(["sports", "levels", "town", "declaration"]));   // s12: WhatsApp optional
+  it("WhatsApp optional, else 7–15 digits, spaces allowed; price $0–$1,000; bio under 1,000", () => {
     expect(missing({ ...full(), whatsapp: "12" })).toEqual(["whatsapp"]);
+    expect(missing({ ...full(), whatsapp: "" })).toEqual([]);
     expect(missing({ ...full(), price_cents: 100001 })).toEqual(["price"]);
     expect(missing({ ...full(), bio: "x".repeat(1001) })).toEqual(["bio"]);
   });

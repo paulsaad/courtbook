@@ -83,7 +83,7 @@ export const ROUTE_SEGMENTS = new Set([
   // 16 Dec: self-service club registration
   "register-club", "club-applications", "club-info", "prices",
   // 18 Dec: independent coaching (the coach workspace, lessons, clients, a player's lessons)
-  "register-coach", "coach-ws", "today", "clients", "coach-lesson", "coach-client", "my-lessons",
+  "register-coach", "coach-ws", "today", "clients", "coach-lesson", "coach-client", "my-lessons", "lesson-chat",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -140,6 +140,7 @@ export const API_SEGMENTS = new Set([
   "save_coach_qualification", "remove_coach_qualification", "set_coach_hours", "set_coach_day", "save_coach_client", "archive_coach_client",
   "coach_client_link_code", "accept_coach_client_link", "create_lesson", "update_lesson", "cancel_lesson", "add_lesson_participant",
   "remove_lesson_participant", "set_lesson_payment", "set_lesson_attendance", "coach_revenue", "my_lessons",
+  "coach_search", "lesson_chat_messages", "lesson_chat_send", "lesson_chat_read", "my_lesson_chats", "lesson_chat_unread", "lesson_photo_versions",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 

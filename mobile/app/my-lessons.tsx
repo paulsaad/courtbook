@@ -1,6 +1,9 @@
-import { RefreshControl, ScrollView } from "react-native";
+import { useState } from "react";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button } from "../components/Button";
+import { Field } from "../components/desk/form";
 import { hhmm } from "@shared/time";
 import { usePullRefresh } from "../lib/pullRefresh";
 import { Text } from "../components/Text";
@@ -10,7 +13,7 @@ import { SignInPrompt } from "../components/SignInPrompt";
 import { TZ } from "../components/coach/LessonRow";
 import { useSession } from "../lib/session";
 import { useSportName } from "../lib/sportNames";
-import { readMyLessons, usd } from "../lib/coach/contract";
+import { acceptLink, lessonChatsKey, LINK_CODE, readMyLessons, usd } from "../lib/coach/contract";
 import { color, space } from "../lib/theme";
 
 /** A player's coaching lessons: when, where, with whom, and what they still owe the coach (their own figures only). */
@@ -31,8 +34,10 @@ export default function MyLessons() {
       <Text variant="label">{new Date(l.start).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })} · {hhmm(l.start, TZ)}</Text>
       <Text>{sport(l.sport)} · {l.kind === "group" ? "Group lesson" : "Lesson"} with <Text style={{ color: color.cedar }} onPress={() => router.push({ pathname: "/coaches/[id]", params: { id: l.coach_id } })}>{l.coach_name}</Text></Text>
       {l.place ? <Text variant="secondary">{l.place}</Text> : null}
-      {l.status === "cancelled" ? <Text style={{ color: color.danger }}>Cancelled by the coach</Text>
+      {l.status === "cancelled" ? <Text style={{ color: color.danger }}>Cancelled</Text>
         : <Text variant="caption">{usd(l.price_cents)}{l.paid_cents >= l.price_cents ? " · paid" : l.paid_cents ? ` · ${usd(l.paid_cents)} paid` : " · to pay the coach"}</Text>}
+      {/* the lesson chat stays readable after the lesson; the server says when it is closed for new messages */}
+      <Button variant="secondary" label="Message the coach" onPress={() => router.push({ pathname: "/lesson-chat/[id]", params: { id: l.id } })} testID={`my-lesson-chat-${l.id}`} />
     </Card>
   );
   return (
@@ -40,10 +45,39 @@ export default function MyLessons() {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: "My lessons" }} />
       {q.isPending ? <Loading label="Loading your lessons" /> : q.isError ? <Card><Text>Couldn&apos;t load your lessons. Pull to try again.</Text></Card> : <>
+        <LinkWithCoach onLinked={() => void q.refetch()} />
         <SectionTitle>Upcoming</SectionTitle>
         {ahead.length ? ahead.map(row) : <Card><Text variant="secondary" testID="my-lessons-none">No lessons ahead. Find a coach in Coaches.</Text></Card>}
         {before.length ? <><SectionTitle>Past</SectionTitle>{before.slice(0, 30).map(row)}</> : null}
       </>}
     </ScrollView>
+  );
+}
+
+/** 18 Dec (WS1, s12): the code a coach gives (10 characters, 72 h) links this account to their client record. */
+function LinkWithCoach({ onLinked }: { onLinked: () => void }) {
+  const qc = useQueryClient();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ ok: boolean; text: string } | null>(null);
+  const clean = code.replace(/\s/g, "").toUpperCase();
+  const send = async () => {
+    if (!LINK_CODE.test(clean)) { setOut({ ok: false, text: "The code has 10 letters and digits. Check it and try again." }); return; }
+    setBusy(true); setOut(null);
+    try {
+      const r = await acceptLink(clean);
+      if (r.ok) { setOut({ ok: true, text: `Linked with ${r.value.coach}. Your lessons with them appear here.` }); setCode(""); onLinked(); void qc.invalidateQueries({ queryKey: lessonChatsKey }); }
+      else setOut({ ok: false, text: r.text });
+    } finally { setBusy(false); }
+  };
+  return (
+    <Card>
+      <Text variant="label">Link with your coach</Text>
+      <View style={{ gap: 6 }}>
+        <Field label="Code from your coach" value={code} onChangeText={(t) => { setCode(t); setOut(null); }} autoCapitalize="characters" autoCorrect={false} maxLength={14} testID="link-code" />
+        {out ? <Text accessibilityRole={out.ok ? undefined : "alert"} style={{ color: out.ok ? color.cedarDeep : color.danger }} testID="link-out">{out.text}</Text> : null}
+        <Button variant="secondary" label="Link" busy={busy} disabled={!clean} onPress={() => void send()} testID="link-send" />
+      </View>
+    </Card>
   );
 }

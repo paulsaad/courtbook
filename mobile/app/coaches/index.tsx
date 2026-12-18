@@ -9,7 +9,8 @@ import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
 import { nameOf, useSports } from "../../lib/sports";
-import { NO_FILTER, OFFLINE_BODY, coachesAt, filterCoaches, groupCoaches, priceLine, sportsLine, useCoaches, type CoachEntry, type CoachFilter } from "../../lib/coaches";
+import { NO_FILTER, OFFLINE_BODY, coachesAt, filterCoaches, groupCoaches, priceLine, sportsLine, useCoaches, useCoachSearch, type CoachEntry, type CoachFilter } from "../../lib/coaches";
+import { Avatar } from "../../components/Avatar";
 import { Chip } from "../../components/Chip";
 import { Field } from "../../components/desk/form";
 import { color, font, radius, space, TOUCH, elevation } from "../../lib/theme";
@@ -25,13 +26,18 @@ export default function Coaches() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const { club } = useLocalSearchParams<{ club?: string }>();
-  const q = useCoaches({ signedIn });
+  // s12: the whole directory from coach_search (one row per coach, photo, starting price); a club's own list stays on
+  // coaches_directory. Before s12 (no coach_search) the directory answers as before.
+  const search = useCoachSearch({ signedIn, enabled: !club });
+  const dir = useCoaches({ signedIn });
+  const useSearch = !club && !search.isError;
+  const q = useSearch ? search : dir;
   const pull = usePullRefresh(() => q.refetch());
   const sports = useSports();
-  const rows = coachesAt(q.data, club);
+  const rows = coachesAt(dir.data, club);
   const clubName = club ? rows[0]?.club_name ?? undefined : undefined;
   const [f, setF] = useState<CoachFilter>(NO_FILTER);
-  const all = useMemo(() => groupCoaches(rows), [rows]);
+  const all = useMemo(() => (useSearch ? search.data ?? [] : groupCoaches(rows)), [useSearch, search.data, rows]);
   const shown = useMemo(() => filterCoaches(all, f), [all, f]);
   const filtered = f !== NO_FILTER && JSON.stringify(f) !== JSON.stringify(NO_FILTER);
   const offered = useMemo(() => [...new Set(all.flatMap((c) => c.sports))], [all]);
@@ -61,6 +67,7 @@ export default function Coaches() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
             {LEVELS.map((l) => <Chip key={l.code} label={l.label} selected={f.level === l.code} onPress={() => setF({ ...f, level: f.level === l.code ? null : l.code })} testID={`coach-f-level-${l.code}`} />)}
             {club ? null : KINDS.map((k) => <Chip key={k.code} label={k.label} selected={f.kind === k.code} onPress={() => setF({ ...f, kind: f.kind === k.code ? "all" : k.code })} testID={`coach-f-kind-${k.code}`} />)}
+            {all.some((c) => c.group_lessons) ? <Chip label="Group lessons" selected={!!f.group} onPress={() => setF({ ...f, group: !f.group })} testID="coach-f-group" /> : null}
             {PRICES.map((p) => <Chip key={p} label={`Up to $${p}`} selected={f.maxPrice === p} onPress={() => setF({ ...f, maxPrice: f.maxPrice === p ? null : p })} testID={`coach-f-price-${p}`} />)}
           </ScrollView>
           {filtered ? <Pressable accessibilityRole="button" onPress={() => setF(NO_FILTER)} hitSlop={8} testID="coach-f-clear"><Text style={styles.clear}>Clear filters · {shown.length} of {all.length}</Text></Pressable> : null}
@@ -86,13 +93,14 @@ const PRICES = [20, 30, 50];
 export function CoachListRow({ c, sportsText }: { c: CoachEntry; sportsText: string }) {
   const name = c.name ?? "Coach";
   const place = c.places.length > 2 ? `${c.places.slice(0, 2).join(" · ")} +${c.places.length - 2}` : c.places.join(" · ") || (c.town ?? "");
-  const price = priceLine(c.price_usd);
+  const price = c.from_usd != null ? `From $${Number(c.from_usd).toFixed(0)}` : priceLine(c.price_usd);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${sportsText}, ${place}, ${price.replace("/h", " an hour")}`}
                accessibilityHint="Opens the coach"
                onPress={() => router.push({ pathname: "/coaches/[id]", params: c.club_id ? { id: c.coach_id, club: c.club_id } : { id: c.coach_id } })}
                style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]} testID={`coach-${c.coach_id}`}>
-      <View style={styles.avatar}><Text style={styles.initial}>{initials(name)}</Text></View>
+      {c.profile_id ? <Avatar id={c.profile_id} name={name} version={c.photo_version} size={44} />
+        : <View style={styles.avatar}><Text style={styles.initial}>{initials(name)}</Text></View>}
       <View style={styles.middle}>
         <Text style={styles.name}>{name}</Text>
         {sportsText ? <Text variant="secondary">{sportsText}</Text> : null}

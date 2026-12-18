@@ -91,6 +91,7 @@ export default function LessonDetail() {
         </Card>
       ))}
       {msg ? <Text accessibilityRole={msg.ok ? undefined : "alert"} style={{ color: msg.ok ? color.cedarDeep : color.danger }} testID="lesson-msg">{msg.text}</Text> : null}
+      <Button variant="secondary" label="Message the players" onPress={() => router.push({ pathname: "/lesson-chat/[id]", params: { id: l.id } })} testID="lesson-chat-open" />
       {!cancelled && !past ? <>
         <Button variant="secondary" label="Change time, place or people" onPress={() => router.push({ pathname: "/coach-lesson/edit", params: { id: l.id } })} testID="lesson-change" />
         <Button variant="secondary" label="Cancel the lesson" busy={busy === "cancel"} onPress={onCancel} testID="lesson-cancel" />
