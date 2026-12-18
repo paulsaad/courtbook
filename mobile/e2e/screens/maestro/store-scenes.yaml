@@ -31,3 +31,21 @@ appId: app.matchslot.mobile.staging
 - openLink: "matchslot-staging://profile"
 - extendedWaitUntil: { visible: "Edit profile", timeout: 20000, optional: true }
 - takeScreenshot: shots/store/${DEVICE}/13-profile
+# 0.9.1 (18 Dec): coaching and profile photos. Extra inputs: E2E_COACH (a listed staging test coach), E2E_LESSON (a lesson
+# of the test account with chat open). The account must have a profile photo (genuine, consented; never a real
+# stranger's) and the coach a photo. Not executed yet.
+- openLink: "matchslot-staging://coaches"
+- extendedWaitUntil: { visible: "Search by name or town", timeout: 20000 }
+- takeScreenshot: shots/store/${DEVICE}/20-coaches
+- openLink: "matchslot-staging://coaches/${E2E_COACH}"
+- extendedWaitUntil: { visible: "Lessons", timeout: 20000, optional: true }
+- takeScreenshot: shots/store/${DEVICE}/21-coach-profile
+- openLink: "matchslot-staging://my-lessons"
+- extendedWaitUntil: { visible: "Upcoming", timeout: 20000, optional: true }
+- takeScreenshot: shots/store/${DEVICE}/22-my-lessons
+- openLink: "matchslot-staging://lesson-chat/${E2E_LESSON}"
+- extendedWaitUntil: { visible: { id: "lesson-chat-send" }, timeout: 20000, optional: true }
+- takeScreenshot: shots/store/${DEVICE}/23-lesson-chat
+- openLink: "matchslot-staging://profile"
+- extendedWaitUntil: { visible: "Coach workspace", timeout: 20000, optional: true }
+- takeScreenshot: shots/store/${DEVICE}/24-profile-photo
