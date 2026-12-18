@@ -184,10 +184,10 @@ describe("reading", () => {
 describe("Profile: add, change, remove", () => {
   const mine = (v: number | null) => mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo_version" ? { data: v, error: null } : fn === "my_photo" ? { data: [{ state: v == null ? "none" : "approved", approved_version: v, pending_version: null, declined_version: null, declined_at: null }], error: null } : { data: null, error: null }));
 
-  it("no photo: 'Choose a photo' only; no explanatory paragraph (device test 5 Dec: minimal sheet; 18 Dec wording)", async () => {
+  it("no photo: 'Add photo' only; no explanatory paragraph (device test 5 Dec: minimal sheet; 18 Dec wording)", async () => {
     mine(null);
     await render(wrap(<ProfilePhotoActions userId="me" pick={jest.fn()} deps={deps} />));
-    expect(await screen.findByText(PHOTO_TEXT.choose)).toBeTruthy();
+    expect(await screen.findByText(PHOTO_TEXT.add)).toBeTruthy();
     expect(screen.queryByText(PHOTO_TEXT.remove)).toBeNull();
     for (const t of [PHOTO_TEXT.whoChecked, PHOTO_TEXT.who, PHOTO_TEXT.rules]) expect(screen.queryByText(t)).toBeNull();
   });

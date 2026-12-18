@@ -20,6 +20,17 @@ import { cameraInBinary } from "../lib/photoSwitch";
 import { CAMERA_REFUSED } from "../components/ProfilePhoto";
 
 describe("crop geometry", () => {
+  it("18 Dec: zoom never cuts less than the stored 256 px (no blurry photo), up to 4×", () => {
+    const { maxZoomFor, MIN_CUT, clampView: cv, rectOf: ro } = require("../lib/photoCrop");
+    expect(maxZoomFor(1600, 1200)).toBe(4);                      // 4:3 working copy: 300 px at 4×
+    expect(maxZoomFor(1600, 900)).toBeCloseTo(900 / 256, 5);    // 16:9: capped at 3.52×
+    expect(maxZoomFor(1600, 720)).toBeCloseTo(720 / 256, 5);    // 20:9
+    expect(maxZoomFor(200, 200)).toBe(1);                         // a small photo: no zoom
+    for (const [w, h] of [[1600, 1200], [1600, 900], [1600, 720], [900, 1600], [300, 300]]) {
+      const v = cv({ z: 99, tx: 0, ty: 0 }, 300, w, h);
+      expect(ro(v, 300, w, h).width).toBeGreaterThanOrEqual(Math.min(MIN_CUT, w, h) - 1e-6);
+    }
+  });
   const V = 300, w = 4000, h = 3000;   // a landscape photo, upright
   it("at rest: the centre square of the short side", () => {
     expect(rectOf({ z: 1, tx: 0, ty: 0 }, V, w, h)).toEqual({ originX: 500, originY: 0, width: 3000, height: 3000 });
@@ -93,12 +104,16 @@ describe("the photo sheet: rules, crop, send, shown at once", () => {
     await waitFor(() => expect(pickRaw).toHaveBeenCalledTimes(2));
   });
 
-  it("rules not accepted (18 Dec photo UX): one line and 'Agree and choose a photo' in the sheet, no dialog; the tap records the rules once, then the picker opens", async () => {
+  it("rules not accepted (18 Dec, Paul's wording): two short lines, 'Photo rules' a link, the button 'Add photo'; no dialog; the tap records the rules once, then the picker opens", async () => {
     const alert = jest.spyOn(Alert, "alert");
     const rulesRpc = jest.fn(async () => ({ error: null }));
     const { send, pickRaw } = setup({ rules: false, rulesRpc });
-    await waitFor(() => screen.getByText(PHOTO_TEXT.agreeAndChoose));
-    expect(screen.getByText(PHOTO_TEXT.rules)).toBeTruthy();
+    await waitFor(() => screen.getByTestId("photo-rules-line"));
+    expect(screen.getByText(PHOTO_TEXT.firstLine)).toBeTruthy();
+    expect(PHOTO_TEXT.firstLine).toBe("Use a photo suitable for everyone to see.");
+    expect(`${PHOTO_TEXT.consentLead}${PHOTO_TEXT.fullRules}.`).toBe("By adding a photo, you agree to our Photo rules.");
+    expect(screen.getByTestId("photo-rules-more").props.accessibilityRole).toBe("link");
+    expect(screen.getByTestId("photo-choose").props.accessibilityLabel).toBe(PHOTO_TEXT.add);
     expect(screen.queryByTestId("photo-rules-full")).toBeNull();          // the full rules only on request
     await tap("photo-rules-more");
     expect(screen.getByText(PHOTO_TEXT.rulesNotAllowed)).toBeTruthy();
@@ -114,7 +129,7 @@ describe("the photo sheet: rules, crop, send, shown at once", () => {
   it("the rules could not be recorded: a short message, the picker stays closed, nothing sent", async () => {
     const rulesRpc = jest.fn(async () => ({ error: { message: "down" } }));
     const { send, pickRaw } = setup({ rules: false, rulesRpc });
-    await waitFor(() => screen.getByText(PHOTO_TEXT.agreeAndChoose));
+    await waitFor(() => screen.getByTestId("photo-rules-line"));
     await tap("photo-choose");
     await waitFor(() => screen.getByTestId("photo-problem"));
     expect(screen.getByTestId("photo-problem").props.children).toBe(PHOTO_TEXT.rulesFailed);
@@ -122,9 +137,9 @@ describe("the photo sheet: rules, crop, send, shown at once", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("rules already accepted: no rules line, the button just says what it does", async () => {
+  it("rules already accepted: no rules lines, the button says Add photo", async () => {
     setup({ rules: true });
-    await waitFor(() => screen.getByText(PHOTO_TEXT.choose));
+    await waitFor(() => screen.getByText(PHOTO_TEXT.add));
     expect(screen.queryByTestId("photo-rules-line")).toBeNull();
   });
 });
