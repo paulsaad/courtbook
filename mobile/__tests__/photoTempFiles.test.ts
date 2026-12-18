@@ -32,7 +32,7 @@ it("both temporary files are listed for deletion; a failed preparation deletes t
   jest.mocked(ImageManipulator.manipulate).mockReturnValue(ctx as never);
   await expect(pickSquarePhoto()).resolves.toMatchObject({ uri: "file:///data/app/cache/manip/b.jpg", temp: ["file:///data/app/cache/ImagePicker/a.jpg", "file:///data/app/cache/manip/b.jpg"] });
   expect(ctx.crop).toHaveBeenCalledWith({ originX: 500, originY: 0, width: 2000, height: 2000 });   // centre square (5 Dec)
-  expect(ctx.resize).toHaveBeenCalledWith({ width: 1024, height: 1024 });
+  expect(ctx.resize).toHaveBeenCalledWith({ width: 640, height: 640 });
   ctx.renderAsync.mockRejectedValueOnce(new Error("decode failed"));
   await expect(pickSquarePhoto()).rejects.toThrow("decode failed");
   expect(mockDeleted).toEqual(["file:///data/app/cache/ImagePicker/a.jpg"]);

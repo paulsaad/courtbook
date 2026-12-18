@@ -114,11 +114,12 @@ describe("uploading", () => {
   it.each([422, 409])("%i with no sentence: the neutral fallback, not the retry message", async (status) => {
     const d = deps({ send: jest.fn(async () => ({ status, body: null })) });
     const r = await uploadPhoto(file, d, "me");
-    expect(r).toEqual({ ok: false, message: "This photo can't be used. Your previous photo is unchanged. You can choose another one." });
+    expect(r).toEqual({ ok: false, message: "This photo can't be used. Your current photo hasn't changed." });
     expect(r).not.toHaveProperty("uncertain");
   });
   it("the unreadable-image text never mentions HEIC (the server accepts JPEG, PNG, WebP; the phone sends JPEG)", () => {
-    expect(PHOTO_TEXT.notImage).toBe("That file is not a photo we can read. Try a JPEG, PNG or WebP.");
+    expect(PHOTO_TEXT.notImage).toBe("We can't open that photo. Try another one.");
+    expect(PHOTO_TEXT.notImage).not.toMatch(/HEIC/);
   });
   it("sent but no answer (network): NOT 'failed' — it may be stored; uncertain, not retried", async () => {
     const d = deps({ send: jest.fn(async () => { throw new TypeError("Network request failed"); }) });
@@ -184,7 +185,7 @@ describe("reading", () => {
 describe("Profile: add, change, remove", () => {
   const mine = (v: number | null) => mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo_version" ? { data: v, error: null } : fn === "my_photo" ? { data: [{ state: v == null ? "none" : "approved", approved_version: v, pending_version: null, declined_version: null, declined_at: null }], error: null } : { data: null, error: null }));
 
-  it("no photo: 'Add photo' only; no explanatory paragraph (device test 5 Dec: minimal sheet)", async () => {
+  it("no photo: 'Add photo' only; no explanatory paragraph (device test 5 Dec: minimal sheet; 18 Dec wording)", async () => {
     mine(null);
     await render(wrap(<ProfilePhotoActions userId="me" pick={jest.fn()} deps={deps} />));
     expect(await screen.findByText(PHOTO_TEXT.add)).toBeTruthy();
@@ -212,7 +213,7 @@ describe("Profile: add, change, remove", () => {
     const d = deps({ send: jest.fn(async () => ({ status: 422, body: { error: "This photo can't be used." } })) });
     await render(wrap(<ProfilePhotoActions userId="me" pick={async () => file} deps={() => d} />));
     await fireEvent.press(await screen.findByText(PHOTO_TEXT.change));
-    expect(await screen.findByText("This photo can't be used.")).toBeTruthy();
+    expect(await screen.findByText("This photo can't be used.")).toBeTruthy();   // the server's sentence (one source with the website)
     expect(screen.getByText(PHOTO_TEXT.change)).toBeTruthy();
     expect(screen.getByText(PHOTO_TEXT.remove)).toBeTruthy();
     expect(screen.queryByText(PHOTO_TEXT.saved)).toBeNull();
