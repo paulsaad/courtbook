@@ -92,7 +92,8 @@ try {
   const listed = await coach.getByTestId("coach-approved").isVisible();
   await go(player, "/coaches");
   const dirText = await player.locator("main").innerText();
-  check(told === "1" && listed && /Coaching coach/.test(dirText), "J3 the coach is told and listed; the directory shows them", `told ${told}, listed ${listed}`);
+  await shot(player, "J3-directory");
+  check(told === "1" && listed && /Coaching coach/.test(dirText), "J3 the coach is told and listed; the directory shows them", `told ${told}, listed ${listed}, directory: ${dirText.slice(0, 300)}`);
 
   // J4
   await go(coach, "/coach/workspace?tab=clients");
@@ -100,7 +101,7 @@ try {
   await coach.getByRole("button", { name: "Add client" }).click();
   await coach.getByTestId("coach-clients").getByText("Coaching player").waitFor();
   await coach.getByRole("button", { name: "Link to their MatchSlot account" }).click();
-  const code = (await coach.getByRole("status").filter({ hasText: "valid 7 days" }).locator("b").innerText()).trim();
+  const code = (await coach.getByRole("status").filter({ hasText: "valid 72 hours" }).locator("b").innerText()).trim();
   await shot(coach, "J4-clients");
   await go(player, "/lessons");
   await player.getByLabel("Code from your coach").fill(code);
