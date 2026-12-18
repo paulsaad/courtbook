@@ -5,7 +5,7 @@ import { allLoaded } from "@/lib/load";
 import { sportsInOrder } from "@/lib/labels";
 import ProfileForm from "./ProfileForm";
 import { loadRefDataChecked as loadRefData } from "@/lib/refData";
-import { loadMyPhoto } from "@/lib/playerPhoto/myPhoto";
+import { loadMyPhoto, loadPhotoRulesAccepted } from "@/lib/playerPhoto/myPhoto";
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
@@ -23,7 +23,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   // Optional, and outside allLoaded on purpose: until the photo schema is applied these calls fail, and the profile
   // must still load exactly as before (initials, no photo controls). my_photo (0111, pre-approval) gives the state;
   // before 0111 only the approved version exists (my_photo_version, 0101).
-  const photo = await loadMyPhoto(supabase);
+  const [photo, rulesAccepted] = await Promise.all([loadMyPhoto(supabase), loadPhotoRulesAccepted(supabase)]);
   const levels = Object.fromEntries(((lv ?? []) as { sport: string; level: number }[]).map((r) => [r.sport, r.level]));
   const isAdmin = p?.roles?.includes("admin") ?? false;
   // 0154 (Paul's acceptance, 17 Dec): an admin sees the club applications waiting, one tap from Profile (best effort)
@@ -39,7 +39,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       sports={sportsInOrder(sports)}
       levels={levels}
       areas={ref.areas}
-      photo={photo ? { userId: user.id, ...photo } : undefined}
+      photo={photo ? { userId: user.id, ...photo, rulesAccepted } : undefined}
       manage={{ staffHref: isAdmin || (staffCount ?? 0) > 0 ? "/staff" : null, isAdmin, pendingApplications, isCoach: (coachCount ?? 0) > 0, email: user.email ?? user.phone ?? "" }}
     />
   );
