@@ -52,7 +52,7 @@ const declared = new Map<string, boolean>(
 
 it("declares exactly the data types §2 says are collected, with the same 'linked to the user'", () => {
   const want = section2();
-  expect(want.size).toBe(12);   // 18 Dec (WS17): Photos or Videos removed while profile photo uploads are off (13 since B3)
+  expect(want.size).toBe(13);   // 18 Dec: Photos or Videos back (photos on); WS17 had 12 while uploads were off
   expect(Object.fromEntries(declared)).toEqual(Object.fromEntries(want));
 });
 
@@ -65,7 +65,6 @@ it("game chat is Emails or Text Messages; notes and reports stay Other User Cont
 it("Device ID: collected and LINKED from the next native build, which carries push (push token stored with the account; 18 Dec, WS17); the push-OFF 0.8.0 answer stays recorded", () => {
   expect(declared.get("DeviceID")).toBe(true);
   expect(doc).toMatch(/Identifiers → Device ID \| \*\*Yes\*\* \| \*\*Yes from the next native build \(push on/);
-  expect(declared.has("PhotosorVideos")).toBe(false);
   expect(doc).toMatch(/push_devices\.profile_id/);   // the push-ON build's linkage stays documented
   const device = manifest.NSPrivacyCollectedDataTypes.find((t: { NSPrivacyCollectedDataType: string }) => t.NSPrivacyCollectedDataType === "NSPrivacyCollectedDataTypeDeviceID");
   expect(device.NSPrivacyCollectedDataTypePurposes).toEqual(["NSPrivacyCollectedDataTypePurposeAppFunctionality", "NSPrivacyCollectedDataTypePurposeAnalytics"]);
@@ -89,9 +88,11 @@ it("the required-reason API declarations are unchanged", () => {
   expect(got).toEqual(["DiskSpace:E174.1", "FileTimestamp:C617.1", "SystemBootTime:35F9.1", "UserDefaults:CA92.1"]);
 });
 
-it("18 Dec (WS17): profile photo uploads are off, so Photos is declared nowhere (Apple manifest, Apple answers, Google Data safety); the way back is recorded", () => {
-  expect(declared.has("PhotosorVideos")).toBe(false);
-  expect(doc).toMatch(/User Content → Photos or Videos \| No \(0\.9\.x: profile photo uploads off\)/);
-  expect(doc).toMatch(/Photos and videos → Photos \| No \(0\.9\.x: profile photo uploads off/);
-  expect(doc).toMatch(/returns to "Yes \(optional\) \/ Yes \/ App Functionality"/);
+it("18 Dec: profile photos on in the next native build: Photos or Videos declared everywhere (Apple manifest, Apple answers, Google Data safety), linked, optional, App Functionality", () => {
+  expect(declared.get("PhotosorVideos")).toBe(true);
+  const photos = manifest.NSPrivacyCollectedDataTypes.find((t: { NSPrivacyCollectedDataType: string }) => t.NSPrivacyCollectedDataType === "NSPrivacyCollectedDataTypePhotosorVideos");
+  expect(photos.NSPrivacyCollectedDataTypeTracking).toBe(false);
+  expect(photos.NSPrivacyCollectedDataTypePurposes).toEqual(["NSPrivacyCollectedDataTypePurposeAppFunctionality"]);
+  expect(doc).toMatch(/User Content → Photos or Videos \| Yes \(optional\) \| Yes \| App Functionality/);
+  expect(doc).toMatch(/Photos and videos → Photos \| Yes .*\| \*\*Yes\*\* \(only if you add a profile photo\) \| App functionality/);
 });
