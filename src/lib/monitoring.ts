@@ -101,7 +101,7 @@ export function safeText(text: unknown, exceptionType?: string): string {
 
 /** Every page and route of the website (src/app). Kept in step with the folders by monitoring.routes.test.ts. */
 export const ROUTES = [
-  "/", "/account-closed", "/admin", "/admin/applications", "/admin/applications/[id]", "/admin/clubs", "/admin/coach-applications", "/admin/clubs/[slug]", "/admin/deletions", "/admin/monitoring", "/admin/notices",
+  "/", "/account-closed", "/admin", "/admin/applications", "/admin/applications/[id]", "/admin/clubs", "/admin/clubs/[slug]", "/admin/deletions", "/admin/monitoring", "/admin/notices",
   "/admin/payments", "/admin/photos", "/admin/reports", "/admin/sports", "/age", "/api/account/apple-delete",
   "/api/account/apple-delete/intent", "/api/account/apple-token", "/api/account/close", "/api/admin/delete-account",
   "/api/admin/photo-evidence/[id]", "/api/admin/photo-review/[profile]/[version]", "/api/club-applications/notify", "/api/admin/club-applications/notify-applicant", "/api/club-media", "/api/health", "/api/health/m1",
@@ -109,7 +109,7 @@ export const ROUTES = [
   "/api/native/pay/status", "/api/notify/email", "/api/pay/callback/[provider]", "/api/pay/simulate",
   "/api/pay/start", "/api/payments.csv", "/api/player-photo", "/api/player-photo/[id]", "/api/player-photo/pending",
   "/auth/callback", "/auth/signout", "/bookings", "/bookings/[id]", "/club/[slug]", "/club/[slug]/coaches",
-  "/club/[slug]/info", "/club/[slug]/matches", "/coach", "/coach/apply", "/coach/workspace", "/coaches", "/coaches/[id]", "/courts", "/lessons", "/lessons/[id]", "/delete-account",
+  "/club/[slug]/info", "/club/[slug]/matches", "/coach", "/coaches", "/coaches/[id]", "/courts", "/delete-account",
   "/details", "/levels", "/login", "/matches/[id]", "/me", "/messages", "/notifications", "/pay/[id]", "/pay/app-return",
   "/pay/return", "/play", "/privacy", "/profile", "/profile/blocked", "/staff", "/staff/[slug]",
   "/staff/[slug]/bookings", "/staff/[slug]/customers", "/staff/[slug]/hours", "/staff/[slug]/money", "/staff/[slug]/overview", "/staff/[slug]/payments",

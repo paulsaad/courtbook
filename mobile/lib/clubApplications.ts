@@ -244,9 +244,6 @@ export async function searchClubsToClaim(q: string, c: RpcClient = defaultRpc): 
 /** Towns whose English or Arabic name contains the typed text (case and accents ignored). */
 export function matchTowns<T extends { name_en: string; name_ar?: string | null }>(towns: readonly T[], q: string): T[] {
   const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-  // 18 Dec: Arabic spellings vary (أ/إ/آ/ا, ة/ه, ى/ي, short vowels, tatweel): both sides are folded the same way, so
-  // "طورزة" finds Tourza (طورزا)
-  const ar = (x: string) => x.replace(/[\u064B-\u0652\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/[ةه]$/u, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim();
-  const want = norm(q), wantAr = ar(q);
-  return want ? towns.filter((t) => norm(t.name_en).includes(want) || (wantAr !== "" && ar(t.name_ar ?? "").includes(wantAr))) : [...towns];
+  const want = norm(q);
+  return want ? towns.filter((t) => norm(t.name_en).includes(want) || (t.name_ar ?? "").includes(q.trim())) : [...towns];
 }

@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
-import { LocalDb, dbName, PEOPLE, releaseStageAboveS8 } from "./fixtures/localdb/pgrest";
+import { LocalDb, dbName, PEOPLE } from "./fixtures/localdb/pgrest";
 import { readMyApplications, saveApplication, submitApplication, newRequestId, ApplicationError, type ApplicationFields } from "../lib/clubApplications";
 import { noticeTarget } from "../lib/activity";
 import { serverSource, type RpcClient } from "../lib/desk/source";
@@ -23,9 +23,7 @@ let db: LocalDb;
 const ADMIN = PEOPLE.admin;
 let TOWN = "";
 const MIG = (f: string) => readFileSync(join(__dirname, "../../supabase/migrations", `${f}.sql`), "utf8");
-// 18 Dec: the release stage above s8 from requirements.json (s11 = s10 + 0156–0158); s10 is still all of it up to 0155
-const S10 = releaseStageAboveS8();
-if (TEMPLATE && !S10.includes("0155_s10_internal_helper_grants")) throw new Error("the release stage no longer contains s10");
+const S10 = ["0150_club_applications", "0151_staff_account_deletion", "0152_club_reports_policy", "0153_s9_internal_helper_grants", "0154_club_application_corrections", "0155_s10_internal_helper_grants"];
 
 beforeAll(async () => {
   if (!TEMPLATE) return;
@@ -128,14 +126,10 @@ d("s10 (0154 + 0155) through the app", () => {
   });
 
   it("after 0155: the two new helpers are service_role only; the app's functions stay callable", async () => {
-    // 18 Dec: and after 0158, s11's two helpers too; every function the app calls (incl. set_club_hours, set_club_location)
-    for (const f of ["club_app_notify_decision(uuid)", "claim_decision_emails(integer)", "club_app_notify_admins()", "push_send_tick()"]) {
+    for (const f of ["club_app_notify_decision(uuid)", "claim_decision_emails(integer)"]) {
       const r = await db.sql<{ anon: boolean; auth: boolean; svc: boolean }>(`select has_function_privilege('anon', $1, 'execute') anon,
         has_function_privilege('authenticated', $1, 'execute') auth, has_function_privilege('service_role', $1, 'execute') svc`, [f]);
-      // 0157: s11's two helpers are revoked from service_role too: club_app_notify_admins() is a trigger (needs no
-      // EXECUTE) and push_send_tick() runs from pg_cron as its owner. s10's two stay service_role only.
-      const s11 = f === "club_app_notify_admins()" || f === "push_send_tick()";
-      expect([f, r[0]]).toEqual([f, { anon: false, auth: false, svc: !s11 }]);
+      expect(r[0]).toEqual({ anon: false, auth: false, svc: true });
     }
     const req = JSON.parse(readFileSync(join(__dirname, "../release/requirements.json"), "utf8"));
     for (const fn of req.backend.functions as string[]) {
