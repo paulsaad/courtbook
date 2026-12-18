@@ -9,8 +9,7 @@ import { useCoverShown } from "../lib/a11yCover";
 import { color, font, MAX_FONT_SCALE, space } from "../lib/theme";
 
 /**
- * First launch only (lib/intro): MatchSlot, FIND · BOOK · PLAY, then Player (primary), Coach and Club Owner (18 Dec: three
- * roles, one account; equally visible),
+ * First launch only (lib/intro): MatchSlot, FIND · BOOK · PLAY, then Player (primary) and Club Owner (equally visible),
  * and a quiet sign-in for people who already have an account. The choice opens a journey; it never grants access.
  */
 export function IntroChoice() {
@@ -21,7 +20,6 @@ export function IntroChoice() {
   const pick = (c: Choice) => {
     void finish();
     if (c === "club_owner") router.push("/register-club");
-    else if (c === "coach") router.push("/register-coach");
     else if (c === "sign_in") router.push("/sign-in");
   };
   return (
@@ -34,7 +32,6 @@ export function IntroChoice() {
       </View>
       <View style={s.actions}>
         <Button label="Player" onPress={() => pick("player")} testID="intro-player" />
-        <Button label="Coach" variant="secondary" onPress={() => pick("coach")} testID="intro-coach" />
         <Button label="Club Owner" variant="secondary" onPress={() => pick("club_owner")} testID="intro-club-owner" />
         <Button label="I already have an account · Sign in" variant="quiet" onPress={() => pick("sign_in")} testID="intro-sign-in" />
       </View>

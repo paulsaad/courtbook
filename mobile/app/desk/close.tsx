@@ -1,4 +1,3 @@
-import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
 import { useFollowingDay } from "../../lib/days";
@@ -61,7 +60,6 @@ function CloseCourt() {
     else { setMsg({ ok: false, text: r.kind === "unavailable" ? r.reason : blockErrorText(r.message, c.club) }); d.onRefusal(r.kind === "error" ? r.message : ""); }
   };
   return (
-    <KeyboardAware>
     <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-close">
       {d.useSample ? <SampleBanner /> : null}
       <SectionTitle>Court</SectionTitle>
@@ -86,7 +84,6 @@ function CloseCourt() {
       <Button label={k && start !== null && end !== null ? `Close ${k.name} ${hm(start)}–${hm(end)}` : "Close the court"} disabled={!k || start === null || end === null} busy={busy} onPress={() => void submit()} />
       {msg?.ok ? <Button variant="secondary" label="Done" onPress={() => router.back()} /> : null}
     </ScrollView>
-    </KeyboardAware>
   );
 }
 

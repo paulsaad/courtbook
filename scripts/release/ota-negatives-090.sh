@@ -45,14 +45,8 @@ expect refuse "pilot update wired to staging"                          guard pil
 expect refuse "unknown app"                                            guard closedtest "$(envf EXPO_PUBLIC_SUPABASE_URL=$S)"
 
 echo "== S  restricted features"
-# 17 Dec (Paul): push and badges approved for the STAGING app only (requirements approvedFeatureApps); still refused on
-# the live and pilot channels, with any spelling but "1", hidden, or from the runner. Photos and payments stay refused.
-expect allow  "EXPO_PUBLIC_PUSH=1 in the staging channel (approved for staging)" guard staging "$(envf EXPO_PUBLIC_SUPABASE_URL=$S APP_VARIANT=staging EXPO_PUBLIC_PUSH=1)"
-expect refuse "EXPO_PUBLIC_PUSH=1 in the pilot channel"                guard pilot "$(envf EXPO_PUBLIC_SUPABASE_URL=$L EXPO_PUBLIC_PUSH=1)"
-expect refuse "EXPO_PUBLIC_PUSH=1 in the live channel"                 guard live "$(envf EXPO_PUBLIC_SUPABASE_URL=$L EXPO_PUBLIC_PUSH=1)"
-expect refuse "EXPO_PUBLIC_PUSH=true in the staging channel"           guard staging "$(envf EXPO_PUBLIC_SUPABASE_URL=$S APP_VARIANT=staging EXPO_PUBLIC_PUSH=true)"
 for sw in EXPO_PUBLIC_PUSH EXPO_PUBLIC_PHOTO_UPLOADS EXPO_PUBLIC_FEE_PAYMENTS; do
-  [ "$sw" = EXPO_PUBLIC_PUSH ] || expect refuse "$sw=1 in the channel environment" guard staging "$(envf EXPO_PUBLIC_SUPABASE_URL=$S APP_VARIANT=staging $sw=1)"
+  expect refuse "$sw=1 in the channel environment"                     guard staging "$(envf EXPO_PUBLIC_SUPABASE_URL=$S APP_VARIANT=staging $sw=1)"
   printf '%s\n' "$sw" > "$W/names.txt"
   expect refuse "$sw present but hidden (secret visibility)"           guard staging "$(envf EXPO_PUBLIC_SUPABASE_URL=$S APP_VARIANT=staging)" "$W/names.txt"
   expect refuse "$sw set (even empty) in the runner environment"       env "$sw=" node scripts/ota-guard.mjs --runner-env

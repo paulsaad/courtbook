@@ -14,9 +14,8 @@ vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) },
-    // 0160: coach_search (one row per coach, clubs as a list) and the areas for the filters
-    rpc: async (fn: string) => fn === "areas" ? { data: [], error: null } : ({ data: [{ coach_id: "c1", name: "Ziad Abdelrahman Haddad-Bustros", sports: ["padel", "tennis"], levels: [], price_usd: 30, from_usd: null, group_lessons: false, whatsapp: null, independent: false, qualifications: 0, profile_id: "p1", photo_version: null, clubs: [{ id: "k1", name: "Batroun Padel & Tennis Club and Beach Sports Centre", slug: "batroun" }], town: "Batroun" }], error: null }),
-    from: () => ({ select: () => ({ order: async () => ({ data: [{ code: "padel", name_en: "Padel", active: true }, { code: "tennis", name_en: "Tennis", active: true }], error: null }) }) }),
+    rpc: async () => ({ data: [{ coach_id: "c1", name: "Ziad Abdelrahman Haddad-Bustros", sports: ["padel", "tennis"], levels: [], price_usd: 30, whatsapp: null, club_id: "k1", club_name: "Batroun Padel & Tennis Club and Beach Sports Centre", club_slug: "batroun", town: "Batroun" }], error: null }),
+    from: () => ({ select: async () => ({ data: [{ code: "padel", name_en: "Padel" }, { code: "tennis", name_en: "Tennis" }], error: null }) }),
   }),
 }));
 
@@ -44,7 +43,7 @@ describe("loading screens", () => {
 
 describe("Coaches list at large text", () => {
   it("the coach's name and the club line wrap instead of being cut", async () => {
-    render(await CoachesPage({ searchParams: Promise.resolve({}) }));
+    render(await CoachesPage());
     const name = screen.getByText("Ziad Abdelrahman Haddad-Bustros");
     const line = screen.getByText(/Batroun Padel & Tennis Club and Beach Sports Centre/);
     for (const el of [name, line]) {

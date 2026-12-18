@@ -1,6 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
-import { hhmm } from "@shared/time";
-import { lessonChatsKey, myLessonChats, type LessonChat } from "../lib/coach/contract";
 import type { ReactNode } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -42,10 +39,7 @@ export default function Messages() {
   const signedIn = session.status === "signed-in";
   const sportName = useSportName();
   const { q, rows, refresh } = useConversationList(signedIn);
-  // 18 Dec (WS1, s12 0160): lesson chats too, above the games, each with its unread count
-  const lessons = useQuery({ queryKey: lessonChatsKey, enabled: signedIn, refetchInterval: 30_000,
-    queryFn: async () => { const r = await myLessonChats(); if (!r.ok) throw new Error(r.text); return r.value; } });
-  const pull = usePullRefresh(() => [q.refetch(), lessons.refetch()]);
+  const pull = usePullRefresh(() => [q.refetch()]);
   const page = (body: ReactNode) => <View style={styles.page}><Stack.Screen options={{ title: "Messages" }} />{body}</View>;
 
   if (session.status === "loading") return page(<Loading label="Checking sign-in" />);
@@ -57,21 +51,10 @@ export default function Messages() {
   const list = rows.map((r) => conversation(r, now, sportName));
   return page(
     <FlatList
-      ListHeaderComponent={refresh === "known" && !lessons.data?.length ? undefined : (
-        <View>
-          {refresh === "known" ? null : (
-            <View style={styles.note} testID="messages-stale" accessibilityLiveRegion="polite">
-              <Text variant="secondary" style={{ flex: 1 }}>{STALE_NOTE}</Text>
-              <Button label="Try again" variant="secondary" onPress={() => void q.refetch()} testID="messages-retry" />
-            </View>
-          )}
-          {lessons.data?.length ? (
-            <View style={{ gap: space.sm, marginBottom: space.lg }} testID="messages-lessons">
-              <Text variant="label">Lessons</Text>
-              {lessons.data.map((c) => <LessonChatRow key={c.lesson_id} c={c} sportName={sportName} />)}
-              {list.length ? <Text variant="label" style={{ marginTop: space.sm }}>Games</Text> : null}
-            </View>
-          ) : null}
+      ListHeaderComponent={refresh === "known" ? undefined : (
+        <View style={styles.note} testID="messages-stale" accessibilityLiveRegion="polite">
+          <Text variant="secondary" style={{ flex: 1 }}>{STALE_NOTE}</Text>
+          <Button label="Try again" variant="secondary" onPress={() => void q.refetch()} testID="messages-retry" />
         </View>
       )}
       data={list}
@@ -87,33 +70,10 @@ export default function Messages() {
           <Button label="Try again" variant="secondary" onPress={() => void q.fetchNextPage()} testID="messages-more-retry" />
         </View>
       ) : undefined}
-      ListEmptyComponent={lessons.data?.length ? undefined : <Empty title="No conversations yet" body="Organise a game or join one to chat with its players." action="Find a game" onAction={() => router.navigate("/games")} />}
+      ListEmptyComponent={<Empty title="No conversations yet" body="Organise a game or join one to chat with its players." action="Find a game" onAction={() => router.navigate("/games")} />}
       renderItem={({ item }) => <ConversationRow c={item} />}
       testID="messages-list"
     />,
-  );
-}
-
-/** A lesson's chat: sport and time, the coach (or "Your lesson" for the coach), the last message, unread count. */
-export function LessonChatRow({ c, sportName }: { c: LessonChat; sportName: (code: string) => string }) {
-  const when = `${new Date(c.starts_at).toLocaleDateString("en-GB", { timeZone: "Asia/Beirut", weekday: "short", day: "numeric", month: "short" })} ${hhmm(c.starts_at, "Asia/Beirut")}`;
-  const title = `${sportName(c.sport)} lesson`;
-  const who = c.am_coach ? "Your lesson" : `with ${c.coach_name}`;
-  const unread = c.unread > 0;
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${unread ? `${c.unread} new. ` : ""}${title}, ${when}, ${who}${c.open ? "" : ", closed"}`} accessibilityHint="Opens the lesson chat"
-               onPress={() => router.push({ pathname: "/lesson-chat/[id]", params: { id: c.lesson_id } })}
-               style={({ pressed }) => [styles.row, unread && styles.rowUnread, pressed && { opacity: 0.85 }]} testID={`lesson-chat-${c.lesson_id}`}>
-      <View style={[styles.dot, { opacity: unread ? 1 : 0 }]} />
-      <View style={styles.icon}><Icon name="chat" size={20} color={color.cedarDeep} /></View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>{title}</Text>
-        <Text variant="secondary" numberOfLines={1}>{`${when} · ${who}`}</Text>
-        {c.last_body ? <Text variant="caption" numberOfLines={1}>{c.last_body}</Text> : null}
-      </View>
-      {unread ? <View style={styles.count}><Text style={styles.countText} testID={`lesson-chat-unread-${c.lesson_id}`}>{c.unread > 99 ? "99+" : c.unread}</Text></View> : null}
-      <Icon name="chevronRight" size={20} color={color.muted} />
-    </Pressable>
   );
 }
 
@@ -149,6 +109,4 @@ const styles = StyleSheet.create({
   title: { fontFamily: font.regular, fontSize: 16, lineHeight: 21, color: color.ink },
   titleUnread: { fontFamily: font.semibold },
   newText: { color: color.cedarDeep, fontFamily: font.semibold },
-  count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: color.redInk, alignItems: "center", justifyContent: "center" },
-  countText: { fontFamily: font.semibold, fontSize: 12, color: color.onDark },
 });

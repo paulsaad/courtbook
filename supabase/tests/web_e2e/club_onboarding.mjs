@@ -3,7 +3,7 @@
 // cannot be published before; then it is published, a visitor finds it, a player books it, and the new desk account
 // sees the booking. Every step checks the database.
 //   O1 create the club: hidden, with an incomplete checklist; publishing is refused by the page and by the database
-//   O2 hours (O2b: only that section is saved)   O3 location and map point   O4 two courts   O5 one price for all hours   O6 contact phone   O7 a desk account
+//   O2 hours   O3 location and map point   O4 two courts   O5 one price for all hours   O6 contact phone   O7 a desk account
 //   O8 the checklist is complete; Publish makes it visible
 //   O9 a visitor finds it on the club page with prices
 //   O10 a player books a time on it (book_at_desk)   O11 the new desk account sees that booking on its calendar
@@ -78,19 +78,10 @@ try {
 
   // ---- O2 hours --------------------------------------------------------------------------------------------------
   const hours = section("Hours and booking rules");
-  // 17 Dec (Paul): each section saves on its own. A map link typed in Location and not saved is neither saved by the
-  // Hours button nor lost from the page; each section reports its own state.
-  const locUrl = () => q(`select coalesce(location_url, '') from clubs where slug = '${SLUG}'`);
-  const urlBefore = locUrl();
-  await section("Location").getByLabel("Map link").fill("https://maps.google.com/?q=unsaved");
   await hours.getByLabel("Opens").fill("08:00");
   await hours.getByLabel("Closes").fill("22:00");
-  await hours.getByRole("button", { name: "Save hours and rules" }).click(); await saved();
+  await hours.getByRole("button", { name: "Save" }).click(); await saved();
   check(club().endsWith("|08:00:00|22:00:00"), "O2 opening hours 08:00–22:00 saved", club());
-  check(locUrl() === urlBefore && (await section("Location").getByLabel("Map link").inputValue()) === "https://maps.google.com/?q=unsaved"
-    && (await hours.getByText("Saved.").count()) === 1 && (await section("Location").getByText("Unsaved changes in this section.").count()) === 1
-    && (await section("Location").getByText("Saved.").count()) === 0,
-    "O2b Save in Hours saved only the hours: the location typed but not saved stays on the page, unsaved, and is marked so", `${locUrl()}`);
 
   // ---- O3 location -------------------------------------------------------------------------------------------------
   const loc = section("Location");
@@ -104,7 +95,7 @@ try {
   await loc.getByLabel("Latitude").fill("34.2553");
   await loc.getByLabel("Longitude").fill("35.6586");
   await loc.getByLabel("Map link").fill("https://maps.google.com/?q=34.2553,35.6586");
-  await loc.getByRole("button", { name: "Save location" }).click(); await saved();
+  await loc.getByRole("button", { name: "Save" }).click(); await saved();
   check(/^false\|[0-9a-f-]{36}\|34\.2553/.test(club()), `O3 town (${townName}), map point and map link saved`, club());
 
   // ---- O4 courts ---------------------------------------------------------------------------------------------------

@@ -16,11 +16,9 @@ import { pushOn } from "../lib/push/switch";
 export const PUSH_ONLY_NOTE = "Turning these off stops notifications on your phone. You still see everything in the app.";
 export const OFF_IN_SETTINGS = "Notifications are off for MatchSlot in your phone's settings.";
 const ROWS: { key: keyof PushPrefs; label: string; detail: string }[] = [
-  { key: "messages", label: "Messages", detail: "New messages in your games' and lessons' chats" },
+  { key: "messages", label: "Messages", detail: "New messages in your games' chats" },
   { key: "games", label: "Games", detail: "Requests, answers and changes to your games" },
   { key: "bookings", label: "Bookings", detail: "Confirmations and changes to your court bookings" },
-  // s12 (0160): shown only when the server has the Lessons switch
-  { key: "lessons", label: "Lessons", detail: "New, changed and cancelled coaching lessons" },
 ];
 
 export const PUSH_OFF_TEXT = "Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app.";
@@ -64,13 +62,13 @@ export default function Notifications() {
         </View>
       ) : null}
       <View style={styles.card}>
-        {ROWS.filter((r) => typeof current[r.key] === "boolean").map((r) => (
+        {ROWS.map((r) => (
           <View key={r.key} style={styles.row}>
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="strong">{r.label}</Text>
               <Text variant="secondary">{r.detail}</Text>
             </View>
-            <Switch accessibilityLabel={r.label} testID={`push-pref-${r.key}`} value={current[r.key] === true} disabled={save.isPending}
+            <Switch accessibilityLabel={r.label} testID={`push-pref-${r.key}`} value={current[r.key]} disabled={save.isPending}
                     trackColor={{ true: color.cedar, false: color.line }}
                     onValueChange={(v) => save.mutate({ ...current, [r.key]: v })} />
           </View>

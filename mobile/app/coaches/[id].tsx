@@ -1,4 +1,3 @@
-import { readHours, readOfferings, readQualifications, usd } from "../../lib/coach/contract";
 import { useState, type ReactNode } from "react";
 import { ReportFlagButton, ReportRow } from "../../components/ReportRow";
 import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -108,7 +107,6 @@ export default function Coach() {
             <Text variant="caption">{AVAILABILITY_NOTE}</Text>
           </View>
         ) : null}
-        <CoachDetails id={id} />
         {/* #267 (0116): any signed-in player may report a coach; never on one's own coach page. Admins are told at once. */}
         {myCoach.data !== id ? (
           <ReportRow label="Report this coach" onPress={() => setReporting(true)} testID="report-coach" />
@@ -141,43 +139,3 @@ const styles = StyleSheet.create({
   footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingTop: space.md, backgroundColor: color.ground, borderTopWidth: 1, borderTopColor: color.line },
   noNumber: { textAlign: "center" },
 });
-
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-/**
- * 18 Dec (WS1, s12): what an independent coach offers, as the coach entered it: lesson types and prices, qualifications,
- * usual hours. Read through the database's rules (0159: visible coaches only); nothing shows while there is none.
- */
-function CoachDetails({ id }: { id: string }) {
-  const sports = useSports();
-  const offers = useQuery({ queryKey: ["coach-offerings", id], queryFn: async () => { const r = await readOfferings(id); if (!r.ok) throw new Error(r.text); return r.value; } });
-  const quals = useQuery({ queryKey: ["coach-quals", id], queryFn: async () => { const r = await readQualifications(id); if (!r.ok) throw new Error(r.text); return r.value; } });
-  const hours = useQuery({ queryKey: ["coach-hours", id], queryFn: async () => { const r = await readHours(id); if (!r.ok) throw new Error(r.text); return r.value; } });
-  return <>
-    {offers.data?.length ? (
-      <View style={styles.card} testID="coach-offerings">
-        <Text variant="heading">Lessons</Text>
-        {offers.data.map((o) => (
-          <View key={o.id} style={styles.dayRow}>
-            <Text style={{ flex: 1 }}>{o.kind === "group" ? `Group (up to ${o.capacity})` : "Individual"} · {nameOf(o.sport, sports)} · {o.minutes} min</Text>
-            <Text style={styles.price}>{usd(o.price_cents)}</Text>
-          </View>
-        ))}
-      </View>
-    ) : null}
-    {quals.data?.length ? (
-      <View style={styles.card} testID="coach-qualifications">
-        <Text variant="heading">Qualifications</Text>
-        {quals.data.map((x) => <Text key={x.id}>{x.title}{x.issuer ? ` · ${x.issuer}` : ""}{x.year ? ` · ${x.year}` : ""}</Text>)}
-      </View>
-    ) : null}
-    {hours.data?.length ? (
-      <View style={styles.card} testID="coach-hours">
-        <Text variant="heading">Usual hours</Text>
-        {WEEKDAYS.map((d, i) => {
-          const day = hours.data.filter((r) => r.weekday === i);
-          return day.length ? <View key={d} style={styles.dayRow}><Text variant="secondary" style={styles.day}>{d}</Text><Text>{day.map((r) => `${r.start}–${r.end}`).join(", ")}</Text></View> : null;
-        })}
-      </View>
-    ) : null}
-  </>;
-}

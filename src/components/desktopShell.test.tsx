@@ -123,14 +123,14 @@ describe("staff and admin desktop bar", () => {
       unmount();
     }
   });
-  it("admin (D9; 0154): phones get Dashboard, Applications and Profile; desktop: Dashboard, the nine areas once each (0150: Applications; 0159: Coaches), and Profile", () => {
+  it("admin (D9; 0154): phones get Dashboard, Applications and Profile; desktop: Dashboard, the eight areas once each (0150: Applications), and Profile", () => {
     const { container } = render(<WorkNav area="admin" active="reports" />);
     const [phone, desktop] = [...container.querySelectorAll("header")];
     expect(phone.className).toContain("lg:hidden");
     expect(desktop.className).toContain("lg:block");
     const hrefs = (h: Element) => [...h.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs(phone)).toEqual(["/", "/admin", "/admin/applications", "/profile"]);
-    expect(hrefs(desktop)).toEqual(["/", "/admin", "/admin/applications", "/admin/coach-applications", "/admin/clubs", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices", "/profile"]);
+    expect(hrefs(desktop)).toEqual(["/", "/admin", "/admin/applications", "/admin/clubs", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices", "/profile"]);
     expect(new Set(hrefs(desktop)).size).toBe(hrefs(desktop).length);   // no destination twice
     expect(screen.getAllByText("Dashboard").every((a) => a.getAttribute("aria-current") === null)).toBe(true);
     cleanup();

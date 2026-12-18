@@ -63,10 +63,8 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
       const periods = unmarkedText(container).match(/\b\d+\s*(?:hours?|days?|weeks?|months?|years?)\b/gi) ?? [];
       // 180 days: report text and moderation notes (0082, enforce_report_retention). 30 days: how long a profile photo
       // stays visible to the players of a shared game after it (0101 can_see_player_photo; photo suite V1–V3, exact
-      // boundary), also of a shared lesson (0160) and a coach's days off shown (0160 coach_public_profile). 72 hours: a
-      // coach's client link code (0159 coach_client_link_code sets it, accept_coach_client_link refuses after it;
-      // coaching suite K20). Nothing else is implemented.
-      for (const x of periods) expect(["180 days", "30 days", "72 hours"]).toContain(x);
+      // boundary). Nothing else is implemented.
+      for (const x of periods) expect(["180 days", "30 days"]).toContain(x);
     });
 
     it(`${p.name}: no accessibility violations (axe-core)`, async () => {

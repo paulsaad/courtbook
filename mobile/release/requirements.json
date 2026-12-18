@@ -3,31 +3,19 @@
   "version": "0.9.0",
   "_history": "Earlier releases' requirements are kept unchanged in release/history/ (0.8.0: requirements-0.8.0.json, as at build/080-c9 b4a7498d). Nothing in history is read by a release check.",
   "forbiddenBuildEnv": [
+    "EXPO_PUBLIC_PUSH",
     "EXPO_PUBLIC_FEE_PAYMENTS",
     "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS",
     "EXPO_PUBLIC_E2E",
-    "EXPO_PUBLIC_PAYMENT_DEV_SERVER"
+    "EXPO_PUBLIC_PAYMENT_DEV_SERVER",
+    "EXPO_PUBLIC_PHOTO_UPLOADS"
   ],
-  "_forbiddenBuildEnv": "0.9.0 push activation (Paul, 17 Dec): push and app-icon badges approved for STAGING by update; EXPO_PUBLIC_PUSH is allowed only because approvedFeatures.push is true. 18 Dec: EXPO_PUBLIC_PHOTO_UPLOADS allowed for staging only because approvedFeatures.photos is true. Still forbidden: in-app payment, payment page, emulator-test or local payment switch (config/buildGuard.js and scripts/ota-guard.mjs refuse). Earlier: 0.9.0 (Paul, 11 Dec): push OFF, in-app payment OFF, no payment page, no emulator-test or local payment switch, profile photo uploads OFF (Paul, 13 Dec: until staging qualification and his activation) in staging/pilot/production EAS builds (config/buildGuard.js and scripts/ota-guard.mjs refuse). EXPO_PUBLIC_APPLE_* are not listed (Paul's earlier decision, unchanged).",
-  "approvedFeatures": {
-    "push": true,
-    "photos": true
-  },
-  "_approvedFeatures": "Paul, 17 Dec: push notifications and app-icon badges must be completed now. The installed staging builds already carry them natively (Android 4: expo-notifications, expo-task-manager, icon C 6845908b, google-services from matchslot-staging, required by config/firebase.js on every EAS Android staging build; iOS 5: aps-environment in the AD_HOC profile and the app's entitlements, build log run 49659427927). Activation is therefore an update, not a build. Server delivery stays behind push_delivery (Main). Paul, 18 Dec: player profile photos are a high-priority feature now, not a future enhancement (gallery, crop, preview, save, replace, remove; automatic screening, no manual approval). The installed staging builds carry expo-image-picker, expo-image-manipulator and expo-image (build tree 58318699) and the system photo picker needs no permission, so this is an update. The camera is NOT in those builds (Android CAMERA blocked, no iOS camera usage text): it comes with the next native build. Server: photo_uploads_paused off and the screening key, Paul's actions (Main).",
-  "approvedFeatureApps": {
-    "push": [
-      "staging"
-    ],
-    "photos": [
-      "staging"
-    ]
-  },
-  "_approvedFeatureApps": "Push is approved for the staging app only (17 Dec). Updates: scripts/ota-guard.mjs refuses EXPO_PUBLIC_PUSH on the live, pilot and preview channels. Builds: config/buildGuard.js is part of the native fingerprint, so the same scope joins it at the next native build; until then no live or pilot build is authorized and the production EAS environment has no EXPO_PUBLIC_PUSH.",
+  "_forbiddenBuildEnv": "0.9.0 (Paul, 11 Dec): push OFF, in-app payment OFF, no payment page, no emulator-test or local payment switch, profile photo uploads OFF (Paul, 13 Dec: until staging qualification and his activation) in staging/pilot/production EAS builds (config/buildGuard.js and scripts/ota-guard.mjs refuse). EXPO_PUBLIC_APPLE_* are not listed (Paul's earlier decision, unchanged).",
   "backend": {
     "minMigration": "0135",
     "_minMigration": "The last NUMBERED migration this release sits on (staging is recorded at 0135). It is not sufficient on its own: club mode also needs every draft in 'stage' below.",
     "stage": {
-      "name": "s12",
+      "name": "s10",
       "plan": "supabase/tests/club090/stage_plan.txt",
       "drafts": [
         "supabase/migrations/0136_club_roles.sql",
@@ -49,13 +37,7 @@
         "supabase/migrations/0152_club_reports_policy.sql",
         "supabase/migrations/0153_s9_internal_helper_grants.sql",
         "supabase/migrations/0154_club_application_corrections.sql",
-        "supabase/migrations/0155_s10_internal_helper_grants.sql",
-        "supabase/migrations/0156_push_confirm_disabled_row.sql",
-        "supabase/migrations/0157_push_events_and_section_saves.sql",
-        "supabase/migrations/0158_s11_internal_helper_grants.sql",
-        "supabase/migrations/0159_coaching_platform.sql",
-        "supabase/migrations/0160_coaching_chat_lifecycle.sql",
-        "supabase/migrations/0161_s12_internal_helper_grants.sql"
+        "supabase/migrations/0155_s10_internal_helper_grants.sql"
       ],
       "numbered": true,
       "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
@@ -164,62 +146,17 @@
             "draft": "supabase/drafts/0155_s10_internal_helper_grants.sql",
             "migration": "supabase/migrations/0155_s10_internal_helper_grants.sql",
             "sha256": "54364b9c0e4b1d1941376392b1942183fab7b6044fa2c32ef0be11c3cd409414"
-          },
-          {
-            "draft": "supabase/drafts/0156_push_confirm_disabled_row.sql",
-            "migration": "supabase/migrations/0156_push_confirm_disabled_row.sql",
-            "sha256": "5ebe303441a268fd0f907c19965dc50449e55d8666bfc87534dbf46d809c96b6"
-          },
-          {
-            "draft": "supabase/drafts/0157_push_events_and_section_saves.sql",
-            "migration": "supabase/migrations/0157_push_events_and_section_saves.sql",
-            "sha256": "a8957088ec177edb4162874c5d9d2cf8256dcedf82f01dff29d9b403eb94d7a8"
-          },
-          {
-            "draft": "supabase/drafts/0158_s11_internal_helper_grants.sql",
-            "migration": "supabase/migrations/0158_s11_internal_helper_grants.sql",
-            "sha256": "c6d04f99630f41331e09e17c9a6b9e380723ccf3c299cda1b615c19a9a65a1f2"
-          },
-          {
-            "draft": "supabase/drafts/0159_coaching_platform.sql",
-            "migration": "supabase/migrations/0159_coaching_platform.sql",
-            "sha256": "7a658aa27227756347e24a9c2a08354671db6bba9c42b9a13c097202eeffc033"
-          },
-          {
-            "draft": "supabase/drafts/0160_coaching_chat_lifecycle.sql",
-            "migration": "supabase/migrations/0160_coaching_chat_lifecycle.sql",
-            "sha256": "8984a49afc344f706d0d0d97cc5e5b9af5beaf016a1ff1bf30e2e1f1178e9bd1"
-          },
-          {
-            "draft": "supabase/drafts/0161_s12_internal_helper_grants.sql",
-            "migration": "supabase/migrations/0161_s12_internal_helper_grants.sql",
-            "sha256": "543a09e5f6341d9ca19f3c504aa8d3604339ae204f0864b054f9b16474cee16b"
           }
         ],
-        "schema": "46e22f8c70157e6faa0b1f8331719aa2",
-        "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 96a4e98d (town catalogue; notifications.application_id and club_id): 2e41ca4c, equal to Main's backend-manifest-0154.json after_local_build.",
-        "_schema_s10": "2e41ca4c07d3cf065fdbbdcc6bab1107",
-        "_schema_s11": "26da266ce87d453a3919290507085281"
+        "schema": "2e41ca4c07d3cf065fdbbdcc6bab1107",
+        "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 96a4e98d (town catalogue; notifications.application_id and club_id): 2e41ca4c, equal to Main's backend-manifest-0154.json after_local_build."
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
-        "migration": "supabase/migrations/0161_s12_internal_helper_grants.sql",
+        "migration": "supabase/migrations/0155_s10_internal_helper_grants.sql",
         "internal": [
-          "claim_coach_emails(integer)",
-          "coach_app_email_queue()",
-          "coach_application_clean(jsonb)",
-          "coach_can_work(uuid)",
-          "coach_client_forget()",
-          "coaching_on_block()",
-          "coaching_on_closing()",
-          "coaching_on_suspension()",
-          "coaching_withdraw(uuid,boolean,boolean,text)",
-          "lesson_booking_cancelled()",
-          "lesson_booking_ok(uuid,uuid,tstzrange)",
-          "lesson_chat_members(uuid)",
-          "lesson_chat_open(uuid)",
-          "lesson_notify(uuid,text,text,uuid)",
-          "lesson_when(tstzrange)"
+          "club_app_notify_decision(uuid)",
+          "claim_decision_emails(integer)"
         ],
         "_s9_internal": [
           "club_name_key(text)",
@@ -241,24 +178,12 @@
           "club_hide_without_owner(uuid,text,uuid)",
           "account_suspensions_hide_clubs()"
         ],
-        "_s9_migration": "supabase/migrations/0153_s9_internal_helper_grants.sql",
-        "_s10_internal": [
-          "club_app_notify_decision(uuid)",
-          "claim_decision_emails(integer)"
-        ],
-        "_s10_migration": "supabase/migrations/0155_s10_internal_helper_grants.sql",
-        "_s11_internal": [
-          "club_app_notify_admins()",
-          "push_send_tick()"
-        ],
-        "_s11_migration": "supabase/migrations/0158_s11_internal_helper_grants.sql"
+        "_s9_migration": "supabase/migrations/0153_s9_internal_helper_grants.sql"
       },
       "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable.",
       "_why_s9": "0150 (self-service club registration, review fixes folded in), 0151 (staff account deletion with ownership handover) and 0152 (their final permission hardening) are required by this app (Paul, 16 Dec).",
       "_hardening_s9": "16 Dec (s9): the final hardening is 0152 (proposal for Main): the 15 helpers that 0150 and 0151 add lose EXECUTE for public, anon and authenticated, service_role keeps it, and the strict closing check names all 285 client functions. 0149 (the s8 hardening, 18 helpers) stays reviewed in the middle. Reason: the stage rule (config/backendStage.js) is part of the installed builds' native fingerprint, so the rule cannot change in 0.9.0; the stage must end with a hardening in the frozen rule's form.",
-      "_why_s10": "17 Dec (Paul's acceptance corrections, Main's fix/090-acceptance-1): 0154 (application corrections: verification optional, decision notices) and 0155 (its final hardening in 0153's form: exactly the 2 new server helpers). The 18 s9 helpers stay revoked by 0153 (kept in the middle, reviewed). Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
-      "_why_s11": "18 Dec (Paul's overnight brief WS2-WS5; Main's #515 next/090-push 91102682, docs/club/090/backend-manifest-0156.json): 0156 push token possession hardening (P8f), 0157 push events and section saves (club application alerts to administrators, account category, set_club_location / set_club_hours, sender schedule), 0158 the stage's final hardening in 0155's form (exactly 2 helpers). The push update needs s11: the app saves club hours and location through 0157's own calls. Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
-      "_why_s12": "18 Dec (Main #516 next/090-coaching 3bb2a770, revised after Paul's WS1–WS3): 0159 coaching platform, 0160 lesson chat, Lessons preference, block/suspend/close lifecycle, search and public profile, lesson photos; 0161 final hardening (15 helpers). Schema cd28453e. Data only: mobile/config unchanged."
+      "_why_s10": "17 Dec (Paul's acceptance corrections, Main's fix/090-acceptance-1): 0154 (application corrections: verification optional, decision notices) and 0155 (its final hardening in 0153's form: exactly the 2 new server helpers). The 18 s9 helpers stay revoked by 0153 (kept in the middle, reviewed). Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
@@ -413,40 +338,7 @@
       "update_club_settings",
       "void_reception_payment",
       "withdraw_booking_note",
-      "withdraw_reschedule",
-      "set_club_hours",
-      "set_club_location",
-      "my_coach_application",
-      "submit_coach_application",
-      "withdraw_coach_application",
-      "save_coach_offering",
-      "remove_coach_offering",
-      "save_coach_qualification",
-      "remove_coach_qualification",
-      "set_coach_hours",
-      "set_coach_day",
-      "save_coach_client",
-      "archive_coach_client",
-      "coach_client_link_code",
-      "accept_coach_client_link",
-      "create_lesson",
-      "update_lesson",
-      "cancel_lesson",
-      "add_lesson_participant",
-      "remove_lesson_participant",
-      "set_lesson_payment",
-      "set_lesson_attendance",
-      "coach_revenue",
-      "my_lessons",
-      "photo_rules_accepted",
-      "coach_search",
-      "lesson_chat_messages",
-      "lesson_chat_read",
-      "lesson_chat_send",
-      "lesson_chat_unread",
-      "lesson_photo_versions",
-      "my_lesson_chats",
-      "push_preferences_all"
+      "withdraw_reschedule"
     ],
     "_functions": "Every database function the app calls (generated from the source: __tests__/releaseRequirements090.test.ts fails on any difference). Each must exist and be executable by 'authenticated' at the stage above (supabase/tests/club090/app_functions.sh)."
   },
@@ -506,6 +398,13 @@
       "what": "P8f (push only; push is OFF): two claimants confirming one token at the same instant both receive 'proven' but the later row stays disabled (nobody live; fails closed). Open until Main corrects confirm_push_token",
       "owner": "Main",
       "pr": 374
+    },
+    {
+      "id": "notification-icon",
+      "category": "independent-review",
+      "what": "push only: no Android notification small icon configured; alternatives A/B/C in docs/native/img/notification-icon-options kept for Paul's approval before push is activated",
+      "owner": "Paul",
+      "pr": 302
     }
   ],
   "external": {

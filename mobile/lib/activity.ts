@@ -24,7 +24,7 @@ import type { IconName } from "../components/Icon";
  */
 export type Notice = { id: string; kind: string; match_id: string | null; booking_id?: string | null;
   /** 0154 (Paul, 17 Dec: a stable identifier): the club application a decision notice is about; the club once approved */
-  application_id?: string | null; club_id?: string | null; lesson_id?: string | null; coach_application_id?: string | null; body: string; created_at: string; read_at: string | null; /** 0121: bumped on every in-place refresh; marked as (id, rev) */ rev?: number;
+  application_id?: string | null; club_id?: string | null; body: string; created_at: string; read_at: string | null; /** 0121: bumped on every in-place refresh; marked as (id, rev) */ rev?: number;
   /** who caused it (join_request: the requester); readable by the recipient (plan §12 point 2) */ actor_id?: string | null };
 
 export const activityKey = ["activity"] as const;
@@ -35,7 +35,7 @@ export const MESSAGE_KIND = "match_message";
 
 export async function fetchActivity(): Promise<Notice[]> {
   const { data, error } = await supabase.from("notifications")
-    .select("id, kind, match_id, booking_id, body, created_at, read_at, rev, actor_id, application_id, club_id, lesson_id, coach_application_id")   // booking_id: 0115 (#258); rev: 0121; actor_id: read rules (0.8.0); application_id, club_id: 0154
+    .select("id, kind, match_id, booking_id, body, created_at, read_at, rev, actor_id, application_id, club_id")   // booking_id: 0115 (#258); rev: 0121; actor_id: read rules (0.8.0); application_id, club_id: 0154
     .neq("kind", "match_message")
     .order("created_at", { ascending: false }).limit(ACTIVITY_LIMIT);
   if (error) throw error;
@@ -216,14 +216,12 @@ export function unreadCount(rows: Notice[] | undefined): number {
  * are not links.
  */
 export type NoticeTarget =
-  | { pathname: "/chat/[id]" | "/game/[id]" | "/booking/[id]" | "/coach-lesson/[id]" | "/lesson-chat/[id]"; params: { id: string }; hint: string }
-  | { pathname: "/register-coach" | "/coach-ws/today" | "/my-lessons"; params: Record<string, never>; hint: string }
+  | { pathname: "/chat/[id]" | "/game/[id]" | "/booking/[id]"; params: { id: string }; hint: string }
   | { pathname: "/bookings"; params: Record<string, never>; hint: string }
   | { pathname: "/profile"; params: Record<string, never>; hint: string }
   | { pathname: "/club-applications"; params: Record<string, never>; hint: string }
   | { pathname: "/club-applications/[id]"; params: { id: string; from: "notice" }; hint: string }
-  | { pathname: "/desk"; params: { club: string }; hint: string }
-  | { pathname: "external"; url: string; params: Record<string, never>; hint: string };
+  | { pathname: "/desk"; params: { club: string }; hint: string };
 
 /**
  * 17 Dec (acceptance, Main's 0154; Paul: a stable identifier, not a timestamp): MatchSlot's decision on the reader's club
@@ -233,40 +231,13 @@ export type NoticeTarget =
  * Without an id (a row written before the column): the applications list.
  */
 export const APPLICATION_NOTICE_KIND = "club_application";
-export const APPLICATION_SUBMITTED_NOTICE_KIND = "club_application_submitted";
-/** Administrator-only notices and the website page that handles each (0116, 0117, 0119). */
-export const ADMIN_WEB_PAGES: Readonly<Record<string, string>> = {
-  coach_reported: "/admin/reports",
-  photo_reported: "/admin/reports",
-  notice_delivery_failed: "/admin/notices",
-};
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Photo decisions (0111) open Profile, where the photo's current state is read from the server (never from the notice). */
 export const PHOTO_NOTICE_KINDS = ["photo_approved", "photo_declined"] as const;
 
 const BOOKING_NOTICE_KINDS = new Set(["booking_cancelled", "booking_changed", "booking_confirmed"]);
 
-export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id?: string | null; application_id?: string | null; club_id?: string | null; lesson_id?: string | null; coach_application_id?: string | null }, website: string | null = null): NoticeTarget | null {
-  // s12 (0159): coaching. A new coach application, for MatchSlot's administrators: reviewed on the website. A decision on
-  // my own: the application screen. Lessons: the coach's notices open the lesson, a participant's open My lessons.
-  if (n.kind === "coach_application_submitted") return website ? { pathname: "external", url: `${website}/admin/coach-applications`, params: {}, hint: "Opens the review on the website" } : null;
-  if (n.kind === "coach_application") return { pathname: "/register-coach", params: {}, hint: "Opens your coach application" };
-  if (n.kind === "lesson_message") return n.lesson_id && UUID_RE.test(n.lesson_id) ? { pathname: "/lesson-chat/[id]", params: { id: n.lesson_id }, hint: "Opens the lesson chat" } : null;
-  if (n.kind === "lesson_left" || n.kind === "lesson_booking_unlinked") return n.lesson_id && UUID_RE.test(n.lesson_id)
-    ? { pathname: "/coach-lesson/[id]", params: { id: n.lesson_id }, hint: "Opens the lesson" } : { pathname: "/coach-ws/today", params: {}, hint: "Opens your coach workspace" };
-  if (n.kind === "lesson_update" || n.kind === "lesson_cancelled") return { pathname: "/my-lessons", params: {}, hint: "Opens your lessons" };
-  // 17 Dec: a new club application, for MatchSlot's administrators. The review is on the website (signed in there as an
-  // administrator; the page refuses anyone else). Without the application's id or the app's own website: not a link.
-  if (n.kind === APPLICATION_SUBMITTED_NOTICE_KIND) {
-    return website && n.application_id && UUID_RE.test(n.application_id)
-      ? { pathname: "external", url: `${website}/admin/applications/${n.application_id}`, params: {}, hint: "Opens the review on the website" }
-      : null;
-  }
-  // 18 Dec: the other notices only MatchSlot's administrators receive (a reported coach or photo, a notice that could not
-  // be delivered). Their pages exist only on the website, behind its administrator sign-in.
-  const adminPage = ADMIN_WEB_PAGES[n.kind];
-  if (adminPage) return website ? { pathname: "external", url: `${website}${adminPage}`, params: {}, hint: "Opens it on the website" } : null;
+export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id?: string | null; application_id?: string | null; club_id?: string | null }): NoticeTarget | null {
   if (n.kind === APPLICATION_NOTICE_KIND) {
     if (n.club_id) return { pathname: "/desk", params: { club: n.club_id }, hint: "Opens your club workspace" };
     if (n.application_id) return { pathname: "/club-applications/[id]", params: { id: n.application_id, from: "notice" }, hint: "Opens your application" };
@@ -338,8 +309,7 @@ export function kindIcon(kind: string): IconName {
   switch (kind) {
     case "join_request": case "player_joined": return "players";
     case "join_accepted": case "photo_approved": return "check";
-    case "club_application": case "club_application_submitted": return "court";
-    case "coach_reported": case "photo_reported": case "notice_delivery_failed": return "bell";
+    case "club_application": return "court";
     case "join_declined": case "player_removed": case "match_cancelled": case "photo_declined": case "booking_cancelled_platform": case "booking_cancelled": return "close";
     case "booking_confirmed": return "check";
     case "booking_changed": return "clock";

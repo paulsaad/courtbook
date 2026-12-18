@@ -6,10 +6,8 @@ import type { Post } from "@/lib/push/expo";
 import { finishPushCheckIn, runHealthy, startPushCheckIn } from "@/lib/push/monitor";
 
 /**
- * 0124: the push sender (plan §3.6). GET with Authorization: Bearer CRON_SECRET, called once a minute by the
- * DATABASE's schedule (0157: pg_cron job 'matchslot-push-send' -> push_send_tick() -> pg_net), which calls only while the
- * database's push_delivery is 'on' and Vault holds push_send_url and push_cron_secret (the same value as CRON_SECRET).
- * Not in vercel.json: Vercel's per-minute schedules need a paid plan (docs/notifications/PUSH-SENDER.md).
+ * 0124: the push sender (plan §3.6). GET with Authorization: Bearer CRON_SECRET, by a schedule that is NOT in
+ * vercel.json yet: adding the one-minute schedule is part of push activation (docs/notifications/PUSH-SENDER.md).
  * Inert unless ALL of: PUSH_ENABLED = "1", EXPO_ACCESS_TOKEN, and the push_sender database credential are set. Answers
  * counts only; never a token, an id or a payload.
  * Monitoring (0.9.0): once enabled, every run sends Sentry cron check-ins (src/lib/push/monitor.ts); a scheduler that
