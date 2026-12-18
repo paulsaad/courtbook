@@ -309,10 +309,15 @@ describe("where pictures appear (B3 scope)", () => {
     const readers = ["app", "components", "lib"].flatMap(sources).filter((p) => /["'](player_photo|match_photo_versions|my_photo_version)["']/.test(readFileSync(join(ROOT, p), "utf8")));
     expect(readers.sort()).toEqual(["lib/crash.ts", "lib/playerPhoto.ts"]);
   });
-  it("no camera: the picker is the system library picker, images only", () => {
+  it("the system library picker (no library permission), images only; the camera only behind cameraInBinary (18 Dec)", () => {
     const src = readFileSync(join(ROOT, "lib/photoPicker.ts"), "utf8");
     expect(src).toContain("launchImageLibraryAsync");
-    expect(src).not.toMatch(/launchCameraAsync|requestCameraPermissions|requestMediaLibraryPermissions/);
+    expect(src).not.toMatch(/requestMediaLibraryPermissions/);
     expect(src).toMatch(/mediaTypes: \["images"\]/);
+    // the camera is reached only from the sheet's camera button, which exists only where the binary has the camera
+    const sheet = readFileSync(join(ROOT, "components/ProfilePhoto.tsx"), "utf8");
+    expect(sheet).toMatch(/const withCamera = hasCamera \?\? cameraInBinary\(\);/);
+    expect(sheet).toMatch(/\{withCamera \? <Button[^>]*onPress=\{\(\) => void choose\("camera"\)\}/);
+    expect((sheet.match(/takePhoto/g) ?? []).length).toBe(2);   // imported once, called once (inside choose("camera"))
   });
 });

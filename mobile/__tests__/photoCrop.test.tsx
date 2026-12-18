@@ -16,6 +16,8 @@ import { ProfilePhotoActions } from "../components/ProfilePhoto";
 import { clampView, rectOf, zoomBy, MAX_ZOOM } from "../lib/photoCrop";
 import { clampRect, type Picked } from "../lib/photoPicker";
 import { photoKeys, PHOTO_TEXT, type UploadDeps } from "../lib/playerPhoto";
+import { cameraInBinary } from "../lib/photoSwitch";
+import { CAMERA_REFUSED } from "../components/ProfilePhoto";
 
 describe("crop geometry", () => {
   const V = 300, w = 4000, h = 3000;   // a landscape photo, upright
@@ -45,7 +47,7 @@ describe("the photo sheet: rules, crop, send, shown at once", () => {
   const picked: Picked = { uri: "file:///cache/work.jpg", width: 4000, height: 3000, temp: ["file:///cache/pick.heic", "file:///cache/work.jpg"] };
   const prepared = { uri: "file:///cache/crop.jpg", type: "image/jpeg", size: null, temp: [...picked.temp, "file:///cache/crop.jpg"] };
   let client: QueryClient;
-  const setup = (opts: { rules?: boolean | null } = {}) => {
+  const setup = (opts: { rules?: boolean | null; camera?: () => Promise<unknown>; hasCamera?: boolean } = {}) => {
     mockRpc.mockImplementation(async (fn: string) => fn === "my_photo" ? { data: [{ state: "none", approved_version: null, pending_version: null, declined_version: null, declined_at: null }], error: null }
       : fn === "accept_photo_rules" ? { data: null, error: null } : { data: null, error: null });
     const send = jest.fn(async () => ({ status: 200, body: { version: 12, state: "approved" } }));
@@ -54,7 +56,8 @@ describe("the photo sheet: rules, crop, send, shown at once", () => {
     const crop = jest.fn(async () => prepared);
     const cleanup = jest.fn();
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><ProfilePhotoActions userId="A" deps={deps} pickRaw={pickRaw} crop={crop} cleanup={cleanup}
+    render(<QueryClientProvider client={client}><ProfilePhotoActions userId="A" deps={deps} pickRaw={pickRaw} crop={crop} cleanup={cleanup} hasCamera={opts.hasCamera ?? false}
+      camera={opts.camera as never}
       rulesAccepted={async () => opts.rules ?? true} rulesRpc={async () => ({ error: null })} /></QueryClientProvider>);
     return { send, pickRaw, crop, cleanup };
   };
@@ -112,5 +115,49 @@ describe("the photo sheet: rules, crop, send, shown at once", () => {
     await act(async () => { await buttons[1].onPress(); });
     await waitFor(() => expect(pickRaw).toHaveBeenCalledTimes(1));
     await waitFor(() => screen.getByTestId("photo-cropper"));
+  });
+});
+
+describe("the camera: only where the binary has it", () => {
+  it("the installed 0.9.0 builds do not (picker without camera text, Android CAMERA blocked): no camera button", () => {
+    expect(cameraInBinary()).toBe(false);
+    expect(cameraInBinary({ expo: { plugins: [["expo-image-picker", { cameraPermission: "Take your profile photo." }]], android: { blockedPermissions: [] } } })).toBe(true);
+    expect(cameraInBinary({ expo: { plugins: [["expo-image-picker", { cameraPermission: "x" }]], android: { blockedPermissions: ["android.permission.CAMERA"] } } })).toBe(false);
+    expect(cameraInBinary({ expo: { plugins: [["expo-image-picker", { cameraPermission: false }]] } })).toBe(false);
+    expect(cameraInBinary({ expo: { plugins: ["expo-image-picker"] } })).toBe(false);
+  });
+}); 
+
+describe("the sheet with a camera (next native build)", () => {
+  const picked: Picked = { uri: "file:///cache/cam.jpg", width: 3000, height: 4000, temp: ["file:///cache/cam0.jpg", "file:///cache/cam.jpg"] };
+  const render2 = (camera: () => Promise<unknown>, hasCamera: boolean) => {
+    mockRpc.mockImplementation(async (fn: string) => fn === "my_photo" ? { data: [{ state: "none", approved_version: null, pending_version: null, declined_version: null, declined_at: null }], error: null } : { data: null, error: null });
+    const send = jest.fn(async () => ({ status: 200, body: { version: 3, state: "approved" } }));
+    const deps = () => ({ online: () => true, server: "https://s", session: async () => ({ userId: "A", token: "tok-A" }), send }) as UploadDeps;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><ProfilePhotoActions userId="A" deps={deps} camera={camera as never} hasCamera={hasCamera} pickRaw={async () => null}
+      crop={async (p) => ({ uri: "file:///cache/c.jpg", type: "image/jpeg", size: null, temp: [...p.temp, "file:///cache/c.jpg"] })} cleanup={() => {}} rulesAccepted={async () => true} /></QueryClientProvider>);
+    return send;
+  };
+  it("no camera in the binary: no Take a photo button", async () => {
+    render2(async () => null, false);
+    await waitFor(() => screen.getByTestId("photo-choose"));
+    expect(screen.queryByTestId("photo-camera")).toBeNull();
+  });
+  it("Take a photo → crop → saved; camera access refused: the reason, nothing sent", async () => {
+    const send = render2(async () => ({ photo: picked }), true);
+    await waitFor(() => screen.getByTestId("photo-camera"));
+    await act(async () => { fireEvent.press(screen.getByTestId("photo-camera")); });
+    await waitFor(() => screen.getByTestId("photo-cropper"));
+    await act(async () => { fireEvent.press(screen.getByTestId("photo-crop-use")); });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  });
+  it("camera access refused: the reason, nothing sent", async () => {
+    const send = render2(async () => ({ refused: true }), true);
+    await waitFor(() => screen.getByTestId("photo-camera"));
+    await act(async () => { fireEvent.press(screen.getByTestId("photo-camera")); });
+    await waitFor(() => screen.getByTestId("photo-problem"));
+    expect(screen.getByTestId("photo-problem").props.children).toBe(CAMERA_REFUSED);
+    expect(send).not.toHaveBeenCalled();
   });
 });

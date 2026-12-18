@@ -66,21 +66,36 @@ export async function pickPhoto(onPicked?: (uri: string) => void): Promise<Picke
   });
   if (r.canceled || !r.assets?.[0]) return null;
   const a = r.assets[0];
-  const temp = [a.uri];
   try { onPicked?.(a.uri); } catch { /* showing it is best effort */ }
+  return uprightCopy(a.uri);
+}
+
+/**
+ * The camera, only in a binary that has it (cameraInBinary). Asks the system permission first; refused: null with a
+ * reason the sheet shows (and the way to the phone's Settings). Then the same upright working copy as the picker.
+ */
+export type CameraOutcome = { photo: Picked } | { refused: true } | null;
+export async function takePhoto(): Promise<CameraOutcome> {
+  const perm = await ImagePicker.requestCameraPermissionsAsync();
+  if (!perm.granted) return { refused: true };
+  const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, exif: false, quality: 1, cameraType: ImagePicker.CameraType.front });
+  if (r.canceled || !r.assets?.[0]) return null;
+  const photo = await uprightCopy(r.assets[0].uri);
+  return { photo };
+}
+
+async function uprightCopy(uri: string): Promise<Picked> {
+  const temp = [uri];
   try {
-    const first = await ImageManipulator.manipulate(a.uri).renderAsync();   // upright: orientation applied
+    const first = await ImageManipulator.manipulate(uri).renderAsync();
     const long = Math.max(first.width, first.height);
-    const ctx = ImageManipulator.manipulate(a.uri);
+    const ctx = ImageManipulator.manipulate(uri);
     if (long > WORK_SIDE) ctx.resize(first.width >= first.height ? { width: WORK_SIDE } : { height: WORK_SIDE });
     const img = await ctx.renderAsync();
     const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.92 });
     temp.push(out.uri);
     return { uri: out.uri, width: img.width, height: img.height, temp };
-  } catch (e) {
-    deleteTemp(temp);
-    throw e;
-  }
+  } catch (e) { deleteTemp(temp); throw e; }
 }
 
 /** The square chosen on the crop screen, in the working copy's pixels; cut and shrunk to ≤ SHRINK_TO, JPEG 0.85. */

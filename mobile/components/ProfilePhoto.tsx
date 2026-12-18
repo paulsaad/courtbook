@@ -12,11 +12,11 @@ import {
   acceptPhotoRules, liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, photoKeys, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
   type Prepared, type RemoveDeps, type UploadDeps,
 } from "../lib/playerPhoto";
-import { cropPhoto, deleteTemp, pickPhoto, type CropRect, type Picked } from "../lib/photoPicker";
+import { cropPhoto, deleteTemp, pickPhoto, takePhoto, type CameraOutcome, type CropRect, type Picked } from "../lib/photoPicker";
 import { PhotoCropper } from "./PhotoCropper";
 import { File } from "expo-file-system";
 import { supabase } from "../lib/supabase";
-import { PHOTOS_UNAVAILABLE, photoUploadsOn } from "../lib/photoSwitch";
+import { PHOTOS_UNAVAILABLE, cameraInBinary, photoUploadsOn } from "../lib/photoSwitch";
 
 /**
  * B3: my own picture on Profile (initials when none), in the existing round frame. With pre-approval (0111) the owner
@@ -95,7 +95,7 @@ export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
  * cannot reach another account even if the stored session changes while it is in flight. One operation at a time,
  * from the first tap (a ref, not the busy state, which only takes effect a render later).
  */
-export function ProfilePhotoActions({ userId, pick, pickRaw, crop, rulesAccepted, deps, removeDeps, cleanup, onBusy, preview, rulesRpc }: {
+export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, crop, rulesAccepted, deps, removeDeps, cleanup, onBusy, preview, rulesRpc }: {
   userId: string;
   /** In the photo sheet: the photo shown above the buttons (the chosen one, marked "not saved yet", while it is sent). */
   preview?: { name: string | null; style: object };
@@ -107,6 +107,9 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, crop, rulesAccepted
   pick?: (onPicked?: (uri: string) => void) => Promise<Prepared | null>;
   /** Tests only: the picker (upright working copy), the crop, and whether the rules are accepted already. */
   pickRaw?: () => Promise<Picked | null>;
+  /** Tests only: the camera, and whether this binary has it (cameraInBinary). */
+  camera?: () => Promise<CameraOutcome>;
+  hasCamera?: boolean;
   crop?: (p: Picked, r: CropRect) => Promise<Prepared>;
   rulesAccepted?: () => Promise<boolean | null>;
   deps?: () => UploadDeps;
@@ -149,7 +152,8 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, crop, rulesAccepted
   const begin = () => { const e = epoch.current; return () => epoch.current === e; };
   const removeTemp = cleanup ?? deleteTemp;
 
-  async function choose() {
+  const withCamera = hasCamera ?? cameraInBinary();
+  async function choose(source: "library" | "camera" = "library") {
     if (running.current || !photoUploadsOn()) return;   // no upload path at all while uploads are off
     running.current = true;
     const who = userId;
@@ -181,7 +185,13 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, crop, rulesAccepted
         // pick → crop and preview → prepare; "Choose another" picks again; Cancel ends with nothing sent
         for (;;) {
           let raw: Picked | null;
-          try { raw = await (pickRaw ?? pickPhoto)(); }
+          try {
+            if (source === "camera") {
+              const c = await (camera ?? takePhoto)();
+              if (c && "refused" in c) { if (live()) setSaid({ ok: false, text: CAMERA_REFUSED }); return; }
+              raw = c ? c.photo : null;
+            } else raw = await (pickRaw ?? pickPhoto)();
+          }
           catch { if (live()) setSaid({ ok: false, text: PHOTO_TEXT.prepareFailed }); return; }
           if (!raw || !live()) { if (raw) removeTemp(raw.temp); return; }
           setBusy(null);
@@ -303,8 +313,11 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, crop, rulesAccepted
         </View>
       ) : null}
       {photoUploadsOn() ? (
-        <PhotoButton label={has ? PHOTO_TEXT.change : PHOTO_TEXT.add} busy={busy === "opening" || busy === "preparing" || busy === "upload"}
-                     disabled={!!busy} onPress={() => void choose()} testID="photo-choose" />
+        <>
+          <PhotoButton label={withCamera ? CHOOSE_FROM_LIBRARY : has ? PHOTO_TEXT.change : PHOTO_TEXT.add} busy={busy === "opening" || busy === "preparing" || busy === "upload"}
+                       disabled={!!busy} onPress={() => void choose("library")} testID="photo-choose" />
+          {withCamera ? <Button variant="secondary" label={TAKE_PHOTO} disabled={!!busy} onPress={() => void choose("camera")} testID="photo-camera" /> : null}
+        </>
       ) : (
         // 0.9.0 (Paul, 13 Dec): uploads off until staging qualification and activation; the website says the same words
         <Text variant="secondary" style={styles.statusLine} testID="photo-unavailable">{PHOTOS_UNAVAILABLE}</Text>
@@ -347,6 +360,11 @@ const styles = StyleSheet.create({
   photoButtonText: { fontFamily: font.semibold, fontSize: 16, color: color.onDark },
   statusLine: { textAlign: "center", paddingTop: 2 },
 });
+
+/** 18 Dec (WS2): the camera, in a binary that has it (the next native build). */
+export const TAKE_PHOTO = "Take a photo";
+export const CHOOSE_FROM_LIBRARY = "Choose from your photos";
+export const CAMERA_REFUSED = "Camera access is off for MatchSlot. You can allow it in your phone's Settings, or choose from your photos.";
 
 /** Whether this account accepted the photo rules (0117 photo_rules_accepted); null when unknown (the upload asks then). */
 async function readRulesAccepted(): Promise<boolean | null> {
