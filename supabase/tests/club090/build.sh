@@ -37,13 +37,13 @@ DRAFT_LIST=$(grep -v '^#' supabase/tests/club090/stage_plan.txt | tail -1 | cut 
 # the drafts' reviewed order and selection, applied as their numbered files (the bytes staging applies)
 NUMBERED=""; for f in $DRAFT_LIST; do NUMBERED="$NUMBERED $(draft_file "$f")" || exit 3; done
 # S9=1 (16 Dec): after the complete s8 stage, stage s9 (0150-0153), the 0.9.0 release stage
-[ "${S12:-0}" = 1 ] && S11=1   # S12=1 (18 Dec): draft stage s12 (0159-0160 coaching) after s11
+[ "${S12:-0}" = 1 ] && S11=1   # S12=1 (18 Dec): draft stage s12 (0159-0161 coaching) after s11
 [ "${S11:-0}" = 1 ] && S10=1   # S11=1 (18 Dec): stage s11 (0156-0158, push release) after s10
 [ "${S10:-0}" = 1 ] && S9=1   # S10=1 (17 Dec): stage s10 (0154-0155, Paul's acceptance corrections) after s9
 [ "${S9:-0}" = 1 ] && [ "${DRAFTS:-all}" = all ] && [ -z "${DRAFT_UNTIL:-}" ] && NUMBERED="$NUMBERED $(ls supabase/migrations/015[0-3]_*.sql | tr '\n' ' ')"
 [ "${S10:-0}" = 1 ] && [ "${DRAFTS:-all}" = all ] && [ -z "${DRAFT_UNTIL:-}" ] && NUMBERED="$NUMBERED $(ls supabase/migrations/015[4-5]_*.sql | tr '\n' ' ')"
 [ "${S11:-0}" = 1 ] && [ "${DRAFTS:-all}" = all ] && [ -z "${DRAFT_UNTIL:-}" ] && NUMBERED="$NUMBERED $(ls supabase/migrations/015[6-8]_*.sql | tr '\n' ' ')"
-[ "${S12:-0}" = 1 ] && [ "${DRAFTS:-all}" = all ] && [ -z "${DRAFT_UNTIL:-}" ] && NUMBERED="$NUMBERED $(ls supabase/migrations/0159_*.sql supabase/migrations/0160_*.sql | tr '\n' ' ')"
+[ "${S12:-0}" = 1 ] && [ "${DRAFTS:-all}" = all ] && [ -z "${DRAFT_UNTIL:-}" ] && NUMBERED="$NUMBERED $(ls supabase/migrations/0159_*.sql supabase/migrations/0160_*.sql supabase/migrations/0161_*.sql | tr '\n' ' ')"
 for f in $NUMBERED; do
   q -d $DB -1 -f "$f" >/dev/null 2>&1 || { echo "stage file failed: $f"; q -d $DB -1 -f "$f" 2>&1 | grep -m3 ERROR; exit 1; }
 done
@@ -51,6 +51,6 @@ DRAFT_LIST=$NUMBERED
 if [ "${FIXTURE:-1}" = 1 ]; then q -d $DB -f supabase/tests/club090/fixture.sql > /tmp/club090-fixture.log 2>&1 || { grep -m3 ERROR /tmp/club090-fixture.log; exit 1; }; fi
 echo "built $DB: 0001–0135, seed, drafts $(for f in $DRAFT_LIST; do basename "$f" | cut -c1-4; done | paste -sd " "), fixture: $($PSQL -X -At -d $DB -c "select count(*) from bookings where club_id::text like 'c9000000-%'") bookings"
 # 14 Dec: say what was built, and keep it on the database (comment) so suites and logs can show the stage they ran on
-STAGE=$(case "$DRAFT_LIST" in *0160_s12_internal_helper_grants*) echo "s12 (0160 last)";; *0158_s11_internal_helper_grants*) echo "s11 (0158 last)";; *0155_s10_internal_helper_grants*) echo "s10 (0155 last)";; *0153_s9_internal_helper_grants*) echo "s9 (0153 last)";; *0149_internal_helper_grants*) echo "final (0149 last)";; *) echo "partial (no 0149)";; esac)
+STAGE=$(case "$DRAFT_LIST" in *0161_s12_internal_helper_grants*) echo "s12 (0161 last)";; *0158_s11_internal_helper_grants*) echo "s11 (0158 last)";; *0155_s10_internal_helper_grants*) echo "s10 (0155 last)";; *0153_s9_internal_helper_grants*) echo "s9 (0153 last)";; *0149_internal_helper_grants*) echo "final (0149 last)";; *) echo "partial (no 0149)";; esac)
 q -d $DB -c "comment on database $DB is 'club090 stage: $STAGE'" >/dev/null 2>&1
 echo "built $DB: stage $STAGE, $($PSQL -X -At -d $DB -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep '^schema ') (s8 = ae0d9b0491245be5e59a8613edd449c6; s9 = backend-manifest-0150.json after_local_build)"

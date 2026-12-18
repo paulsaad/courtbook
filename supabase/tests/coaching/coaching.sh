@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Draft stage s12 (0159 coaching + 0160 hardening, Main, 18 Dec) on a copy of club090 at s9 with s10 and s11 applied.
+# Draft stage s12 (0159 coaching, 0160 chat and lifecycle, 0161 hardening, Main, 18 Dec) on a copy of club090 at s9 with s10 and s11 applied.
 #   K1  apply: refused before the age check; one notice per administrator; not listed before approval
 #   K2  changes requested -> the applicant is told; a stale resubmit is refused; resubmit; approve -> listed
 #       independently at their town; the decision notice is an 'account' push
@@ -17,10 +17,14 @@
 #   K14 a blocked coach is unlisted at once and cannot create lessons
 #   K15 the participant's price is kept when the offering's price later changes (historical price)
 #   K16 push: lesson notices are category 'lessons' with the fixed text; the payload carries the lesson id ('l')
-#   K17 client functions after 0160: 315
+#   K17 client functions after 0161: 325
+#   K18-K31 review round (18 Dec): booking race, collected money kept, link codes, eligibility, optional contact,
+#   blocked/suspended/closing lifecycle, retention, lesson chat, Lessons preference, e-mails, search, photos
 # CONTROL=noexcl     the exclusion constraint on lessons is dropped        -> K8 must FAIL
 # CONTROL=nocap      add_lesson_participant ignores the capacity           -> K7 must FAIL
 # CONTROL=leaky      any signed-in account reads every client             -> K5 must FAIL
+# CONTROL=nolock     create_lesson checks the booking without locking it  -> K18 must FAIL
+# CONTROL=hidepaid   revenue counts payments of active rows only (old)    -> K19 must FAIL
 #   PSQL="sudo -u postgres psql" bash supabase/tests/coaching/coaching.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -29,7 +33,7 @@ PSQL=${PSQL:-psql}; T=coach_q; SRC=${SRC:-club090}
   || { echo "needs $SRC at stage s9 (S9=1 bash supabase/tests/club090/build.sh)"; exit 2; }
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "cannot copy $SRC"; exit 2; }
 [ -n "${KEEP:-}" ] || trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
-for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/0160_*.sql; do
+for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[01]_*.sql; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/coach.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/coach.err; exit 2; }
 done
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
@@ -39,6 +43,9 @@ db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 [ "${CONTROL:-}" = nocap ] && mutate_fn $T 'add_lesson_participant(uuid,uuid,numeric)' "  if n >= l.capacity then raise exception 'lesson_full'; end if;" ""
 [ "${CONTROL:-}" = leaky ] && { db "drop policy \"coach_clients: the coach only\" on coach_clients; create policy leaky on coach_clients for select to authenticated using (true)" >/dev/null
   [ -n "$(db "select 1 from pg_policy where polname = 'leaky'")" ] && mut_ok "coach_clients readable by every signed-in account"; }
+[ "${CONTROL:-}" = nolock ] && mutate_fn $T 'create_lesson(text,text,timestamp with time zone,integer,integer,uuid,text,uuid,uuid[],numeric,text)' \
+  "  if p_booking is not null then perform 1 from bookings where id = p_booking for share; end if;" ""
+[ "${CONTROL:-}" = hidepaid ] && mutate_fn $T 'coach_revenue(date,date)' "coalesce(sum(paid_usd), 0)," "coalesce(sum(paid_usd) filter (where active), 0),"
 mutation_required
 as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
        | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(DETAIL|CONTEXT|HINT|LINE [0-9]+:|PL/pgSQL|SQL statement)|^[[:space:]]*\^' | tail -1; }
@@ -206,7 +213,161 @@ ok "K16 a lesson alert: 'You have a lesson update.', the lesson's id in 'l', not
 
 # ---- K17
 N=$(db "select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f','p') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))")
-ok "K17 client-callable functions after 0160: 315 (288 + 27)" "$( [ "$N" = 315 ] && echo yes)" "$N"
+ok "K17 client-callable functions after 0161: 325 (288 + 37)" "$( [ "$N" = 325 ] && echo yes)" "$N"
+
+
+# ======================================================================== review round (18 Dec)
+q2c() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 | grep -E 'ERROR|^[0-9a-f-]{36}$' | tail -1; }
+# ---- K18: lesson linking vs the club cancelling the booking, both orders, at the same moment
+S5=$(date -u -d "+9 days" +%Y-%m-%dT02:00:00Z)
+BK2=$(db "set session_replication_role = replica; insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('$CLUB', '$COURT', '$C1', '$S5', '$S5'::timestamptz + interval '2 hours', 'confirmed', 'app') returning id")
+( q2c "$C1" "begin; select create_lesson('individual', 'tennis', '$S5', 60, 1, '$CLUB', null, '$BK2', null, 30); select pg_sleep(2); commit;" > /tmp/k18a ) &
+sleep 0.5; db "update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where id = '$BK2'" >/dev/null; wait
+R18A=$(db "select status || '|' || coalesce(booking_id::text, 'unlinked') from lessons where id = '$(cat /tmp/k18a)'")
+S6=$(date -u -d "+10 days" +%Y-%m-%dT02:00:00Z)
+BK3=$(db "set session_replication_role = replica; insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('$CLUB', '$COURT', '$C1', '$S6', '$S6'::timestamptz + interval '2 hours', 'confirmed', 'app') returning id")
+( $PSQL -X -q -d $T -c "begin; update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where id = '$BK3'; select pg_sleep(2); commit;" >/dev/null 2>&1 ) &
+sleep 0.5; R18B=$(q2c "$C1" "select create_lesson('individual', 'tennis', '$S6', 60, 1, '$CLUB', null, '$BK3', null, 30)"); wait
+ok "K18 linking and cancelling at the same moment: a lesson saved first is unlinked by the cancellation; a cancellation first refuses the link" \
+   "$( [ "$R18A" = "scheduled|unlinked" ] && has "$R18B" lesson_booking_invalid && echo yes)" "$R18A | $R18B"
+
+# ---- K19: money already collected stays counted after a cancellation and a removal
+S7=$(inmonth 11)
+L7=$(as "$C1" "select create_lesson('group', 'padel', '$S7', 60, 4, null, 'Court', null, array['$CL1','$CL2']::uuid[], 20)")
+P71=$(db "select id from lesson_participants where lesson_id = '$L7' and client_id = '$CL1'"); P72=$(db "select id from lesson_participants where lesson_id = '$L7' and client_id = '$CL2'")
+as "$C1" "select set_lesson_payment('$P71', 20, 'cash')" >/dev/null; as "$C1" "select set_lesson_payment('$P72', 5, 'cash')" >/dev/null
+as "$C1" "select remove_lesson_participant('$L7', '$CL2')" >/dev/null
+D7=$(date -u -d "+11 days" +%Y-%m-%d)
+A19=$(as "$C1" "select earned_usd || '|' || paid_usd || '|' || collected_cancelled_usd from coach_revenue('$D7', '$D7')")
+as "$C1" "select cancel_lesson('$L7', $(db "select rev from lessons where id = '$L7'"), 'rain')" >/dev/null
+B19=$(as "$C1" "select earned_usd || '|' || paid_usd || '|' || collected_cancelled_usd from coach_revenue('$D7', '$D7')")
+ok "K19 collected money is never hidden: after a removal 20 due, 25 collected (5 on the removed); after cancelling 0 due, 25 collected, all 25 on cancelled" \
+   "$( [ "$A19" = "20.00|25.00|5.00" ] && [ "$B19" = "0|25.00|25.00" ] && echo yes)" "$A19 / $B19"
+
+# ---- K20: link codes
+CL9=$(as "$C1" "select save_coach_client(null, 'Code test', null, null)")
+CODE=$(as "$C1" "select coach_client_link_code('$CL9')")
+PLAIN=$(db "select count(*) from coach_clients where link_code = '$CODE'")
+P9=$(mk player9b)
+W=""; for i in 1 2 3 4 5; do W="$W$(as "$P9" "select accept_coach_client_link('WRONGCODE$i')" | grep -c link_invalid)"; done
+RL=$(as "$P9" "select accept_coach_client_link('$CODE')")
+db "delete from coach_link_attempts where profile_id = '$P9'" >/dev/null
+db "update coach_clients set link_expires_at = now() - interval '1 minute' where id = '$CL9'" >/dev/null
+EXP=$(as "$P9" "select accept_coach_client_link('$CODE')")
+CODE2=$(as "$C1" "select coach_client_link_code('$CL9')"); OLD=$(as "$P9" "select accept_coach_client_link('$CODE')")
+GOOD=$(as "$P9" "select accept_coach_client_link('${CODE2,,}')")
+ok "K20 link codes: 10 characters, stored only hashed; 5 wrong codes then refused even with the right one; expired and replaced codes fail; lower case accepted" \
+   "$( [ ${#CODE} = 10 ] && [ "$PLAIN" = 0 ] && [ "$W" = 11111 ] && has "$RL" link_rate_limited && has "$EXP" link_invalid && has "$OLD" link_invalid && has "$GOOD" coach && echo yes)" "${#CODE} $PLAIN $W | $RL | $EXP | $OLD | $GOOD"
+
+# ---- K21, K22: eligibility and optional contact
+NV=$(db "insert into auth.users (id, email) values (gen_random_uuid(), 'noverify@coach.test') returning id"); db "update profiles set name = 'noverify', age_confirmed_at = now(), age_confirmed_via = 'web' where id = '$NV'" >/dev/null
+R21=$(as "$NV" "select submit_coach_application(null, null, '$DATA'::jsonb)")
+C6=$(mk coachNoPhone); NOWA=$(echo "$DATA" | sed 's/"whatsapp":"+961 3 111 222",//')
+R22=$(as "$C6" "select submit_coach_application(null, null, '$NOWA'::jsonb)")
+BADWA=$(echo "$DATA" | sed 's/+961 3 111 222/call me/'); C6b=$(mk coachBadPhone); R22b=$(as "$C6b" "select submit_coach_application(null, null, '$BADWA'::jsonb)")
+ok "K21/K22 an unverified e-mail is refused; WhatsApp is optional but, when given, must be a number" \
+   "$(has "$R21" email_not_confirmed && has "$R22" submitted && has "$R22b" coach_whatsapp_invalid && echo yes)" "$R21 | $R22 | $R22b"
+
+# ---- K23: blocking a coach cancels their future lessons and tells the participants; their writes stop
+C7=$(mk coachBlocked); R=$(as "$C7" "select submit_coach_application(null, null, '$DATA'::jsonb)"); A7=$(jget "$R" id)
+as "$ADM" "select admin_decide_coach_application('$A7', 'approve', '', $(db "select revision from coach_applications where id = '$A7'"))" >/dev/null
+CB=$(as "$C7" "select save_coach_client(null, 'Linked', null, null)"); link2() { local code; code=$(as "$1" "select coach_client_link_code('$2')"); as "$3" "select accept_coach_client_link('$code')" >/dev/null; }
+P10=$(mk player10); link2 "$C7" "$CB" "$P10"
+L23=$(as "$C7" "select create_lesson('individual', 'tennis', '$(inmonth 12)', 60, 1, null, 'x', null, array['$CB']::uuid[], 25)")
+as "$ADM" "select admin_block_coach('$C7', 'test')" >/dev/null
+K23="$(db "select status from lessons where id = '$L23'")|$(db "select count(*) from notifications where profile_id = '$P10' and kind = 'lesson_cancelled' and lesson_id = '$L23'")"
+W23=$(as "$C7" "select save_coach_offering(null, 'individual', 'tennis', 60, 30, 1)")/$(as "$C7" "select save_coach_client(null, 'x', null, null)")
+ok "K23 a blocked coach: future lessons cancelled and the participant told; offerings and clients refused" \
+   "$( [ "$K23" = "cancelled|1" ] && [ "$(echo "$W23" | grep -o not_a_coach | wc -l)" = 2 ] && echo yes)" "$K23 | $W23"
+
+# ---- K24: a participant suspended leaves their future lessons; the coach is told
+L24=$(as "$C1" "select create_lesson('individual', 'tennis', '$(inmonth 13)', 60, 1, null, 'x', null, array['$CL4']::uuid[], 25)")
+db "insert into account_suspensions (profile_id, reason, suspended_by) values ('$P4', 'test', '$ADM')" >/dev/null
+K24="$(db "select status from lesson_participants where lesson_id = '$L24'")|$(db "select count(*) from notifications where profile_id = '$C1' and kind = 'lesson_left' and lesson_id = '$L24'")"
+ok "K24 a suspended participant leaves their future lessons; the coach is told" "$( [ "$K24" = "removed|1" ] && echo yes)" "$K24"
+
+# ---- K25, K26: a coach closing their account, then deleted: lessons cancelled, money kept without names
+C8=$(mk coachLeaving); R=$(as "$C8" "select submit_coach_application(null, null, '$DATA'::jsonb)"); A8=$(jget "$R" id)
+as "$ADM" "select admin_decide_coach_application('$A8', 'approve', '', $(db "select revision from coach_applications where id = '$A8'"))" >/dev/null
+P11=$(mk player11); C8C=$(as "$C8" "select save_coach_client(null, 'Lina K', '+961 3 1', 'note')"); link2 "$C8" "$C8C" "$P11"
+LP=$(db "insert into lessons (coach_id, kind, sport, during, capacity, place_text) select id, 'individual', 'tennis', tstzrange(now() - interval '3 days', now() - interval '3 days' + interval '1 hour'), 1, 'past' from coaches where profile_id = '$C8' returning id")
+db "insert into lesson_participants (lesson_id, client_id, price_usd, paid_usd, paid_method, paid_at) values ('$LP', '$C8C', 40, 40, 'cash', now())" >/dev/null
+LF=$(as "$C8" "select create_lesson('individual', 'tennis', '$(inmonth 14)', 60, 1, null, 'x', null, array['$C8C']::uuid[], 40)")
+db "insert into account_deletions (subject_id, requested_via, status) values ('$C8', 'web', 'requested')" >/dev/null
+K25="$(db "select status from lessons where id = '$LF'")|$(db "select count(*) from notifications where profile_id = '$P11' and kind = 'lesson_cancelled' and lesson_id = '$LF'")"
+ok "K25 a coach closing the account: future lessons cancelled, participants told" "$( [ "$K25" = "cancelled|1" ] && echo yes)" "$K25"
+db "set session_replication_role = replica; delete from account_deletions where subject_id = '$C8'" >/dev/null
+db "delete from auth.users where id = '$C8'" >/dev/null 2>&1
+K26="$(db "select coalesce(coach_id::text, 'no coach') from lessons where id = '$LP'")|$(db "select coalesce(client_id::text, 'no name') || '/' || price_usd || '/' || paid_usd from lesson_participants where lesson_id = '$LP'")|$(db "select count(*) from coach_clients where id = '$C8C'")"
+# a linked player deleted: the coach's record keeps the lessons as "Former client"
+db "delete from auth.users where id = '$P2'" >/dev/null 2>&1
+K26b=$(db "select name || '|' || coalesce(phone, '-') || '|' || coalesce(notes, '-') from coach_clients where id = '$CL2'")
+ok "K26 a deleted coach: past lessons and amounts kept with no coach and no names; a deleted player becomes 'Former client' (no phone, no notes)" \
+   "$( [ "$K26" = "no coach|no name/40.00/40.00|0" ] && [ "$K26b" = "Former client|-|-" ] && echo yes)" "$K26 | $K26b"
+
+# ---- K27: lesson chat
+S27=$(inmonth 15)
+L27=$(as "$C1" "select create_lesson('group', 'padel', '$S27', 60, 4, null, 'x', null, array['$CL1','$CL3']::uuid[], 20)")
+db "update profiles set rules_accepted_at = now() where id in ('$C1', '$P1', '$P3')" >/dev/null
+M1=$(as "$C1" "select lesson_chat_send('$L27', 'Bring water, see you at 6')")
+M2=$(as "$P1" "select lesson_chat_send('$L27', 'Thanks coach')")
+M3=$(as "$C1" "select lesson_chat_send('$L27', 'Court 2 today')")
+OUT=$(as "$P4" "select lesson_chat_send('$L27', 'hi')")
+UN3=$(as "$P3" "select unread from my_lesson_chats() where lesson_id = '$L27'")
+BELL=$(db "select count(*) || '/' || max(rev) from notifications where profile_id = '$P3' and kind = 'lesson_message' and lesson_id = '$L27' and read_at is null")
+LIST=$(as "$P3" "select string_agg(author_name || ':' || body, ' / ' order by seq) from lesson_chat_messages('$L27')")
+LAST=$(db "select max(seq) from lesson_messages where lesson_id = '$L27'")
+as "$P3" "select lesson_chat_read('$L27', $LAST)" >/dev/null
+AFTER="$(as "$P3" "select unread from my_lesson_chats() where lesson_id = '$L27'")/$(db "select count(*) from notifications where profile_id = '$P3' and kind = 'lesson_message' and read_at is null")"
+db "insert into blocked_terms (term, lang) values ('zzbadword', 'en') on conflict do nothing" >/dev/null; TERM=zzbadword; BT=$(as "$P1" "select lesson_chat_send('$L27', 'you $TERM')")
+as "$P3" "select block_player('$P1')" >/dev/null
+HID=$(as "$P3" "select count(*) from lesson_chat_messages('$L27') where author_id = '$P1'")
+RP=$(as "$P1" "select report_content('lesson_message', '$M3', 'spam', null)"); RPN=$(db "select count(*) from reports where target_kind = 'lesson_message' and target_key = '$M3' and profile_id = '$C1'")
+as "$ADM" "select admin_hide_lesson_message('$M3', 'test')" >/dev/null
+GONE=$(as "$P1" "select count(*) from lesson_chat_messages('$L27') where id = '$M3'")
+CATM=$(db "select push_category('lesson_message') || '|' || push_text('lesson_message')")
+ok "K27 lesson chat: members only; one Bell row per reader and chat (3 messages -> 1 row, revision 3); unread 3 then 0; blocked terms refused; a blocked author hidden; a report; an admin hide; push 'You have a new message.'" \
+   "$(has "$OUT" not_found && [ "$UN3" = 3 ] && [ "$BELL" = "1/3" ] && echo "$LIST" | grep -q "coachA:Bring water" && [ "$AFTER" = "0/0" ] && has "$BT" message_not_allowed && [ "$HID" = 0 ] && [ "$RPN" = 1 ] && [ "$GONE" = 0 ] && [ "$CATM" = "messages|You have a new message." ] && echo yes)" \
+   "$OUT | $UN3 | $BELL | $LIST | $AFTER | $BT | $HID | $RP $RPN | $GONE | $CATM"
+
+# ---- K28: the Lessons preference
+P28=$(as "$P1" "select lessons from set_push_preferences(true, true, true, false)")
+OLD3=$(as "$P1" "select bookings from set_push_preferences(true, true, true)"); KEPT=$(as "$P1" "select lessons from push_preferences()")
+db "update app_settings set value = 'on' where key = 'push_delivery'" >/dev/null
+N28=$(db "insert into notifications (profile_id, kind, body, lesson_id) values ('$P1', 'lesson_update', 'x', '$L27') returning id")
+db "select push_prepare(500)" >/dev/null
+CL28=$(db "set role push_sender; select count(*) from claim_push_work(100) where data->>'k' = 'lesson_update' and data->>'l' = '$L27'")
+ok "K28 Lessons switched off: the lesson alert is not sent; the three-switch call keeps Lessons as it was" \
+   "$( [ "$P28" = f ] && [ "$KEPT" = f ] && [ "$CL28" = 0 ] && echo yes)" "$P28 | $OLD3 | $KEPT | $CL28"
+db "update push_settings set lessons = true where profile_id = '$P1'" >/dev/null
+
+# ---- K29: coaching e-mails
+E1=$(db "select count(*) from admin_notifications where kind = 'coach_application_submitted' and coach_application_id = '$APP'")
+E2=$(db "select snapshot->>'decision' from admin_notifications where kind = 'coach_application_decision' and coach_application_id = '$APP' order by created_at desc limit 1")
+CLM=$(db "select string_agg(kind || ':' || coalesce(email, '-'), ',' order by kind) from claim_coach_emails(50) where coach_application_id = '$APP'")
+NOCL=$(as "$P1" "select count(*) from claim_coach_emails(5)")
+ok "K29 e-mails: MatchSlot is told of each submission (2: sent and resent), the applicant of each decision; only the server claims them" \
+   "$( [ "$E1" = 2 ] && [ "$E2" = approved ] && echo "$CLM" | grep -q "coach_application_decision:coachA@coach.test" && has "$NOCL" "permission denied" && echo yes)" "$E1 | $E2 | $CLM | $NOCL"
+
+# ---- K30: search
+S1C=$(as "$P1" "select string_agg(name || ':' || independent || ':' || coalesce(town, '-'), ',') from coach_search('tennis', null, null, 'bsharri', 40, 'coacha')")
+S2C=$(as "$P1" "select count(*) from coach_search(null, null, null, null, null, 'coachBlocked')")
+S3C=$(as "$P1" "select count(*) from coach_search('tennis', null, null, null, 10, null) where name = 'coachA'")
+PROF=$(as "$P1" "select (p->'offerings') is not null and jsonb_array_length(p->'hours') = 2 and p->>'town' = 'Tourza' from coach_public_profile('$CA') p")
+ok "K30 search by sport, district, price and name finds the independent coach; a blocked coach is never found; the public profile has offerings, hours and town" \
+   "$( [ "$S1C" = "coachA:true:Tourza" ] && [ "$S2C" = 0 ] && [ "$S3C" = 0 ] && [ "$PROF" = t ] && echo yes)" "$S1C | $S2C | $S3C | $PROF"
+
+OTHER_P=$(mk strangerP)
+# ---- K31: photos between a coach and their participants
+PH="$(db "select can_see_player_photo('$P1', '$C1')")/$(db "select can_see_player_photo('$C1', '$P1')")/$(db "select can_see_player_photo('$OTHER_P', '$C1')" 2>/dev/null)"
+# a stranger sees a LISTED coach's photo (public coach profile) but never a participant's
+PH2="$(db "select can_see_player_photo('$OTHER_P', '$P1')")"
+WEBP="decode('524946460000000057454250' || repeat('00', 52), 'hex')"
+db "insert into player_photos (profile_id, image, width, height) values ('$P1', $WEBP, 64, 64), ('$C1', $WEBP, 64, 64)" >/dev/null
+LPV=$(as "$P3" "select count(*) from lesson_photo_versions('$L27')")/$(as "$OTHER_P" "select count(*) from lesson_photo_versions('$L27')")
+CSV=$(as "$OTHER_P" "select (photo_version is not null)::text from coach_search(null, null, null, null, null, 'coachA')")
+ok "K31 photos: a coach and their participant see each other's; a stranger sees the listed coach's (public profile) but not the participant's; lesson_photo_versions for members only (player3 blocked player1 in K27: only the coach)" \
+   "$( [ "$PH" = "t/t/t" ] && [ "$PH2" = f ] && [ "$LPV" = "1/0" ] && [ "$CSV" = true ] && echo yes)" "$PH | $PH2 | $LPV | $CSV"
 
 echo "summary: $pass PASS, $fail FAIL"
 [ $fail = 0 ] && echo "COACHING (0159): PASS" || echo "COACHING (0159): FAIL"

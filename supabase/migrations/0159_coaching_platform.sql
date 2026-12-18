@@ -21,6 +21,11 @@
 --      'lessons' ("You have a lesson update."), coach application kinds 'account'; payload gains l (lesson) and
 --      ca (coach application)
 --   J. visibility: the directory and card list independent coaches (approved, active, not blocked) as well as club ones
+-- Review round (18 Dec, Paul's WS2): booking link under a row lock (no race with a cancellation); revenue keeps money
+-- already collected on cancelled lessons and removed participants; link codes stored hashed, 72 h, attempt-limited;
+-- verified e-mail and 18+ checked by the server; WhatsApp optional; one rule for blocked or suspended coaches
+-- (coach_can_work) on every write that creates or changes future work; financial rows kept without names when a coach's
+-- account is deleted (lessons.coach_id set null; the coach's clients go with the coach).
 -- No BEGIN or COMMIT of its own (applied with psql -1).
 
 -- ------------------------------------------------------------------ A. profile
@@ -80,8 +85,13 @@ begin
   if tw is null or not exists (select 1 from towns where id = tw) then raise exception 'coach_town_required'; end if;
   bio := nullif(btrim(coalesce(p->>'bio', '')), '');
   if char_length(coalesce(bio, '')) > 1000 then raise exception 'coach_bio_too_long'; end if;
-  wa := regexp_replace(coalesce(p->>'whatsapp', ''), '[^0-9+]', '', 'g');
-  if wa !~ '^\+?[0-9]{7,15}$' then raise exception 'coach_whatsapp_required'; end if;
+  -- WS2: contact is optional (players can still find the coach and be added as clients); given, it must be a number
+  wa := nullif(btrim(coalesce(p->>'whatsapp', '')), '');
+  if wa is not null then
+    if wa ~ '[^0-9+ ().-]' then raise exception 'coach_whatsapp_invalid'; end if;
+    wa := regexp_replace(wa, '[^0-9+]', '', 'g');
+    if wa !~ '^\+?[0-9]{7,15}$' then raise exception 'coach_whatsapp_invalid'; end if;
+  end if;
   begin pr := coalesce(nullif(p->>'price_usd', ''), '0')::numeric; exception when others then raise exception 'coach_price_invalid'; end;
   if pr < 0 or pr > 1000 then raise exception 'coach_price_invalid'; end if;
   if coalesce((p->>'declaration')::boolean, false) is not true then raise exception 'coach_declaration_required'; end if;
@@ -96,7 +106,9 @@ language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); a coach_applications%rowtype; clean jsonb;
 begin
   if me is null then raise exception 'not_authenticated'; end if;
+  -- WS2: the same eligibility as a club application (club_applicant_problem): 18+ confirmed and a verified e-mail
   if not exists (select 1 from profiles where id = me and age_confirmed_at is not null) then raise exception 'age_not_confirmed'; end if;
+  if not exists (select 1 from auth.users where id = me and email_confirmed_at is not null) then raise exception 'email_not_confirmed'; end if;
   if club_powers_barred(me) then raise exception 'forbidden'; end if;
   if exists (select 1 from coaches where profile_id = me and blocked_at is not null) then raise exception 'coach_blocked'; end if;
   if exists (select 1 from coaches where profile_id = me and independent_at is not null) then raise exception 'coach_already_approved'; end if;
@@ -231,7 +243,7 @@ create or replace function save_coach_offering(p_id uuid, p_kind text, p_sport t
 language plpgsql security definer set search_path = public as $$
 declare me uuid := my_coach_id(); r uuid;
 begin
-  if me is null then raise exception 'not_a_coach'; end if;
+  if me is null or not coach_can_work(me) then raise exception 'not_a_coach'; end if;
   if not exists (select 1 from sports where code = p_sport and active) then raise exception 'coach_sport_unknown'; end if;
   if p_id is null then
     insert into coach_offerings (coach_id, kind, sport, minutes, price_usd, capacity)
@@ -254,7 +266,7 @@ create or replace function save_coach_qualification(p_id uuid, p_title text, p_i
 language plpgsql security definer set search_path = public as $$
 declare me uuid := my_coach_id(); r uuid;
 begin
-  if me is null then raise exception 'not_a_coach'; end if;
+  if me is null or not coach_can_work(me) then raise exception 'not_a_coach'; end if;
   if p_id is null then
     insert into coach_qualifications (coach_id, title, issuer, year) values (me, btrim(p_title), nullif(btrim(coalesce(p_issuer, '')), ''), p_year) returning id into r;
   else
@@ -286,7 +298,7 @@ create or replace function set_coach_hours(p_weekly jsonb) returns int
 language plpgsql security definer set search_path = public as $$
 declare me uuid := my_coach_id(); n int;
 begin
-  if me is null then raise exception 'not_a_coach'; end if;
+  if me is null or not coach_can_work(me) then raise exception 'not_a_coach'; end if;
   if jsonb_typeof(p_weekly) <> 'array' or jsonb_array_length(p_weekly) > 50 then raise exception 'bad_hours'; end if;
   perform 1 from coaches where id = me for update;
   delete from availability_rules where coach_id = me and club_id is null;
@@ -303,7 +315,7 @@ create or replace function set_coach_day(p_date date, p_available boolean, p_sta
 language plpgsql security definer set search_path = public as $$
 declare me uuid := my_coach_id(); r uuid;
 begin
-  if me is null then raise exception 'not_a_coach'; end if;
+  if me is null or not coach_can_work(me) then raise exception 'not_a_coach'; end if;
   delete from availability_exceptions where coach_id = me and club_id is null and date = p_date;
   if p_available is null then return null; end if;   -- null: back to the weekly hours
   insert into availability_exceptions (coach_id, club_id, date, start_time, end_time, available)
@@ -320,7 +332,7 @@ create table if not exists coach_clients (
   name text not null check (char_length(name) between 1 and 80),
   phone text check (char_length(phone) <= 30),
   notes text check (char_length(notes) <= 2000),
-  link_code text,
+  link_code text,               -- sha256 (hex) of the one-time code; the code itself is shown to the coach once, never stored
   link_expires_at timestamptz,
   archived_at timestamptz,
   created_at timestamptz not null default now(),
@@ -355,34 +367,62 @@ begin
   update coach_clients set archived_at = case when p_archived then now() end where id = p_id and coach_id = my_coach_id();
   if not found then raise exception 'not_found'; end if;
 end $$;
--- a one-time code (valid 7 days) the coach gives the player; the player accepts it while signed in: the client row is
--- linked to their account (they then see their lessons). The coach never learns anything of the account but its name.
+-- a one-time code the coach gives the player (WS2): 10 characters from 32 unambiguous symbols (50 bits), stored only as
+-- its sha256, valid 72 hours, single use; a new code replaces the old one. The player accepts it while signed in
+-- (18+, verified e-mail): the client row is linked to their account and they see their lessons. Wrong codes are
+-- counted per account: after 5 in an hour every attempt is refused (link_rate_limited) until the hour has passed.
+create table if not exists coach_link_attempts (
+  profile_id uuid not null references profiles(id) on delete cascade,
+  at timestamptz not null default now()
+);
+create index if not exists coach_link_attempts_recent on coach_link_attempts (profile_id, at);
+alter table coach_link_attempts enable row level security;
+revoke all on coach_link_attempts from anon, authenticated;
+
 create or replace function coach_client_link_code(p_id uuid) returns text
 language plpgsql security definer set search_path = public as $$
-declare code text := upper(substr(encode(gen_random_bytes(6), 'hex'), 1, 8));
+declare me uuid := my_coach_id(); alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; b bytea := gen_random_bytes(10); code text := ''; i int;
 begin
-  update coach_clients set link_code = code, link_expires_at = now() + interval '7 days'
-   where id = p_id and coach_id = my_coach_id() and profile_id is null;
+  if me is null or not coach_can_work(me) then raise exception 'not_a_coach'; end if;
+  for i in 0..9 loop code := code || substr(alphabet, 1 + (get_byte(b, i) % 32), 1); end loop;
+  update coach_clients set link_code = encode(digest(code, 'sha256'), 'hex'), link_expires_at = now() + interval '72 hours'
+   where id = p_id and coach_id = me and profile_id is null and archived_at is null;
   if not found then raise exception 'not_found'; end if;
   return code;
 end $$;
+
+-- returns {coach} when linked, or {error: link_invalid} (the failed attempt is recorded, so it is not raised)
 create or replace function accept_coach_client_link(p_code text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare c coach_clients%rowtype;
+declare me uuid := auth.uid(); c coach_clients%rowtype; h text;
 begin
-  if auth.uid() is null then raise exception 'not_authenticated'; end if;
-  select * into c from coach_clients where link_code = upper(btrim(p_code)) and link_expires_at > now() for update;
-  if not found then raise exception 'link_invalid'; end if;
-  if exists (select 1 from coaches where id = c.coach_id and profile_id = auth.uid()) then raise exception 'link_invalid'; end if;
-  update coach_clients set profile_id = auth.uid(), link_code = null, link_expires_at = null where id = c.id;
+  if me is null then raise exception 'not_authenticated'; end if;
+  if not exists (select 1 from profiles where id = me and age_confirmed_at is not null) then raise exception 'age_not_confirmed'; end if;
+  if not exists (select 1 from auth.users where id = me and email_confirmed_at is not null) then raise exception 'email_not_confirmed'; end if;
+  if club_powers_barred(me) then raise exception 'forbidden'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('matchslot:coachlink:' || me::text, 0));
+  if (select count(*) from coach_link_attempts where profile_id = me and at > now() - interval '1 hour') >= 5 then
+    raise exception 'link_rate_limited';
+  end if;
+  h := encode(digest(upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')), 'sha256'), 'hex');
+  select * into c from coach_clients where link_code = h and link_expires_at > now() and archived_at is null for update;
+  if not found or exists (select 1 from coaches where id = c.coach_id and profile_id = me) then
+    insert into coach_link_attempts (profile_id) values (me);
+    delete from coach_link_attempts where at < now() - interval '1 day';
+    return jsonb_build_object('error', 'link_invalid');
+  end if;
+  if exists (select 1 from coach_clients where coach_id = c.coach_id and profile_id = me) then raise exception 'link_already'; end if;
+  if exists (select 1 from coaches k where k.id = c.coach_id and players_blocked(k.profile_id, me)) then raise exception 'blocked'; end if;
+  update coach_clients set profile_id = me, link_code = null, link_expires_at = null where id = c.id;
   return jsonb_build_object('coach', (select p.name from coaches k join profiles p on p.id = k.profile_id where k.id = c.coach_id));
-exception when unique_violation then raise exception 'link_already';
 end $$;
 
 -- ------------------------------------------------------------------ F. lessons
 create table if not exists lessons (
   id uuid primary key default gen_random_uuid(),
-  coach_id uuid not null references coaches(id) on delete cascade,
+  -- WS2 retention: when a coach's account is deleted the lessons and their money rows stay, without the coach (null)
+  -- and without names (the coach's clients are deleted with the coach; participants keep only amounts)
+  coach_id uuid references coaches(id) on delete set null,
   kind text not null check (kind in ('individual', 'group')),
   sport sport not null references sports(code),
   during tstzrange not null,
@@ -486,6 +526,9 @@ begin
   r := tstzrange(p_start, p_start + make_interval(mins => p_minutes), '[)');
   cap := case when p_kind = 'individual' then 1 else coalesce(p_capacity, 0) end;
   if cardinality(coalesce(p_clients, '{}')) > cap then raise exception 'lesson_full'; end if;
+  -- WS2: the booking row is locked first, so a cancellation either commits before (and the check below sees it) or
+  -- waits for this lesson to commit (and its trigger then unlinks it)
+  if p_booking is not null then perform 1 from bookings where id = p_booking for share; end if;
   if not lesson_booking_ok(me, p_booking, r) then raise exception 'lesson_booking_invalid'; end if;
   if p_place_club is not null and not exists (select 1 from clubs where id = p_place_club) then raise exception 'not_found'; end if;
   if exists (select 1 from unnest(coalesce(p_clients, '{}')) x where not exists (select 1 from coach_clients c where c.id = x and c.coach_id = me and c.archived_at is null))
@@ -519,6 +562,9 @@ begin
   r := tstzrange(p_start, p_start + make_interval(mins => p_minutes), '[)');
   select count(*) into n from lesson_participants where lesson_id = p_lesson and status = 'in';
   if l.kind = 'group' and (p_capacity is null or p_capacity < n) then raise exception 'lesson_capacity_below_participants'; end if;
+  -- WS2: the booking row is locked first, so a cancellation either commits before (and the check below sees it) or
+  -- waits for this lesson to commit (and its trigger then unlinks it)
+  if p_booking is not null then perform 1 from bookings where id = p_booking for share; end if;
   if not lesson_booking_ok(me, p_booking, r) then raise exception 'lesson_booking_invalid'; end if;
   begin
     update lessons set during = r, capacity = case when kind = 'individual' then 1 else p_capacity end, place_club_id = p_place_club,
@@ -561,6 +607,7 @@ begin
   if p_price is null or p_price < 0 or p_price > 1000 then raise exception 'bad_price'; end if;
   select profile_id into prof from coach_clients where id = p_client and coach_id = me and archived_at is null;
   if not found then raise exception 'not_found'; end if;
+  if prof is not null and (players_blocked(auth.uid(), prof) or club_powers_barred(prof)) then raise exception 'blocked'; end if;
   select count(*) into n from lesson_participants where lesson_id = p_lesson and status = 'in';
   if exists (select 1 from lesson_participants where lesson_id = p_lesson and client_id = p_client) then
     update lesson_participants set status = 'in', rev = rev + 1 where lesson_id = p_lesson and client_id = p_client and status <> 'in' returning id into r;
@@ -633,14 +680,23 @@ begin
 end $$;
 
 -- ------------------------------------------------------------------ H. money (server totals, Asia/Beirut days)
-create or replace function coach_revenue(p_from date, p_to date)
-returns table (lessons int, participants int, earned_usd numeric, paid_usd numeric, unpaid_usd numeric, unpaid_count int)
+-- WS2: what is due counts only lessons that take place (scheduled) and participants still in them; what was COLLECTED
+-- counts every payment recorded on the period's lessons, including lessons cancelled later and participants removed
+-- or gone (money already received is never hidden); collected_cancelled_usd is the part of it on those (a possible
+-- refund the coach settles outside MatchSlot).
+drop function if exists coach_revenue(date, date);
+create function coach_revenue(p_from date, p_to date)
+returns table (lessons int, participants int, earned_usd numeric, paid_usd numeric, unpaid_usd numeric, unpaid_count int, collected_cancelled_usd numeric)
 language sql stable security definer set search_path = public as $$
-  select count(distinct l.id)::int, count(lp.id)::int, coalesce(sum(lp.price_usd), 0), coalesce(sum(lp.paid_usd), 0),
-         coalesce(sum(lp.price_usd - lp.paid_usd), 0), count(*) filter (where lp.paid_usd < lp.price_usd)::int
-    from lessons l join lesson_participants lp on lp.lesson_id = l.id and lp.status = 'in'
-   where l.coach_id = my_coach_id() and l.status = 'scheduled'
-     and (lower(l.during) at time zone 'Asia/Beirut')::date between p_from and p_to;
+  with rows as (
+    select l.id lesson, l.status = 'scheduled' and lp.status = 'in' active, lp.price_usd, lp.paid_usd
+      from lessons l join lesson_participants lp on lp.lesson_id = l.id
+     where l.coach_id = my_coach_id() and (lower(l.during) at time zone 'Asia/Beirut')::date between p_from and p_to)
+  select count(distinct lesson) filter (where active)::int, count(*) filter (where active)::int,
+         coalesce(sum(price_usd) filter (where active), 0), coalesce(sum(paid_usd), 0),
+         coalesce(sum(price_usd - paid_usd) filter (where active), 0), (count(*) filter (where active and paid_usd < price_usd))::int,
+         coalesce(sum(paid_usd) filter (where not active), 0)
+    from rows;
 $$;
 
 -- the player's lessons: their own price and payment only, never other participants
