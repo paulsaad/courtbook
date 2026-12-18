@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
-import { LocalDb, dbName, PEOPLE } from "./fixtures/localdb/pgrest";
+import { LocalDb, dbName, PEOPLE, applyReleaseStage } from "./fixtures/localdb/pgrest";
 import { saveSettings, readClubProfile } from "../lib/desk/manage";
 import { reportContent } from "../lib/safety";
 import type { RpcClient } from "../lib/desk/source";
@@ -26,9 +26,7 @@ beforeAll(async () => {
   if (!TEMPLATE) return;
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);
-  for (const f of ["0150_club_applications", "0151_staff_account_deletion", "0152_club_reports_policy", "0153_s9_internal_helper_grants"]) {
-    await db.sql(readFileSync(join(__dirname, `../../supabase/migrations/${f}.sql`), "utf8"));
-  }
+  await applyReleaseStage(db);   // 18 Dec: the whole release stage above s8 (s11: 0150–0158), from requirements.json
   await db.sql(`update profiles set age_confirmed_at = coalesce(age_confirmed_at, now()), age_confirmed_via = coalesce(age_confirmed_via, 'app'), rules_accepted_at = coalesce(rules_accepted_at, now())`);
 });
 afterAll(async () => { if (TEMPLATE) { await db.end(); await LocalDb.drop(SCRATCH); } });
