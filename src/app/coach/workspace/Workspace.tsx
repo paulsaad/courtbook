@@ -17,8 +17,10 @@ export type WsData = {
   rules: { id: string; weekday: number; start_time: string; end_time: string }[];
   excs: { id: string; date: string; start_time: string | null; end_time: string | null; available: boolean }[];
   clubs: { id: string; name: string }[]; sports: { code: string; name: string }[];
-  money: { lessons: number; participants: number; earned_usd: number; paid_usd: number; unpaid_usd: number; unpaid_count: number } | null;
+  money: { lessons: number; participants: number; earned_usd: number; paid_usd: number; unpaid_usd: number; unpaid_count: number; collected_cancelled_usd: number } | null;
   from: string; to: string;
+  /** the server's clock when the page was rendered (render stays pure) */
+  now: number;
 };
 const input = "min-h-11 rounded-xl border border-grid bg-white px-3 py-2 text-base outline-none focus:border-action";
 const primary = "min-h-11 rounded-xl bg-action px-4 font-medium text-white disabled:opacity-50";
@@ -35,7 +37,8 @@ function useRun() {
     setBusy(true); setError(null); setDone(null);
     const { data, error } = await fn();
     setBusy(false);
-    if (error) { setError(friendlyError(error.message)); return false; }
+    // a lesson can't take someone who blocked the coach (or was blocked): said in lesson words, not the game wording
+    if (error) { setError(/\bblocked\b/.test(error.message) ? "This person can't be added to your lessons." : friendlyError(error.message)); return false; }
     if (ok) setDone(ok);
     after?.(data);
     router.refresh();
@@ -55,12 +58,12 @@ export default function Workspace({ tab, d }: { tab: string; d: WsData }) {
   if (tab === "clients") return <Clients d={d} />;
   if (tab === "money") return <Money d={d} lessons={lessons} clientName={clientName} />;
   if (tab === "profile") return <Profile d={d} />;
-  const today = beirutDate(new Date());
-  const shown = tab === "today" ? lessons.filter((l) => beirutDate(l.start) === today) : lessons.filter((l) => l.end.getTime() >= Date.now() - 864e5);
+  const today = beirutDate(new Date(d.now));
+  const shown = tab === "today" ? lessons.filter((l) => beirutDate(l.start) === today) : lessons.filter((l) => l.end.getTime() >= d.now - 864e5);
   return (
     <>
       {!d.blocked && <NewLesson d={d} />}
-      <h2 className="mt-2 font-medium">{tab === "today" ? `Today, ${fmtDay(new Date())}` : "Coming lessons"}</h2>
+      <h2 className="mt-2 font-medium">{tab === "today" ? `Today, ${fmtDay(new Date(d.now))}` : "Coming lessons"}</h2>
       {shown.length === 0 ? <p className="card p-4 text-muted">{tab === "today" ? "No lessons today." : "No lessons in the next 60 days."}</p> : (
         <ul className="flex flex-col gap-3" data-testid="coach-lessons">
           {shown.map((l, i) => (
@@ -80,7 +83,7 @@ function LessonCard({ l, d, clientName }: { l: Lesson & { start: Date; end: Date
   const [open, setOpen] = useState(false);
   const [add, setAdd] = useState("");
   const inside = l.lesson_participants.filter((p) => p.status === "in");
-  const past = l.end.getTime() < Date.now();
+  const past = l.end.getTime() < d.now;
   const place = l.place_club_id ? d.clubs.find((c) => c.id === l.place_club_id)?.name : l.place_text;
   const unpaid = inside.filter((p) => Number(p.paid_usd) < Number(p.price_usd)).length;
   const sb = createClient;
@@ -95,6 +98,7 @@ function LessonCard({ l, d, clientName }: { l: Lesson & { start: Date; end: Date
       {open && (
         <div className="flex flex-col gap-2 border-t border-grid pt-2">
           {l.booking_id && <p className="text-sm text-muted">Court booking linked.</p>}
+          {inside.length > 0 && <a href={`/lessons/${l.id}`} className="self-start text-sm text-action underline">Lesson chat</a>}
           {l.note && <p className="text-sm">{l.note}</p>}
           <ul className="flex flex-col gap-2">
             {inside.map((p) => <ParticipantRow key={p.id} p={p} name={clientName.get(p.client_id ?? "") ?? "Removed client"} lesson={l} past={past} />)}
@@ -147,7 +151,7 @@ function NewLesson({ d }: { d: WsData }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"individual" | "group">("individual");
   const [sport, setSport] = useState(d.offerings[0]?.sport ?? d.coachSports[0] ?? d.sports[0]?.code ?? "");
-  const [date, setDate] = useState(beirutDate(new Date(Date.now() + 864e5)));
+  const [date, setDate] = useState(beirutDate(new Date(d.now + 864e5)));
   const [time, setTime] = useState("16:00");
   const [minutes, setMinutes] = useState(60);
   const [capacity, setCapacity] = useState(4);
@@ -220,7 +224,7 @@ function Clients({ d }: { d: WsData }) {
               <div className="flex flex-wrap items-center gap-2"><b className="text-base">{c.name}</b>{c.phone && <a className="underline" href={`https://wa.me/${c.phone.replace(/[^0-9]/g, "")}`}>WhatsApp</a>}
                 {c.profile_id ? <span className="text-turf">MatchSlot account linked</span> : <button type="button" className="underline" disabled={busy}
                   onClick={() => run(() => createClient().rpc("coach_client_link_code", { p_id: c.id }), undefined, (x) => setCode({ id: c.id, code: String(x) }))}>Link to their MatchSlot account</button>}</div>
-              {code?.id === c.id && <p role="status">Give them this code (valid 7 days): <b className="font-mono">{code.code}</b>. They enter it under My lessons.</p>}
+              {code?.id === c.id && <p role="status">Give them this code (valid 72 hours, once): <b className="font-mono tracking-wider">{code.code}</b>. They enter it under My lessons, signed in to MatchSlot.</p>}
               {c.notes && <p className="whitespace-pre-line text-muted">{c.notes}</p>}
               <p className="text-muted">{h.length} lesson{h.length === 1 ? "" : "s"} in the last 30 / next 60 days{due > 0 ? ` · ${usd(due)} unpaid` : ""}</p>
               <button type="button" className="self-start text-xs underline" disabled={busy} onClick={() => run(() => createClient().rpc("archive_coach_client", { p_id: c.id, p_archived: true }))}>Archive</button>
@@ -245,15 +249,15 @@ function Money({ d, lessons, clientName }: { d: WsData; lessons: (Lesson & { sta
       </form>
       <section className="grid grid-cols-3 gap-2" data-testid="coach-money">
         <div className="card p-3"><p className="text-sm text-muted">Earned</p><p className="text-xl font-semibold">{usd(m?.earned_usd ?? 0)}</p></div>
-        <div className="card p-3"><p className="text-sm text-muted">Paid</p><p className="text-xl font-semibold">{usd(m?.paid_usd ?? 0)}</p></div>
+        <div className="card p-3"><p className="text-sm text-muted">Collected</p><p className="text-xl font-semibold">{usd(m?.paid_usd ?? 0)}</p></div>
         <div className="card p-3"><p className="text-sm text-muted">Unpaid ({m?.unpaid_count ?? 0})</p><p className="text-xl font-semibold text-cedar">{usd(m?.unpaid_usd ?? 0)}</p></div>
       </section>
-      <p className="text-sm text-muted">{m?.lessons ?? 0} lessons, {m?.participants ?? 0} participants. Totals are computed by MatchSlot from your lessons; nothing is charged.</p>
+      <p className="text-sm text-muted">{m?.lessons ?? 0} lessons, {m?.participants ?? 0} participants. Earned counts lessons that take place; Collected counts every payment you recorded{Number(m?.collected_cancelled_usd ?? 0) > 0 ? `, including ${usd(m!.collected_cancelled_usd)} on cancelled lessons or removed participants (settle any refund directly)` : ""}. Totals are computed by MatchSlot; nothing is charged.</p>
       <h2 className="font-medium">Unpaid (last 30 / next 60 days)</h2>
       {unpaid.length === 0 ? <p className="card p-4 text-muted">Nothing unpaid.</p> : (
         <ul className="flex flex-col gap-2">{unpaid.map(({ l, p }) => (
           <li key={p.id} className="card flex flex-col p-3 text-sm"><span>{fmtDay(l.start)} {fmtTime(l.start)} · {clientName.get(p.client_id ?? "") ?? "Removed client"}</span>
-            <ParticipantRow p={p} name={clientName.get(p.client_id ?? "") ?? "Removed client"} lesson={l} past={l.end.getTime() < Date.now()} /></li>))}
+            <ParticipantRow p={p} name={clientName.get(p.client_id ?? "") ?? "Removed client"} lesson={l} past={l.end.getTime() < d.now} /></li>))}
         </ul>
       )}
     </>

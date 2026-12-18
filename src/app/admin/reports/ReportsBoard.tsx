@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { friendlyError } from "@/lib/types";
 
 export type Report = {
-  id: string; created_at: string; target_kind: "message" | "player" | "game" | "feedback" | "coach" | "club"; reason: string; note: string | null; snapshot: string | null;
+  id: string; created_at: string; target_kind: "message" | "player" | "game" | "feedback" | "coach" | "club" | "lesson_message"; reason: string; note: string | null; snapshot: string | null;
   status: "open" | "actioned" | "dismissed"; reporter_id: string | null; reporter_name: string | null; profile_id: string | null; reported_name: string | null;
   reported_suspended: boolean; reports_against: number; match_id: string | null; message_id: string | null; message_deleted: boolean;
   handled_at: string | null; action: string | null;
@@ -24,7 +24,7 @@ type Line = { id: string; created_at: string; sender: string | null; body: strin
 const tz = "Asia/Beirut";
 const when = (t: string) => formatInTimeZone(new Date(t), tz, "d MMM HH:mm");
 const REASONS: Record<string, string> = { spam: "Spam", abuse: "Abuse or harassment", inappropriate: "Inappropriate", danger: "Threat or danger", other: "Something else", app_problem: "App problem", suggestion: "Suggestion" };
-const KINDS: Record<string, string> = { message: "Message", player: "Player", game: "Game", feedback: "Help & Feedback", coach: "Coach", club: "Club" };
+const KINDS: Record<string, string> = { message: "Message", player: "Player", game: "Game", feedback: "Help & Feedback", coach: "Coach", club: "Club", lesson_message: "Lesson message" };
 const TABS = [["open", "Open"], ["actioned", "Handled"], ["dismissed", "Dismissed"]] as const;
 
 export default function ReportsBoard({ status, reports, unavailable, failed, blocksReceived = {}, state = null, photos = false }: { status: string; reports: Report[]; unavailable: boolean; failed: boolean; blocksReceived?: Record<string, number>; state?: Record<string, ReportState> | null; photos?: boolean }) {
@@ -151,7 +151,7 @@ function ReportCard({ r, blocks, st, photos = false }: { r: Report; blocks?: num
       ) : r.note && <p className="mt-2"><span className="text-muted">Their note: </span>{r.note}</p>}
       {r.snapshot != null && r.target_kind !== "feedback" && (
         <blockquote className="mt-2 rounded-lg border-l-4 border-grid bg-paper px-3 py-2">
-          <div className="text-xs text-muted">{r.target_kind === "message" ? "The message, as reported" : "As reported"}{r.message_deleted && " · since deleted"}</div>
+          <div className="text-xs text-muted">{r.target_kind === "message" || r.target_kind === "lesson_message" ? "The message, as reported" : "As reported"}{r.message_deleted && " · since deleted"}</div>
           <div className="whitespace-pre-wrap break-words">{r.snapshot}</div>
         </blockquote>
       )}
@@ -174,6 +174,9 @@ function ReportCard({ r, blocks, st, photos = false }: { r: Report; blocks?: num
         {r.message_id && !r.message_deleted && open && (
           <button disabled={busy} onClick={() => refresh("admin_hide_message", { p_message: r.message_id })} className="rounded-xl border border-grid bg-white px-3 py-2">Hide message</button>
         )}
+        {/* 0160: a reported lesson message is hidden from its report */}
+        {r.target_kind === "lesson_message" && open && <WithReason label="Hide message" prompt="Why hide this lesson message? (kept in the moderation log)" busy={busy}
+          onSubmit={(why) => refresh("admin_hide_lesson_message", { p_report: r.id, p_reason: why })} />}
         {r.profile_id && !r.reported_suspended && !suspending && (
           <button disabled={busy} onClick={() => setSuspending(true)} className="rounded-xl border border-grid bg-white px-3 py-2 text-danger">Suspend account</button>
         )}

@@ -152,10 +152,14 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
           {manage.staffHref && row("Staff calendar", manage.staffHref)}
           {manage.isAdmin && row("Admin dashboard", "/admin")}
           {manage.isAdmin && row(manage.pendingApplications ? `Club applications (${manage.pendingApplications} waiting)` : "Club applications", "/admin/applications")}
+          {manage.isCoach && row("Coach workspace", "/coach/workspace")}
           {manage.isCoach && row("Coach profile", "/coach")}
+          {manage.isAdmin && row("Coach applications", "/admin/coach-applications")}
         </section>
       )}
-      {!manage.isCoach && <Link href="/coach" className="text-center text-sm text-muted">Are you a coach? <span className="font-semibold text-turf">Set up your coach profile</span></Link>}
+      {/* 0159 (Paul, 18 Dec): one account can be a player, a coach and a club owner; lessons with a coach are under My lessons */}
+      <Link href="/lessons" className="text-center text-sm text-muted" data-testid="profile-my-lessons">Lessons with a coach? <span className="font-semibold text-turf">My lessons</span></Link>
+      {!manage.isCoach && <Link href="/coach/apply" className="text-center text-sm text-muted">Are you a coach? <span className="font-semibold text-turf">Get listed as a coach</span></Link>}
       {/* Paul's brief 16 Dec (WS2): the club side from every account (phone: the tab bar has no room for it) */}
       <Link href="/for-clubs" className="text-center text-sm text-muted" data-testid="profile-for-clubs">Run a club? <span className="font-semibold text-turf">MatchSlot for clubs</span></Link>
       <section id="account" className="flex scroll-mt-28 flex-col gap-3" aria-labelledby="account-settings">

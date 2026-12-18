@@ -26,6 +26,7 @@ export function noticeHref(n: Pick<Note, "match_id" | "booking_id"> & { kind?: s
   if (n.kind === "coach_application") return "/coach/apply";
   if (n.kind === "lesson_left" || n.kind === "lesson_booking_unlinked") return "/coach/workspace?tab=calendar";   // to the coach
   if (n.kind === "lesson_update" || n.kind === "lesson_cancelled") return "/lessons";                          // to a participant
+  if (n.kind === "lesson_message") return n.lesson_id ? `/lessons/${encodeURIComponent(n.lesson_id)}` : "/lessons";   // 0160: that lesson's chat
   if (n.kind === "club_application_submitted") return n.application_id ? `/admin/applications/${encodeURIComponent(n.application_id)}` : "/admin/applications";
   return "/";
 }

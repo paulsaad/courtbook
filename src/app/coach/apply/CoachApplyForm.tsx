@@ -8,7 +8,7 @@ import { friendlyError } from "@/lib/types";
 import type { Governorate, Sport, Town } from "@/lib/geo";
 import { COACH_STATUS_LABEL, LEVELS, type CoachAppStatus } from "@/lib/coaching";
 
-type AppData = { sports: string[]; levels: string[]; town_id: string; bio: string | null; whatsapp: string; price_usd: number };
+type AppData = { sports: string[]; levels: string[]; town_id: string; bio: string | null; whatsapp: string | null; price_usd: number };
 export type MyApplication = {
   application?: { id: string; status: CoachAppStatus; revision: number; data: AppData; reason: string | null; submitted_at: string } | null;
   coach?: { id: string; sports: string[]; levels: string[]; town_id: string | null; bio: string | null; whatsapp: string | null; price_usd: number; independent_at: string | null; blocked: boolean } | null;
@@ -105,8 +105,8 @@ export default function CoachApplyForm({ mine, areas, sports }: { mine: MyApplic
           <label className="flex flex-col gap-1 font-medium">About you <span className="text-sm font-normal text-muted">experience, qualifications, what a lesson looks like</span>
             <textarea className={input} rows={4} maxLength={1000} value={v.bio ?? ""} onChange={(e) => setV({ ...v, bio: e.target.value })} />
           </label>
-          <label className="flex flex-col gap-1 font-medium">WhatsApp number
-            <input className={input} type="tel" autoComplete="tel" value={v.whatsapp} placeholder="+961 3 123 456" onChange={(e) => setV({ ...v, whatsapp: e.target.value })} />
+          <label className="flex flex-col gap-1 font-medium">WhatsApp number <span className="text-sm font-normal text-muted">(optional: players contact you here)</span>
+            <input className={input} type="tel" autoComplete="tel" value={v.whatsapp ?? ""} placeholder="+961 3 123 456" onChange={(e) => setV({ ...v, whatsapp: e.target.value })} />
           </label>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-5 w-5" checked={declared} onChange={(e) => setDeclared(e.target.checked)} />
             I coach these sports myself, the details are true, and I follow MatchSlot&apos;s community rules.</label>
