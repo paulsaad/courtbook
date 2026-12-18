@@ -6,7 +6,11 @@ Two phones, two accounts: **A** (player who becomes a coach) and **B** (player /
 ## 0. Update installed (both phones)
 0.1 Open the app, close it fully, open again. Profile → About this app: new Update ID, Published today, Commit = R12's first 8 characters.
 
-## 1. Profile photo (s12; real screening)
+## 1. Profile photo (real screening)
+**Which version:** the simplified photo screens (two lines, Add photo, zoom cap) arrive with the **follow-up update**, not with s12.
+- Follow-up installed (About this app shows its commit): run 1.1–1.9 as written.
+- Only s12 installed: accept the rules dialog when it appears, then run 1.3 and 1.6–1.8 (real upload, refusal, offline, visibility,
+  removal); skip 1.1, 1.2, 1.4 and 1.5 until the follow-up.
 1.1 B, Profile → tap the avatar. See "Use a photo suitable for everyone to see." and "By adding a photo, you agree to our Photo rules."
 1.2 Tap **Photo rules**: the full rules open in place. Tap again: they close.
 1.3 Tap **Add photo** → choose a normal photo of yourself → drag/pinch → **Use photo**. See "Saving…", then the sheet closes and the
