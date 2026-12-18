@@ -7,11 +7,11 @@
     "appCode": "9a55ea86",
     "mobileTree": {
       "drafts": "3d7b64aaab1a2ec17f1d652ecf52b99ce9e2e39a",
-      "numbered": "7cde95d00fca7d7886bfe55657ed674c47982d0b"
+      "numbered": "7a8b5b4ff75047667350571228778b70ca2b7ae3"
     },
     "requirementsSha256": {
       "drafts": "2254a6177606352ea103b4734ea29f74deb6866d293867e8a25683592152228b",
-      "numbered": "a22e7224ab187032f7a857ddc60f51efb897fca5af58c5e7762accbecadf9263"
+      "numbered": "e9c0e36c38573b6018223aca01519108c6a10ed42b5e8354bd83e18585c8eace"
     },
     "_appCode": "9a55ea86 = 3a8cd818 + the customer_removed note text (WS4); later commits on the branch are tests, tooling and documents",
     "_mobileTree": "15 Dec: 66c156fa -> this tree by test-only changes (Jest teardown; compiled test-helper cache removed); app code still 9a55ea86; native fingerprints unchanged.",
