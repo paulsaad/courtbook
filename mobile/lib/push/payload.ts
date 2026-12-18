@@ -82,7 +82,7 @@ const ADMIN_KINDS = new Set(["coach_reported", "photo_reported", "notice_deliver
 const BOOKING_KINDS = new Set(["booking_confirmed", "booking_changed", "booking_cancelled", "booking_cancelled_platform"]);
 export type PushTarget =
   | { pathname: "/booking/[id]" | "/game/[id]" | "/chat/[id]"; params: { id: string; focus?: "requests" } }
-  | { pathname: "/activity" | "/" | "/bookings" | "/club-applications"; params?: undefined }
+  | { pathname: "/activity" | "/" | "/bookings" | "/club-applications" | "/profile"; params?: undefined }
   | { pathname: "/club-applications/[id]"; params: { id: string; from: "notice" } }
   | { pathname: "/desk"; params: { club: string } };
 
@@ -109,6 +109,9 @@ export function pushTarget(push: Push | null, signedIn: string | null): PushTarg
     return { pathname: "/club-applications" };
   }
   if (push.k === APPLICATION_SUBMITTED_KIND || ADMIN_KINDS.has(push.k)) return { pathname: "/activity" };
+  // s11 (0157): photo decisions are pushed too (category account); like their Bell row they open Profile, where the
+  // photo's state is read from the server.
+  if (push.k === "photo_approved" || push.k === "photo_declined") return { pathname: "/profile" };
   // P1 (7 Dec): booking notices open the booking, also a game's booking; without its id, Bookings (never the game)
   if (BOOKING_KINDS.has(push.k)) return push.b ? { pathname: "/booking/[id]", params: { id: push.b } } : { pathname: "/bookings" };
   if (push.m) return push.k === "join_request"

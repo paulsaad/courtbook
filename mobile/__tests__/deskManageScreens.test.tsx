@@ -133,12 +133,13 @@ it("Club information: venue keeps Arabic text exactly; the map point and booking
   expect(calls("set_club_venue")[0]).toMatchObject({ p_club: "club-1", p_description: "ملاعب بادل مغطاة", p_address: "طرابلس، شارع المعرض", p_parking: true, p_showers: false });
   await press("info-set-point");
   await press("fake-map-pick");
-  expect(calls("update_club_settings")[0]).toEqual({ p_club: "club-1", p_open: "08:00:00", p_close: "23:00:00", p_slot: 30, p_min: 60, p_max: 120, p_cutoff: 24, p_hold: 10,
-    p_window: 14, p_location: null, p_town: "town-1", p_lat: 34.4367, p_lng: 35.8497 });
+  // s11 (0157): each section through its own call; the server keeps the other section's current values
+  expect(calls("set_club_location")[0]).toEqual({ p_club: "club-1", p_location: null, p_town: "town-1", p_lat: 34.4367, p_lng: 35.8497 });
   await press("info-slot-60");
   await fireEvent.changeText(screen.getByTestId("info-max"), "180");
   await press("info-save-rules");
-  expect(calls("update_club_settings")[1]).toMatchObject({ p_slot: 60, p_min: 60, p_max: 180, p_cutoff: 24, p_town: "town-1", p_open: "08:00:00" });
+  expect(calls("set_club_hours")[0]).toEqual({ p_club: "club-1", p_open: "08:00:00", p_close: "23:00:00", p_slot: 60, p_min: 60, p_max: 180, p_cutoff: 24, p_hold: 10, p_window: 14 });
+  expect(calls("update_club_settings")).toHaveLength(0);
   mockDb.refuse.set_club_contact = { message: 'new row for relation "clubs" violates check constraint "clubs_contact_phone_check"', code: "23514" };
   await fireEvent.changeText(screen.getByTestId("info-phone"), "12");
   await press("info-save-contact");
@@ -200,7 +201,7 @@ it("18 Dec: two saves never overlap (the rules and the map point both rewrite th
   await render(wrap(<ClubInfo />));
   await screen.findByTestId("desk-club-info");
   let release!: () => void;
-  mockDb.hold.update_club_settings = new Promise<void>((r) => { release = r; });
+  mockDb.hold.set_club_hours = new Promise<void>((r) => { release = r; });
   await press("info-slot-60");
   await fireEvent.press(screen.getByTestId("info-save-rules"));                 // held open
   await act(async () => {});
@@ -208,31 +209,32 @@ it("18 Dec: two saves never overlap (the rules and the map point both rewrite th
   await fireEvent.press(screen.getByTestId("info-save-contact"));
   await act(async () => {});
   expect(screen.queryByTestId("fake-map-pick")).toBeNull();
-  expect(calls("update_club_settings")).toHaveLength(1);
+  expect(calls("set_club_hours")).toHaveLength(1);
+  expect(calls("set_club_location")).toHaveLength(0);
   expect(calls("set_club_contact")).toHaveLength(0);
   await act(async () => { release(); });
   await act(async () => {});
   await press("info-set-point");
   await press("fake-map-pick");
-  expect(calls("update_club_settings")).toHaveLength(2);
+  expect(calls("set_club_location")).toHaveLength(1);
 });
 
 it("Paul 16 Dec: cancellation notice 0-168 hours, checked on the phone and by the server (0152), in plain words", async () => {
   await render(wrap(<ClubInfo />));
   await screen.findByTestId("desk-club-info");
-  const before = calls("update_club_settings").length;
+  const before = calls("set_club_hours").length;
   await fireEvent.changeText(screen.getByTestId("info-cutoff"), "169");
   await press("info-save-rules");
-  expect(calls("update_club_settings")).toHaveLength(before);                    // never sent
+  expect(calls("set_club_hours")).toHaveLength(before);                    // never sent
   expect(screen.getByTestId("info-outcome-rules").props.children).toBe("The cancellation notice must be between 0 and 168 hours (7 days).");
   await fireEvent.changeText(screen.getByTestId("info-cutoff"), "168");
   await press("info-save-rules");
-  expect(calls("update_club_settings").at(-1)).toMatchObject({ p_cutoff: 168 });
+  expect(calls("set_club_hours").at(-1)).toMatchObject({ p_cutoff: 168 });
   await fireEvent.changeText(screen.getByTestId("info-cutoff"), "0");
   await press("info-save-rules");
-  expect(calls("update_club_settings").at(-1)).toMatchObject({ p_cutoff: 0 });
+  expect(calls("set_club_hours").at(-1)).toMatchObject({ p_cutoff: 0 });
   // an older phone's value refused by the server's own check: the same words, never the database's
-  mockDb.refuse.update_club_settings = { message: 'new row for relation "clubs" violates check constraint "clubs_cancel_cutoff_hours_max"', code: "23514" };
+  mockDb.refuse.set_club_hours = { message: 'new row for relation "clubs" violates check constraint "clubs_cancel_cutoff_hours_max"', code: "23514" };
   await fireEvent.changeText(screen.getByTestId("info-cutoff"), "48");
   await press("info-save-rules");
   expect(screen.getByTestId("info-outcome-rules").props.children).toBe("The cancellation notice must be between 0 and 168 hours (7 days).");

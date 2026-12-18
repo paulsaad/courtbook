@@ -7,11 +7,11 @@
     "appCode": "9a55ea86",
     "mobileTree": {
       "drafts": "3d7b64aaab1a2ec17f1d652ecf52b99ce9e2e39a",
-      "numbered": "450a27acbee04ee485d6d9833be2312d3cc6113f"
+      "numbered": "a15375b7b85da03eaddd58c06ec343298ed9dde6"
     },
     "requirementsSha256": {
       "drafts": "2254a6177606352ea103b4734ea29f74deb6866d293867e8a25683592152228b",
-      "numbered": "f6099e393b35d062dfe98d473043e45c1848cbd693cd5943398ca802701472fa"
+      "numbered": "da9d9852020b872f9fde4e9c4f0d56c7a2abd58a1db46834e4c5fe47239de6fb"
     },
     "_appCode": "9a55ea86 = 3a8cd818 + the customer_removed note text (WS4); later commits on the branch are tests, tooling and documents",
     "_mobileTree": "15 Dec: 66c156fa -> this tree by test-only changes (Jest teardown; compiled test-helper cache removed); app code still 9a55ea86; native fingerprints unchanged.",
@@ -22,7 +22,8 @@
     "_mobileTree_c5": "16 Dec night (cand/090-c5 = c4 + localdb suites run in CI + registration calls read by the checker + shared/types sync + #512 tests/docs): JavaScript, tests and tooling; mobile/config byte-identical to 58318699.",
     "_mobileTree_c6": "16 Dec night (successor of c5 = c5 3cd48edb + Main's #511 f8f6896a: moderation policy and the deletion boundary fix; s9 schema 2e41ca4c; app: s9 pins, owner-eligibility wording, hand-over text, hidden-club journey): 9cceebab -> 450355f7. JavaScript, tests and release data only; mobile/config byte-identical to the frozen int 58318699 (native fingerprints unchanged).",
     "_mobileTree_push": "17 Dec (push activation, aux/090-push-ota on C10 9e875ac0): 450355f7 -> this tree. release/requirements.json (push approved for the staging app), scripts/ota-guard.mjs (approvedFeatureApps), tests. mobile/config byte-identical to C10 and to the build tree 58318699: native fingerprints unchanged (android 858f6a5aacd2, ios 36abc53a4268).",
-    "_mobileTree_push091": "18 Dec (aux/091-push on R10b cd2e8c90): push approved for staging (#514), feature-scope rule shared by updates and builds, account and administrator notice destinations, club settings save correction, Arabic town search. mobile/config byte-identical to the build tree 58318699: fingerprints 858f6a5aacd2 / 36abc53a4268."
+    "_mobileTree_push091": "18 Dec (aux/091-push on R10b cd2e8c90): push approved for staging (#514), feature-scope rule shared by updates and builds, account and administrator notice destinations, club settings save correction, Arabic town search. mobile/config byte-identical to the build tree 58318699: fingerprints 858f6a5aacd2 / 36abc53a4268.",
+    "_mobileTree_push091s11": "18 Dec (cand/091-push = aux/091-push + Main's #515 next/090-push 91102682): stage s11 (0156-0158, schema 26da266c), section saves set_club_hours / set_club_location, photo pushes open Profile. mobile/config byte-identical to the build tree 58318699."
   },
   "backend": {
     "pr": 467,

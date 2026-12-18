@@ -20,6 +20,8 @@ export function noticeHref(n: Pick<Note, "match_id" | "booking_id"> & { kind?: s
   // 0154: a decision on the reader's club application, opened by its stable id (Paul, 17 Dec: never matched by time);
   // the list page re-reads the reader's own applications and marks this one. No id (none written before 0154): the list.
   if (n.kind === "club_application") return n.application_id ? `/for-clubs/applications#application-${encodeURIComponent(n.application_id)}` : "/for-clubs/applications";
+  // 0157: a new club application to review (MatchSlot administrators only); the review page checks the reader is one
+  if (n.kind === "club_application_submitted") return n.application_id ? `/admin/applications/${encodeURIComponent(n.application_id)}` : "/admin/applications";
   return "/";
 }
 
