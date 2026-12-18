@@ -25,6 +25,7 @@
 # CONTROL=leaky      any signed-in account reads every client             -> K5 must FAIL
 # CONTROL=nolock     create_lesson checks the booking without locking it  -> K18 must FAIL
 # CONTROL=hidepaid   revenue counts payments of active rows only (old)    -> K19 must FAIL
+# CONTROL=lessonfirst update_lesson locks the lesson before the booking     -> K18b must FAIL
 #   PSQL="sudo -u postgres psql" bash supabase/tests/coaching/coaching.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -46,6 +47,10 @@ db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 [ "${CONTROL:-}" = nolock ] && mutate_fn $T 'create_lesson(text,text,timestamp with time zone,integer,integer,uuid,text,uuid,uuid[],numeric,text)' \
   "  if p_booking is not null then perform 1 from bookings where id = p_booking for share; end if;" ""
 [ "${CONTROL:-}" = hidepaid ] && mutate_fn $T 'coach_revenue(date,date)' "coalesce(sum(paid_usd), 0)," "coalesce(sum(paid_usd) filter (where active), 0),"
+[ "${CONTROL:-}" = lessonfirst ] && mutate_fn $T 'update_lesson(uuid,integer,timestamp with time zone,integer,integer,uuid,text,uuid,text)' \
+  "  perform 1 from bookings where id in (cur, p_booking) order by id for share;
+  select * into l from lessons where id = p_lesson and coach_id = me for update;" "  select * into l from lessons where id = p_lesson and coach_id = me for update;
+  perform 1 from bookings where id in (cur, p_booking) order by id for share;"
 mutation_required
 as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
        | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(DETAIL|CONTEXT|HINT|LINE [0-9]+:|PL/pgSQL|SQL statement)|^[[:space:]]*\^' | tail -1; }
@@ -230,6 +235,22 @@ BK3=$(db "set session_replication_role = replica; insert into bookings (club_id,
 sleep 0.5; R18B=$(q2c "$C1" "select create_lesson('individual', 'tennis', '$S6', 60, 1, '$CLUB', null, '$BK3', null, 30)"); wait
 ok "K18 linking and cancelling at the same moment: a lesson saved first is unlinked by the cancellation; a cancellation first refuses the link" \
    "$( [ "$R18A" = "scheduled|unlinked" ] && has "$R18B" lesson_booking_invalid && echo yes)" "$R18A | $R18B"
+
+# ---- K18b: update_lesson takes the booking lock before the lesson's, as a cancellation does (no deadlock), both orders
+S8=$(date -u -d "+16 days" +%Y-%m-%dT02:00:00Z); S9=$(date -u -d "+17 days" +%Y-%m-%dT02:00:00Z)
+BK5=$(db "set session_replication_role = replica; insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('$CLUB', '$COURT', '$C1', '$S8', '$S8'::timestamptz + interval '2 hours', 'confirmed', 'app') returning id")
+BK6=$(db "set session_replication_role = replica; insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('$CLUB', '$COURT', '$C1', '$S9', '$S9'::timestamptz + interval '2 hours', 'confirmed', 'app') returning id")
+L18=$(as "$C1" "select create_lesson('individual', 'tennis', '$S8', 60, 1, '$CLUB', null, '$BK5', null, 30)")
+L19=$(as "$C1" "select create_lesson('individual', 'tennis', '$S9', 60, 1, '$CLUB', null, '$BK6', null, 30)")
+R18=$(db "select rev from lessons where id = '$L18'"); R19=$(db "select rev from lessons where id = '$L19'")
+( q2c "$C1" "begin; select update_lesson('$L18', $R18, '$S8', 90, 1, '$CLUB', null, '$BK5', 'longer'); select pg_sleep(2); commit;" > /tmp/k18c ) &
+sleep 0.5; C18=$($PSQL -X -At -q -d $T -c "update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where id = '$BK5'" 2>&1); wait
+A18="$(db "select coalesce(booking_id::text, 'unlinked') || '|' || (upper(during) - lower(during)) from lessons where id = '$L18'")"
+( $PSQL -X -q -d $T -c "begin; update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where id = '$BK6'; select pg_sleep(2); commit;" > /tmp/k18d 2>&1 ) &
+sleep 0.5; U19=$(q2c "$C1" "select update_lesson('$L19', $R19, '$S9', 90, 1, '$CLUB', null, '$BK6', 'longer')"); wait
+ORD=$(db "select position('for share' in prosrc) < position('for update' in prosrc) and position('for share' in prosrc) > 0 from pg_proc where oid = 'update_lesson(uuid,integer,timestamp with time zone,integer,integer,uuid,text,uuid,text)'::regprocedure")
+ok "K18b update_lesson vs a cancellation, both orders: no deadlock; edit first -> saved then unlinked; cancellation first -> the edit is refused as stale; bookings are locked before the lesson" \
+   "$( ! grep -qi deadlock /tmp/k18c /tmp/k18d && ! echo "$C18 $U19" | grep -qi deadlock && [ "$A18" = "unlinked|01:30:00" ] && has "$U19" stale_lesson && [ "$ORD" = t ] && echo yes)" "$A18 | $U19 | $ORD | $(cat /tmp/k18c /tmp/k18d | tr '\n' ' ')"
 
 # ---- K19: money already collected stays counted after a cancellation and a removal
 S7=$(inmonth 11)

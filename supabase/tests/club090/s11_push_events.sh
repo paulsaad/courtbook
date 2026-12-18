@@ -56,9 +56,15 @@ P4=$(mk applicant4); A4=$(newapp "$P4" "Old Name Club"); submit "$P4" "$A4" >/de
 as "$ADM" "select admin_decide_club_application('$A4', 'request_changes', 'Add the club phone', $(rev "$A4"), null, null)" >/dev/null
 save "$P4" "$A4" 1 '{"kind":"new_club","country":"LB","club_name":"New Name Club","sports":["padel"]}' >/dev/null
 save "$P4" "$A4" 3 '{"applicant_name":"Rami K","applicant_phone":"+961 3 999 000","relationship":"owner","declaration":true}' >/dev/null; submit "$P4" "$A4" >/dev/null
+# E4b setup: a decision queued before 0157 whose application has NOT moved on (still current: it may wait)
+P5=$(mk applicant5); A5=$(newapp "$P5" "Current Club"); submit "$P5" "$A5" >/dev/null
+as "$ADM" "select admin_decide_club_application('$A5', 'request_changes', 'Add the club phone', $(rev "$A5"), null, null)" >/dev/null
 for f in supabase/migrations/0157_*.sql supabase/migrations/0158_*.sql; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/s11.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/s11.err; exit 2; }
 done
+# the 0157 postcheck's decision-email row, as staging will run it (that row alone: staging_meta is not here)
+PC=$(grep "^union all select 'decision emails" supabase/live/c090_0157_postcheck.sql | sed 's/^union all //' \
+     | $PSQL -X -At -d $T -F '|' -c "set default_transaction_read_only = on" -f - 2>&1)
 [ "${CONTROL:-}" = nosnapshot ] && mutate_fn $T 'claim_decision_emails(integer)' "coalesce(u.snapshot->>'club_name', a.club_name," "coalesce(a.club_name, u.snapshot->>'club_name',"
 [ "${CONTROL:-}" = noadmins ] && { db "drop trigger admin_notifications_notify_admins on admin_notifications" >/dev/null
   [ -z "$(db "select 1 from pg_trigger where tgname = 'admin_notifications_notify_admins'")" ] && mut_ok "trigger admin_notifications_notify_admins dropped (absent from pg_trigger)"; }
@@ -71,6 +77,9 @@ mutation_required
 E4=$(db "select status || '|' || coalesce(last_error, '') from admin_notifications where application_id = '$A4' and kind = 'club_application_decision'")
 ok "E4 a pre-0157 decision email whose application moved on (renamed, resubmitted) is closed, not sent with the new details" \
    "$( [ "$E4" = "dead|superseded_before_0157" ] && echo yes)" "$E4"
+E5=$(db "select status from admin_notifications where application_id = '$A5' and kind = 'club_application_decision'")
+ok "E4b a pre-0157 decision email still current stays pending (sent from the unchanged application); the 0157 postcheck row is OK with it" \
+   "$( [ "$E5" = pending ] && echo "$PC" | grep -q '|stale 0, still current 1|OK$' && echo yes)" "$E5 | $PC"
 
 # ---- E1, E2
 P1=$(mk applicant1); A1=$(newapp "$P1" "Alpha Padel")
