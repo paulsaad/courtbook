@@ -36,6 +36,8 @@ jobs:
         run: bash .github/tests/backup-restore-precheck.sh
       - name: Database backup comparison (the workflow's own compare step on crafted snapshots)
         run: python3 .github/tests/backup-compare.py
+      - name: Database backup schema dump keeps function bodies whole (--keep-comments; staging backup #38)
+        run: python3 .github/tests/backup-dump-flags.py
       - name: Which staging-db steps each action runs (apply also runs api, smoke, cancel)
         run: python3 .github/tests/staging-verify-steps.py
       - name: Staging backup proof over HTTP (redirected log downloads never carry the token; auth failures one line)
