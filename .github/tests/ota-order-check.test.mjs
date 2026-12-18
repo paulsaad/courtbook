@@ -28,13 +28,13 @@ const pub = (sha, at, o = {}) => {
     gitCommitHash: o.hash === undefined ? sha : o.hash, assetMapUrl: null, sourceMapUrl: null });
   return { listEntry, view: o.view ?? [update("ios")] };
 };
-const run = (pubs, head, rt = "0.9.0", { skipView, listShape } = {}) => {
+const run = (pubs, head, rt = "0.9.0", { skipView, listShape, platforms } = {}) => {
   g("checkout", "-q", head);
   const d = mkdtempSync(join(tmpdir(), "otav-")); const views = join(d, "views"); mkdirSync(views);
   const list = listShape ?? { name: "staging", id: "br", currentPage: pubs.map((p) => p.listEntry) };
   writeFileSync(join(d, "list.json"), JSON.stringify(list));
   for (const p of pubs) if (p.listEntry.group !== skipView) writeFileSync(join(views, `${p.listEntry.group.toLowerCase()}.json`), JSON.stringify(p.view));
-  const r = spawnSync("node", [script, join(d, "list.json"), rt, views], { cwd: repo, encoding: "utf8" });
+  const r = spawnSync("node", [script, join(d, "list.json"), rt, views, ...(platforms ? [platforms] : [])], { cwd: repo, encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: "" } });
   return { code: r.status, out: r.stdout + r.stderr };
 };
 const code = (...a) => run(...a).code;
@@ -129,4 +129,41 @@ test("the workflow fetches each group's view and passes them to the check", () =
   assert.ok(i > 0 && wf.indexOf('eas update:view "$g" --json', i) > i);
   assert.ok(wf.indexOf('ota-order-check.mjs "$RUNNER_TEMP/updates.json" "$rv" "$views"', i) > i);
   assert.ok(wf.indexOf("ota-order-check.mjs", i) < wf.indexOf("- name: Publish"));
+});
+
+// 18 Dec (WS18): one group per platform; a run may publish one platform only, so each platform has its own latest
+const onePlatform = (sha, at, platform) => {
+  const p = pub(sha, at);
+  p.view = p.view.map((u) => ({ ...u, platform }));
+  return p;
+};
+test("partial publication: iOS is at a newer commit than Android; Android alone from the older commit is allowed", () => {
+  const pubs = [onePlatform(c1, "2026-12-09T00:00:00Z", "android"), onePlatform(c2, "2026-12-10T00:00:00Z", "ios")];
+  const r = run(pubs, c1, "0.9.0", { platforms: "android" });
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /Order \(android\)|already the latest/);
+  assert.equal(code(pubs, c1, "0.9.0", { platforms: "ios" }), 1);    // iOS would go back
+  assert.equal(code(pubs, c1, "0.9.0", { platforms: "all" }), 1);    // so would "all"
+  assert.equal(code(pubs, c2, "0.9.0", { platforms: "all" }), 0);
+});
+test("a platform with no update yet is its first, even when the other platform has one", () => {
+  const r = run([onePlatform(c2, "2026-12-10T00:00:00Z", "ios")], c1, "0.9.0", { platforms: "android" });
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /android: no earlier update/);
+});
+test("each platform is judged by its own latest time, not the group's other platform", () => {
+  const both = pub(c2, "2026-12-10T00:00:00Z");
+  both.view = [{ ...both.view[0], platform: "ios" }, { ...both.view[0], id: uuid(), platform: "android", createdAt: "2026-12-10T00:00:05Z" }];
+  const rollback = onePlatform(c1, "2026-12-11T00:00:00Z", "android");   // Android rolled back to c1 later
+  assert.equal(code([both, rollback], c1, "0.9.0", { platforms: "android" }), 0);
+  assert.equal(code([both, rollback], c1, "0.9.0", { platforms: "ios" }), 1);
+});
+test("the rollback target of each published platform is printed (the group live before this update)", () => {
+  const a = onePlatform(c1, "2026-12-09T00:00:00Z", "android"), i = onePlatform(c1, "2026-12-09T00:00:01Z", "ios");
+  const r = run([a, i], c2);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, new RegExp(`Rollback ios: rollback target = group ${i.listEntry.group}`));
+  assert.match(r.out, new RegExp(`Rollback android: rollback target = group ${a.listEntry.group}`));
+});
+test("an unknown platform list or an update with no known platform refuses", () => {
+  assert.equal(code([pub(c1, "2026-12-09T00:00:00Z")], c2, "0.9.0", { platforms: "web" }), 1);
+  assert.equal(code([onePlatform(c1, "2026-12-09T00:00:00Z", "windows")], c2), 1);
 });

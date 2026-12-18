@@ -293,7 +293,8 @@ jobs:
           views="$RUNNER_TEMP/update-views"; mkdir -p "$views"
           if ! groups=$(node ../.github/scripts/ota-order-check.mjs --groups "$RUNNER_TEMP/updates.json" "$rv"); then echo "$groups"; exit 1; fi
           for g in $groups; do eas update:view "$g" --json > "$views/$g.json"; done
-          node ../.github/scripts/ota-order-check.mjs "$RUNNER_TEMP/updates.json" "$rv" "$views"
+          # 18 Dec (WS18): each platform being published against ITS OWN latest update; prints each one's rollback target
+          node ../.github/scripts/ota-order-check.mjs "$RUNNER_TEMP/updates.json" "$rv" "$views" "$PLATFORM"
       - name: Publish
         if: inputs.action == 'publish'
         env:

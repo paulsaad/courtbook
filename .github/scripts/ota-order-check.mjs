@@ -21,9 +21,14 @@
 //   - two different commits published at the same instant refuse (the latest cannot be told).
 //
 //   node ota-order-check.mjs --groups <update-list.json> <runtime>          prints the candidate group IDs (UUIDs only)
-//   node ota-order-check.mjs <update-list.json> <runtime> <views dir>       <views dir>/<group>.json = that group's view
+//   node ota-order-check.mjs <update-list.json> <runtime> <views dir> [platforms]
+//        <views dir>/<group>.json = that group's view; platforms = "all" (default), "ios", "android" or "ios android"
+// 18 Dec (WS18, per platform): every update is one group per platform and a run may publish one platform only (or fail
+// after the first), so the platforms' latest updates can differ. Each platform being published is checked against ITS
+// OWN latest update (by that update's own time); a platform with none yet is its first. For each one the script prints
+// the rollback target (the group now live for it), and writes the same lines to the run summary when there is one.
 // Exit 0: first update for this runtime, the same commit, or a descendant. Exit 1: refused (reason printed).
-import { readFileSync } from "node:fs";
+import { readFileSync, appendFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
@@ -67,6 +72,29 @@ export function groupFacts(group, runtime, view) {
   return { group, at, commit: longest };
 }
 
+/** Each platform's update in a group (already confirmed by groupFacts): its own time and commit. */
+export function platformFacts(group, view) {
+  const updates = Array.isArray(view) ? view : Array.isArray(view?.updates) ? view.updates : [];
+  const out = [];
+  for (const u of updates) {
+    const platform = String(u?.platform ?? "");
+    if (platform !== "ios" && platform !== "android") return { error: `An update of group ${group} names no known platform ("${platform.slice(0, 20)}").` };
+    const full = typeof u.gitCommitHash === "string" && SHA.test(u.gitCommitHash) ? u.gitCommitHash.toLowerCase() : null;
+    const short = /@([0-9a-f]{7,40})\]\s*$/.exec(String(u.message ?? ""))?.[1]?.toLowerCase() ?? null;
+    out.push({ group, platform, at: Date.parse(String(u.createdAt)), commit: full ?? short });
+  }
+  return { facts: out };
+}
+
+/** Which platforms this run publishes. */
+export function platformsOf(arg) {
+  const a = String(arg ?? "all").trim();
+  if (a === "" || a === "all") return ["ios", "android"];
+  const ps = a.split(/[\s,]+/);
+  if (ps.some((p) => p !== "ios" && p !== "android")) return null;
+  return [...new Set(ps)];
+}
+
 /** The latest group by publication time; two different commits at the same latest instant cannot be told apart. */
 export function latestOf(facts) {
   const sorted = [...facts].sort((a, b) => b.at - a.at);
@@ -91,22 +119,37 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const c = candidateGroups(readJson(file, "The channel's update list"), runtime);
   if (c.error) refuse(c.error);
   if (!c.groups.length) { console.log(`No earlier update for runtime ${runtime} on this channel: first one.`); process.exit(0); }
-  const facts = [];
+  const platforms = platformsOf(args[3]);
+  if (!platforms) refuse(`Unknown platform list "${String(args[3]).slice(0, 30)}" (all, ios, android).`);
+  const perPlatform = [];
   for (const g of c.groups) {
-    const f = groupFacts(g, runtime, readJson(join(views, `${g}.json`), `The view of update group ${g}`));
+    const view = readJson(join(views, `${g}.json`), `The view of update group ${g}`);
+    const f = groupFacts(g, runtime, view);   // the whole group must be readable and name one commit
     if (f.error) refuse(f.error);
-    facts.push(f);
+    const p = platformFacts(g, view);
+    if (p.error) refuse(p.error);
+    perPlatform.push(...p.facts);
   }
-  const l = latestOf(facts);
-  if (l.error) refuse(l.error);
-  const latest = l.latest;
   const git = (...a) => { try { return execFileSync("git", a, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return null; } };
-  const published = git("rev-parse", "--verify", "--quiet", `${latest.commit}^{commit}`);
-  if (!published) refuse(`The latest update's commit ${latest.commit.slice(0, 7)} is not in this repository's history here (shallow checkout or another repository).`);
   const head = git("rev-parse", "HEAD");
-  if (published === head) { console.log(`::warning::This commit is already the latest update for runtime ${runtime} (group ${latest.group}); publishing it again changes nothing.`); process.exit(0); }
-  if (git("merge-base", "--is-ancestor", published, "HEAD") === null) {
-    refuse(`This commit does not contain the latest update's commit ${published.slice(0, 7)} (group ${latest.group}): publishing would replace newer code with older or diverged code. To go back, use the rollback action.`);
+  const summary = [];
+  for (const platform of platforms) {
+    const mine = perPlatform.filter((f) => f.platform === platform);
+    if (!mine.length) { console.log(`${platform}: no earlier update for runtime ${runtime} on this channel: first one.`); summary.push(`${platform}: first update for runtime ${runtime}; rollback = the built-in code.`); continue; }
+    const l = latestOf(mine);
+    if (l.error) refuse(`${platform}: ${l.error}`);
+    const latest = l.latest;
+    const published = git("rev-parse", "--verify", "--quiet", `${latest.commit}^{commit}`);
+    if (!published) refuse(`${platform}: the latest update's commit ${latest.commit.slice(0, 7)} is not in this repository's history here (shallow checkout or another repository).`);
+    if (published === head) {
+      console.log(`::warning::${platform}: this commit is already the latest update for runtime ${runtime} (group ${latest.group}); publishing it again changes nothing.`);
+    } else if (git("merge-base", "--is-ancestor", published, "HEAD") === null) {
+      refuse(`${platform}: this commit does not contain the latest update's commit ${published.slice(0, 7)} (group ${latest.group}): publishing would replace newer code with older or diverged code. To go back, use the rollback action.`);
+    } else {
+      console.log(`Order (${platform}): this commit contains the latest update's commit ${published.slice(0, 7)} (group ${latest.group}, published ${new Date(latest.at).toISOString()}) for runtime ${runtime}.`);
+    }
+    summary.push(`${platform}: rollback target = group ${latest.group} (commit ${published.slice(0, 7)}, published ${new Date(latest.at).toISOString()}).`);
   }
-  console.log(`Order: this commit contains the latest update's commit ${published.slice(0, 7)} (group ${latest.group}, published ${new Date(latest.at).toISOString()}) for runtime ${runtime}.`);
+  for (const line of summary) console.log(`Rollback ${line}`);
+  if (process.env.GITHUB_STEP_SUMMARY) { try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Before this update\n${summary.map((l) => `- ${l}`).join("\n")}\n`); } catch { /* the summary is a convenience */ } }
 }
