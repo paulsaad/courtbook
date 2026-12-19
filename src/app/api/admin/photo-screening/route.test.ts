@@ -4,12 +4,18 @@ vi.mock("server-only", () => ({}));
 let user: { id: string } | null = { id: "u1" }, isAdmin = true;
 const units: number[] = [];
 let unitAnswer: { data: unknown; error: unknown } = { data: true, error: null };
+let limitAnswer: { data: unknown; error: { message: string } | null } = { data: null, error: null };
+const claims: string[] = [];
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
   auth: { getUser: async () => ({ data: { user } }) },
   rpc: async (fn: string) => (fn === "is_admin" ? { data: isAdmin, error: null } : { data: null, error: { message: "x" } }),
 }) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({
-  rpc: async (fn: string, a: { p_cap: number }) => { if (fn === "take_photo_screening_unit") units.push(a.p_cap); return unitAnswer; },
+  rpc: async (fn: string, a: { p_cap?: number; p_actor?: string }) => {
+    if (fn === "claim_photo_upload") { claims.push(a.p_actor!); return limitAnswer; }
+    if (fn === "take_photo_screening_unit") units.push(a.p_cap!);
+    return unitAnswer;
+  },
 }) }));
 let token: { ok: true; token: string } | { ok: false; why: string } = { ok: true, token: "t" };
 const exchanged: (string | null)[] = [];
@@ -33,11 +39,35 @@ const body = async (r: Response) => JSON.parse(await r.text());
 
 beforeEach(() => {
   user = { id: "u1" }; isAdmin = true; token = { ok: true, token: "t" }; verdict = { outcome: "pass" }; unitAnswer = { data: true, error: null };
-  units.length = 0; screened.length = 0; exchanged.length = 0;
+  units.length = 0; screened.length = 0; exchanged.length = 0; claims.length = 0; limitAnswer = { data: null, error: null };
   for (const [k, v] of Object.entries(SET)) vi.stubEnv(k, v);
 });
 
 describe("admin photo screening readiness (WS3)", () => {
+  it("the probe is limited per admin (10 an hour, with their own photo attempts): over it, no unit and no call", async () => {
+    expect((await body(await POST(req("POST")))).vision).toBe("pass");
+    expect(claims).toEqual(["u1"]);
+    limitAnswer = { data: null, error: { message: "too_many_uploads" } };
+    expect(await body(await POST(req("POST")))).toMatchObject({ vision: "rate_limited", ready: false });
+    limitAnswer = { data: null, error: { message: "connection lost" } };
+    expect((await body(await POST(req("POST")))).vision).toBe("limit_unavailable");
+    expect(units).toEqual([500]); expect(screened.length).toBe(1);
+  });
+  it("concurrent probes: each claims and takes its own unit (the database serialises both); none is retried", async () => {
+    const out = await Promise.all([1, 2, 3, 4, 5].map(() => POST(req("POST")).then(body)));
+    expect(out.every((o) => o.vision === "pass")).toBe(true);
+    expect(claims).toHaveLength(5); expect(units).toHaveLength(5); expect(screened).toHaveLength(5);
+  });
+  it("never discloses a setting, a token or the OIDC token, whatever the outcome", async () => {
+    token = { ok: false, why: "sts_refused" };
+    const texts = [await (await GET(req("GET"))).text()];
+    token = { ok: true, token: "ya29.SECRET-ACCESS-TOKEN" };
+    texts.push(await (await GET(req("GET"))).text(), await (await POST(req("POST"))).text(), await (await GET(req("GET", {}, "?probe=vision"))).text());
+    for (const t of texts) {
+      for (const v of [...Object.values(SET), "oidc.jwt", "ya29.SECRET-ACCESS-TOKEN", "123456789012", "photo-screening-staging"]) expect(t).not.toContain(v);
+      expect(Object.keys(JSON.parse(t)).sort()).toEqual(expect.arrayContaining(["federation", "oidc_token", "ready", "settings"]));
+    }
+  });
   it("signed out, a player, another site: the same 404, nothing tried", async () => {
     user = null; expect((await GET(req("GET"))).status).toBe(404);
     user = { id: "u1" }; isAdmin = false; expect((await GET(req("GET"))).status).toBe(404);

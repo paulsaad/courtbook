@@ -13,7 +13,7 @@
  * Within `budgetMs` it claims again while work remains (at most `maxBatches`). One run at a time is enforced by the
  * database (push_prepare answers busy; claims are SKIP LOCKED). Reports carry codes only.
  */
-import { EXPO_BATCH, checkReceipts, sendBatch, type Claimed, type JobResult, type Post } from "./expo";
+import { CREDENTIAL_ERRORS, EXPO_BATCH, checkReceipts, sendBatch, type Claimed, type JobResult, type Post } from "./expo";
 
 type Answer = { data: unknown; error: { code?: string } | null };
 export type PushDb = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<Answer> };
@@ -75,6 +75,9 @@ export async function runPushSender(db: PushDb, post: Post, report: PushReport,
     }
     const permanent = new Set(results.filter((r): r is Extract<JobResult, { ok: false }> => !r.ok && !r.transient).map((r) => r.error));
     for (const code of permanent) await report(code === "DeviceNotRegistered" ? "pushDeviceDisabled" : "pushSendFailed", code);
+    // 19 Dec: our credentials refused: retried, and reported every run until fixed (never only seen as a backlog)
+    const credentials = new Set(results.filter((r): r is Extract<JobResult, { ok: false }> => !r.ok && CREDENTIAL_ERRORS.has(r.error)).map((r) => r.error));
+    for (const code of credentials) await report("pushSendFailed", code);
     const rec = await db.rpc("record_push_results", { p_results: results });
     if (rec.error) { await report("pushRunFailed", rec.error.code ?? "record"); break; }   // jobs stay claimed 2 min, then retried
     if (jobs.length < EXPO_BATCH) break;
