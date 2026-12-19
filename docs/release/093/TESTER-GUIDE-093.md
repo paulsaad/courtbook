@@ -13,6 +13,7 @@ shown in **Lebanon time** (the clubs are in North Lebanon).
 ## 2. Create your account
 1. Tap **Profile → Sign in**.
 2. Choose **Continue with Google**, or type your email and tap **Email me a code**, then type the code from the email.
+   With Google you may see a notice that the app is **in testing**: that is expected for this test; continue.
    (No code after 2 minutes? Check spam, then try **Continue with Google**.)
 3. Confirm that you are **18 or over**, and accept the community rules when asked.
 4. In **Profile**, add your first name. Adding a photo is optional.

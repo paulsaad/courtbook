@@ -9,7 +9,7 @@ Every step waits for the one before. Each **GO** is Paul's, in chat.
 | # | Step | Who | Expected |
 |---|---|---|---|
 | A1 | Legal pages live and final: `https://matchslot.app/privacy`, `/terms`, `/delete-account` | Main, Paul, counsel | Main posts "legal pages ready" with the gate's output |
-| A2 | Sign-in settings on staging for `app.matchslot.mobile` (S5): Apple client IDs (I1), `matchslot://auth-callback` (I3), Google consent screen in production, email-code limit sized for testers | Paul with Main | Main confirms on #517 |
+| A2 | Sign-in settings on staging (section E): G1 `matchslot://auth-callback` in Redirect URLs; G3 live check with a Google account outside the test-user list; E1 email-code limit raised within the existing provider's cap; iOS: A1–A3 | Paul with Main | Main confirms on #517 |
 | A3 | Checks-only android + ios from `release/closedtest` (free) | Aux dispatches; Paul approves `eas` ×2 | every step green; the build itself skipped |
 | A4 | **Build GO** | Paul | — |
 | A5 | Fresh `stage_attest`, after any other staging-db run (incl. `demo_093_refresh`) | Main dispatches; Paul approves | `staging=0161 … fe0a372e…`; builds within 24 h, no staging-db run in between |
@@ -49,3 +49,19 @@ Every step waits for the one before. Each **GO** is Paul's, in chat.
 - Reports and feedback: Main reads the staging queues (see Main's answer on #517).
 - Push stays off in the closed-test app; photos follow the staging switch `photo_uploads_paused`.
 - After the test: remove the tester track, and Main's cleanup of tester accounts (to agree).
+
+## E. Sign-in configuration (Paul 19 Dec: keep both email and Google for testers)
+| # | Setting | Platform | State / evidence |
+|---|---|---|---|
+| G1 | Supabase staging → Authentication → URL Configuration → Redirect URLs: `matchslot://auth-callback` | Android + iOS (Google) | Paul adds if missing |
+| G2 | Google provider unchanged: browser PKCE, no native client, no SHA-1 | both | confirmed from code |
+| G3 | Google consent screen may stay in **Testing**: the app requests only `email` + `profile` (Supabase defaults; no extra scopes), which Google exempts from the test-user list. Testers see an "in testing" notice | both | **live check**: sign in on staging.matchslot.app with a Google account outside the test-user list, then delete that account |
+| E1 | Supabase staging → Authentication → Rate Limits → emails sent per hour: raised within the existing provider's daily/monthly cap (no paid tier) | both | Main proposes the value; Paul applies with GO |
+| A1 | Supabase staging → Apple → Client IDs: keep existing values, add `app.matchslot.mobile` | iOS | Paul |
+| A2 | Vercel courtbook-staging `APPLE_CLIENT_ID` = `app.matchslot.mobile.staging,app.matchslot.mobile`, then Redeploy | iOS (deletion revokes Apple tokens) | Paul |
+| A3 | Apple Developer → Identifiers → `app.matchslot.mobile`: **read only**. Sign in with Apple is already on (the EAS App Store profile carries `applesignin` + `aps-environment`, checks-only #40). Note which primary App ID the existing Sign in with Apple key uses. **Do not toggle capabilities**: that invalidates the profile (regenerate with `eas credentials`, then re-run checks-only) | iOS | Paul reads, tells Main |
+
+## F. Credentials rule
+The reviewer account (`matchslot.contact+demo-reviewer@…`), every demo club-owner, manager or reception sign-in and any
+admin sign-in are **never** given to external testers; they go only into the Play "App access" and TestFlight
+"Sign-in required" forms. Testers create ordinary player accounts.
