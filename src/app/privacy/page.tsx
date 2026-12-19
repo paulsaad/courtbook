@@ -20,8 +20,7 @@ export default function PrivacyPage() {
       title="Privacy policy"
       intro={<p>
         This explains what MatchSlot collects when you use the website or the MatchSlot app on iPhone or Android, why, who
-        can see it, how long it is kept, and what you can do about it. MatchSlot is run by{" "}
-        <Pending kind="decision">[operator: Paul&apos;s full legal name; MatchSlot is run by him personally]</Pending>, of{" "}
+        can see it, how long it is kept, and what you can do about it. MatchSlot is run by Paul Saad personally, of{" "}
         <Pending kind="decision">[postal address]</Pending>. You can reach us at <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf">{CONTACT_EMAIL}</a>.
       </p>}
     >
@@ -55,6 +54,9 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>For each booking: the club, court, date and time, price, how it was made, and whether it was kept,
             cancelled or missed.</li>
+          <li>Notes a club&apos;s staff write about a booking (for example “paid half by phone”). Only that club&apos;s staff see
+            them, never the player. Their text is erased 400 days after the booking ends, and at once if the player
+            deletes their account.</li>
           <li>MatchSlot is free: there is no MatchSlot fee, subscription or payment in the app. You pay the club at its desk,
             and nothing is paid through MatchSlot. When the club records your payment at the desk, MatchSlot keeps the
             amount and its status with the booking, for the club&apos;s accounts. MatchSlot never receives card details.</li>
@@ -132,6 +134,19 @@ export default function PrivacyPage() {
             security and to fix problems.</li>
         </ul>
 
+        <h3 className="mt-2 font-semibold">Notifications</h3>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>Only if you allow notifications on your phone: the app registers the phone with our server, so we can tell
+            you about your bookings, games, messages, lessons and account. We keep a random identifier for this
+            installation of the app, the delivery address Expo gives your phone (a push token), whether it is an
+            iPhone or an Android phone, the app version, when the app last checked in, and which kinds of notice you
+            chose to get. A notification says only what kind of thing happened (for example “You have a new
+            message.”), never the message itself; you open the app to read it. You can turn notifications off in the
+            app’s notification settings or in your phone’s settings, and signing out removes the phone from your
+            account. A phone that has not checked in for 30 days gets no more notifications, and its record is deleted
+            automatically after 90 days without a check-in. Delivery records are deleted after 7 days.</li>
+        </ul>
+
         <h3 className="mt-2 font-semibold">On your device</h3>
         <ul className="list-disc space-y-1 pl-5">
           <li>The app keeps your sign-in in the phone’s secure storage. The website keeps your sign-in in cookies and
@@ -153,8 +168,11 @@ export default function PrivacyPage() {
             independent free map service (see “Who can see what”). Like any website, it receives your network (IP)
             address and which area is on screen; when Near me centres the map, that area shows roughly where you are.
             MatchSlot does not send it your position, your account or what you book.</li>
-          <li>The app does not ask for access to your contacts, camera or microphone. If you add a profile photo, you choose
-            one picture in your phone’s own photo picker; the app does not read the rest of your photo library.</li>
+          <li>The app does not ask for access to your contacts or microphone. It asks to use the camera only when you
+            choose to take your profile photo with it, and uses it only for that picture: the picture is not saved to
+            your phone’s photo library, and the app’s temporary copies are deleted once the upload is over or you
+            cancel. If you choose a photo instead, you pick one picture in your phone’s own photo picker; the app does
+            not read the rest of your photo library. Older versions of the app have no camera option.</li>
           <li>We show no advertising, use no advertising or analytics trackers, do not track you across other apps or
             websites, and do not sell information about you.</li>
         </ul>
@@ -187,7 +205,7 @@ export default function PrivacyPage() {
             deletion requests.</li>
           <li><b>Our service providers</b> process data for us: Supabase (database and sign-in, hosted in Frankfurt,
             Germany), Vercel (website, Frankfurt), Resend (sending our emails, such as sign-in codes), Google (Gmail, which carries our emails about club and coach applications, to our administrator and to the person who applied), Google (Google sign-in if you use it), Google Cloud Vision (the automatic check of new profile photos: it receives the reduced copy of the photo, not your name or account), Apple
-            (Sign in with Apple), Sentry (error reports), and Expo (delivering app updates).{" "}
+            (Sign in with Apple), Sentry (error reports), Expo (delivering app updates and notifications), and Apple and Google, which carry notifications to iPhones and Android phones.{" "}
             <Pending kind="legal">Confirm the list, where each provider processes data, and the wording on transfers
             outside Lebanon.</Pending></li>
           <li><b>OpenFreeMap</b> (openfreemap.org) supplies the app’s map images. It is not our service provider: your
@@ -208,9 +226,8 @@ export default function PrivacyPage() {
             written by the person who reported it are due to be cleared. Clearing does not run on a timer: it runs
             each time anyone files a new report and each time an administrator opens the reports page, so this text
             can stay for some time after the 180 days. It is never cleared while the report is open or under a legal
-            hold. The report itself (its kind, reason, dates and decision) is kept without this text.{" "}
-            <Pending kind="decision">No latest date for clearing, and no period for keeping the report itself, is
-            promised until a retention policy is approved and can be enforced.</Pending></li>
+            hold. The report itself (its kind, reason, dates and decision) is kept without this text. We do not yet
+            promise a latest date for clearing, or a period after which the report itself is deleted.</li>
           <li>Notes written by administrators while handling reports and suspensions are cleared the same way once
             the note itself is 180 days old (counted from when it was written, not from when the report closed). They
             are kept while their report is open or under a legal hold, and while a suspension they concern is still
@@ -219,17 +236,19 @@ export default function PrivacyPage() {
             deleted. A copy kept with a report follows that report’s rules above. A photo that does not pass the
             automatic check is never stored. Photos approved by a moderator before automatic checking began have a record
             of that decision (which photo version, approved or not, a reason code, the moderator and the time, but not the
-            image), kept also after your account is deleted.{" "}
+            image), kept also after your account is deleted. Google Cloud Vision checks the photo as it arrives and does
+            not store it: under Google’s terms for this kind of check, the image is processed in memory and not written to
+            disk.{" "}
             <Pending kind="legal">How long the decision record is kept, and when it is anonymised (photo moderation
-            review). How long Google Cloud Vision keeps a checked copy, under its terms.</Pending></li>
+            review).</Pending></li>
           <li>Coaching: when a coach’s account is closed or suspended, their future lessons are cancelled and the players
             are told; when a player’s account is closed or suspended, they are taken out of future lessons and the coach
             is told. Past lessons and their payment records are kept. If a coach’s account is deleted, their client list
             is deleted and their lessons and amounts are kept without names. If a client’s account is deleted, the coach
             keeps the lessons and amounts, with the client shown as “Former client” and no phone number or notes. Lesson
-            chat messages are kept with the lesson; a message whose sender’s account is deleted shows “Former member”.{" "}
-            <Pending kind="decision">How long lessons, their payment records, lesson chats and coach applications are
-            kept.</Pending></li>
+            chat messages are kept with the lesson; a message whose sender’s account is deleted shows “Former member”. We
+            have not yet set a period after which past lessons, their payment records, lesson chats and decided coach
+            applications are deleted; until we do, they are kept as described here.</li>
           <li>A club application is kept while your account exists. If you delete your account, an application still
             open is withdrawn, and the personal and verification details in every application you made are erased. The
             record that a decision was taken, when and why, is kept, so the club’s ownership can still be explained.</li>
@@ -247,13 +266,14 @@ export default function PrivacyPage() {
           <li>Delete your account in the app or on the website (Profile → Delete my account), or by email: see{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.</li>
           <li>Ask us at {CONTACT_EMAIL} for a copy of your information or to correct it.{" "}
-            <Pending kind="legal">The rights that apply under Lebanese law and how quickly we answer.</Pending></li>
+            <Pending kind="legal">The rights that apply (under Lebanese law, and under the GDPR if it applies because
+            MatchSlot is run from Sweden), how quickly we answer, and where you can complain.</Pending></li>
         </ul>
       </Section>
 
       <Section id="age" title="Age">
         <p>MatchSlot is for people aged 18 and over. We ask once, before you book, join a game or chat.{" "}
-          <Pending kind="proposed">If we learn that an account belongs to someone under 18, we will close it.</Pending></p>
+          If we learn that an account belongs to someone under 18, we will close it.</p>
       </Section>
 
       <Section id="security" title="Security">
@@ -263,8 +283,8 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="changes" title="Changes to this policy">
-        <p><Pending kind="proposed">If we change this policy in a way that matters, we will tell you in the app before the
-          change takes effect, and update the date at the top.</Pending></p>
+        <p>When we change this policy, we change the “Last updated” date at the top of this page. If a change matters, we
+          will also tell you before it takes effect, by email to the address on your account.</p>
       </Section>
     </LegalPage>
   );
