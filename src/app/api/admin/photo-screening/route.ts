@@ -23,18 +23,19 @@ import { SCREENINGS_PER_DAY } from "@/app/api/player-photo/route";
 const NO_STORE = { "Cache-Control": "private, no-store, max-age=0", Pragma: "no-cache" };
 const NONE = () => new Response(null, { status: 404, headers: NO_STORE });
 
-async function admin(request: Request, change: boolean): Promise<boolean> {
+/** The signed-in admin's id, or null (not signed in, not an admin, another site). */
+async function admin(request: Request, change: boolean): Promise<string | null> {
   const site = request.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "none") return false;
+  if (site && site !== "same-origin" && site !== "none") return null;
   if (change) {
     const origin = request.headers.get("origin");
-    if (!origin || origin !== new URL(request.url).origin) return false;
+    if (!origin || origin !== new URL(request.url).origin) return null;
   }
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return false;
+  if (!user) return null;
   const { data, error } = await supabase.rpc("is_admin");
-  return !error && data === true;
+  return !error && data === true ? user.id : null;
 }
 
 async function steps(request: Request) {
@@ -49,20 +50,33 @@ async function steps(request: Request) {
 }
 
 export async function GET(request: Request) {
-  if (!(await admin(request, false))) return NONE();
-  if (new URL(request.url).searchParams.get("probe") === "vision") return probe(request);
+  const who = await admin(request, false);
+  if (!who) return NONE();
+  if (new URL(request.url).searchParams.get("probe") === "vision") return probe(request, who);
   const s = await steps(request);
   return NextResponse.json({ ...s, ready: s.federation === "ok" }, { headers: NO_STORE });
 }
 
 export async function POST(request: Request) {
-  if (!(await admin(request, true))) return NONE();
-  return probe(request);
+  const who = await admin(request, true);
+  if (!who) return NONE();
+  return probe(request, who);
 }
 
-async function probe(request: Request) {
+/**
+ * Cost bounds of the Vision probe (WS3, 19 Dec), all on the server: an admin only; at most 10 an hour per admin, counted
+ * with that admin's own photo attempts (claim_photo_upload, the same per-account limit, serialised per account so
+ * concurrent probes count one by one); and a unit of the shared 500/day cap taken atomically before each call (the
+ * same cap uploads use: probes can never add to it). One call each, no retry. Worst case: 500 calls a day in total.
+ */
+async function probe(request: Request, who: string) {
   const s = await steps(request);
   if (s.federation !== "ok") return NextResponse.json({ ...s, vision: "not_tried", ready: false }, { headers: NO_STORE });
+  const limit = await createAdminClient().rpc("claim_photo_upload", { p_actor: who });
+  if (limit.error) {
+    const vision = limit.error.message === "too_many_uploads" ? "rate_limited" : "limit_unavailable";
+    return NextResponse.json({ ...s, vision, ready: false }, { headers: NO_STORE });
+  }
   const unit = await createAdminClient().rpc("take_photo_screening_unit", { p_cap: SCREENINGS_PER_DAY });
   if (unit.error || unit.data !== true) return NextResponse.json({ ...s, vision: unit.error ? "cap_unavailable" : "cap_reached", ready: false }, { headers: NO_STORE });
   const w = 320, h = 320, raw = Buffer.alloc(w * h * 3);
