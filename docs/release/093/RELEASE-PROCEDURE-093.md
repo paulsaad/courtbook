@@ -8,9 +8,9 @@ Every step waits for the one before. Each **GO** is Paul's, in chat.
 ## A. Shared steps (both platforms)
 | # | Step | Who | Expected |
 |---|---|---|---|
-| A1 | Legal pages live and final: `https://matchslot.app/privacy`, `/terms`, `/delete-account` | Main, Paul, counsel | Main posts "legal pages ready" with the gate's output |
-| A2 | Sign-in settings on staging (section E): G1 `matchslot://auth-callback` in Redirect URLs; G3 live check with a Google account outside the test-user list; E1 email-code limit raised within the existing provider's cap; iOS: A1–A3 | Paul with Main | Main confirms on #517 |
-| A3 | Checks-only android + ios from `release/closedtest` (free) | Aux dispatches; Paul approves `eas` ×2 | every step green; the build itself skipped |
+| A1 | Supabase staging → Apple → Client IDs: both IDs | iOS | **DONE (Paul, 19 Dec)** |
+| A2 | Vercel courtbook-staging `APPLE_CLIENT_ID` = both IDs | iOS (deletion revokes Apple tokens) | **SET (Paul); deploy + verify in Main's next authorized staging deployment** |
+| A3 | Apple Developer: the existing Sign in with Apple key is associated with `app.matchslot.mobile`; no capability changed (EAS profile still valid) | iOS | **DONE (Paul, 19 Dec)** |
 | A4 | **Build GO** | Paul | — |
 | A5 | Fresh `stage_attest`, after any other staging-db run (incl. `demo_093_refresh`) | Main dispatches; Paul approves | `staging=0161 … fe0a372e…`; builds within 24 h, no staging-db run in between |
 | A6 | Real builds android + ios from `release/closedtest` | Aux dispatches; Paul approves `eas` ×2 | two build pages on expo.dev |
@@ -53,13 +53,13 @@ Every step waits for the one before. Each **GO** is Paul's, in chat.
 ## E. Sign-in configuration (Paul 19 Dec: keep both email and Google for testers)
 | # | Setting | Platform | State / evidence |
 |---|---|---|---|
-| G1 | Supabase staging → Authentication → URL Configuration → Redirect URLs: `matchslot://auth-callback` | Android + iOS (Google) | Paul adds if missing |
+| G1 | Supabase staging → Redirect URLs: `matchslot://auth-callback` | Android + iOS (Google) | **DONE (Paul, 19 Dec)** |
 | G2 | Google provider unchanged: browser PKCE, no native client, no SHA-1 | both | confirmed from code |
-| G3 | Google consent screen may stay in **Testing**: the app requests only `email` + `profile` (Supabase defaults; no extra scopes), which Google exempts from the test-user list. Testers see an "in testing" notice | both | **live check**: sign in on staging.matchslot.app with a Google account outside the test-user list, then delete that account |
-| E1 | Supabase staging → Authentication → Rate Limits → emails sent per hour: raised within the existing provider's daily/monthly cap (no paid tier) | both | Main proposes the value; Paul applies with GO |
-| A1 | Supabase staging → Apple → Client IDs: keep existing values, add `app.matchslot.mobile` | iOS | Paul |
-| A2 | Vercel courtbook-staging `APPLE_CLIENT_ID` = `app.matchslot.mobile.staging,app.matchslot.mobile`, then Redeploy | iOS (deletion revokes Apple tokens) | Paul |
-| A3 | Apple Developer → Identifiers → `app.matchslot.mobile`: **read only**. Sign in with Apple is already on (the EAS App Store profile carries `applesignin` + `aps-environment`, checks-only #40). Note which primary App ID the existing Sign in with Apple key uses. **Do not toggle capabilities**: that invalidates the profile (regenerate with `eas credentials`, then re-run checks-only) | iOS | Paul reads, tells Main |
+| G3 | Google consent screen stays in **Testing**: only `email` + `profile` requested, exempt from the test-user list; testers see an "in testing" notice | both | **DONE: verified live by Paul with an account outside the test list (19 Dec)** |
+| E1 | Supabase staging email limit: **30/hour, unchanged** (Paul). Resend free = 100/day: a busy day can exhaust it after ~3–4 h; Google sign-in still works; testers spread sign-ups | both | **DECIDED (Paul, 19 Dec)** |
+| A1 | Supabase staging → Apple → Client IDs: both IDs | iOS | **DONE (Paul, 19 Dec)** |
+| A2 | Vercel courtbook-staging `APPLE_CLIENT_ID` = both IDs | iOS (deletion revokes Apple tokens) | **SET (Paul); deploy + verify in Main's next authorized staging deployment** |
+| A3 | Apple Developer: the existing Sign in with Apple key is associated with `app.matchslot.mobile`; no capability changed (EAS profile still valid) | iOS | **DONE (Paul, 19 Dec)** |
 
 ## F. Credentials rule
 The reviewer account (`matchslot.contact+demo-reviewer@…`), every demo club-owner, manager or reception sign-in and any
