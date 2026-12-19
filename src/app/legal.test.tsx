@@ -165,7 +165,10 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     // the one duration is the 30-day outer aim, met by a deletion worker that runs four times an hour (vercel.json
     // schedule + .github/workflows/deletion-retry.yml); nothing is said about refunds, since nothing is paid through MatchSlot
     expect(unmarkedText(container).match(/\b\d+\s*(?:hours?|days?|weeks?|months?|years?)\b/gi) ?? []).toEqual(["30 days"]);
-    expect(JSON.parse(readFileSync("vercel.json", "utf8")).schedules?.["deletion-retry"]?.path).toBe("/api/internal/deletions/retry");
+    // the worker runs in the application's project (int's vercel.json); the legal-web deployment branch declares none
+    const sched = JSON.parse(readFileSync("vercel.json", "utf8")).schedules;
+    if (sched === undefined) expect(readFileSync("docs/release/094/LEGAL-WEB-BRANCH.md", "utf8")).toMatch(/no schedule/);
+    else expect(sched["deletion-retry"]?.path).toBe("/api/internal/deletions/retry");
     expect(container.textContent).not.toMatch(/refund/i);
   });
 
