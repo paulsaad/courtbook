@@ -44,7 +44,8 @@ describe("MatchSlot in the app (B2)", () => {
     expect(LEGAL_WEBSITE).toBe("https://matchslot.app");
     expect(LEGAL_PAGES.map((p) => p.url)).toEqual(["https://matchslot.app/privacy", "https://matchslot.app/terms", "https://matchslot.app/delete-account"]);
     expect(CONTACT_EMAIL).toBe(SUPPORT_EMAIL);
-    expect(SUSPENDED_TEXT).toContain("support@matchslot.app");
+    expect(SUPPORT_EMAIL).toBe("matchslot.contact@gmail.com");   // Paul, 19 Dec (D6): the legal pages' address
+    expect(SUSPENDED_TEXT).toContain("matchslot.contact@gmail.com");
   });
 
   it("account deletion says MatchSlot (3 Dec: the website renamed its deletion copy in #190, ending the exception)", async () => {
@@ -62,4 +63,14 @@ describe("MatchSlot in the app (B2)", () => {
     expect(loc).toContain("Allow MatchSlot to use your approximate location");   // wording approved by Paul, 12 Dec
     expect(loc).not.toContain("CourtBook");
   });
+});
+
+it("no player-facing text still shows the old support address (Paul, 19 Dec, D6)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { ERRORS } = require("../shared/types") as { ERRORS: Record<string, string> };
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { GAME_ERRORS } = require("../lib/gameErrors") as { GAME_ERRORS: Record<string, string> };
+  const texts = [...Object.values(ERRORS), ...Object.values(GAME_ERRORS), CONTACT_EMAIL, SUSPENDED_TEXT];
+  expect(texts.filter((t) => t.includes("support@matchslot.app"))).toEqual([]);
+  expect(ERRORS.account_suspended).toBe(GAME_ERRORS.account_suspended);
 });
