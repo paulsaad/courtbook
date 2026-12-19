@@ -81,7 +81,7 @@ describe("classifyTickets (Expo's per-message answers)", () => {
       { job: 1, ok: true, ticket: "XXXX-1" },
       { job: 2, ok: false, error: "DeviceNotRegistered", transient: false },
       { job: 3, ok: false, error: "MessageRateExceeded", transient: true },
-      { job: 4, ok: false, error: "InvalidCredentials", transient: false },
+      { job: 4, ok: false, error: "InvalidCredentials", transient: true },   // 19 Dec: our credentials: retried and reported, not dropped
       { job: 5, ok: false, error: "unknown", transient: true },
     ]);
   });
@@ -117,6 +117,12 @@ describe("sendBatch (one Expo request)", () => {
   it("a 4xx other than 429 (our request is wrong): permanent, not retried", async () => {
     const r = await sendBatch(vi.fn(async () => ({ status: 400, json: { errors: [{ code: "VALIDATION_ERROR" }] } })), [job(1)], 1000);
     expect(r).toEqual([{ job: 1, ok: false, error: "http_400", transient: false }]);
+  });
+  it("19 Dec: our push access token refused (401/403): retried (not dropped), whole batch", async () => {
+    for (const status of [401, 403]) {
+      const r = await sendBatch(vi.fn(async () => ({ status, json: null })), [job(1), job(2)], 1000);
+      expect(r).toEqual([1, 2].map((j) => ({ job: j, ok: false, error: `http_${status}`, transient: true })));
+    }
   });
   it("a job whose text is refused is failed for good and never sent; the rest go out", async () => {
     const post = vi.fn(async () => ({ status: 200, json: { data: [{ status: "ok", id: "T2" }] } }));

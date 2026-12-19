@@ -162,6 +162,9 @@ jobs:
       - name: Push delivery per category through PostgREST and the website sender (WS4, stand-in Expo)
         env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
         run: bash supabase/tests/api/push_delivery.sh
+      - name: Push sender at volume (300 accounts, 2,000 notices) with a failing stand-in Expo (WS4, 19 Dec)
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: bash supabase/tests/api/push_volume.sh
       - name: Screenshot of the step that stopped (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
