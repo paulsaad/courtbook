@@ -20,8 +20,8 @@ export default function TermsPage() {
       title="Terms of use"
       intro={<p>
         These terms apply when you use the MatchSlot website or app. MatchSlot is run by Paul Saad personally, of{" "}
-        <Pending kind="decision">[postal address]</Pending>. <Pending kind="legal">By creating an account or using MatchSlot,
-        you agree to these terms.</Pending> How we handle your information is in the{" "}
+        <Pending kind="decision">[postal address]</Pending>. By creating an account or using MatchSlot,
+        you agree to these terms. How we handle your information is in the{" "}
         <Link href="/privacy" className="font-semibold text-turf">privacy policy</Link>.
       </p>}
     >
@@ -76,10 +76,10 @@ export default function TermsPage() {
       </Section>
 
       <Section id="responsibility" title="Our responsibility">
-        <p><Pending kind="legal">We try to keep MatchSlot working and accurate, but cannot promise it is always available or
+        <p>We try to keep MatchSlot working and accurate, but cannot promise it is always available or
           free of errors. We are not responsible for a club’s decisions, a club calendar being wrong, a game that does not
           take place, an injury, or anything lost or damaged at a club. Nothing in these terms removes a responsibility
-          that the law does not allow us to remove.</Pending></p>
+          that the law does not allow us to remove.</p>
       </Section>
 
       <Section id="ending" title="Ending your use">
@@ -87,11 +87,9 @@ export default function TermsPage() {
           breaks these terms.</p>
       </Section>
 
-      <Section id="changes" title="Changes and law">
+      <Section id="changes" title="Changes to these terms">
         <p>When we change these terms, we change the “Last updated” date at the top of this page. If a change matters, we
-          will also tell you before it takes effect, by email to the address on your account.{" "}
-          <Pending kind="legal">These terms are governed by the law of [to be confirmed with counsel], and its courts
-          decide disputes.</Pending></p>
+          will also tell you before it takes effect, by email to the address on your account.</p>
       </Section>
     </LegalPage>
   );

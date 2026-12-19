@@ -53,13 +53,13 @@ export default function DeleteAccountInfo() {
       <section className="card p-4">
         <h2 className="font-bold">What happens</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-          <li><Pending kind="legal">We aim to finish deleting your data within 30 days of your request.</Pending> Once your account is deleted, signing in with your email starts a new, empty account.</li>
+          <li>We aim to finish deleting your data within 30 days of your request. Once your account is deleted, signing in with your email starts a new, empty account.</li>
           <li><b>Deleted:</b> your name, phone number, email sign-in, playing levels and sports, favourite clubs and saved playing areas, coach profile, chat messages,
             notifications and blocked-player list. You are taken out of the games you joined.</li>
           <li><b>Cancelled:</b> your upcoming bookings, under the club’s normal cancellation rules, and the games you organise
             (their players are told).</li>
           <li><b>Kept without your name:</b> past bookings and payments, because clubs and MatchSlot must keep them for their
-            accounts <Pending kind="legal">for the period the law requires</Pending>; refunds already owed to you are still paid.</li>
+            accounts for the period the law requires.</li>
           <li><b>Kept for safety:</b> reports about content or players, as required to handle abuse, then cleared on schedule.</li>
           <li><b>Club applications:</b> one still open is withdrawn; your name, phone and verification details are erased
             from every application. The record that a club was approved, when and why, is kept without them.</li>

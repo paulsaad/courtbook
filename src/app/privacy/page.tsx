@@ -39,8 +39,7 @@ export default function PrivacyPage() {
             copy (256 × 256 pixels) and discards the file you chose, with its location and other details. A photo that
             does not pass, or that cannot be checked at that moment, is not stored. We also keep when you accepted the
             photo rules, and the times of your uploads for one day, to limit uploads to 10 an hour. You can change or
-            remove your photo at any time.{" "}
-            <Pending kind="legal">Wording and legal basis to be confirmed (profile-photo privacy review).</Pending></li>
+            remove your photo at any time. If you think a photo was refused by mistake, write to us at {CONTACT_EMAIL}.</li>
           <li><b>Your answer to “Are you 18 or over?”</b>, with when and where you gave it (app or website). We keep
             nothing else about your age.</li>
           <li>When you accepted the community rules, and your choice about game alerts by email (we do not send these
@@ -206,15 +205,13 @@ export default function PrivacyPage() {
           <li><b>Our service providers</b> process data for us: Supabase (database and sign-in, hosted in Frankfurt,
             Germany), Vercel (website, Frankfurt), Resend (sending our emails, such as sign-in codes), Google (Gmail, which carries our emails about club and coach applications, to our administrator and to the person who applied), Google (Google sign-in if you use it), Google Cloud Vision (the automatic check of new profile photos: it receives the reduced copy of the photo, not your name or account), Apple
             (Sign in with Apple), Sentry (error reports), Expo (delivering app updates and notifications), and Apple and Google, which carry notifications to iPhones and Android phones.{" "}
-            <Pending kind="legal">Confirm the list, where each provider processes data, and the wording on transfers
-            outside Lebanon.</Pending></li>
+            Several of these providers are based outside Lebanon, and your information may be processed in the countries
+            where they operate.</li>
           <li><b>OpenFreeMap</b> (openfreemap.org) supplies the app’s map images. It is not our service provider: your
             phone asks it for the images directly. Its own privacy notice (openfreemap.org/privacy) says that its access
             logs do not keep IP addresses, that its error logs may keep the IP address and the address requested, how
-            long it keeps its logs, that it uses no cookies, and that it may deliver the images through Cloudflare. The list of clubs and the club page work without the map.{" "}
-            <Pending kind="legal">Confirm how to describe an independent service the phone contacts directly.</Pending></li>
-          <li><Pending kind="legal">When the law requires us to share information, for example with a court or the
-            police.</Pending></li>
+            long it keeps its logs, that it uses no cookies, and that it may deliver the images through Cloudflare. The list of clubs and the club page work without the map.</li>
+          <li>When the law requires us to, we share information, for example with a court or the police.</li>
         </ul>
       </Section>
 
@@ -239,8 +236,8 @@ export default function PrivacyPage() {
             image), kept also after your account is deleted. Google Cloud Vision checks the photo as it arrives and does
             not store it: under Google’s terms for this kind of check, the image is processed in memory and not written to
             disk.{" "}
-            <Pending kind="legal">How long the decision record is kept, and when it is anonymised (photo moderation
-            review).</Pending></li>
+            We have not yet set a period after which this decision record is deleted; until we do, it is kept as described
+            here.</li>
           <li>Coaching: when a coach’s account is closed or suspended, their future lessons are cancelled and the players
             are told; when a player’s account is closed or suspended, they are taken out of future lessons and the coach
             is told. Past lessons and their payment records are kept. If a coach’s account is deleted, their client list
@@ -254,8 +251,8 @@ export default function PrivacyPage() {
             record that a decision was taken, when and why, is kept, so the club’s ownership can still be explained.</li>
           <li>If you delete your account, we delete or anonymise your data as described on{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.{" "}
-            <Pending kind="legal">How long past bookings and payment records are kept without your name, and how long
-            server records are kept.</Pending></li>
+            We have not yet set a period after which past bookings and payment records kept without your name are deleted.
+            Our hosting and database providers keep their server records under their own retention rules.</li>
         </ul>
       </Section>
 
@@ -265,9 +262,7 @@ export default function PrivacyPage() {
           <li>Delete your own chat messages, block players, and remove finished games from your list.</li>
           <li>Delete your account in the app or on the website (Profile → Delete my account), or by email: see{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.</li>
-          <li>Ask us at {CONTACT_EMAIL} for a copy of your information or to correct it.{" "}
-            <Pending kind="legal">The rights that apply (under Lebanese law, and under the GDPR if it applies because
-            MatchSlot is run from Sweden), how quickly we answer, and where you can complain.</Pending></li>
+          <li>Ask us at {CONTACT_EMAIL} for a copy of your information, to correct it, or to delete it.</li>
         </ul>
       </Section>
 

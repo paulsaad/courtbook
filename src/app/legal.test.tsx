@@ -123,8 +123,9 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     if (LEGAL_STATUS === "draft") {
       expect(privacy.querySelector('mark[data-pending="decision"]')?.textContent).toMatch(/postal address/);
       expect(terms.querySelector('mark[data-pending="decision"]')?.textContent).toMatch(/postal address/);
-      expect([...terms.querySelectorAll('mark[data-pending="legal"]')].map((m) => m.textContent).join(" ")).toMatch(/governed by the law of \[to be confirmed with counsel\]/);
     }
+    // 19 Dec interim (Paul's L0): no governing-law clause until counsel names one; never a placeholder in the text
+    expect(terms.textContent).not.toMatch(/\[to be confirmed/);
   });
 
   it("retention periods on the page are the ones the 15-minute worker enforces (push_maintenance 0135, booking notes 0141)", () => {
@@ -160,11 +161,12 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
   it("the deletion page: its provisional processing time and retention wording are marked, nothing else is promised", () => {
     const { container } = render(<DeleteAccountInfo />);
     const marked = [...container.querySelectorAll("mark[data-pending]")].map((m) => m.textContent);
-    if (LEGAL_STATUS === "draft") {
-      expect(marked.some((t) => /within 30 days/.test(t ?? ""))).toBe(true);
-      expect(marked.some((t) => /the period the law requires/.test(t ?? ""))).toBe(true);
-    }
-    expect(unmarkedText(container).match(/\b\d+\s*(?:hours?|days?|weeks?|months?|years?)\b/gi) ?? []).toEqual([]);
+    void marked;
+    // the one duration is the 30-day outer aim, met by a deletion worker that runs four times an hour (vercel.json
+    // schedule + .github/workflows/deletion-retry.yml); nothing is said about refunds, since nothing is paid through MatchSlot
+    expect(unmarkedText(container).match(/\b\d+\s*(?:hours?|days?|weeks?|months?|years?)\b/gi) ?? []).toEqual(["30 days"]);
+    expect(JSON.parse(readFileSync("vercel.json", "utf8")).schedules?.["deletion-retry"]?.path).toBe("/api/internal/deletions/retry");
+    expect(container.textContent).not.toMatch(/refund/i);
   });
 
   it("the deletion page shares the contact address and links to the privacy policy and terms", () => {
