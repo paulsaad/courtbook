@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rehearsal of the staging ct-094 step (.github/scripts/ct-094.sh), LOCALLY: a scratch copy of club090 (s9) with
-# s10–s12 applied (0154–0161), made to look like staging (staging_meta marker at 0161, Supabase's auth columns and
+# s10–s13 applied (0154–0162), made to look like staging (staging_meta marker, 0161 then 0162 recorded in turn, Supabase's auth columns and
 # session tables, a real person with an e-mail account), and the local stand-in for Supabase Auth's admin API.
 #   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=<local> bash .github/tests/staging-ct-094.sh
 set -u
@@ -41,6 +41,18 @@ run setup "set up ct"; ok "R1 setup with another phrase: refused" $(has "needs a
 XDB="postgresql://postgres.lgujfbwunokobjxlvpuf:x@aws-0-eu-central-1.pooler.supabase.com:5432/postgres" run setup "$SU"; ok "R2 a live address: refused" $(has "LIVE project" && echo 0 || echo 1)
 run setup "$SU"; ok "R3 staging below s12 (0161 not recorded): refused before any sign-in" $(has "not at stage s12" && [ "$(q "select count(*) from auth.users where id::text like 'c094%'")" = 0 ] && echo 0 || echo 1)
 q "insert into staging_meta.applied values ('0161_s12_internal_helper_grants.sql', 'rehearsal')" >/dev/null
+run setup "$SU"; ok "R3b s12 recorded but 0162 not recorded: refused before any sign-in" $(has "not at stage s13" && [ "$(q "select count(*) from auth.users where id::text like 'c094%'")" = 0 ] && echo 0 || echo 1)
+# R3c: setup.sql's own guard, inside the database: with coaches_block_guard() put back as it was before 0162 (the s9
+# template's 0148 body), setup.sql refuses even as a marked local scratch run; the 0162 body is restored afterwards
+OLD=$(psql -X -At -d club090 -c "select pg_get_functiondef('coaches_block_guard()'::regprocedure)")
+NEW=$(q "select pg_get_functiondef('coaches_block_guard()'::regprocedure)")
+psql -X -q -d $S -c "$OLD" >/dev/null
+V=""; for r in owner desk coach1 coach2 coach3 coach4 coach5 coach6 player1 player2 player3 player4 player5 player6; do V="$V -v $r=c0940000-0000-4000-8000-000000000099"; done
+# shellcheck disable=SC2086
+psql -X -q -d $S $V -c "set courtbook.fixture_target = 'local-disposable'" -f supabase/fixtures/ct-094/setup.sql > "$TMP/last.out" 2>&1
+psql -X -q -d $S -c "$NEW" >/dev/null
+ok "R3c setup.sql with the pre-0162 guard: refused inside the database" $(has "lacks 0162" && [ "$(q "select count(*) from clubs where fixture_generation = 'dfx-094-ct.1-g1'")" = 0 ] && q "select pg_get_functiondef('coaches_block_guard()'::regprocedure)" | grep -q independent_at && echo 0 || echo 1)
+q "insert into staging_meta.applied values ('0162_s13_internal_helper_grants.sql', 'rehearsal')" >/dev/null
 cp supabase/fixtures/ct-094/refresh.sql "$TMP/r.bak"; echo "-- edited" >> supabase/fixtures/ct-094/refresh.sql
 run setup "$SU"; rc=$?; cp "$TMP/r.bak" supabase/fixtures/ct-094/refresh.sql
 ok "R4 an edited refresh.sql: refused" $([ $rc -ne 0 ] && has "not the reviewed file" && echo 0 || echo 1)

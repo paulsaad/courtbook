@@ -66,6 +66,12 @@ begin
     raise exception 'refusing: ct-094 sets up only in a marked local scratch database, or on staging through the reviewed workflow with Paul''s phrase';
   end if;
   if to_regprocedure('set_coach_hours(jsonb)') is null then raise exception 'refusing: the database lacks stage s12 (coaching)'; end if;
+  -- 19 Dec (Paul, AUTH-S13): the closed test opens coach sign-up to outside testers, so 0162 (a signed-in account
+  -- cannot make itself an independent coach) must be in place first
+  if to_regprocedure('coaches_block_guard()') is null or pg_get_functiondef('coaches_block_guard()'::regprocedure) !~ 'independent_at'
+     or (target = 'staging-reviewed' and not exists (select 1 from staging_meta.applied where name = '0162_s13_internal_helper_grants.sql')) then
+    raise exception 'refusing: the database lacks 0162 (coach independence guard, stage s13)';
+  end if;
   if exists (select 1 from clubs where fixture_generation = 'dfx-094-ct.1-g1') then raise exception 'refusing: the closed-test clubs exist (refresh.sql keeps them current)'; end if;
   if exists (select 1 from clubs where slug like 'ct-%') then raise exception 'refusing: a club already uses a ct- address'; end if;
   foreach me in array ids loop
