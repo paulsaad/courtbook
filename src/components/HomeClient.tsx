@@ -1,5 +1,5 @@
 "use client";
-import AudienceSwitch from "@/components/AudienceSwitch";
+import { RoleSelector } from "@/components/AudienceSwitch";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -14,7 +14,7 @@ import { areaFromPrefs, prefsFromArea, usePlaying } from "@/lib/playing";
 import type { PlayingArea } from "@/lib/places";
 import { IconChevronDown, IconCoach, IconPin, IconSearch, IconUsers } from "./Icons";
 import { SportIcon } from "./SportIcon";
-import { HomeLockup, Slogan } from "./Brand";
+import { HomeLockup } from "./Brand";
 import type { OpenMatch } from "./Discover";
 import { fitLabel, rangeLabel } from "@/lib/levels";
 import { sportLabel } from "@/lib/labels";
@@ -75,21 +75,18 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
   return (
     <div className="flex flex-col">
       <section data-testid="home-hero">
-        <div className={`${container} grid gap-6 pb-2 pt-4 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-center lg:gap-16 lg:pb-6 lg:pt-12`}>
-          <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
+        {/* 19 Dec (Paul): one centred column on a desktop (headline, the three roles, the search); the next booking
+            moves below with the rest */}
+        <div className={`${container} pb-1 pt-3 lg:pb-2 lg:pt-8`}>
+          <div className="mx-auto flex w-full min-w-0 flex-col gap-4 lg:max-w-[880px] lg:gap-5">
             {/* the Bell and Messages buttons sit fixed at the top right (TabBar); below 360 px wide (large text) the lockup
                 moves under them instead of beside them, so nothing overlaps */}
             <div className="min-h-[64px] pr-[112px] max-[359px]:pr-0 max-[359px]:pt-[52px] lg:hidden"><HomeLockup /></div>
-            <Slogan className="hidden text-[14px] tracking-[0.22em] text-turf lg:block" />
-            <AudienceSwitch current="player" />
-            <div className="flex flex-col gap-1.5 lg:gap-4">
-              <h1 className="text-[27px] font-semibold leading-[1.15] tracking-[-0.022em] lg:text-[52px] lg:leading-[1.05]">Your game. Your court. <br className="hidden lg:block" />Your time.</h1>
-              <p className="text-[15px] text-muted lg:text-[17px]">
-                <span className="lg:hidden">Courts, players and coaches across Lebanon.</span>
-                <span className="hidden lg:inline">Discover courts, find players and connect with coaches across Lebanon.</span>
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 rounded-[14px] border border-grid bg-white p-1.5 text-ink shadow-[var(--shadow-card)] lg:max-w-[640px]">
+            {/* 19 Dec (Paul): a smaller headline and the three roles, equally prominent, before the search */}
+            {/* on a phone the lockup above already says FIND • BOOK • PLAY: the heading is for screen readers there */}
+            <h1 className="text-center font-semibold leading-tight tracking-[-0.015em] max-lg:sr-only lg:text-[32px]">Find. Book. Play.</h1>
+            <RoleSelector current="player" />
+            <div className="flex flex-wrap items-center gap-1.5 rounded-[14px] border border-grid bg-white p-1.5 text-ink shadow-[var(--shadow-card)]">
               <form role="search" onSubmit={(e) => { e.preventDefault(); window.location.href = `/courts?q=${encodeURIComponent(q.trim())}`; }} className="flex min-w-[9rem] flex-1 items-center gap-2 pl-2">
                 <IconSearch size={20} className="shrink-0 text-subtle" />
                 <input name="q" aria-label="Search clubs or towns" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Club or town" className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-subtle" />
@@ -103,7 +100,6 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
                 )} />
             </div>
           </div>
-          {next && <div className="hidden lg:block">{next}</div>}
         </div>
       </section>
 
@@ -122,11 +118,11 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
           </Link>
           <Link href="/coaches" className={tile} data-testid="home-coaches">
             <span className={iconTile}><IconCoach size={26} /></span>
-            <span className="flex min-w-0 flex-col gap-0.5"><span className="text-[15px] font-semibold leading-tight text-ink lg:text-[20px]">Find a coach</span><span className="hidden text-[14px] text-muted lg:block">Lessons at your club</span></span>
+            <span className="flex min-w-0 flex-col gap-0.5"><span className="text-[15px] font-semibold leading-tight text-ink lg:text-[20px]">Find a coach</span><span className="hidden text-[14px] text-muted lg:block">Independent coaches near you</span></span>
           </Link>
         </div>
 
-        {next && <div className="lg:hidden">{next}</div>}
+        {next}
 
         {playing.prefs && !playing.prefs.asked && (
           <AreasQuestion govs={areas} onSave={async (a) => { const n = await playing.saveAreas(a); if (n.areas[0]) pickArea(n.areas[0]); }} onDismiss={playing.dismissQuestion} />

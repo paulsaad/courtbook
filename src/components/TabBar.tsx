@@ -41,6 +41,8 @@ export const DESKTOP_LINKS = [
   { href: "/play", label: "Find a game", signedIn: false, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
   { href: "/me", label: "Bookings", signedIn: true, match: (p: string) => p === "/me" || p.startsWith("/me/") || p.startsWith("/me?") || p.startsWith("/bookings") },
   // Paul's brief 16 Dec (WS2): a permanent way to the club side, signed in or out
+  // 19 Dec (Paul): coaches have their own way in, independent of any club
+  { href: "/for-coaches", label: "For coaches", signedIn: false, match: (p: string) => p.startsWith("/for-coaches") },
   { href: "/for-clubs", label: "For clubs", signedIn: false, match: (p: string) => p.startsWith("/for-clubs") },
 ];
 
