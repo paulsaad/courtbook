@@ -178,7 +178,7 @@ independent coach. All data is fictional.
 | 4 | **Fresh stage_attest** (Staging database, action stage_attest), run **after** #416 and any later staging-db run, never earlier | Main dispatches; Paul approves `staging-db` | `staging=0161 … applied_sha256=fe0a372e…`; no staging-db run after it |
 | 5 | Real builds android + ios (`checks_only` off) from `release/closedtest` | Aux dispatches; Paul approves `eas` ×2 | the database stage PROVEN; 10–25 min each; two build pages on expo.dev |
 | 6 | Aux verifies each build: commit 46a2fc58, profile closedtest, channel closedtest, version 0.9.0 and its build number | Aux | posted on #517 |
-| 7 | Uploads, §10: Android `.aab` → Play closed testing; iOS `.ipa` → Transporter → TestFlight | Paul | the build visible in each console |
+| 7 | Uploads, §10: Android `.aab` → Play closed testing; iOS build → EAS Submit (Windows) → TestFlight | Paul | the build visible in each console |
 | 8 | Store forms: privacy URL `https://matchslot.app/privacy`, deletion URL `/delete-account`, §8 reviewer notes; `demo_093_refresh` the day before review | Paul, Main | — |
 | 9 | Internal TestFlight testers (no review), then external + Play review submission | Paul | — |
 
