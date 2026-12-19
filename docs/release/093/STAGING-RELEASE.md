@@ -36,7 +36,7 @@ GitHub lists a workflow only if a file of that name is on the default branch (`m
 `.github/workflows/staging-release.yml` to `main` is a reviewed `[no-deploy]` merge (Paul), then the int fast-forward.
 
 ## Tests
-`.github/tests/staging-release.py` (CI: Workflow checks) against a stand-in for the Actions API: 30 cases, including
+`.github/tests/staging-release.py` (CI: Workflow checks) against a stand-in for the Actions API: 29 cases, including
 order and inputs of every started run, each stop (backup failure, proof refusal, wrong stage, two Kept lines, apply
 failure, acceptance without PASS, attestation at the wrong stage, approval never given, ambiguous runs, a busy staging),
 every refusal before anything starts, and the recovery restart.
