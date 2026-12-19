@@ -31,3 +31,17 @@ export async function loadMyPhoto(db: Rpc): Promise<MyPhoto | null> {
     return null;
   }
 }
+
+/**
+ * Photo UX (18 Dec, Paul's final wording): whether the signed-in player has agreed to the photo rules (0117,
+ * photo_rules_accepted). true/false from the server; null when it cannot say (no such function yet, or any error):
+ * the page then shows the two first-photo lines, and the Add photo tap records the agreement as usual.
+ */
+export async function loadPhotoRulesAccepted(db: Rpc): Promise<boolean | null> {
+  try {
+    const r = await db.rpc("photo_rules_accepted");
+    return r.error ? null : r.data === true;
+  } catch {
+    return null;
+  }
+}

@@ -225,9 +225,11 @@ describe("static guards", () => {
     expect(callers).toEqual([join("src", "lib", "playerPhoto", "screening.ts")]);
   });
 
-  it("only the upload route uses the screening module", () => {
-    const importers = src.filter(([p, t]) => !p.endsWith("screening.ts") && /playerPhoto\/screening/.test(t)).map(([p]) => p);
-    expect(importers).toEqual([join("src", "app", "api", "player-photo", "route.ts")]);
+  it("only the upload route and the admins' readiness check use the screening module", () => {
+    const importers = src.filter(([p, t]) => !p.endsWith("screening.ts") && !p.endsWith(".test.ts") && /playerPhoto\/screening/.test(t)).map(([p]) => p).sort();
+    // WS3 (19 Dec): the readiness check calls Google once, on a built-in synthetic image, for an admin, after taking a unit
+    // of the same daily cap (its own tests: src/app/api/admin/photo-screening/route.test.ts)
+    expect(importers).toEqual([join("src", "app", "api", "admin", "photo-screening", "route.ts"), join("src", "app", "api", "player-photo", "route.ts")]);
   });
 
   it("in the route, the provider is called only after the claim and the cap, and publication only after a pass", () => {
