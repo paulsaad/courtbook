@@ -49,9 +49,10 @@ STAGE_OK = re.compile(r"(\d+) applied, last (\d{4}_[a-z0-9_]+\.sql)")
 # the run's own commit (head_sha, immutable) through the git trees API, must give exactly this digest
 # (sha256 of the "<blob> <path>" lines, sorted by path). A branch can be renamed, recreated or pushed to; a commit's
 # blobs cannot. .github/tests/staging-backup-proof-090.py recomputes the digest from the tree under test, so any change to
-# these files fails CI until this constant is changed in the same reviewed change.
+# these files fails CI until this constant is changed in the same reviewed change. 19 Dec: f289c54f (storage-api pin
+# v1.112.1 after backup #41; before, d487e80c).
 IMPLEMENTATION_FILES = ['.github/certs/supabase-ca.crt', '.github/scripts/backup-restore-precheck.py', '.github/scripts/backup-target.py', '.github/scripts/db-security-detail.sql', '.github/scripts/db-security-restore.sql', '.github/scripts/db-snapshot.sql', '.github/scripts/live-ca-check.sh', '.github/workflows/db-backup.yml']
-IMPLEMENTATION_DIGEST = "d487e80c98d88754ccfae857444f1b653e240f19368ea02e9c8765a348015dcc"
+IMPLEMENTATION_DIGEST = "f289c54faa7df19e84691bb29698dd70d12854995eba0c72094f12a641f623d9"
 KEEP_BRANCHES = {"int/pilot-26nov-staging", "ops/080-staging-preflight", "ops/staging-backup-keep", "main"}
 
 
