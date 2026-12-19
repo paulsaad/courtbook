@@ -197,7 +197,7 @@ export default function PrivacyPage() {
             name of each sender, is seen by its coach and the players taking part.</li>
           <li><b>A club’s staff</b> see your name and phone number (if you gave one) for your bookings at that club
             only.</li>
-          <li><b>Anyone</b> can see whether a court is free or busy, but not who booked it.</li>
+          <li><b>Anyone</b> can see whether a court is available or booked, but not who booked it.</li>
           <li><b>A club application</b> is seen only by you and by MatchSlot’s administrators. Once a club is approved and
             its owner publishes it, the club’s own details (name, address, phone, hours and courts) are public. Your
             verification details are never shown on the club’s page.</li>

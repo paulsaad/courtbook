@@ -27,7 +27,7 @@ export default async function ForClubsPage() {
   const payAtClub = !realOnlinePaymentReady();
   const manageHref = member ? `/staff/${member.slug}` : !user ? "/login?next=/staff" : hasApplications ? "/for-clubs/applications" : "/staff";
   const features = [
-    { Icon: IconClock, title: "Bookings around the clock", text: "Players see your free courts and book in a few taps, on the app and the website." },
+    { Icon: IconClock, title: "Bookings around the clock", text: "Players see your available courts and book in a few taps, on the app and the website." },
     { Icon: IconCalendar, title: "One desk calendar", text: "Walk-ins, phone bookings, blocks and closures next to the app bookings, on any screen." },
     { Icon: IconUsers, title: "Your team, your rules", text: "Owner, manager and reception, each with the right access. Your hours, prices and cancellation policy." },
     { Icon: IconCoins, title: payAtClub ? "Paid at your club" : "Clear payments", text: payAtClub ? "Players pay you at the club, as today. The desk records each payment and the day's cash." : "Every payment recorded, at the desk or online, with daily totals." },
