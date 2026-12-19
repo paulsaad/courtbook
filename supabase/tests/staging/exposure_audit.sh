@@ -4,6 +4,13 @@
 #   E2 a REAL account organises an upcoming open game: X4 and X5 FAIL and name only its id prefix (no name, no email)
 #   E3 a REAL account is a listed coach: X8 FAILS
 #   E4 the audit writes nothing (read-only transaction), so the database is unchanged by running it
+#   E5 coverage after onboarding and joining (Paul, 19 Dec): a second real account (not the organiser) has joined the real
+#      game and written in its chat. A new tester then onboards (18+ answer, community rules, a level) and joins that
+#      game, and everything the tester can now actually reach of real people (player_names over every account,
+#      can_see_player_photo over every account, the game's chat authors, my_recent_players) is computed AS the tester.
+#      Every real account reached must be in the audit's X5 list (taken before the tester joined), and every real
+#      chat message read must be counted in X6: the audit's model covers the access a tester gains after joining,
+#      the organiser and the other participants alike
 #   PSQL="sudo -u postgres psql" bash supabase/tests/staging/exposure_audit.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -45,4 +52,41 @@ db "insert into coaches (profile_id, sports, levels, price_usd, active, independ
 A=$(audit); x8=$(row "$A" X8)
 [ "${x8%%|*}" = f ] && echo "$x8" | grep -q "account aaaaaaaa, WhatsApp" && ! echo "$A" | grep -q "96170000000" && ok "E3 a real listed coach: X8 fails, no number printed" || no "E3 $x8"
 S1=$(snap); audit >/dev/null; [ "$(snap)" = "$S1" ] && ok "E4 the audit changes nothing" || no "E4 $S1 / $(snap)"
+
+# E5: coverage after onboarding and joining
+R2=$(db "insert into auth.users (id, email) values ('bbbbbbbb-0000-4000-8000-0000000000e2', 'second.real@example.org') returning id")
+db "update profiles set name = 'Second Real' where id = '$R2'" >/dev/null
+GAME=$(db "select id from matches where organizer_id = '$R' and status = 'open' limit 1")
+db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '$R2', true); select confirm_age(true, 'web'); select accept_community_rules();
+    select set_player_level('padel', 4); select join_match('$GAME'); commit" >/dev/null
+db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '$R2', true);
+    insert into match_messages (match_id, profile_id, body) values ('$GAME', '$R2', 'see you there'); commit" >/dev/null
+db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '$R', true);
+    insert into match_messages (match_id, profile_id, body) values ('$GAME', '$R', 'court booked'); commit" >/dev/null
+A=$(audit); x5=$(row "$A" X5); x6=$(row "$A" X6)
+PRED=$(echo "${x5#*|}" | sed 's/^[0-9]*: //' | tr ',' '\n' | tr -d ' ' | grep -v '^-$' | sort)
+TU=$(db "insert into auth.users (id, email) values (gen_random_uuid(), 'matchslot.contact+ex-tester@gmail.com') returning id")
+REALS=$(db "select array_agg(id)::text from auth.users where not (coalesce(email, '') like '%@courtbook.test' or coalesce(email, '') ~ '^matchslot\\.contact\\+[a-z0-9-]+@gmail\\.com$')")
+ALL=$(db "select array_agg(id)::text from profiles")
+REACH=$(db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '$TU', true);
+    select confirm_age(true, 'web'); select accept_community_rules(); select set_player_level('padel', 4); select join_match('$GAME');
+    select set_config('ex.names', coalesce((select string_agg(x.id::text, ',') from (
+      select id from player_names('$ALL'::uuid[])
+      union select profile_id from match_messages where match_id = '$GAME'
+      union select profile_id from my_recent_players()) x), ''), false);
+    reset role;
+    select coalesce(string_agg(left(x.id::text, 8), ',' order by x.id), '-') from (
+      select unnest(string_to_array(nullif(current_setting('ex.names'), ''), ',')::uuid[]) id
+      union select p from unnest('$ALL'::uuid[]) p where can_see_player_photo('$TU', p)) x
+     where x.id <> '$TU' and x.id = any('$REALS'::uuid[]);
+    rollback" 2>&1 | grep -v -e '^BEGIN' -e '^SET' -e '^ROLLBACK' -e '^RESET' | tail -1)
+MSGS=$(db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '$TU', true);
+    select confirm_age(true, 'web'); select accept_community_rules(); select set_player_level('padel', 4); select join_match('$GAME');
+    select count(*) from match_messages where match_id = '$GAME' and deleted_at is null and profile_id = any('$REALS'::uuid[]); rollback" 2>&1 | grep -E '^[0-9]+$' | tail -1)
+GOT=$(echo "$REACH" | tr ',' '\n' | grep -v '^-$' | sort)
+MISSING=$(comm -13 <(echo "$PRED") <(echo "$GOT") | grep -v '^$')
+X6N=$(echo "${x6#*|}" | grep -oE '^[0-9]+')
+[ -n "$GOT" ] && [ -z "$MISSING" ] && echo "$GOT" | grep -q "^aaaaaaaa" && echo "$GOT" | grep -q "^bbbbbbbb" && [ "$MSGS" -le "$X6N" ] && [ "$MSGS" -ge 2 ] \
+  && ok "E5 after onboarding and joining, everything reached of real people (organiser and other participant: $(echo $GOT | tr '\n' ' '); $MSGS chat messages) was predicted by X5/X6" \
+  || no "E5 predicted [$(echo $PRED | tr '\n' ' ')] X6 $X6N, reached [$(echo $GOT | tr '\n' ' ')] messages $MSGS, missing [$MISSING]"
 echo "exposure audit: $pass passed, $fail failed"; [ $fail = 0 ]
