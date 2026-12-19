@@ -101,6 +101,9 @@ jobs:
           bash supabase/tests/demo093/demo093.sh
           sudo -u postgres psql -XAqc "alter user postgres password 'ci-local'"
           PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-demo-093.sh
+      - name: Push switch at 0161 (on refused while the tick would skip in silence; status prints no secret)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash .github/tests/push-switch.test.sh
       - name: CLI dump rehearsal at 0158, 0159, 0160, 0161 (default mode reproduces #38; --keep-comments restores equal)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash supabase/tests/ops/cli_dump_rehearsal.sh 2>/tmp/dump-warnings.log
