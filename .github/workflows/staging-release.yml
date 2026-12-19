@@ -13,9 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       migrations:
-        description: "The migrations to apply, in order, consecutive, e.g. '0160 0161' (each must be in a stage manifest)"
+        description: "The migrations to apply, in order, consecutive, e.g. '0160 0161' (each must be in a stage manifest). Empty: none"
         type: string
-        required: true
+        required: false
       expected_sha:
         description: "The full reviewed commit; this run must be started from the branch at exactly this commit"
         type: string
@@ -25,9 +25,17 @@ on:
         type: string
         required: true
       authorizations:
-        description: "Each migration's own phrase from its manifest, in the same order, separated by ';' (e.g. 'apply 0160 … on staging; apply 0161 … on staging')"
+        description: "Each migration's own phrase from its manifest, in the same order, separated by ';' (e.g. 'apply 0160 … on staging; apply 0161 … on staging'). Empty with no migrations"
         type: string
-        required: true
+        required: false
+      website_sha:
+        description: "Optional: the full commit staging-web is at; runs deployed_accept for it after the migrations"
+        type: string
+        required: false
+      attest:
+        description: "End with stage_attest (the last Staging database run before an app update); prints the stage record values"
+        type: boolean
+        default: false
 
 # One release at a time. Not the staging-shared-data group: the runs this starts join that group themselves.
 concurrency:
@@ -51,6 +59,8 @@ jobs:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
           CONFIRM_REF: ${{ inputs.confirm_ref }}
           HEAD_SHA: ${{ github.sha }}
+          WEBSITE_SHA: ${{ inputs.website_sha }}
+          ATTEST: ${{ inputs.attest && '1' || '' }}
         run: python3 -I .github/scripts/staging-release.py plan
   release:
     name: Backup, prove, apply, one migration at a time
@@ -71,6 +81,8 @@ jobs:
           CONFIRM_REF: ${{ inputs.confirm_ref }}
           HEAD_SHA: ${{ github.sha }}
           REF: ${{ github.ref_name }}
+          WEBSITE_SHA: ${{ inputs.website_sha }}
+          ATTEST: ${{ inputs.attest && '1' || '' }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: python3 -I .github/scripts/staging-release.py run

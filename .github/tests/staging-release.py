@@ -69,24 +69,32 @@ KEPT_LOG = f"RESTORE VERIFIED: x\nKept: courtbook-staging-20261218-2000.tar.gpg 
 fails = 0
 
 
-def scenario(outcome=lambda wf, inputs, k: {"log": KEPT_LOG} if wf == "db-backup.yml" else {}, proof=None, busy=None,
-             migs="0160 0161", auth=f"{P60}; {P61}", sha=SHA, head=SHA, mode="run"):
+ATT_LOG = "STAGE ATTESTATION: staging=0161 contiguous=yes applied=153 applied_sha256=" + "fe" * 32 + " read_at=x"
+DA_LOG = "summary: 41 ok, 0 FAIL\nDEPLOYED ACCEPTANCE: PASS"
+def default_outcome(wf, inputs, k):
+    if wf == "db-backup.yml": return {"log": KEPT_LOG}
+    if inputs.get("action") == "stage_attest": return {"log": ATT_LOG}
+    if inputs.get("action") == "deployed_accept": return {"log": DA_LOG}
+    return {}
+
+def scenario(outcome=default_outcome, proof=None, busy=None,
+             migs="0160 0161", auth=f"{P60}; {P61}", sha=SHA, head=SHA, mode="run", website="", attest=""):
     S.update(n=0, dispatches=[], runs={}, outcome=outcome, busy=busy)
     stage = {"0160": "0159_coaching_platform.sql", "0161": "0160_coaching_chat_lifecycle.sql"}
     calls = []
     def prove(bid, bsha):
         calls.append(bid)
         if proof: return proof(len(calls))
-        last = [d for d in S["dispatches"] if d[0] == "staging-db.yml"]
-        nxt = "0161" if last else "0160"
+        applied = [d for d in S["dispatches"] if d[0] == "staging-db.yml" and d[1].get("action") == "apply"]
+        nxt = migs.split()[len(applied)]
         return 0, f"ok\nBACKUP_CREATED=2026-12-18T20:00:00+00:00\nBACKUP_STAGE=151|{stage[nxt]}"
     rel.prove = prove
-    os.environ.update(MIGRATIONS=migs, AUTHORIZATIONS=auth, EXPECTED_SHA=sha, HEAD_SHA=head, CONFIRM_REF=CONF)
+    os.environ.update(MIGRATIONS=migs, AUTHORIZATIONS=auth, EXPECTED_SHA=sha, HEAD_SHA=head, CONFIRM_REF=CONF, WEBSITE_SHA=website, ATTEST=attest)
     try:
         getattr(rel, mode)(); code = 0
     except SystemExit as e:
         code = e.code
-    return code, [(d[0].split(".")[0], d[1].get("migrations", "")) for d in S["dispatches"]], S["dispatches"]
+    return code, [(d[0].split(".")[0], d[1].get("migrations", "") or d[1].get("action", "")) for d in S["dispatches"]], S["dispatches"]
 
 
 def check(name, cond, got=""):
@@ -126,6 +134,27 @@ code, seq, _ = scenario(lambda wf, i, k: {"log": KEPT_LOG, "copies": 2} if wf ==
 check("T9 two new backup runs appear at once: refused (which one is ours is not certain), nothing applied", code == 1 and seq == [("db-backup", "")], (code, seq))
 code, seq, _ = scenario(lambda wf, i, k: {"sha": "e" * 40} if wf == "db-backup.yml" else {})
 check("T10 the started run is not found on this commit: refused, nothing applied", code == 1 and seq == [("db-backup", "")], (code, seq))
+W = "b86d258bc58565aeca5e1b993748eda662a41376"
+code, seq, d = scenario(website=W, attest="1")
+check("T13 a full release: two migrations, then deployed_accept of the website, then stage_attest last",
+      code == 0 and [x[1] for x in seq] == ["", "0160", "", "0161", "deployed_accept", "stage_attest"]
+      and d[4][1] == {"action": "deployed_accept", "confirm_ref": CONF, "expected_sha": W, "worker_expected": "active", "known_gaps": ""}
+      and d[5][1] == {"action": "stage_attest"}, (code, seq))
+code, seq, d = scenario(migs="", auth="", website=W, attest="1")
+check("T14 a release without migrations (website and app only): deployed_accept, then stage_attest; no backup", code == 0 and [x[1] for x in seq] == ["deployed_accept", "stage_attest"], (code, seq))
+code, seq, _ = scenario(lambda wf, i, k: {"log": "summary: 40 ok, 1 FAIL"} if i.get("action") == "deployed_accept" else default_outcome(wf, i, k), migs="", auth="", website=W, attest="1")
+check("T15 deployed acceptance without its PASS line: stops; no stage_attest", code == 1 and [x[1] for x in seq] == ["deployed_accept"], (code, seq))
+code, seq, _ = scenario(lambda wf, i, k: {"log": ATT_LOG.replace("0161", "0160")} if i.get("action") == "stage_attest" else default_outcome(wf, i, k), attest="1")
+check("T16 an attestation at another stage than the release reached: refused", code == 1 and seq[-1][1] == "stage_attest", (code, seq))
+# recovery: the first start stops at 0161's backup; a second start with what is left completes it
+code, seq, _ = scenario(lambda wf, i, k: {"end": "failure"} if wf == "db-backup.yml" and k == 1 else default_outcome(wf, i, k))
+code2, seq2, _ = scenario(migs="0161", auth=P61)
+check("T17 recovery: stopped after 0160 (backup of 0161 failed); restarted with '0161' alone, it completes",
+      code == 1 and [x[1] for x in seq] == ["", "0160", ""] and code2 == 0 and [x[1] for x in seq2] == ["", "0161"], (seq, seq2))
+code, seq, _ = scenario(migs="", auth="")
+check("T18 nothing to do: refused before anything starts", code == 1 and seq == [], (code, seq))
+code, seq, _ = scenario(migs="", auth="", website="abc")
+check("T19 a short website commit: refused before anything starts", code == 1 and seq == [], (code, seq))
 os.environ["BACKUP_TIMEOUT_S"] = "0"
 code, seq, _ = scenario(lambda wf, i, k: {"never": True} if wf == "db-backup.yml" else {})
 check("T11 the backup never finishes (approval not given): stops, nothing applied", code == 1 and seq == [("db-backup", "")], (code, seq))
