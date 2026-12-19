@@ -168,8 +168,7 @@ ok "K9 an edit from a stale screen is refused; a lesson in the past cannot be cr
    "$( [ "$U1" = $((RV+1)) ] && has "$U2" stale_lesson && has "$PAST" lesson_in_past && echo yes)" "$U1 | $U2 | $PAST"
 
 # ---- K10
-# 19 Dec: a court that is free then (the s9 fixture club has bookings of its own: the first court could be taken that day)
-S4=$(inmonth 6); COURT=$(db "select c.id from courts c where c.club_id = '$CLUB' and c.active and not exists (select 1 from bookings b where b.court_id = c.id and b.status <> 'cancelled' and tstzrange(b.start_at, b.end_at) && tstzrange('$S4', '$S4'::timestamptz + interval '2 hours')) order by c.id limit 1")
+S4=$(inmonth 6); COURT=$(db "select id from courts where club_id = '$CLUB' and active order by id limit 1")
 BK=$(db "insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('$CLUB', '$COURT', '$C1', '$S4', '$S4'::timestamptz + interval '2 hours', 'confirmed', 'app') returning id")
 BAD=$(as "$C1" "select create_lesson('individual', 'tennis', '$S4'::timestamptz + interval '90 minutes', 60, 1, '$CLUB', null, '$BK', array['$CL2']::uuid[], 30)")
 L4=$(as "$C1" "select create_lesson('individual', 'tennis', '$S4', 60, 1, '$CLUB', null, '$BK', array['$CL2']::uuid[], 30)")
@@ -399,49 +398,6 @@ LPV=$(as "$P3" "select count(*) from lesson_photo_versions('$L27')")/$(as "$OTHE
 CSV=$(as "$OTHER_P" "select (photo_version is not null)::text from coach_search(null, null, null, null, null, 'coachA')")
 ok "K31 photos: a coach and their participant see each other's; a stranger sees the listed coach's (public profile) but not the participant's; lesson_photo_versions for members only (player3 blocked player1 in K27: only the coach)" \
    "$( [ "$PH" = "t/t/t" ] && [ "$PH2" = f ] && [ "$LPV" = "1/0" ] && [ "$CSV" = true ] && echo yes)" "$PH | $PH2 | $LPV | $CSV"
-
-# ---- K32-K35 (19 Dec, WS5): attendance, archived clients, cancellation, club staff
-S32=$(inmonth 21)
-L32=$(as "$C1" "select create_lesson('group', 'padel', '$S32', 60, 3, '$CLUB', null, null, array['$CL1','$CL3']::uuid[], 20)")
-Q1=$(db "select id from lesson_participants where lesson_id = '$L32' and client_id = '$CL1'")
-A1=$(as "$C1" "select set_lesson_attendance('$Q1', true)")
-A2=$(as "$C2" "select set_lesson_attendance('$Q1', false)"); A3=$(as "$P1" "select set_lesson_attendance('$Q1', false)")
-K32=$(db "select coalesce(attended::text, 'null') from lesson_participants where id = '$Q1'")
-ok "K32 attendance: the lesson's coach records it; another coach and the player are refused (not_found); it stays as recorded" \
-   "$( [ -z "$A1" ] && has "$A2" not_found && has "$A3" not_found && [ "$K32" = true ] && echo yes)" "$A1 | $A2 | $A3 | $K32"
-
-AR1=$(as "$C1" "select archive_coach_client('$CL4', true)"); AR2=$(as "$C2" "select archive_coach_client('$CL4', false)")
-NEWL=$(as "$C1" "select create_lesson('individual', 'tennis', '$(inmonth 22)', 60, 1, null, 'x', null, array['$CL4']::uuid[], 30)")
-ADDA=$(as "$C1" "select add_lesson_participant('$L32', '$CL4', 20)")
-as "$C1" "select archive_coach_client('$CL4', false)" >/dev/null
-ADDB=$(as "$C1" "select add_lesson_participant('$L32', '$CL4', 20)")
-ok "K33 an archived client cannot be put in a new lesson or added to one; another coach cannot unarchive; unarchived, it can" \
-   "$( [ -z "$AR1" ] && has "$AR2" not_found && has "$NEWL" not_found && has "$ADDA" not_found && ! has "$ADDB" ERROR && ! has "$ADDB" not_found && echo yes)" "$AR1 | $AR2 | $NEWL | $ADDA | $ADDB"
-
-RV32=$(db "select rev from lessons where id = '$L32'")
-CX1=$(as "$C1" "select cancel_lesson('$L32', $((RV32-1)), 'rain')")
-CX2=$(as "$C1" "select cancel_lesson('$L32', $RV32, 'rain')")
-CX3=$(as "$C1" "select cancel_lesson('$L32', $((RV32+1)), 'again')")
-TOLD=$(db "select count(*) from notifications where lesson_id = '$L32' and kind = 'lesson_cancelled' and profile_id in ('$P1', '$P3')")
-MYS=$(as "$P1" "select status from my_lessons() where lesson_id = '$L32'")
-PAY=$(as "$C1" "select set_lesson_payment('$Q1', 20, 'cash')")
-K34=$(db "select status || '|' || coalesce(cancel_reason, '-') from lessons where id = '$L32'")
-ok "K34 cancellation: a stale screen refused; cancelled once (reason kept); a second time refused; both players told; the player sees it cancelled" \
-   "$(has "$CX1" stale_lesson && [ -z "$CX2" ] && has "$CX3" lesson_cancelled && [ "$TOLD" = 2 ] && [ "$MYS" = cancelled ] && [ "$K34" = "cancelled|rain" ] && echo yes)" \
-   "$CX1 | $CX2 | $CX3 | $TOLD | $MYS | $K34 | pay $PAY"
-
-# club staff: a manager of the club the lesson is held at, and one of another club, see no coach's clients or players
-STF=$(mk staffHere); STO=$(mk staffOther)
-OCLUB=$(db "select id from clubs where id <> '$CLUB' order by id limit 1")
-db "insert into club_staff (club_id, profile_id, role) values ('$CLUB', '$STF', 'manager'), ('$OCLUB', '$STO', 'manager')" >/dev/null 2>&1 \
-  || db "insert into club_staff (club_id, profile_id) values ('$CLUB', '$STF'), ('$OCLUB', '$STO')" >/dev/null
-K35=""
-for who in "$STF" "$STO"; do
-  K35="$K35$(as "$who" "select count(*) from coach_clients")/$(as "$who" "select count(*) from lesson_participants")/$(as "$who" "select count(*) from lesson_messages" | sed "s/permission denied for table lesson_messages/0/")/$(as "$who" "select count(*) from my_lessons()") "
-done
-ENTER=$(as "$STF" "select lesson_chat_send('$L27', 'hello')")
-ok "K35 club staff (the lesson's club and another): no coach's clients, participants, lesson messages or lessons; cannot write in a lesson chat" \
-   "$( [ "$K35" = "0/0/0/0 0/0/0/0 " ] && has "$ENTER" not_found && echo yes)" "$K35 | $ENTER"
 
 echo "summary: $pass PASS, $fail FAIL"
 [ $fail = 0 ] && echo "COACHING (0159): PASS" || echo "COACHING (0159): FAIL"

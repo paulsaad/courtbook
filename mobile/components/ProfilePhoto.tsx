@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text as RNText, View } from "react-native";
 import { useWindowInsets } from "../lib/insets";
 import { Image } from "expo-image";
@@ -76,7 +76,7 @@ export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
                 <Icon name="close" size={22} color={color.ink} />
               </Pressable>
             </View>
-            <ProfilePhotoActions key={userId} userId={userId} onBusy={setBusy} onSaved={() => setOpen(false)} preview={{ name, style: avatarStyle }} {...actions} />
+            <ProfilePhotoActions key={userId} userId={userId} onBusy={setBusy} preview={{ name, style: avatarStyle }} {...actions} />
           </View>
         </View>
       </Modal>
@@ -95,10 +95,8 @@ export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
  * cannot reach another account even if the stored session changes while it is in flight. One operation at a time,
  * from the first tap (a ref, not the busy state, which only takes effect a render later).
  */
-export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, crop, rulesAccepted, deps, removeDeps, cleanup, onBusy, onSaved, preview, rulesRpc }: {
+export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, crop, rulesAccepted, deps, removeDeps, cleanup, onBusy, preview, rulesRpc }: {
   userId: string;
-  /** 18 Dec (photo UX): told after a photo was saved (the sheet then closes: the new photo is the answer). */
-  onSaved?: () => void;
   /** In the photo sheet: the photo shown above the buttons (the chosen one, marked "not saved yet", while it is sent). */
   preview?: { name: string | null; style: object };
   /** Tests only: accept_photo_rules. */
@@ -130,11 +128,6 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, 
   const cropAnswer = useRef<((a: { use: CropRect } | "another" | "cancel") => void) | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const has = !!me && (me.approved != null || me.pending != null);
-  // 18 Dec (photo UX): whether this account agreed to the photo rules, read when the sheet opens. false: two short lines
-  // ("By adding a photo, you agree to our Photo rules.") above "Add photo", and that tap is the agreement. null: the server decides.
-  const rules = useQuery({ queryKey: ["photo-rules", userId], queryFn: () => (rulesAccepted ?? readRulesAccepted)(), staleTime: 60_000, enabled: photoUploadsOn() });
-  const mustAgree = rules.data === false;
-  const [showRules, setShowRules] = useState(false);
   // Uploads only where every new photo is held for a moderator (0111, my_photo present). Before 0111 a photo would be
   // public at once, so Add/Change are off there; while the state is unknown (loading, error) they are off too.
   // Removing a photo stays possible everywhere.
@@ -180,16 +173,10 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, 
         if (!live()) return;
         if (fresh.isError || fresh.data?.preapproval !== true) { setBusy(null); setSaid({ ok: false, text: PHOTO_TEXT.uploadsUnavailable }); return; }
       }
-      // 18 Dec (photo UX): the first photo's "Add photo" tap, under "By adding a photo, you agree to our Photo rules.", is the agreement:
-      // recorded on the server before the picker opens. Unknown: the server checks at upload (403 → the line is shown).
-      const accepted = rules.data ?? (await (rulesAccepted ?? readRulesAccepted)());
+      // 18 Dec (WS2): the one-time rules BEFORE the picker (no wasted attempt, no "choose it again"). Unknown: ask the server.
+      const accepted = await (rulesAccepted ?? readRulesAccepted)();
       if (!live()) return;
-      if (accepted === false) {
-        const out = await acceptPhotoRules(rulesRpc ?? (async () => await supabase.rpc("accept_photo_rules")), live);
-        if (out === "aborted" || !live()) return;
-        if (out !== "accepted") { setBusy(null); setSaid({ ok: false, text: PHOTO_TEXT.rulesFailed }); return; }
-        client.setQueryData(["photo-rules", who], true);
-      }
+      if (accepted === false && !(await askRulesFirst(live))) return;
       if (pick) {
         const picked = (uri: string) => { if (live()) { setChosen(uri); setBusy("preparing"); } };
         try { file = await pick(picked); }
@@ -248,13 +235,41 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, 
       changed();                                                    // whatever happened, the server's version is read again
       setBusy(null);
       setChosen(null);                                              // from now on the photo shown is the server's (never an unsaved one)
-      if (r.ok) { setSaid({ ok: true, text: r.state === "pending" ? PHOTO_TEXT.pending : PHOTO_TEXT.saved }); if (r.state !== "pending") onSaved?.(); }
-      else if ("rulesRequired" in r && r.rulesRequired) { client.setQueryData(["photo-rules", who], false); setSaid({ ok: false, text: PHOTO_TEXT.rulesRequired }); }
+      if (r.ok) setSaid({ ok: true, text: r.state === "pending" ? PHOTO_TEXT.pending : PHOTO_TEXT.saved });
+      else if ("rulesRequired" in r && r.rulesRequired) askRules(live);   // the one-time rules step (#254)
       else setSaid({ ok: false, text: r.message });
     } finally {
       removeTemp(file?.temp);
       if (live()) { running.current = false; setBusy((b) => (b === "remove" ? b : null)); setChosen(null); }
     }
+  }
+
+  /** #254: the one-time rules; the answer belongs to the account and screen that asked (live). */
+  function askRules(live: () => boolean) {
+    Alert.alert(PHOTO_TEXT.rulesTitle, `${PHOTO_TEXT.rulesAllowed}\n\n${PHOTO_TEXT.rulesNotAllowed}\n\n${PHOTO_TEXT.rulesChecks}`, [
+      { text: PHOTO_TEXT.rulesNotNow, style: "cancel", onPress: () => { if (live()) setSaid({ ok: false, text: PHOTO_TEXT.rulesRequired }); } },
+      { text: PHOTO_TEXT.rulesAgree, onPress: async () => {
+        if (!live()) return;
+        const out = await acceptPhotoRules(rulesRpc ?? (async () => await supabase.rpc("accept_photo_rules")), live);
+        if (out === "aborted" || !live()) return;
+        setSaid(out === "accepted" ? { ok: true, text: PHOTO_TEXT.rulesAccepted } : { ok: false, text: PHOTO_TEXT.rulesFailed });
+      } },
+    ]);
+  }
+
+  /** The rules before the first photo: resolves true once accepted on the server, false otherwise (nothing sent). */
+  function askRulesFirst(live: () => boolean): Promise<boolean> {
+    return new Promise((done) => {
+      Alert.alert(PHOTO_TEXT.rulesTitle, `${PHOTO_TEXT.rulesAllowed}\n\n${PHOTO_TEXT.rulesNotAllowed}\n\n${PHOTO_TEXT.rulesChecks}`, [
+        { text: PHOTO_TEXT.rulesNotNow, style: "cancel", onPress: () => { if (live()) setSaid({ ok: false, text: PHOTO_TEXT.rulesRequired }); done(false); } },
+        { text: PHOTO_TEXT.rulesAgree, onPress: async () => {
+          if (!live()) { done(false); return; }
+          const out = await acceptPhotoRules(rulesRpc ?? (async () => await supabase.rpc("accept_photo_rules")), live);
+          if (out !== "accepted" && live()) setSaid({ ok: false, text: PHOTO_TEXT.rulesFailed });
+          done(out === "accepted" && live());
+        } },
+      ], { cancelable: false });
+    });
   }
 
   function confirmRemove() {
@@ -281,8 +296,8 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, 
     ]);
   }
 
-  // 18 Dec (photo UX): a spinner on the button while the picker opens; one word while saving or removing
-  const working = busy === "preparing" || busy === "upload" ? PHOTO_TEXT.saving : busy === "remove" ? PHOTO_TEXT.removing : null;
+  const working = busy === "opening" ? PHOTO_TEXT.opening : busy === "preparing" ? PHOTO_TEXT.preparing
+    : busy === "upload" ? PHOTO_TEXT.uploading : busy === "remove" ? PHOTO_TEXT.removing : null;
   if (cropping) {
     return <PhotoCropper photo={cropping} onUse={(r) => cropAnswer.current?.({ use: r })} onAnother={() => cropAnswer.current?.("another")} onCancel={() => cropAnswer.current?.("cancel")} />;
   }
@@ -299,24 +314,7 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, 
       ) : null}
       {photoUploadsOn() ? (
         <>
-          {mustAgree ? (
-            <View style={styles.rulesBox} testID="photo-rules-line">
-              <Text variant="secondary" style={styles.statusLine}>{PHOTO_TEXT.firstLine}</Text>
-              <Text variant="secondary" style={styles.statusLine}>
-                {PHOTO_TEXT.consentLead}
-                <Text accessibilityRole="link" onPress={() => setShowRules((x) => !x)} style={styles.rulesLink} testID="photo-rules-more">{PHOTO_TEXT.fullRules}</Text>.
-              </Text>
-              {showRules ? (
-                <View style={{ gap: space.xs }} testID="photo-rules-full">
-                  <Text variant="secondary">{PHOTO_TEXT.rulesAllowed}</Text>
-                  <Text variant="secondary">{PHOTO_TEXT.rulesNotAllowed}</Text>
-                  <Text variant="secondary">{PHOTO_TEXT.rulesChecks}</Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          <PhotoButton label={withCamera && !mustAgree ? CHOOSE_FROM_LIBRARY : has ? PHOTO_TEXT.change : PHOTO_TEXT.add}
-                       busy={busy === "opening" || busy === "preparing" || busy === "upload"}
+          <PhotoButton label={withCamera ? CHOOSE_FROM_LIBRARY : has ? PHOTO_TEXT.change : PHOTO_TEXT.add} busy={busy === "opening" || busy === "preparing" || busy === "upload"}
                        disabled={!!busy} onPress={() => void choose("library")} testID="photo-choose" />
           {withCamera ? <Button variant="secondary" label={TAKE_PHOTO} disabled={!!busy} onPress={() => void choose("camera")} testID="photo-camera" /> : null}
         </>
@@ -361,8 +359,6 @@ const styles = StyleSheet.create({
   photoButton: { minHeight: 52, borderRadius: radius.md + 2, backgroundColor: color.cedar, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, paddingHorizontal: 20 },
   photoButtonText: { fontFamily: font.semibold, fontSize: 16, color: color.onDark },
   statusLine: { textAlign: "center", paddingTop: 2 },
-  rulesBox: { gap: space.xs, alignItems: "center", paddingBottom: space.xs },
-  rulesLink: { color: color.cedar, fontFamily: font.semibold, textDecorationLine: "underline" },
 });
 
 /** 18 Dec (WS2): the camera, in a binary that has it (the next native build). */

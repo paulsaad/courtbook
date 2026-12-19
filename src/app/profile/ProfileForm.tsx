@@ -29,7 +29,7 @@ type Manage = { staffHref: string | null; isAdmin: boolean; pendingApplications?
  * as a name-only step with "Not now" and "Sign out"; after saving it goes back to that page, where the person taps Join or
  * Post themselves (nothing is done on their behalf). Sports and levels stay optional, from Profile.
  */
-export default function ProfileForm({ initial, next, firstTime, asked = false, sports, manage, levels: initialLevels, areas = [], photo }: { initial: Initial; next: string; firstTime: boolean; asked?: boolean; sports: { code: string; name_en: string }[]; manage: Manage; levels: Record<string, number>; areas?: Governorate[]; photo?: { userId: string; rulesAccepted?: boolean | null } & MyPhoto }) {
+export default function ProfileForm({ initial, next, firstTime, asked = false, sports, manage, levels: initialLevels, areas = [], photo }: { initial: Initial; next: string; firstTime: boolean; asked?: boolean; sports: { code: string; name_en: string }[]; manage: Manage; levels: Record<string, number>; areas?: Governorate[]; photo?: { userId: string } & MyPhoto }) {
   const router = useRouter();
   const [f, setF] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -97,7 +97,7 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
       {/* the account card: photo column, then who is signed in and the two account actions (review of 7d00dac) */}
       <section className="card grid gap-5 p-5 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center lg:gap-8 lg:p-8" aria-label="Your account">
         <div className="mx-auto w-full max-w-[240px] lg:mx-0">
-          {photo ? <ProfilePhoto userId={photo.userId} initials={initials} approved={photo.approved} pending={photo.pending} declined={photo.declined} rulesAccepted={photo.rulesAccepted} /> : (
+          {photo ? <ProfilePhoto userId={photo.userId} initials={initials} approved={photo.approved} pending={photo.pending} declined={photo.declined} /> : (
           <span className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-turf text-[32px] font-semibold text-white lg:h-28 lg:w-28" aria-hidden="true">{initials}</span>
           )}
         </div>

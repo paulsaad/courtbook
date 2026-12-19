@@ -71,13 +71,8 @@ export function toExpoMessage(c: Claimed): Record<string, unknown> {
   return m;
 }
 
-const PERMANENT = new Set(["DeviceNotRegistered", "MessageTooBig", "DeveloperError"]);
-/** 19 Dec (WS4): our own credentials refused (Expo's FCM/APNs credentials for the app, or the push access token): a
- *  configuration problem that affects every alert, not this one. Retried within the database's bounds (5 attempts, up
- *  to 81 minutes) so a corrected configuration still delivers, and reported on every run (CREDENTIAL_ERRORS), never
- *  dropped in silence. Before, each was a permanent failure: one wrong setting lost every alert of the period. */
-export const CREDENTIAL_ERRORS = new Set(["InvalidCredentials", "MismatchSenderId", "InvalidProviderToken", "http_401", "http_403"]);
-const TRANSIENT = new Set(["MessageRateExceeded", "ExpoError", "ProviderError", ...CREDENTIAL_ERRORS]);
+const PERMANENT = new Set(["DeviceNotRegistered", "InvalidCredentials", "MessageTooBig", "MismatchSenderId", "InvalidProviderToken", "DeveloperError"]);
+const TRANSIENT = new Set(["MessageRateExceeded", "ExpoError", "ProviderError"]);
 
 /** Maps Expo's ticket list onto our jobs. A list of the wrong length or shape: every job transient (never "ok"). */
 export function classifyTickets(jobs: Claimed[], body: unknown): JobResult[] {
@@ -111,7 +106,7 @@ export async function sendBatch(post: Post, jobs: Claimed[], timeoutMs: number):
     return [...refused, ...ready.map((j) => ({ job: j.job_id, ok: false as const, error: "network", transient: true }))];
   }
   if (res.status === 429 || res.status >= 500) return [...refused, ...ready.map((j) => ({ job: j.job_id, ok: false as const, error: `http_${res.status}`, transient: true }))];
-  if (res.status !== 200) return [...refused, ...ready.map((j) => ({ job: j.job_id, ok: false as const, error: `http_${res.status}`, transient: CREDENTIAL_ERRORS.has(`http_${res.status}`) }))];
+  if (res.status !== 200) return [...refused, ...ready.map((j) => ({ job: j.job_id, ok: false as const, error: `http_${res.status}`, transient: false }))];
   return [...refused, ...classifyTickets(ready, res.json)];
 }
 

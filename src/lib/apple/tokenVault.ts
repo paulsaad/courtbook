@@ -59,10 +59,7 @@ export function tokenVault(env: Record<string, string | undefined> = process.env
       const nonce = randomBytes(12);
       const c = createCipheriv("aes-256-gcm", cur.bytes, nonce);
       c.setAAD(aad(profileId, appleSub));
-      // 19 Dec: a token issued to a named app identifier keeps it, so it is revoked with that identifier; a token without
-      // one is sealed exactly as before (and opens as before, revoked with the default identifier)
-      const clear = token.clientId ? JSON.stringify({ c: token.clientId, h: token.hint, t: token.reveal() }) : token.reveal();
-      const body = Buffer.concat([c.update(clear, "utf8"), c.final()]);
+      const body = Buffer.concat([c.update(token.reveal(), "utf8"), c.final()]);
       return { ciphertext: Buffer.concat([body, c.getAuthTag()]), nonce, keyId: cur.id };
     },
     open(row, profileId, appleSub) {
@@ -74,11 +71,6 @@ export function tokenVault(env: Record<string, string | undefined> = process.env
         d.setAAD(aad(profileId, appleSub));
         d.setAuthTag(row.ciphertext.subarray(row.ciphertext.length - 16));
         const clear = Buffer.concat([d.update(row.ciphertext.subarray(0, row.ciphertext.length - 16)), d.final()]).toString("utf8");
-        if (clear.startsWith("{")) {   // Apple's tokens never start with "{": a sealed record with its app identifier
-          const r = JSON.parse(clear) as { c?: unknown; h?: unknown; t?: unknown };
-          if (typeof r.t !== "string" || typeof r.c !== "string" || (r.h !== "refresh_token" && r.h !== "access_token")) return { ok: false, reason: "corrupt" };
-          return { ok: true, token: new AppleToken(r.t, r.h, r.c) };
-        }
         return { ok: true, token: new AppleToken(clear, "refresh_token") };
       } catch {
         return { ok: false, reason: "corrupt" };    // tampered, wrong row: unreadable (a code upstream, never the bytes)

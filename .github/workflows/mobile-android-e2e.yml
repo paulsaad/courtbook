@@ -51,7 +51,6 @@ jobs:
           REPO_STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY != '' }}
           REPO_STAGING_TESTER_PASSWORD: ${{ secrets.STAGING_TESTER_PASSWORD != '' }}
           REPO_STAGING_DEVICE_PASSWORD: ${{ secrets.STAGING_DEVICE_PASSWORD != '' }}
-          REPO_STAGING_REVIEWER_PASSWORD: ${{ secrets.STAGING_REVIEWER_PASSWORD != '' }}
         run: bash .github/scripts/secret-guard.sh placement
 
   e2e:

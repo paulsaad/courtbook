@@ -4,7 +4,6 @@ import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hhmm } from "@shared/time";
 import { useCallback } from "react";
-import { onScreen } from "../../lib/push/onScreen";
 import { Text } from "../../components/Text";
 import { Icon } from "../../components/Icon";
 import { KeyboardAware } from "../../components/KeyboardAware";
@@ -37,7 +36,7 @@ export default function LessonChat() {
   const qc = useQueryClient();
   const sportName = useSportName();
   const [focused, setFocused] = useState(true);
-  useFocusEffect(useCallback(() => { setFocused(true); onScreen.setLesson(id ?? null); return () => { setFocused(false); onScreen.setLesson(null); }; }, [id]));
+  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const msgs = useQuery({
     queryKey: lessonChatKey(id ?? ""), enabled: !!me && !!id, refetchInterval: focused ? 5000 : false,
     queryFn: async () => { const r = await chatMessages(id!); if (!r.ok) throw Object.assign(new Error(r.text), { code: r.code }); return r.value; },

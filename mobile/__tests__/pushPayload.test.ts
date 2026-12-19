@@ -55,14 +55,6 @@ describe("foreground", () => {
     expect(showInForeground(parsePush(n()), ME, { chat: null, game: "00000000-0000-4000-8000-0000000000a1" })).toBe(false);
     expect(showInForeground(parsePush(n({ k: "player_left" })), ME, { chat: null, game: "00000000-0000-4000-8000-0000000000a1" })).toBe(true);
   });
-  it("19 Dec: no banner for a lesson chat message while that lesson's chat is open; other lessons still show one", () => {
-    const L = "00000000-0000-4000-8000-0000000000b1";
-    const lm = parsePush(n({ k: "lesson_message", m: null, l: L }));
-    expect(showInForeground(lm, ME, { chat: null, game: null, lesson: L })).toBe(false);
-    expect(showInForeground(lm, ME, { chat: null, game: null, lesson: "00000000-0000-4000-8000-0000000000b2" })).toBe(true);
-    expect(showInForeground(lm, ME, off)).toBe(true);
-    expect(showInForeground(parsePush(n({ k: "lesson_update", m: null, l: L })), ME, { chat: null, game: null, lesson: L })).toBe(true);   // not a message: still shown
-  });
   it("another account's push is dropped; a sync is never shown", () => {
     expect(showInForeground(parsePush(n({ p: "u-other" })), ME, off)).toBe(false);
     expect(showInForeground(parsePush({ v: 1, t: "r", p: ME, g: 1, badge: 0, clear: [] }), ME, off)).toBe(false);

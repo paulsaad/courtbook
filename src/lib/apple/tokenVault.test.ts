@@ -88,20 +88,3 @@ describe("0112 token vault (AES-256-GCM)", () => {
     expect(fromPgBytea(42)).toBeNull();
   });
 });
-
-describe("19 Dec: the token's app identifier is sealed with it", () => {
-  it("a token with an identifier opens with it (and its kind); one without opens exactly as before", () => {
-    const v = tokenVault(env1)!;
-    const o = v.open(v.seal(new AppleToken(SECRET, "access_token", "app.matchslot.mobile"), P, SUB), P, SUB);
-    expect(o.ok && [o.token.reveal(), o.token.hint, o.token.clientId]).toEqual([SECRET, "access_token", "app.matchslot.mobile"]);
-    const old = v.open(v.seal(new AppleToken(SECRET, "refresh_token"), P, SUB), P, SUB);
-    expect(old.ok && [old.token.reveal(), old.token.clientId]).toEqual([SECRET, undefined]);
-  });
-  it("the identifier is inside the encryption: not readable in the stored bytes, and tampering does not open", () => {
-    const v = tokenVault(env1)!;
-    const s = v.seal(new AppleToken(SECRET, "refresh_token", "app.matchslot.mobile"), P, SUB);
-    expect(s.ciphertext.toString("latin1")).not.toContain("matchslot");
-    s.ciphertext[3] ^= 1;
-    expect(v.open(s, P, SUB)).toEqual({ ok: false, reason: "corrupt" });
-  });
-});
