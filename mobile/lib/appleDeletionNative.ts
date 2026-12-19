@@ -41,7 +41,7 @@ export function nativeAppleDeletionDeps(): AppleDeletionDeps | null {
         const r = await fetch(`${server}${path}`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-          body: body ? JSON.stringify(path === "/api/account/apple-delete" ? withAppleClient(body) : body) : undefined,
+          body: body ? JSON.stringify(path.endsWith("/intent") ? body : withAppleClient(body)) : undefined,
         });
         let json: unknown = null;
         try { json = await r.json(); } catch { /* not JSON */ }
