@@ -126,10 +126,10 @@ the posted build, reuse the ASC API key) → "Submitted" → App Store Connect �
 App access: restricted → reviewer sign-in (STORE-093 §8, reviewers only) · Ads: No · Content rating: as STORE-093 §4
 (user interaction Yes; location sharing No; digital purchases No) · Target audience: 18+ · Government: No ·
 Financial features: none (booking/lesson payment *records* are not financial features; nothing is paid in the app) ·
-Health: none · Data safety: STORE-093 §5b (Purchase history Yes = booking/lesson payment records; User payment info No;
+Health: none · Data safety: STORE-093 §5b (Personal info incl. **Other info** = 18+ answer, sports, levels; Purchase history Yes = booking/lesson payment records; User payment info No;
 photos optional; messages = game and lesson chat; Device ID not linked in this build) · UGC: chat, photos, notes —
 report on every message/player/game/coach/club, block, automatic photo screening; human review of reports **without a
-promised time** · Account deletion: in app + `https://matchslot.app/delete-account` · Privacy policy:
+promised time** · Account deletion: in app + `https://matchslot.app/delete-account` (bookings, payment records, lessons and lesson chat, and reports are kept without the name) · Privacy policy:
 `https://matchslot.app/privacy` · Category: Sports.
 
 **Discrepancies found (documentation only):**
