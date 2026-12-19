@@ -65,7 +65,7 @@ player. Join mode is open, so a tester joins at once.
 
 **Reviewed files:**
 - `.github/scripts/ct-094/files.sha256` pins setup, refresh, verify and remove.
-- `.github/scripts/ct-094.sh` refuses any other content, a live address, a database without the staging marker, and a stage below s12.
+- `.github/scripts/ct-094.sh` refuses any other content, a live address, a database without the staging marker, and a stage below s13 (0162, the coach independence guard: setup.sql checks it again inside the database).
 
 **Rehearsal (CI, Database checks):** `.github/tests/staging-ct-094.sh` 16/16. It covers:
 - the refusals;

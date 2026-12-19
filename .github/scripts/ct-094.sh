@@ -2,7 +2,7 @@
 # Staging-only ct-094: the closed-test environment (Main, 19 Dec): six invented "(test)" clubs, six coaches, test players.
 # staging-db.yml (actions ct_094_*) calls it with DB = STAGING_DB_URL and the staging API secrets. Never run by hand.
 #   check    read only: identity, whether the clubs and the fourteen sign-ins exist, open sessions, upcoming tester bookings
-#   setup    1. identity  2. reviewed files (sha256)  3. pre-checks (stage s12 present, no ct- club yet)  4. the fourteen
+#   setup    1. identity  2. reviewed files (sha256)  3. pre-checks (stages s12 and s13 present, no ct- club yet)  4. the fourteen
 #            sign-ins through Supabase Auth (no password)  5. ONE transaction: setup.sql, then refresh.sql  6. verify.sql (14)
 #   refresh  ONE transaction: refresh.sql (adds what the next seven days lack; idempotent), then verify.sql. Daily
 #            while testers are active.
@@ -50,6 +50,9 @@ write() { psql "$DB" -X -q -v ON_ERROR_STOP=1 $IDS -c "$(mark "$1")" -f "$fx/$2"
 if [ "$OP" = setup ]; then
   pre=$(ro "select case when to_regprocedure('create_lesson(text,text,timestamp with time zone,integer,integer,uuid,text,uuid,uuid[],numeric,text)') is null
                           or not exists (select 1 from staging_meta.applied where name = '0161_s12_internal_helper_grants.sql') then 'staging is not at stage s12 (0161)'
+                        when not exists (select 1 from staging_meta.applied where name = '0162_s13_internal_helper_grants.sql')
+                          or to_regprocedure('coaches_block_guard()') is null
+                          or pg_get_functiondef('coaches_block_guard()'::regprocedure) !~ 'independent_at' then 'staging is not at stage s13 (0162, coach independence guard)'
                         when exists (select 1 from clubs where fixture_generation = 'dfx-094-ct.1-g1') then 'the closed-test clubs exist already (use refresh)'
                         else 'ready' end" 2>&1 | tail -1)
   [ "$pre" = ready ] || die "$pre."
