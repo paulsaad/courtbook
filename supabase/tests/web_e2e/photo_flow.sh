@@ -8,7 +8,6 @@
 #   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh                       # courtbook_test, once
 #   PSQL="sudo -u postgres psql" PW_MODULE=/tmp/pwdeps/node_modules MODE=after WEB_DIR=. bash supabase/tests/web_e2e/photo_flow.sh
 #   MODE=before WEB_DIR=<a worktree of the commit before>                       # the same, for the old flow
-#   SCRIPT=photo_formats.mjs                                                    # GIF, rotated, HEIC, remove (19 Dec)
 set -u
 cd "$(dirname "$0")/../../.."
 HERE=$PWD
@@ -67,10 +66,4 @@ curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/" && { echo "port $POR
 WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
 export WEB_URL=http://localhost:$PORT PLAYER=$P PHOTO=$OUT/camera.jpg
-# SCRIPT=photo_formats.mjs (19 Dec, WS2): GIF / rotated / HEIC through the real build, a real Remove; then the bytes the
-# browser sent are checked on the server side (published and screened copies agree)
-SCRIPT=${SCRIPT:-photo_flow.mjs}
-node "supabase/tests/web_e2e/$SCRIPT" || exit 1
-if [ "$SCRIPT" = photo_formats.mjs ]; then
-  (cd "$HERE" && PHOTO_SENT=$OUT npx vitest run src/lib/playerPhoto/sentEquivalence.test.ts) || exit 1
-fi
+node supabase/tests/web_e2e/photo_flow.mjs

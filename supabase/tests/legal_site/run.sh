@@ -13,10 +13,8 @@ KEEP=${KEEP:-}; cleanup() { [ -n "$KEEP" ] && return; [ -n "${SPID:-}" ] && { pk
 trap cleanup EXIT
 cd $W
 echo "building the legal-only site from $(git rev-parse --short HEAD) with no environment beyond the switch"
-# 19 Dec: the project's two variables (LEGAL-SITE-PLAN L2): the switch and SITE_URL; Vercel itself sets VERCEL_ENV
-LENV="NEXT_PUBLIC_SITE_SURFACE=legal SITE_URL=https://matchslot.app VERCEL_ENV=production"
-env -i PATH="$PATH" HOME="$HOME" NEXT_TELEMETRY_DISABLED=1 $LENV npx next build > /tmp/legal-build.log 2>&1 || { tail -30 /tmp/legal-build.log; echo "LEGAL SITE: build FAILED"; exit 1; }
-env -i PATH="$PATH" HOME="$HOME" NEXT_TELEMETRY_DISABLED=1 $LENV npx next start -p $PORT -H 127.0.0.1 > /tmp/legal-start.log 2>&1 & SPID=$!
+env -i PATH="$PATH" HOME="$HOME" NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_SITE_SURFACE=legal npx next build > /tmp/legal-build.log 2>&1 || { tail -30 /tmp/legal-build.log; echo "LEGAL SITE: build FAILED"; exit 1; }
+env -i PATH="$PATH" HOME="$HOME" NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_SITE_SURFACE=legal npx next start -p $PORT -H 127.0.0.1 > /tmp/legal-start.log 2>&1 & SPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/support" && break; sleep 0.5; done
 pass=0; fail=0
 ok() { if [ "$2" = yes ]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1 — got: $3"; fail=$((fail+1)); fi; }
@@ -37,16 +35,13 @@ LEAK=$( { grep -rlE "eyJhbGciOi|[a-z]{20}\.supabase\.co|pwznauyioqykdwodwpvx|lgu
 ok "W4 no database address, project id or key, and no server secret, anywhere in the built site" "$( [ -z "$LEAK" ] && echo yes)" "$LEAK"
 H=$(curl -s "http://127.0.0.1:$PORT/terms"); H2=$(curl -s "http://127.0.0.1:$PORT/privacy")
 PEND=$(echo "$H$H2" | sed 's/<!-- -->//g' | grep -oE '\[(operator|address|postal|governing|law|jurisdiction)[^]]{0,90}\]' | sort -u)
-ok "W5 operator Paul Saad (D1); the postal address and governing law stay visibly marked: never invented" \
-   "$(echo "$H$H2" | grep -q 'MatchSlot is run by Paul Saad personally' && echo "$PEND" | grep -qiE "address" && echo "$H" | sed 's/<!-- -->//g' | grep -q 'governed by the law of \[to be confirmed with counsel\]' && echo yes)" "$(echo "$PEND" | tr '\n' ' ')"
+ok "W5 the outstanding decisions stay visibly marked (operator's full legal name; postal address; governing law): never invented" \
+   "$(echo "$PEND" | grep -qi "full legal name" && echo "$PEND" | grep -qiE "address" && echo "$PEND" | grep -qiE "law|jurisdiction" && echo yes)" "$(echo "$PEND" | tr '\n' ' ')"
 D=$(curl -s "http://127.0.0.1:$PORT/delete-account")
-ok "W6 /delete-account explains deletion without a sign-in or profile link (the app path, or e-mail matchslot.contact@gmail.com, D6)" \
-   "$(echo "$D" | grep -q 'legal-only-delete' && ! echo "$D" | grep -q 'href="/profile' && echo "$D" | grep -q 'matchslot.contact@gmail.com' && echo yes)" "$(echo "$D" | grep -o 'href="/[a-z-]*' | sort -u | tr '\n' ' ')"
+ok "W6 /delete-account explains deletion without a sign-in or profile link (the app path, or e-mail support@matchslot.app)" \
+   "$(echo "$D" | grep -q 'legal-only-delete' && ! echo "$D" | grep -q 'href="/profile' && echo "$D" | grep -q 'support@matchslot.app' && echo yes)" "$(echo "$D" | grep -o 'href="/[a-z-]*' | sort -u | tr '\n' ' ')"
 S=$(curl -s "http://127.0.0.1:$PORT/support")
-ok "W7 /support names matchslot.contact@gmail.com (D6)" "$(echo "$S" | grep -q 'matchslot.contact@gmail.com' && ! echo "$S" | grep -q 'support@matchslot.app' && echo yes)" "$(echo "$S" | grep -o 'mailto:[^"]*' | head -2)"
-R=$(curl -s "http://127.0.0.1:$PORT/robots.txt")
-ok "W9 indexable with the project's SITE_URL: robots.txt allows the site, /support carries no noindex (the legal pages do only while draft)" \
-   "$(echo "$R" | grep -qi '^Allow: /$' && ! echo "$S" | grep -qi 'name="robots" content="noindex' && echo yes)" "$(echo "$R" | head -3 | tr '\n' ' ')"
+ok "W7 /support names support@matchslot.app and free use (no payments on MatchSlot)" "$(echo "$S" | grep -q 'support@matchslot.app' && echo yes)" "$(echo "$S" | grep -o 'mailto:[^"]*' | head -2)"
 node $ROOT/supabase/tests/legal_site/browser.mjs "http://127.0.0.1:$PORT" > /tmp/legal-browser.log 2>&1; bc=$?
 cat /tmp/legal-browser.log
 ok "W8 in Chrome at 320, 390, 768 and 1280 px: no sideways scrolling, one h1, lang, title, named links, readable text, no app tab bar" "$( [ $bc = 0 ] && echo yes)" "see above"

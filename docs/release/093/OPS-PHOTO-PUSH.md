@@ -30,7 +30,7 @@ re-entering or reading any setting. Cloud Shell's read-only report (`GCLOUD-READ
 | Case | Coverage |
 |---|---|
 | Accepted | Acceptance images `pass-*` are processed to 256 px and sent for screening at ≤640 px (`acceptanceImages.test.ts`). On staging, step P5 uploads `pass-court.jpg` and it is published |
-| Rejected | `refuse-*` files (not an image; a GIF **posted directly to the route**) are refused before Google is called. Chosen in the website or the app, a GIF or HEIC photo is first turned into a still JPEG on the device (a GIF: its first frame), so it is accepted and screened like any photo (Paul, 19 Dec). A real SafeSearch *likely/very likely* rejection cannot be produced safely with a real image, so it is covered by the stub tests in `screening.test.ts`: every category and threshold; the photo is not stored; the existing photo is kept |
+| Rejected | `refuse-*` files (not an image, GIF) are refused before Google is called. A real SafeSearch *likely/very likely* rejection cannot be produced safely with a real image, so it is covered by the stub tests in `screening.test.ts`: every category and threshold; the photo is not stored; the existing photo is kept |
 | Unavailable | Google error, timeout or missing configuration → 503 `screening_unavailable`. Nothing is stored and the existing photo is kept (stub tests). The installed s12 app tells the two 503s apart by their exact sentences, which are unchanged |
 
 ### Pause, cleanup, failed replacement (database photo suites, CI)

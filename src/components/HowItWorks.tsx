@@ -8,7 +8,7 @@ import { IconSearch, IconCalendar, IconRacket } from "@/components/Icons";
  *  (onlineReady.ts), every real club is paid at the club, so it says so; it never promises online payment. */
 export default function HowItWorks({ payAtClub }: { payAtClub: boolean }) {
   const steps = [
-    { Icon: IconSearch, title: "Find", text: "Available courts, open games and coaches near you, today and this week." },
+    { Icon: IconSearch, title: "Find", text: "Free courts, open games and coaches near you, today and this week." },
     { Icon: IconCalendar, title: "Book", text: payAtClub ? "Reserve in a few taps. You pay at the club; nothing is paid through MatchSlot." : "Reserve in a few taps, at the price shown before you confirm." },
     { Icon: IconRacket, title: "Play", text: "Your booking is confirmed straight away. Cancel free of charge until the club's cut-off, shown before you book." },
   ];

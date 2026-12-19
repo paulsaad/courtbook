@@ -17,8 +17,7 @@ vi.mock("@/lib/supabase/client", () => ({
     // Realtime: the channel the bar subscribes to, and a way to fire a change on it
     channel: (name: string) => { db.channels.push(name); const ch = { on: (_t: string, _f: unknown, cb: () => void) => { db.fire = cb; return ch; }, subscribe: (st?: (s: string) => void) => { db.status = st ?? null; return ch; } }; return ch; },
     removeChannel: () => {},
-    // 19 Dec: the account picture's own read (my_photo) is not a count read
-    rpc: async (fn?: string) => { if (fn === "my_photo") return { data: [], error: null }; db.reads++; return db.fail ? { data: null, error: { message: "Failed to fetch" } } : { data: { notices: db.unread, messages: 0 }, error: null }; },
+    rpc: async () => { db.reads++; return db.fail ? { data: null, error: { message: "Failed to fetch" } } : { data: { notices: db.unread, messages: 0 }, error: null }; },
   }),
 }));
 import TabBar from "./TabBar";

@@ -60,28 +60,14 @@ export function outSide(s: Square): number {
 
 export type Decoded = { source: CanvasImageSource; width: number; height: number; close: () => void };
 
-/**
- * Types a chosen file may have that can hold an animation. createImageBitmap takes ONE still from such a file (the HTML
- * standard: the format's default image, else its first frame; for a GIF, its first frame), so what the crop shows, what
- * is encoded and sent, and therefore what is screened and published are the same still. An <img> element does not
- * promise that: drawing an animated image draws whichever frame is current. So these types are read only through
- * createImageBitmap; a browser that cannot do that says it cannot read the file (19 Dec, Paul: GIF → its first frame).
- */
-/** What the website's picker offers (19 Dec, Paul): the formats the server takes, plus GIF and HEIC/HEIF, which the
- *  browser decodes and re-encodes here as a still JPEG. The server itself still takes only JPEG, PNG and WebP. */
-export const PICK_TYPES = "image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif";
-
-const MAY_ANIMATE = /^image\/(gif|png|apng|webp|avif)$/i;
-
 /** Decode a chosen file upright (EXIF orientation applied). null: the browser cannot read it. */
 export async function decodePhoto(file: Blob): Promise<Decoded | null> {
   if (typeof createImageBitmap === "function") {
     try {
       const b = await createImageBitmap(file, { imageOrientation: "from-image" });
       return { source: b, width: b.width, height: b.height, close: () => b.close() };
-    } catch { /* an older browser or an unusual file: try an image element, for stills only */ }
+    } catch { /* an older browser or an unusual file: try an image element */ }
   }
-  if (MAY_ANIMATE.test(file.type) || /\.(gif|png|apng|webp|avif)$/i.test((file as File).name ?? "")) return null;
   if (typeof Image === "undefined" || typeof URL?.createObjectURL !== "function") return null;
   const url = URL.createObjectURL(file);
   try {

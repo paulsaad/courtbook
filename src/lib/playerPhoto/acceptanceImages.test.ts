@@ -30,7 +30,7 @@ describe("photo acceptance images", () => {
     });
   }
   for (const f of ["refuse-not-image.jpg", "refuse-gif.gif"]) {
-    it(`${f}: posted directly, refused as not a photo, before the daily cap or Google (the website and app convert a chosen GIF to a still JPEG first)`, async () => {
+    it(`${f}: refused as not a photo, before the daily cap or Google`, async () => {
       expect(await processPhoto(readFileSync(join(dir, f)))).toEqual({ ok: false, reason: "not_image" });
     });
   }

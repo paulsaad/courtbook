@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { photoUrl } from "@/lib/playerPhoto/shared";
-import { announceMyPhoto } from "@/lib/playerPhoto/myPhotoEvent";
-import { type Decoded, type Square, PICK_TYPES, decodePhoto, encodeSquare } from "@/lib/playerPhoto/crop";
+import { type Decoded, type Square, decodePhoto, encodeSquare } from "@/lib/playerPhoto/crop";
 import { UPLOAD_MAX } from "@/lib/playerPhoto/shrink";
 import { createClient } from "@/lib/supabase/client";
 import PhotoCropper from "./PhotoCropper";
@@ -120,7 +119,7 @@ export default function ProfilePhoto({ userId, initials, approved: approved0, pe
       }
       setDeclined(null);
       if (json.state === "pending") setPending(json.version);
-      else { setApproved(json.version); setPending(null); setLocal(URL.createObjectURL(blob)); setSaid(PHOTO_TEXT.saved); announceMyPhoto({ userId: who, version: json.version }); }
+      else { setApproved(json.version); setPending(null); setLocal(URL.createObjectURL(blob)); setSaid(PHOTO_TEXT.saved); }
     } catch {
       if (current(who)) setError(PHOTO_TEXT.offline);
     } finally {
@@ -140,7 +139,7 @@ export default function ProfilePhoto({ userId, initials, approved: approved0, pe
       const json = await res.json().catch(() => ({}));
       if (!current(who)) return;
       if (!res.ok) { setError(typeof json.error === "string" ? json.error : PHOTO_TEXT.removeFailed); return; }
-      setApproved(null); setPending(null); setDeclined(null); setLocal(null); setSaid(PHOTO_TEXT.removed); announceMyPhoto({ userId: who, version: null });
+      setApproved(null); setPending(null); setDeclined(null); setLocal(null); setSaid(PHOTO_TEXT.removed);
     } catch {
       if (current(who)) setError(PHOTO_TEXT.offline);
     } finally {
@@ -176,7 +175,7 @@ export default function ProfilePhoto({ userId, initials, approved: approved0, pe
       </div>
       {pending != null && <p role="status" className="text-center text-sm font-medium text-ink">{PHOTO_TEXT.pending}</p>}
       {pending == null && declined != null && <p role="status" className="text-center text-sm font-medium text-cedar">{PHOTO_TEXT.declined}</p>}
-      <input ref={input} type="file" accept={PICK_TYPES} className="hidden"
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void picked(f); }} />
       {/* 0.9.0 (Paul, 13 Dec): while uploads are switched off the page says so instead of offering a button that can
           only fail. Switched on together with the database setting when photo activation is authorized. */}

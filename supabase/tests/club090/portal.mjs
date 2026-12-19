@@ -204,7 +204,7 @@ try {
   for (const [w, h, tag] of [[390, 844, "phone"], [1440, 900, "desktop"]]) {
     const v = await as(null, w, h); await go(v.page, "/club/cedars");
     const chips = (await v.page.locator('section[aria-label="About this club"] li').allInnerTexts()).join(" | ");
-    const next = v.page.locator('[aria-label="Next available times"] a');
+    const next = v.page.locator('[aria-label="Next free times"] a');
     ok(`P1 ${tag}: courts per sport, payment, cancellation and booking window on the booking page`,
        /padel court/i.test(chips) && /Pay at the club/.test(chips) && /Free cancellation until \d+ h before/.test(chips) && /Book up to \d+ days ahead/.test(chips), chips.slice(0, 160));
     const n = await next.count();
