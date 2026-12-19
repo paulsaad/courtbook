@@ -65,8 +65,10 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
       // stays visible to the players of a shared game after it (0101 can_see_player_photo; photo suite V1–V3, exact
       // boundary), also of a shared lesson (0160) and a coach's days off shown (0160 coach_public_profile). 72 hours: a
       // coach's client link code (0159 coach_client_link_code sets it, accept_coach_client_link refuses after it;
-      // coaching suite K20). Nothing else is implemented.
-      for (const x of periods) expect(["180 days", "30 days", "72 hours"]).toContain(x);
+      // coaching suite K20). 19 Dec (D5): 90 days and 7 days, a phone's record and delivery records (0135
+      // push_maintenance, in the 15-minute worker; 30 days also bounds which phones are sent to, 0124 push_prepare);
+      // 400 days, booking-note text (0141 club_retention_maintenance, same worker). Nothing else is implemented.
+      for (const x of periods) expect(["180 days", "30 days", "72 hours", "90 days", "7 days", "400 days"]).toContain(x);
     });
 
     it(`${p.name}: no accessibility violations (axe-core)`, async () => {
@@ -87,7 +89,9 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     expect(t).toMatch(/opens the reports page/);
     expect(t).toMatch(/note itself is 180 days old/);                 // log notes: from when written, not from closing
     expect(t).toMatch(/suspension they concern is still in force/);
-    expect(container.querySelector("#how-long")?.closest("section")?.querySelector('mark[data-pending="decision"]')?.textContent).toMatch(/No latest date[\s\S]*retention policy is approved/);
+    // D5 (Paul, 19 Dec): no retention period that the system does not enforce is promised; the page says so plainly
+    expect(t).toMatch(/do not yet promise a latest date for clearing, or a period after which the report itself is deleted/);
+    expect(t).toMatch(/have not yet set a period after which past lessons/);
   });
 
   it("error reports are described as Sentry received them on staging (docs/m5/crash-privacy.md), open points marked", () => {
@@ -112,13 +116,39 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     expect(t).toMatch(/approximate location \(country and city\) that Sentry works out/);
   });
 
-  it("the operator, address and governing law are never filled in by guessing: they stay marked", () => {
+  it("the operator is Paul's decision (D1, 19 Dec); the address and governing law are never filled in by guessing", () => {
     const { container: privacy } = render(<PrivacyPage />);
     const { container: terms } = render(<TermsPage />);
+    for (const c of [privacy, terms]) expect(c.textContent).toMatch(/MatchSlot is run by Paul Saad personally/);
     if (LEGAL_STATUS === "draft") {
-      expect(privacy.querySelector('mark[data-pending="decision"]')?.textContent).toMatch(/operator/);
-      expect(terms.textContent).toMatch(/\[jurisdiction\]/);
+      expect(privacy.querySelector('mark[data-pending="decision"]')?.textContent).toMatch(/postal address/);
+      expect(terms.querySelector('mark[data-pending="decision"]')?.textContent).toMatch(/postal address/);
+      expect([...terms.querySelectorAll('mark[data-pending="legal"]')].map((m) => m.textContent).join(" ")).toMatch(/governed by the law of \[to be confirmed with counsel\]/);
     }
+  });
+
+  it("retention periods on the page are the ones the 15-minute worker enforces (push_maintenance 0135, booking notes 0141)", () => {
+    const { container } = render(<PrivacyPage />);
+    const t = (container.textContent ?? "").replace(/\s+/g, " ");
+    const push = readFileSync("supabase/migrations/0135_push_token_possession.sql", "utf8");
+    expect(push).toMatch(/delete from push_devices where installation in \(select installation from push_devices where last_seen < now\(\) - interval '90 days'/);
+    expect(push).toMatch(/delete from push_outbox where id in \(select id from push_outbox where created_at < now\(\) - interval '7 days'/);
+    expect(t).toMatch(/deleted automatically after 90 days without a check-in\. Delivery records are deleted after 7 days/);
+    const notes = readFileSync("src/app/api/internal/deletions/retry/route.ts", "utf8");
+    expect(notes).toMatch(/club_retention_maintenance/);
+    expect(readFileSync(readdirSync("supabase/migrations").map((f) => `supabase/migrations/${f}`).find((f) => /_booking_notes\.sql$/.test(f))!, "utf8")).toMatch(/400 days/);
+    expect(t).toMatch(/Their text is erased 400 days after the booking ends/);
+  });
+
+  it("no promise of a feature that does not exist: no booking limit for no-shows (P1), no in-app announcement (P2)", () => {
+    const { container: privacy } = render(<PrivacyPage />);
+    const { container: terms } = render(<TermsPage />);
+    expect(terms.textContent).not.toMatch(/limits on booking/);
+    for (const c of [privacy, terms]) {
+      expect(c.textContent).not.toMatch(/tell you in the app before/);
+      expect(c.textContent).toMatch(/by email to the address on your account/);
+    }
+    expect(terms.textContent).toMatch(/cannot promise how quickly a report is reviewed/);   // D4: no response time promised
   });
 
   it("terms: the community rules are exactly the ones players accept before chatting", () => {
@@ -188,8 +218,16 @@ describe("M5 privacy policy: what it says is absent stays absent in the code", (
     if (!deps.includes("expo-image-picker")) return;
     const plugin = (appJson.plugins ?? []).find((p: unknown) => Array.isArray(p) && p[0] === "expo-image-picker") as [string, Record<string, unknown>] | undefined;
     expect(plugin?.[1]).toMatchObject({ photosPermission: false, microphonePermission: false });
+    // 19 Dec: the page is the same for every app that links to it. The staging app (this tree) has no camera at all
+    // ("Older versions of the app have no camera option"): no permission declared and CAMERA blocked, so it can never
+    // ask. A build that declares the camera (release/closedtest) must use exactly the page's wording and ask at the tap.
+    const blocked: string[] = appJson.android?.blockedPermissions ?? [];
+    if (plugin?.[1].cameraPermission === false) {
+      expect(blocked).toContain("android.permission.CAMERA");
+      return;
+    }
     expect(plugin?.[1].cameraPermission).toBe("MatchSlot uses the camera only when you choose to take your profile photo.");
-    expect(appJson.android?.blockedPermissions ?? []).not.toContain("android.permission.CAMERA");
+    expect(blocked).not.toContain("android.permission.CAMERA");
     const picker = readFileSync("mobile/lib/photoPicker.ts", "utf8");
     expect(picker).toMatch(/requestCameraPermissionsAsync\(\)[\s\S]*launchCameraAsync/);       // asked at the tap, then the camera
     expect(picker).not.toMatch(/saveToLibraryAsync|MediaLibrary/);                              // never written to the library

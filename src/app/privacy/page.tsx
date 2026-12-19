@@ -20,8 +20,7 @@ export default function PrivacyPage() {
       title="Privacy policy"
       intro={<p>
         This explains what MatchSlot collects when you use the website or the MatchSlot app on iPhone or Android, why, who
-        can see it, how long it is kept, and what you can do about it. MatchSlot is run by{" "}
-        <Pending kind="decision">[operator: Paul&apos;s full legal name; MatchSlot is run by him personally]</Pending>, of{" "}
+        can see it, how long it is kept, and what you can do about it. MatchSlot is run by Paul Saad personally, of{" "}
         <Pending kind="decision">[postal address]</Pending>. You can reach us at <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf">{CONTACT_EMAIL}</a>.
       </p>}
     >
@@ -55,6 +54,9 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>For each booking: the club, court, date and time, price, how it was made, and whether it was kept,
             cancelled or missed.</li>
+          <li>Notes a club&apos;s staff write about a booking (for example “paid half by phone”). Only that club&apos;s staff see
+            them, never the player. Their text is erased 400 days after the booking ends, and at once if the player
+            deletes their account.</li>
           <li>MatchSlot is free: there is no MatchSlot fee, subscription or payment in the app. You pay the club at its desk,
             and nothing is paid through MatchSlot. When the club records your payment at the desk, MatchSlot keeps the
             amount and its status with the booking, for the club&apos;s accounts. MatchSlot never receives card details.</li>
@@ -141,9 +143,8 @@ export default function PrivacyPage() {
             chose to get. A notification says only what kind of thing happened (for example “You have a new
             message.”), never the message itself; you open the app to read it. You can turn notifications off in the
             app’s notification settings or in your phone’s settings, and signing out removes the phone from your
-            account.{" "}
-            <Pending kind="legal">How long device and delivery records are kept (they are deleted automatically after a
-            period without use).</Pending></li>
+            account. A phone that has not checked in for 30 days gets no more notifications, and its record is deleted
+            automatically after 90 days without a check-in. Delivery records are deleted after 7 days.</li>
         </ul>
 
         <h3 className="mt-2 font-semibold">On your device</h3>
@@ -225,9 +226,8 @@ export default function PrivacyPage() {
             written by the person who reported it are due to be cleared. Clearing does not run on a timer: it runs
             each time anyone files a new report and each time an administrator opens the reports page, so this text
             can stay for some time after the 180 days. It is never cleared while the report is open or under a legal
-            hold. The report itself (its kind, reason, dates and decision) is kept without this text.{" "}
-            <Pending kind="decision">No latest date for clearing, and no period for keeping the report itself, is
-            promised until a retention policy is approved and can be enforced.</Pending></li>
+            hold. The report itself (its kind, reason, dates and decision) is kept without this text. We do not yet
+            promise a latest date for clearing, or a period after which the report itself is deleted.</li>
           <li>Notes written by administrators while handling reports and suspensions are cleared the same way once
             the note itself is 180 days old (counted from when it was written, not from when the report closed). They
             are kept while their report is open or under a legal hold, and while a suspension they concern is still
@@ -246,9 +246,9 @@ export default function PrivacyPage() {
             is told. Past lessons and their payment records are kept. If a coach’s account is deleted, their client list
             is deleted and their lessons and amounts are kept without names. If a client’s account is deleted, the coach
             keeps the lessons and amounts, with the client shown as “Former client” and no phone number or notes. Lesson
-            chat messages are kept with the lesson; a message whose sender’s account is deleted shows “Former member”.{" "}
-            <Pending kind="decision">How long lessons, their payment records, lesson chats and coach applications are
-            kept.</Pending></li>
+            chat messages are kept with the lesson; a message whose sender’s account is deleted shows “Former member”. We
+            have not yet set a period after which past lessons, their payment records, lesson chats and decided coach
+            applications are deleted; until we do, they are kept as described here.</li>
           <li>A club application is kept while your account exists. If you delete your account, an application still
             open is withdrawn, and the personal and verification details in every application you made are erased. The
             record that a decision was taken, when and why, is kept, so the club’s ownership can still be explained.</li>
@@ -266,13 +266,14 @@ export default function PrivacyPage() {
           <li>Delete your account in the app or on the website (Profile → Delete my account), or by email: see{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.</li>
           <li>Ask us at {CONTACT_EMAIL} for a copy of your information or to correct it.{" "}
-            <Pending kind="legal">The rights that apply under Lebanese law and how quickly we answer.</Pending></li>
+            <Pending kind="legal">The rights that apply (under Lebanese law, and under the GDPR if it applies because
+            MatchSlot is run from Sweden), how quickly we answer, and where you can complain.</Pending></li>
         </ul>
       </Section>
 
       <Section id="age" title="Age">
         <p>MatchSlot is for people aged 18 and over. We ask once, before you book, join a game or chat.{" "}
-          <Pending kind="proposed">If we learn that an account belongs to someone under 18, we will close it.</Pending></p>
+          If we learn that an account belongs to someone under 18, we will close it.</p>
       </Section>
 
       <Section id="security" title="Security">
@@ -282,8 +283,8 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="changes" title="Changes to this policy">
-        <p><Pending kind="proposed">If we change this policy in a way that matters, we will tell you in the app before the
-          change takes effect, and update the date at the top.</Pending></p>
+        <p>When we change this policy, we change the “Last updated” date at the top of this page. If a change matters, we
+          will also tell you before it takes effect, by email to the address on your account.</p>
       </Section>
     </LegalPage>
   );
