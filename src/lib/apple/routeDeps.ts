@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { BearerPlayer } from "@/lib/supabase/bearer";
 import { processDeletion, serviceDeps, dbCode, type AppleRevocationHook, type AppleTokenHook } from "@/lib/deletion/pipeline";
 import { report } from "@/lib/report";
-import { AppleKeys, appleConfig, exchangeCode, revokeToken, verifyAppleIdToken, type AppleConfig } from "./revoke";
+import { AppleKeys, appleConfig, exchangeAnyClient, revokeToken, verifyAppleIdToken, type AppleConfig } from "./revoke";
 import { REVOCATION_MARK, appleLinkState, appleSubsFromUser, closureFromRecords, type AppleDeletionDeps, type CloseOutcome } from "./deletion";
 import { intentSecret, verifyIntent } from "./intent";
 import { tokenVault, type Vault } from "./tokenVault";
@@ -60,8 +60,24 @@ export function closeOutcomeOf(
   return { ok: "unknown" };
 }
 
-export function appleDeletionDeps(setup: AppleDeletionSetup, who: BearerPlayer, now: () => Date = () => new Date()): AppleDeletionDeps {
+/** 19 Dec: one exchange per request; the id_token is verified against the app identifier that exchange used. */
+export function exchangeThenVerify(cfg: AppleConfig, clientHint: unknown, now: () => Date) {
+  let used: string | undefined;
+  return {
+    exchange: async (code: string, signal?: AbortSignal) => {
+      const r = await exchangeAnyClient(cfg, code, clientHint, { signal });
+      used = r.ok ? r.clientId : undefined;
+      return r;
+    },
+    verify: (idToken: string) => used
+      ? verifyAppleIdToken(idToken, { clientId: used, keys: appleKeys(), now: now() })
+      : Promise.resolve({ ok: false as const, code: "wrong_audience" as const }),
+  };
+}
+
+export function appleDeletionDeps(setup: AppleDeletionSetup, who: BearerPlayer, now: () => Date = () => new Date(), clientHint?: unknown): AppleDeletionDeps {
   const admin = createAdminClient({ timeoutMs: 10_000 });
+  const ev = exchangeThenVerify(setup.cfg, clientHint, now);
   return {
     userId: who.userId,
     intentOwner: (intent) => { const v = verifyIntent(setup.secret, intent, now()); return v.ok ? v.userId : null; },
@@ -73,8 +89,8 @@ export function appleDeletionDeps(setup: AppleDeletionSetup, who: BearerPlayer, 
       const { data, error } = await who.player.rpc("recently_authenticated").abortSignal(signal);
       return error || typeof data !== "boolean" ? null : data;
     },
-    exchange: (code, signal) => exchangeCode(setup.cfg, code, { signal }),
-    verify: (idToken) => verifyAppleIdToken(idToken, { clientId: setup.cfg.clientId, keys: appleKeys(), now: now() }),
+    exchange: (code, signal) => ev.exchange(code, signal),
+    verify: (idToken) => ev.verify(idToken),
     close: async (signal) => closeOutcomeOf(await who.player.rpc("close_my_account", { p_via: "app" }).abortSignal(signal)),
     closureStatus: async (signal) => {
       const { data, error } = await admin.from("account_deletions").select("status").eq("subject_id", who.userId).abortSignal(signal);
@@ -135,14 +151,15 @@ export function appleTokenRevokeDeps(setup: AppleTokenSetup, admin = createAdmin
 }
 
 /** POST /api/account/apple-token: the caller is the signed-in player (Bearer); everything else is read server-side. */
-export function appleCaptureDeps(setup: AppleTokenSetup, who: BearerPlayer, now: () => Date = () => new Date()): CaptureDeps {
+export function appleCaptureDeps(setup: AppleTokenSetup, who: BearerPlayer, now: () => Date = () => new Date(), clientHint?: unknown): CaptureDeps {
   const admin = createAdminClient({ timeoutMs: 5_000 });
+  const ev = exchangeThenVerify(setup.cfg, clientHint, now);
   return {
     userId: who.userId,
     vault: setup.vault,
     rpc: adminRpc(admin),
-    exchange: (code, signal) => exchangeCode(setup.cfg, code, { signal }),
-    verify: (idToken) => verifyAppleIdToken(idToken, { clientId: setup.cfg.clientId, keys: appleKeys(), now: now() }),
+    exchange: (code, signal) => ev.exchange(code, signal),
+    verify: (idToken) => ev.verify(idToken),
     linkedSubs: async () => {
       const { data, error } = await admin.auth.admin.getUserById(who.userId);
       return error || !data?.user ? null : appleSubsFromUser(data.user);
