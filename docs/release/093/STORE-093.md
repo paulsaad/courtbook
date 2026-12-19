@@ -102,6 +102,68 @@ plus the "18 and over" target audience on Play; choose the 18+ override on Apple
 location, crash reports, map provider, Apple/Google sign-in, deletion). It still has **24 pending items**. **Final
 confirmation is due when Main's final text exists** (S3), checked against this list before the store forms are filled.
 
+## 5b. Final declarations for the CLOSED-TEST build, store by store (Aux 19 Dec, for Paul; supersedes §5/§5a where they differ)
+**Rule applied:** "collect" = sent off the phone and kept longer than needed to answer the request (Apple; Google
+likewise). Data handled only on the phone is not collected. Expo and Sentry act as **service providers** (Google: not
+"sharing"; Apple: their SDK collection is still declared).
+
+**Push data is NOT collected by this build.** On the `closedtest` channel `pushOn()` is false (`lib/push/switch.ts`).
+No permission prompt, no `getExpoPushTokenAsync`, no device registration (`PushRoot.tsx`, `prompt.ts`). So **no push
+token, no push installation ID**.
+
+**Device ID: still collected, NOT linked.** Two device-level IDs leave the phone without any account data:
+- the expo-updates client ID (random per installation, sent to Expo on update checks);
+- Sentry's native installation ID (only with a crash report).
+
+| Apple (App Store Connect → App Privacy) | Collected | Linked | Tracking | Purpose |
+|---|---|---|---|---|
+| Name, Email Address, Phone Number | Yes | Yes | No | App Functionality |
+| Emails or Text Messages (game chat, lesson chat) | Yes | Yes | No | App Functionality |
+| Photos or Videos (profile photo) | Yes | Yes | No | App Functionality |
+| Other User Content (game notes, reports, coach applications, coaching notes) | Yes | Yes | No | App Functionality |
+| Customer Support (in-app feedback) | Yes | Yes | No | App Functionality |
+| User ID | Yes | Yes | No | App Functionality |
+| **Device ID** | Yes | **No** | No | App Functionality |
+| **Purchase History** | Yes | Yes | No | App Functionality |
+| **Payment Info** (Financial Info) | **No** | — | — | — |
+| Crash Data | Yes | No | No | App Functionality |
+| Other Data Types (18+ answer, sports and levels, rules acceptance) | Yes | Yes | No | App Functionality |
+| Coarse Location (Sentry country/city on error reports) | Yes | No | No | App Functionality |
+| Precise Location, Contacts, Health, Browsing, Search, Audio, Usage Data, Advertising Data | No | — | — | — |
+
+| Google (Play Console → Data safety) | Collected | Shared | Optional | Purposes |
+|---|---|---|---|---|
+| Personal info: Name, Email address, Phone number | Yes | No | Name/Email required; Phone optional | App functionality, Account management |
+| Messages: Other in-app messages | Yes | No | Optional | App functionality |
+| Photos and videos: Photos | Yes | No | Optional | App functionality |
+| App activity: Other user-generated content | Yes | No | Optional | App functionality |
+| **Financial info: Purchase history** | Yes | No | Required | App functionality |
+| **Financial info: User payment info** | **No** | — | — | — |
+| App info and performance: Crash logs, Diagnostics | Yes | No | Required | App functionality |
+| **Device or other IDs** | Yes | No | Required | App functionality |
+| Location: Approximate (Sentry country/city) | Yes | No | Required | App functionality |
+Data is encrypted in transit: **Yes**. Users can request deletion: **Yes** (in the app and at `/delete-account`).
+
+**Payments: processing vs records.**
+- **MatchSlot processes no payments.** No card, bank, wallet or account number is entered in or seen by the app; online
+  payments are off in every build. So **Payment Info / User payment info = No**. Play "Financial features" = **none**.
+- **MatchSlot stores payment *records* typed by staff and coaches:** booking prices, amounts recorded as paid at the
+  desk, and lesson payments with a method label (cash, transfer, other) for payments made outside the app. These are
+  transactions a user made, so **Purchase History = Yes** (Apple "purchases", Google "transactions a user has made").
+- **Judgement call for Paul (and counsel):** Apple's Payment Info example lists "form of payment". We read it as the
+  payment instrument, which the app never holds. The cash/transfer label is part of the purchase record. If you prefer
+  the most conservative label, also tick Apple Payment Info (linked, App Functionality). Over-declaring is safe;
+  under-declaring is not.
+
+**Known mismatch, no change now:** the binary's privacy manifest (`mobile/app.json`, built into this build) still says
+Device ID *linked* with Analytics. That is the push-ON wording, and it is an **over**-declaration. The App Store label
+above is the accurate one for this build. Align the manifest at the next native build (no app change now, by
+instruction). For the push-ON production build, Device ID becomes **linked** (the push token is stored with the
+account), and both stores' answers change with it.
+
+**Reconcile with the final privacy policy (S3):** every row above must be stated in Main's final text. Aux checks it
+before Paul fills either form.
+
 ## 6. Screenshots
 **Rules:**
 - **Play phone:** 2–8, PNG/JPEG, sides 320–3840 px, at most 2.3:1. Raw 1080×2340 captures fit.
@@ -203,8 +265,15 @@ mode needs no change to `eas.json`.
 3. `npx eas-cli@latest submit --platform ios`
 4. **"Select a build"** → **Select a build from EAS** → the iOS build whose ID Aux posts on #517 (profile **closedtest**,
    version 0.9.0, commit 46a2fc58). Any other build: Ctrl+C.
-5. Apple ID, password and 2FA, in the terminal only. If asked **"Generate a new App Store Connect API Key?"** → **Yes**:
-   EAS keeps it for later uploads. If asked which app → **MatchSlot: Book Courts & Play** (`app.matchslot.mobile`).
+5. Apple ID, password and 2FA, in the terminal only. **App Store Connect API key: reuse before creating.**
+   - **First, before submitting (read only):** App Store Connect → **Users and Access → Integrations → App Store Connect
+     API → Team Keys**. Note any active key and its name. Then expo.dev → courtbook → Credentials → iOS →
+     `app.matchslot.mobile` → "App Store Connect API Key": is one assigned?
+   - During `submit`: if EAS offers **"Use an existing App Store Connect API Key"** (or lists one) → choose it. Choose
+     **"Generate a new App Store Connect API Key"** only if none exists or EAS can't use the existing one (EAS needs
+     the private key, which Apple lets you download only once at creation).
+   - Never revoke a key in App Store Connect from this flow.
+   - If asked which app → **MatchSlot: Book Courts & Play** (`app.matchslot.mobile`).
 6. Expected: **"Submitted your app to Apple App Store Connect!"**. App Store Connect → MatchSlot → TestFlight shows the
    build after processing (usually 10–15 min). Export compliance is answered by the build (§1a: exempt encryption).
 7. **Internal testing:** add yourself and team members, then install from the TestFlight app. No review.
