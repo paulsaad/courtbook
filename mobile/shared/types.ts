@@ -174,7 +174,7 @@ export const ERRORS: Record<string, string> = {
   booking_already_posted: "A match is already posted for that booking.",
   // M3-S (chat and player safety) refusals
   blocked: "You can't join this match.",
-  account_suspended: "Your account is suspended. Contact support@matchslot.app.",
+  account_suspended: "Your account is suspended. Contact matchslot.contact@gmail.com.",
   rules_not_accepted: "Please accept the community rules first.",
   age_not_confirmed: "MatchSlot is for people aged 18 and over. Please confirm your age first: reload the page and you will be asked.",
   under_18: "MatchSlot is only for people aged 18 and over.",
