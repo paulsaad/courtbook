@@ -12,9 +12,6 @@ import { countLabel, readNoticeCounts, type NoticeCounts } from "@/lib/noticeCou
 import { foldedReader } from "@/lib/foldedRead";
 import { BarLockup } from "./Brand";
 import { initialsOf } from "@/lib/initials";
-import { loadMyPhoto } from "@/lib/playerPhoto/myPhoto";
-import { photoUrl } from "@/lib/playerPhoto/shared";
-import { MY_PHOTO_CHANGED_EVENT, type MyPhotoChange } from "@/lib/playerPhoto/myPhotoEvent";
 
 const HIDDEN = ["/login", "/auth", "/age", "/staff", "/admin", "/pay", "/coach"];
 /** Desktop (≥ 1024 px): staff and admin pages have their own bar (WorkNav); sign-in and payment stay focused. */
@@ -60,8 +57,7 @@ function inTopSlot(bar: React.ReactElement) {
   return slot ? createPortal(bar, slot) : bar;
 }
 
-/** photo: the approved version of the account's own profile photo (19 Dec, Paul), or null: initials instead. */
-type Account = { id: string; email: string; name: string | null; photo: number | null };
+type Account = { id: string; email: string; name: string | null };
 
 export default function TabBar() {
   const path = usePathname();
@@ -85,7 +81,7 @@ export default function TabBar() {
         setSignedIn(!!user);
         const id = user?.id ?? null;
         purgeDeskWalkInsNotOwnedBy(id);   // WS23: no other account's (or a signed-out session's) walk-in guest data stays here
-        if (id !== shownFor.current) { shownFor.current = id; setCounts({ notices: 0, messages: 0 }); setAccount(user ? { id: user.id, email: user.email ?? "", name: null, photo: null } : null); }
+        if (id !== shownFor.current) { shownFor.current = id; setCounts({ notices: 0, messages: 0 }); setAccount(user ? { id: user.id, email: user.email ?? "", name: null } : null); }
         if (!user) return true;
         const [countRes, me] = await Promise.all([
           readNoticeCounts(supabase as never, user.id),
@@ -95,15 +91,7 @@ export default function TabBar() {
         if (!current() || shownFor.current !== user.id) return true;
         if (countRes) setCounts(countRes);   // a failed read keeps what is shown
         const named = me as { data?: { name?: string | null } | null; error?: unknown } | null;
-        setAccount((a) => {
-          const base = a && a.id === user.id ? a : { id: user.id, email: user.email ?? "", name: null, photo: null };
-          return {
-            ...base,
-            email: user.email ?? "",
-            name: named && !named.error && named.data !== undefined ? named.data?.name ?? null : base.name,
-            photo: base.photo,
-          };
-        });
+        if (named && !named.error && named.data !== undefined) setAccount({ id: user.id, email: user.email ?? "", name: named.data?.name ?? null });
         return !!countRes;
       }, () => false);
     };
@@ -123,30 +111,6 @@ export default function TabBar() {
     window.addEventListener("online", load);
     return () => { alive = false; folded.stop(); stopPoll(); window.removeEventListener(NOTICES_READ_EVENT, load); window.removeEventListener(NOTICES_CHANGED_EVENT, load); window.removeEventListener("online", load); };
   }, [path]);
-  // 19 Dec (Paul): the account picture is read when the account changes and on each page change (another tab or
-  // device may have changed it), never by the 30-s count poll. null = no photo; a failed read keeps what is shown;
-  // an answer for an account no longer shown is ignored.
-  const photoFor = account?.id ?? null;
-  useEffect(() => {
-    if (!photoFor) return;
-    let alive = true;
-    loadMyPhoto(createClient() as never).then((p) => {
-      if (!alive || !p || shownFor.current !== photoFor) return;
-      setAccount((a) => (a && a.id === photoFor ? { ...a, photo: p.approved } : a));
-    });
-    return () => { alive = false; };
-  }, [photoFor, path]);
-  // 19 Dec (Paul): the profile page announces a new, replaced or removed photo; the picture changes at once, for the
-  // account it was announced for only (a late event after an account switch changes nothing)
-  useEffect(() => {
-    const changed = (e: Event) => {
-      const d = (e as CustomEvent<MyPhotoChange>).detail;
-      if (!d || d.userId !== shownFor.current) return;
-      setAccount((a) => (a && a.id === d.userId ? { ...a, photo: d.version } : a));
-    };
-    window.addEventListener(MY_PHOTO_CHANGED_EVENT, changed);
-    return () => window.removeEventListener(MY_PHOTO_CHANGED_EVENT, changed);
-  }, []);
   // Realtime invalidation for the account shown (re-subscribed only when the account changes, not on every page)
   const liveFor = account?.id ?? null;
   useEffect(() => {
@@ -257,7 +221,7 @@ function AccountMenu({ account }: { account: Account | null }) {
     <div className="relative">
       <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Account, ${initialsOf(label)}`} onClick={() => setOpen((o) => !o)}
         className="flex h-11 items-center gap-1.5 rounded-full pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
-        <AccountPicture account={account} initials={initialsOf(label)} />
+        <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-turf text-sm font-semibold text-white">{initialsOf(label)}</span>
         <IconChevronDown size={18} className="text-muted" />
       </button>
       {open && (
@@ -276,19 +240,4 @@ function AccountMenu({ account }: { account: Account | null }) {
       )}
     </div>
   );
-}
-
-/** The account picture in the top bar (19 Dec, Paul): the approved profile photo when there is one, the initials
- *  otherwise, and the initials again if the picture cannot be loaded (removed elsewhere, offline). */
-function AccountPicture({ account, initials }: { account: Account | null; initials: string }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  const src = account?.photo != null ? photoUrl(account.id, account.photo) : null;
-  if (src && failed !== src) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={src} alt="" aria-hidden="true" width={40} height={40} data-testid="account-photo" onError={() => setFailed(src)}
-        className="h-10 w-10 rounded-full bg-grid object-cover" />
-    );
-  }
-  return <span aria-hidden="true" data-testid="account-initials" className="grid h-10 w-10 place-items-center rounded-full bg-turf text-sm font-semibold text-white">{initials}</span>;
 }
