@@ -86,6 +86,24 @@ jobs:
       - name: Stage s9 build (club090)
         env: { PSQL: "sudo -u postgres psql" }
         run: S9=1 bash supabase/tests/club090/build.sh club090 > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+      - name: Coaching suite K1-K35 at 0161 (registration, approval, search, clients, lessons, overlaps, payments, attendance, chat, access), with 3 controls
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/coaching/coaching.sh
+          for c in noexcl nocap leaky; do
+            if CONTROL=$c bash supabase/tests/coaching/coaching.sh > /tmp/control-$c.log 2>&1; then echo "::error::control $c did not make the suite fail"; exit 1; fi
+            { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
+            echo "control $c: fails as it must"
+          done
+      - name: Reviewer and demo club demo-093 at 0161 (setup, weekly refresh, verify, isolation, removal; staging step rehearsed with a stand-in Auth API)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/demo093/demo093.sh
+          sudo -u postgres psql -XAqc "alter user postgres password 'ci-local'"
+          PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-demo-093.sh
+      - name: Push switch at 0161 (on refused while the tick would skip in silence; status prints no secret)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash .github/tests/push-switch.test.sh
       - name: CLI dump rehearsal at 0158, 0159, 0160, 0161 (default mode reproduces #38; --keep-comments restores equal)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash supabase/tests/ops/cli_dump_rehearsal.sh 2>/tmp/dump-warnings.log
@@ -162,6 +180,9 @@ jobs:
       - name: Push delivery per category through PostgREST and the website sender (WS4, stand-in Expo)
         env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
         run: bash supabase/tests/api/push_delivery.sh
+      - name: Push sender at volume (300 accounts, 2,000 notices) with a failing stand-in Expo (WS4, 19 Dec)
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: bash supabase/tests/api/push_volume.sh
       - name: Screenshot of the step that stopped (on failure)
         if: failure()
         uses: actions/upload-artifact@v4

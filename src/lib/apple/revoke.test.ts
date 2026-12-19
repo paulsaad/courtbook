@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { createSign, generateKeyPairSync, verify } from "node:crypto";
 import {
-  APPLE_ORIGIN, AppleKeys, AppleToken, appleConfig, appleConfigProblem, clientSecret, exchangeCode, revokeToken,
+  APPLE_ORIGIN, AppleKeys, AppleToken, appleConfig, appleConfigProblem, clientSecret, exchangeAnyClient, exchangeCode, revokeToken,
   verifyAppleIdToken, type Fetch,
 } from "./revoke";
 
@@ -162,5 +162,69 @@ describe("step 3: revokeToken", () => {
     const t = new AppleToken("RT-secret", "refresh_token");
     expect(`${t}`).toBe("[apple token]");
     expect(JSON.stringify({ t })).toBe('{"t":"[apple token]"}');
+  });
+});
+
+describe("two app identifiers on one server (19 Dec: staging serves the staging and the live bundle)", () => {
+  const STG = "app.matchslot.mobile.staging", LIVE = "app.matchslot.mobile";
+  const two = appleConfig({ ...ENV, APPLE_CLIENT_ID: `${STG}, ${LIVE}` })!;
+  const sub = (secret: string) => JSON.parse(Buffer.from(secret.split(".")[1], "base64url").toString()).sub;
+  it("a list of up to four, the first the default; duplicates, a bad one or five: refused", () => {
+    expect(two.clientIds).toEqual([STG, LIVE]);
+    expect(two.clientId).toBe(STG);
+    expect(appleConfigProblem({ ...ENV, APPLE_CLIENT_ID: `${STG},${STG}` })).toBe("apple_client_id_invalid");
+    expect(appleConfigProblem({ ...ENV, APPLE_CLIENT_ID: `${STG},bad id!` })).toBe("apple_client_id_invalid");
+    expect(appleConfigProblem({ ...ENV, APPLE_CLIENT_ID: `${STG},` })).toBe("apple_client_id_invalid");
+    expect(appleConfigProblem({ ...ENV, APPLE_CLIENT_ID: "a.b.c,a.b.d,a.b.e,a.b.f,a.b.g" })).toBe("apple_client_id_invalid");
+    expect(appleConfig(ENV)!.clientIds).toEqual(["app.courtbook.mobile"]);   // one identifier: as before
+  });
+  it("with the app's hint: only that identifier, secret signed for it; the token remembers it", async () => {
+    const a = fakeApple({ "/auth/token": { status: 200, body: { id_token: "I", refresh_token: "RT" } } });
+    const r = await exchangeAnyClient(two, "C", LIVE, { fetchFn: a.fetchFn, now: NOW });
+    expect(r).toMatchObject({ ok: true, clientId: LIVE });
+    expect(a.calls.map((c) => c.form.get("client_id"))).toEqual([LIVE]);
+    expect(sub(a.calls[0].form.get("client_secret")!)).toBe(LIVE);
+    expect(r.ok && r.token.clientId).toBe(LIVE);
+  });
+  it("a hint that is not ours: refused, Apple never called", async () => {
+    const a = fakeApple({ "/auth/token": { status: 200, body: { id_token: "I", refresh_token: "RT" } } });
+    expect(await exchangeAnyClient(two, "C", "com.evil.app", { fetchFn: a.fetchFn })).toEqual({ ok: false, code: "code_rejected" });
+    expect(await exchangeAnyClient(two, "C", 42, { fetchFn: a.fetchFn })).toEqual({ ok: false, code: "code_rejected" });
+    expect(a.calls).toEqual([]);
+  });
+  it("no hint (an older app): each identifier in order until Apple accepts the code", async () => {
+    const calls: string[] = [];
+    const fetchFn: Fetch = async (_u, init) => {
+      const c = new URLSearchParams(init.body ?? "").get("client_id")!; calls.push(c);
+      return c === LIVE ? { ok: true, status: 200, json: async () => ({ id_token: "I", refresh_token: "RT" }) }
+        : { ok: false, status: 400, json: async () => ({ error: "invalid_client" }) };
+    };
+    const r = await exchangeAnyClient(two, "C", undefined, { fetchFn, now: NOW });
+    expect(r).toMatchObject({ ok: true, clientId: LIVE });
+    expect(calls).toEqual([STG, LIVE]);
+  });
+  it("no hint: Apple unavailable stops at once (no second call); every identifier refused → code_rejected", async () => {
+    const down = fakeApple({ "/auth/token": { status: 503 } });
+    expect(await exchangeAnyClient(two, "C", undefined, { fetchFn: down.fetchFn })).toEqual({ ok: false, code: "apple_unavailable" });
+    expect(down.calls).toHaveLength(1);
+    const no = fakeApple({ "/auth/token": { status: 400, body: { error: "invalid_grant" } } });
+    expect(await exchangeAnyClient(two, "C", undefined, { fetchFn: no.fetchFn })).toEqual({ ok: false, code: "code_rejected" });
+    expect(no.calls).toHaveLength(2);
+  });
+  it("revocation uses the token's identifier; one no longer configured is refused without calling Apple", async () => {
+    const a = fakeApple({ "/auth/revoke": { status: 200 } });
+    expect(await revokeToken(two, new AppleToken("RT", "refresh_token", LIVE), { fetchFn: a.fetchFn, now: NOW })).toEqual({ ok: true });
+    expect(a.calls[0].form.get("client_id")).toBe(LIVE);
+    expect(sub(a.calls[0].form.get("client_secret")!)).toBe(LIVE);
+    expect(await revokeToken(two, new AppleToken("RT", "refresh_token"), { fetchFn: a.fetchFn, now: NOW })).toEqual({ ok: true });
+    expect(a.calls[1].form.get("client_id")).toBe(STG);   // no identifier: the default, as before
+    expect(await revokeToken(two, new AppleToken("RT", "refresh_token", "com.gone.app"), { fetchFn: a.fetchFn })).toEqual({ ok: false, code: "revoke_failed" });
+    expect(a.calls).toHaveLength(2);
+  });
+  it("the id_token is accepted only for the identifier it was issued to", async () => {
+    const keys = new AppleKeys(fakeApple(keysOk).fetchFn, () => NOW.getTime());
+    const tok = idToken({ aud: LIVE });
+    expect(await verifyAppleIdToken(tok, { clientId: LIVE, keys, now: NOW })).toMatchObject({ ok: true });
+    expect(await verifyAppleIdToken(tok, { clientId: STG, keys, now: NOW })).toEqual({ ok: false, code: "wrong_audience" });
   });
 });
