@@ -29,9 +29,7 @@ export async function POST(request: Request) {
   try { body = await request.json(); } catch { /* bad JSON → bad_request */ }
   const code = body && typeof body === "object" ? (body as Record<string, unknown>).authorizationCode : undefined;
 
-  // 19 Dec: optional { client: "<the app's bundle id>" }; checked against the configured identifiers (routeDeps)
-  const client = body && typeof body === "object" ? (body as Record<string, unknown>).client : undefined;
-  const out = await captureToken(code, appleCaptureDeps(setup, who, undefined, client), AbortSignal.timeout(15_000)).catch(() => ({ ok: false, status: 500, code: "failed" }) as const);
+  const out = await captureToken(code, appleCaptureDeps(setup, who), AbortSignal.timeout(15_000)).catch(() => ({ ok: false, status: 500, code: "failed" }) as const);
   if (out.ok) return NextResponse.json(out.stored ? { stored: true } : { stored: false, reason: out.reason }, { headers });
   if ((out.status >= 500 && out.code !== "capture_paused") || out.code === "wrong_apple_account" || out.code === "identity_rejected") {
     await report("appleTokenNotStored", "account", { code: out.code });

@@ -42,9 +42,7 @@ export async function POST(request: Request) {
   const inp = input(body);
   if (!inp) return NextResponse.json({ error: "bad_request", closed: false }, { status: 400 });
 
-  // 19 Dec: optional { client: "<the app's bundle id>" }; checked against the configured identifiers (routeDeps)
-  const client = body && typeof body === "object" ? (body as Record<string, unknown>).client : undefined;
-  const out = await closeAppleAccount(inp, appleDeletionDeps(setup, who, undefined, client));
+  const out = await closeAppleAccount(inp, appleDeletionDeps(setup, who));
   const headers = { "cache-control": "no-store" };
   if (out.closed === true) return NextResponse.json(out.handovers ? { closed: true, revocation: out.revocation, handovers: out.handovers } : { closed: true, revocation: out.revocation }, { headers });
   if (out.closed === "unknown") return NextResponse.json({ closed: "unknown", error: out.code }, { status: 202, headers });

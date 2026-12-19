@@ -43,7 +43,7 @@ test("the real photo fixtures are present where they are required", () => {
   if (process.env.REQUIRE_PHOTO_FIXTURES === "1") expect(manifest.length).toBeGreaterThan(0);
 });
 (manifest.length ? describe : describe.skip)("real fixtures through the app's preparation", () => {
-  test.each(manifest.filter((m) => m.width).map((m) => [m.file, m] as const))("%s → a square JPEG of at most SHRINK_TO (640) px, under the upload limit", async (_f, m) => {
+  test.each(manifest.filter((m) => m.width).map((m) => [m.file, m] as const))("%s → a square JPEG of at most 1024 px, under the upload limit", async (_f, m) => {
     const prepared = await pick(m);
     expect(prepared).not.toBeNull();
     const path = prepared!.uri.replace("file://", "");

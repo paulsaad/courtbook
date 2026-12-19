@@ -6,17 +6,13 @@
 import type { CropRect } from "./photoPicker";
 
 export const MAX_ZOOM = 4;
-/** 18 Dec (photo UX): the stored photo is 256 px. Zooming never cuts a square smaller than that from the working copy,
- *  so a strong zoom cannot make the saved photo blurry (a photo whose short side is under 256 px cannot zoom at all). */
-export const MIN_CUT = 256;
-export const maxZoomFor = (w: number, h: number) => Math.min(MAX_ZOOM, Math.max(1, Math.min(w, h) / MIN_CUT));
 export type View = { z: number; tx: number; ty: number };
 
 /** Pixels on screen per image pixel at zoom z. */
 export const scaleOf = (V: number, w: number, h: number, z: number) => (V / Math.min(w, h)) * z;
 
 export function clampView(v: View, V: number, w: number, h: number): View {
-  const z = Math.min(maxZoomFor(w, h), Math.max(1, Number.isFinite(v.z) ? v.z : 1));
+  const z = Math.min(MAX_ZOOM, Math.max(1, Number.isFinite(v.z) ? v.z : 1));
   const s = scaleOf(V, w, h, z);
   const mx = Math.max(0, (w * s - V) / 2), my = Math.max(0, (h * s - V) / 2);
   const c = (t: number, m: number) => Math.min(m, Math.max(-m, Number.isFinite(t) ? t : 0));

@@ -10,10 +10,10 @@ import { color, space } from "../lib/theme";
 /**
  * 18 Dec (WS2): crop and preview, inside the photo sheet. Drag to move, pinch to zoom; the round preview beside it is
  * exactly what others will see. Plain React Native gestures (PanResponder): nothing native beyond the installed builds,
- * so this ships by update. Buttons: Use photo / Cancel (18 Dec photo UX: "Choose another" removed). Not saved until "Use photo".
+ * so this ships by update. Buttons: Use photo / Choose another / Cancel. The photo is not saved until "Use photo".
  */
 export const CROP_TEXT = {
-  hint: "Drag and pinch to fit.",
+  hint: "Drag to move. Pinch to zoom.",
   use: "Use photo",
   another: "Choose another",
   cancel: "Cancel",
@@ -80,8 +80,10 @@ export function PhotoCropper({ photo, onUse, onAnother, onCancel }: {
         <Button variant="secondary" label={CROP_TEXT.zoomIn} onPress={() => setView(zoomBy(view, 1.25, V, w, h))} testID="photo-zoom-in" />
       </View>
       <Button label={CROP_TEXT.use} onPress={() => onUse(rectOf(view, V, w, h))} testID="photo-crop-use" />
-      {/* 18 Dec (photo UX): Use photo or Cancel; Cancel returns to the sheet, where choosing again is one tap */}
-      <Button variant="secondary" label={CROP_TEXT.cancel} onPress={onCancel} testID="photo-crop-cancel" />
+      <View style={styles.zoomRow}>
+        <Button variant="secondary" label={CROP_TEXT.another} onPress={onAnother} testID="photo-crop-another" />
+        <Button variant="secondary" label={CROP_TEXT.cancel} onPress={onCancel} testID="photo-crop-cancel" />
+      </View>
     </View>
   );
 }

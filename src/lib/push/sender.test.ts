@@ -59,7 +59,6 @@ describe("runPushSender (one run)", () => {
     const { db } = fakeDb({ claims: [[claimed(1), claimed(2)]] });
     const post: Post = async () => ({ status: 200, json: { data: [{ status: "error", message: "ExponentPushToken[tok-1] is not registered", details: { error: "DeviceNotRegistered" } }, { status: "error", details: { error: "InvalidCredentials" } }] } });
     await runPushSender(db, post, report);
-    // 19 Dec: InvalidCredentials is ours (retried); still reported, once per run
     expect(report.mock.calls).toEqual([["pushDeviceDisabled", "DeviceNotRegistered"], ["pushSendFailed", "InvalidCredentials"]]);
     expect(JSON.stringify(report.mock.calls)).not.toContain("ExponentPushToken");
   });

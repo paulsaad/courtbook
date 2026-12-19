@@ -172,8 +172,7 @@ describe("static guard: Google's hosts are reached from one file each", () => {
     expect(using("iamcredentials.googleapis.com")).toEqual(["src/lib/playerPhoto/googleAuth.ts"]);
     expect(using("vision.googleapis.com")).toEqual(["src/lib/playerPhoto/screening.ts"]);
   });
-  it("the Vercel token is read only by the upload route and the admins' readiness check, each from its own request", () => {
-    expect(using("x-vercel-oidc-token").filter((f) => !f.endsWith("googleAuth.ts") && !f.endsWith(".test.ts")).sort())
-      .toEqual(["src/app/api/admin/photo-screening/route.ts", "src/app/api/player-photo/route.ts"]);
+  it("the Vercel token is read in one place only: the upload route, from its own request", () => {
+    expect(using("x-vercel-oidc-token").filter((f) => !f.endsWith("googleAuth.ts"))).toEqual(["src/app/api/player-photo/route.ts"]);
   });
 });
