@@ -59,8 +59,9 @@ http.createServer((req, res) => {
       const reply = (status, body) => send(res, f === "lost" ? 500 : status, f === "lost" ? { msg: "injected lost answer" } : body);
       if (req.method === "POST" && !id) {
         if (sql("select 1 from auth.users where lower(email) = lower(:'v0')", body.email)) return send(res, 422, { msg: "email exists" });
-        sql("insert into auth.users (id, email, email_confirmed_at, encrypted_password) values (:'v0'::uuid, :'v1', case when :'v2' = 'true' then now() end, 'set')",
-          body.id, body.email, String(body.email_confirm));
+        // like Supabase: a user created without a password has an empty encrypted_password (ct-094's email-code accounts)
+        sql("insert into auth.users (id, email, email_confirmed_at, encrypted_password) values (:'v0'::uuid, :'v1', case when :'v2' = 'true' then now() end, case when :'v3' = 'true' then 'set' else '' end)",
+          body.id, body.email, String(body.email_confirm), String(typeof body.password === "string" && body.password.length > 0));
         return reply(200, { id: body.id, email: body.email });
       }
       if (req.method === "PUT" && id) {

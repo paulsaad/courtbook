@@ -101,6 +101,8 @@ jobs:
           bash supabase/tests/demo093/demo093.sh
           sudo -u postgres psql -XAqc "alter user postgres password 'ci-local'"
           PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-demo-093.sh
+      - name: Closed-test environment ct-094 at 0161 (six test clubs, coaches, games; refresh skips testers' slots; isolation; removal; staging step rehearsed with a stand-in Auth API)
+        run: PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-ct-094.sh
       - name: Draft 0162 retention rules at 0161 (NULL = not enforced; 365-day run purges only old, unreported, decided items; clients locked out)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash supabase/tests/retention/retention.sh
