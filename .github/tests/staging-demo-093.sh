@@ -33,7 +33,8 @@ q "alter table auth.users add column if not exists email_confirmed_at timestampt
 q "create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade, created_at timestamptz default now());
    create table auth.refresh_tokens (id bigserial primary key, token text, user_id varchar(255), session_id uuid references auth.sessions(id) on delete cascade, revoked boolean default false)" >/dev/null
 q "insert into auth.users (id, email, email_confirmed_at) values ('11111111-2222-4333-8444-555555555555', 'real.person@example.test', now())" >/dev/null
-node .github/tests/fake-auth-admin.mjs $PORT "$DBL" "$KEY_OK" & MOCK=$!; sleep 1; printf '' > "/tmp/fake-auth-$PORT.mode"
+node .github/tests/fake-auth-admin.mjs $PORT "$DBL" "$KEY_OK" & MOCK=$!; printf '' > "/tmp/fake-auth-$PORT.mode"
+for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done   # CI: wait until the stand-in listens
 OUT0=$(outside)
 
 run setup "set up demo"; ok "R1 setup with another phrase: refused" $(has "needs authorize exactly" && echo 0 || echo 1)
