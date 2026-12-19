@@ -85,6 +85,23 @@ plus the "18 and over" target audience on Play; choose the 18+ override on Apple
 - **Google Data safety:** STORE-091 §5.2, with Photos (optional, App functionality, not shared) and in-app messages including the lesson chat. Data encrypted in transit; deletion on request (in app and on the website). PAUL.
 - **Website privacy page:** Main's text (camera only on Take a photo, notifications, automatic screening, coaching data). COUNSEL (P5).
 
+## 5a. Privacy cross-check: declarations ↔ closed-test functionality ↔ legal pages
+**Declarations ↔ build (checked 19 Dec at 46a2fc58):**
+- the Apple privacy manifest lists 13 data types, no tracking: Name, Email, Phone, Emails or Text Messages (game and
+  lesson chat), Other User Content (notes, reports, coach applications), Photos or Videos (profile photo; camera only on
+  Take a photo), Customer Support, User ID, Device ID (linked; Analytics), Purchase History (bookings and lesson payment
+  records), Crash Data (not linked), Other Data Types (18+, sports and level, rules), Coarse Location (not linked; Sentry);
+- these equal `docs/m5/store-package.md` §2 and Google Data safety §5.2;
+- **one deliberate over-declaration:** Device ID "linked" comes from the push token. Push is **off** in the closed-test
+  build (channel gate), so no token is collected there. Declaring it is allowed, and it stays correct when push is on.
+- **Not collected:** precise location (Near me stays on the phone), contacts, browsing, health, financial/payment info,
+  audio. Camera: only when the player taps Take a photo; nothing kept except the chosen photo.
+
+**Declarations ↔ legal pages:** the draft privacy page (`next/093-legal-3` 95c82d69) covers every category above
+(photos and automatic screening, camera, notifications, coaching data incl. clients without the app, chat, phone,
+location, crash reports, map provider, Apple/Google sign-in, deletion). It still has **24 pending items**. **Final
+confirmation is due when Main's final text exists** (S3), checked against this list before the store forms are filled.
+
 ## 6. Screenshots
 **Rules:**
 - **Play phone:** 2–8, PNG/JPEG, sides 320–3840 px, at most 2.3:1. Raw 1080×2340 captures fit.
@@ -177,13 +194,24 @@ independent coach. All data is fictional.
 6. Complete the dashboard items: App content (§3–§5, §8), store listing (§2, §6, §7). Then **Send for review**.
 7. Never promote this release to production; the production build is a separate one on the live database.
 
-**iOS → TestFlight**
-1. expo.dev → the closedtest iOS build → **Download** (`.ipa`).
-2. Mac: **Transporter** → sign in with the Apple ID → drag the `.ipa` → Deliver. (Or `npx eas-cli@latest submit -p ios --path <ipa>`, which asks for your Apple login.)
-3. App Store Connect → MatchSlot → TestFlight: the build appears after processing (10–30 min). Export compliance is answered by the build: `ITSAppUsesNonExemptEncryption = NO` means the app uses **only exempt encryption**, not "no encryption" (§1a).
-4. **Internal testing:** add yourself and team members; install from the TestFlight app. No review.
-5. **External testing:** Test Information (§2 What to Test, feedback e-mail, privacy URL, §8 sign-in) → add the build to an external group → Submit for **Beta App Review**.
-6. **Never "Submit for Review"** on the App Store tab with this build (staging database).
+**iOS → TestFlight with EAS Submit (Windows; no Mac or Transporter needed)**
+EAS Submit runs on Windows and uploads to App Store Connect. The build lands in **TestFlight**, not App Review. Interactive
+mode needs no change to `eas.json`.
+1. PowerShell, in the checkout used for the credentials (still at `46a2fc58`):
+   `cd $HOME\CourtBook-iOS-signing\mobile` then `$env:EAS_BUILD_PROFILE="closedtest"`.
+2. `npx eas-cli@latest whoami` → `paulsaad` (or `npx eas-cli@latest login --browser`).
+3. `npx eas-cli@latest submit --platform ios`
+4. **"Select a build"** → **Select a build from EAS** → the iOS build whose ID Aux posts on #517 (profile **closedtest**,
+   version 0.9.0, commit 46a2fc58). Any other build: Ctrl+C.
+5. Apple ID, password and 2FA, in the terminal only. If asked **"Generate a new App Store Connect API Key?"** → **Yes**:
+   EAS keeps it for later uploads. If asked which app → **MatchSlot: Book Courts & Play** (`app.matchslot.mobile`).
+6. Expected: **"Submitted your app to Apple App Store Connect!"**. App Store Connect → MatchSlot → TestFlight shows the
+   build after processing (usually 10–15 min). Export compliance is answered by the build (§1a: exempt encryption).
+7. **Internal testing:** add yourself and team members, then install from the TestFlight app. No review.
+8. **External testing:** Test Information (§2 What to Test, feedback e-mail, privacy URL, §8 sign-in) → add the build to
+   an external group → Submit for **Beta App Review**.
+9. **Never "Submit for Review"** on the App Store tab with this build (staging database).
+10. `npx eas-cli@latest logout` when done.
 
 ## 11. Closed testing and TestFlight
 Build steps: `CLOSEDTEST-093.md` §4. Testers: STORE-091 §8. Reviewer: STORE-091 §2.3; Main prepares the staging
