@@ -60,7 +60,7 @@ Proven by `check-native-config.sh` in CI on the closed-test branch.
 |---|---|---|---|
 | Camera | `CAMERA` | `NSCameraUsageDescription` | "MatchSlot uses the camera only when you choose to take your profile photo." Asked only on **Take a photo**. |
 | Photos | none (system photo picker) | none (PHPicker) | No prompt; the player picks one photo. |
-| Location | coarse/fine, when in use | when in use | Optional (Near me); a town can be chosen instead. |
+| Location | coarse only, when in use (fine and background blocked) | when in use, approximate by default | Optional (Near me); a town can be chosen instead. |
 | Notifications | `POST_NOTIFICATIONS` | push entitlement | Off in the closed test (channel gate). Asked only when push is on. |
 | Microphone, contacts, media read, background location | blocked | absent | — |
 
