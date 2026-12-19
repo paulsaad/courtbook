@@ -54,13 +54,18 @@ export default function DeleteAccountInfo() {
         <h2 className="font-bold">What happens</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
           <li>We aim to finish deleting your data within 30 days of your request. Once your account is deleted, signing in with your email starts a new, empty account.</li>
-          <li><b>Deleted:</b> your name, phone number, email sign-in, playing levels and sports, favourite clubs and saved playing areas, coach profile, chat messages,
-            notifications and blocked-player list. You are taken out of the games you joined.</li>
-          <li><b>Cancelled:</b> your upcoming bookings, under the club’s normal cancellation rules, and the games you organise
-            (their players are told).</li>
+          <li><b>Deleted:</b> your name, phone number, email sign-in, profile photo, playing levels and sports, favourite clubs and
+            saved playing areas, coach profile and client list, game chat messages, notifications and blocked-player list. You
+            are taken out of the games you joined.</li>
+          <li><b>Cancelled:</b> your upcoming bookings and the games you organise (their players are told). If you are a coach,
+            your upcoming lessons are cancelled and the players are told; if you take part in lessons, you are taken out of the
+            upcoming ones and the coach is told.</li>
+          <li><b>Lessons kept without your name:</b> past lessons, what was recorded as paid, and lesson chat messages stay
+            with the lesson for the coach and the other players; your messages show as from “Former member”.</li>
           <li><b>Kept without your name:</b> past bookings and payments, because clubs and MatchSlot must keep them for their
             accounts for the period the law requires.</li>
-          <li><b>Kept for safety:</b> reports about content or players, as required to handle abuse, then cleared on schedule.</li>
+          <li><b>Kept for safety:</b> reports about content or players, as required to handle abuse, then cleared as described
+            in the <Link href="/privacy" className="font-semibold text-turf">privacy policy</Link>.</li>
           <li><b>Club applications:</b> one still open is withdrawn; your name, phone and verification details are erased
             from every application. The record that a club was approved, when and why, is kept without them.</li>
         </ul>

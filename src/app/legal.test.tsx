@@ -169,6 +169,15 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     expect(container.textContent).not.toMatch(/refund/i);
   });
 
+  it("the deletion page tells lessons apart from game chat (0160): game messages deleted, lesson messages kept as \"Former member\"", () => {
+    const { container } = render(<DeleteAccountInfo />);
+    const t = container.textContent ?? "";
+    expect(t).toMatch(/game chat messages/);
+    expect(t).not.toMatch(/(?<!game )chat messages,/);   // the old blanket "chat messages" claim
+    expect(t).toMatch(/upcoming lessons are cancelled/);
+    expect(t).toMatch(/Former member/);
+  });
+
   it("the deletion page shares the contact address and links to the privacy policy and terms", () => {
     const { container } = render(<DeleteAccountInfo />);
     expect(container.textContent).toContain(CONTACT_EMAIL);

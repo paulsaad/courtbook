@@ -28,7 +28,7 @@ export default function TermsPage() {
       <Section id="what" title="What MatchSlot is">
         <p>MatchSlot lets you book courts at sports clubs, find other players and organise games, and lets clubs run their
           calendar. <b>The courts and everything that happens at a club are the club’s.</b> A booking is an arrangement
-          between you and the club. Lessons are arranged directly with the coach, using the contact the coach shows.</p>
+          between you and the club. Lessons are an arrangement between you and the coach. A coach can schedule and record them in MatchSlot, but you pay the coach directly, not through MatchSlot.</p>
         <p>MatchSlot is available in Lebanon.</p>
       </Section>
 
