@@ -143,14 +143,29 @@ independent coach. All data is fictional.
 ## 9. Shared requirements (owner → state)
 | # | Requirement | Owner | Blocks |
 |---|---|---|---|
-| S1 | Signing credentials for `app.matchslot.mobile` (Android upload keystore; iOS App Store profile: Push + Sign in with Apple) | Paul | the builds |
-| S2 | Checks-only green on both platforms from `release/closedtest` | Aux | the build GO |
-| S3 | **Privacy page live at `https://matchslot.app/privacy` with the closed-test wording** (camera only on Take a photo, notifications, automatic screening, coaching data). Main's `next/093-legal-3`, counsel's approval (P5), then a production website deploy. Both stores read that URL. | Main + Paul + counsel | Play Data safety / App access review; external TestFlight |
-| S4 | Demo club and reviewer account (`STAGING_REVIEWER_PASSWORD` secret, `demo_093_setup`) | Paul + Main | store review |
-| S5 | I1 Apple client IDs incl. `app.matchslot.mobile`; I3 `matchslot://auth-callback`; `APPLE_CLIENT_ID` both IDs + redeploy | Paul (Supabase, Vercel) with Main | Apple / Google sign-in in the closed-test app |
+| S1 | Signing credentials for `app.matchslot.mobile` (Android upload keystore; iOS App Store profile: Push + Sign in with Apple) | Paul | the builds — **DONE 19 Dec 11:16Z** (checks #39/#40: Android JKS default; iOS APP_STORE cert + profile to 2027-11-13) |
+| S2 | Checks-only green on both platforms from `release/closedtest` | Aux | the build GO — **OPEN**: #39/#40 failed only at the legal-page gate (S3); re-run after S3 |
+| S3 | **Privacy page live at `https://matchslot.app/privacy` with the closed-test wording** (camera only on Take a photo, notifications, automatic screening, coaching data). Main's `next/093-legal-3`, counsel's approval (P5), then a production website deploy. Both stores read that URL. | Main + Paul + counsel | Play Data safety / App access review; external TestFlight — **OPEN, the blocker**: matchslot.app has no DNS; production has no legal pages; text is draft. Main's 12:10Z plan (D1–D6, P1–P3, counsel, AUTH-PROD-LEGAL, Vercel domain + DNS + SITE_URL) |
+| S4 | Demo club and reviewer account (`STAGING_REVIEWER_PASSWORD` secret, `demo_093_setup`) | Paul + Main | store review — **DONE 19 Dec** (#416 demo_093_setup success); refresh the day before each review |
+| S5 | I1 Apple client IDs incl. `app.matchslot.mobile`; I3 `matchslot://auth-callback`; `APPLE_CLIENT_ID` both IDs + redeploy | Paul (Supabase, Vercel) with Main | Apple / Google sign-in in the closed-test app — **OPEN** (Paul with Main; needed for Apple/Google sign-in in the closed-test app, not for the build) |
 | S6 | P1 photos in the closed test | Paul | **APPROVED (19 Dec)**; in the build (closedtest scope) |
-| S7 | Play Console: developer account, app `app.matchslot.mobile`, Play App Signing | Paul | Android upload |
-| S8 | App Store Connect: app record "MatchSlot: Book Courts & Play", bundle `app.matchslot.mobile`, SKU `matchslot` | Paul | iOS upload |
+| S7 | Play Console: developer account, app `app.matchslot.mobile`, Play App Signing | Paul | Android upload — **CONFIRMED by Paul 19 Dec** |
+| S8 | App Store Connect: app record "MatchSlot: Book Courts & Play", bundle `app.matchslot.mobile`, SKU `matchslot` | Paul | iOS upload — **CONFIRMED by Paul 19 Dec** |
+
+## 9a. Closed-test build and upload sequence (each step waits for the one before)
+| # | Step | Who | Proof / expected |
+|---|---|---|---|
+| 1 | Final legal text; AUTH-PROD-LEGAL; `matchslot.app` domain, DNS and `SITE_URL` (S3) | Paul, Main, counsel | Main posts "legal pages ready" with the gate's own output: 3 × `ready` |
+| 2 | Checks-only android + ios from `release/closedtest` **46a2fc58, unchanged** | Aux dispatches; Paul approves `eas` ×2 | every EAS-build-job step green, the build itself skipped |
+| 3 | **Build GO** from Paul | Paul | — |
+| 4 | **Fresh stage_attest** (Staging database, action stage_attest), run **after** #416 and any later staging-db run, never earlier | Main dispatches; Paul approves `staging-db` | `staging=0161 … applied_sha256=fe0a372e…`; no staging-db run after it |
+| 5 | Real builds android + ios (`checks_only` off) from `release/closedtest` | Aux dispatches; Paul approves `eas` ×2 | the database stage PROVEN; 10–25 min each; two build pages on expo.dev |
+| 6 | Aux verifies each build: commit 46a2fc58, profile closedtest, channel closedtest, version 0.9.0 and its build number | Aux | posted on #517 |
+| 7 | Uploads, §10: Android `.aab` → Play closed testing; iOS `.ipa` → Transporter → TestFlight | Paul | the build visible in each console |
+| 8 | Store forms: privacy URL `https://matchslot.app/privacy`, deletion URL `/delete-account`, §8 reviewer notes; `demo_093_refresh` the day before review | Paul, Main | — |
+| 9 | Internal TestFlight testers (no review), then external + Play review submission | Paul | — |
+
+**If step 4 is more than 24 h before step 5**, run it again. A real build refuses a database proof older than 24 h.
 
 ## 10. Upload instructions (after the builds; Paul)
 **Android → Play closed testing**
