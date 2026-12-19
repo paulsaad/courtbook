@@ -90,7 +90,7 @@ export async function registerNow(): Promise<void> {
  */
 export function onForeground(data: unknown, me: string | null, refresh: () => void): boolean {
   const p = parsePush(data);
-  const show = showInForeground(p, me, { chat: onScreen.chat(), game: onScreen.game() });
+  const show = showInForeground(p, me, { chat: onScreen.chat(), game: onScreen.game(), lesson: onScreen.lesson() });
   if (p && p.t !== "r" && p.p === me) refresh();       // the counts are the server's: read again
   return show;
 }
