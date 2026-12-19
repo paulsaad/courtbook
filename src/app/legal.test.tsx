@@ -209,3 +209,17 @@ describe("M5 privacy policy: what it says is absent stays absent in the code", (
     expect(deps.filter((d) => /analytics|admob|ads-|facebook|firebase|amplitude|mixpanel|segment|posthog|appsflyer|adjust|branch|tracking-transparency/i.test(d))).toEqual([]);
   });
 });
+
+describe("Privacy: Google Cloud Vision does not store the photo (19 Dec, legal candidate)", () => {
+  it("the page says so only while the server uses the online (immediate) check, which Google processes in memory", () => {
+    render(<PrivacyPage />);
+    expect(document.body.textContent).toMatch(/Google Cloud Vision checks the photo as it arrives and does\s+not store it/);
+    const src = readFileSync("src/lib/playerPhoto/screening.ts", "utf8");
+    expect(src).toContain('SCREENING_ENDPOINT = "https://vision.googleapis.com/v1/images:annotate"');
+    // the asynchronous batch operations are the ones Google keeps for a few hours: never used
+    for (const f of readdirSync("src", { recursive: true }) as string[]) {
+      if (!/\.(ts|tsx)$/.test(f) || /\.test\./.test(f)) continue;
+      expect(readFileSync(`src/${f}`, "utf8"), f).not.toMatch(/asyncBatchAnnotate|files:asyncBatchAnnotate|images:asyncBatchAnnotate/);
+    }
+  });
+});

@@ -236,9 +236,11 @@ export default function PrivacyPage() {
             deleted. A copy kept with a report follows that report’s rules above. A photo that does not pass the
             automatic check is never stored. Photos approved by a moderator before automatic checking began have a record
             of that decision (which photo version, approved or not, a reason code, the moderator and the time, but not the
-            image), kept also after your account is deleted.{" "}
+            image), kept also after your account is deleted. Google Cloud Vision checks the photo as it arrives and does
+            not store it: under Google’s terms for this kind of check, the image is processed in memory and not written to
+            disk.{" "}
             <Pending kind="legal">How long the decision record is kept, and when it is anonymised (photo moderation
-            review). How long Google Cloud Vision keeps a checked copy, under its terms.</Pending></li>
+            review).</Pending></li>
           <li>Coaching: when a coach’s account is closed or suspended, their future lessons are cancelled and the players
             are told; when a player’s account is closed or suspended, they are taken out of future lessons and the coach
             is told. Past lessons and their payment records are kept. If a coach’s account is deleted, their client list
