@@ -3,6 +3,9 @@
 Only what is new or corrected. Booking, matchmaking, club and earlier accepted flows are **not** repeated.
 Two phones, two accounts: **A** (player who becomes a coach) and **B** (player / client). Write ✔ or ✘ and a screenshot for ✘.
 
+Order with Main: s12 (publish) → §0–§2 → push GO → §3 → follow-up update (Main integrates 5df9b8c5 + Aux 2e4ac00e/d091a47a,
+W13, R13) → §0 again, §1 in full, §4. Main runs the website rows (photo on the website, admin readiness) in the same sitting.
+
 ## 0. Update installed (both phones)
 0.1 Open the app, close it fully, open again. Profile → About this app: new Update ID, Published today, Commit = R12's first 8 characters.
 
@@ -45,8 +48,18 @@ Two phones, two accounts: **A** (player who becomes a coach) and **B** (player /
 3.9 Sign out on B → A sends a message → B's phone gets nothing. Sign in as another account on B → still nothing for the old account.
 3.10 Same platform pair reversed (each test once per platform is enough: 3.2–3.4 on both, 3.5–3.9 on one each).
 
-## 4. Corrected defects
-None found tonight that need a device check. If Main or Aux corrects one before the session, it is added here with its row.
+## 4. Corrected defects (in the follow-up update, with Main's 5df9b8c5)
+4.1 Lesson chat banner (aux/093-lesson-banner 2e4ac00e): with push on, B has a lesson chat open, A writes in it → **no
+    banner** on B, the message appears in the chat. B goes back to My lessons, A writes again → a banner.
+4.2 Screen reader (d091a47a): Home → with TalkBack or VoiceOver on, the Find a coach tile reads "Find a coach. Search
+    coaches by sport, level, town and price".
+
+## 5. Already proven without a device (no need to repeat)
+- Coaching through the app's own calls on a real database (overlap, double tap, capacity, payments above the price,
+  stale and simultaneous edits, chat unread, notices): `localdbS12Coaching` 11/11, in CI.
+- Poor network, lost answers, account switch during requests, double taps: the existing journeys (poor-network,
+  lost-response, recovery, account-binding suites) — unchanged code, green in CI on every candidate.
+- Website ↔ app photo contract (route sentences, 640 px, consent): photo suites 187/187 against Main's route.
 
 ## Stop rules
 - Anything that loses a photo, shows another person's data, or notifies a signed-out account: stop and report.
