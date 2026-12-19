@@ -1,7 +1,8 @@
 /**
  * Paul, 19 Dec: the app accepts every image the device's photo picker offers (JPEG, PNG, HEIC, WebP, GIF), converts it
- * on the phone, and uploads ONE static JPEG: a GIF becomes its first frame (the platform decoder's frame 0 on iOS and
- * Android; checked on devices, DEVICE-CHECKS-093). The server's strict file-type rule (jpeg|png|webp, judged from the
+ * on the phone, and uploads ONE static JPEG. Which frame of a GIF: these tests can't tell (the decoder is native). The
+ * evidence is the native code of the installed SDK (PHOTO-FORMATS-093.md: iOS ImageIO index 0 / UIImage(data:), Android
+ * Glide asBitmap) and the device check DEVICE-CHECKS-093 1.10; until 1.10 passes, "first frame" is not claimed. The server's strict file-type rule (jpeg|png|webp, judged from the
  * bytes; a GIF posted DIRECTLY to /api/player-photo is refused) is the website's own tests' subject, not this file's:
  * here, uploads THROUGH THE APP. Screening and publication derive from the exact bytes uploaded (route.ts), so the
  * picture the person saw on the crop screen is what is screened and published.
