@@ -17,18 +17,20 @@ plist() { python3 -c "import plistlib,sys,json; print(json.dumps(plistlib.load(o
 # the Firebase wiring; it is inspected by check-native-notifications.py only.
 fbfix=$work/fixture-google-services.json
 printf '%s' '{"project_info":{"project_id":"matchslot-staging","project_number":"0"},"client":[{"client_info":{"mobilesdk_app_id":"0:0:android:0","android_client_info":{"package_name":"app.matchslot.mobile.staging"}},"api_key":[{"current_key":"fixture"}]}],"configuration_version":"1"}' > "$fbfix"
-for variant in live staging staging-fb; do
+for variant in live staging staging-fb closedtest; do
   d=$work/$variant; mkdir -p "$d"
   # a copy of the project without node_modules (linked) and without any generated native folders
   tar -C "$here" --exclude=./node_modules --exclude=./ios --exclude=./android -cf - . | tar -C "$d" -xf -
   ln -s "$here/node_modules" "$d/node_modules"
   unset MATCHSLOT_FIREBASE_ANDROID_STAGING MATCHSLOT_FIREBASE_ANDROID_LIVE EAS_BUILD EAS_BUILD_PLATFORM EAS_BUILD_PROFILE
-  case $variant in live) unset APP_VARIANT;; staging) export APP_VARIANT=staging;; staging-fb) export APP_VARIANT=staging MATCHSLOT_FIREBASE_ANDROID_STAGING=$fbfix;; esac
+  # closedtest (19 Dec): the live package built with the closedtest profile, as EAS does (its environment also holds
+  # APP_VARIANT=staging, which the closedtest profile must ignore)
+  case $variant in live) unset APP_VARIANT;; staging) export APP_VARIANT=staging;; staging-fb) export APP_VARIANT=staging MATCHSLOT_FIREBASE_ANDROID_STAGING=$fbfix;; closedtest) export APP_VARIANT=staging EAS_BUILD_PROFILE=closedtest;; esac
   (cd "$d" && CI=1 npx expo prebuild --no-install --platform all >"$d/prebuild.log" 2>&1) || { echo "FAIL prebuild $variant (see log)"; tail -5 "$d/prebuild.log"; exit 1; }
 done
-unset APP_VARIANT MATCHSLOT_FIREBASE_ANDROID_STAGING
+unset APP_VARIANT MATCHSLOT_FIREBASE_ANDROID_STAGING EAS_BUILD_PROFILE
 
-for variant in live staging; do
+for variant in live staging closedtest; do
   d=$work/$variant
   man=$d/android/app/src/main/AndroidManifest.xml
   app=$(ls -d "$d"/ios/*/ | grep -v -e Pods -e '.xcodeproj' -e '.xcworkspace' | head -1)
@@ -71,8 +73,11 @@ import json,sys
 m=json.load(sys.stdin)
 print(' '.join(sorted(t['NSPrivacyCollectedDataType'].replace('NSPrivacyCollectedDataType','')+':'+('L' if t['NSPrivacyCollectedDataTypeLinked'] else '-')+('T' if t['NSPrivacyCollectedDataTypeTracking'] else '')+':'+','.join(p.replace('NSPrivacyCollectedDataTypePurpose','') for p in t['NSPrivacyCollectedDataTypePurposes']) for t in m.get('NSPrivacyCollectedDataTypes',[]))))")
     # 18 Dec (WS17, next native build): push on -> Device ID LINKED; profile photo uploads off -> no Photos or Videos.
-    want="CoarseLocation:-:AppFunctionality CrashData:-:AppFunctionality CustomerSupport:L:AppFunctionality DeviceID:L:AppFunctionality,Analytics EmailAddress:L:AppFunctionality EmailsOrTextMessages:L:AppFunctionality Name:L:AppFunctionality OtherDataTypes:L:AppFunctionality OtherUserContent:L:AppFunctionality PhoneNumber:L:AppFunctionality PhotosorVideos:L:AppFunctionality PurchaseHistory:L:AppFunctionality UserID:L:AppFunctionality"
-    chk "I1 $variant: declares the collected data of store-package §2 (13 types; Photos or Videos back with photos on, 18 Dec), none for tracking" "$([ "$collected" = "$want" ] && echo true)" "$collected"
+    # 19 Dec (Paul): Payment Info (the recorded form of payment; no card or bank data) in every build; the closed-test
+    # build collects no push token, so its Device ID is NOT linked (app.config.ts closedTestPrivacy).
+    dev=$([ "$variant" = closedtest ] && echo "DeviceID:-:AppFunctionality,Analytics" || echo "DeviceID:L:AppFunctionality,Analytics")
+    want=$(echo "CoarseLocation:-:AppFunctionality CrashData:-:AppFunctionality CustomerSupport:L:AppFunctionality $dev EmailAddress:L:AppFunctionality EmailsOrTextMessages:L:AppFunctionality Name:L:AppFunctionality OtherDataTypes:L:AppFunctionality OtherUserContent:L:AppFunctionality PaymentInfo:L:AppFunctionality PhoneNumber:L:AppFunctionality PhotosorVideos:L:AppFunctionality PurchaseHistory:L:AppFunctionality UserID:L:AppFunctionality" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')
+    chk "I1 $variant: declares the collected data of store-package §2 (14 types; Payment Info 19 Dec; closedtest: Device ID not linked), none for tracking" "$([ "$collected" = "$want" ] && echo true)" "$collected"
   fi
   pkg=$(grep -o 'package="[^"]*"' "$man" | head -1); grep -q 'applicationId' "$d/android/app/build.gradle" && pkg=$(grep -o "applicationId '[^']*'" "$d/android/app/build.gradle")
   bid=$(plist "$info" | python3 -c "import json,sys; print(json.load(sys.stdin).get('CFBundleIdentifier',''))")
@@ -99,6 +104,7 @@ chk "S1 staging: generated icons and splash exist and differ from live, one by o
   "$(paste -d' ' <(echo $art_live | tr ' ' '\n') <(echo $art_staging | tr ' ' '\n') | awk 'NF!=2 || $1=="missing" || $2=="missing" || $1==$2 {bad=1} END {if (!bad && NR==3) print "true"}')" \
   "live: $art_live staging: $art_staging"
 chk "isolation: live is app.matchslot.mobile, 'MatchSlot', scheme matchslot" "$(echo "$id_live" | grep -q "applicationId 'app.matchslot.mobile'|app.matchslot.mobile|MatchSlot|matchslot " && echo true)" "$id_live"
+chk "isolation: closedtest is the live package too: app.matchslot.mobile, 'MatchSlot', scheme matchslot" "$(echo "$id_closedtest" | grep -q "applicationId 'app.matchslot.mobile'|app.matchslot.mobile|MatchSlot|matchslot " && echo true)" "$id_closedtest"
 chk "isolation: staging is app.matchslot.mobile.staging, 'MatchSlot Staging', scheme matchslot-staging, nothing shared" \
   "$(echo "$id_staging" | grep -q "applicationId 'app.matchslot.mobile.staging'|app.matchslot.mobile.staging|MatchSlot Staging|matchslot-staging " && ! echo "$id_staging" | grep -qE "(^| )matchslot( |$)" && echo true)" "$id_staging"
 # B2 (2 Dec): no CourtBook identity, name or scheme is left in either generated app

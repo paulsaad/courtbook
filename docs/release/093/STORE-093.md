@@ -123,9 +123,9 @@ token, no push installation ID**.
 | Other User Content (game notes, reports, coach applications, coaching notes) | Yes | Yes | No | App Functionality |
 | Customer Support (in-app feedback) | Yes | Yes | No | App Functionality |
 | User ID | Yes | Yes | No | App Functionality |
-| **Device ID** | Yes | **No** | No | App Functionality |
+| **Device ID** | Yes | **No** | No | App Functionality, Analytics (as the build's manifest) |
 | **Purchase History** | Yes | Yes | No | App Functionality |
-| **Payment Info** (Financial Info) | **No** | — | — | — |
+| **Payment Info** (Financial Info) | **Yes** (Paul, 19 Dec) | Yes | No | App Functionality: the recorded form of payment (cash, transfer, other; desk method), no card or bank data |
 | Crash Data | Yes | No | No | App Functionality |
 | Other Data Types (18+ answer, sports and levels, rules acceptance) | Yes | Yes | No | App Functionality |
 | Coarse Location (Sentry country/city on error reports) | Yes | No | No | App Functionality |
@@ -150,16 +150,25 @@ Data is encrypted in transit: **Yes**. Users can request deletion: **Yes** (in t
 - **MatchSlot stores payment *records* typed by staff and coaches:** booking prices, amounts recorded as paid at the
   desk, and lesson payments with a method label (cash, transfer, other) for payments made outside the app. These are
   transactions a user made, so **Purchase History = Yes** (Apple "purchases", Google "transactions a user has made").
-- **Judgement call for Paul (and counsel):** Apple's Payment Info example lists "form of payment". We read it as the
-  payment instrument, which the app never holds. The cash/transfer label is part of the purchase record. If you prefer
-  the most conservative label, also tick Apple Payment Info (linked, App Functionality). Over-declaring is safe;
-  under-declaring is not.
+- **Decided (Paul, 19 Dec):** Apple **Payment Info = Yes**, because MatchSlot records the payment method (Apple's example "form of payment") and the amounts. **Purchase History = Yes.** Google **Purchase history = Yes**, **User payment info = No**, because no financial account information is collected.
 
-**Known mismatch, no change now:** the binary's privacy manifest (`mobile/app.json`, built into this build) still says
-Device ID *linked* with Analytics. That is the push-ON wording, and it is an **over**-declaration. The App Store label
-above is the accurate one for this build. Align the manifest at the next native build (no app change now, by
-instruction). For the push-ON production build, Device ID becomes **linked** (the push token is stored with the
-account), and both stores' answers change with it.
+**Manifest correction (prepared, `aux/093-closedtest-privacy`; needs Main's review and Paul's GO to move `release/closedtest`):**
+the build's own privacy manifest is made to equal these answers. Payment Info is added in `app.json` for every build.
+The closed-test build declares Device ID **not linked** (`app.config.ts` `closedTestPrivacy`); push-on builds keep it
+linked. The checks are updated with it: native check I1 prebuilds the closed-test configuration itself, and
+`privacyManifest.test.ts` (14 types).
+
+**Can the installation IDs be tied to an account? No, by design (checked in code at 46a2fc58):**
+- **Sentry:** events are rebuilt from an allowlist (`lib/crash.ts`): never a user, email, name, IP, request body or
+  extra; no `setUser` anywhere; `sendDefaultPii: false`; release-health sessions off. In a native crash `user.id` is the
+  random **installation ID**, not an account (docs/m5/crash-privacy.md); no IP address is stored (Sentry derives country
+  and city from the connection, declared as Coarse Location, not linked).
+- **expo-updates client ID:** sent only to Expo's update server with update requests; never sent to MatchSlot; the app
+  sends no account data to Expo. The app reads only the *update* ID (a tag for crash reports, shown in About).
+- **Push installation ID:** the only device ID MatchSlot itself stores with an account (`push_devices.profile_id`).
+  It is **not collected** in the closed-test build.
+- **Residual, outside the app:** Expo and Sentry see the phone's network address while answering a request, as any
+  server does. MatchSlot never gives them an account identifier to join it with.
 
 **Reconcile with the final privacy policy (S3):** every row above must be stated in Main's final text. Aux checks it
 before Paul fills either form.

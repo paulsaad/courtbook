@@ -68,7 +68,8 @@ function resolve(config: ConfigContext["config"]): ExpoConfig {
     : config) as ExpoConfig;
   // closed test (Paul 16 Dec): its EAS environment is the staging app's ("development", which holds APP_VARIANT=staging);
   // the closedtest profile is the LIVE package whatever that variable says (config/buildGuard.js checks the result)
-  if (process.env.APP_VARIANT !== "staging" || process.env.EAS_BUILD_PROFILE === "closedtest") return withFirebase(base);
+  if (process.env.EAS_BUILD_PROFILE === "closedtest") return withFirebase(closedTestPrivacy(base));
+  if (process.env.APP_VARIANT !== "staging") return withFirebase(base);
   return withFirebase({
     ...base,
     name: "MatchSlot Staging",
@@ -82,4 +83,23 @@ function resolve(config: ConfigContext["config"]): ExpoConfig {
     },
     plugins: stagingSplash(base.plugins),
   });
+}
+
+/**
+ * Closed test (Paul, 19 Dec): push is off on the closedtest channel (lib/push/switch.ts), so no push token or push
+ * installation ID is collected and nothing ties a device ID to an account. The only device IDs that leave the phone are
+ * the expo-updates client ID (to Expo) and Sentry's installation ID (with a crash report), neither with account data:
+ * Device ID is declared NOT linked for this build only. Every other declaration is app.json's, unchanged.
+ */
+export function closedTestPrivacy(config: ExpoConfig): ExpoConfig {
+  const m = config.ios?.privacyManifests;
+  if (!m?.NSPrivacyCollectedDataTypes) throw new Error("closed test: app.json has no iOS privacy manifest");
+  let found = 0;
+  const types = m.NSPrivacyCollectedDataTypes.map((t) => {
+    if (t.NSPrivacyCollectedDataType !== "NSPrivacyCollectedDataTypeDeviceID") return t;
+    found++;
+    return { ...t, NSPrivacyCollectedDataTypeLinked: false };
+  });
+  if (found !== 1) throw new Error(`closed test: expected one Device ID declaration, found ${found}`);
+  return { ...config, ios: { ...config.ios, privacyManifests: { ...m, NSPrivacyCollectedDataTypes: types } } };
 }
