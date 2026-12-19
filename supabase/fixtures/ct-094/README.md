@@ -57,17 +57,31 @@ player. Join mode is open, so a tester joins at once.
 
 | Action | Phrase | Does |
 |---|---|---|
-| `ct_094_check` | — | Read only: clubs live, sign-ins, sessions, upcoming tester bookings |
-| `ct_094_setup` | `set up the closed-test environment on staging` | Sign-ins (Auth API), then ONE transaction: setup + first refresh, then verify (14 checks) |
+| `ct_094_check` | — | Read only: clubs live, sign-ins, sessions, upcoming tester bookings, upcoming walk-ins and the last walk-in day, upcoming open games, listed test coaches |
+| `ct_094_setup` | `set up the closed-test environment on staging` | Four steps: sign-ins (Auth API), setup.sql (one transaction), the first refresh (a second transaction), verify (14 checks). See "Partial set-up" |
 | `ct_094_refresh` | `refresh the closed-test environment on staging` | **Weekly.** Fills the next 14 days (walk-ins, games). It skips any slot a tester holds; the database's own constraint refuses the overlap |
 | `ct_094_verify` | — | Read only (rolled back): 14 checks, including isolation |
 | `ct_094_remove` | `remove the closed-test environment on staging` | At the end: every upcoming booking and game at the six clubs is cancelled by the club (testers are told), coaches are unlisted, clubs hidden, sessions ended |
+
+**Partial set-up.** `ct_094_setup` is four steps, not one transaction. Each failure stops the run and says where; nothing
+is undone or deleted automatically. `ct_094_check` (read only) shows which state staging is in.
+
+| Where it stopped | What exists | Smallest safe recovery |
+|---|---|---|
+| Sign-ins (Auth API error part way) | Some of the 14 sign-ins; no clubs, coaches, walk-ins or games | Run `ct_094_setup` again with the same phrase: existing sign-ins are reused (rehearsal S1) |
+| setup.sql | The 14 sign-ins only (the transaction is rolled back) | Find the cause in the log, then run `ct_094_setup` again |
+| First refresh | Sign-ins, six live clubs, courts, staff, six listed coaches; no walk-ins or games (check: "upcoming walk-ins: 0") | Run `ct_094_refresh`. Setup again is refused because the clubs exist (local evidence, 19 Dec) |
+| Verify | Everything; one of the 14 checks failed | Stop and report the failed check with `ct_094_check`. Do not remove or set up again |
+
+**Refresh cadence.** One refresh fills the next fourteen days (the clubs' booking window): walk-ins for every day, and
+open games 2, 5, 9 and 12 days ahead. Run it on the day testing starts and then every seven days until the test ends.
+A second run on the same day adds nothing. It never changes or moves what a tester made.
 
 **Reviewed files:**
 - `.github/scripts/ct-094/files.sha256` pins setup, refresh, verify and remove.
 - `.github/scripts/ct-094.sh` refuses any other content, a live address, a database without the staging marker, and a stage below s13 (0162, the coach independence guard: setup.sql checks it again inside the database).
 
-**Rehearsal (CI, Database checks):** `.github/tests/staging-ct-094.sh` 16/16. It covers:
+**Rehearsal (CI, Database checks):** `.github/tests/staging-ct-094.sh` 19/19. It covers:
 - the refusals;
 - an Auth outage part way;
 - setup, verify and an idempotent refresh;

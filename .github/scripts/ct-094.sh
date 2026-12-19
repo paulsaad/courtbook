@@ -3,9 +3,11 @@
 # staging-db.yml (actions ct_094_*) calls it with DB = STAGING_DB_URL and the staging API secrets. Never run by hand.
 #   check    read only: identity, whether the clubs and the fourteen sign-ins exist, open sessions, upcoming tester bookings
 #   setup    1. identity  2. reviewed files (sha256)  3. pre-checks (stages s12 and s13 present, no ct- club yet)  4. the fourteen
-#            sign-ins through Supabase Auth (no password)  5. ONE transaction: setup.sql, then refresh.sql  6. verify.sql (14)
-#   refresh  ONE transaction: refresh.sql (adds what the next seven days lack; idempotent), then verify.sql. Daily
-#            while testers are active.
+#            sign-ins through Supabase Auth (no password; existing ones are reused)  5. setup.sql (one transaction:
+#            people, clubs, coaches)  6. refresh.sql (a SECOND transaction: walk-ins and games)  7. verify.sql (14).
+#            These are four separate steps: a failure leaves the earlier ones in place (see the README, "Partial set-up").
+#   refresh  ONE transaction: refresh.sql (fills the next fourteen days; idempotent), then verify.sql. Weekly while
+#            testers are active, and once on the day testing starts.
 #   verify   verify.sql in a transaction that is rolled back (its only write: a temporary table)
 #   remove   ONE transaction: remove.sql (upcoming items cancelled, staff off, coaches unlisted, clubs hidden), then the
 #            fourteen sign-ins' sessions ended. The sign-ins themselves stay (closed by Paul's later instruction only).
@@ -40,7 +42,14 @@ if [ "$OP" = check ]; then
         || ', sign-ins: ' || (select count(*) from auth.users where id::text like 'c0940000-0000-4000-8000-0000000000__')
         || ', open sessions: ' || (select count(*) from auth.sessions where user_id::text like 'c0940000-0000-4000-8000-0000000000__')
         || ', upcoming tester bookings: ' || (select count(*) from bookings b join clubs c on c.id = b.club_id where c.fixture_generation = 'dfx-094-ct.1-g1'
-              and b.status = 'confirmed' and b.start_at > now() and b.source <> 'staff')"
+              and b.status = 'confirmed' and b.start_at > now() and b.source <> 'staff')
+        || ', upcoming walk-ins: ' || (select count(*) from bookings b join clubs c on c.id = b.club_id where c.fixture_generation = 'dfx-094-ct.1-g1'
+              and b.status = 'confirmed' and b.start_at > now() and b.source = 'staff')
+        || ', last walk-in day: ' || coalesce((select to_char(max(b.start_at at time zone 'Asia/Beirut'), 'YYYY-MM-DD') from bookings b join clubs c on c.id = b.club_id
+              where c.fixture_generation = 'dfx-094-ct.1-g1' and b.status = 'confirmed' and b.source = 'staff'), 'none')
+        || ', upcoming open games: ' || (select count(*) from matches m join clubs c on c.id = m.club_id where c.fixture_generation = 'dfx-094-ct.1-g1'
+              and m.status = 'open' and m.start_at > now())
+        || ', listed test coaches: ' || (select count(*) from coaches where profile_id::text like 'c0940000-0000-4000-8000-0000000000__' and active and independent_at is not null)"
   exit 0
 fi
 if [ "$OP" = verify ]; then out=$(verify); echo "$out"; grep -q "verify PASS" <<< "$out" || { echo "::error::verify failed (read only: nothing changed)."; exit 1; }; exit 0; fi
@@ -59,7 +68,7 @@ if [ "$OP" = setup ]; then
   node "$here/accounts.mjs" ensure || exit 1
   write "set up the closed-test environment on staging" setup.sql || { echo "::error::setup failed and was rolled back: no closed-test data written (the sign-ins exist; setup again reuses them)."; exit 1; }
   write "refresh the closed-test environment on staging" refresh.sql || { echo "::error::the clubs are set up but the first refresh failed (rolled back): run ct_094_refresh."; exit 1; }
-  out=$(verify); echo "$out"; grep -q "verify PASS" <<< "$out" || { echo "::error::set up, but verify failed: run ct_094_remove and report."; exit 1; }
+  out=$(verify); echo "$out"; grep -q "verify PASS" <<< "$out" || { echo "::error::set up, but verify failed. Stop and report: run ct_094_check (read only); do not remove or set up again."; exit 1; }
   echo "ct-094 setup: done and verified"; exit 0
 fi
 if [ "$OP" = refresh ]; then
