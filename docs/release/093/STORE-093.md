@@ -98,13 +98,69 @@ plus the "18 and over" target audience on Play; choose the 18+ override on Apple
 | Android adaptive icon, splash | `mobile/assets/` (approved brand) | in the build | READY |
 | `brand/exports/google-play-icon-512.png` | — | RGB (24-bit) | do **not** use for Play (needs 32-bit) |
 
-## 8. Closed testing and TestFlight
+## 8. Reviewer access (both stores; agreed with Main, demo-093)
+**Account:** `matchslot.contact+demo-reviewer@gmail.com`, password = the staging-db secret `STAGING_REVIEWER_PASSWORD`.
+It is created by Main's `demo_093_setup` (verify 14/14). It owns "Cedars Sports Club (demo)" and is an approved
+independent coach. All data is fictional.
+
+**Where to paste:**
+- **Play:** App content → App access → "All or some functionality is restricted" → Add instructions. Username and password go in their own fields.
+- **Apple:** TestFlight → Test Information → Beta App Review Information → Sign-in required ✔, the same username and password, and the notes below.
+
+**Notes (paste as is):**
+> MatchSlot books sports courts at clubs in Lebanon, finds players and coaches, and runs a club or a coaching
+> business. This test version uses test data: no booking is real and the app takes no payments.
+> Sign in: open the app → Sign in → **Sign in with a password** → the account above.
+> - Book a court: Courts → Cedars Sports Club (demo) → a free time → Book. Your booking is under Bookings.
+> - Games: Games → the padel game you joined → its chat.
+> - Find a coach: Home → Find a coach.
+> - Coaching: Profile → Coach workspace (Today, Calendar, Clients, Money). Lesson chat: open a lesson → Message.
+> - Club management: Profile → Open Cedars Sports Club (demo) → courts, a walk-in booking, staff.
+> - Profile photo: tap the photo on Profile → Add photo (choose, or take one) → crop → Use photo. Photos are screened automatically.
+> - Safety: every message, player, game, coach and club can be reported; players can be blocked.
+> - Account deletion: Profile → Account and privacy → Delete account. Please do not delete this account (the demo would
+>   be lost); an account you create yourself can be deleted.
+> Location is optional (Near me); a town can be chosen instead. The camera is used only on "Take a photo".
+
+**The day before each submission:** Main runs `demo_093_refresh` (Paul approves), so the bookings and lessons are upcoming.
+
+## 9. Shared requirements (owner → state)
+| # | Requirement | Owner | Blocks |
+|---|---|---|---|
+| S1 | Signing credentials for `app.matchslot.mobile` (Android upload keystore; iOS App Store profile: Push + Sign in with Apple) | Paul | the builds |
+| S2 | Checks-only green on both platforms from `release/closedtest` | Aux | the build GO |
+| S3 | **Privacy page live at `https://matchslot.app/privacy` with the closed-test wording** (camera only on Take a photo, notifications, automatic screening, coaching data). Main's `next/093-legal-3`, counsel's approval (P5), then a production website deploy. Both stores read that URL. | Main + Paul + counsel | Play Data safety / App access review; external TestFlight |
+| S4 | Demo club and reviewer account (`STAGING_REVIEWER_PASSWORD` secret, `demo_093_setup`) | Paul + Main | store review |
+| S5 | I1 Apple client IDs incl. `app.matchslot.mobile`; I3 `matchslot://auth-callback`; `APPLE_CLIENT_ID` both IDs + redeploy | Paul (Supabase, Vercel) with Main | Apple / Google sign-in in the closed-test app |
+| S6 | P1 photos in the closed test | Paul | already in the build (closedtest scope) |
+| S7 | Play Console: developer account, app `app.matchslot.mobile`, Play App Signing | Paul | Android upload |
+| S8 | App Store Connect: app record "MatchSlot: Book Courts & Play", bundle `app.matchslot.mobile`, SKU `matchslot` | Paul | iOS upload |
+
+## 10. Upload instructions (after the builds; Paul)
+**Android → Play closed testing**
+1. expo.dev → courtbook → Builds → the closedtest Android build → **Download** (`.aab`).
+2. Play Console → MatchSlot → Test and release → Testing → **Closed testing** → Create track (or the existing one) → **Create new release**.
+3. First upload only: accept **Play App Signing** (Google keeps the signing key; the EAS key is the upload key).
+4. Upload the `.aab`. Release name `CLOSED TEST staging - do not promote`. Release notes: §2.
+5. Testers: the tester Google Group (or emails) → copy the **opt-in link**.
+6. Complete the dashboard items: App content (§3–§5, §8), store listing (§2, §6, §7). Then **Send for review**.
+7. Never promote this release to production; the production build is a separate one on the live database.
+
+**iOS → TestFlight**
+1. expo.dev → the closedtest iOS build → **Download** (`.ipa`).
+2. Mac: **Transporter** → sign in with the Apple ID → drag the `.ipa` → Deliver. (Or `npx eas-cli@latest submit -p ios --path <ipa>`, which asks for your Apple login.)
+3. App Store Connect → MatchSlot → TestFlight: the build appears after processing (10–30 min). Export compliance is answered by the build (no encryption).
+4. **Internal testing:** add yourself and team members; install from the TestFlight app. No review.
+5. **External testing:** Test Information (§2 What to Test, feedback e-mail, privacy URL, §8 sign-in) → add the build to an external group → Submit for **Beta App Review**.
+6. **Never "Submit for Review"** on the App Store tab with this build (staging database).
+
+## 11. Closed testing and TestFlight
 Build steps: `CLOSEDTEST-093.md` §4. Testers: STORE-091 §8. Reviewer: STORE-091 §2.3; Main prepares the staging
 account roles and demo data after both updates are published.
 - **Play:** closed track. At least 12 testers opted in for 14 consecutive days, then apply for production access. Release name `CLOSED TEST staging - do not promote`.
 - **TestFlight:** internal testers need no review. External testers need Beta App Review of the first build. **Never "Submit for review"** with this build (staging database).
 
-## 9. Remaining account-specific actions (Paul, unless marked)
+## 12. Remaining account-specific actions (Paul, unless marked)
 1. **Build path decision** (blocks every closed-test build, even checks-only): allow `release/closedtest` (proposal ce43433b), or merge the candidate into `main`.
 2. P1 photos in the closed test; P5 privacy page wording (COUNSEL); legal items in Main's report §7.
 3. Main: I1 (Apple client IDs incl. `app.matchslot.mobile`), I3 (`matchslot://auth-callback`), I2 known gap or the APPLE_CLIENT_ID switch.
