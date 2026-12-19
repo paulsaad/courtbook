@@ -1,13 +1,13 @@
 {
-  "_what": "Stage s13 after stage s12 (0159-0161, backend-manifest-0159.json): 0162 the coach-independence guard (Main, 19 Dec; closed-test privilege review C8). coaches_block_guard (0148) now also refuses a signed-in non-admin account setting or changing coaches.independent_at, which only admin_decide_coach_application may set; before, a new account could make itself an approved, listed, working coach with a direct API call. No row is changed; the client surface stays 326 functions. Applied on staging one file, with its own phrase, after a verified backup at 0161, read-only preflight before and postcheck after.",
+  "_what": "Stage s13 after stage s12 (0159-0161, backend-manifest-0159.json): 0162 the coach-independence guard, the stage's own final hardening (0161's form: revokes exactly coaches_block_guard(), strict closing check of the 326 client functions) (Main, 19 Dec; closed-test privilege review C8). coaches_block_guard (0148) now also refuses a signed-in non-admin account setting or changing coaches.independent_at, which only admin_decide_coach_application may set; before, a new account could make itself an approved, listed, working coach with a direct API call. No row is changed; the client surface stays 326 functions. Applied on staging one file, with its own phrase, after a verified backup at 0161, read-only preflight before and postcheck after.",
   "base": "0161",
   "files": [
     {
-      "migration": "supabase/migrations/0162_coach_independence_guard.sql",
-      "sha256": "f750c7962b7b0ec055e120188adc43ddda893b503af04c7c43077b67a611d87b",
+      "migration": "supabase/migrations/0162_s13_internal_helper_grants.sql",
+      "sha256": "a23472acfcbcb1e6df2777d204a1f6a90f999c5fc8fe69c95039ff29481e811d",
       "preflight": "supabase/live/c090_0162_preflight.sql",
       "postcheck": "supabase/live/c090_0162_postcheck.sql",
-      "authorize": "apply 0162 coach independence guard on staging"
+      "authorize": "apply 0162 s13 coach independence guard on staging"
     }
   ],
   "schema": {
