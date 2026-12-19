@@ -158,7 +158,8 @@ The closed-test build declares Device ID **not linked** (`app.config.ts` `closed
 linked. The checks are updated with it: native check I1 prebuilds the closed-test configuration itself, and
 `privacyManifest.test.ts` (14 types).
 
-**Can the installation IDs be tied to an account? No, by design (checked in code at 46a2fc58):**
+**MatchSlot does not associate the installation IDs with user accounts (checked in code at 46a2fc58).** This is a
+statement about what MatchSlot does. It does not claim the IDs could never be linked to a person by anyone:
 - **Sentry:** events are rebuilt from an allowlist (`lib/crash.ts`): never a user, email, name, IP, request body or
   extra; no `setUser` anywhere; `sendDefaultPii: false`; release-health sessions off. In a native crash `user.id` is the
   random **installation ID**, not an account (docs/m5/crash-privacy.md); no IP address is stored (Sentry derives country
@@ -168,7 +169,7 @@ linked. The checks are updated with it: native check I1 prebuilds the closed-tes
 - **Push installation ID:** the only device ID MatchSlot itself stores with an account (`push_devices.profile_id`).
   It is **not collected** in the closed-test build.
 - **Residual, outside the app:** Expo and Sentry see the phone's network address while answering a request, as any
-  server does. MatchSlot never gives them an account identifier to join it with.
+  server does. MatchSlot does not send them an account identifier and does not itself combine the IDs with accounts.
 
 **Reconcile with the final privacy policy (S3):** every row above must be stated in Main's final text. Aux checks it
 before Paul fills either form.

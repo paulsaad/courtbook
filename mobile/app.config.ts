@@ -87,8 +87,9 @@ function resolve(config: ConfigContext["config"]): ExpoConfig {
 
 /**
  * Closed test (Paul, 19 Dec): push is off on the closedtest channel (lib/push/switch.ts), so no push token or push
- * installation ID is collected and nothing ties a device ID to an account. The only device IDs that leave the phone are
- * the expo-updates client ID (to Expo) and Sentry's installation ID (with a crash report), neither with account data:
+ * installation ID is collected, and MatchSlot does not associate any device ID with a user account. The only device IDs
+ * that leave the phone are the expo-updates client ID (to Expo) and Sentry's installation ID (with a crash report), sent
+ * without account data:
  * Device ID is declared NOT linked for this build only. Every other declaration is app.json's, unchanged.
  */
 export function closedTestPrivacy(config: ExpoConfig): ExpoConfig {
