@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { MIN_SIDE, OUT_MAX, ZOOM_MAX, clampView, drag, initialView, maxZoom, outSide, square, zoomTo } from "./crop";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { MIN_SIDE, OUT_MAX, PICK_TYPES, ZOOM_MAX, clampView, decodePhoto, drag, initialView, maxZoom, outSide, square, zoomTo } from "./crop";
 
 describe("photo crop geometry (photo UX, 18 Dec)", () => {
   it("starts centred, covering the shorter side (landscape and portrait)", () => {
@@ -39,4 +39,28 @@ describe("photo crop geometry (photo UX, 18 Dec)", () => {
     expect(outSide({ sx: 0, sy: 0, side: 3000 })).toBe(OUT_MAX);
     expect(outSide({ sx: 0, sy: 0, side: 300.4 })).toBe(300);
   });
+});
+
+describe("decodePhoto: one still from a file that may animate (19 Dec, GIF → first frame)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("the picker offers GIF and HEIC/HEIF besides the server's formats", () => {
+    expect(PICK_TYPES.split(",")).toEqual(["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"]);
+  });
+  it("uses createImageBitmap (orientation from the file) whenever the browser has it", async () => {
+    const bitmap = { width: 30, height: 20, close: vi.fn() };
+    const cib = vi.fn(async () => bitmap);
+    vi.stubGlobal("createImageBitmap", cib);
+    const d = await decodePhoto(new File([new Uint8Array([1])], "a.gif", { type: "image/gif" }));
+    expect(cib).toHaveBeenCalledWith(expect.any(Blob), { imageOrientation: "from-image" });
+    expect(d && [d.source, d.width, d.height]).toEqual([bitmap, 30, 20]);
+  });
+  it.each([["image/gif", "a.gif"], ["image/webp", "a.webp"], ["image/png", "a.png"], ["", "a.GIF"]])(
+    "%s %s without createImageBitmap: not read through an <img> (its current frame is not defined), so refused",
+    async (type, name) => {
+      vi.stubGlobal("createImageBitmap", undefined);
+      const img = vi.fn();
+      vi.stubGlobal("Image", img);
+      expect(await decodePhoto(new File([new Uint8Array([1])], name, { type }))).toBeNull();
+      expect(img).not.toHaveBeenCalled();
+    });
 });

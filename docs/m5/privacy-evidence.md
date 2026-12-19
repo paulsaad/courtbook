@@ -90,6 +90,19 @@ the page together; `src/app/legal.test.tsx` checks the statements of absence aga
 | Lifecycle: future lessons cancelled or left on closing or suspension; amounts kept without names; "Former client" | `coaching_withdraw`, `coaching_on_suspension`, `coaching_on_closing`, `coach_client_forget` (0160); `lessons.coach_id on delete set null` (0159); coaching suite |
 | The app asks for no camera permission (camera comes with the next native build, with its own wording) | `mobile/app.json` (`cameraPermission: false`, `android.permission.CAMERA` blocked); `src/app/legal.test.tsx` |
 
+## Next native build (0.9.1 closed test / TestFlight) and notifications (Main, 18 Dec, branch next/092-native-legal)
+
+Ships with the next website deployment that goes with the native build (not with the 0.9.0 OTA website W12).
+
+| Statement | Evidence |
+| --- | --- |
+| Camera asked only when the person chooses to take the profile photo; used for that picture only | `mobile/app.json` expo-image-picker `cameraPermission` (its own wording), `android.permission.CAMERA` not blocked, microphone and photo-library permissions off; `mobile/lib/photoPicker.ts` `takePhoto` (permission asked at the tap, then `launchCameraAsync`); `src/app/legal.test.tsx` (fails on the OTA's app.json, which has no camera) |
+| Not saved to the photo library; temporary copies deleted | `photoPicker.ts`: no MediaLibrary/save call; `deleteTemp` after the upload is over (sent, refused, abandoned, failed) or cancelled |
+| Notifications: installation id, push token, platform, app version, last check-in, chosen kinds | `push_devices` (0124/0135: installation, token, platform, build, last_seen), `push_settings` (messages, games, bookings, lessons, 0160) |
+| A notification says only the kind of thing that happened | `push_text` (0160): "You have a new message.", "You have a lesson update.", … ; payloads carry no text of the message (push suites) |
+| Turning off; sign-out removes the phone | app notification settings → `set_push_preferences`; sign-out → `forget_push_device` before the session is cleared (push.sh R10–R10f) |
+| Expo, Apple and Google carry notifications | Expo Push Service → APNs (iOS) and FCM (Android) (docs/notifications/PUSH-SENDER.md) |
+
 ## Still marked on the pages
 
 | Page | Item | Kind |
@@ -106,6 +119,7 @@ the page together; `src/app/legal.test.tsx` checks the statements of absence aga
 | privacy, delete-account | Retention of anonymised bookings and payments; server record retention; "within 30 days" | legal (L6, M2b) |
 | privacy | How long Google Cloud Vision keeps a checked copy, under its terms | legal |
 | privacy | How long lessons, their payment records, lesson chats and coach applications are kept | decision |
+| privacy | How long device and delivery records for notifications are kept | legal |
 | privacy | Rights under Lebanese law (Law 81/2018) and response time | legal |
 | privacy | Under-18 accounts are closed | proposed |
 | privacy, terms | Notice of changes in the app | proposed |
@@ -113,3 +127,12 @@ the page together; `src/app/legal.test.tsx` checks the statements of absence aga
 | terms | In-app payment, fee and refund terms | decision (payments phase) |
 | terms | Report review time | decision (moderator routine) |
 | terms | Liability wording | legal |
+
+## 19 Dec (Paul's decisions D1, D4–D6, P1–P3; Main)
+- **Operator:** "MatchSlot is run by Paul Saad personally" (D1). The postal address stays marked (D2). The governing law is marked for counsel, not as Paul's decision (D3).
+- **Contact (D6):** `CONTACT_EMAIL` is `matchslot.contact@gmail.com` everywhere on the website, including the two "account suspended" messages. It needs no DNS. The app's own copy (`mobile/lib/brand.ts`) belongs to Aux.
+- **Reports (D4):** reviewed by hand; safety and possibly unlawful content first; no response time promised.
+- **Retention (D5):** only periods the 15-minute worker enforces are stated: phone record 90 days without a check-in and delivery records 7 days (0135 `push_maintenance`); booking-note text 400 days (0141 `club_retention_maintenance`). Everything else says plainly that no period is set yet. `legal.test.tsx` ties each stated period to the code.
+- **P1:** the no-show booking limit is removed; it does not exist.
+- **P2:** changes are announced by updating the "Last updated" date and, for a change that matters, by email. This is a manual process, because no in-app announcement exists.
+- **P3:** an under-18 account is closed. The admin closing and suspension tools exist.
