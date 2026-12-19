@@ -46,6 +46,7 @@ jobs:
           CHECKS_ONLY: ${{ inputs.checks_only && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          STAGE_GATE_APP: ${{ inputs.app }}   # B' closed test only (stage-attestation-check.mjs)
         run: |
           # Shared contract docs/release/STAGE-ATTESTATION-090.md §3: the stage is proven by the attestation the reviewed
           # staging-db.yml writes after reading staging_meta.applied, never by run titles or history. Read here with this

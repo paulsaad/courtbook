@@ -44,6 +44,13 @@ export const WORKFLOW_PATH = ".github/workflows/staging-db.yml";
 export const RECORD_PATH = ".github/tests/website-stage-compat/deployed-stages.txt";
 export const PRODUCER_PATH = ".github/scripts/stage-attest.sh";
 export const ARTIFACT_EXPR = "stage-attestation-${{ github.run_id }}-${{ github.run_attempt }}";
+// B' (closed test only, Aux 19 Dec): the closed-test native branch is kept OFF the release branch (camera, closedtest
+// scope and its build tooling must not enter the OTA tree), so its commit can never equal an attested int commit. For
+// app=closedtest ONLY, B accepts a run whose commit is CONTAINED in the build (GitHub compare: "ahead" or "identical")
+// and whose differences from the build never touch these paths (migrations, the attestation workflow and producer).
+// Every other rule (R W H A T E D F) is unchanged; live, pilot, staging builds and every update keep B exactly.
+export const CLOSEDTEST_APP = "closedtest";
+export const CLOSEDTEST_PROTECTED = (f) => f.startsWith("supabase/migrations/") || f === WORKFLOW_PATH || f === PRODUCER_PATH;
 export const RECORD_KEYS = ["staging", "staging_attested_run_id", "staging_applied_sha256"];
 const NAME_RE = /^[0-9]{4}_[a-z0-9_]+\.sql$/;
 const PAIR_SHA_RE = /^[0-9a-f]{0,40}$/;
@@ -112,7 +119,7 @@ export function checkInventory(a, buildMigrations) {
  * runsMeta = { total_count }; runInfo[id] = the run's detail; attestation[id] = its latest attempt's artifact JSON or
  * null; revDiff[id] = paths differing between its commit and the build commit, or null.
  */
-export function evaluate({ recordText, build, runs, runsMeta, runInfo, attestation, revDiff, now = Date.now(), maxAgeHours = 24 }) {
+export function evaluate({ recordText, build, runs, runsMeta, runInfo, attestation, revDiff, compare = {}, app = "", now = Date.now(), maxAgeHours = 24 }) {
   const contra = [], unver = [];
   const rec = parseRecord(recordText);
   for (const p of rec.problems) contra.push(`stage record: ${p}`);
@@ -152,7 +159,13 @@ export function evaluate({ recordText, build, runs, runsMeta, runInfo, attestati
     const d = revDiff[id];
     if (!Array.isArray(d)) { unver.push(`${label} run ${id}: its commit ${r.head_sha} could not be compared with this build`); return null; }
     const other = d.filter((f) => f !== RECORD_PATH);
-    if (other.length) { contra.push(`${label} run ${id}: it ran commit ${r.head_sha}, which differs from this build in ${other.length} file(s) besides the stage record: ${other.slice(0, 5).join(", ")}${other.length > 5 ? ", …" : ""}`); return null; }
+    if (other.length && app === CLOSEDTEST_APP) {
+      const guarded = other.filter(CLOSEDTEST_PROTECTED);
+      const c = compare[id];
+      if (guarded.length) { contra.push(`${label} run ${id}: the closed-test build differs from its commit ${r.head_sha} in ${guarded.length} protected file(s): ${guarded.slice(0, 5).join(", ")}`); return null; }
+      if (c == null) { unver.push(`${label} run ${id}: could not check that its commit ${r.head_sha} is contained in this closed-test build`); return null; }
+      if (c !== "ahead" && c !== "identical") { contra.push(`${label} run ${id}: its commit ${r.head_sha} is not contained in this closed-test build (compare: ${c})`); return null; }
+    } else if (other.length) { contra.push(`${label} run ${id}: it ran commit ${r.head_sha}, which differs from this build in ${other.length} file(s) besides the stage record: ${other.slice(0, 5).join(", ")}${other.length > 5 ? ", …" : ""}`); return null; }
     // T
     const a = attestation[id];
     if (!a) { unver.push(`${label} run ${id}: no stage attestation for its latest attempt (stage-attestation-${id}-${r.run_attempt})`); return null; }
@@ -207,13 +220,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const named = (recordText.match(/^staging_attested_run_id=(\d+)$/m) || [])[1];
   const list = Array.isArray(runs) ? runs : [];
   const ids = new Set([named, newestById(list)?.id, latestStarted(list)?.id, latestFinished(list)?.id].filter(Boolean).map(String));
-  const runInfo = {}, attestation = {}, revDiff = {};
+  const runInfo = {}, attestation = {}, revDiff = {}, compare = {};
   for (const id of ids) {
     runInfo[id] = readJson(path.join(dir, `run-${id}.json`)) ?? undefined;
     attestation[id] = existsSync(path.join(dir, `attestation-${id}.json`)) ? readJson(path.join(dir, `attestation-${id}.json`)) : null;
     revDiff[id] = existsSync(path.join(dir, `revdiff-${id}.txt`)) ? readFileSync(path.join(dir, `revdiff-${id}.txt`), "utf8").split("\n").filter(Boolean) : null;
+    compare[id] = existsSync(path.join(dir, `compare-${id}.txt`)) ? readFileSync(path.join(dir, `compare-${id}.txt`), "utf8").trim() : null;
   }
-  const r = evaluate({ recordText, build, runs, runsMeta, runInfo, attestation, revDiff, maxAgeHours: Number(process.env.MAX_AGE_HOURS || 24) });
+  const r = evaluate({ recordText, build, runs, runsMeta, runInfo, attestation, revDiff, compare, app: process.env.STAGE_GATE_APP ?? "", maxAgeHours: Number(process.env.MAX_AGE_HOURS || 24) });
   if (r.status === "proven") {
     const rec = parseRecord(recordText);
     console.log(`Database stage PROVEN by its attestation: staging=${rec.staging}, ${build.migrations.length} migrations, applied set ${rec.staging_applied_sha256}, attested by run ${rec.staging_attested_run_id}.`);

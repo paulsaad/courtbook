@@ -3,7 +3,7 @@
 // PROVEN; every single planted defect must not be, each for its intended reason (SHOW_REASONS=1 prints them).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { evaluate, pairsDigest, newestById, latestStarted, latestFinished, STAGING_REF, RELEASE_BRANCH, WORKFLOW_PATH, RECORD_PATH, PRODUCER_PATH } from "../scripts/stage-attestation-check.mjs";
+import { evaluate, CLOSEDTEST_APP, pairsDigest, newestById, latestStarted, latestFinished, STAGING_REF, RELEASE_BRANCH, WORKFLOW_PATH, RECORD_PATH, PRODUCER_PATH } from "../scripts/stage-attestation-check.mjs";
 
 const NOW = Date.parse("2026-12-16T10:00:00Z");
 const MIG = ["0001_init.sql", "0135_push_token_possession.sql", "0136_club_roles.sql", "0149_internal_helper_grants.sql"];
@@ -152,3 +152,20 @@ refused("decision 8: the named red apply run's read failed (ok false)", (g) => {
 // --- D digest agreement and F freshness
 refused("D: the latest run's set differs from the named run's (the database moved after)", (g) => { const p = PAIRS.map(([n, s]) => [n, n.startsWith("0149") ? "abcdef0" : s]); addRun(g, LATER, {}, att(LATER, { applied_pairs: p, applied_sha256: pairsDigest(p) })); }, "contradicted", /is not the record's/);
 refused("F: the latest attestation older than 24 h", (g) => { g.now = Date.parse("2026-12-17T09:00:00Z"); }, "unverifiable", /read 25\.\d h ago/);
+
+// --- B' closed test only (Aux 19 Dec): the native branch contains the attested int commit and differs elsewhere
+const ct = (g, diff, cmp) => { g.app = CLOSEDTEST_APP; for (const id of [APPLY, NAMED]) { g.revDiff[id] = [RECORD_PATH, ...diff]; g.compare = { ...(g.compare ?? {}), [id]: cmp }; } };
+const NATIVE = ["mobile/app.json", "mobile/app.config.ts", ".github/workflows/mobile-build.yml", ".github/scripts/eas-credentials-check.mjs", "src/app/privacy/page.tsx"];
+ok("B': closed test containing the attested commit, differing only in app and build tooling", (g) => ct(g, NATIVE, "ahead"));
+ok("B': closed test identical to the attested commit", (g) => ct(g, [], "identical"));
+refused("B': the same differences for a STAGING build stay refused (B unchanged)", (g) => { ct(g, NATIVE, "ahead"); g.app = "staging"; }, "contradicted", /besides the stage record/);
+refused("B': the same differences with no app named stay refused", (g) => { ct(g, NATIVE, "ahead"); delete g.app; }, "contradicted", /besides the stage record/);
+refused("B': a pilot build stays refused", (g) => { ct(g, NATIVE, "ahead"); g.app = "pilot"; }, "contradicted", /besides the stage record/);
+refused("B': closed test whose build does not contain the attested commit (diverged)", (g) => ct(g, NATIVE, "diverged"), "contradicted", /not contained/);
+refused("B': closed test behind the attested commit", (g) => ct(g, NATIVE, "behind"), "contradicted", /not contained/);
+refused("B': closed test, containment unknown", (g) => ct(g, NATIVE, null), "unverifiable", /could not check/);
+refused("B': closed test with a different migration", (g) => ct(g, [...NATIVE, "supabase/migrations/0149_internal_helper_grants.sql"], "ahead"), "contradicted", /protected/);
+refused("B': closed test with an extra migration file", (g) => ct(g, ["supabase/migrations/0150_new.sql"], "ahead"), "contradicted", /protected/);
+refused("B': closed test with its own staging-db.yml", (g) => ct(g, [WORKFLOW_PATH], "ahead"), "contradicted", /protected/);
+refused("B': closed test with its own attestation producer", (g) => ct(g, [PRODUCER_PATH], "ahead"), "contradicted", /protected/);
+refused("B': closed test still needs a fresh attestation (F unchanged)", (g) => { ct(g, NATIVE, "ahead"); g.now = Date.parse("2026-12-18T10:00:00Z"); }, "unverifiable", /h ago/);

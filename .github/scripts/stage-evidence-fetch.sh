@@ -66,6 +66,9 @@ for id in $ids; do
   if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
     git cat-file -e "$sha^{commit}" 2>/dev/null || "${auth[@]}" git fetch -q --no-tags --depth=1 --filter=blob:none origin "$sha" 2>/dev/null
     git diff --no-renames --name-only "$sha" HEAD > "$dir/revdiff-$id.txt" 2>/dev/null || rm -f "$dir/revdiff-$id.txt"
+    # closed test only (B'): is that run's commit contained in the build? GitHub's compare, no history needed
+    head=$(git rev-parse HEAD)
+    gh api "repos/$repo/compare/$sha...$head" --jq .status > "$dir/compare-$id.txt" 2>/dev/null || rm -f "$dir/compare-$id.txt"
   fi
   if [[ "$attempt" =~ ^[1-9][0-9]*$ ]]; then
     tmp=$(mktemp -d)
