@@ -10,7 +10,8 @@
  *   pass-shapes.webp     flat circles and squares                              → published
  *   pass-large.jpg       4000 x 3000, to exercise the 640 px screening copy     → published
  *   refuse-not-image.jpg random bytes with a .jpg name                         → refused before any Vision call
- *   refuse-gif.gif       a valid GIF (format not accepted)                     → refused before any Vision call
+ *   refuse-gif.gif       a valid GIF, POSTED DIRECTLY to the route               → refused before any Vision call
+ *                        (chosen in the website or app it is first converted to a still JPEG, its first frame, and accepted)
  *
  * The refusal-by-SafeSearch path ("flagged") is NOT exercised with images: producing such a picture is neither needed
  * nor appropriate. It is covered deterministically by recorded answers in src/lib/playerPhoto/screening.test.ts.

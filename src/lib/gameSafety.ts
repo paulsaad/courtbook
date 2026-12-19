@@ -36,7 +36,7 @@ const SAFETY_ERRORS: Record<string, string> = {
   bad_reason: "Choose a reason for the report.",
   note_too_long: `Keep the note under ${REPORT_NOTE_MAX} characters.`,
   not_found: "This message or player isn't available any more.",
-  account_suspended: "Your account is suspended. Contact support@matchslot.app.",
+  account_suspended: "Your account is suspended. Contact matchslot.contact@gmail.com.",
 };
 const REASONS = Object.keys(SAFETY_ERRORS).sort((a, b) => b.length - a.length);
 

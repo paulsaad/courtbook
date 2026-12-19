@@ -250,10 +250,10 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-3 lg:px-0">
-        <p className="text-[13px] text-muted">Book {fmtDur(club.min_booking_minutes)} to {fmtDur(club.max_booking_minutes)} · tap a free time{courts.length > 2 && <span className="lg:hidden"> · swipe sideways for all {courts.length} courts</span>}{loading ? " · loading…" : ""}</p>
+        <p className="text-[13px] text-muted">Book {fmtDur(club.min_booking_minutes)} to {fmtDur(club.max_booking_minutes)} · tap an available time{courts.length > 2 && <span className="lg:hidden"> · swipe sideways for all {courts.length} courts</span>}{loading ? " · loading…" : ""}</p>
         {/* the legend says in words what each colour means */}
         <p className="flex items-center gap-3 text-[12px] text-muted" aria-hidden="true">
-          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[4px] border border-[#cfe3d8] bg-[#f3f8f5]" />Free</span>
+          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[4px] border border-[#cfe3d8] bg-[#f3f8f5]" />Available</span>
           <span className="flex items-center gap-1.5"><span className="hatch h-3 w-3 rounded-[4px] bg-slate-soft" />Booked or unavailable</span>
           <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[4px] bg-turf" />Your choice</span>
         </p>
@@ -357,7 +357,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
         <aside className="card hidden p-6 lg:sticky lg:top-32 lg:block" aria-label="Your booking">
           <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">Your booking</p>
           <p className="mt-2 text-[18px] font-bold">Choose a time</p>
-          <p className="mt-1 text-[14px] text-muted">Tap a free time on any court. You can then choose how long to play and see the price before you reserve.</p>
+          <p className="mt-1 text-[14px] text-muted">Tap an available time on any court. You can then choose how long to play and see the price before you reserve.</p>
           <p className="mt-4 border-t border-grid pt-3 text-[13px] text-muted">{panelText({ mode: club.payment_mode ?? null, courtUsd: null, serviceFeeUsd: club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn, busy: false, onlineOff }).footnote}</p>
         </aside>
       )}

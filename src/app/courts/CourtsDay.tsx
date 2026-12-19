@@ -317,7 +317,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
       <div className={`flex flex-col gap-3.5 px-5 pb-28 pt-3.5 ${busy || loading ? "opacity-60" : ""}`}>
         {page === null && <p className="flex items-center justify-between rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">Could not load availability. <button onClick={() => setRetry((n) => n + 1)} className="font-semibold underline">Retry</button></p>}
         {loading && <p className="py-6 text-center text-sm text-muted">Loading availability…</p>}
-        {page && clubs.length === 0 && <p className="card p-6 text-center text-sm text-muted">No free courts for this day{prefs.sport ? ` in ${sportName(prefs.sport)}` : ""}. Try another day, sport or area.</p>}
+        {page && clubs.length === 0 && <p className="card p-6 text-center text-sm text-muted">No available courts for this day{prefs.sport ? ` in ${sportName(prefs.sport)}` : ""}. Try another day, sport or area.</p>}
         {clubs.map((c) => {
           const full = timesOf(c.club_id);
           const times = full ? sortedTimes(full) : c.first_starts;

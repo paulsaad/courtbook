@@ -173,7 +173,7 @@ So screening is a **first filter, not moderation**. The remaining layers stay ma
 
 `node scripts/photo-screening-fixtures.mjs` generates, locally and without downloading anything: an abstract court,
 a gradient and flat shapes (expected: published), a 4000 × 3000 image (exercises the 640 px copy), random bytes named
-`.jpg` and a GIF (refused before any call to Google). No person, face, text or real place.
+`.jpg` and a GIF (refused before any call to Google when posted directly; through the website or app a GIF is first converted to a still JPEG of its first frame). No person, face, text or real place.
 
 The "flagged" path is **not** tested with images; it is covered by recorded Google answers in
 `src/lib/playerPhoto/screening.test.ts` (every threshold, every malformed answer, fail closed).

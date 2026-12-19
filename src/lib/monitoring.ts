@@ -114,7 +114,7 @@ export const ROUTES = [
   "/pay/return", "/play", "/privacy", "/profile", "/profile/blocked", "/staff", "/staff/[slug]",
   "/staff/[slug]/bookings", "/staff/[slug]/customers", "/staff/[slug]/hours", "/staff/[slug]/money", "/staff/[slug]/overview", "/staff/[slug]/payments",
   "/staff/[slug]/reports", "/staff/[slug]/reports/csv", "/staff/[slug]/settings", "/staff/[slug]/setup", "/staff/[slug]/team", "/club-invite", "/support", "/terms",
-  "/for-clubs", "/for-clubs/apply", "/for-clubs/applications",
+  "/for-clubs", "/for-clubs/apply", "/for-clubs/applications", "/for-coaches",
   // files served by the app itself
   "/favicon.ico", "/icon.png", "/manifest.webmanifest",
 ] as const;

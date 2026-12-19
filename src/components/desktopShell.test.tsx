@@ -47,7 +47,7 @@ describe("player navigation", () => {
     expect(top.className).toMatch(/(^| )hidden( |$)/);
     expect(top.className).toContain("lg:block");
     const labels = [...top.querySelectorAll("nav a")].map((a) => a.getAttribute("aria-label") ?? a.textContent);
-    expect(labels).toEqual(["MatchSlot home", "Home", "Courts", "Find a game", "Bookings", "For clubs", "Notifications", "Messages"]);
+    expect(labels).toEqual(["MatchSlot home", "Home", "Courts", "Find a game", "Bookings", "For coaches", "For clubs", "Notifications", "Messages"]);
     // Profile, Account settings and Sign out are in the account menu (decision B)
     expect(top.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-label")).toMatch(/^Account/);   // a11y (WS11): the visible initials are part of the name
   });
@@ -79,7 +79,7 @@ describe("player navigation", () => {
     await waitFor(() => expect(container.querySelector("header")).toBeTruthy());
     expect([...container.querySelectorAll("nav.fixed.bottom-0 a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Home", "/"], ["Courts", "/courts"], ["Games", "/play"], ["Sign in", "/login"]]);
     const hrefs = [...container.querySelectorAll("header a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["#main", "/", "/", "/courts", "/play", "/for-clubs", "/login"]);
+    expect(hrefs).toEqual(["#main", "/", "/", "/courts", "/play", "/for-coaches", "/for-clubs", "/login"]);
   });
 
   it.each([

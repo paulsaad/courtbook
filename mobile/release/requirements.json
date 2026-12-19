@@ -28,7 +28,7 @@
     "minMigration": "0135",
     "_minMigration": "The last NUMBERED migration this release sits on (staging is recorded at 0135). It is not sufficient on its own: club mode also needs every draft in 'stage' below.",
     "stage": {
-      "name": "s12",
+      "name": "s13",
       "plan": "supabase/tests/club090/stage_plan.txt",
       "drafts": [
         "supabase/migrations/0136_club_roles.sql",
@@ -56,7 +56,8 @@
         "supabase/migrations/0158_s11_internal_helper_grants.sql",
         "supabase/migrations/0159_coaching_platform.sql",
         "supabase/migrations/0160_coaching_chat_lifecycle.sql",
-        "supabase/migrations/0161_s12_internal_helper_grants.sql"
+        "supabase/migrations/0161_s12_internal_helper_grants.sql",
+        "supabase/migrations/0162_s13_internal_helper_grants.sql"
       ],
       "numbered": true,
       "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
@@ -195,32 +196,24 @@
             "draft": "supabase/drafts/0161_s12_internal_helper_grants.sql",
             "migration": "supabase/migrations/0161_s12_internal_helper_grants.sql",
             "sha256": "543a09e5f6341d9ca19f3c504aa8d3604339ae204f0864b054f9b16474cee16b"
+          },
+          {
+            "draft": "supabase/drafts/0162_s13_internal_helper_grants.sql",
+            "migration": "supabase/migrations/0162_s13_internal_helper_grants.sql",
+            "sha256": "a23472acfcbcb1e6df2777d204a1f6a90f999c5fc8fe69c95039ff29481e811d"
           }
         ],
-        "schema": "abcb258d2813450fd3e46e0cb181fd93",
+        "schema": "a48138f1247313a96b15eedefb9f1076",
         "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 96a4e98d (town catalogue; notifications.application_id and club_id): 2e41ca4c, equal to Main's backend-manifest-0154.json after_local_build.",
         "_schema_s10": "2e41ca4c07d3cf065fdbbdcc6bab1107",
-        "_schema_s11": "c36a051bf96d628685ab6358bbebdd45"
+        "_schema_s11": "c36a051bf96d628685ab6358bbebdd45",
+        "_schema_s12": "abcb258d2813450fd3e46e0cb181fd93"
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
-        "migration": "supabase/migrations/0161_s12_internal_helper_grants.sql",
+        "migration": "supabase/migrations/0162_s13_internal_helper_grants.sql",
         "internal": [
-          "claim_coach_emails(integer)",
-          "coach_app_email_queue()",
-          "coach_application_clean(jsonb)",
-          "coach_can_work(uuid)",
-          "coach_client_forget()",
-          "coaching_on_block()",
-          "coaching_on_closing()",
-          "coaching_on_suspension()",
-          "coaching_withdraw(uuid,boolean,boolean,text)",
-          "lesson_booking_cancelled()",
-          "lesson_booking_ok(uuid,uuid,tstzrange)",
-          "lesson_chat_members(uuid)",
-          "lesson_chat_open(uuid)",
-          "lesson_notify(uuid,text,text,uuid)",
-          "lesson_when(tstzrange)"
+          "coaches_block_guard()"
         ],
         "_s9_internal": [
           "club_name_key(text)",
@@ -252,14 +245,33 @@
           "club_app_notify_admins()",
           "push_send_tick()"
         ],
-        "_s11_migration": "supabase/migrations/0158_s11_internal_helper_grants.sql"
+        "_s11_migration": "supabase/migrations/0158_s11_internal_helper_grants.sql",
+        "_s12_internal": [
+          "claim_coach_emails(integer)",
+          "coach_app_email_queue()",
+          "coach_application_clean(jsonb)",
+          "coach_can_work(uuid)",
+          "coach_client_forget()",
+          "coaching_on_block()",
+          "coaching_on_closing()",
+          "coaching_on_suspension()",
+          "coaching_withdraw(uuid,boolean,boolean,text)",
+          "lesson_booking_cancelled()",
+          "lesson_booking_ok(uuid,uuid,tstzrange)",
+          "lesson_chat_members(uuid)",
+          "lesson_chat_open(uuid)",
+          "lesson_notify(uuid,text,text,uuid)",
+          "lesson_when(tstzrange)"
+        ],
+        "_s12_migration": "supabase/migrations/0161_s12_internal_helper_grants.sql"
       },
       "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable.",
       "_why_s9": "0150 (self-service club registration, review fixes folded in), 0151 (staff account deletion with ownership handover) and 0152 (their final permission hardening) are required by this app (Paul, 16 Dec).",
       "_hardening_s9": "16 Dec (s9): the final hardening is 0152 (proposal for Main): the 15 helpers that 0150 and 0151 add lose EXECUTE for public, anon and authenticated, service_role keeps it, and the strict closing check names all 285 client functions. 0149 (the s8 hardening, 18 helpers) stays reviewed in the middle. Reason: the stage rule (config/backendStage.js) is part of the installed builds' native fingerprint, so the rule cannot change in 0.9.0; the stage must end with a hardening in the frozen rule's form.",
       "_why_s10": "17 Dec (Paul's acceptance corrections, Main's fix/090-acceptance-1): 0154 (application corrections: verification optional, decision notices) and 0155 (its final hardening in 0153's form: exactly the 2 new server helpers). The 18 s9 helpers stay revoked by 0153 (kept in the middle, reviewed). Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
       "_why_s11": "18 Dec (Paul's overnight brief WS2-WS5; Main's #515 next/090-push 91102682, docs/club/090/backend-manifest-0156.json): 0156 push token possession hardening (P8f), 0157 push events and section saves (club application alerts to administrators, account category, set_club_location / set_club_hours, sender schedule), 0158 the stage's final hardening in 0155's form (exactly 2 helpers). The push update needs s11: the app saves club hours and location through 0157's own calls. Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
-      "_why_s12": "18 Dec (Main #516 next/090-coaching 3bb2a770, revised after Paul's WS1–WS3): 0159 coaching platform, 0160 lesson chat, Lessons preference, block/suspend/close lifecycle, search and public profile, lesson photos; 0161 final hardening (15 helpers). Schema cd28453e. Data only: mobile/config unchanged."
+      "_why_s12": "18 Dec (Main #516 next/090-coaching 3bb2a770, revised after Paul's WS1–WS3): 0159 coaching platform, 0160 lesson chat, Lessons preference, block/suspend/close lifecycle, search and public profile, lesson photos; 0161 final hardening (15 helpers). Schema cd28453e. Data only: mobile/config unchanged.",
+      "_why_s13": "19 Dec (security, Main's next/094-coach-guard 9da21cea, docs/club/090/backend-manifest-0162.json sha256 a23472ac…, schema a48138f1): 0162 in 0161's form: coaches_block_guard refuses a non-admin setting or changing coaches.independent_at (a new account could make itself an approved, listed coach by a direct API call), and revokes EXECUTE on exactly coaches_block_guard() from public, anon, authenticated; the strict closing check keeps s12's 326 client functions. No app change: the app never writes independent_at (coach/contract.ts saveCoachProfile, setListed)."
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",

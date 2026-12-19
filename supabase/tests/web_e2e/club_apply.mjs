@@ -62,10 +62,12 @@ try {
   for (const [name, vp] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
     const [c, p] = await ctx(null, vp);
     await go(p, "/");
-    const sw = p.getByTestId("audience-switch");
-    check(await sw.isVisible(), `K1 ${name}: the home page shows Player | Club Owner`);
-    check((await sw.getByRole("link", { name: "Player" }).getAttribute("aria-current")) === "page" && (await sw.getByRole("link", { name: "Club Owner" }).getAttribute("href")) === "/for-clubs",
-      `K1 ${name}: Player is the current side; Club Owner opens /for-clubs`);
+    // 19 Dec (Paul, approved): Home shows three equal role cards (role-selector) instead of the Player | Club Owner pill
+    const sw = p.getByTestId("role-selector");
+    check(await sw.isVisible(), `K1 ${name}: the home page shows Player / Coach / Club Owner`);
+    check((await p.getByTestId("role-player").getAttribute("aria-current")) === "page" && (await p.getByTestId("role-owner").getAttribute("href")) === "/for-clubs"
+      && (await p.getByTestId("role-coach").getAttribute("href")) === "/for-coaches",
+      `K1 ${name}: Player is the current side; Club Owner opens /for-clubs, Coach /for-coaches`);
     if (name === "desktop") check(await p.locator('header nav[aria-label="Main"] a[href="/for-clubs"]').isVisible(), "K1 desktop: For clubs in the top bar");
     await shot(p, `home-${name}`);
     await go(p, "/for-clubs"); await shot(p, `for-clubs-${name}`);

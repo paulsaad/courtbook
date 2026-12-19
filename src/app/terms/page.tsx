@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { LegalPage, Pending, Section } from "@/components/legal";
 import { COMMUNITY_RULES } from "@/lib/types";
-import { LEGAL_STATUS } from "@/lib/legal";
+import { CONTACT_EMAIL, LEGAL_STATUS } from "@/lib/legal";
 
 /**
  * M5: the terms of use. Public (no sign-in). Every unmarked rule below is one the website, apps and database already
@@ -19,8 +19,7 @@ export default function TermsPage() {
       path="/terms"
       title="Terms of use"
       intro={<p>
-        These terms apply when you use the MatchSlot website or app. MatchSlot is run by{" "}
-        <Pending kind="decision">[operator: Paul&apos;s full legal name; MatchSlot is run by him personally]</Pending>, of{" "}
+        These terms apply when you use the MatchSlot website or app. MatchSlot is run by Paul Saad personally, of{" "}
         <Pending kind="decision">[postal address]</Pending>. <Pending kind="legal">By creating an account or using MatchSlot,
         you agree to these terms.</Pending> How we handle your information is in the{" "}
         <Link href="/privacy" className="font-semibold text-turf">privacy policy</Link>.
@@ -49,8 +48,7 @@ export default function TermsPage() {
             upcoming bookings you can hold there, and how long before the start you can cancel free of charge (shown with
             the booking).</li>
           <li>You can cancel a booking until it starts. Once it has started, only the club can change or cancel it.</li>
-          <li>If you do not turn up, the club can record it.{" "}
-            <Pending kind="proposed">Repeatedly not turning up may lead to limits on booking.</Pending></li>
+          <li>If you do not turn up, the club can record it.</li>
           <li>A club can cancel a booking, for example for weather or maintenance.</li>
         </ul>
       </Section>
@@ -69,9 +67,12 @@ export default function TermsPage() {
       </Section>
 
       <Section id="moderation" title="When rules are broken">
-        <p>We review reports. We can hide a message, and suspend an account: a suspended account cannot post, join or
-          organise games or send messages until the suspension is lifted.{" "}
-          <Pending kind="decision">How quickly reports are reviewed.</Pending></p>
+        <p>Reports are reviewed by hand by MatchSlot&apos;s administrator. Reports about someone&apos;s safety, or about content
+          that may be unlawful, are looked at first. We cannot promise how quickly a report is reviewed; if it is urgent,
+          also write to <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf">{CONTACT_EMAIL}</a>, and if
+          someone is in danger, contact the emergency services first.</p>
+        <p>We can hide a message, and suspend an account: a suspended account cannot post, join or organise games or send
+          messages until the suspension is lifted.</p>
       </Section>
 
       <Section id="responsibility" title="Our responsibility">
@@ -87,10 +88,10 @@ export default function TermsPage() {
       </Section>
 
       <Section id="changes" title="Changes and law">
-        <p><Pending kind="proposed">If these terms change in a way that matters, we will tell you in the app before the
-          change takes effect.</Pending>{" "}
-          <Pending kind="decision">These terms are governed by the law of [jurisdiction], and its courts decide
-          disputes.</Pending></p>
+        <p>When we change these terms, we change the “Last updated” date at the top of this page. If a change matters, we
+          will also tell you before it takes effect, by email to the address on your account.{" "}
+          <Pending kind="legal">These terms are governed by the law of [to be confirmed with counsel], and its courts
+          decide disputes.</Pending></p>
       </Section>
     </LegalPage>
   );

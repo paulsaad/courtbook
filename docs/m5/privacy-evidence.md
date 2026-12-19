@@ -127,3 +127,12 @@ Ships with the next website deployment that goes with the native build (not with
 | terms | In-app payment, fee and refund terms | decision (payments phase) |
 | terms | Report review time | decision (moderator routine) |
 | terms | Liability wording | legal |
+
+## 19 Dec (Paul's decisions D1, D4–D6, P1–P3; Main)
+- **Operator:** "MatchSlot is run by Paul Saad personally" (D1). The postal address stays marked (D2). The governing law is marked for counsel, not as Paul's decision (D3).
+- **Contact (D6):** `CONTACT_EMAIL` is `matchslot.contact@gmail.com` everywhere on the website, including the two "account suspended" messages. It needs no DNS. The app's own copy (`mobile/lib/brand.ts`) belongs to Aux.
+- **Reports (D4):** reviewed by hand; safety and possibly unlawful content first; no response time promised.
+- **Retention (D5):** only periods the 15-minute worker enforces are stated: phone record 90 days without a check-in and delivery records 7 days (0135 `push_maintenance`); booking-note text 400 days (0141 `club_retention_maintenance`). Everything else says plainly that no period is set yet. `legal.test.tsx` ties each stated period to the code.
+- **P1:** the no-show booking limit is removed; it does not exist.
+- **P2:** changes are announced by updating the "Last updated" date and, for a change that matters, by email. This is a manual process, because no in-app announcement exists.
+- **P3:** an under-18 account is closed. The admin closing and suspension tools exist.

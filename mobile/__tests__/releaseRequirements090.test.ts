@@ -44,14 +44,16 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     const after = ["supabase/migrations/0150_club_applications.sql", "supabase/migrations/0151_staff_account_deletion.sql", "supabase/migrations/0152_club_reports_policy.sql", "supabase/migrations/0153_s9_internal_helper_grants.sql",
       "supabase/migrations/0154_club_application_corrections.sql", "supabase/migrations/0155_s10_internal_helper_grants.sql",
       "supabase/migrations/0156_push_confirm_disabled_row.sql", "supabase/migrations/0157_push_events_and_section_saves.sql", "supabase/migrations/0158_s11_internal_helper_grants.sql",
-      "supabase/migrations/0159_coaching_platform.sql", "supabase/migrations/0160_coaching_chat_lifecycle.sql", "supabase/migrations/0161_s12_internal_helper_grants.sql"];
-    expect(req.backend.stage.name).toBe("s12");   // coaching candidate: s11 + 0159 + 0160 (Main's #516)
+      "supabase/migrations/0159_coaching_platform.sql", "supabase/migrations/0160_coaching_chat_lifecycle.sql", "supabase/migrations/0161_s12_internal_helper_grants.sql",
+      "supabase/migrations/0162_s13_internal_helper_grants.sql"];
+    expect(req.backend.stage.name).toBe("s13");   // 19 Dec: s12 + 0162 (coach independence guard, Main's 9da21cea); s12 = s11 + 0159–0161 (#516)
     // s11 (push candidate) = s10 + 0156 + 0157 + 0158 (Main's #515)
     expect(req.backend.stage.drafts).toEqual([...s8.map(rs.path), ...after]);
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
     expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");
     for (const f of [...s8.map(rs.path), ...after]) expect(fs.existsSync(path.join(root, "..", f))).toBe(true);
-    expect(req.backend.stage.reviewed.schema).toBe("abcb258d2813450fd3e46e0cb181fd93");   // s12 (Main #516 3bb2a770); s11 26da266c, s10 2e41ca4c
+    expect(req.backend.stage.reviewed.schema).toBe("a48138f1247313a96b15eedefb9f1076");   // s13 (Main 9da21cea, backend-manifest-0162); s12 abcb258d, s11 26da266c, s10 2e41ca4c
+    expect(req.backend.stage.reviewed._schema_s12).toBe("abcb258d2813450fd3e46e0cb181fd93");
   });
 
   it("the contract is Main's 0.9.0 backend (#423 and its successors up to #467 club/090-c9), never #374's 0.8.0 commit", () => {
