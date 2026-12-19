@@ -86,8 +86,8 @@ export default function ClubEssentials({ slug, clubName, timezone, courts, sport
         </ul>
         {next && next.length > 0 && (
           <div>
-            <p className="text-sm font-semibold">Next free times <span className="font-normal text-muted">· {minMinutes} min, tap to choose</span></p>
-            <ul className="mt-1.5 flex gap-1.5 overflow-x-auto pb-1" aria-label="Next free times">
+            <p className="text-sm font-semibold">Next available times <span className="font-normal text-muted">· {minMinutes} min, tap to choose</span></p>
+            <ul className="mt-1.5 flex gap-1.5 overflow-x-auto pb-1" aria-label="Next available times">
               {next.map((n) => (
                 <li key={n.court_id + n.start_at} className="shrink-0">
                   <Link href={`/club/${slug}?at=${encodeURIComponent(n.start_at)}&court=${n.court_id}&dur=${minMinutes}`}

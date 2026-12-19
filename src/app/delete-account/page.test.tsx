@@ -22,7 +22,7 @@ describe("public account-deletion page (M2)", () => {
   it("explains both ways to ask and what is kept", () => {
     const { container } = render(<DeleteAccountInfo />);
     expect(container.textContent).toMatch(/Delete my account/);
-    expect(container.textContent).toMatch(/support@matchslot\.app/);
+    expect(container.textContent).toMatch(/matchslot\.contact@gmail\.com/);
     expect(container.textContent).toMatch(/Kept without your name/);
   });
 });
@@ -35,7 +35,7 @@ describe("on the legal-only site (Paul, 16 Dec)", () => {
       const { container, getByTestId } = render(<DeleteAccountInfo />);
       expect(container.querySelector('a[href="/profile"]')).toBeNull();
       expect(getByTestId("legal-only-delete").textContent).toMatch(/MatchSlot app/);
-      expect(container.textContent).toMatch(/support@matchslot\.app/);
+      expect(container.textContent).toMatch(/matchslot\.contact@gmail\.com/);
     } finally { if (prev === undefined) delete process.env.NEXT_PUBLIC_SITE_SURFACE; else process.env.NEXT_PUBLIC_SITE_SURFACE = prev; }
     cleanup();
     const { container } = render(<DeleteAccountInfo />);
