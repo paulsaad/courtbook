@@ -1,0 +1,46 @@
+# MatchSlot — guide for closed-test testers (Android)
+
+MatchSlot lets you book sports courts, find a game with other players and find a coach. This is a **test version**: the
+clubs, coaches and games you see are **test data**, nothing you book is real and nobody will charge you. Times are
+shown in **Lebanon time** (the clubs are in North Lebanon).
+
+## 1. Install
+1. Open the **invitation link** you received, signed in with the Google account you gave for this test.
+2. Tap **Become a tester** (or **Accept invitation**), then **Download it on Google Play**.
+3. On Google Play, install **MatchSlot: Book Courts & Play** and open it.
+   If Google Play says the app isn't available, wait 30 minutes after accepting and try again.
+
+## 2. Create your account
+1. Tap **Profile → Sign in**.
+2. Choose **Continue with Google**, or type your email and tap **Email me a code**, then type the code from the email.
+   (No code after 2 minutes? Check spam, then try **Continue with Google**.)
+3. Confirm that you are **18 or over**, and accept the community rules when asked.
+4. In **Profile**, add your first name. Adding a photo is optional.
+
+## 3. Book a court
+1. Tap **Courts**, then **Cedars Sports Club (demo)**.
+2. On the **Book** tab, pick a day and a free time, then tap **Reserve: you pay at the club**.
+   You pay nothing in the app.
+3. Your booking appears under **Bookings**. Open it and tap **Cancel booking** (please cancel the bookings you make).
+
+## 4. Find a game
+1. Tap **Games**. Open a game that has a free place and tap **Ask to join** (or **Join**).
+2. Open the game's chat and send a short message.
+3. Optional: from one of your bookings, post a game for others.
+
+## 5. Find a coach
+1. On **Home**, tap **Find a coach**.
+2. Choose a sport, open a coach's page and look at their lessons and prices.
+
+## 6. Report a problem
+- **In the app:** **Profile → Help & Feedback → Report an app problem**: say what you did, what you expected and what
+  happened. The app adds your phone model and app version.
+- **Someone's behaviour:** **Report message** in the chat, or **Report this game** on the game.
+- If you can't open the app, use the test platform's bug form, with screenshots.
+
+## Please do not
+- enter real personal details beyond your name and email, or a real phone number;
+- upload photos of other people;
+- use the test to contact real clubs.
+
+When the test ends you can delete your account: **Profile → Delete my account**.
