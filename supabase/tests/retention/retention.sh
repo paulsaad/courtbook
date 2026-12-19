@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Draft 0162 retention (19 Dec, D5) on a copy of club090 (s9) with s10–s12 (0154–0161) and the draft applied. Data from
+# Draft 0163 retention (19 Dec, D5) on a copy of club090 (s9) with s10–s12 (0154–0161) and the draft applied. Data from
 # the demo-093 fixture (local mode), then aged by 400 days, then the fixture's refresh adds fresh items next to it.
 #   T1 every rule ships with days NULL: the purge changes nothing
 #   T2 days = 365 everywhere: old lesson chat, game chat, read notices and lessons go; fresh ones stay; unread notices stay;
@@ -16,7 +16,7 @@ $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T t
 [ -n "${KEEP:-}" ] || trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 db "create schema if not exists extensions; alter extension pgcrypto set schema extensions" >/dev/null
-for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[01]_*.sql supabase/drafts/093-retention/0162_retention_rules.sql; do
+for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-2]_*.sql supabase/drafts/093-retention/0163_retention_rules.sql; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/ret.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/ret.err; exit 2; }
 done
 pass=0; fail=0; ok() { echo "PASS $1"; pass=$((pass+1)); }; no() { echo "FAIL $1"; fail=$((fail+1)); }
