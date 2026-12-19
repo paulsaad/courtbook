@@ -17,13 +17,14 @@ describe("profile photo while uploads are switched off (0.9.0 default)", () => {
     const { container } = render(<ProfilePhoto userId="u" initials="RH" approved={null} />);
     expect(screen.getByTestId("photo-unavailable").textContent).toBe(PHOTO_UNAVAILABLE);
     expect(PHOTO_UNAVAILABLE).toBe("Profile photos are not available yet.");
-    expect(screen.queryByText("Add a photo")).toBeNull();
+    expect(screen.queryByText("Add photo")).toBeNull();
+    expect(screen.queryByTestId("photo-first")).toBeNull();   // no consent lines while uploads are off
     expect(container.textContent).toContain("RH");
     expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toEqual([PHOTO_UNAVAILABLE]);   // that line only
   });
   it("a photo already there (before a pause) can still be removed; no Change photo", () => {
     render(<ProfilePhoto userId="u" initials="RH" approved={3} />);
-    expect(screen.getByText("Remove")).toBeTruthy();
+    expect(screen.getByText("Remove photo")).toBeTruthy();
     expect(screen.queryByText("Change photo")).toBeNull();
     expect(screen.queryByTestId("photo-unavailable")).toBeNull();
   });

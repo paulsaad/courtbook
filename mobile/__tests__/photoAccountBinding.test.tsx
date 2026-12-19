@@ -210,46 +210,33 @@ describe("the one-time photo rules", () => {
   beforeEach(() => mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo" ? { data: [{ state: "approved", approved_version: 5, pending_version: null, declined_version: null, declined_at: null }], error: null } : { data: null, error: null })));
   type Btn = { text: string; onPress?: () => Promise<void> | void };
   const rulesAnswer = () => up({ send: jest.fn(async () => ({ status: 403, body: { error: "Please accept the photo rules first." } })) });
-  it("403 rules: the rules are shown; I agree records them once and asks to choose again; nothing re-sent", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  it("403 rules (18 Dec photo UX): the two short lines ('By adding a photo, you agree to our Photo rules.') appear above Add photo, no dialog; the next tap records them once and sends again", async () => {
+    const alert = jest.spyOn(Alert, "alert");
     const d = rulesAnswer();
     const rulesRpc = jest.fn(async () => ({ error: null }));
     await render(<QueryClientProvider client={qc()}><ProfilePhotoActions userId="A" pick={async () => file} deps={() => d} cleanup={jest.fn()} rulesRpc={rulesRpc} /></QueryClientProvider>);
     await fireEvent.press(await screen.findByTestId("photo-choose"));
-    await waitFor(() => expect(alert).toHaveBeenCalledWith(PHOTO_TEXT.rulesTitle, expect.stringContaining(PHOTO_TEXT.rulesNotAllowed), expect.any(Array)));
-    const agree = (alert.mock.calls.at(-1)![2] as Btn[]).find((b) => b.text === PHOTO_TEXT.rulesAgree)!;
-    await act(async () => { await agree.onPress!(); });
-    expect(rulesRpc).toHaveBeenCalledTimes(1);
-    expect(rulesRpc).toHaveBeenCalledWith("accept_photo_rules");
-    expect(await screen.findByText(PHOTO_TEXT.rulesAccepted)).toBeTruthy();
-    expect(d.send).toHaveBeenCalledTimes(1);
-    alert.mockRestore();
-  });
-  it("Not now: nothing recorded; the reason stays on screen", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    const rulesRpc = jest.fn(async () => ({ error: null }));
-    await render(<QueryClientProvider client={qc()}><ProfilePhotoActions userId="A" pick={async () => file} deps={() => rulesAnswer()} cleanup={jest.fn()} rulesRpc={rulesRpc} /></QueryClientProvider>);
-    await fireEvent.press(await screen.findByTestId("photo-choose"));
-    await waitFor(() => expect(alert).toHaveBeenCalled());
-    const notNow = (alert.mock.calls.at(-1)![2] as Btn[]).find((b) => b.text === PHOTO_TEXT.rulesNotNow)!;
-    await act(async () => { notNow.onPress!(); });
-    expect(rulesRpc).not.toHaveBeenCalled();
     expect(await screen.findByText(PHOTO_TEXT.rulesRequired)).toBeTruthy();
+    expect(await screen.findByTestId("photo-rules-line")).toBeTruthy();
+    expect(rulesRpc).not.toHaveBeenCalled();
+    expect(d.send).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByTestId("photo-choose"));
+    await waitFor(() => expect(rulesRpc).toHaveBeenCalledTimes(1));
+    expect(rulesRpc).toHaveBeenCalledWith("accept_photo_rules");
+    await waitFor(() => expect(d.send).toHaveBeenCalledTimes(2));
+    expect(alert).not.toHaveBeenCalled();
     alert.mockRestore();
   });
-  it("another account signed in before I agree: nothing is recorded for anyone", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  it("the rules line belongs to its account: after another account signs in, nothing is shown or recorded for it", async () => {
     const rulesRpc = jest.fn(async () => ({ error: null }));
     const client = qc();
     const view = await render(<QueryClientProvider client={client}><ProfilePhotoActions userId="A" pick={async () => file} deps={() => rulesAnswer()} cleanup={jest.fn()} rulesRpc={rulesRpc} /></QueryClientProvider>);
     await fireEvent.press(await screen.findByTestId("photo-choose"));
-    await waitFor(() => expect(alert).toHaveBeenCalled());
-    const agree = (alert.mock.calls.at(-1)![2] as Btn[]).find((b) => b.text === PHOTO_TEXT.rulesAgree)!;
+    expect(await screen.findByTestId("photo-rules-line")).toBeTruthy();
     signInAs("B");
-    await view.rerender(<QueryClientProvider client={client}><ProfilePhotoActions userId="B" pick={jest.fn()} deps={() => up()} cleanup={jest.fn()} rulesRpc={rulesRpc} /></QueryClientProvider>);
-    await act(async () => { await agree.onPress!(); });
+    await view.rerender(<QueryClientProvider client={client}><ProfilePhotoActions userId="B" pick={jest.fn()} deps={() => up()} cleanup={jest.fn()} rulesRpc={rulesRpc} rulesAccepted={async () => true} /></QueryClientProvider>);
+    await waitFor(() => expect(screen.queryByTestId("photo-rules-line")).toBeNull());
+    expect(screen.queryByText(PHOTO_TEXT.rulesRequired)).toBeNull();
     expect(rulesRpc).not.toHaveBeenCalled();
-    expect(screen.queryByText(PHOTO_TEXT.rulesAccepted)).toBeNull();
-    alert.mockRestore();
   });
 });

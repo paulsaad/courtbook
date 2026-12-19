@@ -175,7 +175,7 @@ export default function Home() {
       <View style={styles.actions}>
         <ActionTile testID="home-find-court" icon="court" title="Book a court" label="Find a court" onPress={() => router.navigate("/courts")} />
         <ActionTile testID="home-find-game" icon="players" title="Find a game" label="Find a game" onPress={() => router.navigate("/games")} />
-        <ActionTile testID="home-coaches" icon="coach" title="Find a coach" label="Find a coach. Coaches at the clubs, with their prices" onPress={() => router.push("/coaches")} />
+        <ActionTile testID="home-coaches" icon="coach" title="Find a coach" label="Find a coach. Search coaches by sport, level, town and price" onPress={() => router.push("/coaches")} />
       </View>
 
       <View style={styles.freeToday} testID="home-free-today">
