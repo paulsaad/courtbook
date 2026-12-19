@@ -1,12 +1,12 @@
 # Final submission checklists — Android closed testing (99tests, 15 testers) and iOS TestFlight
 
-**Build source:** `release/closedtest`, today `46adeeb8`. The successor `dd721601` (46adeeb8 + R14, staging 0162) is
-pending Main's acceptance; it moves only on Paul's separate GO. Fingerprints (both): Android `d86296ce…`, iOS `25230d0e…`.
+**Build source:** `release/closedtest` = `dd721601` (46adeeb8 + R14, staging 0162; Main ACCEPT, moved on Paul's GO
+19 Dec, CI green). Fingerprints (both): Android `d86296ce…`, iOS `25230d0e…`.
 Every box is ticked by the person named. Nothing here is done before Paul's GO for that step.
 
 ## A. Before any build (shared)
-- [ ] Main: verdict ACCEPT on `dd721601` (#517)
-- [ ] Paul GO: `release/closedtest` 46adeeb8 → dd721601 (fast-forward) — Aux pushes, CI green
+- [x] Main: verdict ACCEPT on `dd721601` (#517, 19 Dec)
+- [x] Paul GO: `release/closedtest` 46adeeb8 → dd721601 (fast-forward, 19 Dec) — fingerprints unchanged, CI green
 - [ ] Main: "legal pages ready" (privacy, terms, delete-account final, live at matchslot.app, gate output 3 × ready)
 - [ ] Paul GO: checks-only android + ios — Aux dispatches, Paul approves `eas` ×2, every step green
 - [ ] Main: ct-094 test clubs created (Paul's GO) and `ct_094_verify` PASS; `demo_093_refresh` current
@@ -26,12 +26,12 @@ Every box is ticked by the person named. Nothing here is done before Paul's GO f
 **Testers and track**
 - [ ] Testing → Closed testing → **Create track** `99tests`
 - [ ] Testers tab → **Create email list** `99tests` → paste the 15 Google-account emails 99tests sends (one per line) → Save
-- [ ] Countries/regions: add **every country of the 15 testers** (ask 99tests for the list) and Lebanon
+- [ ] Countries/regions: **India** (all 15 testers are in India) and Lebanon
 - [ ] Create new release → upload the `.aab` (first time: accept Play App Signing) → name `CLOSED TEST staging - do not promote`
       → notes "Test version. Test data only." → **Review release → Start rollout to Closed testing**
 - [ ] Publishing overview → **Send changes for review**. Wait for approval (hours to a few days)
 - [ ] After approval: Testers tab → **Copy link** (opt-in URL) → send it to 99tests with section C
-- [ ] 15 testers ≥ 12 required; keep them opted in **14 consecutive days** if this account will later apply for production
+- [ ] 15 testers ≥ 12 required; they stay opted in and **actively use the app for 14 consecutive days** (Paul's rule; also what Google expects before a production application)
 
 ## C. Onboarding message for the 15 testers (send with the opt-in link)
 > **MatchSlot — closed test (Android)**
@@ -43,24 +43,29 @@ Every box is ticked by the person named. Nothing here is done before Paul's GO f
 > 2. Open the app → **Profile → Sign in** → **Continue with Google** (a note that the app is "in testing" is expected),
 >    or type your email → **Email me a code**. Please sign up at different times of day, not all at once.
 > 3. Confirm you are 18 or over; accept the community rules; add your first name in Profile.
-> 4. Do the **booking test** below, then explore: **Games** (join a game, use its chat), **Home → Find a coach**
->    (coaches can be viewed, not contacted).
-> 5. Report problems: **Profile → Help & Feedback → Report an app problem** (what you did, expected, got), plus the
+> 4. Do the **booking test** below on day 1. Then **use MatchSlot actively throughout the 14-day test**, not just
+>    once: book and cancel courts, join games and use their chat, browse **Home → Find a coach** (coaches can be
+>    viewed, not contacted), and report what you find. Please open the app on most days.
+> 5. **Use only the test data:** clubs with "(test)" in the name, their games and the listed test coaches.
+> 6. Report problems: **Profile → Help & Feedback → Report an app problem** (what you did, expected, got), plus the
 >    test platform's bug form with screenshots.
+> **Screenshots and recordings must not show personal information, passwords or sign-in codes**: crop or blur
+> them first (your email, phone number, notifications from other apps).
 > Do not enter real personal details beyond name and email, or upload photos of other people.
-> At the end: **Profile → Delete my account**.
+> **Do not delete your account until we confirm the test has ended**; we will tell you when (then: **Profile →
+> Delete my account**).
 
 ## D. Booking and cancellation test (each tester, ~10 minutes)
 | # | Do | Expected |
 |---|---|---|
-| B1 | **Courts** → open any club with "(test)" in its name → **Book** tab | Day strip; free times shown |
+| B1 | **Courts** → open a club with "(test)" in its name (only test clubs) → **Book** tab | Day strip; free times shown |
 | B2 | Pick a day 2+ days ahead and a free time → **Reserve: you pay at the club** | "Confirmed"; nothing to pay in the app |
 | B3 | **Bookings** | The booking is listed with club, court, day and time (Lebanon time) |
 | B4 | Back on the club's Book tab, same day | That time is no longer offered as free |
 | B5 | Open the booking → **Cancel booking** → confirm | Cancelled; it leaves upcoming Bookings |
 | B6 | Club's Book tab again | The time is free again |
-| B7 (pairs, optional) | Two testers pick the **same** free time and tap Reserve together | One gets "Confirmed", the other "That slot was just taken." Never both |
-Report any step that differs, with the club name, day and time.
+| B7 (pairs, optional) | Two testers pick the **same** free time at the same "(test)" club and tap Reserve together | One gets "Confirmed", the other "That slot was just taken." Never both. **The tester who got "Confirmed" then cancels it** (B5) |
+Report any step that differs, with the club name, day and time. Repeat bookings and cancellations on other days during the 14 days.
 
 ## E. iOS — TestFlight (Paul)
 - [ ] EAS Submit from Windows (RELEASE-PROCEDURE §C): select the iOS build Aux posts; **reuse** the existing ASC API key
