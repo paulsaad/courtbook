@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { photoUrl } from "@/lib/playerPhoto/shared";
+import { announceMyPhoto } from "@/lib/playerPhoto/myPhotoEvent";
 import { type Decoded, type Square, decodePhoto, encodeSquare } from "@/lib/playerPhoto/crop";
 import { UPLOAD_MAX } from "@/lib/playerPhoto/shrink";
 import { createClient } from "@/lib/supabase/client";
@@ -119,7 +120,7 @@ export default function ProfilePhoto({ userId, initials, approved: approved0, pe
       }
       setDeclined(null);
       if (json.state === "pending") setPending(json.version);
-      else { setApproved(json.version); setPending(null); setLocal(URL.createObjectURL(blob)); setSaid(PHOTO_TEXT.saved); }
+      else { setApproved(json.version); setPending(null); setLocal(URL.createObjectURL(blob)); setSaid(PHOTO_TEXT.saved); announceMyPhoto({ userId: who, version: json.version }); }
     } catch {
       if (current(who)) setError(PHOTO_TEXT.offline);
     } finally {
@@ -139,7 +140,7 @@ export default function ProfilePhoto({ userId, initials, approved: approved0, pe
       const json = await res.json().catch(() => ({}));
       if (!current(who)) return;
       if (!res.ok) { setError(typeof json.error === "string" ? json.error : PHOTO_TEXT.removeFailed); return; }
-      setApproved(null); setPending(null); setDeclined(null); setLocal(null); setSaid(PHOTO_TEXT.removed);
+      setApproved(null); setPending(null); setDeclined(null); setLocal(null); setSaid(PHOTO_TEXT.removed); announceMyPhoto({ userId: who, version: null });
     } catch {
       if (current(who)) setError(PHOTO_TEXT.offline);
     } finally {
