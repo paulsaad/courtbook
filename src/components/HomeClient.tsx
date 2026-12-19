@@ -83,18 +83,19 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
                 moves under them instead of beside them, so nothing overlaps */}
             <div className="min-h-[64px] pr-[112px] max-[359px]:pr-0 max-[359px]:pt-[52px] lg:hidden"><HomeLockup /></div>
             {/* 19 Dec (Paul): a smaller headline and the three roles, equally prominent, before the search */}
-            {/* on a phone the lockup above already says FIND • BOOK • PLAY: the heading is for screen readers there */}
+            {/* on a phone the lockup above already says FIND • BOOK • PLAY: the heading is for screen readers there. Below
+                360 px the area button takes its own full row under the search (WS3, 19 Dec: no half-empty second row) */}
             <h1 className="text-center font-semibold leading-tight tracking-[-0.015em] max-lg:sr-only lg:text-[32px]">Find. Book. Play.</h1>
             <RoleSelector current="player" />
             <div className="flex flex-wrap items-center gap-1.5 rounded-[14px] border border-grid bg-white p-1.5 text-ink shadow-[var(--shadow-card)]">
               <form role="search" onSubmit={(e) => { e.preventDefault(); window.location.href = `/courts?q=${encodeURIComponent(q.trim())}`; }} className="flex min-w-[9rem] flex-1 items-center gap-2 pl-2">
                 <IconSearch size={20} className="shrink-0 text-subtle" />
-                <input name="q" aria-label="Search clubs or towns" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Club or town" className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-subtle" />
+                <input name="q" dir="auto" aria-label="Search clubs or towns" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Club or town" className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-subtle" />
                 <button className="hidden h-11 rounded-[14px] bg-turf px-6 text-[15px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf lg:block">Search</button>
               </form>
               <AreaPicker areas={areas} value={{ gov: prefs.gov, district: prefs.district }} onChange={(a) => update({ ...prefs, gov: a.gov, district: a.district, town: null, townName: null })}
                 trigger={(open, label) => (
-                  <button type="button" onClick={open} aria-label={`Area: ${prefs.townName ?? label}. Change`} className="ml-auto flex h-11 max-w-full shrink-0 items-center gap-1.5 rounded-[10px] border border-grid bg-surface-2 px-3 text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-turf">
+                  <button type="button" onClick={open} aria-label={`Area: ${prefs.townName ?? label}. Change`} className="ml-auto flex h-11 max-w-full shrink-0 items-center gap-1.5 rounded-[10px] max-[359px]:ml-0 max-[359px]:w-full border border-grid bg-surface-2 px-3 text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-turf">
                     <IconPin size={18} filled className="shrink-0 text-cedar" /><span className="truncate">{prefs.townName ?? label}</span><IconChevronDown size={16} className="shrink-0 text-turf" />
                   </button>
                 )} />

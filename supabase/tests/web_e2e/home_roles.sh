@@ -32,6 +32,7 @@ import sharp from "sharp";
 const cur = await sharp({ create: { width: 256, height: 256, channels: 3, background: "#2f6f5a" } }).composite([{ input: Buffer.from("<svg width=\"256\" height=\"256\"><circle cx=\"128\" cy=\"100\" r=\"46\" fill=\"#e3f3ea\"/><rect x=\"58\" y=\"160\" width=\"140\" height=\"96\" rx=\"48\" fill=\"#e3f3ea\"/></svg>"), top: 0, left: 0 }]).webp({ quality: 80 }).toBuffer();
 process.stdout.write(cur.toString("hex"));' > /tmp/courtbook-api/current.hex || { echo "test photo failed"; exit 2; }
 P=e2e00000-0000-4000-8000-000000000002
+PA=e2e00000-0000-4000-8000-000000000009
 $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 <<SQL >/dev/null || { echo "fixtures failed"; exit 2; }
 insert into auth.users (id, email) values ('$P', 'player@e2e.test');
 update profiles set name = 'Paul Tester', phone = '+96170000002' where id = '$P';
@@ -40,6 +41,18 @@ select set_config('request.jwt.claim.sub', '', false);
 insert into app_settings (key, value) values ('photo_uploads_paused', 'off') on conflict (key) do update set value = 'off';
 update profiles set photo_rules_accepted_at = now() where id = '$P';
 select publish_player_photo('$P', claim_photo_screening('$P'), decode('$(cat /tmp/courtbook-api/current.hex)', 'hex'), 256, 256);
+-- WS3 (19 Dec): an upcoming booking for the player (two days ahead, at the desk), and an Arabic-named player without a
+-- photo; Batroun's name gets Arabic as well (scratch copy only)
+insert into bookings (club_id, court_id, player_id, status, source, start_at, end_at, price_usd, fee_usd, created_by)
+select c.id, k.id, '$P', 'confirmed', 'staff',
+       (((now() at time zone 'Asia/Beirut')::date + 2) + time '19:00') at time zone 'Asia/Beirut',
+       (((now() at time zone 'Asia/Beirut')::date + 2) + time '20:00') at time zone 'Asia/Beirut', 30, 0, '$P'
+from clubs c join courts k on k.club_id = c.id where c.slug = 'batroun' order by k.name limit 1;
+insert into auth.users (id, email) values ('$PA', 'arabic@e2e.test');
+update profiles set name = 'رنا حداد', phone = '+96170000009' where id = '$PA';
+select set_config('request.jwt.claim.sub', '$PA', false), confirm_age(true, 'web');
+select set_config('request.jwt.claim.sub', '', false);
+update clubs set name = 'نادي البترون Batroun Padel' where slug = 'batroun';
 SQL
 ANON=$(node --input-type=module -e 'import { ANON_KEY } from "./supabase/tests/api/lib.mjs"; process.stdout.write(ANON_KEY)')
 SERVICE=$(node --input-type=module -e 'import { jwt } from "./supabase/tests/api/lib.mjs"; process.stdout.write(jwt({ role: "service_role" }))')
@@ -51,5 +64,5 @@ curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/" && { echo "port $POR
 (cd "$WEB_DIR" && exec node node_modules/next/dist/bin/next start -H 127.0.0.1 -p "$PORT") >/tmp/courtbook-api/web-roles.log 2>&1 &
 WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
-export WEB_URL=http://localhost:$PORT PLAYER=$P
+export WEB_URL=http://localhost:$PORT PLAYER=$P ARABIC_PLAYER=$PA
 node supabase/tests/web_e2e/home_roles.mjs
