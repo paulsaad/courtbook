@@ -86,6 +86,15 @@ jobs:
       - name: Stage s9 build (club090)
         env: { PSQL: "sudo -u postgres psql" }
         run: S9=1 bash supabase/tests/club090/build.sh club090 > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+      - name: Coaching suite K1-K35 at 0161 (registration, approval, search, clients, lessons, overlaps, payments, attendance, chat, access), with 3 controls
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/coaching/coaching.sh
+          for c in noexcl nocap leaky; do
+            if CONTROL=$c bash supabase/tests/coaching/coaching.sh > /tmp/control-$c.log 2>&1; then echo "::error::control $c did not make the suite fail"; exit 1; fi
+            { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
+            echo "control $c: fails as it must"
+          done
       - name: CLI dump rehearsal at 0158, 0159, 0160, 0161 (default mode reproduces #38; --keep-comments restores equal)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash supabase/tests/ops/cli_dump_rehearsal.sh 2>/tmp/dump-warnings.log
