@@ -20,11 +20,13 @@ import type { Variant } from "./variant";
  *   may no longer see (block, game over 30 days, account closed) disappears at the next read.
  * - Removing my photo: remove_player_photo(), as me.
  * - Uploading: only the website route can write (set_player_photo is server-only: it decodes, re-encodes to a
- *   256 px WebP and strips EXIF and location). The app shrinks the picked image on the phone first (≤ 1024 px JPEG)
+ *   256 px WebP and strips EXIF and location). The app shrinks the picked image on the phone first (≤ 640 px JPEG)
  *   to keep uploads small; the route enforces 4 MB, 10 attempts an hour, closed and suspended accounts.
  */
 export const PHOTO_SERVER: Record<Variant, string> = DELETION_SERVER;   // the website the app already talks to, per app
-export const SHRINK_TO = 1024;
+// 18 Dec (photo UX, speed): 640 px. The server screens a copy of at most 640 px and stores 256 px
+// (src/app/api/player-photo/route.ts), so anything larger is sent for nothing: 640² is 39 % of 1024²'s pixels.
+export const SHRINK_TO = 640;
 export const MAX_UPLOAD = 4 * 1024 * 1024;
 
 export const PHOTO_TEXT = {
@@ -35,14 +37,14 @@ export const PHOTO_TEXT = {
   opening: "Opening your photos…",
   preparing: "Preparing your photo… not saved yet",
   uploading: "Sending your photo… not saved yet",
-  removing: "Removing your photo…",
+  removing: "Removing…",
   openAdd: "Profile photo. Add a photo",
   openChange: "Profile photo. Change or remove your photo",
   add: "Add photo",
   change: "Change photo",
   remove: "Remove photo",
   removeTitle: "Remove your photo?",
-  removeBody: "Players in your games will see your initials instead.",
+  removeBody: "Others will see your initials instead.",
   who: "Optional. Only you and the players in your games can see it.",   // the website's wording (#191), before pre-approval
   // pre-approval (0111, #198): the website's exact texts (PHOTO_TEXT in src/app/profile/ProfilePhoto.tsx)
   // review of #194, round 3: never publish without moderation; a server without pre-approval (0111) takes no uploads
@@ -50,14 +52,16 @@ export const PHOTO_TEXT = {
   whoChecked: "Optional. New photos are checked by our team first. Only you and the players in your games can see your photo.",
   pending: "Waiting for approval. Other players see your current photo, or your initials, until then.",
   declined: "Your new photo wasn't approved. You can choose another one.",
-  offline: "You're offline. Connect and try again.",
-  tooLarge: "That photo is too large. Pick a smaller one.",
+  offline: "You're offline. Try again when you're connected.",
+  tooLarge: "That photo is too large. Try another one.",
   // texts follow Main's contract (docs/profile-photo/API.md, #189); HEIC is never sent: the phone re-encodes to JPEG
-  notImage: "That file is not a photo we can read. Try a JPEG, PNG or WebP.",
+  notImage: "We can't open that photo. Try another one.",
   noFile: "Choose a photo to upload.",
-  unconfirmed: "We couldn't confirm whether your new photo was saved. Check your profile again in a moment.",
-  prepareFailed: "That photo couldn't be prepared. Try another one.",
-  tooMany: "You've changed your photo many times in the last hour. Try again later.",
+  unconfirmed: "We're not sure your photo was saved. Check again in a moment.",
+  prepareFailed: "We can't open that photo. Try another one.",
+  tooMany: "Too many changes in the last hour. Try again later.",
+  // 18 Dec (photo UX): the route's sentences (paused, screening, daily cap) are the website's and the app's, one source
+  // (src/app/api/player-photo/route.ts; photo0117Compat reads them); shortening them is Main's change there.
   // the route's 503 (uploads paused by the moderators' recovery switch, or not configured): nothing was stored
   paused: "New photos are paused for now. Your current photo hasn't changed. Please try again later.",
   // #254 contract (docs/profile-photo/API-CONTRACT.md): the three 503s are told apart by their sentence; each is shown
@@ -74,15 +78,21 @@ export const PHOTO_TEXT = {
   rulesAgree: "I agree",
   rulesNotNow: "Not now",
   rulesAccepted: "Thanks. Choose your photo again to upload it.",
-  rulesFailed: "We couldn't save your answer. Try again.",
+  // 18 Dec (photo UX, Paul's wording): two short lines above "Add photo" on the first photo; "Photo rules" is a link to the
+  // full rules. Tapping Add photo records the agreement (accept_photo_rules) before the picker opens: no dialog.
+  firstLine: "Use a photo suitable for everyone to see.",
+  consentLead: "By adding a photo, you agree to our ",
+  fullRules: "Photo rules",
+  saving: "Saving…",
+  rulesFailed: "Something went wrong. Try again.",
   closed: "This account can't change its photo.",
   signedOut: "Sign in again, then try once more.",
-  failed: "Your photo couldn't be saved. Your previous photo is unchanged. Try again.",
+  failed: "Couldn't save your photo. Your current photo hasn't changed.",
   // automatic screening (#222 design, decided): a refused photo is not a failure to retry; the server's neutral
   // sentence is shown, this only if it sends none
-  refused: "This photo can't be used. Your previous photo is unchanged. You can choose another one.",
+  refused: "This photo can't be used. Your current photo hasn't changed.",
   removeFailed: "Your photo couldn't be removed. Try again.",
-  removeUnconfirmed: "We couldn't confirm whether your photo was removed. Check your profile again in a moment.",
+  removeUnconfirmed: "We're not sure your photo was removed. Check again in a moment.",
   saved: "Photo saved.",
   removed: "Photo removed.",
 } as const;
