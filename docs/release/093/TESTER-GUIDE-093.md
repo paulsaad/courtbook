@@ -11,6 +11,7 @@ shown in **Lebanon time** (the clubs are in North Lebanon).
    If Google Play says the app isn't available, wait 30 minutes after accepting and try again.
 
 ## 2. Create your account
+Please create your account at different times of the day rather than all at once: sign-in codes are sent in limited numbers per hour.
 1. Tap **Profile → Sign in**.
 2. Choose **Continue with Google**, or type your email and tap **Email me a code**, then type the code from the email.
    With Google you may see a notice that the app is **in testing**: that is expected for this test; continue.
@@ -32,6 +33,7 @@ shown in **Lebanon time** (the clubs are in North Lebanon).
 ## 5. Find a coach
 1. On **Home**, tap **Find a coach**.
 2. Choose a sport, open a coach's page and look at their lessons and prices.
+   The test coaches have not shared a contact number, so you can view them but not message them. That is expected.
 
 ## 6. Report a problem
 - **In the app:** **Profile → Help & Feedback → Report an app problem**: say what you did, what you expected and what
