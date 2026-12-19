@@ -32,6 +32,10 @@ case_ T6 "unknown app"                                refused "live, pilot, stag
 case_ T6a "closedtest from main"                       ok      "environment eas."      eas-target APP=closedtest REF=refs/heads/main "${CLEAN[@]}"
 case_ T6b "closedtest from the closed-test branch"     refused "only from main"        eas-target APP=closedtest REF=refs/heads/aux/090-closedtest "${CLEAN[@]}"
 case_ T6c "closedtest from the release branch"         refused "only from main"        eas-target APP=closedtest REF=refs/heads/int/pilot-26nov-staging "${CLEAN[@]}"
+case_ T6d "closedtest from release/closedtest"         ok      "environment eas."      eas-target APP=closedtest REF=refs/heads/release/closedtest "${CLEAN[@]}"
+case_ T6e "pilot from release/closedtest"              refused "only from main"        eas-target APP=pilot REF=refs/heads/release/closedtest "${CLEAN[@]}"
+case_ T6f "live from release/closedtest"               refused "only from main"        eas-target APP=live REF=refs/heads/release/closedtest "${CLEAN[@]}"
+case_ T6g "closedtest from a look-alike branch"        refused "only from main"        eas-target APP=closedtest REF=refs/heads/release/closedtest-x "${CLEAN[@]}"
 case_ T7 "Expo token still a repository secret"       refused "EXPO_TOKEN"            eas-target APP=staging REF=refs/heads/main REPO_EXPO_TOKEN=true REPO_SENTRY_AUTH_TOKEN=false
 case_ T8 "Sentry token still a repository secret"     refused "SENTRY_AUTH_TOKEN"     eas-target APP=staging REF=refs/heads/main REPO_EXPO_TOKEN=false REPO_SENTRY_AUTH_TOKEN=true
 case_ T9 "no placement inputs at all"                 refused "no REPO_ checks"       eas-target APP=staging REF=refs/heads/main
@@ -49,6 +53,8 @@ case_ J1c "closedtest on the pilot channel"           refused "channel must be c
 case_ J1d "closedtest in the live environment"        refused "must run in environment eas" eas-in-job APP=closedtest REF=refs/heads/main TARGET_ENV=eas-live CHANNEL=closedtest EAS_ENV=development
 case_ J1e "closedtest with the production EAS env"    refused "EAS environment must be development" eas-in-job APP=closedtest REF=refs/heads/main TARGET_ENV=eas CHANNEL=closedtest EAS_ENV=production
 case_ J1f "closedtest not from main"                  refused "only from main"        eas-in-job APP=closedtest REF=refs/heads/aux/090-closedtest TARGET_ENV=eas CHANNEL=closedtest EAS_ENV=development
+case_ J1h "closedtest on release/closedtest"          ok      "Target confirmed"      eas-in-job APP=closedtest REF=refs/heads/release/closedtest TARGET_ENV=eas CHANNEL=closedtest EAS_ENV=development
+case_ J1i "pilot channel on release/closedtest"        refused "only from main"        eas-in-job APP=pilot REF=refs/heads/release/closedtest TARGET_ENV=eas-live CHANNEL=pilot EAS_ENV=production
 case_ J1g "pilot posing as closedtest's channel"      refused "channel must be pilot" eas-in-job APP=pilot REF=refs/heads/main TARGET_ENV=eas-live CHANNEL=closedtest EAS_ENV=production
 case_ J2 "live: eas-live / preview / preview on main" ok      "Target confirmed"      eas-in-job APP=live REF=refs/heads/main TARGET_ENV=eas-live CHANNEL=preview EAS_ENV=preview
 case_ J3 "staging app pointed at the live channel"    refused "channel must be staging" eas-in-job APP=staging REF=refs/heads/main TARGET_ENV=eas CHANNEL=preview EAS_ENV=development
