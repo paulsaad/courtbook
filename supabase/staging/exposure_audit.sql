@@ -7,8 +7,11 @@
 --   test   = an address @courtbook.test or a plus-address of MatchSlot's contact mailbox (demo-093, ct-094 fixtures);
 --   other  = every other account (Paul's own accounts are in this group: the report names them by id prefix).
 -- What a new player can reach about other people, by design (src: player_names, can_see_player_photo, RLS):
---   the organiser's name of any upcoming open game at a visible club; after joining such a game, the names, photos and
---   chat of its accepted players; listed coaches (name, bio, WhatsApp); visible clubs (name, address, contact phone).
+--   the organiser's name of any upcoming open game at a visible club; after onboarding and joining such a game, the
+--   names, photos and chat of its organiser AND of every other accepted player (also my_recent_players afterwards);
+--   listed coaches (name, bio, WhatsApp); visible clubs (name, address, contact phone). The games are chosen with the
+--   viewer's own access; their people are read server-side, since they become readable only after joining.
+--   supabase/tests/staging/exposure_audit.sh E5 proves the coverage by actually onboarding and joining as a tester.
 -- The workflow log is public: this prints NO name, email, phone or text, only counts and the first 8 characters of ids.
 -- Rows: item | ok | detail. "ok" false means: a real (non-test) person is reachable; Paul decides each.
 do $$
@@ -24,11 +27,15 @@ begin
   select coalesce(array_agg(id), '{}') into v_clubs from clubs;
   select coalesce(array_agg(id), '{}') into v_games from matches
    where status = 'open' and start_at > now() and club_id_visible_to_me(club_id);
-  select coalesce(array_agg(distinct organizer_id), '{}') into v_organizers from matches where id = any(v_games);
-  select coalesce(array_agg(distinct profile_id), '{}') into v_players from match_players where match_id = any(v_games) and status = 'accepted';
   select coalesce(array_agg(distinct c.id), '{}') into v_coaches from coaches_directory(null, null) d join coaches c on c.id = d.coach_id;
   execute 'reset role';
   perform set_config('request.jwt.claim.sub', '', true);
+  -- 19 Dec (Paul: "after onboarding and joining, other participants too"): who a tester meets is read here, outside the
+  -- viewer's access, because a game's accepted players become readable only AFTER joining it (match_players RLS:
+  -- is_accepted_in_match). Every game the new player can see and join counts; its organiser and every accepted player
+  -- are what the tester then reaches (player_names, can_see_player_photo, the game's chat, my_recent_players).
+  select coalesce(array_agg(distinct organizer_id), '{}') into v_organizers from matches where id = any(v_games);
+  select coalesce(array_agg(distinct profile_id), '{}') into v_players from match_players where match_id = any(v_games) and status = 'accepted';
   perform set_config('xa.profiles', v_profiles::text, false), set_config('xa.bookings', v_bookings::text, false),
           set_config('xa.clubs', v_clubs::text, false), set_config('xa.games', v_games::text, false),
           set_config('xa.organizers', v_organizers::text, false), set_config('xa.players', v_players::text, false),
