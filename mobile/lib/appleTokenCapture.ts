@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { withAppleClient } from "./appleClient";
 import { supabase } from "./supabase";
 import { installedVariant } from "./appIdentity";
 import { DELETION_SERVER } from "./appleDeletionNative";
@@ -61,7 +62,7 @@ export function liveCaptureDeps(): CaptureDeps {
     },
     post: async (url, token, body, signal) => {
       // the answer is not read: whatever it is, nothing changes for the person
-      await fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body), signal });
+      await fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(withAppleClient(body)), signal });
     },
   };
 }

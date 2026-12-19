@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { withAppleClient } from "./appleClient";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Crypto from "expo-crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -40,7 +41,7 @@ export function nativeAppleDeletionDeps(): AppleDeletionDeps | null {
         const r = await fetch(`${server}${path}`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-          body: body ? JSON.stringify(body) : undefined,
+          body: body ? JSON.stringify(path === "/api/account/apple-delete" ? withAppleClient(body) : body) : undefined,
         });
         let json: unknown = null;
         try { json = await r.json(); } catch { /* not JSON */ }
