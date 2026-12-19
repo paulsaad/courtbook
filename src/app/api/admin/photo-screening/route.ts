@@ -14,8 +14,10 @@ import { SCREENINGS_PER_DAY } from "@/app/api/player-photo/route";
  *   GET  — 1. the four federation settings (off / invalid / set); 2. Vercel's OIDC token on this request (present or
  *          not: "Secure backend access with OIDC federation" on); 3. the token exchange at Google (STS, then the service
  *          account): ok, or the refusing step. No image is sent, nothing is spent at Vision.
- *   POST — the same, then ONE SafeSearch call on a built-in synthetic image (a gradient: no person), taking one unit of
- *          the shared daily cap first, exactly as an upload would. Expected "pass". Same-origin only.
+ *   GET ?probe=vision — the same, then ONE SafeSearch call on a built-in synthetic image (a gradient: no person), taking
+ *          one unit of the shared daily cap first, exactly as an upload would. Expected "pass". Opened directly (address
+ *          bar) or from this site only: a link from another site is refused (Sec-Fetch-Site), so it cannot be triggered
+ *          for an admin from elsewhere. POST does the same for scripts (same-origin only).
  * Anyone but an admin (signed out, a player, another site) gets the same 404. Never cached.
  */
 const NO_STORE = { "Cache-Control": "private, no-store, max-age=0", Pragma: "no-cache" };
@@ -48,12 +50,17 @@ async function steps(request: Request) {
 
 export async function GET(request: Request) {
   if (!(await admin(request, false))) return NONE();
+  if (new URL(request.url).searchParams.get("probe") === "vision") return probe(request);
   const s = await steps(request);
   return NextResponse.json({ ...s, ready: s.federation === "ok" }, { headers: NO_STORE });
 }
 
 export async function POST(request: Request) {
   if (!(await admin(request, true))) return NONE();
+  return probe(request);
+}
+
+async function probe(request: Request) {
   const s = await steps(request);
   if (s.federation !== "ok") return NextResponse.json({ ...s, vision: "not_tried", ready: false }, { headers: NO_STORE });
   const unit = await createAdminClient().rpc("take_photo_screening_unit", { p_cap: SCREENINGS_PER_DAY });

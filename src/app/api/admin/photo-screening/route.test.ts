@@ -27,8 +27,8 @@ vi.mock("@/app/api/player-photo/route", () => ({ SCREENINGS_PER_DAY: 500 }));
 const { GET, POST } = await import("./route");
 
 const SET = { GCP_PROJECT_NUMBER: "123456789012", GCP_WORKLOAD_IDENTITY_POOL_ID: "vercel", GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID: "vercel", GCP_SERVICE_ACCOUNT_EMAIL: "photo-screening-staging@proj-1.iam.gserviceaccount.com" };
-const req = (method: string, h: Record<string, string> = {}) =>
-  new Request("https://staging.matchslot.app/api/admin/photo-screening", { method, headers: { "sec-fetch-site": "same-origin", "x-vercel-oidc-token": "oidc.jwt", ...(method === "POST" ? { origin: "https://staging.matchslot.app" } : {}), ...h } });
+const req = (method: string, h: Record<string, string> = {}, q = "") =>
+  new Request(`https://staging.matchslot.app/api/admin/photo-screening${q}`, { method, headers: { "sec-fetch-site": "same-origin", "x-vercel-oidc-token": "oidc.jwt", ...(method === "POST" ? { origin: "https://staging.matchslot.app" } : {}), ...h } });
 const body = async (r: Response) => JSON.parse(await r.text());
 
 beforeEach(() => {
@@ -67,6 +67,13 @@ describe("admin photo screening readiness (WS3)", () => {
     expect(await body(await POST(req("POST")))).toEqual({ settings: "set", oidc_token: "present", federation: "ok", vision: "pass", ready: true });
     expect(units).toEqual([500]); expect(screened.length).toBe(1);
     expect(screened[0].subarray(0, 2).toString("hex")).toBe("ffd8");   // a JPEG
+  });
+  it("GET ?probe=vision from the address bar: the same probe; from another site: 404, nothing spent", async () => {
+    expect(await body(await GET(req("GET", { "sec-fetch-site": "none" }, "?probe=vision")))).toMatchObject({ vision: "pass", ready: true });
+    expect(units).toEqual([500]);
+    expect((await GET(req("GET", { "sec-fetch-site": "cross-site" }, "?probe=vision"))).status).toBe(404);
+    expect((await GET(req("GET", { "sec-fetch-site": "same-site" }, "?probe=vision"))).status).toBe(404);
+    expect(units).toEqual([500]); expect(screened.length).toBe(1);
   });
   it("POST: the cap reached, or the exchange refused: no Vision call", async () => {
     unitAnswer = { data: false, error: null };
