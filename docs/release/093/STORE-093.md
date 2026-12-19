@@ -17,6 +17,22 @@ Legend: **READY** = final text or asset. **PAUL** = needs Paul's console access 
 | Privacy policy | `https://matchslot.app/privacy` | COUNSEL (P5 wording) |
 | Account deletion | in app (Profile → Delete my account) + `https://matchslot.app/delete-account` | READY |
 
+## 1a. Encryption export compliance (Apple)
+- **What the app uses:** HTTPS through the iOS networking stack (Supabase, the website API); hashing and random numbers
+  through `expo-crypto`, which calls Apple's CommonCrypto; key storage through `expo-secure-store` (the iOS Keychain).
+  No bundled cryptographic library (no OpenSSL, libsodium, NaCl, AES or JWT package; checked in `mobile/package.json`
+  at 46a2fc58). No proprietary algorithm.
+- **Classification:** encryption that is **used, but only as provided within the Apple operating system**. Apple says
+  this use is exempt and needs **no documentation** in App Store Connect, and that the key is set to `NO` for
+  "doesn't use encryption, **or only uses forms of encryption that are exempt**". So `NO` here means *exempt*, not *none*.
+- **Build:** `ios.infoPlist.ITSAppUsesNonExemptEncryption: false` in `mobile/app.json` → App Store Connect asks no
+  encryption questions at upload. **READY.**
+- **If App Store Connect still asks** (it sometimes does): "Does your app use encryption?" → **Yes**; "Does it qualify
+  for any of the exemptions…?" / "only encryption within the Apple operating system" → **Yes / that option**. No
+  documents to upload. France: no declaration (only required for standard algorithms not provided by iOS).
+- **Not decided here:** any US export-law obligations outside App Store Connect (for example a self-classification
+  report) are a question for counsel, not for this checklist.
+
 ## 2. Texts
 **Short description (Play, 80):** `Book courts, find players and coaches in Lebanon, and run your club or lessons.` (79) — READY
 
@@ -132,7 +148,7 @@ independent coach. All data is fictional.
 | S3 | **Privacy page live at `https://matchslot.app/privacy` with the closed-test wording** (camera only on Take a photo, notifications, automatic screening, coaching data). Main's `next/093-legal-3`, counsel's approval (P5), then a production website deploy. Both stores read that URL. | Main + Paul + counsel | Play Data safety / App access review; external TestFlight |
 | S4 | Demo club and reviewer account (`STAGING_REVIEWER_PASSWORD` secret, `demo_093_setup`) | Paul + Main | store review |
 | S5 | I1 Apple client IDs incl. `app.matchslot.mobile`; I3 `matchslot://auth-callback`; `APPLE_CLIENT_ID` both IDs + redeploy | Paul (Supabase, Vercel) with Main | Apple / Google sign-in in the closed-test app |
-| S6 | P1 photos in the closed test | Paul | already in the build (closedtest scope) |
+| S6 | P1 photos in the closed test | Paul | **APPROVED (19 Dec)**; in the build (closedtest scope) |
 | S7 | Play Console: developer account, app `app.matchslot.mobile`, Play App Signing | Paul | Android upload |
 | S8 | App Store Connect: app record "MatchSlot: Book Courts & Play", bundle `app.matchslot.mobile`, SKU `matchslot` | Paul | iOS upload |
 
@@ -149,7 +165,7 @@ independent coach. All data is fictional.
 **iOS → TestFlight**
 1. expo.dev → the closedtest iOS build → **Download** (`.ipa`).
 2. Mac: **Transporter** → sign in with the Apple ID → drag the `.ipa` → Deliver. (Or `npx eas-cli@latest submit -p ios --path <ipa>`, which asks for your Apple login.)
-3. App Store Connect → MatchSlot → TestFlight: the build appears after processing (10–30 min). Export compliance is answered by the build (no encryption).
+3. App Store Connect → MatchSlot → TestFlight: the build appears after processing (10–30 min). Export compliance is answered by the build: `ITSAppUsesNonExemptEncryption = NO` means the app uses **only exempt encryption**, not "no encryption" (§1a).
 4. **Internal testing:** add yourself and team members; install from the TestFlight app. No review.
 5. **External testing:** Test Information (§2 What to Test, feedback e-mail, privacy URL, §8 sign-in) → add the build to an external group → Submit for **Beta App Review**.
 6. **Never "Submit for Review"** on the App Store tab with this build (staging database).
@@ -161,8 +177,8 @@ account roles and demo data after both updates are published.
 - **TestFlight:** internal testers need no review. External testers need Beta App Review of the first build. **Never "Submit for review"** with this build (staging database).
 
 ## 12. Remaining account-specific actions (Paul, unless marked)
-1. **Build path decision** (blocks every closed-test build, even checks-only): allow `release/closedtest` (proposal ce43433b), or merge the candidate into `main`.
-2. P1 photos in the closed test; P5 privacy page wording (COUNSEL); legal items in Main's report §7.
+1. ~~Build path decision~~ **APPROVED (19 Dec):** option A. `release/closedtest` exists (Main), allowed on the `eas` environment (Paul), and the closed-test app builds only from it (ce43433b). Live and pilot stay main-only.
+2. ~~P1 photos in the closed test~~ **APPROVED (19 Dec)**; P5 privacy page wording (COUNSEL); legal items in Main's report §7.
 3. Main: I1 (Apple client IDs incl. `app.matchslot.mobile`), I3 (`matchslot://auth-callback`), I2 known gap or the APPLE_CLIENT_ID switch.
 4. Play Console: create the app (if not done); App content answers (§4, §5, STORE-091 §2.2); closed track; tester Google Group; listing texts (§2); icon and feature graphic (§7); screenshots (§6).
 5. Apple: App ID with Sign in with Apple + Push; app record (name reserves it); TestFlight Test Information (§2); App Privacy (§5); age rating (§4).
