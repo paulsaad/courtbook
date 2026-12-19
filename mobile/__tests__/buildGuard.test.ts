@@ -325,7 +325,7 @@ describe("WS13 (12 Dec): harder numbered-database guard — inventory, names, du
     // 15 Dec (#487): by the tree's stage; numbered must pass the full guard with the repository REQUIRED (inventory,
     // names, order, bytes, final hardening last)
     if (realStage().state === "drafts") expect(() => cbs13(real, { migrations: repoMigrations(pathWs13.join(__dirname, "..", "..")) })).toThrow(/not numbered yet/);
-    else { const root = pathWs13.join(__dirname, "..", ".."); expect(cbs13(real, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0161" }); }
+    else { const root = pathWs13.join(__dirname, "..", ".."); expect(cbs13(real, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0162" }); }
   });
   it("the repository's real migrations are read (sanity: 0135 is the numbered base and present)", () => {
     const list = repoMigrations(pathWs13.join(__dirname, "..", ".."))!;
@@ -402,14 +402,17 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     expect(st.reviewed.files.map((f: Record<string, string>) => f[key])).toEqual(st.drafts);
     for (const f of st.reviewed.files) expect(sha256(fs.readFileSync(path.join(repo, f[key as "draft"])))).toBe(f.sha256);
     if (rs.state === "numbered") for (const f of st.reviewed.files) expect(fs.existsSync(path.join(repo, f.draft))).toBe(false);
-    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 26 }, (_, i) => String(136 + i).padStart(4, "0")));   // 18 Dec: s12 = s11 + 0159 + 0160 + 0161 (coaching candidate)
+    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 27 }, (_, i) => String(136 + i).padStart(4, "0")));   // 19 Dec: s13 = s12 + 0162 (coach independence guard); 18 Dec: s12 = s11 + 0159 + 0160 + 0161
     // s9 (16 Dec): the final hardening is 0152 (the 15 helpers 0150 and 0151 add); 0149's 18 stay reviewed in the middle
     // 17 Dec (s10, Main's fix/090-acceptance-1): the final hardening is 0155, exactly the 2 helpers 0154 adds; 0153's 18 stay
     // reviewed in the middle (and revoked by 0153 itself)
     // 18 Dec (s11, Main's #515): the final hardening is 0158, exactly the 2 helpers 0157 adds; 0155's 2 stay reviewed in the middle
     // s12 (coaching candidate, Main's #516 1fb29326): the final hardening is 0161, exactly the 15 helpers 0159 and 0160 add
-    expect(st.hardening.migration).toBe("supabase/migrations/0161_s12_internal_helper_grants.sql");
-    expect(st.hardening.internal).toHaveLength(15);
+    // s13 (19 Dec, Main's next/094-coach-guard 9da21cea): the final hardening is 0162, exactly coaches_block_guard(); 0161's 15 stay reviewed
+    expect(st.hardening.migration).toBe("supabase/migrations/0162_s13_internal_helper_grants.sql");
+    expect(st.hardening.internal).toEqual(["coaches_block_guard()"]);
+    expect(st.hardening._s12_migration).toBe("supabase/migrations/0161_s12_internal_helper_grants.sql");
+    expect(st.hardening._s12_internal).toHaveLength(15);
     expect(st.hardening._s11_internal).toEqual(["club_app_notify_admins()", "push_send_tick()"]);
     expect(st.hardening._s10_internal).toEqual(["club_app_notify_decision(uuid)", "claim_decision_emails(integer)"]);
     expect(st.hardening._s9_internal).toHaveLength(18);
@@ -425,7 +428,7 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     const req = JSON.parse(JSON.stringify(real));
     req.backend.stage.numbered = true;
     req.backend.stage.drafts = req.backend.stage.reviewed.files.map((f: { migration: string }) => f.migration);
-    expect(cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0161" });
+    expect(cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0162" });
     // s9 (16 Dec): the stage rule itself (config/backendStage.js) is frozen with the installed builds' fingerprint; a
     // stage that does not END with its hardening is still refused by it
     const noHard = JSON.parse(JSON.stringify(req)); noHard.backend.stage.drafts = noHard.backend.stage.drafts.slice(0, -1);
