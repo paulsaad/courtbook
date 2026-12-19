@@ -25,6 +25,10 @@ W13, R13) → §0 again, §1 in full, §4. Main runs the website rows (photo on 
 1.7 Airplane mode, Change photo → choose → Use photo: an offline message; the current photo stays. Airplane mode off.
 1.8 A sees B's photo where they share a game or lesson. Remove photo (confirm): B shows initials on both phones.
 1.9 Repeat 1.1–1.4 on the other platform (iPhone ↔ Android).
+1.10 Formats (Paul, 19 Dec: accept every picker image; a GIF becomes its first frame). On each phone, save a short
+     **animated GIF** to the gallery (Main's `refuse-gif.gif` works). Add photo → choose it → the crop screen shows a
+     **still** picture (its first frame) → Use photo → the saved photo is that same still. Then an **iPhone camera photo
+     (HEIC)** and a **PNG screenshot**: both crop and save normally.
 
 ## 2. Coaching (s12)
 2.1 A: Profile → Become a coach → fill and send. Main/admin approves on the website. A gets a notice (and a push, if push is on).
