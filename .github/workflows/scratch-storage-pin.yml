@@ -1,0 +1,31 @@
+# SCRATCH (19 Dec, staging backup #41): does CLI 3.2.0 start storage-api v1.112.1, and does it record the hosted ledger
+# (84 rows, last "restore-storage-rls")? No secrets, no database other than the throwaway local one. Never merged.
+name: scratch storage pin
+on:
+  push:
+    branches: [scratch/094-storage-pin]
+permissions:
+  contents: read
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        storage: [v1.112.1, v1.112.18]
+    steps:
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: 3.2.0
+      - run: |
+          mkdir -p /tmp/restore && cd /tmp/restore
+          supabase init --force >/dev/null
+          sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
+          mkdir -p supabase/.temp && echo "v2.199.0" > supabase/.temp/gotrue-version
+          echo "${{ matrix.storage }}" > supabase/.temp/storage-version
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,inbucket,realtime,supavisor,postgres-meta >/dev/null
+          echo "local database up"
+          for i in $(seq 1 30); do n=$(psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -At -c "select count(*) || ' rows, last ' || (select name from storage.migrations order by id desc limit 1) from storage.migrations" 2>/dev/null) && [ -n "$n" ] && break; sleep 2; done
+          echo "storage ${{ matrix.storage }}: $n"
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -At -c "select count(*) || ' auth rows, last ' || max(version) from auth.schema_migrations"
+          docker ps --format '{{.Image}}' | grep -i storage
