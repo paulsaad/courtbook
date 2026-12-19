@@ -13,7 +13,7 @@ Legend: **READY** = final text or asset. **PAUL** = needs Paul's console access 
 | App name (30) | `MatchSlot: Book Courts & Play` (29) | READY |
 | Package / bundle | `app.matchslot.mobile` (both) | READY |
 | Category | Play: Sports · Apple: Sports (secondary: Lifestyle) | PAUL (confirm) |
-| Contact e-mail | matchslot.contact (the address in use since 17 Dec) | PAUL (confirm) |
+| Contact e-mail | `matchslot.contact@gmail.com` (Paul 19 Dec, D6; also the app's Help and suspension texts and the legal pages; support@matchslot.app still forwards) | READY |
 | Privacy policy | `https://matchslot.app/privacy` | COUNSEL (P5 wording) |
 | Account deletion | in app (Profile → Delete my account) + `https://matchslot.app/delete-account` | READY |
 
