@@ -2,8 +2,13 @@
 -- production until Paul decides the model): player-initiated coach booking as a request the coach confirms.
 -- Spec v0.1: Player "book a coach"; Coach "accept bookings, see their schedule"; phase 4 test "a real coach sets
 -- availability; Paul books a session; coach sees it". Plan: Aux's COACH-BOOKING-PLAN.md (request -> accept), with the
--- app contract of aux/096-coach-requests (lib/coach/requests.ts). Model values below are the plan's proposals and are
--- Paul's to decide: 48 h expiry, 3 pending requests per player, 1 per coach per day, individual lessons only.
+-- app contract of aux/096-coach-requests (lib/coach/requests.ts, server contract v2). Paul's requirements (20 Dec,
+-- provisional; his product approval comes before any integration):
+--   coach confirmation (no instant booking); a request expires 24 h after it is sent or when the lesson would start,
+--   whichever is first; at most 3 pending requests per player and 1 pending between a player and a coach; abuse
+--   prevention for repeated requests (10 sent per player per 24 h, 3 to the same coach per 24 h: slow_down);
+--   individual lessons only; the player may withdraw; no online payment; overlapping confirmed lessons prevented
+--   atomically (lessons_no_overlap); acceptance re-checks the request's expiry and the coach's CURRENT availability.
 --
 -- Safety rules kept from 0159/0160:
 --   * a coach is never double-booked: the accepted lesson is inserted under lessons_no_overlap (exclusion), and the
@@ -33,8 +38,8 @@ create table lesson_requests (
   unique (player_id, token),
   check (status = 'accepted' or lesson_id is null)   -- only an accepted request has a lesson (it may later be deleted)
 );
--- one waiting request per player, coach and start (the same time asked twice)
-create unique index lesson_requests_one_pending on lesson_requests (player_id, coach_id, lower(during)) where status = 'pending';
+-- at most one pending request between a player and a coach (Paul, 20 Dec); a lapsed one is written 'expired' first
+create unique index lesson_requests_one_pending on lesson_requests (player_id, coach_id) where status = 'pending';
 create index lesson_requests_coach on lesson_requests (coach_id, status, lower(during));
 create index lesson_requests_player on lesson_requests (player_id, status, lower(during));
 alter table lesson_requests enable row level security;   -- no policies: functions only
@@ -46,23 +51,16 @@ alter table notifications add column if not exists lesson_request_id uuid refere
 -- the request's real state: a pending request past its expiry is expired, whether or not a tick has written it yet
 create function lesson_request_status(r lesson_requests) returns text
 language sql stable set search_path = public as $$
-  select case when r.status = 'pending' and r.expires_at <= now() then 'expired' else r.status end;
+  select case when r.status = 'pending' and (r.expires_at <= now() or lower(r.during) <= now()) then 'expired' else r.status end;
 $$;
 revoke all on function lesson_request_status(lesson_requests) from public, anon, authenticated;
 
--- ------------------------------------------------------------------ free times
--- The coach's free windows (Lebanon time): weekly hours (personal, and at p_club when given) and extra hours, minus days
--- and ranges off, minus every non-cancelled lesson, minus the past. Pending requests do not block: the coach chooses.
--- Readable by a signed-in user who may see the coach (0159 coach_visible_to_me) and by the coach.
-create function coach_free_times(p_coach uuid, p_club uuid, p_from date, p_days int)
-returns table (starts_at timestamptz, ends_at timestamptz)
+-- ------------------------------------------------------------------ availability
+-- What the coach offers (Lebanon time): weekly hours (personal, and at p_club when given) and extra hours, minus days and
+-- ranges off. Internal: no caller check, never granted; the functions below call it after their own checks.
+create function coach_offered_windows(p_coach uuid, p_club uuid, p_from date, p_days int) returns tstzmultirange
 language sql stable security definer set search_path = public as $$
-  with ok as (
-    select auth.uid() is not null and (
-      (coach_visible_to_me(p_coach) and coach_can_work(p_coach))
-      or exists (select 1 from coaches c where c.id = p_coach and c.profile_id = auth.uid())) as ok
-  ),
-  days as (select (p_from + i)::date as d from generate_series(0, least(greatest(coalesce(p_days, 1), 1), 28) - 1) i),
+  with days as (select (p_from + i)::date as d from generate_series(0, least(greatest(coalesce(p_days, 1), 1), 28) - 1) i),
   off_days as (
     select x.date as d from availability_exceptions x
      where x.coach_id = p_coach and (x.club_id is null or x.club_id = p_club) and not x.available and x.start_time is null
@@ -78,19 +76,32 @@ language sql stable security definer set search_path = public as $$
      where x.coach_id = p_coach and (x.club_id is null or x.club_id = p_club) and x.available and x.start_time is not null
        and x.date not in (select d from off_days)
   ),
-  busy as (
+  off_ranges as (
     select tstzrange((x.date + x.start_time) at time zone 'Asia/Beirut', (x.date + x.end_time) at time zone 'Asia/Beirut', '[)') b
       from availability_exceptions x join days d on d.d = x.date
      where x.coach_id = p_coach and (x.club_id is null or x.club_id = p_club) and not x.available and x.start_time is not null
-    union all
-    select l.during from lessons l where l.coach_id = p_coach and l.status <> 'cancelled'
-    union all
-    select tstzrange(null, now(), '[)')
-  ),
-  free as (
-    select coalesce((select range_agg(w) from win where not isempty(w)), '{}'::tstzmultirange)
-         - coalesce((select range_agg(b) from busy where not isempty(b)), '{}'::tstzmultirange) as m
   )
+  select coalesce((select range_agg(w) from win where not isempty(w)), '{}'::tstzmultirange)
+       - coalesce((select range_agg(b) from off_ranges where not isempty(b)), '{}'::tstzmultirange);
+$$;
+revoke all on function coach_offered_windows(uuid, uuid, date, int) from public, anon, authenticated;
+
+-- The coach's free windows: offered, minus every non-cancelled lesson, minus the past. Pending requests do not block:
+-- the coach chooses. Readable by a signed-in user who may see the coach (0159 coach_visible_to_me) and by the coach.
+create function coach_free_times(p_coach uuid, p_club uuid, p_from date, p_days int)
+returns table (starts_at timestamptz, ends_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  with ok as (
+    select auth.uid() is not null and (
+      (coach_visible_to_me(p_coach) and coach_can_work(p_coach))
+      or exists (select 1 from coaches c where c.id = p_coach and c.profile_id = auth.uid())) as ok
+  ),
+  busy as (
+    select range_agg(b) m from (
+      select l.during b from lessons l where l.coach_id = p_coach and l.status <> 'cancelled'
+      union all select tstzrange(null, now(), '[)')) x
+  ),
+  free as (select coach_offered_windows(p_coach, p_club, p_from, p_days) - coalesce((select m from busy), '{}'::tstzmultirange) as m)
   select lower(r), upper(r) from free, unnest(free.m) r, ok where ok.ok order by 1;
 $$;
 revoke all on function coach_free_times(uuid, uuid, date, int) from public, anon;
@@ -122,9 +133,8 @@ begin
   if players_blocked(c.profile_id, me) then raise exception 'blocked'; end if;
   select * into o from coach_offerings where id = p_offering and coach_id = p_coach and active;
   if not found then raise exception 'not_found'; end if;
-  if o.kind <> 'individual' then raise exception 'not_found'; end if;   -- individual lessons only (Paul's decision 3, proposed)
-  if p_start is null or p_start <= now() + interval '30 minutes' then raise exception 'request_in_past'; end if;
-  if p_start > now() + interval '28 days' then raise exception 'request_in_past'; end if;
+  if o.kind <> 'individual' then raise exception 'group_not_requestable'; end if;   -- individual lessons only (Paul)
+  if p_start is null or p_start <= now() + interval '30 minutes' or p_start > now() + interval '28 days' then raise exception 'request_in_past'; end if;
   if char_length(coalesce(v_note, '')) > 300 then raise exception 'bad_note'; end if;
   if p_place_club is not null and not exists (select 1 from coach_clubs cc where cc.coach_id = p_coach and cc.club_id = p_place_club and cc.status = 'approved')
   then raise exception 'not_found'; end if;
@@ -132,23 +142,24 @@ begin
   day := (p_start at time zone 'Asia/Beirut')::date;
   -- one player's requests are counted under their own lock, so two quick sends cannot both pass the limits
   perform pg_advisory_xact_lock(hashtextextended('matchslot:lesson-request:' || me::text, 0));
-  update lesson_requests set status = 'expired', rev = rev + 1 where player_id = me and status = 'pending' and expires_at <= now();
-  if exists (select 1 from lesson_requests x where x.player_id = me and x.coach_id = p_coach and x.status = 'pending' and lower(x.during) = p_start)
-  then raise exception 'request_duplicate'; end if;
-  if exists (select 1 from lesson_requests x where x.player_id = me and x.coach_id = p_coach and x.status = 'pending'
-              and (lower(x.during) at time zone 'Asia/Beirut')::date = day) then raise exception 'request_limit_coach'; end if;
+  update lesson_requests set status = 'expired', rev = rev + 1 where player_id = me and status = 'pending' and (expires_at <= now() or lower(during) <= now());
+  -- abuse prevention for repeated requests: every request sent counts, whatever happened to it since (withdrawn too)
+  if (select count(*) from lesson_requests x where x.player_id = me and x.created_at > now() - interval '24 hours') >= 10
+     or (select count(*) from lesson_requests x where x.player_id = me and x.coach_id = p_coach and x.created_at > now() - interval '24 hours') >= 3
+  then raise exception 'slow_down'; end if;
+  if exists (select 1 from lesson_requests x where x.player_id = me and x.coach_id = p_coach and x.status = 'pending') then raise exception 'request_limit_coach'; end if;
   if (select count(*) from lesson_requests x where x.player_id = me and x.status = 'pending') >= 3 then raise exception 'request_limit'; end if;
   -- the time must be one the coach offers and has free now (re-checked again when the coach accepts)
   if not exists (select 1 from coach_free_times(p_coach, p_place_club, day, 1) f where tstzrange(f.starts_at, f.ends_at, '[)') @> r)
   then raise exception 'coach_time_taken'; end if;
   insert into lesson_requests (coach_id, player_id, offering_id, sport, minutes, price_usd, during, place_club_id, note, token, expires_at)
-  values (p_coach, me, o.id, o.sport, o.minutes, o.price_usd, r, p_place_club, v_note, p_token, least(now() + interval '48 hours', p_start))
+  values (p_coach, me, o.id, o.sport, o.minutes, o.price_usd, r, p_place_club, v_note, p_token, least(now() + interval '24 hours', p_start))
   returning lesson_requests.id into rid;
   select p.name into who from profiles p where p.id = me;
   insert into notifications (profile_id, kind, body, actor_id, lesson_request_id)
   values (c.profile_id, 'lesson_request', 'Lesson request from ' || coalesce(who, 'a player') || ': ' || lesson_when(r), me, rid);
   return rid;
-exception when unique_violation then raise exception 'request_duplicate';
+exception when unique_violation then raise exception 'request_limit_coach';
 end $$;
 revoke all on function request_lesson(uuid, uuid, timestamptz, uuid, text, uuid) from public, anon;
 grant execute on function request_lesson(uuid, uuid, timestamptz, uuid, text, uuid) to authenticated;
@@ -161,7 +172,9 @@ begin
   if auth.uid() is null then raise exception 'forbidden'; end if;
   select * into q from lesson_requests where id = p_request and player_id = auth.uid() for update;
   if not found then raise exception 'not_found'; end if;
-  if lesson_request_status(q) <> 'pending' then raise exception 'request_not_pending'; end if;
+  -- past its expiry it is already expired (a refusal cannot write that: the tick and the next request do)
+  if lesson_request_status(q) = 'expired' and q.status = 'pending' then raise exception 'request_expired'; end if;
+  if q.status <> 'pending' then raise exception 'request_not_pending'; end if;
   update lesson_requests set status = 'withdrawn', decided_at = now(), rev = rev + 1 where id = q.id;
   select c.profile_id into cp from coaches c where c.id = q.coach_id;
   select p.name into who from profiles p where p.id = q.player_id;
@@ -172,21 +185,23 @@ revoke all on function withdraw_lesson_request(uuid) from public, anon;
 grant execute on function withdraw_lesson_request(uuid) to authenticated;
 
 -- ------------------------------------------------------------------ the coach decides
--- Accept: one transaction. The request row is locked (an accept, a withdrawal and an expiry are serialized), the time
--- is checked free again, the player becomes (or is) the coach's client, the lesson is inserted under the coach's
--- exclusion constraint, the participant gets the offering's price, and the player is told.
+-- Accept: one transaction. The request row is locked (an accept, a withdrawal and an expiry are serialized); the
+-- request's expiry, the lesson's start and the coach's CURRENT availability are checked again; the player becomes (or
+-- is) the coach's client; the lesson is inserted under the coach's exclusion constraint (lessons_no_overlap: no two
+-- non-cancelled lessons of one coach overlap, whatever their lengths); the participant gets the request's price; the
+-- player is told.
 create function decide_lesson_request(p_request uuid, p_accept boolean, p_reason text, p_rev int) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare me uuid := my_coach_id(); q lesson_requests%rowtype; cl uuid; lid uuid; pname text; cname text;
 begin
-  if me is null or not coach_can_work(me) then raise exception 'forbidden'; end if;
+  if me is null then raise exception 'not_a_coach'; end if;
+  if not coach_can_work(me) then raise exception 'forbidden'; end if;
   if p_accept is null then raise exception 'bad_input'; end if;
   select * into q from lesson_requests where id = p_request and coach_id = me for update;
   if not found then raise exception 'not_found'; end if;
-  if lesson_request_status(q) <> 'pending' then
-    if q.status = 'pending' then update lesson_requests set status = 'expired', rev = rev + 1 where id = q.id; end if;
-    raise exception 'request_not_pending';
-  end if;
+  -- expiry re-checked under the lock: 24 h after sending, or the lesson's start, whichever came first
+  if q.status = 'pending' and (q.expires_at <= now() or lower(q.during) <= now()) then raise exception 'request_expired'; end if;
+  if q.status <> 'pending' then raise exception 'request_not_pending'; end if;
   if p_rev is distinct from q.rev then raise exception 'stale_request'; end if;
   select p.name into cname from coaches c join profiles p on p.id = c.profile_id where c.id = me;
   if not p_accept then
@@ -196,12 +211,11 @@ begin
     values (q.player_id, 'lesson_request_update', coalesce(cname, 'The coach') || ' declined your lesson request for ' || lesson_when(q.during) || ': ' || p_reason, q.id);
     return null;
   end if;
-  if lower(q.during) <= now() then
-    update lesson_requests set status = 'expired', rev = rev + 1 where id = q.id;
-    raise exception 'request_not_pending';
-  end if;
-  if exists (select 1 from profiles where id = q.player_id) is not true or club_powers_barred(q.player_id) then raise exception 'not_found'; end if;
+  if club_powers_barred(q.player_id) then raise exception 'not_found'; end if;
   if exists (select 1 from coaches c where c.id = me and players_blocked(c.profile_id, q.player_id)) then raise exception 'blocked'; end if;
+  -- the coach's hours or days off may have changed since the request: the time must still be offered now
+  if not (coach_offered_windows(me, q.place_club_id, (lower(q.during) at time zone 'Asia/Beirut')::date, 1) @> q.during)
+  then raise exception 'availability_changed'; end if;
   -- the player as the coach's client: the existing link, brought back if archived, or a new one
   select p.name into pname from profiles p where p.id = q.player_id;
   insert into coach_clients (coach_id, profile_id, name) values (me, q.player_id, left(coalesce(nullif(btrim(pname), ''), 'Player'), 80))
@@ -211,7 +225,7 @@ begin
     insert into lessons (coach_id, kind, sport, during, capacity, place_club_id, note, source)
     values (me, 'individual', q.sport, q.during, 1, q.place_club_id, q.note, 'player')
     returning id into lid;
-  exception when exclusion_violation then raise exception 'coach_time_taken';
+  exception when exclusion_violation then raise exception 'lesson_overlap';
   end;
   insert into lesson_participants (lesson_id, client_id, price_usd) values (lid, cl, q.price_usd);
   update lesson_requests set status = 'accepted', lesson_id = lid, decided_at = now(), rev = rev + 1 where id = q.id;
@@ -247,7 +261,7 @@ create function expire_lesson_requests(p_limit int default 500) returns int
 language plpgsql security definer set search_path = public as $$
 declare n int := 0; q record;
 begin
-  for q in select * from lesson_requests where status = 'pending' and expires_at <= now() order by expires_at limit p_limit for update skip locked loop
+  for q in select * from lesson_requests where status = 'pending' and (expires_at <= now() or lower(during) <= now()) order by expires_at limit p_limit for update skip locked loop
     update lesson_requests set status = 'expired', rev = rev + 1 where id = q.id;
     insert into notifications (profile_id, kind, body, lesson_request_id)
     values (q.player_id, 'lesson_request_update', 'Your lesson request for ' || lesson_when(q.during) || ' had no answer in time.', q.id);

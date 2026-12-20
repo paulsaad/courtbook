@@ -3,24 +3,36 @@
 # club090 at s9 with 0154..0163. Local only. The contract is Aux's aux/096-coach-requests (lib/coach/requests.ts).
 #   R1  a player requests a free time: the coach is told ('lesson_request', Lessons push), both see it in my_lesson_requests
 #   R2  the same attempt token returns the same request; the token reused for another time is refused
-#   R3  limits: one waiting request per coach per day, three waiting in all
+#   R3  limits: one pending request between a player and a coach; three pending in all; repeated requests slowed
+#       (3 to the same coach and 10 in all per 24 h, withdrawn ones included: slow_down)
 #   R4  refusals in the app's words: own_coach, coach_time_taken (outside hours), request_in_past, bad_note, blocked,
-#       age_not_confirmed, rules_not_accepted, account_suspended, not_found (group offering), coach_not_listed
+#       age_not_confirmed, rules_not_accepted, account_suspended, group_not_requestable, coach_not_listed
 #   R5  privacy: no table access for anyone signed in; another player and another coach see none of these requests
 #   R6  accept: one lesson (source player) with the player as the coach's client at the offering's price; the player
 #       is told and sees it in my_lessons; the request is accepted and names the lesson
 #   R7  a stale accept (old revision) is refused; a second decision is refused
-#   R8  two players asked for the same time: after one is accepted, accepting the other is refused (coach_time_taken)
+#   R8  two players asked for the same time: after one is accepted, accepting the other is refused (lesson_overlap)
 #       and the time is no longer free (coach_free_times; a new request for it is refused)
 #   R9  RACE: two accepts of two requests for the same time in two sessions at once: exactly one lesson
 #   R10 RACE: the player withdraws while the coach accepts: exactly one outcome, never both
 #   R11 decline with one of the app's reasons: the player is told; any other reason is refused
 #   R12 expiry: past its time the request reads 'expired' and cannot be decided; expire_lesson_requests() writes it,
-#       tells the player, and is not callable by a signed-in account
+#       tells the player, and is not callable by a signed-in account; expires_at = least(sent + 24 h, start)
 #   R13 an account closing or suspended withdraws its waiting requests; a blocked coach's waiting requests are declined
 #   R14 withdraw: the coach is told; a second withdrawal and another player's withdrawal are refused
 #   R15 free times: inside the weekly hours, minus lessons and days off; nothing for an anonymous caller
-# CONTROL=noexcl  the lessons exclusion constraint is dropped                  -> R9 must FAIL
+#   R16 overlapping lessons of different durations (30, 60, 90 min): every overlapping accept refused (lesson_overlap),
+#       back-to-back and inside-a-gap accepts allowed; never two overlapping lessons
+#   R17 expired requests: 24 h after sending, and at the lesson's start (expiry later than the start): both refused
+#       (request_expired) for accept and for withdraw, and written 'expired'
+#   R18 changed coach availability: a day off, or weekly hours that no longer cover the time, refuse the accept
+#       (availability_changed); restored hours allow it; a request outside the new hours is refused (coach_time_taken)
+#   R19 unauthorized acceptance: another coach (not_found), the requesting player and any non-coach (not_a_coach), an
+#       administrator who is not the coach (not_a_coach), a blocked coach (forbidden), anonymous (permission denied);
+#       the request stays pending and no lesson exists
+# CONTROL=noexcl  the lessons exclusion constraint is dropped                  -> R9 and R16 must FAIL
+# CONTROL=noavail decide_lesson_request skips the availability re-check       -> R18 must FAIL
+# CONTROL=noexpiry decide_lesson_request skips the expiry re-check            -> R17 must FAIL
 # CONTROL=nolock  decide_lesson_request reads the request without locking it   -> R10 must FAIL
 #   PSQL="psql" bash supabase/tests/coaching/lesson_requests.sh
 set -u
@@ -38,6 +50,10 @@ db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 . supabase/tests/lib/mutate.sh
 [ "${CONTROL:-}" = noexcl ] && { db "alter table lessons drop constraint lessons_no_overlap" >/dev/null
   [ -z "$(db "select 1 from pg_constraint where conname = 'lessons_no_overlap'")" ] && mut_ok "lessons_no_overlap dropped"; }
+[ "${CONTROL:-}" = noavail ] && mutate_fn $T 'decide_lesson_request(uuid,boolean,text,integer)' \
+  "  then raise exception 'availability_changed'; end if;" "  then null; end if;"
+[ "${CONTROL:-}" = noexpiry ] && mutate_fn $T 'decide_lesson_request(uuid,boolean,text,integer)' \
+  "if q.status = 'pending' and (q.expires_at <= now() or lower(q.during) <= now()) then" "if false then"
 [ "${CONTROL:-}" = nolock ] && mutate_fn $T 'decide_lesson_request(uuid,boolean,text,integer)' \
   "select * into q from lesson_requests where id = p_request and coach_id = me for update;" "select * into q from lesson_requests where id = p_request and coach_id = me;"
 mutation_required
@@ -55,14 +71,18 @@ mk() { local id; id=$(db "insert into auth.users (id, email, email_confirmed_at)
 coach() { local p=$1 c; c=$(db "insert into coaches (profile_id, sports, levels, price_usd, independent_at, active) values ('$p', '{padel}', '{beginner}', 25, now(), true) returning id")
           as "$p" "select set_coach_hours('[{\"weekday\":0,\"start\":\"08:00\",\"end\":\"22:00\"},{\"weekday\":1,\"start\":\"08:00\",\"end\":\"22:00\"},{\"weekday\":2,\"start\":\"08:00\",\"end\":\"22:00\"},{\"weekday\":3,\"start\":\"08:00\",\"end\":\"22:00\"},{\"weekday\":4,\"start\":\"08:00\",\"end\":\"22:00\"},{\"weekday\":5,\"start\":\"08:00\",\"end\":\"22:00\"},{\"weekday\":6,\"start\":\"08:00\",\"end\":\"22:00\"}]'::jsonb)" >/dev/null
           echo "$c"; }
-offer() { db "insert into coach_offerings (coach_id, kind, sport, minutes, price_usd, capacity, active) values ('$1', '$2', 'padel', 60, 25, $3, true) returning id"; }
+offer() { db "insert into coach_offerings (coach_id, kind, sport, minutes, price_usd, capacity, active) values ('$1', '$2', 'padel', ${4:-60}, 25, $3, true) returning id"; }
 at() { echo "((current_date + $1) + time '$2') at time zone 'Asia/Beirut'"; }   # a day ahead and a Lebanon clock time
 req() { as "$1" "select request_lesson('$2', '$3', $4, null, ${5:-null}, '${6:-$(cat /proc/sys/kernel/random/uuid)}')"; }
 rev() { db "select rev from lesson_requests where id = '$1'"; }
 
-CU=$(mk coachU); C=$(coach "$CU"); O=$(offer "$C" individual 1); OG=$(offer "$C" group 4)
+CU=$(mk coachU); C=$(coach "$CU"); O=$(offer "$C" individual 1); OG=$(offer "$C" group 4); O30=$(offer "$C" individual 1 30); O90=$(offer "$C" individual 1 90)
 CU2=$(mk coachV); C2=$(coach "$CU2"); O2=$(offer "$C2" individual 1)
+CU4=$(mk coachX); C4=$(coach "$CU4"); O4=$(offer "$C4" individual 1)
+CU5=$(mk coachY); C5=$(coach "$CU5"); O5=$(offer "$C5" individual 1)
 P1=$(mk p1); P2=$(mk p2); P3=$(mk p3)
+lessons_overlapping() { db "select count(*) from lessons a join lessons b on a.coach_id = b.coach_id and a.id < b.id and a.during && b.during where a.status <> 'cancelled' and b.status <> 'cancelled'"; }
+acc() { as "$1" "select decide_lesson_request('$2', true, null, $(rev "$2"))"; }
 
 # ---- R1
 R1=$(req "$P1" "$C" "$O" "$(at 2 '10:00')" "'first lesson, please'")
@@ -75,12 +95,22 @@ ok "R1 request sent; the coach is told (Lessons push); both see it" "$( [ "$N" =
 TOK=$(cat /proc/sys/kernel/random/uuid)
 A=$(req "$P2" "$C" "$O" "$(at 3 '10:00')" null "$TOK"); B=$(req "$P2" "$C" "$O" "$(at 3 '10:00')" null "$TOK"); X=$(req "$P2" "$C" "$O" "$(at 3 '12:00')" null "$TOK")
 ok "R2 the same token is the same request; reused for another time refused" "$( [ -n "$A" ] && [ "$A" = "$B" ] && has "$X" request_duplicate && [ "$(db "select count(*) from lesson_requests where player_id = '$P2'")" = 1 ] && echo yes)" "$A | $B | $X"
+as "$P2" "select withdraw_lesson_request('$A')" >/dev/null
 
 # ---- R3
-L1=$(req "$P1" "$C" "$O" "$(at 2 '14:00')")
-req "$P1" "$C2" "$O2" "$(at 3 '10:00')" >/dev/null; req "$P1" "$C2" "$O2" "$(at 4 '10:00')" >/dev/null
-L3=$(req "$P1" "$C2" "$O2" "$(at 5 '10:00')")
-ok "R3 one per coach per day (request_limit_coach); three waiting in all (request_limit)" "$(has "$L1" request_limit_coach && has "$L3" request_limit && echo yes)" "$L1 | $L3"
+PL=$(mk plimit)
+L0=$(req "$PL" "$C" "$O" "$(at 2 '15:00')"); LPAIR=$(req "$PL" "$C" "$O" "$(at 5 '15:00')")
+req "$PL" "$C2" "$O2" "$(at 3 '10:00')" >/dev/null; req "$PL" "$C4" "$O4" "$(at 4 '10:00')" >/dev/null
+L3=$(req "$PL" "$C5" "$O5" "$(at 5 '10:00')")
+PS=$(mk pslow); S1=$(req "$PS" "$C5" "$O5" "$(at 6 '09:00')"); as "$PS" "select withdraw_lesson_request('$S1')" >/dev/null
+S2=$(req "$PS" "$C5" "$O5" "$(at 6 '10:00')"); as "$PS" "select withdraw_lesson_request('$S2')" >/dev/null
+S3=$(req "$PS" "$C5" "$O5" "$(at 6 '11:00')"); as "$PS" "select withdraw_lesson_request('$S3')" >/dev/null
+S4=$(req "$PS" "$C5" "$O5" "$(at 6 '12:00')")
+PS2=$(mk pslow2); for i in $(seq 1 10); do db "insert into lesson_requests (coach_id, player_id, offering_id, sport, minutes, price_usd, during, token, expires_at, status)
+  values ('$C4', '$PS2', '$O4', 'padel', 60, 25, tstzrange($(at 20 '08:00') + interval '$i hours', $(at 20 '09:00') + interval '$i hours'), gen_random_uuid(), now() + interval '1 day', 'withdrawn')" >/dev/null; done
+S10=$(req "$PS2" "$C2" "$O2" "$(at 6 '12:00')")
+ok "R3 one pending per player and coach (request_limit_coach); 3 pending in all (request_limit); repeats slowed (slow_down: 4th to one coach, 11th in all)" \
+   "$(has "$LPAIR" request_limit_coach && has "$L3" request_limit && has "$S4" slow_down && has "$S10" slow_down && echo yes)" "$LPAIR | $L3 | $S4 | $S10"
 
 # ---- R4
 Y=$(db "insert into auth.users (id, email, email_confirmed_at) values (gen_random_uuid(), 'young@req.test', now()) returning id")
@@ -92,9 +122,10 @@ CU3=$(mk coachW); C3=$(coach "$CU3"); O3=$(offer "$C3" individual 1); db "update
 E1=$(req "$CU" "$C" "$O" "$(at 6 '10:00')"); E2=$(req "$P3" "$C" "$O" "$(at 6 '23:00')"); E3=$(req "$P3" "$C" "$O" "now() - interval '1 hour'")
 E4=$(req "$P3" "$C" "$O" "$(at 6 '10:00')" "repeat('x', 301)"); E5=$(req "$BL" "$C" "$O" "$(at 6 '10:00')"); E6=$(req "$Y" "$C" "$O" "$(at 6 '10:00')")
 E7=$(req "$NR" "$C" "$O" "$(at 6 '10:00')"); E8=$(req "$SU" "$C" "$O" "$(at 6 '10:00')"); E9=$(req "$P3" "$C" "$OG" "$(at 6 '10:00')"); E10=$(req "$P3" "$C3" "$O3" "$(at 6 '10:00')")
-ok "R4 refusals: own_coach, coach_time_taken, request_in_past, bad_note, blocked, age_not_confirmed, rules_not_accepted, account_suspended, not_found, coach_not_listed" \
+ok "R4 refusals: own_coach, coach_time_taken, request_in_past, bad_note, blocked, age_not_confirmed, rules_not_accepted, account_suspended, group_not_requestable, coach_not_listed" \
    "$(has "$E1" own_coach && has "$E2" coach_time_taken && has "$E3" request_in_past && has "$E4" bad_note && has "$E5" blocked && has "$E6" age_not_confirmed \
-      && has "$E7" rules_not_accepted && has "$E8" account_suspended && has "$E9" not_found && has "$E10" coach_not_listed && echo yes)" "$E1|$E2|$E3|$E4|$E5|$E6|$E7|$E8|$E9|$E10"
+      && has "$E7" rules_not_accepted && has "$E8" account_suspended && has "$E9" group_not_requestable && has "$E10" coach_not_listed && echo yes)" "$E1|$E2|$E3|$E4|$E5|$E6|$E7|$E8|$E9|$E10"
+db "update profiles set rules_accepted_at = now() where id = '$NR'" >/dev/null
 
 # ---- R5
 T1=$(as "$P1" "select count(*) from lesson_requests"); OTH=$(as "$P3" "select count(*) from my_lesson_requests()"); OTC=$(as "$CU3" "select count(*) from my_lesson_requests()")
@@ -102,28 +133,28 @@ ANON=$($PSQL -X -At -q -d $T -c "set role anon" -c "select count(*) from my_less
 ok "R5 no table access; another player and another coach see none; anonymous refused" "$(has "$T1" "permission denied" && [ "$OTH/$OTC" = "0/0" ] && has "$ANON" "permission denied" && echo yes)" "$T1 | $OTH/$OTC | $ANON"
 
 # ---- R6
-LID=$(as "$CU" "select decide_lesson_request('$R1', true, null, $(rev "$R1"))")
+LID=$(acc "$CU" "$R1")
 L=$(db "select l.source || '|' || l.status || '|' || lp.price_usd || '|' || (cc.profile_id = '$P1') from lessons l join lesson_participants lp on lp.lesson_id = l.id join coach_clients cc on cc.id = lp.client_id where l.id = '$LID'")
-SEE=$(as "$P1" "select count(*) from my_lessons(now() - interval '1 day') x where (to_jsonb(x)->>'id' = '$LID' or to_jsonb(x)->>'lesson_id' = '$LID')")
+SEE=$(as "$P1" "select count(*) from my_lessons(now() - interval '1 day') x where to_jsonb(x)->>'lesson_id' = '$LID'")
 TOLD=$(db "select count(*) from notifications where profile_id = '$P1' and kind = 'lesson_update' and lesson_id = '$LID'")
 ST=$(db "select status || '|' || (lesson_id = '$LID') from lesson_requests where id = '$R1'")
 ok "R6 accepted: lesson (source player) with the player as client at 25; told; in my_lessons; request names it" \
    "$( [ "$L" = "player|scheduled|25.00|true" ] && [ "$SEE" = 1 ] && [ "$TOLD" = 1 ] && [ "$ST" = "accepted|true" ] && echo yes)" "$LID | $L | $SEE | $TOLD | $ST"
 
 # ---- R7
-R7=$(req "$P2" "$C" "$O" "$(at 4 '09:00')"); RV=$(rev "$R7")
+P7a=$(mk p7a); R7=$(req "$P7a" "$C" "$O" "$(at 4 '09:00')"); RV=$(rev "$R7")
 S1=$(as "$CU" "select decide_lesson_request('$R7', true, null, $((RV + 5)))")
-S2=$(as "$CU" "select decide_lesson_request('$R1', true, null, $(rev "$R1"))")
+S2=$(acc "$CU" "$R1")
 ok "R7 a stale accept refused (stale_request); a second decision refused (request_not_pending)" "$(has "$S1" stale_request && has "$S2" request_not_pending && echo yes)" "$S1 | $S2"
 
 # ---- R8
-QA=$(req "$P3" "$C" "$O" "$(at 7 '10:00')"); QB=$(req "$P2" "$C" "$O" "$(at 7 '10:30')")
-as "$CU" "select decide_lesson_request('$QA', true, null, $(rev "$QA"))" >/dev/null
-SB=$(as "$CU" "select decide_lesson_request('$QB', true, null, $(rev "$QB"))")
+P8a=$(mk p8a); P8b=$(mk p8b)
+QA=$(req "$P8a" "$C" "$O" "$(at 7 '10:00')"); QB=$(req "$P8b" "$C" "$O" "$(at 7 '10:30')")
+acc "$CU" "$QA" >/dev/null; SB=$(acc "$CU" "$QB")
 FREE=$(as "$P3" "select count(*) from coach_free_times('$C', null, current_date + 7, 1) where tstzrange(starts_at, ends_at) && tstzrange($(at 7 '10:00'), $(at 7 '11:00'))")
-NEW=$(req "$NR" "$C" "$O" "$(at 7 '10:15')"); db "update profiles set rules_accepted_at = now() where id = '$NR'" >/dev/null; NEW=$(req "$NR" "$C" "$O" "$(at 7 '10:15')")
-ok "R8 the second accept for the same time refused (coach_time_taken); the time is no longer free; a new request for it refused" \
-   "$(has "$SB" coach_time_taken && [ "$FREE" = 0 ] && has "$NEW" coach_time_taken && [ "$(db "select status from lesson_requests where id = '$QB'")" = pending ] && echo yes)" "$SB | $FREE | $NEW"
+P8c=$(mk p8c); NEW=$(req "$P8c" "$C" "$O" "$(at 7 '10:15')")
+ok "R8 the second accept for the same time refused (lesson_overlap); the time is no longer free; a new request for it refused" \
+   "$(has "$SB" lesson_overlap && [ "$FREE" = 0 ] && has "$NEW" coach_time_taken && [ "$(db "select status from lesson_requests where id = '$QB'")" = pending ] && echo yes)" "$SB | $FREE | $NEW"
 
 # ---- R9: two accepts at once (two requests for overlapping times, same coach)
 P4=$(mk p4); P5=$(mk p5)
@@ -133,7 +164,7 @@ sleep 0.5
 ( held "$CU" "select decide_lesson_request('$RB', true, null, $(rev "$RB"))" 0 > /tmp/lreq.b ) &
 wait
 NL=$(db "select count(*) from lessons where coach_id = '$C' and status <> 'cancelled' and during && tstzrange($(at 8 '16:00'), $(at 8 '17:30'))")
-ok "R9 RACE two accepts at once: exactly one lesson; the other told coach_time_taken" "$( [ "$NL" = 1 ] && grep -q coach_time_taken /tmp/lreq.a /tmp/lreq.b && echo yes)" "$NL | $(tr '\n' ' ' < /tmp/lreq.a) | $(tr '\n' ' ' < /tmp/lreq.b)"
+ok "R9 RACE two accepts at once: exactly one lesson; the other told lesson_overlap" "$( [ "$NL" = 1 ] && grep -q lesson_overlap /tmp/lreq.a /tmp/lreq.b && echo yes)" "$NL | $(tr '\n' ' ' < /tmp/lreq.a) | $(tr '\n' ' ' < /tmp/lreq.b)"
 
 # ---- R10: the player withdraws while the coach accepts
 P6=$(mk p6); RW=$(req "$P6" "$C" "$O" "$(at 9 '18:00')"); RVW=$(rev "$RW")
@@ -146,35 +177,39 @@ NL2=$(db "select count(*) from lessons where coach_id = '$C' and status <> 'canc
 ok "R10 RACE withdraw vs accept: exactly one outcome (withdrawn, no lesson; the accept refused)" "$( [ "$OUT" = "withdrawn|true" ] && [ "$NL2" = 0 ] && grep -qE "request_not_pending|stale_request" /tmp/lreq.c && echo yes)" "$OUT | $NL2 | $(tr '\n' ' ' < /tmp/lreq.c)"
 
 # ---- R11
-R11=$(req "$P5" "$C" "$O" "$(at 10 '10:00')")
+P11=$(mk p11); R11=$(req "$P11" "$C" "$O" "$(at 10 '10:00')")
 BAD=$(as "$CU" "select decide_lesson_request('$R11', false, 'you are rude', $(rev "$R11"))")
 as "$CU" "select decide_lesson_request('$R11', false, 'Fully booked', $(rev "$R11"))" >/dev/null
-D=$(db "select status || '|' || decline_reason from lesson_requests where id = '$R11'"); DT=$(db "select count(*) from notifications where profile_id = '$P5' and kind = 'lesson_request_update' and lesson_request_id = '$R11'")
+D=$(db "select status || '|' || decline_reason from lesson_requests where id = '$R11'"); DT=$(db "select count(*) from notifications where profile_id = '$P11' and kind = 'lesson_request_update' and lesson_request_id = '$R11'")
 ok "R11 decline with the app's reason: the player is told; another reason refused (bad_reason)" "$(has "$BAD" bad_reason && [ "$D" = "declined|Fully booked" ] && [ "$DT" = 1 ] && echo yes)" "$BAD | $D | $DT"
 
 # ---- R12
-R12=$(req "$P4" "$C" "$O" "$(at 11 '10:00')"); db "update lesson_requests set expires_at = now() - interval '1 minute' where id = '$R12'" >/dev/null
-RD=$(as "$P4" "select status from my_lesson_requests() where id = '$R12'")
-X12=$(as "$CU" "select decide_lesson_request('$R12', true, null, $(rev "$R12"))")
-R12b=$(req "$P5" "$C" "$O" "$(at 11 '12:00')"); db "update lesson_requests set expires_at = now() - interval '1 minute' where id = '$R12b'" >/dev/null
-NOT=$(as "$P5" "select expire_lesson_requests()"); EX=$(db "select expire_lesson_requests()")
-ET=$(db "select status from lesson_requests where id = '$R12b'"); EN=$(db "select count(*) from notifications where profile_id = '$P5' and lesson_request_id = '$R12b' and body like '%no answer in time%'")
-ok "R12 expired: read as expired, cannot be accepted; the tick writes it and tells the player; not callable when signed in" \
-   "$( [ "$RD" = expired ] && has "$X12" request_not_pending && has "$NOT" "permission denied" && [ "$EX" -ge 1 ] && [ "$ET" = expired ] && [ "$EN" = 1 ] && echo yes)" "$RD | $X12 | $NOT | $EX | $ET | $EN"
+P12=$(mk p12); R12=$(req "$P12" "$C" "$O" "$(at 11 '10:00')")
+EXP=$(db "select abs(extract(epoch from expires_at - (created_at + interval '24 hours'))) < 5 from lesson_requests where id = '$R12'")
+P12s=$(mk p12s); R12s=$(req "$P12s" "$C" "$O" "$(at 1 '10:00')")   # under 24 h ahead: expires at its start
+EXS=$(db "select expires_at = lower(during) from lesson_requests where id = '$R12s'")
+db "update lesson_requests set expires_at = now() - interval '1 minute' where id = '$R12'" >/dev/null
+RD=$(as "$P12" "select status from my_lesson_requests() where id = '$R12'")
+P12b=$(mk p12b); R12b=$(req "$P12b" "$C" "$O" "$(at 11 '12:00')"); db "update lesson_requests set expires_at = now() - interval '1 minute' where id = '$R12b'" >/dev/null
+NOT=$(as "$P12b" "select expire_lesson_requests()"); EX=$(db "select expire_lesson_requests()")
+ET=$(db "select status from lesson_requests where id = '$R12b'"); EN=$(db "select count(*) from notifications where profile_id = '$P12b' and lesson_request_id = '$R12b' and body like '%no answer in time%'")
+ok "R12 expiry: least(sent + 24 h, start); read as expired; the tick writes it and tells the player; not callable when signed in" \
+   "$( [ "$EXP" = t ] && [ "$EXS" = t ] && [ "$RD" = expired ] && has "$NOT" "permission denied" && [ "$EX" -ge 1 ] && [ "$ET" = expired ] && [ "$EN" = 1 ] && echo yes)" "$EXP | $EXS | $RD | $NOT | $EX | $ET | $EN"
 
 # ---- R13
-P7=$(mk p7); R13=$(req "$P7" "$C" "$O" "$(at 12 '10:00')")
-db "insert into account_deletions (subject_id, requested_via, status) values ('$P7', 'app', 'requested')" >/dev/null 2>&1
+P13=$(mk p13); R13=$(req "$P13" "$C" "$O" "$(at 12 '10:00')")
+db "insert into account_deletions (subject_id, requested_via, status) values ('$P13', 'app', 'requested')" >/dev/null 2>&1
 W13=$(db "select status from lesson_requests where id = '$R13'")
-P8=$(mk p8); R13s=$(req "$P8" "$C" "$O" "$(at 12 '12:00')"); db "insert into account_suspensions (profile_id, reason) values ('$P8', 'test')" >/dev/null
+P13s=$(mk p13s); R13s=$(req "$P13s" "$C" "$O" "$(at 12 '12:00')"); db "insert into account_suspensions (profile_id, reason) values ('$P13s', 'test')" >/dev/null
 S13=$(db "select status from lesson_requests where id = '$R13s'")
-P9=$(mk p9); R13c=$(req "$P9" "$C2" "$O2" "$(at 12 '10:00')"); db "update coaches set blocked_at = now(), block_reason = 'test' where id = '$C2'" >/dev/null
+CU6=$(mk coachZ); C6=$(coach "$CU6"); O6=$(offer "$C6" individual 1)
+P13c=$(mk p13c); R13c=$(req "$P13c" "$C6" "$O6" "$(at 12 '10:00')"); db "update coaches set blocked_at = now(), block_reason = 'test' where id = '$C6'" >/dev/null
 B13=$(db "select status || '|' || decline_reason from lesson_requests where id = '$R13c'")
-ok "R13 closing and suspension withdraw waiting requests; a blocked coach's waiting requests are declined" "$( [ "$W13|$S13" = "withdrawn|withdrawn" ] && [ "$B13" = "declined|Coach unavailable" ] && echo yes)" "$W13 | $S13 | $B13"
+ok "R13 closing and suspension withdraw pending requests; a blocked coach's pending requests are declined" "$( [ "$W13|$S13" = "withdrawn|withdrawn" ] && [ "$B13" = "declined|Coach unavailable" ] && echo yes)" "$W13 | $S13 | $B13"
 
 # ---- R14
-P10=$(mk p10); R14=$(req "$P10" "$C" "$O" "$(at 13 '10:00')")
-OTHER=$(as "$P3" "select withdraw_lesson_request('$R14')"); as "$P10" "select withdraw_lesson_request('$R14')" >/dev/null; AGAIN=$(as "$P10" "select withdraw_lesson_request('$R14')")
+P14=$(mk p14); R14=$(req "$P14" "$C" "$O" "$(at 13 '10:00')")
+OTHER=$(as "$P3" "select withdraw_lesson_request('$R14')"); as "$P14" "select withdraw_lesson_request('$R14')" >/dev/null; AGAIN=$(as "$P14" "select withdraw_lesson_request('$R14')")
 CT=$(db "select count(*) from notifications where profile_id = '$CU' and lesson_request_id = '$R14' and body like '%withdrew%'")
 ok "R14 withdraw: the coach is told; another player's and a second withdrawal refused" "$(has "$OTHER" not_found && has "$AGAIN" request_not_pending && [ "$CT" = 1 ] && echo yes)" "$OTHER | $AGAIN | $CT"
 
@@ -185,6 +220,61 @@ IN=$(as "$P3" "select bool_and((starts_at at time zone 'Asia/Beirut')::time >= '
 GAP=$(as "$P3" "select count(*) from coach_free_times('$C', null, current_date + 2, 1) where tstzrange(starts_at, ends_at) && (select during from lessons where id = '$LID')")
 AN=$($PSQL -X -At -q -d $T -c "set role anon" -c "select count(*) from coach_free_times('$C', null, current_date, 7)" 2>&1 | tail -1)
 ok "R15 free times: none on a day off; inside the hours and in the future; minus lessons; anonymous refused" "$( [ "$OFF" = 0 ] && [ "$IN" = t ] && [ "$GAP" = 0 ] && has "$AN" "permission denied" && echo yes)" "$OFF | $IN | $GAP | $AN"
+
+# ---- R16: lessons of different durations on one coach (day +15): 60 at 14:00, then 90/30/60 requests around it
+pl() { mk "d$1"; }
+Da=$(pl a); Db=$(pl b); Dc=$(pl c); Dd=$(pl d); De=$(pl e); Df=$(pl f)
+QA=$(req "$Da" "$C" "$O" "$(at 15 '14:00')")          # 60: 14:00-15:00
+QB=$(req "$Db" "$C" "$O90" "$(at 15 '13:00')")        # 90: 13:00-14:30  overlaps the start
+QC=$(req "$Dc" "$C" "$O30" "$(at 15 '14:30')")        # 30: 14:30-15:00  inside
+QD=$(req "$Dd" "$C" "$O90" "$(at 15 '14:45')")        # 90: 14:45-16:15  overlaps the end
+QE=$(req "$De" "$C" "$O" "$(at 15 '15:00')")          # 60: 15:00-16:00  back to back (allowed)
+QF=$(req "$Df" "$C" "$O30" "$(at 15 '13:30')")        # 30: 13:30-14:00  back to back before (allowed)
+acc "$CU" "$QA" >/dev/null
+VB=$(acc "$CU" "$QB"); VC=$(acc "$CU" "$QC"); VD=$(acc "$CU" "$QD"); VE=$(acc "$CU" "$QE"); VF=$(acc "$CU" "$QF")
+N16=$(db "select count(*) from lessons where coach_id = '$C' and status <> 'cancelled' and during && tstzrange($(at 15 '13:00'), $(at 15 '16:15'))")
+ok "R16 different durations: the 90-min overlapping the start, the 30-min inside and the 90-min overlapping the end refused (lesson_overlap); back-to-back before and after accepted; 3 lessons, none overlapping" \
+   "$(has "$VB" lesson_overlap && has "$VC" lesson_overlap && has "$VD" lesson_overlap && ! has "$VE" overlap && ! has "$VF" overlap && [ "$N16" = 3 ] && [ "$(lessons_overlapping)" = 0 ] && echo yes)" "$VB | $VC | $VD | $VE | $VF | $N16 | $(lessons_overlapping)"
+
+# ---- R17: expired requests
+Ea=$(pl ea); Eb=$(pl eb)
+X1=$(req "$Ea" "$C" "$O" "$(at 16 '10:00')"); db "update lesson_requests set created_at = now() - interval '25 hours', expires_at = now() - interval '1 hour' where id = '$X1'" >/dev/null
+X2=$(req "$Eb" "$C" "$O" "$(at 16 '12:00')"); db "update lesson_requests set during = tstzrange(now() - interval '5 minutes', now() + interval '55 minutes'), expires_at = now() + interval '1 hour' where id = '$X2'" >/dev/null
+A1=$(acc "$CU" "$X1"); A2=$(acc "$CU" "$X2")
+X3=$(req "$Ea" "$C" "$O" "$(at 16 '14:00')"); db "update lesson_requests set expires_at = now() - interval '1 minute' where id = '$X3'" >/dev/null
+W3=$(as "$Ea" "select withdraw_lesson_request('$X3')")
+RD17="$(as "$Ea" "select string_agg(status, ',' order by starts_at) from my_lesson_requests() where id in ('$X1', '$X3')") $(as "$Eb" "select status from my_lesson_requests() where id = '$X2'")"
+TICK=$(db "select expire_lesson_requests()"); ST17=$(db "select count(*) from lesson_requests where id in ('$X1', '$X2', '$X3') and status = 'expired'")
+N17=$(db "select count(*) from lessons where coach_id = '$C' and during && tstzrange(now() - interval '1 hour', now() + interval '1 hour')")
+ok "R17 expired 24 h after sending and at the lesson's start: accept refused (request_expired) both ways; withdraw of an expired request refused; all read 'expired', the tick writes them; no lesson" \
+   "$(has "$A1" request_expired && has "$A2" request_expired && has "$W3" request_expired && [ "$RD17" = "expired,expired expired" ] && [ "$ST17" = 3 ] && [ "$N17" = 0 ] && echo yes)" "$A1 | $A2 | $W3 | $RD17 | $TICK/$ST17 | $N17"
+
+# ---- R18: the coach's availability changed after the request (coach C5: weekly hours 08-22 every day)
+Ga=$(pl ga); Gb=$(pl gb); Gc=$(pl gc)
+Y1=$(req "$Ga" "$C5" "$O5" "$(at 17 '10:00')"); Y2=$(req "$Gb" "$C5" "$O5" "$(at 18 '19:00')")
+as "$CU5" "select set_coach_day(current_date + 17, false, null, null)" >/dev/null                  # day off
+B1=$(acc "$CU5" "$Y1")
+as "$CU5" "select set_coach_hours('[{\"weekday\":0,\"start\":\"08:00\",\"end\":\"18:00\"},{\"weekday\":1,\"start\":\"08:00\",\"end\":\"18:00\"},{\"weekday\":2,\"start\":\"08:00\",\"end\":\"18:00\"},{\"weekday\":3,\"start\":\"08:00\",\"end\":\"18:00\"},{\"weekday\":4,\"start\":\"08:00\",\"end\":\"18:00\"},{\"weekday\":5,\"start\":\"08:00\",\"end\":\"18:00\"},{\"weekday\":6,\"start\":\"08:00\",\"end\":\"18:00\"}]'::jsonb)" >/dev/null
+B2=$(acc "$CU5" "$Y2")
+Y3=$(req "$Gc" "$C5" "$O5" "$(at 18 '20:00')")
+as "$CU5" "select set_coach_day(current_date + 17, null, null, null)" >/dev/null                    # back to weekly hours
+B3=$(acc "$CU5" "$Y1")
+ok "R18 changed availability: a day off and shorter weekly hours refuse the accept (availability_changed); a request outside the new hours refused (coach_time_taken); restored hours accept" \
+   "$(has "$B1" availability_changed && has "$B2" availability_changed && has "$Y3" coach_time_taken && echo "$B3" | grep -qE '^[0-9a-f-]{36}$' && [ "$(db "select status from lesson_requests where id = '$Y2'")" = pending ] && echo yes)" "$B1 | $B2 | $Y3 | $B3"
+
+# ---- R19: unauthorized acceptance
+Ua=$(pl ua); U1=$(req "$Ua" "$C2" "$O2" "$(at 19 '10:00')"); RU=$(rev "$U1")
+ADM=$(mk admin1); db "update profiles set roles = '{player,admin}' where id = '$ADM'" >/dev/null
+Z1=$(as "$CU" "select decide_lesson_request('$U1', true, null, $RU)")        # another coach
+Z2=$(as "$Ua" "select decide_lesson_request('$U1', true, null, $RU)")        # the requesting player
+Z3=$(as "$P3" "select decide_lesson_request('$U1', true, null, $RU)")        # an unrelated player
+Z4=$(as "$ADM" "select decide_lesson_request('$U1', true, null, $RU)")       # an administrator who is not the coach
+Z5=$($PSQL -X -At -q -d $T -c "set role anon" -c "select decide_lesson_request('$U1', true, null, $RU)" 2>&1 | tail -1)
+db "update coaches set blocked_at = now(), block_reason = 'test' where id = '$C2'" >/dev/null; db "update lesson_requests set status = 'pending', decline_reason = null, decided_at = null where id = '$U1'" >/dev/null
+Z6=$(as "$CU2" "select decide_lesson_request('$U1', true, null, $(rev "$U1"))")   # the coach, blocked meanwhile
+N19=$(db "select count(*) from lessons where coach_id = '$C2'")
+ok "R19 unauthorized acceptance refused: another coach (not_found), the player / another player / an admin (not_a_coach), anonymous (permission denied), a blocked coach (forbidden); no lesson" \
+   "$(has "$Z1" not_found && has "$Z2" not_a_coach && has "$Z3" not_a_coach && has "$Z4" not_a_coach && has "$Z5" "permission denied" && has "$Z6" forbidden && [ "$N19" = 0 ] && echo yes)" "$Z1 | $Z2 | $Z3 | $Z4 | $Z5 | $Z6 | $N19"
 
 echo "lesson requests (development): $pass passed, $fail failed"
 [ "$fail" = 0 ]
