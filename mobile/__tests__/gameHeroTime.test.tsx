@@ -51,3 +51,18 @@ describe("game hero time", () => {
     expect(Math.max(start, end)).toBeLessThan(248);
   });
 });
+
+describe("D4: the game card says its times are Lebanon time only on a phone whose clock differs", () => {
+  const labels = jest.requireActual("../lib/timeLabels");
+  afterEach(() => jest.restoreAllMocks());
+  it("phone in India: shown", async () => {
+    jest.spyOn(labels, "deviceTimeZone").mockReturnValue("Asia/Kolkata");
+    await render(<GameHero hero={{ ...hero, tz: "Asia/Beirut" }} />);
+    expect(screen.getByTestId("zone-note").props.children).toMatch(/^Times are Lebanon time \(now \d\d:\d\d there\)$/);
+  });
+  it("phone in Lebanon: nothing", async () => {
+    jest.spyOn(labels, "deviceTimeZone").mockReturnValue("Asia/Beirut");
+    await render(<GameHero hero={{ ...hero, tz: "Asia/Beirut" }} />);
+    expect(screen.queryByTestId("zone-note")).toBeNull();
+  });
+});
