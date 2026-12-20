@@ -38,6 +38,7 @@ import { APP_NAME } from "../../lib/brand";
 import { useUnverifiedMark } from "../../lib/useUnverifiedMark";
 import { matchesExpect } from "../../lib/reserve";
 import { bookingCancelRow } from "../../lib/cancellationText";
+import { deviceTimeZone, zoneNote } from "../../lib/timeLabels";
 
 /**
  * One of the player's bookings: the confirmation right after reserving (?new=1) and the detail
@@ -109,6 +110,7 @@ export default function Booking() {
   if (!b) return <NotYourBooking />;
 
   const tz = b.club.timezone;
+  const zone = zoneNote(tz, deviceTimeZone(), Date.now());   // D4: testers abroad (start, end and cutoff are club time)
   const minutes = Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000);
   const { cutoffAt, free } = cancellation(b.start_at, b.club.cancel_cutoff_hours);
   const directions = directionsUrl(b.club.lat, b.club.lng, b.club.location_url);   // the exact point when there is one
@@ -244,6 +246,7 @@ export default function Booking() {
           last
         />
       </Ticket>
+      {zone && <Text variant="caption" style={{ textAlign: "center", marginTop: 6 }} testID="zone-note">{zone}</Text>}
       </SeenRegion>
       {/* Paul, 13 Dec: the notification card comes after the booking details, so the booking is what the person sees first */}
       <PushExplainer when={justBooked} />
