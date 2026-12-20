@@ -67,6 +67,8 @@ export const REQUEST_WORDS: Record<string, string> = {
   rules_not_accepted: "Accept the community rules first (Profile).",
   account_suspended: "Your account is suspended.",
   forbidden: "You can't do this with this account.",
+  slow_down: "Too many requests at once. Wait a minute and try again.",
+  not_a_coach: "Only the coach can answer this request.",
   not_found: "This request is no longer available.",
   network: "No connection. Check it and try again.",
   unknown: "That didn't work. Try again.",

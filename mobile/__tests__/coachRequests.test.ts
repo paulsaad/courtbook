@@ -116,3 +116,10 @@ describe("Paul's provisional rules (20 Dec)", () => {
     expect(requestProblem(r, at, 3)).toBe(W.request_limit);
   });
 });
+
+it("every refusal code in the server contract v2 (COACH-BOOKING-PLAN §8) has its own words", () => {
+  const { REQUEST_WORDS: W } = jest.requireActual("../lib/coach/requests");
+  for (const c of ["coach_not_listed", "own_coach", "group_not_requestable", "request_in_past", "coach_time_taken", "request_limit", "request_duplicate",
+    "bad_note", "blocked", "age_not_confirmed", "rules_not_accepted", "account_suspended", "slow_down", "not_found", "request_not_pending",
+    "request_expired", "not_a_coach", "stale_request", "lesson_overlap"]) expect([c, typeof W[c] === "string" && W[c] !== W.unknown]).toEqual([c, true]);
+});
