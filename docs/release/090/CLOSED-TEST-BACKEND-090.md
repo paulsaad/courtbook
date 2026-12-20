@@ -1,5 +1,9 @@
 # MatchSlot 0.9.0: closed-test backend on staging (WS10, 16 Dec night)
 
+> **Superseded (20 Dec):** the closed test uses the ct-094 test data (`supabase/fixtures/ct-094/`) and the public
+> contact address `matchslot.contact@gmail.com` everywhere. `support@matchslot.app` keeps forwarding but is no longer
+> named to players or testers.
+
 Prepared only. Nothing here has been run on staging, and no configuration has been changed. Each numbered action in §6
 needs Paul's separate GO. The app side (the `closedtest` profile, the build guard, the transition cleanup) is Aux's
 `aux/090-closedtest` branch and `docs/release/090-final/CLOSED-TEST-*.md`. This file is the backend side.
