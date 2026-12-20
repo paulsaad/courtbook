@@ -43,7 +43,7 @@ Every box is ticked by the person named. Nothing here is done before Paul's GO f
 > 2. Open the app → **Profile → Sign in** → **Continue with Google** (a note that the app is "in testing" is expected),
 >    or type your email → **Email me a code**. Please sign up at different times of day, not all at once.
 > 3. Confirm you are 18 or over; accept the community rules; add your first name in Profile.
->    Before your first booking the app asks for a contact phone: enter the test number **+91 00000 00000**, not your own.
+>    Before your first booking the app asks for a contact phone: enter your **own test number +91 00000 000NN**, where NN is your two-digit tester number from 99tests (T07 → +91 00000 00007), not your real number.
 > 4. Do the **booking test** below on day 1. Then **use MatchSlot actively throughout the 14-day test**, not just
 >    once: book and cancel courts, join games and use their chat, browse **Home → Find a coach** (coaches can be
 >    viewed, not contacted), and report what you find. Please open the app on most days.

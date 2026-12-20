@@ -27,8 +27,7 @@ Please create your account at different times of the day rather than all at once
 ## 3. Book a court
 1. Tap **Courts**, then a club with **"(test)"** in its name.
 2. On the **Book** tab, pick a day and a free time, then tap **Reserve: you pay at the club**.
-   You pay nothing in the app. Before your first booking the app asks for a **contact phone**: enter the test number
-   **+91 00000 00000**, not your own number.
+   You pay nothing in the app. Before your first booking the app asks for a **contact phone**: enter your **own test number +91 00000 000NN**, where NN is your two-digit tester number from 99tests (T07 → +91 00000 00007), not your real number.
 3. Your booking appears under **Bookings**. Open it and tap **Cancel booking** (please cancel the bookings you make).
 4. Optional, with another tester: both pick the **same** free time at the same "(test)" club and tap Reserve together.
    One gets "Confirmed", the other "That slot was just taken." **Whoever got "Confirmed" then cancels it.**

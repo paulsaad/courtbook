@@ -144,6 +144,13 @@ token, no push installation ID**.
 | **Device or other IDs** | Yes | No | Required | App functionality |
 | Location: Approximate (Sentry country/city) | Yes | No | Required | App functionality |
 Data is encrypted in transit: **Yes**. Users can request deletion: **Yes** (in the app and at `/delete-account`).
+**Required vs optional (Google's definition, Play Console help "Provide information for Google Play's Data safety
+section", checked 20 Dec):** a type is "optional" only if every user can choose whether it is collected; if the app's
+primary functionality needs it, it is "required". Court booking is MatchSlot's primary function and needs a signed-in
+account (email), a name and a contact phone (asked before the first booking) and the 18+ answer (enforced by the
+database), so Name, Email, Phone and Other info are **required**; sports and levels inside Other info are optional but
+do not change the type's answer. Photos, messages and other user content stay **optional** (nobody has to post them).
+
 **Kept after deletion, without the name** (Main WS-M10; matches the deletion page on `prep/094-legal-web` 4a0198f5):
 bookings and payment records, lessons and the lesson chat (shown as "Former member"; kept since 0160 — verified: `lesson_chat_messages` reads `coalesce(p.name, 'Former member')`), and reports.
 State this in Play's data-deletion answers and keep it identical to the published deletion page.
@@ -181,7 +188,7 @@ before Paul fills either form.
 ## 6. Screenshots
 **Rules:**
 - **Play phone:** 2–8, PNG/JPEG, sides 320–3840 px, at most 2.3:1. Raw 1080×2340 captures fit.
-- **App Store:** 6.9″ 1320×2868 or 6.7″ 1290×2796, no alpha. TestFlight needs none. `compose_screenshots.py appstore` frames raw iPhone captures without drawing on the app.
+- **App Store:** an accepted iPhone size, no alpha (Apple, Screenshot specifications, checked 20 Dec): Dynamic Island medium 1206×2622 / 1179×2556, large 1320×2868 / 1290×2796 / 1260×2736, Face ID large 1284×2778 / 1242×2688. `compose_screenshots.py appstore` outputs **1206×2622**: an iPhone 11 capture (828×1792) is scaled 1.457× and centred on the brand green (≈6 px bands top and bottom); nothing is drawn on or cut from the app. TestFlight needs none.
 
 **Final set (genuine captures, after the follow-up update, with demo accounts and consented or illustrated photos):** DEVICE
 

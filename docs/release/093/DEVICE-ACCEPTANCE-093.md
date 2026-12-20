@@ -64,5 +64,5 @@ Before each capture: Wi-Fi and battery icons only (no notifications, no other ap
 
 **Android (Galaxy A17):** Power + Volume down; raw 1080×2340 fits Play (2–8 phone screenshots).
 **iPhone 11:** Side + Volume up; raw 828×1792 is **not** an accepted App Store size: frame it with
-`docs/release/090-final/store/compose_screenshots.py appstore` (6.9″ 1320×2868, no drawing on the app). TestFlight needs none.
+`docs/release/090-final/store/compose_screenshots.py appstore` (1206×2622, an accepted Apple size; scaled 1.457×, ≈6 px brand-green bands, nothing drawn on or cut from the app). TestFlight needs none.
 Send the raw files to Aux; Aux checks each for personal data and size before any upload.
