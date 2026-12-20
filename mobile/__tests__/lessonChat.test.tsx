@@ -143,6 +143,21 @@ describe("linking a client account", () => {
     await act(async () => { fireEvent.press(screen.getByTestId("my-lessons-find-coach")); });
     expect(mockNav.push).toHaveBeenCalledWith("/coaches");
   });
+  it("D4: lessons ahead on a phone abroad carry the Lebanon-time line; none at home", async () => {
+    const labels = jest.requireActual("../lib/timeLabels");
+    const later = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+    mockDb.answers.my_lessons = () => ({ data: [{ lesson_id: "l9", starts_at: later(30), ends_at: later(31), kind: "individual", sport: "padel", coach_name: "Rami", coach_id: "c9", place_text: "Batroun", status: "scheduled", price_usd: 20, paid_usd: 0 }] });
+    const spy = jest.spyOn(labels, "deviceTimeZone").mockReturnValue("Asia/Kolkata");
+    const r = await render(wrap(<MyLessons />));
+    expect((await screen.findByTestId("zone-note")).props.children).toMatch(/^Times are Lebanon time/);
+    await r.unmount();
+    spy.mockReturnValue("Asia/Beirut");
+    await render(wrap(<MyLessons />));
+    await screen.findByText("Upcoming");
+    expect(screen.queryByTestId("zone-note")).toBeNull();
+    spy.mockRestore();
+    delete mockDb.answers.my_lessons;
+  });
 });
 
 describe("Lessons switch and destinations", () => {
