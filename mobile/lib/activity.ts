@@ -256,6 +256,11 @@ export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id
   if (n.kind === "lesson_left" || n.kind === "lesson_booking_unlinked") return n.lesson_id && UUID_RE.test(n.lesson_id)
     ? { pathname: "/coach-lesson/[id]", params: { id: n.lesson_id }, hint: "Opens the lesson" } : { pathname: "/coach-ws/today", params: {}, hint: "Opens your coach workspace" };
   if (n.kind === "lesson_update" || n.kind === "lesson_cancelled") return { pathname: "/my-lessons", params: {}, hint: "Opens your lessons" };
+  // lesson requests (isolated development, Main's 0163): the coach's (new, withdrawn) open the workspace's Requests on
+  // Today; the player's (accepted, declined, expired) open My lessons → Requests. By kind only: no new column is read,
+  // so Activity keeps working on a database without 0163.
+  if (n.kind === "lesson_request") return { pathname: "/coach-ws/today", params: {}, hint: "Opens your lesson requests" };
+  if (n.kind === "lesson_request_update") return { pathname: "/my-lessons", params: {}, hint: "Opens your lessons" };
   // 17 Dec: a new club application, for MatchSlot's administrators. The review is on the website (signed in there as an
   // administrator; the page refuses anyone else). Without the application's id or the app's own website: not a link.
   if (n.kind === APPLICATION_SUBMITTED_NOTICE_KIND) {
