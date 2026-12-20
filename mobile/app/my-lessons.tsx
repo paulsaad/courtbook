@@ -49,7 +49,13 @@ export default function MyLessons() {
       {offline(q) ? <Offline what="Your lessons" /> : q.isPending ? <Loading label="Loading your lessons" /> : q.isError ? <Card><Text>Couldn&apos;t load your lessons. Pull to try again.</Text></Card> : <>
         <LinkWithCoach onLinked={() => void q.refetch()} />
         <SectionTitle>Upcoming</SectionTitle>
-        {ahead.length ? ahead.map(row) : <Card><Text variant="secondary" testID="my-lessons-none">No lessons ahead. Find a coach in Coaches.</Text></Card>}
+        {ahead.length ? ahead.map(row) : (
+          // 20 Dec: there is no "Coaches" tab; the way in is Home → Find a coach, offered here as a button
+          <Card>
+            <Text variant="secondary" testID="my-lessons-none">No lessons ahead. Your coach adds your lessons here.</Text>
+            <Button label="Find a coach" variant="quiet" onPress={() => router.push("/coaches")} testID="my-lessons-find-coach" />
+          </Card>
+        )}
         {before.length ? <><SectionTitle>Past</SectionTitle>{before.slice(0, 30).map(row)}</> : null}
       </>}
     </ScrollView>

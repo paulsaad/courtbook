@@ -137,6 +137,12 @@ describe("linking a client account", () => {
     expect(screen.getByTestId("link-out").props.children).toBe(WORDS.link_rate_limited);
   });
   it("Share is the way the coach sends a code (not a typed-out message)", () => { expect(typeof Share.share).toBe("function"); });
+  it("no lessons ahead: says who adds lessons and offers Find a coach (there is no Coaches tab)", async () => {
+    await render(wrap(<MyLessons />));
+    expect((await screen.findByTestId("my-lessons-none")).props.children).toBe("No lessons ahead. Your coach adds your lessons here.");
+    await act(async () => { fireEvent.press(screen.getByTestId("my-lessons-find-coach")); });
+    expect(mockNav.push).toHaveBeenCalledWith("/coaches");
+  });
 });
 
 describe("Lessons switch and destinations", () => {
