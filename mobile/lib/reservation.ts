@@ -53,6 +53,8 @@ export function useReservation({ clubId, onReserved }: { clubId: string | null; 
     /** An unresolved reservation at another club: nothing can be reserved here until it is settled. */
     blockedBy: mine && !here ? mine.sel : null,
     problem,
+    /** This club's last attempt ended "not booked" (slot_taken, …): the screen re-reads the free times (20 Dec). */
+    refused: !!ended,
     /** The price changed before anything was booked: what the player chose and the price now in force. */
     priceChange: priceChange ? { sel: priceChange.sel, now: priceChange.now } : null,
     /** The player answered the price question (either way): forget it. */
