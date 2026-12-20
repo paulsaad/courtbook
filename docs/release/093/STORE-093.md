@@ -205,6 +205,32 @@ before Paul fills either form.
 
 **Before upload:** no real person's data, no STAGING mark (closed-test build has none), no status-bar clutter, nothing cut off.
 
+## 6a. Capture plan and asset manifest (WP-A13, 20 Dec)
+Captured by Paul on the **store-installed** build (Play internal testing on the A17; TestFlight internal on the iPhone 11),
+signed in as the **demo reviewer account** on his own phone (demo club "Cedars Sports Club (demo)", fictional data).
+Never a tester's account, never real people. No captions or overlays: Play shows raw captures; the App Store set is the
+same captures centred on brand green by `compose_screenshots.py appstore` (1206×2622; nothing drawn on the app).
+
+| # | Screen (path) | Shows | File name (Play / App Store) |
+|---|---|---|---|
+| 1 | Welcome: Profile → Sign in (signed out) | sign-in choices, brand | `play-01-welcome.png` / `ios-01-welcome.png` |
+| 2 | Courts (list), then Map | clubs near a town, sports | `play-02-courts.png` / `ios-02-courts.png` |
+| 3 | A club's day: free times and prices | court booking | `play-03-club-day.png` / `ios-03-club-day.png` |
+| 4 | Games at your level | find players, join | `play-04-games.png` / `ios-04-games.png` |
+| 5 | Home → Find a coach | coach discovery | `play-05-coaches.png` / `ios-05-coaches.png` |
+| 6 | A coach profile | lessons, prices, hours | `play-06-coach.png` / `ios-06-coach.png` |
+| 7 | Profile → Open Cedars Sports Club (demo) → calendar | club management | `play-07-club.png` / `ios-07-club.png` |
+| 8 | Profile with photo | profile photo | `play-08-profile.png` / `ios-08-profile.png` |
+Before upload: status bar clean (full battery, no notifications), no "(test)" or "Demo" text cropped misleadingly
+(the demo club's name may show "(demo)"; that is accurate), nothing cut off. Play: 2–8 phone screenshots, 320–3840 px,
+≤ 2.3:1. Stored in `docs/release/094/screenshots/` with this table.
+
+**Store claims check (unchanged):** the listing never mentions online payments, player lesson booking, notifications,
+an Arabic interface, or counts of clubs/users (STORE-091 §4).
+
+**Defect noted (S4, not for c4):** Home's "Find a coach" tile has the screen-reader label "Coaches at the clubs, with
+their prices" from before independent coaches. Next candidate.
+
 ## 7. Icons and promotional assets
 | Asset | File | Check | State |
 |---|---|---|---|
