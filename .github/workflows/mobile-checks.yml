@@ -52,6 +52,8 @@ jobs:
         run: node --test scripts/check-store-artwork.nodetest.mjs
       - name: Android push configuration preflight (unit tests)
         run: node --test scripts/check-firebase.nodetest.mjs
+      - name: Lebanon-time labels on a phone set to India (process zone Asia/Kolkata)
+        run: TZ=Asia/Kolkata npx jest --ci __tests__/zoneIndia.test.ts __tests__/timeLabels.test.ts __tests__/bookingPriceChanged.test.tsx __tests__/gameHeroTime.test.tsx
       - name: Native configuration (prebuild into a throwaway copy; permissions, privacy, identity, notifications)
         run: bash scripts/check-native-config.sh
       - name: Test-only entry points are absent from release bundles (real export, with a positive control)
