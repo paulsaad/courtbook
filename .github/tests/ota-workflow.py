@@ -38,5 +38,10 @@ compat = next((s for s in ds if "mobile-stage-compat/run.sh" in (s.get("run") or
 if "staging|closedtest) echo staging" not in compat.get("run", ""): p.append("stage-compat does not check closedtest against the staging database")
 env = str(jobs["update"].get("environment", ""))
 if "inputs.app == 'closedtest'" not in env or "'eas'" not in env: p.append(f"the update job's environment for closedtest is not eas ({env})")
+# Main's review (20 Dec): the closed-test update carries the live package's identity, not the staging app's
+pubstep = steps[pub] if pub >= 0 else {}
+if pubstep.get("env", {}).get("EAS_BUILD_PROFILE") != "${{ inputs.app == 'closedtest' && 'closedtest' || '' }}": p.append("Publish does not resolve the closed-test identity (EAS_BUILD_PROFILE)")
+if guard.get("env", {}).get("PUBLISH_PROFILE") != pubstep.get("env", {}).get("EAS_BUILD_PROFILE"): p.append("the identity check does not use Publish's own profile value")
+if not re.search(r'(?m)^\s*EAS_BUILD_PROFILE="\$PUBLISH_PROFILE" node \.\./\.github/scripts/update-identity-check\.mjs "\$APP" "\$d/app\.env"\s*$', guard.get("run", "")): p.append("the build-guard step does not check the update's app identity")
 if p: print("\n".join("FAIL " + x for x in p)); sys.exit(1)
 print(f"ota-workflow: {len(steps)} update steps; database stage, build guard, fingerprint and order checks all precede Publish")
