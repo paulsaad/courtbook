@@ -28,5 +28,15 @@ if not any("mobile-stage-compat/run.sh" in (s.get("run") or "") for s in ds): p.
 # 15 Dec: the stage is proven by the database's attestation (stage-attestation-check.mjs), never by run history
 if not any("stage-attestation-check.mjs" in (s.get("run") or "") and "stage-evidence-fetch.sh" in (s.get("run") or "") for s in ds): p.append("database-stage does not run the stage attestation gate")
 if any("stage-record-check.mjs" in (s.get("run") or "") for s in ds): p.append("database-stage still decides on run history (stage-record-check.mjs)")
+# 20 Dec (Aux): the closed-test app is updatable with the SAME protections as its build: staging database, B' (STAGE_GATE_APP),
+# the "eas" environment (never eas-live), and only from release/closedtest (secret-guard).
+app_in = w.get(True, w.get("on", {}))["workflow_dispatch"]["inputs"]["app"]
+if "closedtest" not in app_in.get("options", []): p.append("closedtest is not an app option")
+gate = next((s for s in ds if "stage-attestation-check.mjs" in (s.get("run") or "")), {})
+if "closedtest" not in str(gate.get("if", "")) or gate.get("env", {}).get("STAGE_GATE_APP") != "${{ inputs.app }}": p.append("the attestation gate does not run for closedtest with STAGE_GATE_APP (B')")
+compat = next((s for s in ds if "mobile-stage-compat/run.sh" in (s.get("run") or "")), {})
+if "staging|closedtest) echo staging" not in compat.get("run", ""): p.append("stage-compat does not check closedtest against the staging database")
+env = str(jobs["update"].get("environment", ""))
+if "inputs.app == 'closedtest'" not in env or "'eas'" not in env: p.append(f"the update job's environment for closedtest is not eas ({env})")
 if p: print("\n".join("FAIL " + x for x in p)); sys.exit(1)
 print(f"ota-workflow: {len(steps)} update steps; database stage, build guard, fingerprint and order checks all precede Publish")
