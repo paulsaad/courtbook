@@ -14,7 +14,7 @@ import { Button } from "../Button";
 import { Chip } from "../Chip";
 import { shortDate } from "../../lib/days";
 import { usd, type Offering } from "../../lib/coach/contract";
-import { lessonRequestsKey as requestsKey, MAX_PENDING, NOTE_MAX, requestExpiry, requestLesson, requestProblem, startOptions } from "../../lib/coach/requests";
+import { lessonRequestsKey as requestsKey, MAX_PENDING, REQUEST_WORDS, NOTE_MAX, requestExpiry, requestLesson, requestProblem, startOptions } from "../../lib/coach/requests";
 import { hhmm } from "@shared/time";
 import { clubLocalToUtc } from "@shared/time";
 import { color, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
@@ -25,11 +25,11 @@ type Props = {
   visible: boolean; onClose: () => void; coachId: string; coachName: string;
   club: { id: string; name: string; timezone: string } | undefined;
   offerings: Offering[]; days: { day: string; times: string[] }[]; sportName: (s: string) => string;
-  /** the player's requests still waiting (at most MAX_PENDING) */
-  pending: number;
+  /** the player's requests still waiting (at most MAX_PENDING), and those with this coach (at most 1) */
+  pending: number; pendingWithCoach: number;
 };
 
-export function RequestLessonSheet({ visible, onClose, coachId, coachName, club, offerings: all, days, sportName, pending }: Props) {
+export function RequestLessonSheet({ visible, onClose, coachId, coachName, club, offerings: all, days, sportName, pending, pendingWithCoach }: Props) {
   const offerings = all.filter((o) => o.kind !== "group");   // provisional requirement: individual lessons only
   const insets = useWindowInsets();
   const qc = useQueryClient();
@@ -44,14 +44,15 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
   const tz = club?.timezone ?? "Asia/Beirut";
   const openDays = useMemo(() => (offering ? days.filter((d) => startOptions(d.day, d.times, offering.minutes, tz).length) : []), [days, offering, tz]);
   const starts = offering && day ? startOptions(day, days.find((d) => d.day === day)?.times ?? [], offering.minutes, tz) : [];
-  const full = pending >= MAX_PENDING;
+  const withCoach = pendingWithCoach >= 1;
+  const full = withCoach || pending >= MAX_PENDING;
   const ready = !!offering?.id && !!day && !!time && !busy && !sent && !full;
   const expires = day && time ? requestExpiry(new Date(), clubLocalToUtc(day, time, tz)) : null;
 
   const send = async () => {
     if (!offering?.id || !day || !time) return;
     const input = { coachId, offeringId: offering.id, start: clubLocalToUtc(day, time, tz), placeClubId: club?.id ?? null, note, token };
-    const p = requestProblem(input, Date.now(), pending);
+    const p = requestProblem(input, Date.now(), pending, pendingWithCoach);
     if (p) { setProblem(p); return; }
     setBusy(true); setProblem(null);
     const r = await requestLesson(input);
@@ -77,7 +78,7 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
           </View>
         ) : (
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-            {full ? <Text style={{ color: color.danger }} accessibilityRole="alert" testID="request-full">{`You already have ${MAX_PENDING} requests waiting. Wait for an answer or withdraw one in My lessons.`}</Text> : null}
+            {full ? <Text style={{ color: color.danger }} accessibilityRole="alert" testID="request-full">{withCoach ? REQUEST_WORDS.request_limit_coach : `You already have ${MAX_PENDING} requests waiting. Wait for an answer or withdraw one in My lessons.`}</Text> : null}
             <Text variant="label">Lesson</Text>
             <View style={styles.wrap} accessibilityRole="radiogroup">
               {offerings.map((o) => (

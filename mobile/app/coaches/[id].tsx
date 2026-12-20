@@ -126,7 +126,8 @@ export default function Coach() {
       {canRequest ? (
         <RequestLessonSheet visible={requesting} onClose={() => setRequesting(false)} coachId={id} coachName={name} club={club}
           offerings={(offers.data ?? []).filter((o) => o.id && o.kind === "individual")}
-          pending={requests.data?.available ? pendingCount(requests.data.mine) : 0} days={club ? weekRows(todayIn(club.timezone), week.data ?? []) : []}
+          pending={requests.data?.available ? pendingCount(requests.data.mine) : 0}
+          pendingWithCoach={requests.data?.available ? pendingCount(requests.data.mine, Date.now(), id) : 0} days={club ? weekRows(todayIn(club.timezone), week.data ?? []) : []}
           sportName={(x) => nameOf(x, sports)} />
       ) : null}
       <View style={[styles.footer, { paddingBottom: space.md }]} onLayout={(e) => setFooterH(Math.ceil(e.nativeEvent.layout.height))} testID="coach-footer">

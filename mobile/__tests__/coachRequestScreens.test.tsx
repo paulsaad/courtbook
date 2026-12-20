@@ -89,8 +89,18 @@ describe("coach page", () => {
     expect(screen.getByTestId("request-problem").props.children).toBe("The coach is no longer free at that time. Choose another time.");
     expect(screen.queryByTestId("request-sent")).toBeNull();
   });
-  it("3 requests already waiting: the sheet says so and Send stays off (nothing is sent)", async () => {
-    server({ data: [req({ id: "a" }), req({ id: "b" }), req({ id: "c" })], error: null });
+  it("a request already waiting with THIS coach: the sheet says so and Send stays off", async () => {
+    server({ data: [req({ id: "a" })], error: null });
+    await render(wrap(<Coach />));
+    await act(async () => { fireEvent.press(await screen.findByTestId("coach-request")); });
+    expect(screen.getByTestId("request-full").props.children).toMatch(/request waiting with this coach/);
+    await act(async () => { fireEvent.press(await screen.findByTestId(`request-day-${tomorrow}`)); });
+    await act(async () => { fireEvent.press(screen.getByTestId("request-time-18:00")); });
+    await act(async () => { fireEvent.press(screen.getByTestId("request-send")); });
+    expect(rpc).not.toHaveBeenCalledWith("request_lesson", expect.anything());
+  });
+  it("3 requests already waiting (other coaches): the sheet says so and Send stays off (nothing is sent)", async () => {
+    server({ data: [req({ id: "a", coach_id: "x1" }), req({ id: "b", coach_id: "x2" }), req({ id: "c", coach_id: "x3" })], error: null });
     await render(wrap(<Coach />));
     await act(async () => { fireEvent.press(await screen.findByTestId("coach-request")); });
     expect(screen.getByTestId("request-full").props.children).toMatch(/already have 3 requests waiting/);
@@ -100,7 +110,7 @@ describe("coach page", () => {
     expect(rpc).not.toHaveBeenCalledWith("request_lesson", expect.anything());
   });
   it("two waiting and one expired (server not yet ticked): one more may be sent; the expiry is said before sending", async () => {
-    server({ data: [req({ id: "a" }), req({ id: "b" }), req({ id: "c", expires_at: "2020-01-01T00:00:00Z" })], error: null }, { request_lesson: { data: "r9", error: null } });
+    server({ data: [req({ id: "a", coach_id: "x1" }), req({ id: "b", coach_id: "x2" }), req({ id: "c", expires_at: "2020-01-01T00:00:00Z" })], error: null }, { request_lesson: { data: "r9", error: null } });
     await render(wrap(<Coach />));
     await act(async () => { fireEvent.press(await screen.findByTestId("coach-request")); });
     expect(screen.queryByTestId("request-full")).toBeNull();

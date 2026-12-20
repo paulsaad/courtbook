@@ -48,7 +48,7 @@ describe("writing", () => {
     expect((await requestLesson(input, db({ error: { message: "request_limit" } }))).ok).toBe(false);
     expect(requestRefusal({ message: "request_expired" }).code).toBe("request_expired");
     expect(requestRefusal({ message: "lesson_overlap" }).text).toMatch(/^You already have a lesson at that time/);   // the coach's side
-    expect(requestRefusal({ message: "x request_limit_coach" }).code).toBe("unknown");   // no per-coach limit in the provisional rules
+    expect(requestRefusal({ message: "request_limit_coach" }).code).toBe("request_limit_coach");   // longest code wins over request_limit
     expect(requestRefusal(new Error("Network request failed")).code).toBe("network");
   });
   it("accept returns the lesson; decline sends the reason and no lesson; both carry the revision", async () => {
@@ -115,11 +115,20 @@ describe("Paul's provisional rules (20 Dec)", () => {
     expect(requestProblem(r, at, 2)).toBeNull();
     expect(requestProblem(r, at, 3)).toBe(W.request_limit);
   });
+  it("one waiting request per player-coach pair: a second one to the same coach is refused before sending", () => {
+    const at = Date.parse("2026-12-20T12:00:00Z");
+    const mk = (coach_id: string, expires_at = "2026-12-21T09:00:00Z") => ({ status: "pending", expires_at, coach_id });
+    expect(pendingCount([mk("k1"), mk("k2"), mk("k1", "2026-12-20T11:00:00Z")], at, "k1")).toBe(1);
+    expect(pendingCount([mk("k2")], at, "k1")).toBe(0);
+    const r = { coachId: "k1", offeringId: "o", start: new Date("2026-12-22T15:00:00Z"), placeClubId: null, note: "", token: "t" };
+    expect(requestProblem(r, at, 1, 1)).toBe(W.request_limit_coach);
+    expect(requestProblem(r, at, 1, 0)).toBeNull();
+  });
 });
 
 it("every refusal code in the server contract v2 (COACH-BOOKING-PLAN §8) has its own words", () => {
   const { REQUEST_WORDS: W } = jest.requireActual("../lib/coach/requests");
   for (const c of ["coach_not_listed", "own_coach", "group_not_requestable", "request_in_past", "coach_time_taken", "request_limit", "request_duplicate",
     "bad_note", "blocked", "age_not_confirmed", "rules_not_accepted", "account_suspended", "slow_down", "not_found", "request_not_pending",
-    "request_expired", "not_a_coach", "stale_request", "lesson_overlap"]) expect([c, typeof W[c] === "string" && W[c] !== W.unknown]).toEqual([c, true]);
+    "request_expired", "not_a_coach", "stale_request", "lesson_overlap", "request_limit_coach", "availability_changed", "forbidden"]) expect([c, typeof W[c] === "string" && W[c] !== W.unknown]).toEqual([c, true]);
 });
