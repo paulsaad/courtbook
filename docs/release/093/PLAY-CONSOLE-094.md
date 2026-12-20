@@ -59,11 +59,15 @@ device check. If Paul prefers, upload straight to Closed testing; screenshots th
 | **Never** | promote this release to Production; the production app is a separate build on the live database |
 
 ## 4. After the build: upload and checks
-1. Aux verifies the `.aab` first (READINESS-094 §2 artifact check), now including:
+1. Aux verifies the `.aab` first with `python3 -I mobile/scripts/release/verify_aab.py <file.aab>` (branch
+   `aux/094-aab-verify` `31c0bdcd`; exit 0 = upload allowed) plus the READINESS-094 §2 artifact check, covering:
    - `targetSdkVersion` = **36** (Google requires API 36 for new apps since 31 Aug 2026; the React Native 0.88 default is 36);
    - merged permissions = INTERNET, VIBRATE, ACCESS_COARSE_LOCATION, POST_NOTIFICATIONS, CAMERA; **no `AD_ID`**,
      READ_MEDIA_*, RECORD_AUDIO, FINE or BACKGROUND location;
    - commit 614a0665, profile/channel `closedtest`, runtime 0.9.0, fingerprint `d86296ce…`.
+   - the JS bundle names the staging database only; expo-updates update URL is the project's;
+   - Data safety: every permission that implies a row (CAMERA → Photos, COARSE location → Approximate location) is declared.
+   The script was tested on synthetic bundles; its first real run is read line by line against the EAS build page.
 2. Paul: upload (STORE-093 §10 Android steps 1–4); first upload accepts **Play App Signing** (EAS key = upload key).
 3. Internal testing (§0) → A17 check → screenshots → promote to Closed testing.
 4. Dashboard shows every App content item complete → **Send for review** (Paul).
