@@ -13,8 +13,13 @@ value below was read from the repository at `dd721601`, the workflows, or CI/run
 > commits. `mobile/` only (8 files). Native fingerprints **identical** to c4 (android `d86296ce`, iOS `25230d0e`), so B′,
 > the attestation (§2a) and the build steps (§14) are unchanged apart from the commit. CI: Mobile ✓, Website ✓; jest
 > 4303 passed; release-doctor closedtest: identity, version/runtime, channel, separation, native config, type check PASS.
-> **Awaiting Main's acceptance, then Paul's GO `release/closedtest 614a0665 → e087195e` (fast-forward).** Until then
-> every command below that names `614a0665` stays as written; after the GO, substitute `e087195e`.
+> **Paul's choice (20 Dec): c5 = `bc699b09`** (`aux/094-closedtest-c5-d4`: the above + D4 Lebanon-time line on club
+> screen, booking detail and game card; 15 files, `mobile/` only; fingerprints identical; CI ✓; jest 4312, also under
+> TZ=Asia/Kolkata). Verified on this tree: the Google return address and code never survive crash scrubbing
+> (authReturnPrivacy 9/9); the Lebanon-time clock equals the app's court clock and an independent Lebanon-offset
+> calculation through 2026–2027 with the phone in India (zoneIndia). **Awaiting Main's formal ACCEPT of `bc699b09`, then
+> Paul's GO `release/closedtest 614a0665 → bc699b09` (fast-forward).** Until then every command below that names
+> `614a0665` stays as written; after the GO, substitute `bc699b09`.
 > The paid build needs a separate GO after: legal pages public, the configuration checklist (§12.3, incl. C1
 > `LIVE_CRASH_REPORTING`), and a passing free checks-only run.
 
