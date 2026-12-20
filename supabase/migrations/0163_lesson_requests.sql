@@ -318,3 +318,22 @@ language sql immutable set search_path = public as $$
   end;
 $$;
 revoke all on function push_category(text) from public, anon, authenticated;
+
+-- ------------------------------------------------------------------ the expiry tick (where the platform has pg_cron)
+-- Every 10 minutes: pending requests past their expiry are written 'expired' and the player is told. Reads never wait
+-- for it (lesson_request_status already answers 'expired'); it only writes the state and sends the notice.
+do $$
+begin
+  begin
+    if exists (select 1 from pg_extension where extname = 'pg_cron') then
+      if exists (select 1 from cron.job where jobname = 'matchslot-lesson-requests-expire') then
+        perform cron.unschedule('matchslot-lesson-requests-expire');
+      end if;
+      perform cron.schedule('matchslot-lesson-requests-expire', '*/10 * * * *', 'select public.expire_lesson_requests()');
+    else
+      raise notice '0163: pg_cron is not installed here: the lesson-request expiry tick is not scheduled (local or test database)';
+    end if;
+  exception when others then
+    raise notice '0163: the lesson-request expiry tick could not be scheduled (%): nothing else is affected', sqlstate;
+  end;
+end $$;
