@@ -27,7 +27,7 @@ import { APP_NAME } from "./brand";
 export const CHAT_LATER_TEXT = "Chat arrives in a later update.";
 
 export type DetailSection =
-  | { kind: "hero"; statusLabel: string; when: When; dateLine: string; minutes: number | null; levels: string | null;
+  | { kind: "hero"; tz?: string; statusLabel: string; when: When; dateLine: string; minutes: number | null; levels: string | null;
       club: string | null; town: string | null; courtText: string; booked: boolean; courtLost: boolean; sport: string; phase: GameView["phase"] }
   | { kind: "banners"; banners: Banner[] }
   | { kind: "actions"; primary: Primary | null; secondary: Secondary[]; joinConfirm: string[]; notice: string | null }
@@ -93,7 +93,7 @@ export function detailSections(d: GameDetail, people: ParticipantRow[] | undefin
   const organiser = d.organizer_name?.trim() || null;
   const out: DetailSection[] = [
     {
-      kind: "hero", statusLabel: v.statusLabel, when: gameWhen(d.start_at, d.end_at, tz, o.now), dateLine: heroDate(d.start_at, tz ?? BEIRUT, o.now),
+      kind: "hero", tz: tz ?? BEIRUT, statusLabel: v.statusLabel, when: gameWhen(d.start_at, d.end_at, tz, o.now), dateLine: heroDate(d.start_at, tz ?? BEIRUT, o.now),
       minutes: gameMinutes(d.start_at, d.end_at), levels: d.level_min != null && d.level_max != null ? rangeLabel(d.level_min, d.level_max, d.level_legacy) : null,
       club: d.club_name, town: d.town, courtText: v.courtText, booked: d.has_court && !!d.court_name, courtLost: v.courtLost, sport: d.sport, phase: v.phase,
     },
