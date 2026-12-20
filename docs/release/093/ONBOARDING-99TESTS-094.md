@@ -12,14 +12,15 @@ must be filled before sending; nothing here is invented.
 | # | Item | Owner | State |
 |---|---|---|---|
 | 1 | Legal pages published at matchslot.app (privacy, terms, delete-account) | Paul + Main | open |
-| 2 | ct-094 test clubs, coaches and games created and verified; exposure check passed (incl. "Batroun Padel & Tennis Club") | Main, Paul's GO | open (setup #428 waiting for Paul's approval; then the exposure check; #427: 0 phone collisions) |
-| 3 | F1 (closed-test app uses the staging website) accepted by Main, consolidated candidate accepted, `release/closedtest` moved | Main, Aux, Paul's GO | F1 **ACCEPTED** by Main (20 Dec 09:33Z); consolidated candidate after the exposure check; int expected `9201bb0c` |
+| 2 | ct-094 test clubs, coaches and games created and verified; exposure check passed | Main, Paul's GO | **done**: setup #428 PASS (verify 14/14) and exposure_audit #429 PASS, both at int `9201bb0c`, 20 Dec |
+| 2b | Weekly `ct_094_refresh` (keeps 14 days of free slots, walk-ins and games; first one about 27 Dec) | Main, Paul's approval each time | planned |
+| 3 | F1 (closed-test app uses the staging website) accepted by Main, consolidated candidate accepted, `release/closedtest` moved | Main, Aux, Paul's GO | F1 **ACCEPTED** by Main (20 Dec 09:33Z); candidate `aux/094-closedtest-c3` (dd721601 + F1 + int `9201bb0c`) prepared; awaiting Main's acceptance, then Paul's GO |
 | 4 | Free checks-only, build GO, database proof, Android build, artifact check | Aux, Main, Paul | open |
 | 5 | Play Console: app content, closed-testing track, tester email list, countries **India + Lebanon**, release reviewed by Google | Paul | open (Google decides the review time) |
 | 6 | Paul's Galaxy A17 acceptance (DEVICE-ACCEPTANCE-093, rows A1–A12) | Paul | open |
 | 7 | 99tests sends the testers' **Google-account emails** and assigns codes T01–T20 | 99tests | open |
-| 8 | Phone numbers T16–T20: confirm no existing use of `+91 00000 00016…20` (the 20 Dec check covered the `+91 00000 000NN` range; Main to confirm 16–20 were included) | Main | open |
-| 9 | Fill the placeholders in Part B: `<OPT-IN LINK>`, `<TEST CLUB NAMES>`, `<99TESTS BUG FORM>`, `<START DATE>` | Paul | open |
+| 8 | Phone numbers T16–T20: Main to confirm that #427's collision count covered `+91 00000 00016…20`. **Do not assign T16–T20 until confirmed**; T01–T15 are cleared (0 collisions, #427) | Main | open (asked on #517, 20 Dec) |
+| 9 | Fill the remaining placeholders in Part B: `<OPT-IN LINK>`, `<99TESTS BUG FORM>`, `<START DATE>` (club and coach names are filled from #428) | Paul | open |
 | 10 | Send each tester Part B with their own code and number (B0) | Paul / 99tests | after 1–9 |
 
 ## A2. Phone numbers (synthetic, closed test only)
@@ -40,6 +41,8 @@ can belong to only one MatchSlot account, so numbers must never be shared. These
 | T09 | +91 00000 00009 | T19 | +91 00000 00019 |
 | T10 | +91 00000 00010 | T20 | +91 00000 00020 |
 
+T16–T20 stay **reserved, not assigned**, until Main confirms they are unused (item 8).
+
 Keep the mapping code → tester (name/email) **only** in 99tests' or Paul's private sheet; MatchSlot documents and GitHub
 issues use the code only.
 
@@ -57,6 +60,16 @@ issues use the code only.
 In-app reports reach the staging admin Reports page; 99tests' form reaches Paul. Main files them as GitHub issues
 (`ct:feedback`, `S1-blocker`…`S4-cosmetic`, `area:*`) with the tester **code only**: no names, emails, chat text,
 codes or unredacted screenshots in issues. Owners: backend/website/test data → Main; app screens and behaviour → Aux.
+
+## A5. Why lesson booking and coach contact are not in this test
+| What | Why | Kind |
+|---|---|---|
+| **Players booking a lesson in the app** | Does not exist by design. In MatchSlot a player and a coach agree a lesson directly (WhatsApp); the coach then records it in the app for that client, and the player sees it in My lessons with its lesson chat. There is no "book a lesson" button to test. | Product design, not unfinished work |
+| **Contacting a test coach** | Test-data choice (decision C1): the six test coaches have **no WhatsApp number**, so the button shows "This coach has not shared a contact number yet." Giving them a number would send testers' messages to a real phone. The button itself works for coaches with a number. | Intentional closed-test restriction |
+| **The coach side (clients, recorded lessons, lesson chat)** | Testers can't become coaches: coach applications go to the real admin review queue, and the fixture deliberately gives the test coaches no clients or lessons (verify check 11), so no tester data is linked to them. | Intentional closed-test restriction |
+| **Push notifications** | Switched off for the closed-test build by Paul's decision (18 Dec); the app never asks for permission. Enforced in the app (`pushOn` is false on the `closedtest` channel) and by the build's feature-scope check. | Intentional closed-test restriction |
+| **Payments** | No real payments until the booking workflow is stable (project rule); the clubs are "pay at the club". | Intentional release restriction |
+Optional later (C1): give one test coach a WhatsApp number Paul controls, so the contact button can be tried. Not planned for 26 Dec.
 
 ---
 
@@ -107,14 +120,30 @@ in North Lebanon.
 
 **Not in this test (please don't expect them):**
 - **Push notifications** are switched off: the app never asks to send notifications. Use the bell/Activity instead.
-- **Booking a lesson** with a coach is not something players do in the app, and the test coaches have no contact
-  number: you can look at coaches but not contact or book them.
+- **Booking a lesson**: players don't book lessons in MatchSlot (you agree them with the coach directly), and the test
+  coaches have no contact number. You can look at coaches; you can't contact them.
 - **Payments**: there are none. "Reserve: you pay at the club" means nothing is paid in the app.
 - **Registering a club or applying as a coach**: please don't; these go to a real review queue.
 
 ## B5. Use only the test data
-Use only clubs with **"(test)"** in their name — `<TEST CLUB NAMES>` — the games at those clubs and the listed test
-coaches. A club marked "Demo club, not a real venue" may also appear; please leave it alone. If you see any other club
+Use only these six invented clubs (all marked "(test)", address "Test club, not a real venue"), their games and the six
+test coaches. Clubs are in North Lebanon; nobody goes there.
+
+| Club | Town | Courts | Cancel up to |
+|---|---|---|---|
+| North Coast Padel (test) | Batroun | Padel ×3 | 6 h before |
+| Mina Racquet Club (test) | Tripoli | Padel ×2, Tennis ×2 | 12 h before |
+| Koura Tennis Courts (test) | Amioun | Tennis ×3 | 24 h before |
+| Zgharta Five-a-side (test) | Zgharta | Football ×2 | 24 h before |
+| Chekka Sports Hub (test) | Chekka | Padel ×2, Squash, Football | 6 h before |
+| Kousba Padel Garden (test) | Kousba | Padel ×2 | 6 h before |
+
+All clubs: book 60–120 minutes, up to 14 days ahead; at most 3 upcoming bookings each (2 at the football club). Some
+evening times are already taken by invented customers; most are free. Each club has open games posted by test players;
+you can join them at once.
+
+Test coaches (in **Find a coach**): Rami (padel, Batroun), Lina (tennis, Amioun), Karim (football, Zgharta), Maya
+(padel and tennis, Tripoli), Georges (squash, Chekka), Nour (padel, Kousba). A club marked "Demo club, not a real venue" may also appear; please leave it alone. If you see any other club
 without "(test)" in its name, **do not book or join there**; tell us its name.
 
 ## B6. Scenarios (about 10 minutes a day)
