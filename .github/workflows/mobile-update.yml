@@ -196,6 +196,14 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: bash ../.github/scripts/eas-app-env.sh "${{ inputs.app }}"
 
+      # 20 Dec (closed-test OTA assessment): the closed-test build resolves app.config.ts with EAS_BUILD_PROFILE=closedtest
+      # (set by EAS on the builder). `eas update` and the fingerprint below run without it: the fingerprint then differs
+      # from the build's (every publish refused), and the EAS environment's APP_VARIANT=staging would export the update as
+      # the STAGING app (scheme matchslot-staging, so the Google sign-in return breaks). Set as the build sets it.
+      - name: Closed test — resolve the app as its build does
+        if: inputs.app == 'closedtest'
+        run: echo "EAS_BUILD_PROFILE=closedtest" >> "$GITHUB_ENV"
+
       - name: Target matches the approved environment
         env:
           APP: ${{ inputs.app }}
@@ -282,6 +290,17 @@ jobs:
           eas env:pull "$EAS_ENV" --path "$d/app.env" --non-interactive >/dev/null
           for s in project account; do NO_COLOR=1 eas env:list "$EAS_ENV" --scope "$s" --format short 2>/dev/null | sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p'; done > "$d/names"
           node scripts/ota-guard.mjs "$APP" "$d/app.env" "$d/names"
+      # 20 Dec: the update carries the config it is exported with; it must be the installed build's identity
+      # (name, scheme, package, bundle ID, version, runtime), resolved with this step's environment + the EAS environment.
+      - name: The update's app config is the build's identity (publish and check)
+        if: inputs.action == 'publish' || inputs.action == 'check'
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          eas env:pull "$EAS_ENV" --path "$d/app.env" --non-interactive >/dev/null
+          node scripts/ota-config-check.mjs "$APP" "$d/app.env"
       # WS7: never older code over newer: this commit must contain the latest update's commit for this runtime.
       - name: Not older than the published update (publish and check)
         if: inputs.action == 'publish' || inputs.action == 'check'
