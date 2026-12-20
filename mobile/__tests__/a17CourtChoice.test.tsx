@@ -28,12 +28,13 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}), notificationAsync: jest.fn(async () => {}), NotificationFeedbackType: { Success: "success" } }));
 jest.mock("expo-image", () => ({ Image: () => null }));
-jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
+const mockInvalidate = jest.fn();
+jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: mockInvalidate }) }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", userId: "me", session: { user: { id: "me" } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/myProfile", () => ({ useMyProfile: () => ({ data: { name: "Rana", phone: "+96170123456", sports: [] }, refetch: jest.fn() }), missingForBooking: () => [] }));
 jest.mock("../lib/clubInfo", () => ({ useClubInfo: () => ({ data: undefined, isRefetching: false, refetch: jest.fn() }) }));
-const mockRes: { locked: boolean; pending: unknown; phase: string; submit: jest.Mock } = { locked: false, pending: null, phase: "idle", submit: jest.fn() };
+const mockRes: { locked: boolean; pending: unknown; phase: string; submit: jest.Mock; refused: boolean } = { locked: false, pending: null, phase: "idle", submit: jest.fn(), refused: false };
 jest.mock("../lib/reservation", () => ({
   useReservation: () => ({ ...mockRes, problem: null, blockedBy: null, clearProblem: jest.fn(), check: jest.fn() }),
 }));
@@ -79,7 +80,7 @@ const checked = () => screen.queryAllByRole("radio").filter((c) => c.props.acces
 
 beforeEach(() => {
   mockCourts.list = [["k1", "Padel 1"], ["k2", "Padel 2"], ["k3", "Tennis 1"], ["k4", "Tennis 2"], ["k5", "Tennis 3"]]; mockCourts.tick = 0; mockCourts.free = {};
-  Object.assign(mockRes, { locked: false, pending: null, phase: "idle" }); mockRes.submit = jest.fn();
+  Object.assign(mockRes, { locked: false, pending: null, phase: "idle", refused: false }); mockRes.submit = jest.fn(); mockInvalidate.mockClear();
 });
 /** The day's availability changes and the screen re-reads it (another player booked, a refresh came back). */
 async function refresh(r: { rerender: (t: React.ReactElement) => void }, change: () => void) {
@@ -87,6 +88,17 @@ async function refresh(r: { rerender: (t: React.ReactElement) => void }, change:
   await act(async () => { r.rerender(tree()); });
 }
 const summary = () => screen.queryByTestId("booking-summary");
+
+describe("after a refusal (D9, 20 Dec)", () => {
+  it("slot_taken: the free times are re-read at once; not before", async () => {
+    const r = await render(tree());
+    await screen.findByTestId("court-choices");
+    expect(mockInvalidate).not.toHaveBeenCalledWith({ queryKey: ["day-slots"] });
+    mockRes.refused = true;
+    await act(async () => { r.rerender(tree()); });
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["day-slots"] });
+  });
+});
 
 describe("booking panel: the court row (A17, 2 Dec)", () => {
   it("every free court is shown at once, wrapping, as radio buttons in a radio group; one is checked", async () => {

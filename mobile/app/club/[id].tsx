@@ -185,6 +185,13 @@ export default function Club() {
       ? { date, start: tile.start, minutes: dur, courtId: court.id, courtName: court.name, price: livePrice ?? null }
       : null);
 
+  // 20 Dec (REVIEW-094 D9): a refusal such as slot_taken means the free times on screen are out of date. Re-read them
+  // at once, so the taken time disappears (the selection effect above then says it is no longer free) instead of
+  // staying tappable until the next pull or refresh.
+  useEffect(() => {
+    if (res.refused) void queryClient.invalidateQueries({ queryKey: ["day-slots"] });
+  }, [res.refused, queryClient]);
+
   const scroller = useRef<ScrollViewInstance | null>(null);
   // F6: the panel's details scroll at the largest text. A message about the reservation (offline,
   // not confirmed yet, refused…) is the last item; bring it into view whenever it appears or changes.
