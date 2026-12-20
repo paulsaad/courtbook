@@ -35,6 +35,8 @@ a booking shows "Confirmed" but is not in Bookings; the app closes by itself.
 | A12 | ✔ | Profile → Help & Feedback | Contact `matchslot.contact@gmail.com`; **Report an app problem** sends | |
 | A15 | ✔ | Profile → scroll to the bottom links → **Privacy policy**, **Terms of use**, **Deleting your account** | Each opens `matchslot.app/…` in the in-app browser, final text (no "draft") | |
 | A16 | ✔ | Close MatchSlot from recent apps, open it again | Still signed in; the cancelled booking (A6) is not upcoming; photo or initials as left | |
+| A17b | ✔ | (c5) Sign out → **Continue with Google** → pick the account | Back in the app signed in; **never** a black "Unmatched Route / Page could not be found" screen, even for a moment | |
+| A18 | ✔ | (c5) Phone Settings → Date & time → automatic time zone off → choose **India (Kolkata)**; open a club, a booking and a game | A line "Times are Lebanon time (now HH:MM there)" with HH:MM = the clock in Lebanon right now (India is 3½ h ahead in winter), court times unchanged. Set the zone back to automatic: the line disappears | |
 | A13 | optional | Choose an **animated GIF** | Crop shows a still; note whether it is the first frame | |
 | A14 | optional | Deny the camera, tap Take a photo again | "Camera access is off for MatchSlot…"; Choose a photo still works | |
 
