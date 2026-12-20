@@ -1,0 +1,119 @@
+/**
+ * "Request a lesson" (isolated development; COACH-BOOKING-PLAN.md): offering → day → start time inside the coach's free
+ * windows at the chosen club → optional note → Send. One attempt token per open sheet, so a double tap or a retry after a
+ * lost answer is the same request on the server. The coach answers; nothing is booked or paid here.
+ */
+import { useMemo, useState } from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import * as Crypto from "expo-crypto";
+import { useQueryClient } from "@tanstack/react-query";
+import { useWindowInsets } from "../../lib/insets";
+import { Text } from "../Text";
+import { Icon } from "../Icon";
+import { Button } from "../Button";
+import { Chip } from "../Chip";
+import { shortDate } from "../../lib/days";
+import { usd, type Offering } from "../../lib/coach/contract";
+import { lessonRequestsKey as requestsKey, NOTE_MAX, requestLesson, requestProblem, startOptions } from "../../lib/coach/requests";
+import { clubLocalToUtc } from "@shared/time";
+import { color, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
+
+export const SENT_TEXT = "Request sent. The coach will accept or decline; you'll see the answer in My lessons.";
+
+type Props = {
+  visible: boolean; onClose: () => void; coachId: string; coachName: string;
+  club: { id: string; name: string; timezone: string } | undefined;
+  offerings: Offering[]; days: { day: string; times: string[] }[]; sportName: (s: string) => string;
+};
+
+export function RequestLessonSheet({ visible, onClose, coachId, coachName, club, offerings, days, sportName }: Props) {
+  const insets = useWindowInsets();
+  const qc = useQueryClient();
+  const [token] = useState(() => Crypto.randomUUID());   // one request per opened sheet (retries reuse it)
+  const [offering, setOffering] = useState<Offering | null>(offerings.length === 1 ? offerings[0] : null);
+  const [day, setDay] = useState<string | null>(null);
+  const [time, setTime] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const tz = club?.timezone ?? "Asia/Beirut";
+  const openDays = useMemo(() => (offering ? days.filter((d) => startOptions(d.day, d.times, offering.minutes, tz).length) : []), [days, offering, tz]);
+  const starts = offering && day ? startOptions(day, days.find((d) => d.day === day)?.times ?? [], offering.minutes, tz) : [];
+  const ready = !!offering?.id && !!day && !!time && !busy && !sent;
+
+  const send = async () => {
+    if (!offering?.id || !day || !time) return;
+    const input = { coachId, offeringId: offering.id, start: clubLocalToUtc(day, time, tz), placeClubId: club?.id ?? null, note, token };
+    const p = requestProblem(input);
+    if (p) { setProblem(p); return; }
+    setBusy(true); setProblem(null);
+    const r = await requestLesson(input);
+    setBusy(false);
+    if (!r.ok) { setProblem(r.text); return; }
+    setSent(true);
+    void qc.invalidateQueries({ queryKey: requestsKey });
+  };
+  const close = () => { if (!busy) onClose(); };
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
+      <Pressable style={styles.scrim} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]} testID="request-sheet">
+        <View style={styles.head}>
+          <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{`Request a lesson with ${coachName}`}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
+        </View>
+        {sent ? (
+          <View style={styles.body}>
+            <Text testID="request-sent" accessibilityRole="alert">{SENT_TEXT}</Text>
+            <Button label="Done" onPress={onClose} testID="request-done" />
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+            <Text variant="label">Lesson</Text>
+            <View style={styles.wrap} accessibilityRole="radiogroup">
+              {offerings.map((o) => (
+                <Chip key={o.id ?? `${o.sport}-${o.minutes}`} role="radio" selected={offering?.id === o.id}
+                  label={`${sportName(o.sport)} · ${o.kind === "group" ? "group" : "private"} · ${o.minutes} min · ${usd(o.price_cents)}`}
+                  onPress={() => { setOffering(o); setDay(null); setTime(null); }} testID={`request-offering-${o.id}`} />
+              ))}
+            </View>
+            {offering ? <>
+              <Text variant="label">{club ? `Day (free times at ${club.name})` : "Day"}</Text>
+              {openDays.length ? (
+                <View style={styles.wrap} accessibilityRole="radiogroup">
+                  {openDays.map((d) => <Chip key={d.day} role="radio" selected={day === d.day} label={shortDate(d.day)} onPress={() => { setDay(d.day); setTime(null); }} testID={`request-day-${d.day}`} />)}
+                </View>
+              ) : <Text variant="secondary" testID="request-no-days">No free time for this lesson in the next 7 days. Try another lesson or club.</Text>}
+            </> : null}
+            {day ? <>
+              <Text variant="label">Start</Text>
+              <View style={styles.wrap} accessibilityRole="radiogroup">
+                {starts.map((t) => <Chip key={t} role="radio" selected={time === t} label={t} onPress={() => setTime(t)} testID={`request-time-${t}`} />)}
+              </View>
+            </> : null}
+            {time ? <>
+              <Text variant="label">Note for the coach (optional)</Text>
+              <TextInput value={note} onChangeText={setNote} multiline maxLength={NOTE_MAX + 50} placeholder="Your level, what you want to work on"
+                placeholderTextColor={color.booked} accessibilityLabel="Note for the coach" maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.input} testID="request-note" />
+              <Text variant="caption">Times are the club&apos;s local time. Nothing is paid in the app: you pay the coach directly. A court is not booked for you.</Text>
+            </> : null}
+            {problem ? <Text style={{ color: color.danger }} accessibilityRole="alert" testID="request-problem">{problem}</Text> : null}
+            <Button label="Send request" busy={busy} disabled={!ready} onPress={() => void send()} testID="request-send" />
+          </ScrollView>
+        )}
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  scrim: { flex: 1, backgroundColor: "rgba(15,21,18,0.35)" },
+  sheet: { backgroundColor: color.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: "90%" },
+  head: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.xl, paddingTop: space.lg },
+  close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -space.md },
+  body: { padding: space.xl, gap: space.sm },
+  wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  input: { borderWidth: 1, borderColor: color.line, borderRadius: radius.md, padding: space.md, minHeight: 80, textAlignVertical: "top", color: color.ink },
+});

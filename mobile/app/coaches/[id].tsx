@@ -19,6 +19,8 @@ import { color, font, radius, space, TOUCH, elevation } from "../../lib/theme";
 import { supabase } from "../../lib/supabase";
 import { ReportSheet } from "../../components/game/SafetySheets";
 import { reportArgs, reportContent } from "../../lib/safety";
+import { useLessonRequests } from "../../lib/coach/requests";
+import { RequestLessonSheet } from "../../components/coach/RequestLessonSheet";
 
 export const AVAILABILITY_NOTE = "Times the coach says they are free. Agree the exact session with them; court booking is separate.";
 export const OPEN_FAILED = "Couldn't open WhatsApp on this phone. Check that WhatsApp is installed, then try again.";
@@ -50,6 +52,10 @@ export default function Coach() {
     queryFn: async () => { const { data, error } = await supabase.rpc("my_coach_id"); if (error) throw error; return (data as string | null) ?? null; } });
   const club = pickClub(q.data, chosen);
   const week = useCoachWeek(id, club, { signedIn });
+  // Lesson requests (isolated development): offered only when the server has them, the coach has lessons, and it is not me
+  const requests = useLessonRequests(signedIn);
+  const offers = useQuery({ queryKey: ["coach-offerings", id], enabled: signedIn && !!id, queryFn: async () => { const r = await readOfferings(id); if (!r.ok) throw new Error(r.text); return r.value; } });
+  const [requesting, setRequesting] = useState(false);
   const page = (title: string, body: ReactNode) => (
     <View style={styles.page}><Stack.Screen options={{ title }} />{body}</View>
   );
@@ -72,6 +78,7 @@ export default function Coach() {
     try { await Linking.openURL(link); } catch { setOpenFailed(true); }
   };
   const sportsText = sportsLine(card.sports, (s) => nameOf(s, sports));
+  const canRequest = requests.data?.available === true && myCoach.data !== id && !!club && (offers.data ?? []).some((o) => o.id && o.kind === "individual");
   return page(name,
     <View style={{ flex: 1 }}>
       {/* A+ (Paul, 13 Dec): Report is a flag button in the header as well as the full row; never on one's own coach page */}
@@ -116,9 +123,15 @@ export default function Coach() {
       </ScrollView>
       <ReportSheet key={`report-coach-${userId}`} visible={reporting} what={name} onClose={() => setReporting(false)}
                    onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("coach", id, a.reason, a.note))?.message ?? null; }} />
+      {canRequest ? (
+        <RequestLessonSheet visible={requesting} onClose={() => setRequesting(false)} coachId={id} coachName={name} club={club}
+          offerings={(offers.data ?? []).filter((o) => o.id && o.kind === "individual")} days={club ? weekRows(todayIn(club.timezone), week.data ?? []) : []}
+          sportName={(x) => nameOf(x, sports)} />
+      ) : null}
       <View style={[styles.footer, { paddingBottom: space.md }]} onLayout={(e) => setFooterH(Math.ceil(e.nativeEvent.layout.height))} testID="coach-footer">
+        {canRequest ? <Button label="Request a lesson" onPress={() => setRequesting(true)} testID="coach-request" /> : null}
         {openFailed ? <Text variant="secondary" style={styles.noNumber} accessibilityRole="alert" testID="coach-whatsapp-failed">{OPEN_FAILED}</Text> : null}
-        {link ? <Button label="Message on WhatsApp" busy={nameLoading} onPress={() => void contact()} testID="coach-whatsapp" />
+        {link ? <Button label="Message on WhatsApp" variant={canRequest ? "secondary" : "primary"} busy={nameLoading} onPress={() => void contact()} testID="coach-whatsapp" />
           : <Text variant="secondary" style={styles.noNumber} testID="coach-no-number">{NO_NUMBER}</Text>}
       </View>
     </View>,

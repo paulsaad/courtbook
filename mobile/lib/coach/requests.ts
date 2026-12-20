@@ -1,0 +1,136 @@
+/**
+ * Player-initiated lesson requests (COACH-BOOKING-PLAN.md, 20 Dec; missing against spec v0.1 "book a coach").
+ * ISOLATED DEVELOPMENT: not in any release candidate. The server half is Main's (proposal in the plan §3); until the
+ * database has these functions every read answers PGRST202 and the feature stays hidden (`available: false`).
+ *
+ * Model: the player REQUESTS a time from the coach's free windows; the coach ACCEPTS (the server creates the lesson,
+ * re-checking the coach's time under the lessons exclusion) or DECLINES; the player may WITHDRAW; unanswered requests
+ * EXPIRE (server tick). Nothing is paid in the app; no court is booked automatically.
+ *
+ * Proposed contract (names are literal so mobile-stage-compat can check them once the stage exists):
+ *   my_lesson_requests() → rows (both roles)
+ *   request_lesson(p_coach, p_offering, p_start, p_place_club, p_note, p_token) → request id   (same token = same request)
+ *   withdraw_lesson_request(p_request)            decide_lesson_request(p_request, p_accept, p_reason, p_rev) → lesson id | null
+ */
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "../supabase";
+import { clubLocalToUtc, toMin } from "@shared/time";
+
+type Res = PromiseLike<{ data: unknown; error: unknown }>;
+export type RpcClient = { rpc(fn: string, args: Record<string, unknown>): Res };
+const client = supabase as unknown as RpcClient;
+
+export type RequestStatus = "pending" | "accepted" | "declined" | "withdrawn" | "expired";
+export type LessonRequest = {
+  id: string; role: "player" | "coach"; coach_id: string; coach_name: string; player_name: string;
+  sport: string; minutes: number; price_cents: number; starts_at: string; place: string | null; note: string | null;
+  status: RequestStatus; decline_reason: string | null; lesson_id: string | null; rev: number; expires_at: string;
+};
+export type Requests = { available: false } | { available: true; mine: LessonRequest[]; toMe: LessonRequest[] };
+export type Done<T = null> = { ok: true; value: T } | { ok: false; code: string; text: string };
+
+export const DECLINE_REASONS = ["Not available then", "Fully booked", "Please message me first"] as const;
+export const NOTE_MAX = 300;
+export const REQUEST_WORDS: Record<string, string> = {
+  coach_time_taken: "The coach is no longer free at that time. Choose another time.",
+  request_limit: "You already have 3 requests waiting. Wait for an answer or withdraw one.",
+  request_limit_coach: "You already asked this coach for that day. Wait for their answer.",
+  request_duplicate: "You already asked for this time.",
+  request_not_pending: "This request was already answered or closed. Pull down to reload.",
+  stale_request: "This request changed in the meantime. Pull down to reload.",
+  coach_not_listed: "This coach is not taking requests right now.",
+  own_coach: "You can't request a lesson from yourself.",
+  request_in_past: "Choose a time in the future.",
+  bad_note: `Keep the note under ${NOTE_MAX} characters.`,
+  blocked: "This can't be done: one of you has blocked the other.",
+  age_not_confirmed: "Confirm that you are 18 or older first (Profile).",
+  rules_not_accepted: "Accept the community rules first (Profile).",
+  account_suspended: "Your account is suspended.",
+  forbidden: "You can't do this with this account.",
+  not_found: "This request is no longer available.",
+  network: "No connection. Check it and try again.",
+  unknown: "That didn't work. Try again.",
+};
+export const STATUS_LABEL: Record<RequestStatus, string> = {
+  pending: "Waiting for the coach", accepted: "Accepted: see it in your lessons", declined: "Declined",
+  withdrawn: "Withdrawn", expired: "No answer in time",
+};
+
+export function requestRefusal(error: unknown): { code: string; text: string } {
+  const m = typeof error === "string" ? error : ((error as { message?: string } | null)?.message ?? "");
+  const code = Object.keys(REQUEST_WORDS).sort((a, b) => b.length - a.length).find((k) => new RegExp(`(^|[^a-z_])${k}([^a-z_]|$)`).test(m))
+    ?? (/fetch|network|timeout/i.test(m) ? "network" : "unknown");
+  return { code, text: REQUEST_WORDS[code] };
+}
+/** The database does not have the request functions yet (PostgREST "function not found"). */
+export const notDeployed = (error: unknown) => (error as { code?: string } | null)?.code === "PGRST202";
+
+const STATUSES: RequestStatus[] = ["pending", "accepted", "declined", "withdrawn", "expired"];
+function parseRow(x: unknown): LessonRequest {
+  if (!x || typeof x !== "object") throw new Error("unexpected answer");
+  const o = x as Record<string, unknown>;
+  const str = (k: string) => { if (typeof o[k] !== "string") throw new Error(`unexpected answer: ${k}`); return o[k] as string; };
+  const opt = (k: string) => (o[k] == null ? null : str(k));
+  const num = (k: string) => { const v = typeof o[k] === "string" ? Number(o[k]) : o[k]; if (typeof v !== "number" || !Number.isFinite(v)) throw new Error(`unexpected answer: ${k}`); return v; };
+  const status = str("status") as RequestStatus;
+  if (!STATUSES.includes(status)) throw new Error("unexpected answer: status");
+  const role = str("role");
+  if (role !== "player" && role !== "coach") throw new Error("unexpected answer: role");
+  return { id: str("id"), role, coach_id: str("coach_id"), coach_name: str("coach_name"), player_name: str("player_name"), sport: str("sport"),
+    minutes: num("minutes"), price_cents: Math.round(num("price_usd") * 100), starts_at: str("starts_at"), place: opt("place"), note: opt("note"),
+    status, decline_reason: opt("decline_reason"), lesson_id: opt("lesson_id"), rev: num("rev"), expires_at: str("expires_at") };
+}
+
+export async function readRequests(c: RpcClient = client): Promise<Requests> {
+  const { data, error } = await c.rpc("my_lesson_requests", {});
+  if (error) { if (notDeployed(error)) return { available: false }; throw new Error(requestRefusal(error).text); }
+  const rows = (Array.isArray(data) ? data : []).map(parseRow).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  return { available: true, mine: rows.filter((r) => r.role === "player"), toMe: rows.filter((r) => r.role === "coach") };
+}
+
+async function run<T>(q: () => Res, parse: (d: unknown) => T): Promise<Done<T>> {
+  try {
+    const { data, error } = await q();
+    if (error) return { ok: false, ...requestRefusal(error) };
+    return { ok: true, value: parse(data) };
+  } catch (e) { return { ok: false, ...requestRefusal(e) }; }
+}
+const idOf = (d: unknown) => { const v = Array.isArray(d) ? d[0] : d; if (typeof v !== "string") throw new Error("unexpected answer"); return v; };
+
+export type RequestInput = { coachId: string; offeringId: string; start: Date; placeClubId: string | null; note: string; token: string };
+export function requestProblem(r: RequestInput, now = Date.now()): string | null {
+  if (r.start.getTime() <= now) return REQUEST_WORDS.request_in_past;
+  if (r.note.trim().length > NOTE_MAX) return REQUEST_WORDS.bad_note;
+  return null;
+}
+export const requestLesson = (r: RequestInput, c: RpcClient = client) =>
+  run(() => c.rpc("request_lesson", { p_coach: r.coachId, p_offering: r.offeringId, p_start: r.start.toISOString(), p_place_club: r.placeClubId,
+    p_note: r.note.trim() || null, p_token: r.token }), idOf);
+export const withdrawRequest = (id: string, c: RpcClient = client) => run(() => c.rpc("withdraw_lesson_request", { p_request: id }), () => null);
+export const decideRequest = (r: Pick<LessonRequest, "id" | "rev">, accept: boolean, reason: string | null, c: RpcClient = client) =>
+  run(() => c.rpc("decide_lesson_request", { p_request: r.id, p_accept: accept, p_reason: accept ? null : reason, p_rev: r.rev }),
+    (d) => (accept ? idOf(d) : null));
+
+/**
+ * Start times a player may pick inside the coach's free windows ("17:00–19:00") for one day: every 30 minutes from a
+ * window's start while the lesson still ends inside it, and never in the past. Times are the club's (tz).
+ */
+export function startOptions(day: string, windows: readonly string[], minutes: number, tz: string, now = Date.now()): string[] {
+  const out: string[] = [];
+  for (const w of windows) {
+    const [a, b] = w.split("–");
+    if (!a || !b) continue;
+    for (let m = toMin(a); m + minutes <= toMin(b); m += 30) {
+      const t = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+      if (clubLocalToUtc(day, t, tz).getTime() > now && !out.includes(t)) out.push(t);
+    }
+  }
+  return out.sort();
+}
+
+// ---------------------------------------------------------------- React Query hook (shared by the three screens)
+export const lessonRequestsKey = ["lesson-requests"] as const;
+/** Both sides of my requests; `available: false` while the server has no request functions (feature hidden). */
+export function useLessonRequests(enabled: boolean) {
+  return useQuery({ queryKey: lessonRequestsKey, enabled, staleTime: 30_000, queryFn: () => readRequests() });
+}

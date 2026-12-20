@@ -1,0 +1,91 @@
+/** Player-initiated lesson requests (isolated development, COACH-BOOKING-PLAN.md): the app side of the proposed contract. */
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn() } }));
+import { decideRequest, readRequests, requestLesson, requestProblem, requestRefusal, startOptions, withdrawRequest, REQUEST_WORDS, NOTE_MAX } from "../lib/coach/requests";
+
+const db = (answer: { data?: unknown; error?: unknown }) => {
+  const calls: { fn: string; args: Record<string, unknown> }[] = [];
+  return { calls, rpc: (fn: string, args: Record<string, unknown>) => { calls.push({ fn, args }); return Promise.resolve({ data: answer.data ?? null, error: answer.error ?? null }); } };
+};
+const row = (o: Record<string, unknown> = {}) => ({ id: "r1", role: "player", coach_id: "c1", coach_name: "Rami", player_name: "Maya", sport: "padel", minutes: 60,
+  price_usd: "25.00", starts_at: "2027-01-05T15:00:00Z", place: "North Coast Padel (test)", note: null, status: "pending", decline_reason: null,
+  lesson_id: null, rev: 1, expires_at: "2027-01-03T15:00:00Z", ...o });
+
+describe("reading requests", () => {
+  it("not deployed yet (PGRST202): the feature is hidden, nothing thrown", async () => {
+    expect(await readRequests(db({ error: { code: "PGRST202", message: "Could not find the function" } }))).toEqual({ available: false });
+  });
+  it("splits my requests (player) from requests to me (coach), sorted by time, prices in cents", async () => {
+    const r = await readRequests(db({ data: [row({ id: "b", starts_at: "2027-01-06T10:00:00Z" }), row({ id: "a" }), row({ id: "c", role: "coach" })] }));
+    expect(r.available).toBe(true);
+    if (!r.available) return;
+    expect(r.mine.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(r.toMe.map((x) => x.id)).toEqual(["c"]);
+    expect(r.mine[0].price_cents).toBe(2500);
+  });
+  it("an unexpected answer is refused, never guessed", async () => {
+    await expect(readRequests(db({ data: [row({ status: "maybe" })] }))).rejects.toThrow();
+    await expect(readRequests(db({ data: [row({ role: "admin" })] }))).rejects.toThrow();
+  });
+  it("another error is told in words", async () => {
+    await expect(readRequests(db({ error: { message: "account_suspended" } }))).rejects.toThrow(REQUEST_WORDS.account_suspended);
+  });
+});
+
+describe("writing", () => {
+  const input = { coachId: "c1", offeringId: "o1", start: new Date("2027-01-05T15:00:00Z"), placeClubId: "k1", note: "  First lesson  ", token: "t-1" };
+  it("request_lesson sends literal names, the trimmed note and the attempt token", async () => {
+    const d = db({ data: "r9" });
+    expect(await requestLesson(input, d)).toEqual({ ok: true, value: "r9" });
+    expect(d.calls).toEqual([{ fn: "request_lesson", args: { p_coach: "c1", p_offering: "o1", p_start: "2027-01-05T15:00:00.000Z", p_place_club: "k1", p_note: "First lesson", p_token: "t-1" } }]);
+  });
+  it("an empty note is sent as null", async () => {
+    const d = db({ data: "r9" });
+    await requestLesson({ ...input, note: "   " }, d);
+    expect(d.calls[0].args.p_note).toBeNull();
+  });
+  it("refusals come back in words: the time was taken, limits, blocked", async () => {
+    expect(await requestLesson(input, db({ error: { message: "coach_time_taken" } }))).toEqual({ ok: false, code: "coach_time_taken", text: REQUEST_WORDS.coach_time_taken });
+    expect((await requestLesson(input, db({ error: { message: "request_limit" } }))).ok).toBe(false);
+    expect(requestRefusal({ message: "request_limit_coach" }).code).toBe("request_limit_coach");   // longest code wins
+    expect(requestRefusal(new Error("Network request failed")).code).toBe("network");
+  });
+  it("accept returns the lesson; decline sends the reason and no lesson; both carry the revision", async () => {
+    const a = db({ data: "L1" });
+    expect(await decideRequest({ id: "r1", rev: 3 }, true, "ignored", a)).toEqual({ ok: true, value: "L1" });
+    expect(a.calls[0]).toEqual({ fn: "decide_lesson_request", args: { p_request: "r1", p_accept: true, p_reason: null, p_rev: 3 } });
+    const d = db({ data: null });
+    expect(await decideRequest({ id: "r1", rev: 3 }, false, "Fully booked", d)).toEqual({ ok: true, value: null });
+    expect(d.calls[0].args).toEqual({ p_request: "r1", p_accept: false, p_reason: "Fully booked", p_rev: 3 });
+    expect(await decideRequest({ id: "r1", rev: 3 }, true, null, db({ error: { message: "stale_request" } }))).toMatchObject({ ok: false, code: "stale_request" });
+  });
+  it("withdraw", async () => {
+    const d = db({});
+    expect(await withdrawRequest("r1", d)).toEqual({ ok: true, value: null });
+    expect(d.calls[0]).toEqual({ fn: "withdraw_lesson_request", args: { p_request: "r1" } });
+  });
+  it("checked on the phone first: a time in the past or a long note sends nothing", () => {
+    const now = Date.parse("2027-01-05T16:00:00Z");
+    expect(requestProblem(input, now)).toBe(REQUEST_WORDS.request_in_past);
+    expect(requestProblem({ ...input, note: "x".repeat(NOTE_MAX + 1) }, Date.parse("2027-01-01T00:00:00Z"))).toBe(REQUEST_WORDS.bad_note);
+    expect(requestProblem(input, Date.parse("2027-01-01T00:00:00Z"))).toBeNull();
+  });
+});
+
+describe("start options inside the coach's free windows (club time)", () => {
+  const tz = "Asia/Beirut";
+  const early = Date.parse("2027-01-01T00:00:00Z");
+  it("every 30 minutes while the lesson ends inside the window", () => {
+    expect(startOptions("2027-01-05", ["17:00–19:00"], 60, tz, early)).toEqual(["17:00", "17:30", "18:00"]);
+    expect(startOptions("2027-01-05", ["17:00–19:00"], 90, tz, early)).toEqual(["17:00", "17:30"]);
+  });
+  it("several windows, no duplicates, in order; a window too short gives nothing", () => {
+    expect(startOptions("2027-01-05", ["18:00–19:00", "09:00–10:00", "18:00–19:00"], 60, tz, early)).toEqual(["09:00", "18:00"]);
+    expect(startOptions("2027-01-05", ["09:00–09:45"], 60, tz, early)).toEqual([]);
+  });
+  it("never a time already past (Beirut is UTC+2 in January)", () => {
+    expect(startOptions("2027-01-05", ["17:00–19:00"], 60, tz, Date.parse("2027-01-05T15:10:00Z"))).toEqual(["17:30", "18:00"]);
+  });
+  it("a malformed window is ignored", () => {
+    expect(startOptions("2027-01-05", ["17:00"], 60, tz, early)).toEqual([]);
+  });
+});

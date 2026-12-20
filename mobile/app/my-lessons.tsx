@@ -16,15 +16,18 @@ import { useSession } from "../lib/session";
 import { useSportName } from "../lib/sportNames";
 import { acceptLink, lessonChatsKey, LINK_CODE, readMyLessons, usd } from "../lib/coach/contract";
 import { color, space } from "../lib/theme";
+import { useLessonRequests } from "../lib/coach/requests";
+import { PlayerRequests } from "../components/coach/RequestRows";
 
 /** A player's coaching lessons: when, where, with whom, and what they still owe the coach (their own figures only). */
 export default function MyLessons() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const sport = useSportName();
+  const requests = useLessonRequests(signedIn);
   const q = useQuery({ queryKey: ["my-lessons", signedIn ? session.session.user.id : ""], enabled: signedIn, staleTime: 0,
     queryFn: async () => { const r = await readMyLessons(); if (!r.ok) throw new Error(r.text); return r.value; } });
-  const pull = usePullRefresh(() => q.refetch());
+  const pull = usePullRefresh(() => Promise.all([q.refetch(), requests.refetch()]));
   if (!signedIn) return <><Stack.Screen options={{ title: "My lessons" }} /><SignInPrompt title="Sign in to see your lessons" body="Lessons your coach adds for you appear here." /></>;
   const now = Date.now();
   const all = (q.data ?? []).slice().sort((a, b) => a.start.localeCompare(b.start));
@@ -48,6 +51,7 @@ export default function MyLessons() {
       <Stack.Screen options={{ title: "My lessons" }} />
       {offline(q) ? <Offline what="Your lessons" /> : q.isPending ? <Loading label="Loading your lessons" /> : q.isError ? <Card><Text>Couldn&apos;t load your lessons. Pull to try again.</Text></Card> : <>
         <LinkWithCoach onLinked={() => void q.refetch()} />
+        <PlayerRequests data={requests.data} sportName={sport} />
         <SectionTitle>Upcoming</SectionTitle>
         {ahead.length ? ahead.map(row) : (
           // 20 Dec: there is no "Coaches" tab; the way in is Home → Find a coach, offered here as a button
