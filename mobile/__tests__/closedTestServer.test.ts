@@ -48,10 +48,12 @@ const envScript = readFileSync(join(root, "..", ".github/scripts/eas-app-env.sh"
 const ref = (name: string) => new RegExp(`^${name}=([a-z0-9]{20})$`, "m").exec(envScript)![1];
 const wantRef = (app: string) => ref(new RegExp(`^\\s*${app}\\)[^\\n]*WANT=\\$(\\w+)`, "m").exec(envScript)![1]);
 const BUILDS = [
-  // [app in the build workflow, eas.json profile, EAS environment's APP_VARIANT, expected website origin]
-  ["staging", "staging", "staging", "https://staging.matchslot.app"],
-  ["closedtest", "closedtest", "staging", "https://staging.matchslot.app"],
-  ["pilot", "production", "", "https://matchslot.app"],
+  // [app in the build workflow, eas.json profile, EAS environment's APP_VARIANT, expected website origin,
+  //  expected crash-report environment (F4: closed-test reports never filed as production)]
+  ["staging", "staging", "staging", "https://staging.matchslot.app", "staging"],
+  ["closedtest", "closedtest", "staging", "https://staging.matchslot.app", "closedtest"],
+  ["pilot", "production", "", "https://matchslot.app", "production"],
+  ["live", "preview", "", "https://matchslot.app", "production"],
 ] as const;
 
 const resolveConfig = (profile: string, appVariant: string) => {
@@ -64,7 +66,7 @@ const resolveConfig = (profile: string, appVariant: string) => {
   } finally { process.env = saved; }
 };
 
-describe.each(BUILDS)("the %s build (profile %s) as configured in the repository", (app, profile, appVariant, origin) => {
+describe.each(BUILDS)("the %s build (profile %s) as configured in the repository", (app, profile, appVariant, origin, crashEnv) => {
   const cfg = resolveConfig(profile, appVariant);
   const appId: string = cfg.android.package;
   const channel: string = eas.build[profile].channel;
@@ -100,6 +102,15 @@ describe.each(BUILDS)("the %s build (profile %s) as configured in the repository
     expect(team.inviteLink("a".repeat(64))).toBe(`${origin}/club-invite#${"a".repeat(64)}`);
     expect(deletion.DELETION_SERVER[id.serverVariant!]).toBe(origin);
     expect(legal.WEBSITE_URL).toBe("https://matchslot.app");   // public legal pages: never the API origin
+  });
+  it(`crash reports (when a DSN is present) are filed under environment "${crashEnv}"`, () => {
+    loadAs();
+    const init = jest.fn();
+    jest.doMock("@sentry/react-native", () => ({ init, wrap: (c: unknown) => c }));
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const crash = require("../lib/crash") as typeof import("../lib/crash");
+    expect(crash.startCrashReporting("https://key@o1.ingest.sentry.io/2")).toBe(true);
+    expect(init.mock.calls[0][0].environment).toBe(crashEnv);
   });
 });
 
