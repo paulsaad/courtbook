@@ -3,7 +3,7 @@
 Goal: external testers start about 26 Dec, with as little of Paul's time as possible over Christmas.
 State at writing:
 - int = `9201bb0c`; `release/closedtest` = `dd721601` (frozen).
-- Consolidated candidate `aux/094-closedtest-c3` = `87382c2c`: Main ACCEPTED (#517, 20 Dec).
+- Final candidate c4 `aux/094-closedtest-c4` = `614a0665` (c3 `87382c2c` + F4 crash environment): Main ACCEPTED (#517, 20 Dec). Superseded c3.
 - Staging DB = 0162, 154 applied, `4c4124b4…`.
 - ct-094 set up and verified (#428), exposure checked (#429).
 
@@ -106,7 +106,7 @@ Without a refresh:
 
 **A defect found and fixed today (not yet on int).**
 - **The problem:** `post_match` allows ten upcoming games per organizer, and refresh.sql chose the organizer with a fixed hash. Simulated with the real `hashtext`, a refresh on **26 Dec would give 13 games to one test player**. `too_many_games` would then roll the whole refresh back. No harm to data, but no new data either.
-- **Fix:** `fix/094-ct-refresh-balance` `54935afa`.
+- **Fix:** `fix/094-ct-refresh-balance` `54935afa` + `df44d41d` (advisory lock; preservation rehearsal 33/33, MAIN-24H-REPORT §6).
   - Each game goes to the test player with the fewest upcoming games.
   - A game that still cannot be posted is skipped and counted, and verify reports the club as short of games.
   - Rehearsal 23/23, including the new S7b and S7c.
@@ -137,7 +137,7 @@ Main dispatches each refresh and sends the approval link; you approve on your ph
 
 **Preconditions:**
 - legal pages published and the gate passing (section 1);
-- `release/closedtest` moved to `87382c2c` (GO);
+- `release/closedtest` moved to `614a0665` (GO);
 - int still `9201bb0c`;
 - no staging-db run pending.
 
@@ -162,7 +162,7 @@ Main dispatches each refresh and sends the approval link; you approve on your ph
 | # | Blocker | Who | State |
 |---|---|---|---|
 | S1 | Legal pages final and public (section 1) | Paul decides, Main publishes | waiting for L-1, L-2, L-4 and the Vercel switch |
-| S2 | `release/closedtest` → `87382c2c` | Paul GO | candidate accepted by Main; CI green |
+| S2 | `release/closedtest` → `614a0665` | Paul GO | candidate accepted by Main; CI green |
 | S3 | Build GO (checks-only, stage_attest, builds) | Paul GO and one gate approval | after S1 and S2 |
 | S4 | ct-094 test data | — | **done** (#428, #429); refresh plan in section 4 |
 
@@ -196,7 +196,7 @@ Internal TestFlight needs neither I4 nor section 2. The 99tests testers use Andr
 Steps 1–4 can be one message from your phone. Steps marked 📱 are an approval in the GitHub app.
 
 1. **Decide L-1** (D2: "b" or an address), **L-2** (text approved) and **L-4** (GO AUTH-LEGAL-WEB).
-2. **GO** move `release/closedtest` to `87382c2c`.
+2. **GO** move `release/closedtest` to `614a0665` ("GO release/closedtest dd721601 → 614a0665").
 3. **GO** build: checks-only, stage_attest, then the Android and iOS closedtest builds.
 4. **GO** int refresh-balance after the builds, and the refreshes on the plan in section 4.
 5. **Vercel:** turn off the Build Command override on `matchslot-legal` (section 1, step 2), or tell me "switch it".
