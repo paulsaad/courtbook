@@ -46,6 +46,8 @@ else:
     st = steps[prof]
     if st.get("if") != "inputs.app == 'closedtest'": p.append("the EAS_BUILD_PROFILE step is not limited to closedtest")
     if 'echo "EAS_BUILD_PROFILE=closedtest" >> "$GITHUB_ENV"' not in (st.get("run") or ""): p.append("the EAS_BUILD_PROFILE step does not set closedtest for later steps")
+    if '[ "$GITHUB_REF" = refs/heads/release/closedtest ] || {' not in (st.get("run") or "") or "exit 1" not in (st.get("run") or ""): p.append("a closed-test update is not limited to release/closedtest")
+    if idx("Publish") >= 0 and idx("Roll back") >= 0 and min(idx("Publish"), idx("Roll back")) < prof: p.append("the release/closedtest check runs after a publishing step")
     for later in ["Native fingerprint must match", "Publish"]:
         if idx(later) >= 0 and idx(later) < prof: p.append(f"'{later}' runs before EAS_BUILD_PROFILE is set")
 cc = idx("app config is the build's identity")

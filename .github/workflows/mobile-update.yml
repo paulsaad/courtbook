@@ -202,7 +202,11 @@ jobs:
       # the STAGING app (scheme matchslot-staging, so the Google sign-in return breaks). Set as the build sets it.
       - name: Closed test — resolve the app as its build does
         if: inputs.app == 'closedtest'
-        run: echo "EAS_BUILD_PROFILE=closedtest" >> "$GITHUB_ENV"
+        run: |
+          # Main's review 20 Dec: the shared allowed_ref lets main through for every non-staging app; a closed-test update
+          # comes only from the branch its build was made from
+          [ "$GITHUB_REF" = refs/heads/release/closedtest ] || { echo "::error::A closed-test update is published only from release/closedtest (this run: $GITHUB_REF). Nothing was published."; exit 1; }
+          echo "EAS_BUILD_PROFILE=closedtest" >> "$GITHUB_ENV"
 
       - name: Target matches the approved environment
         env:
