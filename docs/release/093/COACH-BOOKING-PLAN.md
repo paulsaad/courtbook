@@ -82,7 +82,7 @@ The same request flow on the coach page and in the coach workspace on the websit
 | 7 | **No online payment** | the lesson's participant row is created unpaid (`paid_usd 0`), as a coach-made lesson; nothing in the app charges |
 Still open: order relative to other public-launch items (LAUNCH-094 §1).
 
-## 8. Server contract v2 for Main (matches the app branch `aux/096-coach-requests` `ff15f2f5`)
+## 8. Server contract v2 for Main (matches the app branch `aux/096-coach-requests` `55133c8f`)
 Proposal only; the migration, names and tests are Main's. The app depends only on the function names, arguments,
 result columns and refusal codes below (mobile-stage-compat checks the names once the stage exists).
 
