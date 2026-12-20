@@ -143,8 +143,10 @@ evening times are already taken by invented customers; most are free. Each club 
 you can join them at once.
 
 Test coaches (in **Find a coach**): Rami (padel, Batroun), Lina (tennis, Amioun), Karim (football, Zgharta), Maya
-(padel and tennis, Tripoli), Georges (squash, Chekka), Nour (padel, Kousba). A club marked "Demo club, not a real venue" may also appear; please leave it alone. If you see any other club
-without "(test)" in its name, **do not book or join there**; tell us its name.
+(padel and tennis, Tripoli), Georges (squash, Chekka), Nour (padel, Kousba).
+
+A club marked "Demo club, not a real venue" may also appear; please leave it alone. If you see any other club without
+"(test)" in its name, **do not book or join there**; tell us its name.
 
 ## B6. Scenarios (about 10 minutes a day)
 | Day | Do | You should see |
