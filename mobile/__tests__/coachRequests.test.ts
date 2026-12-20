@@ -137,3 +137,15 @@ it("every refusal code in the server contract v2 (COACH-BOOKING-PLAN §8) has it
     "bad_note", "blocked", "age_not_confirmed", "rules_not_accepted", "account_suspended", "slow_down", "not_found", "request_not_pending",
     "request_expired", "not_a_coach", "stale_request", "lesson_overlap", "request_limit_coach", "availability_changed", "forbidden"]) expect([c, typeof W[c] === "string" && W[c] !== W.unknown]).toEqual([c, true]);
 });
+
+it("lesson request notices: the coach's open Today (Requests), the player's open My lessons; Bell and push agree; another account's push opens Home", () => {
+  const { noticeTarget } = jest.requireActual("../lib/activity");
+  const { parsePush, pushTarget } = jest.requireActual("../lib/push/payload");
+  const ME = "11111111-1111-4111-8111-111111111111";
+  const push = (k: string, p = ME) => ({ v: 1, t: "n", id: "n1", r: 1, k, b: null, m: null, p, g: 3 });
+  expect(noticeTarget({ kind: "lesson_request", match_id: null })).toMatchObject({ pathname: "/coach-ws/today" });
+  expect(noticeTarget({ kind: "lesson_request_update", match_id: null })).toMatchObject({ pathname: "/my-lessons" });
+  expect(pushTarget(parsePush(push("lesson_request")), ME)).toEqual({ pathname: "/coach-ws/today" });
+  expect(pushTarget(parsePush(push("lesson_request_update")), ME)).toEqual({ pathname: "/my-lessons" });
+  expect(pushTarget(parsePush(push("lesson_request", "22222222-2222-4222-8222-222222222222")), ME)).toEqual({ pathname: "/" });
+});
