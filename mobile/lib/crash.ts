@@ -4,7 +4,7 @@ import { setDiagnosticReporter, type Diagnostic } from "./diagnostics";
 import * as Updates from "expo-updates";
 import * as Application from "expo-application";
 import { installedVariant } from "./appIdentity";
-import { variantFromAppId } from "./variant";
+import { CLOSED_TEST_CHANNEL, variantFromAppId } from "./variant";
 import { ERRORS } from "@shared/types";
 import { GAME_ERRORS } from "./gameErrors";
 
@@ -281,12 +281,25 @@ export function maskEmails<T>(value: T): T {
   return value;
 }
 
+/**
+ * The Sentry environment. The closed-test binary carries the live bundle ID, so the bundle alone would file its reports
+ * under "production" next to the real app's; its own channel gives it its own environment. Other builds unchanged.
+ */
+export function crashEnvironment(installed: string | null, channel: string | null | undefined): string {
+  if (channel === CLOSED_TEST_CHANNEL) return "closedtest";
+  return installed ?? "development";
+}
+
+function installedChannel(): string | null {
+  try { return Updates.channel ?? null; } catch { return null; }
+}
+
 export function startCrashReporting(dsn = process.env.EXPO_PUBLIC_SENTRY_DSN) {
   if (!dsn) return false;
   Sentry.init({
     dsn,
     sendDefaultPii: false,
-    environment: installedVariant ?? "development",
+    environment: crashEnvironment(installedVariant, installedChannel()),
     release: `${Application.applicationId ?? "?"}@${Application.nativeApplicationVersion ?? "?"}+${Application.nativeBuildVersion ?? "?"}`,
     dist: Application.nativeBuildVersion ?? undefined,
     initialScope: { tags: { update_id: Updates.updateId ?? "built-in" } },

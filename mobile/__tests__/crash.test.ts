@@ -1,6 +1,7 @@
 const mockInit = jest.fn();
 jest.mock("@sentry/react-native", () => ({ init: (o: unknown) => mockInit(o), wrap: (c: unknown) => c, captureException: jest.fn(), captureMessage: jest.fn(), addBreadcrumb: jest.fn(), setExtra: jest.fn(), setContext: jest.fn(), setTag: jest.fn(), nativeCrash: jest.fn() }));
-jest.mock("expo-updates", () => ({ updateId: "upd-1" }));
+let mockChannel: string | undefined;
+jest.mock("expo-updates", () => ({ updateId: "upd-1", get channel() { return mockChannel; } }));
 jest.mock("expo-application", () => ({ applicationId: "app.courtbook.mobile.staging", nativeApplicationVersion: "0.3.0", nativeBuildVersion: "7" }));
 import type { ErrorEvent } from "@sentry/react-native";
 import { API_SEGMENTS, KNOWN_CODES, maskEmails, PROBE_VALUES, ROUTE_SEGMENTS, safeText, safeUrl, scrubBreadcrumb, scrubEvent, startCrashReporting } from "../lib/crash";
@@ -199,6 +200,29 @@ describe("configuration", () => {
     });
     expect(leaks(o.beforeSend(dirtyEvent()))).toEqual([]);
     expect(o.beforeBreadcrumb({ category: "console", message: P.email })).toBeNull();
+  });
+});
+
+describe("F4: closed-test reports have their own environment", () => {
+  const { crashEnvironment } = jest.requireActual("../lib/crash");
+  it("the closed-test channel is never filed as production, whatever the bundle", () => {
+    expect(crashEnvironment("production", "closedtest")).toBe("closedtest");
+    expect(crashEnvironment("staging", "closedtest")).toBe("closedtest");
+  });
+  it("every other build keeps its bundle's environment", () => {
+    expect(crashEnvironment("production", "production")).toBe("production");
+    expect(crashEnvironment("production", null)).toBe("production");
+    expect(crashEnvironment("pilot", "pilot")).toBe("pilot");
+    expect(crashEnvironment("staging", "staging")).toBe("staging");
+    expect(crashEnvironment(null, null)).toBe("development");
+  });
+  it("startCrashReporting reads the installed channel: on the closedtest channel the environment is closedtest", () => {
+    mockChannel = "closedtest";
+    try {
+      mockInit.mockClear();
+      expect(startCrashReporting("https://key@o1.ingest.sentry.io/2")).toBe(true);
+      expect(mockInit.mock.calls[0][0].environment).toBe("closedtest");
+    } finally { mockChannel = undefined; }
   });
 });
 
