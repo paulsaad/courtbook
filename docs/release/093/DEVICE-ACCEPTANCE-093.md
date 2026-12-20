@@ -43,3 +43,26 @@ Photo rows need photo uploads on in staging (they are, since AUTH-PH1). Use a **
 | I11 | optional | Animated GIF; PNG screenshot | Still / saves | |
 
 **Before sending the link to 99tests:** every mandatory row PASS on the A17; the iPhone rows gate TestFlight only.
+
+## Screenshot session (same sitting, after the mandatory rows pass)
+
+Purpose: the store screenshots (STORE-093 §6), from the **closed-test build**, with **synthetic data only**.
+Sign in as the **demo reviewer** account (`matchslot.contact+demo-reviewer@…`, password = the staging-db secret; it
+owns "Cedars Sports Club (demo)" and is an approved coach). Never a tester account, never a real person's data or photo.
+Before each capture: Wi-Fi and battery icons only (no notifications, no other apps), light mode, nothing cut off.
+
+| # | Screen | Path | Notes |
+|---|---|---|---|
+| S1 | Courts: list or map | Courts | "(test)" and demo clubs only |
+| S2 | Club day with free times and prices | Courts → Cedars Sports Club (demo) → Book | a day with free times |
+| S3 | Games at your level | Games | the demo padel game visible |
+| S4 | Find a coach | Home → Find a coach | |
+| S5 | Coach profile | a coach (demo or "(test)") | lessons, prices, qualifications |
+| S6 | My lessons / lesson chat | Profile → My lessons → a lesson → Message | demo players only |
+| S7 | Coach workspace (Today or Money) | Profile → Coach workspace | |
+| S8 | Profile with photo | Profile | an illustrated/consented photo, the simplified photo sheet |
+
+**Android (Galaxy A17):** Power + Volume down; raw 1080×2340 fits Play (2–8 phone screenshots).
+**iPhone 11:** Side + Volume up; raw 828×1792 is **not** an accepted App Store size: frame it with
+`docs/release/090-final/store/compose_screenshots.py appstore` (6.9″ 1320×2868, no drawing on the app). TestFlight needs none.
+Send the raw files to Aux; Aux checks each for personal data and size before any upload.

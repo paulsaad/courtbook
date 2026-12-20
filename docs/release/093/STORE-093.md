@@ -133,8 +133,8 @@ token, no push installation ID**.
 
 | Google (Play Console → Data safety) | Collected | Shared | Optional | Purposes |
 |---|---|---|---|---|
-| Personal info: Name, Email address, Phone number | Yes | No | Name/Email required; Phone optional | App functionality, Account management |
-| **Personal info: Other info** (18+ answer, sports and levels; Main WS-M10, 20 Dec) | Yes | No | Required (18+ asked before booking) | App functionality |
+| Personal info: Name, Email address, Phone number | Yes | No | **Required** (email to sign in; name to book, join or chat; contact phone before the first court booking — `my-details.tsx`, `myProfile.checkDetails`). Verified 20 Dec; was "Phone optional" | App functionality, Account management |
+| **Personal info: Other info** (18+ answer, sports and levels; Main WS-M10, 20 Dec) | Yes | No | Required (the 18+ answer: enforced by the database before any booking, game or lesson, `require_age_confirmed` 0080, 0159); sports and levels are optional | App functionality |
 | Messages: Other in-app messages | Yes | No | Optional | App functionality |
 | Photos and videos: Photos | Yes | No | Optional | App functionality |
 | App activity: Other user-generated content | Yes | No | Optional | App functionality |
@@ -145,7 +145,7 @@ token, no push installation ID**.
 | Location: Approximate (Sentry country/city) | Yes | No | Required | App functionality |
 Data is encrypted in transit: **Yes**. Users can request deletion: **Yes** (in the app and at `/delete-account`).
 **Kept after deletion, without the name** (Main WS-M10; matches the deletion page on `prep/094-legal-web` 4a0198f5):
-bookings and payment records, lessons and the lesson chat (shown as "Former member"; kept since 0160), and reports.
+bookings and payment records, lessons and the lesson chat (shown as "Former member"; kept since 0160 — verified: `lesson_chat_messages` reads `coalesce(p.name, 'Former member')`), and reports.
 State this in Play's data-deletion answers and keep it identical to the published deletion page.
 
 **Payments: processing vs records.**

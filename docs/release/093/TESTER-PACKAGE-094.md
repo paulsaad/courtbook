@@ -37,7 +37,8 @@ Use only clubs with **"(test)"** in their name, the games at those clubs, and th
 
 **4. Book and cancel a court**
 1. **Courts** → a club with "(test)" in its name → **Book** tab.
-2. Pick a day and a free time → **Reserve: you pay at the club**. You should see "Confirmed".
+2. Pick a day and a free time → **Reserve: you pay at the club**. Before your first booking the app asks for your name
+   and a **contact phone**: enter the test number **+91 00000 00000**, not your own number. You should see "Confirmed".
 3. **Bookings** shows it. Open it → **Cancel booking**. Please always cancel what you book.
 
 **5. Join a test game**
