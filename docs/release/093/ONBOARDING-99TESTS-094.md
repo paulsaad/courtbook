@@ -9,6 +9,40 @@ availability** (Google's review of the closed-testing release decides when the o
 
 # PART A — Coordinator
 
+## A0. Message Paul sends to the 99tests coordinator (not sent; Paul sends it when items A1.1–A1.9 are done)
+> Subject: MatchSlot – Android closed test from 26 December (14 days)
+>
+> Hello <coordinator name>,
+>
+> Thank you for running the MatchSlot closed test. Summary:
+> - App: MatchSlot (court booking, finding players and games, finding coaches), Android, installed from Google Play
+>   as a closed test. Android 7.0 or newer.
+> - Start: 26 December 2026 if Google Play has approved the test by then; otherwise the day it does. Duration: 14
+>   consecutive days. Testers: 15–20 (at least 12 must stay opted in for all 14 days).
+> - Environment: invented test data only (clubs, games, coaches). No real bookings, no payments, no visits.
+> - What we need from you: the testers' Google-account emails (the account used on their Android phone) by
+>   <date>, and a tester code T01–T20 per tester. Please keep the mapping code → person on your side only.
+> - Each tester gets the attached handout with their own code and test phone number.
+> - Feedback: the in-app "Report an app problem" and your bug form. Severity and template are in the handout.
+> - Please do not share any account other than the tester's own, and do not forward this app outside the test group.
+>
+> Opt-in link: <OPT-IN LINK> (sent when Google publishes the test).
+> Contact: matchslot.contact@gmail.com
+>
+> Paul Saad
+
+## A0b. Facts for the coordinator
+| Item | Value |
+|---|---|
+| Application | MatchSlot: Book Courts & Play (`app.matchslot.mobile`), Android only |
+| Devices | any Android phone with Android 7.0 (API 24) or newer and Google Play; tablets work but are not targeted |
+| Install | Google Play closed test: opt-in link, then install from Play |
+| Duration | 14 consecutive days opted in; ~10 minutes of real use on most days |
+| Testers | 15–20; minimum 12 for the full 14 days |
+| Environment | MatchSlot test database with six invented clubs, six test coaches, invented games and walk-in customers |
+| Support | matchslot.contact@gmail.com; answers within one working day over the holidays (Main/Aux triage, Paul for decisions) |
+| Completion | 14 days opted in + the scenarios of B6 done + at least the final feedback (day 14) |
+
 ## A1. Readiness checklist before 26 Dec
 | # | Item | Owner | State |
 |---|---|---|---|
@@ -106,6 +140,16 @@ in North Lebanon.
 4. In **Profile**, add your **first name**. A profile photo is optional (no photos of other people).
 5. Before your first booking the app asks for a **contact phone**: type **your test number from B0**, exactly as given.
 
+## B3b. If something goes wrong at the start
+| Problem | What to do |
+|---|---|
+| The link says "not available" or "you are not a tester" | Check you are signed in to Play with the email you gave 99tests (Play → profile picture). Wait 30 minutes after joining. Still failing: tell your coordinator the email you used |
+| Play says "Your device isn't compatible" | Note your phone model and Android version (Settings → About phone) and tell your coordinator; do not sideload the app from elsewhere |
+| No sign-in code by email | Wait 2 minutes, check Spam/Promotions; or use Continue with Google. Never forward the code to anyone |
+| "Number already used" when entering your test phone | Check you typed your own number from B0; if it is right, tell your coordinator (you will get a spare number) |
+| The app closes on start | Open it again once; if it closes again, report "Blocker" with your phone model and Android version |
+| You see no clubs | Courts → clear the "Club or town" search and choose "All sports"; check your internet; report it if still empty |
+
 ## B4. What you can test
 **Turned on in this test — please try these:**
 | Area | Where |
@@ -150,24 +194,45 @@ Test coaches (in **Find a coach**): Rami (padel, Batroun), Lina (tennis, Amioun)
 You may also see "Batroun Padel & Tennis Club", marked "Demo club, not a real venue": a demo club, also invented. Please
 leave it alone. If you see any other club without "(test)" in its name, **do not book or join there**; tell us its name.
 
-## B6. Scenarios (about 10 minutes a day)
-| Day | Do | You should see |
+## B6. The 14-day programme (about 10 minutes a day)
+Each day has a short task list. Please report what is confusing or broken, not only crashes. Your coordinator tells you
+your **group (A, B or C)**; groups use different clubs on busy days so you don't all chase the same courts.
+
+| Group | Main clubs |
+|---|---|
+| A | North Coast Padel (test), Kousba Padel Garden (test) |
+| B | Mina Racquet Club (test), Koura Tennis Courts (test) |
+| C | Zgharta Five-a-side (test), Chekka Sports Hub (test) |
+
+| Day | Tasks | You should see |
 |---|---|---|
-| 1 | B2, B3. Then **Courts** → a "(test)" club → **Book** → a day 2+ days ahead → a free time → **Reserve: you pay at the club** | "Confirmed" |
-| 1 | **Bookings** → open it → **Cancel booking** | it leaves your upcoming bookings; the time is free again |
-| 2 | Book again → open the booking → **Find players** → post the game | your game appears in **Games** |
-| 3–4 | **Courts**: list and map, change sport and town, look at different days | free times change by day |
-| 5–6 | **Games** → join a game at a "(test)" club → open its chat → send a message | your message appears |
-| 7 | Leave a game you joined (**Leave game**) | you are no longer in it |
-| 8 | **Profile** → photo → choose a photo → crop → **Use photo**; later **Change photo** and **Remove photo** | photo shown, then initials |
-| 9 | **Take a photo** the first time | the app asks for the camera only now |
-| 10 | **Home** → **Find a coach** → filter by sport → open a coach | lessons and prices; "has not shared a contact number" |
-| 11–12 | Check the bell / **Activity** after joining or leaving games | your requests and changes are listed |
-| 13 | Sign out and sign in again | your bookings and games are still there |
-| 14 | Anything that felt confusing again; send overall feedback | — |
-Optional, with another tester: both choose the **same** free time at the same "(test)" club and tap Reserve together.
-One sees "Confirmed", the other "That slot was just taken." **Whoever got "Confirmed" cancels it.**
-Please cancel every booking you make before the end of the test.
+| 1 | Install, sign in, profile (B2–B3). Look around every tab: Home, Courts, Games, Bookings, Profile | each tab opens; your first name on Profile |
+| 2 | **Courts:** list and map; change sport and town; search; open each club of your group | clubs, prices and free times |
+| 3 | **Book:** one court at a group club, 60 minutes, 2+ days ahead → Reserve: you pay at the club | "Confirmed"; the booking in Bookings |
+| 4 | **Bookings:** open yesterday's booking → Cancel booking. Then look at that day again in Courts | it leaves upcoming bookings; the time is free again |
+| 5 | **Games:** join an open game at a group club (Join / Ask to join); then book a court and use Find players to post your own game | you are in the game; your game is listed |
+| 6 | **Chat:** in a game you joined, send two messages; then **Leave game** on one game | messages in order; you are out of the game |
+| 7 | **Profile photo:** add one from the gallery, crop, Use photo; then Take a photo (the camera is asked for now); then Remove photo | photo, then initials. Only a photo of yourself or an object |
+| 8 | **Coaches:** Home → Find a coach; filter by sport and level; open two coaches | lessons, prices, hours; "has not shared a contact number yet" |
+| 9 | **Activity:** open the bell and the chat icon on Home after days 5–6; read items | counts go down when read |
+| 10 | **Weak network:** turn on flight mode, open Courts and a game, then turn it off; leave the app in the background for 10 minutes and return | clear "offline"/retry messages; data comes back; nothing duplicated |
+| 11 | **Variety:** book a different sport or a 90/120-minute slot at another group club, then cancel it | durations offered as the club allows |
+| 12 | **Safety and privacy:** report one game message from a test player (choose "Something else", write "test report"); Profile → Account and privacy: read the options (do not delete) | report sent; settings readable |
+| 13 | **Re-check** anything you reported earlier (has it changed?) and repeat any task that felt confusing | — |
+| 14 | **Final:** sign out and in again (bookings still there); cancel every remaining booking; send the final feedback (what you liked, what was hard, what was missing) | — |
+
+**Optional exploring (any day):** try anything else in the app that is turned on (B4), with test data only.
+Optional race test with another tester: both pick the **same** free time at the same "(test)" club and tap Reserve
+together; one sees "Confirmed", the other "That slot was just taken". **Whoever got "Confirmed" cancels it.**
+
+**Not part of the test:** push notifications (off), payments (none), contacting a coach or booking a lesson (not
+possible here), registering a club or applying as a coach (real review queue).
+
+**Rules:**
+- The clubs, games and coaches are invented: never go to a club, never call or message any number shown, never pay.
+- Never upload another person's photo or personal details, and never share passwords or sign-in codes.
+- Don't delete your account and don't leave the test before day 14 unless your coordinator says so.
+- Don't contact people outside the test through the app; reports go to MatchSlot only.
 
 ## B7. Reporting a problem
 Report in the app (**Profile** → **Help & Feedback** → **Report an app problem**) **and** in `<99TESTS BUG FORM>`:
