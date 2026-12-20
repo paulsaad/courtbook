@@ -73,7 +73,9 @@ class VerifyIpa(unittest.TestCase):
     def test_expired_profile(self): self.only_fails(self.run_on(prov=provision(expires=datetime.datetime(2026, 1, 1))), "expired")
     def test_associated_domains(self): self.only_fails(self.run_on(prov=provision(extra={"com.apple.developer.associated-domains": ["applinks:matchslot.app"]})), "associated domains")
     def test_live_database(self): self.only_fails(self.run_on(js=b'"https://lgujfbwunokobjxlvpuf.supabase.co"'), "database")
-    def test_secret(self): self.only_fails(self.run_on(js=b'"https://pwznauyioqykdwodwpvx.supabase.co" -----BEGIN PRIVATE KEY-----'), "secrets")
+    def test_secret(self):
+        fake_header = ("-----BEGIN " + "PRIVATE KEY-----").encode()   # built at run time: no key text is ever tracked
+        self.only_fails(self.run_on(js=b'"https://pwznauyioqykdwodwpvx.supabase.co" ' + fake_header), "secrets")
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as d:
