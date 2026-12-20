@@ -257,3 +257,55 @@ No new coaching functionality enters this candidate. What testers get, and why:
 | Report this coach | **Available** | Shipped (0116) |
 Later, outside this candidate: C1 (one test coach with a number Paul controls), on Paul's decision.
 
+
+## 12. Release-branch advancement, build and submission sequence (prepared 20 Dec; nothing executed)
+
+### 12.1 Authorization Paul gives (only after Main's formal ACCEPT of c4 and green Mobile CI)
+Exact text to send:
+> **GO release/closedtest dd721601 → 614a0665.** Fast-forward only, no other change.
+
+What Aux then does (the only operation):
+```
+git fetch origin
+git rev-parse origin/release/closedtest        # must print dd721601ca3019375884bd263c4ce3f1aa75da0d
+git merge-base --is-ancestor dd721601ca3019375884bd263c4ce3f1aa75da0d 614a06659527c104df4e3a9cd164dc2a31fd04f0   # fast-forward
+git push origin 614a06659527c104df4e3a9cd164dc2a31fd04f0:refs/heads/release/closedtest   # refused if not a fast-forward
+git ls-remote origin refs/heads/release/closedtest  # must print 614a0665…
+```
+Expected: tree `e137f17f…`; CI on the branch green (Mobile, Website, Workflow). If the branch is not at `dd721601`, stop
+and report. Undo, if ever needed: only on Paul's GO (a move back is a non-fast-forward and needs a new decision).
+
+### 12.2 Remaining sequence (each line is a separate authorization unless stated)
+| # | Step | Who | Authorization | Cost | Expected |
+|---|---|---|---|---|---|
+| 1 | Legal pages final and public at matchslot.app | Paul decisions; Main | GO AUTH-LEGAL-WEB | free | privacy, terms, delete-account final, indexable |
+| 2 | Move release/closedtest (12.1) | Aux | GO release/closedtest | free | 614a0665 |
+| 3 | Configuration checklist (12.3) | Paul + Aux | none (read only) | free | every row as expected |
+| 4 | Checks-only Android (`checks_only=true`) | Aux | GO checks-only; Paul approves `eas` | free | stops before `eas build`; all gates green (legal `--mode fail`, API origin staging) |
+| 5 | Build GO | Paul | **GO build android** | one EAS cloud build | — |
+| 6 | Fresh `stage_attest` at `9201bb0c` (§2a) | Main | Paul approves `staging-db` | free | `staging=0162 … 154 … 4c4124b4` |
+| 7 | Android build (`checks_only=false`) within 24 h of step 6, no staging-db run between | Aux | Paul approves `eas` | the build | database stage "proven"; `.aab` produced |
+| 8 | Artifact check (§2): commit 614a0665, profile/channel closedtest, runtime 0.9.0, fingerprint `d86296ce…`, manifest permissions | Aux | none | free | all match |
+| 9 | Refresh fix `54935afa` → int, then first refresh on it (order agreed with Main, #517) | Main | Paul's GO / approval | free | refresh PASS; testers' slots untouched |
+| 10 | Play Console: app content, Data safety (STORE-093), closed-testing track, countries India + Lebanon, testers list, upload `.aab`, send for review | Paul | his own action (external submission) | — | "In review" |
+| 11 | Paul's A17 acceptance (DEVICE-ACCEPTANCE-093) on the Play-installed build | Paul | — | — | rows pass |
+| 12 | Opt-in link into the onboarding package; send to 99tests | Paul | his own action | — | testers opt in; target 26 Dec, subject to Google |
+| 13 | iOS (TestFlight), if and when decided: checks-only iOS, build GO, attestation still within 24 h or a new one, upload | Aux / Paul | separate GOs | one build | — |
+
+### 12.3 Consolidated configuration checklist (before step 4; read only)
+| # | Item | Where | Expected | Who |
+|---|---|---|---|---|
+| C1 | **`LIVE_CRASH_REPORTING`** | GitHub → repo Settings → Secrets and variables → Actions → **Variables** | **absent, or any value other than `on`** (production crash reporting off; the store app build deletes a stray DSN) | Paul (Aux cannot read variables through this session) |
+| C2 | Crash environments in the candidate | `closedTestServer.test.ts` (CI) | staging → `staging`, closedtest → `closedtest`, pilot/live → `production` | Aux (CI) |
+| C3 | Push off for closed test | `lib/push/switch.ts` gate + feature-scope (build) | no permission prompt, no token | Aux (build gate) |
+| C4 | Payments refused for closed test | feature scope (build) | refused | Aux (build gate) |
+| C5 | Photos approved for closedtest | `release/requirements.json` | `approvedFeatureApps`: photos `["staging","closedtest"]`, push `["staging"]` only, no payments (read at 614a0665) | Aux |
+| C6 | Supabase staging Redirect URLs | Supabase (staging) → Authentication → URL Configuration | contains `matchslot://auth-callback` (G1) | Paul (done 19 Dec; recheck) |
+| C7 | Google sign-in for any account | staging consent screen, email + profile scopes only | works for a non-listed account (G3, verified) | — |
+| C8 | Staging email rate limit | Supabase (staging) → Rate Limits | 30/hour (unchanged) | Paul |
+| C9 | Website API origin for closedtest | build gate `check-api-origin` | `https://staging.matchslot.app` answers | Aux (build gate) |
+| C10 | Legal pages | build gate `--mode fail` | final and public | Main/Aux |
+| C11 | Staging database stage | §2a attestation | 0162, 154 applied, `4c4124b4…` | Main |
+| C12 | No staging-db run queued between attestation and last build | Actions → Staging database | none pending | Main |
+| C13 | ct-094 data | `ct_094_check` (read only, optional) | 6 clubs, 6 coaches, games upcoming | Main |
+| C14 | Reviewer/owner/admin credentials | — | never in tester materials (ONBOARDING Part B checked) | Paul |
