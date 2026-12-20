@@ -68,3 +68,18 @@ describe("booking confirmation: the price changed while booking", () => {
     expect(screen.getByTestId("booking-price-changed")).toBeTruthy();
   });
 });
+
+describe("D4: the booking says its times are Lebanon time only on a phone whose clock differs", () => {
+  const labels = jest.requireActual("../lib/timeLabels");
+  afterEach(() => jest.restoreAllMocks());
+  it("phone in India: the line is shown", async () => {
+    jest.spyOn(labels, "deviceTimeZone").mockReturnValue("Asia/Kolkata");
+    await show(booking(40), { id: "b1" });
+    expect(screen.getByTestId("zone-note").props.children).toMatch(/^Times are Lebanon time \(now \d\d:\d\d there\)$/);
+  });
+  it("phone in Lebanon: nothing", async () => {
+    jest.spyOn(labels, "deviceTimeZone").mockReturnValue("Asia/Beirut");
+    await show(booking(40), { id: "b1" });
+    expect(screen.queryByTestId("zone-note")).toBeNull();
+  });
+});
