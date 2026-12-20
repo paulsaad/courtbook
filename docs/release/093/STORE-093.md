@@ -253,6 +253,9 @@ independent coach. All data is fictional.
 | S8 | App Store Connect: app record "MatchSlot: Book Courts & Play", bundle `app.matchslot.mobile`, SKU `matchslot` | Paul | iOS upload — **CONFIRMED by Paul 19 Dec** |
 
 ## 9a. Closed-test build and upload sequence (each step waits for the one before)
+> **Superseded 20 Dec** for the commit, stage and order: candidate `614a0665`, stage 0162, sequence READINESS-094 §12;
+> Play Console items: PLAY-CONSOLE-094. The steps below are kept for history.
+
 | # | Step | Who | Proof / expected |
 |---|---|---|---|
 | 1 | Final legal text; AUTH-PROD-LEGAL; `matchslot.app` domain, DNS and `SITE_URL` (S3) | Paul, Main, counsel | Main posts "legal pages ready" with the gate's own output: 3 × `ready` |

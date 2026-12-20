@@ -69,7 +69,7 @@ build GO). `eas submit`/uploads: no EAS build credit, but an external action (Pa
 for `app.matchslot.mobile`; no number in the repo). **Artifact verification (Aux, before any upload):** EAS build page
 shows commit, profile `closedtest`, channel `closedtest`, runtime 0.9.0, the fingerprint above; Android `.aab`
 (`bundletool dump manifest`: package, versionCode, permissions = INTERNET, VIBRATE, ACCESS_COARSE_LOCATION,
-POST_NOTIFICATIONS, CAMERA and no READ_MEDIA/RECORD_AUDIO/FINE/BACKGROUND); iOS: entitlements in the build log
+POST_NOTIFICATIONS, CAMERA and no READ_MEDIA/RECORD_AUDIO/FINE/BACKGROUND, **no `AD_ID`**; `targetSdkVersion` 36, Google's requirement for new apps since 31 Aug 2026); iOS: entitlements in the build log
 (`aps-environment`, `applesignin`), `ITSAppUsesNonExemptEncryption=false`.
 
 ## 2a. Fresh pre-build database attestation (Paul, 20 Dec: never rely on an earlier attestation)
