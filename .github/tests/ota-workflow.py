@@ -38,5 +38,22 @@ compat = next((s for s in ds if "mobile-stage-compat/run.sh" in (s.get("run") or
 if "staging|closedtest) echo staging" not in compat.get("run", ""): p.append("stage-compat does not check closedtest against the staging database")
 env = str(jobs["update"].get("environment", ""))
 if "inputs.app == 'closedtest'" not in env or "'eas'" not in env: p.append(f"the update job's environment for closedtest is not eas ({env})")
+# 20 Dec (closed-test OTA assessment): the closed test is resolved as its build resolves it (EAS_BUILD_PROFILE=closedtest)
+# BEFORE the fingerprint gate and Publish, and the update's config must be the build's identity before Publish.
+prof = idx("Closed test — resolve the app as its build does")
+if prof < 0: p.append("missing step: closed test resolved with EAS_BUILD_PROFILE")
+else:
+    st = steps[prof]
+    if st.get("if") != "inputs.app == 'closedtest'": p.append("the EAS_BUILD_PROFILE step is not limited to closedtest")
+    if 'echo "EAS_BUILD_PROFILE=closedtest" >> "$GITHUB_ENV"' not in (st.get("run") or ""): p.append("the EAS_BUILD_PROFILE step does not set closedtest for later steps")
+    for later in ["Native fingerprint must match", "Publish"]:
+        if idx(later) >= 0 and idx(later) < prof: p.append(f"'{later}' runs before EAS_BUILD_PROFILE is set")
+cc = idx("app config is the build's identity")
+if cc < 0: p.append("missing step: update config identity check")
+else:
+    st = steps[cc]
+    if pub >= 0 and cc > pub: p.append("the config identity check runs after Publish")
+    if "publish" not in str(st.get("if", "")): p.append("the config identity check is not run for publish")
+    if not re.search(r'(?m)^\s*node scripts/ota-config-check\.mjs "\$APP" "\$d/app\.env"\s*$', st.get("run", "")) or "set -euo pipefail" not in st.get("run", ""): p.append("the config identity check is not fail-closed")
 if p: print("\n".join("FAIL " + x for x in p)); sys.exit(1)
 print(f"ota-workflow: {len(steps)} update steps; database stage, build guard, fingerprint and order checks all precede Publish")
