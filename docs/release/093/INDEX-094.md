@@ -15,11 +15,12 @@ One document per subject. When two documents disagree, the one listed here wins;
 | Mobile code review and defect register | `REVIEW-094.md` | Aux |
 | iOS / TestFlight | `IOS-094.md` | Aux |
 | Public-launch backlog, coaching gap, production-access evidence | `LAUNCH-094.md` | Aux |
+| Player coach booking (missing vs spec): implementation plan | `COACH-BOOKING-PLAN.md` | Aux + Main |
 | Legal pages, Apple revocation, test data and refreshes, pre-build database step | Main's PRE-TEST READINESS (project doc, 20 Dec) and `supabase/fixtures/ct-094/README.md` | Main |
 | Legal decisions history | `LEGAL-DECISIONS.md` | Main |
 
-**Current state (20 Dec, 11:00Z):** candidate `614a0665` accepted by Main and frozen; `release/closedtest` = `dd721601`
-(moves on Paul's GO); staging 0162 (154); ct-094 set up (#428) and exposure-checked (#429); legal pages not yet public;
+**Current state (20 Dec, 11:00Z):** candidate `614a0665` accepted by Main and frozen; `release/closedtest` = `614a0665` (Paul's
+GO, fast-forward); staging 0162 (154); ct-094 set up (#428) and exposure-checked (#429); legal pages not yet public;
 no build, upload, submission or publication has happened.
 
 **Superseded (history only):** `TESTER-GUIDE-093.md`, `TESTER-PACKAGE-094.md`, `SUBMISSION-CHECKLISTS-094.md`,

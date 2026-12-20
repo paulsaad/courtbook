@@ -8,9 +8,9 @@ app. **Critical path for 26 Dec: sessions A and B by 21–22 Dec** (Google's rev
 | # | Action | Why | Expected | 26 Dec? |
 |---|---|---|---|---|
 | A1 | Legal **L-1** ("b": name and email only, or an address), **L-2** (text approved), **L-4** `GO AUTH-LEGAL-WEB` | both builds stop until the pages are final | Main publishes; "legal pages ready" | **yes** |
-| A2 | `GO release/closedtest dd721601 → 614a0665` | the accepted, frozen candidate | Aux fast-forwards; CI green | **yes** |
-| A3 | `GO build android closedtest 614a0665` (includes the free checks-only run first) | first store binary | — | **yes** |
-| A4 | Optional: pre-authorize `rollback-to-built-in` for closedtest over Christmas (OPS §6) | undo a bad update without waiting | — | no |
+| A2 | ~~`GO release/closedtest dd721601 → 614a0665`~~ **done 20 Dec** (fast-forward) | the accepted, frozen candidate | `release/closedtest` = `614a0665` | done |
+| A3 | `GO build android closedtest 614a0665` — **only after** legal pages public, B2 checked and the free checks-only run passed (C1) | first store binary | — | **yes** |
+| A4 | Optional: the standing rollback GO text in OPS §6a (only after the OTA path is merged) | undo a bad update without waiting | — | no |
 | A5 | `GO int refresh-balance` after the build, and the refresh plan (Main §4) | test data beyond 2 Jan | — | yes (after build) |
 
 ## Session B — at the laptop (~30 min)

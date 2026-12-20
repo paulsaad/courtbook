@@ -13,6 +13,7 @@ covered by an existing test; "Device" = needs a physical-device check, not claim
 | D4 | S3 | Testers abroad | Times are shown in the club's time (Asia/Beirut) without a label; Indian testers are 3½ h ahead | `lib/time*`, Main's 20 Dec finding | handout B1 explains; label "Lebanon time" after the test (Main/Aux) |
 | D5 | Watch | Sign-in (Android) | After Google sign-in, the `matchslot://auth-callback` return may also reach Expo Router, which has no such route and no `+not-found`/`+native-intent` screen; a brief "unmatched route" could show before the sign-in screen finishes. Not observed in Paul's A17 runs (A4 "returns signed in") | `app/` has no `+native-intent.tsx` | **Device**: watch A17 row A4; if seen, a `+native-intent` that drops `auth-callback` (next candidate) |
 | D6 | Info | Crash diagnostics | Closed-test crash stacks are minified (source maps uploaded for staging only) | `eas-app-env.sh` | accepted; reproduce on staging |
+| D8 | Missing (scope) | Coaching | **Player-initiated coach booking is missing** against spec v0.1 ("book a coach"; phase 4 test) | spec; `app/coaches/[id].tsx` has no request/booking action | Recorded (Paul, 20 Dec); plan for public launch in COACH-BOOKING-PLAN.md; not in the closed-test candidate |
 | D7 | Test gap | Test tools | No unit test pinned `isTestBuild` for the closedtest channel (logic correct) | `lib/testBuild.ts` | test added on `aux/094-hardening-tests` `af22ec55` |
 
 No S1 or S2 product defect was found in the code read for the closed test.

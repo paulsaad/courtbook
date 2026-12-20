@@ -24,7 +24,7 @@ authorize a public launch.
 My lessons with a lesson chat; there is **no player-initiated booking**. The 17 Dec coaching plan left the booking
 model open. Not added to the frozen candidate.
 
-**If Paul confirms player booking for launch, the smallest coherent design (proposal):**
+**Recorded as missing functionality (Paul, 20 Dec).** Full implementation plan: `COACH-BOOKING-PLAN.md`. Summary:
 - Player taps a free hour on a coach profile (from the coach's weekly hours minus lessons and exceptions) → a **lesson
   request** (not a lesson): sport, offering, time, place (the coach's club or "to agree"), note.
 - The coach accepts (it becomes a lesson with that player as client, same tables, exclusion on the coach's time) or

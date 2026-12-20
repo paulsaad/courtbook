@@ -6,7 +6,9 @@ value below was read from the repository at `dd721601`, the workflows, or CI/run
 > **Update 20 Dec (Paul's decision: include F4).** The build candidate is now **`aux/094-closedtest-c4` =
 > `614a06659527c104df4e3a9cd164dc2a31fd04f0`**: `dd721601` + F1 `bfacc8c0` + int `9201bb0c` (c3 `87382c2c`, Main ACCEPT
 > 09:58Z) + F4 crash environment (`50930596`, `614a0665`). **Main ACCEPT of c4: 20 Dec 10:30Z; frozen.** Fingerprints unchanged.
-> `release/closedtest` stays at `dd721601` until Paul's GO (§12.1).
+> **`release/closedtest` = `614a0665` since 20 Dec (Paul's GO; fast-forward from `dd721601`; tree `e137f17f`).**
+> The paid build needs a separate GO after: legal pages public, the configuration checklist (§12.3, incl. C1
+> `LIVE_CRASH_REPORTING`), and a passing free checks-only run.
 
 ## 1. Release identity sheet (WS-A01) — the single reference for the first binaries
 
