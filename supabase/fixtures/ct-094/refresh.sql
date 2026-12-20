@@ -30,6 +30,8 @@ begin
           or (target = 'local-disposable' and current_database() like 'ct094%')) then
     raise exception 'refusing: ct-094 refreshes only a marked local scratch database, or staging through the reviewed workflow with Paul''s phrase';
   end if;
+  -- one refresh at a time: a second one waits here, then finds the days filled and adds nothing (no duplicate games)
+  perform pg_advisory_xact_lock(hashtextextended('matchslot:ct-094:refresh', 0));
   if (select count(*) from clubs where fixture_generation = 'dfx-094-ct.1-g1' and active) <> 6 then raise exception 'refusing: the six closed-test clubs are not all live (run setup.sql)'; end if;
   if exists (select 1 from clubs c where c.fixture_generation = 'dfx-094-ct.1-g1'
               and not exists (select 1 from club_staff cs where cs.club_id = c.id and cs.profile_id = dk and cs.role = 'receptionist')) then
