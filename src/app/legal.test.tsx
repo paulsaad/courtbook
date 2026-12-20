@@ -47,7 +47,7 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
       const marks = container.querySelectorAll("mark[data-pending]");
       if (LEGAL_STATUS === "draft") {
         expect(container.querySelector('aside[aria-label="Draft notice"]')?.textContent).toMatch(/Draft for review, not yet in force/);
-        expect(marks.length).toBeGreaterThan(0);
+        // D2-b (20 Dec): a draft may have nothing left to mark; the notice and noindex still apply until it is final
         for (const m of marks) expect(["decision", "legal", "proposed"]).toContain(m.getAttribute("data-pending"));
         expect(p.meta.robots).toEqual({ index: false, follow: false });
       } else {
@@ -120,9 +120,10 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     const { container: privacy } = render(<PrivacyPage />);
     const { container: terms } = render(<TermsPage />);
     for (const c of [privacy, terms]) expect(c.textContent).toMatch(/MatchSlot is run by Paul Saad personally/);
-    if (LEGAL_STATUS === "draft") {
-      expect(privacy.querySelector('mark[data-pending="decision"]')?.textContent).toMatch(/postal address/);
-      expect(terms.querySelector('mark[data-pending="decision"]')?.textContent).toMatch(/postal address/);
+    // D2-b (Paul's option, 20 Dec): name and email only, no postal address until it is decided; never a blank or a guess
+    for (const c of [privacy, terms]) {
+      expect(c.textContent).not.toMatch(/postal address|, of\s*\./);
+      expect(c.querySelector('mark[data-pending="decision"]')).toBeNull();
     }
     // 19 Dec interim (Paul's L0): no governing-law clause until counsel names one; never a placeholder in the text
     expect(terms.textContent).not.toMatch(/\[to be confirmed/);

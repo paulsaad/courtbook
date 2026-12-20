@@ -20,8 +20,8 @@ export default function PrivacyPage() {
       title="Privacy policy"
       intro={<p>
         This explains what MatchSlot collects when you use the website or the MatchSlot app on iPhone or Android, why, who
-        can see it, how long it is kept, and what you can do about it. MatchSlot is run by Paul Saad personally, of{" "}
-        <Pending kind="decision">[postal address]</Pending>. You can reach us at <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf">{CONTACT_EMAIL}</a>.
+        can see it, how long it is kept, and what you can do about it. MatchSlot is run by Paul Saad personally.
+        You can reach us at <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf">{CONTACT_EMAIL}</a>.
       </p>}
     >
       <Section id="collect" title="What we collect and why">

@@ -37,8 +37,8 @@ LEAK=$( { grep -rlE "eyJhbGciOi|[a-z]{20}\.supabase\.co|pwznauyioqykdwodwpvx|lgu
 ok "W4 no database address, project id or key, and no server secret, anywhere in the built site" "$( [ -z "$LEAK" ] && echo yes)" "$LEAK"
 H=$(curl -s "http://127.0.0.1:$PORT/terms"); H2=$(curl -s "http://127.0.0.1:$PORT/privacy")
 PEND=$(echo "$H$H2" | sed 's/<!-- -->//g' | grep -oE '\[(operator|address|postal|governing|law|jurisdiction)[^]]{0,90}\]' | sort -u)
-ok "W5 operator Paul Saad (D1); the postal address stays visibly marked until D2; no governing-law placeholder (interim D3-a: no clause until counsel names one)" \
-   "$(echo "$H$H2" | grep -q 'MatchSlot is run by Paul Saad personally' && echo "$PEND" | grep -qiE "address" && ! echo "$H$H2" | sed 's/<!-- -->//g' | grep -qiE 'to be confirmed with counsel|governed by the law of \[' && echo yes)" "$PEND"
+ok "W5 operator Paul Saad (D1), name and email only (D2-b: no postal address, no blank); no governing-law placeholder (D3-a)" \
+   "$(echo "$H$H2" | grep -q 'MatchSlot is run by Paul Saad personally' && ! echo "$H$H2" | grep -qiE 'postal address' && ! echo "$H$H2" | sed 's/<!-- -->//g' | grep -qiE 'to be confirmed with counsel|governed by the law of \[' && echo yes)" "$PEND"
 D=$(curl -s "http://127.0.0.1:$PORT/delete-account")
 ok "W6 /delete-account explains deletion without a sign-in or profile link (the app path, or e-mail matchslot.contact@gmail.com, D6)" \
    "$(echo "$D" | grep -q 'legal-only-delete' && ! echo "$D" | grep -q 'href="/profile' && echo "$D" | grep -q 'matchslot.contact@gmail.com' && echo yes)" "$(echo "$D" | grep -o 'href="/[a-z-]*' | sort -u | tr '\n' ' ')"

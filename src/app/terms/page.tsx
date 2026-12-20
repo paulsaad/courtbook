@@ -19,8 +19,8 @@ export default function TermsPage() {
       path="/terms"
       title="Terms of use"
       intro={<p>
-        These terms apply when you use the MatchSlot website or app. MatchSlot is run by Paul Saad personally, of{" "}
-        <Pending kind="decision">[postal address]</Pending>. By creating an account or using MatchSlot,
+        These terms apply when you use the MatchSlot website or app. MatchSlot is run by Paul Saad personally.
+        By creating an account or using MatchSlot,
         you agree to these terms. How we handle your information is in the{" "}
         <Link href="/privacy" className="font-semibold text-turf">privacy policy</Link>.
       </p>}
