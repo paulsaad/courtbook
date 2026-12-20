@@ -216,8 +216,14 @@ What I read in the installed router (expo-router 58.0.31):
 - Aux's `aux/096-coach-requests` `da0d4abb` with this migration cherry-picked: `mobile-stage-compat HEAD:0163:0163` reports **MISSING 0, refusals 0**, so names and arguments match.
 - For Aux: the two new notice kinds and `lesson_request_id` for Activity routing.
 
-**Safeguards confirmed:**
-- On the development branch, Mobile checks fails 5 guard suites (numbered-database inventory, release requirements, OTA guard). That is the intended refusal: no build or update can carry this until a reviewed stage exists.
+**Safeguards confirmed:** CI on the development branch refuses it everywhere it should. Every refusal below is a stage or inventory guard, not a defect:
+
+| Check | Refusal |
+|---|---|
+| Mobile checks | 5 guard suites (numbered-database inventory, release requirements, OTA guard) |
+| Database checks: club090 build | the "unexpected extra file" rule (0163 is in no backend manifest) |
+| Database checks: browser journeys | the pinned schema hash (`5fe24e77` ≠ `a48138f1`) |
+| Coaching suite with 0163 on top (local) | K17's reviewed count of client-callable functions (326 → 331, the 5 new functions). Every other K-test passes |
 - Integration needs:
   - Paul's model decisions;
   - a numbered stage with its inventory and final hardening;
