@@ -85,7 +85,12 @@ describe("start options inside the coach's free windows (club time)", () => {
     expect(startOptions("2027-01-05", ["09:00–09:45"], 60, tz, early)).toEqual([]);
   });
   it("never a time already past (Beirut is UTC+2 in January)", () => {
-    expect(startOptions("2027-01-05", ["17:00–19:00"], 60, tz, Date.parse("2027-01-05T15:10:00Z"))).toEqual(["17:30", "18:00"]);
+    // 17:10 in Beirut: 17:30 is within 30 minutes (the server refuses it as request_in_past), so 18:00 is the first
+    expect(startOptions("2027-01-05", ["17:00–19:00"], 60, tz, Date.parse("2027-01-05T15:10:00Z"))).toEqual(["18:00"]);
+    expect(startOptions("2027-01-05", ["17:00–19:00"], 60, tz, Date.parse("2027-01-05T14:59:00Z"))).toEqual(["17:30", "18:00"]);   // 16:59: 17:30 is 31 min ahead
+    // at most 28 days ahead
+    expect(startOptions("2027-02-02", ["17:00–19:00"], 60, tz, Date.parse("2027-01-05T15:00:00Z"))).toEqual(["17:00"]);   // exactly 28 days: the last allowed
+    expect(startOptions("2027-02-03", ["17:00–19:00"], 60, tz, Date.parse("2027-01-05T15:00:00Z"))).toEqual([]);
   });
   it("a malformed window is ignored", () => {
     expect(startOptions("2027-01-05", ["17:00"], 60, tz, early)).toEqual([]);
