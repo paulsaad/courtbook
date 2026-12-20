@@ -65,3 +65,24 @@ describe("audit: clocks shown in the PHONE's zone today (each must move to clock
     expect(hits.sort()).toEqual(["app/(tabs)/bookings.tsx", "app/booking/[id].tsx", "components/game/FindAGameScreen.tsx", "lib/freshness.ts"]);
   });
 });
+
+describe("D4 zoneNote: one line when the phone's clock differs from the club's", () => {
+  const { zoneNote } = require("../lib/timeLabels");
+  const t = Date.parse("2026-12-26T12:05:00Z");                       // 14:05 in Beirut (EET)
+  it("a phone in Lebanon sees nothing (unchanged screen)", () => {
+    expect(zoneNote("Asia/Beirut", "Asia/Beirut", t)).toBeNull();
+  });
+  it("a zone that happens to show the same clock sees nothing", () => {
+    expect(zoneNote("Asia/Beirut", "Europe/Athens", t)).toBeNull();    // also UTC+2 in December
+  });
+  it("a tester in India is told the times are Lebanon time, with the clock there", () => {
+    expect(zoneNote("Asia/Beirut", "Asia/Kolkata", t)).toBe("Times are Lebanon time (now 14:05 there)");
+  });
+  it("unknown or missing phone zone: labelled (never wrong, only redundant)", () => {
+    expect(zoneNote("Asia/Beirut", "Not/AZone", t)).toBe("Times are Lebanon time (now 14:05 there)");
+    expect(zoneNote("Asia/Beirut", null, t)).toBe("Times are Lebanon time (now 14:05 there)");
+  });
+  it("another club zone is named generically", () => {
+    expect(zoneNote("Europe/Paris", "Asia/Beirut", t)).toBe("Times are the club's local time (now 13:05 there)");
+  });
+});

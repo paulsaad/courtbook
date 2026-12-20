@@ -22,6 +22,7 @@ import { animate } from "../../lib/motion";
 import { PendingReservationBanner } from "../../components/PendingReservation";
 import { clubsFromSlots, durationLabel, durationOptions, partOfDay, sameInstant, tilesFor } from "../../lib/courts";
 import { BEIRUT, clubSlotsSearch, money, tilePriceLabel, useActiveHold, useClubDaySlots, useClubPayment, useQuote, useTilePrices } from "../../lib/queries";
+import { deviceTimeZone, zoneNote } from "../../lib/timeLabels";
 import { FEE_PAYMENTS_ON } from "../../lib/payments";
 import { BOOKING_UNAVAILABLE, fetchQuote, matchesShown, priceChangeText, sameQuote, type Quote } from "../../lib/quote";
 import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/paymentState";
@@ -373,6 +374,7 @@ export default function Club() {
   reserveDisabled.current = reserveBtn.disabled;
   const groups = groupTiles(tiles, club?.timezone ?? BEIRUT);
   const tz = club?.timezone ?? res.pending?.timezone ?? BEIRUT;
+  const zone = zoneNote(tz, deviceTimeZone(), Date.now());
 
   return (
     <View style={styles.page}>
@@ -415,6 +417,7 @@ export default function Club() {
             </Text>
           )}
           {isDemo && <Text style={styles.demo}>Demo club, not a real venue</Text>}
+          {zone && <Text variant="caption" testID="zone-note">{zone}</Text>}
         </View>
         <View style={styles.pickers}>
           <DateStrip days={days} selected={date} disabled={locked} more windowNote={`Book up to ${windowDays} days ahead`} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setCourtId(null); setNotice(null); }} />
