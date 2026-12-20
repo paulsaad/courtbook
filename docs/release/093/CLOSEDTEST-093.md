@@ -1,5 +1,7 @@
 # MatchSlot closed test 093 — build readiness (Android Play closed test, iOS TestFlight)
 
+> **SUPERSEDED 20 Dec 2026** for current instructions by READINESS-094.md §12–§15 (build sequence and verification). Kept as history; see INDEX-094.md.
+
 Aux, 19 Dec. Branch `aux/093-closedtest`. **Nothing built, uploaded or submitted.** Extends `docs/release/091/STORE-091.md`, which stays
 valid (store answers, reviewer notes, screenshot list, tester onboarding) except where this file says otherwise.
 

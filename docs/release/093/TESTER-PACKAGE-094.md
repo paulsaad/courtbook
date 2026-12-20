@@ -1,5 +1,7 @@
 # MatchSlot closed test — 99tests package (15 Android testers, India)
 
+> **SUPERSEDED 20 Dec 2026** for current instructions by ONBOARDING-99TESTS-094.md (coordinator Part A and handout Part B). Kept as history; see INDEX-094.md.
+
 For Paul to send once 99tests supplies the testers' Google-account email addresses and Google approves the closed-test
 release. Section 1 goes to the testers; sections 2–5 are for Paul, Main and Aux.
 

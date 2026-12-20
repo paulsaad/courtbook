@@ -1,5 +1,7 @@
 # Final submission checklists — Android closed testing (99tests, 15 testers) and iOS TestFlight
 
+> **SUPERSEDED 20 Dec 2026** for current instructions by OWNER-ACTIONS-094.md (order), PLAY-CONSOLE-094.md (Play), IOS-094.md (TestFlight). Kept as history; see INDEX-094.md.
+
 **Build source:** `release/closedtest` = `dd721601` (46adeeb8 + R14, staging 0162; Main ACCEPT, moved on Paul's GO
 19 Dec, CI green). Fingerprints (both): Android `d86296ce…`, iOS `25230d0e…`.
 Every box is ticked by the person named. Nothing here is done before Paul's GO for that step.

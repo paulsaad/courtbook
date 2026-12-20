@@ -1,5 +1,7 @@
 # MatchSlot 19 Dec — one device session (Android build 4 + iPhone build 5, after the s12 update)
 
+> **SUPERSEDED 20 Dec 2026** for current instructions by DEVICE-ACCEPTANCE-093.md (A17 short session and iPhone rows). Kept as history; see INDEX-094.md.
+
 Only what is new or corrected. Booking, matchmaking, club and earlier accepted flows are **not** repeated.
 Two phones, two accounts: **A** (player who becomes a coach) and **B** (player / client). Write ✔ or ✘ and a screenshot for ✘.
 

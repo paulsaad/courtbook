@@ -1,5 +1,7 @@
 # Closed-test release procedure — Android (Play closed testing, 99tests) and iOS (TestFlight)
 
+> **SUPERSEDED 20 Dec 2026** for current instructions by READINESS-094.md §12–§15 and OPS-094.md §6. Kept as history; see INDEX-094.md.
+
 **Frozen build source:** `release/closedtest` = `46adeeb8052f3d665a131fd456a089fdf8c13f28` (Main: ACCEPT; Paul's GO
 19 Dec). Fingerprints (closedtest): Android `d86296ce…`, iOS `25230d0e…`. Version 0.9.0, runtime 0.9.0, channel
 `closedtest`, staging database. EAS sets the build number (remote, auto-increment).

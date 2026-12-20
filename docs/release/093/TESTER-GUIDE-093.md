@@ -1,5 +1,7 @@
 # MatchSlot — guide for closed-test testers (Android)
 
+> **SUPERSEDED 20 Dec 2026** for current instructions by ONBOARDING-99TESTS-094.md Part B (tester handout). Kept as history; see INDEX-094.md.
+
 MatchSlot lets you book sports courts, find a game with other players and find a coach. This is a **test version**: the
 clubs, coaches and games you see are **test data**, nothing you book is real and nobody will charge you. Times are
 shown in **Lebanon time** (the clubs are in North Lebanon).
