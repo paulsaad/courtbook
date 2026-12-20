@@ -8,6 +8,8 @@ on:
   pull_request:
     paths: ["mobile/**", "src/lib/**", ".github/workflows/mobile-*.yml", "supabase/migrations/**", ".github/tests/*-stage-compat/**"]
 
+permissions:
+  contents: read   # 20 Dec: least privilege; this workflow writes nothing through GITHUB_TOKEN
 jobs:
   checks:
     runs-on: ubuntu-latest

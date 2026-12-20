@@ -7,6 +7,8 @@ on:
   push:
     branches: ["phase-i-*"]
 
+permissions:
+  contents: read   # 20 Dec: least privilege; this workflow writes nothing through GITHUB_TOKEN
 jobs:
   layout:
     runs-on: ubuntu-latest
