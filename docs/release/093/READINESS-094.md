@@ -309,3 +309,93 @@ and report. Undo, if ever needed: only on Paul's GO (a move back is a non-fast-f
 | C12 | No staging-db run queued between attestation and last build | Actions → Staging database | none pending | Main |
 | C13 | ct-094 data | `ct_094_check` (read only, optional) | 6 clubs, 6 coaches, games upcoming | Main |
 | C14 | Reviewer/owner/admin credentials | — | never in tester materials (ONBOARDING Part B checked) | Paul |
+
+## 13. Android configuration matrix — closed-test build `614a0665` (WP-A02; read from source 20 Dec, Aux)
+
+Resolved with `expo config --type public` (`EAS_BUILD_PROFILE=closedtest APP_VARIANT=staging`, as EAS runs it), `eas.json`,
+`eas-app-env.sh`, `lib/*`. "Gate" = a build step that refuses the build if the value is wrong.
+
+| Item | Value | How it is enforced |
+|---|---|---|
+| Package | `app.matchslot.mobile` | `app.json`; `closedTestServer.test.ts` resolves it; verify_aab |
+| Display name | `MatchSlot` | `app.config.ts` (live identity for the closedtest profile) |
+| Build profile | `closedtest`: store, app-bundle, `autoIncrement`, EAS env `development` | `eas.json`; `eas-app-env.sh closedtest` |
+| Channel / runtime | `closedtest` / `0.9.0` (policy appVersion) | `eas.json`; verify_aab reads both from the manifest |
+| Version / versionCode | `0.9.0` / assigned by EAS (`appVersionSource: remote`, auto-increment; first build for this package) | EAS; recorded at the artifact check |
+| Signing | EAS-managed Android upload keystore for `app.matchslot.mobile` (JKS, default) | `eas-credentials-check.mjs` (Android only for an Android build); verify_aab prints the certificate SHA-256 |
+| Backend | staging Supabase `pwznauyioqykdwodwpvx` only | `eas-app-env.sh` WANT=staging; `checkConnection` refuses any other pairing at runtime; verify_aab: bundle has staging ref, never live |
+| Website API origin | `https://staging.matchslot.app` (F1: from the connected database) | `serverVariant`; `closedTestServer.test.ts`; build gate `check-api-origin` |
+| Auth callback | `matchslot://auth-callback` (scheme from config; in staging Redirect URLs, G1) | `lib/authRedirect.ts` |
+| Legal URLs | `https://matchslot.app/{privacy,terms,delete-account}` (public pages, never the API origin) | `lib/legal.ts`; build gate `check-legal-pages --mode fail` |
+| Support | `matchslot.contact@gmail.com` | `lib/brand.ts` |
+| Crash reports | on (shares the `development` DSN), environment `closedtest` (F4) | `crash.ts`; real-config test |
+| Push | off: no prompt, token or registration on the `closedtest` channel | `pushOn()`; feature-scope (build) |
+| Photos | on: upload/remove to the staging website | `approvedFeatureApps.photos` incl. `closedtest` |
+| Payments | refused | feature scope (build); `PAYMENT_SERVER_BY_APP` has no closedtest server |
+| Deep links | only the `matchslot` scheme; no http/https app links, no associated domains | config; verify_aab |
+| Permissions (app's own) | INTERNET, VIBRATE, ACCESS_COARSE_LOCATION; libraries add POST_NOTIFICATIONS, CAMERA; FINE/BACKGROUND location, media, audio, storage removed | `check-native-config.sh` A1/L1 (CI); verify_aab on the merged manifest |
+| Network | HTTPS only; no cleartext, no custom network security config | verify_aab |
+| Debug / test tools | off: `isTestBuild(dev=false, channel closedtest, variant production)` = false; release bundle excludes sample/e2e/push-diagnostic code | `lib/testBuild.ts`; `check-release-excludes.sh` (CI) |
+| Secrets | only public values (anon key, DSN, update URL) in the bundle; service-role, secret keys, tokens never | `secret-guard.sh`, `eas-app-env.sh` forbidden list; verify_aab secret scan |
+| Source maps | not uploaded for closedtest (token deleted, `SENTRY_DISABLE_AUTO_UPLOAD=true`; staging-only) | `eas-app-env.sh`. Consequence: closed-test crash stacks are minified (accepted; reproduce on staging) |
+
+**Production isolation.** A closedtest binary cannot reach production services: the live database is refused by
+`checkConnection`, the API origin follows the database (F1), payments have no server, and crash reports are filed
+under `closedtest`. **Android is independent of Apple:** the credentials check reads only Android credentials for an
+Android build; iOS entitlements run only for `platform=ios`.
+
+**Gap found (test only, not a defect):** no unit test pins `isTestBuild` for the `closedtest` channel (the logic is
+right by reading). Added on `aux/094-hardening-tests` for the next candidate; not in c4.
+
+Sign-off: Aux 20 Dec, from source at `614a0665`. Re-confirmed on the real `.aab` by verify_aab (§15).
+
+## 14. Android build sequence — exact inputs, outputs and stop conditions (WP-A03)
+
+| # | Step | Exact action | Expected | Stop if |
+|---|---|---|---|---|
+| 1 | Candidate accepted | Main ACCEPT of `614a0665` on #517 | — | any finding |
+| 2 | Release branch | Paul: **`GO release/closedtest dd721601 → 614a0665`**; Aux runs §12.1 | `ls-remote` shows `614a0665`; CI green on the branch | branch ≠ `dd721601` before the push; push refused |
+| 3 | Configuration | §12.3 rows; Paul checks C1 `LIVE_CRASH_REPORTING` | all rows as expected | any row differs |
+| 4 | Checks-only (free) | `gh workflow run mobile-build.yml --ref release/closedtest -f app=closedtest -f platform=android -f checks_only=true`; Paul approves `eas` | every step green up to "checks_only stops"; no `eas build`. B′ may warn UNVERIFIABLE (allowed only in checks-only) | any gate red (legal `--mode fail`, API origin, credentials, feature scope) |
+| 5 | Build GO | Paul: **`GO build android closedtest 614a0665`** | — | — |
+| 6 | Fresh attestation | Main: `staging-db.yml` at int `9201bb0c`, `action=stage_attest`; Paul approves `staging-db` | `STAGE ATTESTATION: staging=0162 contiguous=yes applied=154 applied_sha256=4c4124b4…` | any value differs; any other staging-db run starts afterwards |
+| 7 | Build | same command with `-f checks_only=false`, within 24 h of step 6; Paul approves `eas` | database-stage job prints "Database stage PROVEN …" (B′: contained commit); `eas build` queued; one build page on expo.dev | B′ UNVERIFIABLE/contradicted (never retry blindly: find the cause) |
+| 8 | Artifact | download the `.aab` from expo.dev; §15 | verify_aab exit 0 | any FAIL |
+| 9 | Internal testing | PLAY-CONSOLE-094 §0 | Paul installs from Play | install fails |
+
+**Build numbers:** `appVersionSource: remote` + `autoIncrement`: EAS stores the Android versionCode for
+`app.matchslot.mobile` and increments it per build; the first build takes EAS's initial value. The number in the repo is
+not used. A failed or abandoned build can still consume a number; Play only requires each upload's versionCode to be
+higher than the last uploaded one.
+
+**Cost:** checks-only and CI are free. Each real build uses the EAS plan's build allowance or is billed per build;
+Aux cannot read the plan from here. **Paul: expo.dev → Account → Billing → Usage** shows what remains. One Android build
+is needed for 26 Dec; iOS is a separate, later decision.
+
+**Attestation (verified in `stage-attestation-check.mjs`):** only the *latest* staging-db run must be ≤ 24 h old; the
+recorded run (#423) only has to match the applied set (`4c4124b4…`). So step 6 needs no new stage record and no int
+change. Any staging-db run after step 6 (refresh, check, audit) becomes the "latest" and must also satisfy B′; at a
+commit not in the build (e.g. `54935afa`) it blocks the build. Hence: no staging-db run between steps 6 and 7.
+
+## 15. Android artifact verification (WP-A04)
+
+Tool: `mobile/scripts/release/verify_aab.py` (branch `aux/094-aab-verify` `b3e7ce79`; standard library + `keytool`).
+```
+python3 -I mobile/scripts/release/verify_aab.py MatchSlot-closedtest.aab \
+  --cert-sha256 <upload certificate SHA-256 from expo.dev → Credentials → Android → app.matchslot.mobile> \
+  --manifest-out artifact-manifest-android.json
+```
+Checks (27 on the test bundle): package, versionName, versionCode; target API ≥ 36 and minSdk reported; exact
+permissions, no AD_ID / media / audio / fine or background location / storage; Advertising ID answer; expo-updates channel,
+runtime, update URL; staging-only database in the JS bundle and embedded config; not debuggable; no cleartext;
+exported components listed; only the `matchslot` scheme; no ad SDK classes in dex; every 64-bit native library 16 KB
+aligned (Google Play: new apps and updates targeting Android 15+ since 1 Nov 2025); no secrets in the bundle or assets;
+upload certificate equals EAS's. The manifest JSON holds the file's sha256, size and every result.
+
+**Same file everywhere:** the sha256 in the manifest is recorded on #517. The file uploaded to internal testing is that
+file; promotion to closed testing reuses the **same release** in Play (no new upload, no rebuild). Play's App bundle
+explorer shows the version code to match.
+
+**Limits, stated:** the tool was proven on synthetic bundles and a jarsigner-signed bundle (27/27), and its ELF reader
+matches `readelf` on real libraries; it has not yet read a real EAS `.aab`. On the first real file, Aux reads each line
+against the EAS build page before declaring PASS.
