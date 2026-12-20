@@ -59,8 +59,10 @@ http.createServer((req, res) => {
       const reply = (status, body) => send(res, f === "lost" ? 500 : status, f === "lost" ? { msg: "injected lost answer" } : body);
       if (req.method === "POST" && !id) {
         if (sql("select 1 from auth.users where lower(email) = lower(:'v0')", body.email)) return send(res, 422, { msg: "email exists" });
-        // like Supabase: a user created without a password has an empty encrypted_password (ct-094's email-code accounts)
-        sql("insert into auth.users (id, email, email_confirmed_at, encrypted_password) values (:'v0'::uuid, :'v1', case when :'v2' = 'true' then now() end, case when :'v3' = 'true' then 'set' else '' end)",
+        // like Supabase (supabase/auth internal/api/admin.go): a user created without a password still gets one, a random
+        // 64-character password the API never returns. 20 Dec: this stand-in used to leave the field empty, which is why
+        // ct-094's old "no password" check passed here and failed on staging (run #426). The mark records whether WE sent one.
+        sql("insert into auth.users (id, email, email_confirmed_at, encrypted_password) values (:'v0'::uuid, :'v1', case when :'v2' = 'true' then now() end, case when :'v3' = 'true' then 'set' else 'server-random' end)",
           body.id, body.email, String(body.email_confirm), String(typeof body.password === "string" && body.password.length > 0));
         return reply(200, { id: body.id, email: body.email });
       }

@@ -40,6 +40,12 @@ verify() { psql "$DB" -X -q -At -v ON_ERROR_STOP=1 $IDS -f "$fx/verify.sql" 2>&1
 if [ "$OP" = check ]; then
   ro "select 'closed-test clubs live: ' || (select count(*) from clubs where fixture_generation = 'dfx-094-ct.1-g1' and active)
         || ', sign-ins: ' || (select count(*) from auth.users where id::text like 'c0940000-0000-4000-8000-0000000000__')
+        || ' (confirmed, no phone: ' || (select count(*) from auth.users where id::text like 'c0940000-0000-4000-8000-0000000000__'
+              and email_confirmed_at is not null and coalesce(phone, '') = '') || ', ever signed in: '
+           || (select count(*) from auth.users where id::text like 'c0940000-0000-4000-8000-0000000000__' and last_sign_in_at is not null)
+           || ', profiles: ' || (select count(*) from profiles where id::text like 'c0940000-0000-4000-8000-0000000000__')
+           || ', staff rows: ' || (select count(*) from club_staff where profile_id::text like 'c0940000-0000-4000-8000-0000000000__')
+           || ', coach rows: ' || (select count(*) from coaches where profile_id::text like 'c0940000-0000-4000-8000-0000000000__') || ')'
         || ', open sessions: ' || (select count(*) from auth.sessions where user_id::text like 'c0940000-0000-4000-8000-0000000000__')
         || ', upcoming tester bookings: ' || (select count(*) from bookings b join clubs c on c.id = b.club_id where c.fixture_generation = 'dfx-094-ct.1-g1'
               and b.status = 'confirmed' and b.start_at > now() and b.source <> 'staff')

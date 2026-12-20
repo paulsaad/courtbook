@@ -1,10 +1,14 @@
 // Staging ct-094 (closed-test environment): the fourteen sign-ins (Main, 19 Dec).
 //   node accounts.mjs ensure   owner, desk, coach1..6, player1..6 as staging email accounts with fixed ids
-//                              c0940000-0000-4000-8000-0000000000KK (Supabase Auth admin API, email confirmed, NO
-//                              password, no email or SMS sent, no phone). The addresses are plus-addresses of MatchSlot's
+//                              c0940000-0000-4000-8000-0000000000KK (Supabase Auth admin API, email confirmed, no
+//                              password sent by us, no email or SMS sent, no phone). Supabase Auth itself stores a random
+//                              64-character password for an account created without one (supabase/auth
+//                              internal/api/admin.go, adminUserCreate) and never returns it: nobody knows it, so these
+//                              accounts sign in by email code only. Run #426 (20 Dec) stopped on the old check, which
+//                              assumed an empty password field. The addresses are plus-addresses of MatchSlot's
 //                              contact mailbox: Paul signs in to any of them with an email code; nothing reaches a stranger.
 //                              Refuses before any change if an address or an id is taken by anything else.
-// The project identity is proved first by ../device-fixtures/accounts.mjs identity. No password exists for these accounts.
+// The project identity is proved first by ../device-fixtures/accounts.mjs identity. No one knows a password for these accounts.
 // Env: DB, STAGING_SUPABASE_URL, STAGING_SERVICE_ROLE_KEY. Rehearsal only: FX_REHEARSAL=1 with
 // a LOCAL database sends the API calls to FX_API_BASE (a local stand-in).
 import { execFileSync } from "node:child_process";
@@ -41,8 +45,13 @@ for (const [, id, email] of ACC) {
   if (!r.ok && sqlf("select lower(email) from auth.users where id = :'v0'::uuid", id) !== email) die(`account ${email}: create failed (HTTP ${r.status}).`);
   console.log(`account ${email}: created`);
 }
+const hasIdentities = sqlf("select (to_regclass('auth.identities') is not null)::text") === "true";   // the local stand-in has none
 for (const [, id, email] of ACC) {
-  const ok = sqlf("select (lower(email) = lower(:'v1') and email_confirmed_at is not null and coalesce(phone, '') = '' and coalesce(encrypted_password, '') = '')::text from auth.users where id = :'v0'::uuid", id, email);
-  if (ok !== "true") die(`account ${email} is not a confirmed email account without a phone and without a password.`);
+  // the password field is not checked: Supabase fills it with its own random password (see the header). What is
+  // checked: the address, confirmed, no phone, and no sign-in method other than email (no Google, Apple or phone identity).
+  const plain = sqlf("select (lower(email) = lower(:'v1') and email_confirmed_at is not null and coalesce(phone, '') = '')::text from auth.users where id = :'v0'::uuid", id, email);
+  const other = hasIdentities ? sqlf("select count(*) from auth.identities where user_id = :'v0'::uuid and provider <> 'email'", id) : "0";
+  const ok = plain === "true" && other === "0" ? "true" : "false";
+  if (ok !== "true") die(`account ${email} is not a confirmed email account without a phone and without another sign-in method.`);
 }
-console.log(`ct-094: ${ACC.length} sign-ins ready (email code only, no password)`);
+console.log(`ct-094: ${ACC.length} sign-ins ready (email code only; no password known to anyone)`);
