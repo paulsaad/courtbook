@@ -14,7 +14,8 @@ import { Button } from "../Button";
 import { Chip } from "../Chip";
 import { shortDate } from "../../lib/days";
 import { usd, type Offering } from "../../lib/coach/contract";
-import { lessonRequestsKey as requestsKey, NOTE_MAX, requestLesson, requestProblem, startOptions } from "../../lib/coach/requests";
+import { lessonRequestsKey as requestsKey, MAX_PENDING, NOTE_MAX, requestExpiry, requestLesson, requestProblem, startOptions } from "../../lib/coach/requests";
+import { hhmm } from "@shared/time";
 import { clubLocalToUtc } from "@shared/time";
 import { color, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 
@@ -24,9 +25,12 @@ type Props = {
   visible: boolean; onClose: () => void; coachId: string; coachName: string;
   club: { id: string; name: string; timezone: string } | undefined;
   offerings: Offering[]; days: { day: string; times: string[] }[]; sportName: (s: string) => string;
+  /** the player's requests still waiting (at most MAX_PENDING) */
+  pending: number;
 };
 
-export function RequestLessonSheet({ visible, onClose, coachId, coachName, club, offerings, days, sportName }: Props) {
+export function RequestLessonSheet({ visible, onClose, coachId, coachName, club, offerings: all, days, sportName, pending }: Props) {
+  const offerings = all.filter((o) => o.kind !== "group");   // provisional requirement: individual lessons only
   const insets = useWindowInsets();
   const qc = useQueryClient();
   const [token] = useState(() => Crypto.randomUUID());   // one request per opened sheet (retries reuse it)
@@ -40,12 +44,14 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
   const tz = club?.timezone ?? "Asia/Beirut";
   const openDays = useMemo(() => (offering ? days.filter((d) => startOptions(d.day, d.times, offering.minutes, tz).length) : []), [days, offering, tz]);
   const starts = offering && day ? startOptions(day, days.find((d) => d.day === day)?.times ?? [], offering.minutes, tz) : [];
-  const ready = !!offering?.id && !!day && !!time && !busy && !sent;
+  const full = pending >= MAX_PENDING;
+  const ready = !!offering?.id && !!day && !!time && !busy && !sent && !full;
+  const expires = day && time ? requestExpiry(new Date(), clubLocalToUtc(day, time, tz)) : null;
 
   const send = async () => {
     if (!offering?.id || !day || !time) return;
     const input = { coachId, offeringId: offering.id, start: clubLocalToUtc(day, time, tz), placeClubId: club?.id ?? null, note, token };
-    const p = requestProblem(input);
+    const p = requestProblem(input, Date.now(), pending);
     if (p) { setProblem(p); return; }
     setBusy(true); setProblem(null);
     const r = await requestLesson(input);
@@ -71,11 +77,12 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
           </View>
         ) : (
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+            {full ? <Text style={{ color: color.danger }} accessibilityRole="alert" testID="request-full">{`You already have ${MAX_PENDING} requests waiting. Wait for an answer or withdraw one in My lessons.`}</Text> : null}
             <Text variant="label">Lesson</Text>
             <View style={styles.wrap} accessibilityRole="radiogroup">
               {offerings.map((o) => (
                 <Chip key={o.id ?? `${o.sport}-${o.minutes}`} role="radio" selected={offering?.id === o.id}
-                  label={`${sportName(o.sport)} · ${o.kind === "group" ? "group" : "private"} · ${o.minutes} min · ${usd(o.price_cents)}`}
+                  label={`${sportName(o.sport)} · ${o.minutes} min · ${usd(o.price_cents)}`}
                   onPress={() => { setOffering(o); setDay(null); setTime(null); }} testID={`request-offering-${o.id}`} />
               ))}
             </View>
@@ -97,6 +104,7 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
               <Text variant="label">Note for the coach (optional)</Text>
               <TextInput value={note} onChangeText={setNote} multiline maxLength={NOTE_MAX + 50} placeholder="Your level, what you want to work on"
                 placeholderTextColor={color.booked} accessibilityLabel="Note for the coach" maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.input} testID="request-note" />
+              {expires ? <Text variant="caption" testID="request-expiry">{`If ${coachName} doesn't answer by ${shortDate(expires.toLocaleDateString("en-CA", { timeZone: tz }))} ${hhmm(expires.toISOString(), tz)}, the request expires.`}</Text> : null}
               <Text variant="caption">Times are the club&apos;s local time. Nothing is paid in the app: you pay the coach directly. A court is not booked for you.</Text>
             </> : null}
             {problem ? <Text style={{ color: color.danger }} accessibilityRole="alert" testID="request-problem">{problem}</Text> : null}

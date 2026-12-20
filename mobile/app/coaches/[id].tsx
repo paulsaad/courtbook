@@ -19,7 +19,7 @@ import { color, font, radius, space, TOUCH, elevation } from "../../lib/theme";
 import { supabase } from "../../lib/supabase";
 import { ReportSheet } from "../../components/game/SafetySheets";
 import { reportArgs, reportContent } from "../../lib/safety";
-import { useLessonRequests } from "../../lib/coach/requests";
+import { pendingCount, useLessonRequests } from "../../lib/coach/requests";
 import { RequestLessonSheet } from "../../components/coach/RequestLessonSheet";
 
 export const AVAILABILITY_NOTE = "Times the coach says they are free. Agree the exact session with them; court booking is separate.";
@@ -125,7 +125,8 @@ export default function Coach() {
                    onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("coach", id, a.reason, a.note))?.message ?? null; }} />
       {canRequest ? (
         <RequestLessonSheet visible={requesting} onClose={() => setRequesting(false)} coachId={id} coachName={name} club={club}
-          offerings={(offers.data ?? []).filter((o) => o.id && o.kind === "individual")} days={club ? weekRows(todayIn(club.timezone), week.data ?? []) : []}
+          offerings={(offers.data ?? []).filter((o) => o.id && o.kind === "individual")}
+          pending={requests.data?.available ? pendingCount(requests.data.mine) : 0} days={club ? weekRows(todayIn(club.timezone), week.data ?? []) : []}
           sportName={(x) => nameOf(x, sports)} />
       ) : null}
       <View style={[styles.footer, { paddingBottom: space.md }]} onLayout={(e) => setFooterH(Math.ceil(e.nativeEvent.layout.height))} testID="coach-footer">

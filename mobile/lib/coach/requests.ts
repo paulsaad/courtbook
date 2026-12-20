@@ -3,12 +3,18 @@
  * ISOLATED DEVELOPMENT: not in any release candidate. The server half is Main's (proposal in the plan §3); until the
  * database has these functions every read answers PGRST202 and the feature stays hidden (`available: false`).
  *
- * Model: the player REQUESTS a time from the coach's free windows; the coach ACCEPTS (the server creates the lesson,
- * re-checking the coach's time under the lessons exclusion) or DECLINES; the player may WITHDRAW; unanswered requests
- * EXPIRE (server tick). Nothing is paid in the app; no court is booked automatically.
+ * Model (Paul's PROVISIONAL requirements, 20 Dec; his product approval comes before any integration):
+ *   - the player REQUESTS a time from the coach's free windows; the coach ACCEPTS or DECLINES;
+ *   - a request EXPIRES 24 h after it is sent or at the requested start, whichever is first (server; the app also shows
+ *     a pending request past that moment as expired, so a late server tick never shows a dead request as waiting);
+ *   - at most 3 PENDING requests per player across all coaches (server refuses `request_limit`; the app says so first);
+ *   - individual lessons only (no group lessons in this version);
+ *   - acceptance atomically prevents overlapping confirmed lessons (server, under the lessons exclusion: `coach_time_taken`);
+ *   - the player may WITHDRAW a pending request;
+ *   - nothing is paid in the app; no court is booked automatically.
  *
  * Proposed contract (names are literal so mobile-stage-compat can check them once the stage exists):
- *   my_lesson_requests() → rows (both roles)
+ *   my_lesson_requests() → rows (both roles; expires_at = least(created_at + 24 h, starts_at))
  *   request_lesson(p_coach, p_offering, p_start, p_place_club, p_note, p_token) → request id   (same token = same request)
  *   withdraw_lesson_request(p_request)            decide_lesson_request(p_request, p_accept, p_reason, p_rev) → lesson id | null
  */
@@ -29,12 +35,26 @@ export type LessonRequest = {
 export type Requests = { available: false } | { available: true; mine: LessonRequest[]; toMe: LessonRequest[] };
 export type Done<T = null> = { ok: true; value: T } | { ok: false; code: string; text: string };
 
+export const MAX_PENDING = 3;
+export const REQUEST_TTL_MS = 24 * 3_600_000;
+/** When a request sent at `sent` for a lesson starting at `start` stops waiting: 24 h later or at the start, the earlier. */
+export const requestExpiry = (sent: Date, start: Date) => new Date(Math.min(sent.getTime() + REQUEST_TTL_MS, start.getTime()));
+/** The status to show: a pending request past its expiry is expired, whatever the server tick has written yet. */
+export const effectiveStatus = (r: Pick<LessonRequest, "status" | "expires_at">, now = Date.now()): RequestStatus =>
+  r.status === "pending" && Date.parse(r.expires_at) <= now ? "expired" : r.status;
+/** The player's requests still waiting (the limit counts these). */
+export const pendingCount = (mine: readonly Pick<LessonRequest, "status" | "expires_at">[], now = Date.now()) =>
+  mine.filter((r) => effectiveStatus(r, now) === "pending").length;
+
 export const DECLINE_REASONS = ["Not available then", "Fully booked", "Please message me first"] as const;
 export const NOTE_MAX = 300;
 export const REQUEST_WORDS: Record<string, string> = {
   coach_time_taken: "The coach is no longer free at that time. Choose another time.",
+  // the coach accepting: the lessons exclusion refused the new lesson (create_lesson's own code for the same refusal)
+  lesson_overlap: "You already have a lesson at that time. Decline this request, or move the other lesson first.",
   request_limit: "You already have 3 requests waiting. Wait for an answer or withdraw one.",
-  request_limit_coach: "You already asked this coach for that day. Wait for their answer.",
+  group_not_requestable: "Group lessons can't be requested yet. Message the coach instead.",
+  request_expired: "This request expired: the coach didn't answer in time.",
   request_duplicate: "You already asked for this time.",
   request_not_pending: "This request was already answered or closed. Pull down to reload.",
   stale_request: "This request changed in the meantime. Pull down to reload.",
@@ -98,7 +118,9 @@ async function run<T>(q: () => Res, parse: (d: unknown) => T): Promise<Done<T>> 
 const idOf = (d: unknown) => { const v = Array.isArray(d) ? d[0] : d; if (typeof v !== "string") throw new Error("unexpected answer"); return v; };
 
 export type RequestInput = { coachId: string; offeringId: string; start: Date; placeClubId: string | null; note: string; token: string };
-export function requestProblem(r: RequestInput, now = Date.now()): string | null {
+/** Checked before sending (the server checks all of it again). `pending`: the player's requests still waiting. */
+export function requestProblem(r: RequestInput, now = Date.now(), pending = 0): string | null {
+  if (pending >= MAX_PENDING) return REQUEST_WORDS.request_limit;
   if (r.start.getTime() <= now) return REQUEST_WORDS.request_in_past;
   if (r.note.trim().length > NOTE_MAX) return REQUEST_WORDS.bad_note;
   return null;

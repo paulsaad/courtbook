@@ -89,6 +89,42 @@ describe("coach page", () => {
     expect(screen.getByTestId("request-problem").props.children).toBe("The coach is no longer free at that time. Choose another time.");
     expect(screen.queryByTestId("request-sent")).toBeNull();
   });
+  it("3 requests already waiting: the sheet says so and Send stays off (nothing is sent)", async () => {
+    server({ data: [req({ id: "a" }), req({ id: "b" }), req({ id: "c" })], error: null });
+    await render(wrap(<Coach />));
+    await act(async () => { fireEvent.press(await screen.findByTestId("coach-request")); });
+    expect(screen.getByTestId("request-full").props.children).toMatch(/already have 3 requests waiting/);
+    await act(async () => { fireEvent.press(await screen.findByTestId(`request-day-${tomorrow}`)); });
+    await act(async () => { fireEvent.press(screen.getByTestId("request-time-18:00")); });
+    await act(async () => { fireEvent.press(screen.getByTestId("request-send")); });
+    expect(rpc).not.toHaveBeenCalledWith("request_lesson", expect.anything());
+  });
+  it("two waiting and one expired (server not yet ticked): one more may be sent; the expiry is said before sending", async () => {
+    server({ data: [req({ id: "a" }), req({ id: "b" }), req({ id: "c", expires_at: "2020-01-01T00:00:00Z" })], error: null }, { request_lesson: { data: "r9", error: null } });
+    await render(wrap(<Coach />));
+    await act(async () => { fireEvent.press(await screen.findByTestId("coach-request")); });
+    expect(screen.queryByTestId("request-full")).toBeNull();
+    await act(async () => { fireEvent.press(await screen.findByTestId(`request-day-${tomorrow}`)); });
+    await act(async () => { fireEvent.press(screen.getByTestId("request-time-18:00")); });
+    expect(screen.getByTestId("request-expiry").props.children).toMatch(/^If Rami Khoury doesn't answer by .+ \d\d:\d\d, the request expires\.$/);
+    await act(async () => { fireEvent.press(screen.getByTestId("request-send")); });
+    expect(rpc).toHaveBeenCalledWith("request_lesson", expect.objectContaining({ p_offering: "o1" }));
+  });
+  it("group offerings are never offered for a request", async () => {
+    from.mockImplementation((t: string) => {
+      const rows = t === "coach_offerings" ? [OFFERING, { ...OFFERING, id: "g1", kind: "group", capacity: 4 }] : t === "sports" ? [{ code: "padel", name_en: "Padel", active: true }] : [];
+      const chain: Record<string, unknown> = {};
+      for (const k of ["select", "eq", "in", "gte", "lt", "lte", "is", "neq"]) chain[k] = () => chain;
+      chain.order = async () => ({ data: rows, error: null });
+      chain.maybeSingle = async () => ({ data: null, error: null });
+      chain.then = (res: (v: unknown) => unknown) => res({ data: rows, error: null });
+      return chain;
+    });
+    server({ data: [], error: null });
+    await render(wrap(<Coach />));
+    await act(async () => { fireEvent.press(await screen.findByTestId("coach-request")); });
+    expect(screen.queryByTestId("request-offering-g1")).toBeNull();
+  });
   it("my own coach page: no Request button", async () => {
     server({ data: [], error: null }, { my_coach_id: { data: "k1", error: null } });
     await render(wrap(<Coach />));
@@ -105,6 +141,13 @@ describe("My lessons (player)", () => {
     expect((await screen.findByTestId("request-status-r1")).props.children).toContain(STATUS_LABEL.pending);
     await act(async () => { fireEvent.press(screen.getByTestId("request-withdraw-r1")); });
     expect(rpc).toHaveBeenCalledWith("withdraw_lesson_request", { p_request: "r1" });
+  });
+  it("a waiting request says when it expires; one past its expiry shows as expired with no Withdraw", async () => {
+    server({ data: [req(), req({ id: "r3", expires_at: "2020-01-01T00:00:00Z" })], error: null }, { my_lessons: { data: [], error: null } });
+    await render(wrap(<MyLessons />));
+    expect((await screen.findByTestId("request-until-r1")).props.children).toMatch(/^Expires .+ if not answered$/);
+    expect(screen.getByTestId("request-status-r3").props.children).toContain(STATUS_LABEL.expired);
+    expect(screen.queryByTestId("request-withdraw-r3")).toBeNull();
   });
   it("a declined request shows the coach's reason", async () => {
     server({ data: [req({ status: "declined", decline_reason: "Fully booked" })], error: null }, { my_lessons: { data: [], error: null } });

@@ -46,7 +46,9 @@ describe("writing", () => {
   it("refusals come back in words: the time was taken, limits, blocked", async () => {
     expect(await requestLesson(input, db({ error: { message: "coach_time_taken" } }))).toEqual({ ok: false, code: "coach_time_taken", text: REQUEST_WORDS.coach_time_taken });
     expect((await requestLesson(input, db({ error: { message: "request_limit" } }))).ok).toBe(false);
-    expect(requestRefusal({ message: "request_limit_coach" }).code).toBe("request_limit_coach");   // longest code wins
+    expect(requestRefusal({ message: "request_expired" }).code).toBe("request_expired");
+    expect(requestRefusal({ message: "lesson_overlap" }).text).toMatch(/^You already have a lesson at that time/);   // the coach's side
+    expect(requestRefusal({ message: "x request_limit_coach" }).code).toBe("unknown");   // no per-coach limit in the provisional rules
     expect(requestRefusal(new Error("Network request failed")).code).toBe("network");
   });
   it("accept returns the lesson; decline sends the reason and no lesson; both carry the revision", async () => {
@@ -87,5 +89,30 @@ describe("start options inside the coach's free windows (club time)", () => {
   });
   it("a malformed window is ignored", () => {
     expect(startOptions("2027-01-05", ["17:00"], 60, tz, early)).toEqual([]);
+  });
+});
+
+describe("Paul's provisional rules (20 Dec)", () => {
+  const { requestExpiry, effectiveStatus, pendingCount, MAX_PENDING, requestProblem, REQUEST_WORDS: W } = jest.requireActual("../lib/coach/requests");
+  const sent = new Date("2026-12-20T10:00:00Z");
+  it("expiry: 24 h after sending, or the start if earlier", () => {
+    expect(requestExpiry(sent, new Date("2026-12-23T10:00:00Z")).toISOString()).toBe("2026-12-21T10:00:00.000Z");
+    expect(requestExpiry(sent, new Date("2026-12-20T18:00:00Z")).toISOString()).toBe("2026-12-20T18:00:00.000Z");
+    expect(requestExpiry(sent, new Date("2026-12-21T10:00:00Z")).toISOString()).toBe("2026-12-21T10:00:00.000Z");   // equal: same moment
+  });
+  it("a pending request past its expiry shows as expired, whatever the server has written yet; answered ones keep their status", () => {
+    const at = Date.parse("2026-12-21T10:00:00Z");
+    expect(effectiveStatus({ status: "pending", expires_at: "2026-12-21T10:00:00Z" }, at)).toBe("expired");
+    expect(effectiveStatus({ status: "pending", expires_at: "2026-12-21T10:00:01Z" }, at)).toBe("pending");
+    expect(effectiveStatus({ status: "accepted", expires_at: "2026-12-20T00:00:00Z" }, at)).toBe("accepted");
+  });
+  it("at most 3 waiting across all coaches: the 4th is refused before sending; expired ones don't count", () => {
+    const at = Date.parse("2026-12-20T12:00:00Z");
+    const live = { status: "pending", expires_at: "2026-12-21T09:00:00Z" }, dead = { status: "pending", expires_at: "2026-12-20T11:00:00Z" };
+    expect(MAX_PENDING).toBe(3);
+    expect(pendingCount([live, live, dead, { ...live, status: "declined" }], at)).toBe(2);
+    const r = { coachId: "c", offeringId: "o", start: new Date("2026-12-22T15:00:00Z"), placeClubId: null, note: "", token: "t" };
+    expect(requestProblem(r, at, 2)).toBeNull();
+    expect(requestProblem(r, at, 3)).toBe(W.request_limit);
   });
 });

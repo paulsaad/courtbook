@@ -12,12 +12,13 @@ import { Button } from "../Button";
 import { Chip } from "../Chip";
 import { Card, SectionTitle } from "../desk/ui";
 import { usd } from "../../lib/coach/contract";
-import { DECLINE_REASONS, decideRequest, lessonRequestsKey, STATUS_LABEL, withdrawRequest, type LessonRequest, type Requests } from "../../lib/coach/requests";
+import { DECLINE_REASONS, decideRequest, effectiveStatus, lessonRequestsKey, STATUS_LABEL, withdrawRequest, type LessonRequest, type Requests } from "../../lib/coach/requests";
 import { hhmm } from "@shared/time";
 import { color, space } from "../../lib/theme";
 
 const TZ = "Asia/Beirut";
 const when = (r: LessonRequest) => `${new Date(r.starts_at).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })} ${hhmm(r.starts_at, TZ)}`;
+const until = (r: LessonRequest) => `${new Date(r.expires_at).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })} ${hhmm(r.expires_at, TZ)}`;
 const what = (r: LessonRequest, sportName: (s: string) => string) => `${sportName(r.sport)} · ${r.minutes} min · ${usd(r.price_cents)}${r.place ? ` · ${r.place}` : ""}`;
 
 function useReload() {
@@ -30,7 +31,8 @@ export function PlayerRequests({ data, sportName }: { data: Requests | undefined
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   if (!data?.available) return null;
-  const shown = data.mine.filter((r) => r.status === "pending" || Date.parse(r.starts_at) > Date.now());
+  const now = Date.now();
+  const shown = data.mine.filter((r) => effectiveStatus(r, now) === "pending" || Date.parse(r.starts_at) > now);
   if (!shown.length) return null;
   const withdraw = async (r: LessonRequest) => {
     setBusy(r.id); setProblem(null);
@@ -46,8 +48,9 @@ export function PlayerRequests({ data, sportName }: { data: Requests | undefined
         <View testID={`request-${r.id}`} style={{ gap: space.xs }}>
           <Text variant="label">{`${when(r)} · ${r.coach_name}`}</Text>
           <Text variant="secondary">{what(r, sportName)}</Text>
-          <Text testID={`request-status-${r.id}`}>{STATUS_LABEL[r.status]}{r.status === "declined" && r.decline_reason ? `: ${r.decline_reason}` : ""}</Text>
-          {r.status === "pending" ? <Button label="Withdraw request" variant="quiet" busy={busy === r.id} disabled={!!busy} onPress={() => void withdraw(r)} testID={`request-withdraw-${r.id}`} /> : null}
+          <Text testID={`request-status-${r.id}`}>{STATUS_LABEL[effectiveStatus(r, now)]}{r.status === "declined" && r.decline_reason ? `: ${r.decline_reason}` : ""}</Text>
+          {effectiveStatus(r, now) === "pending" ? <Text variant="caption" testID={`request-until-${r.id}`}>{`Expires ${until(r)} if not answered`}</Text> : null}
+          {effectiveStatus(r, now) === "pending" ? <Button label="Withdraw request" variant="quiet" busy={busy === r.id} disabled={!!busy} onPress={() => void withdraw(r)} testID={`request-withdraw-${r.id}`} /> : null}
         </View>
       </Card>
     ))}
@@ -61,7 +64,8 @@ export function CoachRequests({ data, sportName }: { data: Requests | undefined;
   const [declining, setDeclining] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   if (!data?.available) return null;
-  const waiting = data.toMe.filter((r) => r.status === "pending");
+  const now = Date.now();
+  const waiting = data.toMe.filter((r) => effectiveStatus(r, now) === "pending");
   if (!waiting.length) return null;
   const decide = async (r: LessonRequest, accept: boolean, reason: string | null) => {
     setBusy(r.id); setProblem(null);
@@ -78,6 +82,7 @@ export function CoachRequests({ data, sportName }: { data: Requests | undefined;
           <Text variant="label">{`${when(r)} · ${r.player_name}`}</Text>
           <Text variant="secondary">{what(r, sportName)}</Text>
           {r.note ? <Text>{`“${r.note}”`}</Text> : null}
+          <Text variant="caption" testID={`coach-request-until-${r.id}`}>{`Answer by ${until(r)}, or it expires`}</Text>
           {declining === r.id ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }} accessibilityLabel="Reason">
               {DECLINE_REASONS.map((x) => <Chip key={x} label={x} onPress={() => void decide(r, false, x)} disabled={!!busy} testID={`decline-reason-${x}`} />)}
