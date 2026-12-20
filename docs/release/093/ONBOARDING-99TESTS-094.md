@@ -12,8 +12,8 @@ must be filled before sending; nothing here is invented.
 | # | Item | Owner | State |
 |---|---|---|---|
 | 1 | Legal pages published at matchslot.app (privacy, terms, delete-account) | Paul + Main | open |
-| 2 | ct-094 test clubs, coaches and games created and verified; exposure check passed (incl. "Batroun Padel & Tennis Club") | Main, Paul's GO | open (setup failed in #426; fix 951d674f on int; recovery awaits GO) |
-| 3 | F1 (closed-test app uses the staging website) accepted by Main, consolidated candidate accepted, `release/closedtest` moved | Main, Aux, Paul's GO | open (F1 awaiting Main's formal verdict) |
+| 2 | ct-094 test clubs, coaches and games created and verified; exposure check passed (incl. "Batroun Padel & Tennis Club") | Main, Paul's GO | open (setup #428 waiting for Paul's approval; then the exposure check; #427: 0 phone collisions) |
+| 3 | F1 (closed-test app uses the staging website) accepted by Main, consolidated candidate accepted, `release/closedtest` moved | Main, Aux, Paul's GO | F1 **ACCEPTED** by Main (20 Dec 09:33Z); consolidated candidate after the exposure check; int expected `9201bb0c` |
 | 4 | Free checks-only, build GO, database proof, Android build, artifact check | Aux, Main, Paul | open |
 | 5 | Play Console: app content, closed-testing track, tester email list, countries **India + Lebanon**, release reviewed by Google | Paul | open (Google decides the review time) |
 | 6 | Paul's Galaxy A17 acceptance (DEVICE-ACCEPTANCE-093, rows A1–A12) | Paul | open |
@@ -114,7 +114,8 @@ in North Lebanon.
 
 ## B5. Use only the test data
 Use only clubs with **"(test)"** in their name — `<TEST CLUB NAMES>` — the games at those clubs and the listed test
-coaches. If you see any club without "(test)" in its name, **do not book or join there**; tell us its name.
+coaches. A club marked "Demo club, not a real venue" may also appear; please leave it alone. If you see any other club
+without "(test)" in its name, **do not book or join there**; tell us its name.
 
 ## B6. Scenarios (about 10 minutes a day)
 | Day | Do | You should see |
