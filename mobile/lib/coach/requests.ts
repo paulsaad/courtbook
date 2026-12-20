@@ -64,7 +64,7 @@ export const REQUEST_WORDS: Record<string, string> = {
   stale_request: "This request changed in the meantime. Pull down to reload.",
   coach_not_listed: "This coach is not taking requests right now.",
   own_coach: "You can't request a lesson from yourself.",
-  request_in_past: "Choose a time in the future.",
+  request_in_past: "Choose a time at least 30 minutes from now and within the next 4 weeks.",
   bad_note: `Keep the note under ${NOTE_MAX} characters.`,
   blocked: "This can't be done: one of you has blocked the other.",
   age_not_confirmed: "Confirm that you are 18 or older first (Profile).",
@@ -128,7 +128,7 @@ export type RequestInput = { coachId: string; offeringId: string; start: Date; p
 export function requestProblem(r: RequestInput, now = Date.now(), pending = 0, pendingWithCoach = 0): string | null {
   if (pendingWithCoach >= 1) return REQUEST_WORDS.request_limit_coach;
   if (pending >= MAX_PENDING) return REQUEST_WORDS.request_limit;
-  if (r.start.getTime() <= now) return REQUEST_WORDS.request_in_past;
+  if (r.start.getTime() <= now + MIN_LEAD_MS || r.start.getTime() > now + MAX_AHEAD_MS) return REQUEST_WORDS.request_in_past;
   if (r.note.trim().length > NOTE_MAX) return REQUEST_WORDS.bad_note;
   return null;
 }
@@ -140,9 +140,13 @@ export const decideRequest = (r: Pick<LessonRequest, "id" | "rev">, accept: bool
   run(() => c.rpc("decide_lesson_request", { p_request: r.id, p_accept: accept, p_reason: accept ? null : reason, p_rev: r.rev }),
     (d) => (accept ? idOf(d) : null));
 
+/** The server's window for a request's start (Main's 0163): more than 30 minutes ahead, at most 28 days ahead. */
+export const MIN_LEAD_MS = 30 * 60_000;
+export const MAX_AHEAD_MS = 28 * 86_400_000;
 /**
  * Start times a player may pick inside the coach's free windows ("17:00–19:00") for one day: every 30 minutes from a
- * window's start while the lesson still ends inside it, and never in the past. Times are the club's (tz).
+ * window's start while the lesson still ends inside it, and only inside the server's window (more than 30 minutes and
+ * at most 28 days ahead), so a time offered here is never refused as request_in_past. Times are the club's (tz).
  */
 export function startOptions(day: string, windows: readonly string[], minutes: number, tz: string, now = Date.now()): string[] {
   const out: string[] = [];
@@ -151,7 +155,8 @@ export function startOptions(day: string, windows: readonly string[], minutes: n
     if (!a || !b) continue;
     for (let m = toMin(a); m + minutes <= toMin(b); m += 30) {
       const t = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-      if (clubLocalToUtc(day, t, tz).getTime() > now && !out.includes(t)) out.push(t);
+      const at = clubLocalToUtc(day, t, tz).getTime();
+      if (at > now + MIN_LEAD_MS && at <= now + MAX_AHEAD_MS && !out.includes(t)) out.push(t);
     }
   }
   return out.sort();
