@@ -4,7 +4,7 @@
 Builds synthetic bundles whose manifest is encoded in the aapt2 protobuf XmlNode format (string values for most
 attributes, a compiled integer for targetSdkVersion as aapt2 writes it), then checks pass and each failure.
 """
-import io, json, os, sys, tempfile, unittest, zipfile
+import io, json, os, struct, sys, tempfile, unittest, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import verify_aab as v  # noqa: E402
@@ -47,20 +47,34 @@ GOOD_PERMS = ["android.permission.INTERNET", "android.permission.VIBRATE", "andr
               "android.permission.POST_NOTIFICATIONS", "android.permission.CAMERA", "android.permission.ACCESS_NETWORK_STATE"]
 
 
-def manifest(perms=GOOD_PERMS, target=36, channel="closedtest", runtime="0.9.0", pkg="app.matchslot.mobile"):
+def elf(align=16384):
+    """Minimal 64-bit little-endian ELF with two PT_LOAD headers of the given alignment."""
+    hdr = bytearray(64); hdr[:4] = b"\x7fELF"; hdr[4] = 2; hdr[5] = 1
+    struct.pack_into("<Q", hdr, 0x20, 64); struct.pack_into("<HH", hdr, 0x36, 56, 2)
+    ph = b"".join(struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, 0, 0, align) for _ in range(2))
+    return bytes(hdr) + ph
+
+
+def manifest(perms=GOOD_PERMS, target=36, channel="closedtest", runtime="0.9.0", pkg="app.matchslot.mobile",
+             app_attrs=(), extra_children=(), scheme="matchslot"):
     meta = [
         ("expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY", json.dumps({"expo-channel-name": channel})),
         ("expo.modules.updates.EXPO_RUNTIME_VERSION", runtime),
         ("expo.modules.updates.EXPO_UPDATE_URL", "https://u.expo.dev/e55084d2-3e65-4c58-aa2e-5529dcafc77f"),
     ]
-    app = el("application", [], [el("meta-data", [attr("name", k), attr("value", val)]) for k, val in meta])
+    main = el("activity", [attr("name", "app.matchslot.mobile.MainActivity"), attr("exported", "true")], [
+        el("intent-filter", [], [el("action", [attr("name", "android.intent.action.VIEW")]), el("data", [attr("scheme", scheme)])])])
+    app = el("application", list(app_attrs), [main] + [el("meta-data", [attr("name", k), attr("value", val)]) for k, val in meta] + list(extra_children))
     kids = [el("uses-sdk", [attr("minSdkVersion", prim=24), attr("targetSdkVersion", prim=target)])]
     kids += [el("uses-permission", [attr("name", p)]) for p in perms] + [app]
     return el("manifest", [attr("package", pkg, ns=""), attr("versionCode", "1"), attr("versionName", "0.9.0")], kids)
 
 
-def bundle(path, man=None, js=b'createClient("https://pwznauyioqykdwodwpvx.supabase.co")'):
+def bundle(path, man=None, js=b'createClient("https://pwznauyioqykdwodwpvx.supabase.co")', dex=b"dex\nLcom/facebook/react/", so=None):
     with zipfile.ZipFile(path, "w") as z:
+        z.writestr("base/dex/classes.dex", dex)
+        z.writestr("base/lib/arm64-v8a/libhermes.so", so if so is not None else elf())
+        z.writestr("base/lib/armeabi-v7a/libhermes.so", b"\x7fELF\x01")
         z.writestr("base/manifest/AndroidManifest.xml", man if man is not None else manifest())
         z.writestr("base/assets/index.android.bundle", js)
         z.writestr("base/assets/app.config", json.dumps({"slug": "courtbook"}))
@@ -106,16 +120,46 @@ class VerifyAab(unittest.TestCase):
         r = self.run_on(js=b'"https://lgujfbwunokobjxlvpuf.supabase.co"')
         self.assertOnlyFails(r, "database")
 
+    def test_debuggable_fails(self):
+        self.assertOnlyFails(self.run_on(man=manifest(app_attrs=[attr("debuggable", "true")])), "debuggable")
+
+    def test_cleartext_fails(self):
+        self.assertOnlyFails(self.run_on(man=manifest(app_attrs=[attr("usesCleartextTraffic", "true")])), "cleartext")
+
+    def test_web_deep_link_fails(self):
+        self.assertOnlyFails(self.run_on(man=manifest(scheme="https")), "deep links")
+
+    def test_ad_sdk_fails(self):
+        self.assertOnlyFails(self.run_on(dex=b"dex Lcom/google/android/gms/ads/MobileAds;"), "ad SDKs")
+
+    def test_4k_native_lib_fails(self):
+        self.assertOnlyFails(self.run_on(so=elf(4096)), "16 KB")
+
+    def test_service_role_key_fails(self):
+        jwt = b'"eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig"'
+        self.assertOnlyFails(self.run_on(js=b'x("https://pwznauyioqykdwodwpvx.supabase.co",' + jwt + b")"), "secrets")
+
     def test_cli_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "t.aab"); bundle(p)
             out = io.StringIO(); sys.stdout, saved = out, sys.stdout
+            real = v.cert_sha256
             try:
-                self.assertEqual(v.main(["x", p]), 0)
+                v.cert_sha256 = lambda _p: "AB:" * 31 + "AB"
+                m = os.path.join(d, "m.json")
+                self.assertEqual(v.main(["x", p, "--manifest-out", m]), 0)
+                with open(m) as fh:
+                    rec = json.load(fh)
+                self.assertEqual(len(rec["sha256"]), 64)
+                self.assertTrue(all(r["pass"] for r in rec["results"]))
+                self.assertEqual(v.main(["x", p, "--cert-sha256", "00" * 32]), 1)   # wrong upload key
+                v.cert_sha256 = lambda _p: None
+                self.assertEqual(v.main(["x", p]), 1)   # unsigned
+                v.cert_sha256 = lambda _p: "AB:" * 31 + "AB"
                 bundle(p, man=manifest(target=34))
                 self.assertEqual(v.main(["x", p]), 1)
             finally:
-                sys.stdout = saved
+                sys.stdout = saved; v.cert_sha256 = real
             self.assertIn("do NOT upload", out.getvalue())
 
 
