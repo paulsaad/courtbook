@@ -1,8 +1,9 @@
-# MatchSlot closed test — onboarding package for 99tests (target start 26 Dec)
+# MatchSlot closed test — onboarding package for 99tests (planned start 26 Dec 2026)
 
 Part A is for the **testing coordinator** (Paul, with 99tests' coordinator). Part B is the **tester handout**, to be
 sent to each tester with their own number. Anything in `<ANGLE BRACKETS>` is a placeholder that does not exist yet and
-must be filled before sending; nothing here is invented.
+must be filled before sending; nothing here is invented. The start date is **26 December 2026, subject to Google Play
+availability** (Google's review of the closed-testing release decides when the opt-in link works).
 
 ---
 
@@ -14,13 +15,13 @@ must be filled before sending; nothing here is invented.
 | 1 | Legal pages published at matchslot.app (privacy, terms, delete-account) | Paul + Main | open |
 | 2 | ct-094 test clubs, coaches and games created and verified; exposure check passed | Main, Paul's GO | **done**: setup #428 PASS (verify 14/14) and exposure_audit #429 PASS, both at int `9201bb0c`, 20 Dec |
 | 2b | Weekly `ct_094_refresh` (keeps 14 days of free slots, walk-ins and games; first one about 27 Dec) | Main, Paul's approval each time | planned |
-| 3 | F1 (closed-test app uses the staging website) accepted by Main, consolidated candidate accepted, `release/closedtest` moved | Main, Aux, Paul's GO | F1 **ACCEPTED** by Main (20 Dec 09:33Z); candidate `aux/094-closedtest-c3` (dd721601 + F1 + int `9201bb0c`) prepared; awaiting Main's acceptance, then Paul's GO |
-| 4 | Free checks-only, build GO, database proof, Android build, artifact check | Aux, Main, Paul | open |
+| 3 | F1 (closed-test app uses the staging website) accepted by Main, consolidated candidate accepted, `release/closedtest` moved | Main, Aux, Paul's GO F1 accepted; c3 accepted by Main (09:58Z); final candidate c4 `614a0665` (c3 + crash-report fix F4, Paul's decision) awaiting Main's verdict, then Paul's GO |
+| 4 | Free checks-only, build GO, **fresh** database attestation right before the build (READINESS-094 §2a), Android build, artifact check | Aux, Main, Paul | open |
 | 5 | Play Console: app content, closed-testing track, tester email list, countries **India + Lebanon**, release reviewed by Google | Paul | open (Google decides the review time) |
 | 6 | Paul's Galaxy A17 acceptance (DEVICE-ACCEPTANCE-093, rows A1–A12) | Paul | open |
 | 7 | 99tests sends the testers' **Google-account emails** and assigns codes T01–T20 | 99tests | open |
-| 8 | Phone numbers T16–T20: Main to confirm that #427's collision count covered `+91 00000 00016…20`. **Do not assign T16–T20 until confirmed**; T01–T15 are cleared (0 collisions, #427) | Main | open (asked on #517, 20 Dec) |
-| 9 | Fill the remaining placeholders in Part B: `<OPT-IN LINK>`, `<99TESTS BUG FORM>`, `<START DATE>` (club and coach names are filled from #428) | Paul | open |
+| 8 | Phone numbers T01–T20 cleared | Main | **done**: Main confirmed 20 Dec 09:58Z that #427's check matched `+91 00000 00000…99` (0 in use) and setup #428 set no phone on any test account |
+| 9 | Fill the remaining placeholders in Part B: `<OPT-IN LINK>` (from Play Console after Google's review) and `<99TESTS BUG FORM>` | Paul | open |
 | 10 | Send each tester Part B with their own code and number (B0) | Paul / 99tests | after 1–9 |
 
 ## A2. Phone numbers (synthetic, closed test only)
@@ -41,7 +42,8 @@ can belong to only one MatchSlot account, so numbers must never be shared. These
 | T09 | +91 00000 00009 | T19 | +91 00000 00019 |
 | T10 | +91 00000 00010 | T20 | +91 00000 00020 |
 
-T16–T20 stay **reserved, not assigned**, until Main confirms they are unused (item 8).
+All twenty numbers are cleared for use (item 8). If a tester ever sees "number already used", tell Main; nothing is
+sent to these numbers (MatchSlot has no SMS sender).
 
 Keep the mapping code → tester (name/email) **only** in 99tests' or Paul's private sheet; MatchSlot documents and GitHub
 issues use the code only.
@@ -78,7 +80,7 @@ Optional later (C1): give one test coach a WhatsApp number Paul controls, so the
 ## B0. Your details
 - Your tester code: **`<T__>`**
 - Your MatchSlot test phone number: **`<+91 00000 000__>`** (from the table; not your real number)
-- Test start: **`<START DATE>`**, for **14 days**
+- Test start: **26 December 2026** (if Google Play is not ready that day, we tell you the new date), for **14 days**
 - Join link: **`<OPT-IN LINK>`**
 
 ## B1. What MatchSlot is, and what this test is
@@ -145,7 +147,8 @@ you can join them at once.
 Test coaches (in **Find a coach**): Rami (padel, Batroun), Lina (tennis, Amioun), Karim (football, Zgharta), Maya
 (padel and tennis, Tripoli), Georges (squash, Chekka), Nour (padel, Kousba).
 
-A club marked "Demo club, not a real venue" may also appear; please leave it alone. If you see any other club without
+You may also see "Batroun Padel & Tennis Club", marked "Demo club, not a real venue": a demo club, also invented. Please
+leave it alone. If you see any other club without
 "(test)" in its name, **do not book or join there**; tell us its name.
 
 ## B6. Scenarios (about 10 minutes a day)

@@ -3,6 +3,11 @@
 Reference for the first closed-test store builds (Android Play closed testing for 99tests, iOS TestFlight). Every
 value below was read from the repository at `dd721601`, the workflows, or CI/run evidence; nothing assumed.
 
+> **Update 20 Dec (Paul's decision: include F4).** The build candidate is now **`aux/094-closedtest-c4` =
+> `614a06659527c104df4e3a9cd164dc2a31fd04f0`**: `dd721601` + F1 `bfacc8c0` + int `9201bb0c` (c3 `87382c2c`, Main ACCEPT
+> 09:58Z) + F4 crash environment (`50930596`, `614a0665`; Main's verdict pending). Fingerprints unchanged.
+> `release/closedtest` stays at `dd721601` until Main accepts c4 and Paul authorizes the move.
+
 ## 1. Release identity sheet (WS-A01) — the single reference for the first binaries
 
 | Item | Value | Source |
@@ -67,6 +72,34 @@ shows commit, profile `closedtest`, channel `closedtest`, runtime 0.9.0, the fin
 POST_NOTIFICATIONS, CAMERA and no READ_MEDIA/RECORD_AUDIO/FINE/BACKGROUND); iOS: entitlements in the build log
 (`aps-environment`, `applesignin`), `ITSAppUsesNonExemptEncryption=false`.
 
+## 2a. Fresh pre-build database attestation (Paul, 20 Dec: never rely on an earlier attestation)
+
+Purpose: the build's B′ gate accepts the staging stage only from an attestation **≤ 24 h old**, made at an int commit
+**contained** in the build, with **no staging-db run after it**. Today's #428/#429 attestations are not used; one fresh
+read-only `stage_attest` is run immediately before the builds.
+
+**Preconditions (all true before step 1):**
+1. `release/closedtest` has been moved to the Main-accepted candidate on Paul's GO, and its CI is green.
+2. int is `9201bb0c` (or a later int commit that the build contains; any change means a new merge, review and GO).
+3. No staging-db run is in progress or planned between the attestation and the last build (no `ct_094_refresh`, no
+   backup, no migration). Main confirms none is queued.
+4. Legal pages final and public; free checks-only has passed for the platform.
+5. Paul is available for about 2 hours to approve each gate (attestation, then the build(s)), within 24 h.
+
+**Procedure:**
+| Step | Who | Action | Expected result |
+|---|---|---|---|
+| 1 | Main | Dispatch `staging-db.yml` at `9201bb0c`, `action=stage_attest` (read only) | run waits for approval |
+| 2 | Paul | Actions → that run → Review deployments → tick `staging-db` → Approve and deploy | run starts |
+| 3 | Main | Read the log line `STAGE ATTESTATION:` | `staging=0162 contiguous=yes applied=154 applied_sha256=4c4124b4…`; artifact `stage-attestation-<run id>-1` uploaded |
+| 4 | Aux | Confirm `9201bb0c` is an ancestor of `release/closedtest` and protected paths are identical (as §1) | both true |
+| 5 | Aux | Dispatch the real Android build (`checks_only=false`), then iOS when authorized; Paul approves `eas` | Database stage job: "proven" (B′ PASS) |
+| 6 | All | **No staging-db run** until the last build's database-stage job has passed | — |
+
+**Stop conditions:** any value different in step 3 (stage, count, sha), a staging-db run after step 1, the 24 h window
+passing, or B′ reporting UNVERIFIABLE/contradicted: stop, do not retry the build, tell Paul; repeat from step 1 only
+after the cause is known.
+
 ## 3. Environment matrix (WS-A03), from source
 
 | Configuration | Staging app | Closed-test app | Production app |
@@ -82,6 +115,7 @@ POST_NOTIFICATIONS, CAMERA and no READ_MEDIA/RECORD_AUDIO/FINE/BACKGROUND); iOS:
 | Photos | on | on (approved for closedtest) | not approved yet |
 | Camera ("Take a photo") | needs a new binary (builds 4/5 lack it) | in the binary | in the binary |
 | Payments | off | refused (feature scope) | off |
+| Crash reports (Sentry) | on, environment `staging` | on (shares `development`), environment **`closedtest`** (F4) | **off**: DSN absent unless repo variable `LIVE_CRASH_REPORTING` = `on`; would be `production` |
 | Legal links | `matchslot.app/privacy|terms|delete-account` | same | same |
 | Support | `matchslot.contact@gmail.com` | same | same |
 | Distribution | EAS internal (APK / ad hoc) | Play closed testing (.aab) / TestFlight | stores |
@@ -178,10 +212,10 @@ Significant defect during the test → triage (TESTER-PACKAGE §4), fix route as
 ## 9. Findings
 | # | Severity | Finding | Status |
 |---|---|---|---|
-| F1 | **Blocker** | The closed-test binary picks its website API origin from the bundle ID (`installedVariant` = production), so it would send **profile-photo upload/removal, iOS Apple account deletion (token revocation), Apple token capture, Activity web links and desk invite links to `https://matchslot.app`**, which serves only the legal pages (all API paths → 307 `/support`), while its database is staging. The build's API-origin check probes staging for closedtest, so the gate cannot catch it. | Fix prepared (JS only, fingerprints unchanged): `serverVariant` = staging for the live bundle on the closedtest channel. Tests 514/514 affected suites + new `closedTestServer` 5/5. **Not committed: the overnight auto-mode classifier blocked committing app code**; saved as a patch for Paul's approval |
-| F2 | Medium (process) | B′ containment means a no-app-change merge of the then-int head is needed right before the builds (§1) | plan in §2 |
+| F1 | **Blocker (fixed)** | The closed-test binary picks its website API origin from the bundle ID (`installedVariant` = production), so it would send **profile-photo upload/removal, iOS Apple account deletion (token revocation), Apple token capture, Activity web links and desk invite links to `https://matchslot.app`**, which serves only the legal pages (all API paths → 307 `/support`), while its database is staging. The build's API-origin check probes staging for closedtest, so the gate cannot catch it. | Fix prepared (JS only, fingerprints unchanged): `serverVariant` = staging for the live bundle on the closedtest channel. Committed on Paul's GO as `bfacc8c0` (server variant = environment of the connected database); Main **ACCEPT** 20 Dec 09:33Z; in c3/c4 |
+| F2 | Medium (process) | B′ containment means a no-app-change merge of the then-int head is needed right before the builds (§1) | done: c3 contains int `9201bb0c` (Main ACCEPT); fresh attestation procedure §2a |
 | F3 | Low | STORE-093 §3 location row said coarse/fine | corrected in STORE-093 (docs branch) |
-| F4 | Low | Closed-test crash reports are tagged environment `production` in the staging Sentry project | note; no change |
+| F4 | Medium | Closed-test crash reports were filed under environment `production` (live bundle ID) in the one Sentry project; they would mix with real production reports once live reporting is on | Fixed on Paul's decision: environment `closedtest` for the closedtest channel (`50930596`, `614a0665`); in c4; Main's verdict pending |
 | F5 | Info | Payments choose their server by bundle ID too; payments are refused for closedtest, so no effect now. Fix together with F1 if payments are ever approved for the closed test | note |
 
 ## 10. Timelines (WS-A16) — no dates where Google or Apple decide
@@ -195,7 +229,7 @@ Significant defect during the test → triage (TESTER-PACKAGE §4), fix route as
 6. Artifact verification (Aux).
 7. Play closed-testing track: app content, testers list, India + Lebanon, upload, **review** (Paul; Google decides the time).
 8. Paul's A17 acceptance (Paul).
-9. 99tests: email list, opt-in link, onboarding (Paul ↔ 99tests; expected from 27 Dec).
+9. 99tests: email list, opt-in link, onboarding (Paul ↔ 99tests; **planned start 26 Dec**, subject to Google Play availability).
 10. 14 consecutive days with ≥ 12 testers opted in (99tests testers; Main/Aux triage).
 11. Production-access application (Paul; Google decides) — the production app is a separate production-profile build on the live database.
 12. Public release authorization (Paul).
@@ -209,3 +243,17 @@ Significant defect during the test → triage (TESTER-PACKAGE §4), fix route as
 6. Public App Store: a production-profile build on the live database, after Android's production readiness (Paul).
 
 **iOS can progress independently** once the legal pages exist: it needs no tester recruitment and no Google review.
+
+## 11. Release scope: coaching in the closed-test candidate (recorded 20 Dec, Paul)
+
+No new coaching functionality enters this candidate. What testers get, and why:
+| Coaching part | In the closed-test build | Reason |
+|---|---|---|
+| Find a coach (list, filters, profile, offerings, prices, weekly times) | **Available** | Shipped feature; six test coaches (ct-094) |
+| Contact a coach (WhatsApp) | Feature present; **not usable in the test** | Test data: the ct-094 coaches have no WhatsApp number (decision C1); shows "This coach has not shared a contact number yet." |
+| Players booking a lesson in the app | **Does not exist (by design)** | Player and coach agree lessons directly; the coach records them |
+| Coach workspace (clients, client link code, record lesson, payments recorded, attendance) | Present in the app; **not exercised** | Testers cannot become coaches (applications go to the real admin queue); test coaches have no clients (verify check 11) |
+| My lessons and lesson chat (player side) | Present; **empty for testers** | Appears only when a coach records a lesson for that player |
+| Report this coach | **Available** | Shipped (0116) |
+Later, outside this candidate: C1 (one test coach with a number Paul controls), on Paul's decision.
+
