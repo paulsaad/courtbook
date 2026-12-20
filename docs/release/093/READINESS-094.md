@@ -5,8 +5,8 @@ value below was read from the repository at `dd721601`, the workflows, or CI/run
 
 > **Update 20 Dec (Paul's decision: include F4).** The build candidate is now **`aux/094-closedtest-c4` =
 > `614a06659527c104df4e3a9cd164dc2a31fd04f0`**: `dd721601` + F1 `bfacc8c0` + int `9201bb0c` (c3 `87382c2c`, Main ACCEPT
-> 09:58Z) + F4 crash environment (`50930596`, `614a0665`; Main's verdict pending). Fingerprints unchanged.
-> `release/closedtest` stays at `dd721601` until Main accepts c4 and Paul authorizes the move.
+> 09:58Z) + F4 crash environment (`50930596`, `614a0665`). **Main ACCEPT of c4: 20 Dec 10:30Z; frozen.** Fingerprints unchanged.
+> `release/closedtest` stays at `dd721601` until Paul's GO (§12.1).
 
 ## 1. Release identity sheet (WS-A01) — the single reference for the first binaries
 
@@ -215,7 +215,7 @@ Significant defect during the test → triage (TESTER-PACKAGE §4), fix route as
 | F1 | **Blocker (fixed)** | The closed-test binary picks its website API origin from the bundle ID (`installedVariant` = production), so it would send **profile-photo upload/removal, iOS Apple account deletion (token revocation), Apple token capture, Activity web links and desk invite links to `https://matchslot.app`**, which serves only the legal pages (all API paths → 307 `/support`), while its database is staging. The build's API-origin check probes staging for closedtest, so the gate cannot catch it. | Fix prepared (JS only, fingerprints unchanged): `serverVariant` = staging for the live bundle on the closedtest channel. Committed on Paul's GO as `bfacc8c0` (server variant = environment of the connected database); Main **ACCEPT** 20 Dec 09:33Z; in c3/c4 |
 | F2 | Medium (process) | B′ containment means a no-app-change merge of the then-int head is needed right before the builds (§1) | done: c3 contains int `9201bb0c` (Main ACCEPT); fresh attestation procedure §2a |
 | F3 | Low | STORE-093 §3 location row said coarse/fine | corrected in STORE-093 (docs branch) |
-| F4 | Medium | Closed-test crash reports were filed under environment `production` (live bundle ID) in the one Sentry project; they would mix with real production reports once live reporting is on | Fixed on Paul's decision: environment `closedtest` for the closedtest channel (`50930596`, `614a0665`); in c4; Main's verdict pending |
+| F4 | Medium | Closed-test crash reports were filed under environment `production` (live bundle ID) in the one Sentry project; they would mix with real production reports once live reporting is on | Fixed on Paul's decision: environment `closedtest` for the closedtest channel (`50930596`, `614a0665`); in c4; Main ACCEPT 20 Dec 10:30Z |
 | F5 | Info | Payments choose their server by bundle ID too; payments are refused for closedtest, so no effect now. Fix together with F1 if payments are ever approved for the closed test | note |
 
 ## 10. Timelines (WS-A16) — no dates where Google or Apple decide

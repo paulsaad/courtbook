@@ -49,7 +49,7 @@ availability** (Google's review of the closed-testing release decides when the o
 | 1 | Legal pages published at matchslot.app (privacy, terms, delete-account) | Paul + Main | open |
 | 2 | ct-094 test clubs, coaches and games created and verified; exposure check passed | Main, Paul's GO | **done**: setup #428 PASS (verify 14/14) and exposure_audit #429 PASS, both at int `9201bb0c`, 20 Dec |
 | 2b | Weekly `ct_094_refresh` (keeps 14 days of free slots, walk-ins and games; first one about 27 Dec) | Main, Paul's approval each time | planned |
-| 3 | F1 (closed-test app uses the staging website) accepted by Main, consolidated candidate accepted, `release/closedtest` moved | Main, Aux, Paul's GO | F1 accepted; c3 accepted by Main (09:58Z); final candidate c4 `614a0665` (c3 + crash-report fix F4, Paul's decision) awaiting Main's verdict, then Paul's GO |
+| 3 | F1 (closed-test app uses the staging website) accepted by Main, consolidated candidate accepted, `release/closedtest` moved | Main, Aux, Paul's GO | F1 accepted; c3 accepted by Main (09:58Z); final candidate c4 `614a0665` (c3 + crash-report fix F4) **accepted by Main 10:30Z, frozen**; waiting for Paul's GO |
 | 4 | Free checks-only, build GO, **fresh** database attestation right before the build (READINESS-094 §2a), Android build, artifact check | Aux, Main, Paul | open |
 | 5 | Play Console: app content, closed-testing track, tester email list, countries **India + Lebanon**, release reviewed by Google | Paul | open (Google decides the review time) |
 | 6 | Paul's Galaxy A17 acceptance (DEVICE-ACCEPTANCE-093, rows A1–A12) | Paul | open |

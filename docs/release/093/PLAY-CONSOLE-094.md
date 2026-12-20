@@ -2,8 +2,8 @@
 
 For Paul, in Play Console order, with exact text. Nothing here uploads or submits: every upload, release and "Send for
 review" is Paul's own action after the build (or Aux's with a separate GO). App: **MatchSlot: Book Courts & Play**,
-`app.matchslot.mobile`, created in Play Console with Play App Signing available (S7, 19 Dec). Candidate: `614a0665`
-(READINESS-094 §12–§15).
+`app.matchslot.mobile`, created in Play Console with Play App Signing available (S7, 19 Dec). Candidate: `614a0665`, accepted
+by Main and frozen (READINESS-094 §12–§15).
 
 **Status keys:** READY = exact value below, enter any time · OWNER = needs Paul's own entry or choice · AAB = needs the
 built file · LEGAL = needs the public legal pages · EXTERNAL = needs information from 99tests or Google · BLOCKED = named
