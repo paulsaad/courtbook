@@ -30,6 +30,7 @@ Every box is ticked by the person named. Nothing here is done before Paul's GO f
 - [ ] Create new release → upload the `.aab` (first time: accept Play App Signing) → name `CLOSED TEST staging - do not promote`
       → notes "Test version. Test data only." → **Review release → Start rollout to Closed testing**
 - [ ] Publishing overview → **Send changes for review**. Wait for approval (hours to a few days)
+- [ ] Before sending: Main runs `ct_094_check` (read only, Paul approves) → **0 profiles already use +9100000000NN**; assign T01–T15 their numbers (Main confirmed 20 Dec: no format check beyond `unique`, nothing sends to a profile phone)
 - [ ] After approval: Testers tab → **Copy link** (opt-in URL) → send it to 99tests with section C
 - [ ] 15 testers ≥ 12 required; they stay opted in and **actively use the app for 14 consecutive days** (Paul's rule; also what Google expects before a production application)
 
