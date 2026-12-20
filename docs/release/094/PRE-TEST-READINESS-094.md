@@ -137,7 +137,7 @@ Main dispatches each refresh and sends the approval link; you approve on your ph
 
 **Preconditions:**
 - legal pages published and the gate passing (section 1);
-- `release/closedtest` moved to `614a0665` (GO);
+- `release/closedtest` = `614a0665` (done 20 Dec);
 - int still `9201bb0c`;
 - no staging-db run pending.
 
@@ -162,7 +162,7 @@ Main dispatches each refresh and sends the approval link; you approve on your ph
 | # | Blocker | Who | State |
 |---|---|---|---|
 | S1 | Legal pages final and public (section 1) | Paul decides, Main publishes | waiting for L-1, L-2, L-4 and the Vercel switch |
-| S2 | `release/closedtest` → `614a0665` | Paul GO | candidate accepted by Main; CI green |
+| S2 | `release/closedtest` → `614a0665` | — | **done** 20 Dec 10:42Z (Paul's GO, Aux) |
 | S3 | Build GO (checks-only, stage_attest, builds) | Paul GO and one gate approval | after S1 and S2 |
 | S4 | ct-094 test data | — | **done** (#428, #429); refresh plan in section 4 |
 
@@ -196,7 +196,7 @@ Internal TestFlight needs neither I4 nor section 2. The 99tests testers use Andr
 Steps 1–4 can be one message from your phone. Steps marked 📱 are an approval in the GitHub app.
 
 1. **Decide L-1** (D2: "b" or an address), **L-2** (text approved) and **L-4** (GO AUTH-LEGAL-WEB).
-2. **GO** move `release/closedtest` to `614a0665` ("GO release/closedtest dd721601 → 614a0665").
+2. ~~GO release branch~~ done (`614a0665`, 20 Dec). Instead: confirm `LIVE_CRASH_REPORTING` (GitHub → Settings → Secrets and variables → Actions → Variables: absent or not `on`).
 3. **GO** build: checks-only, stage_attest, then the Android and iOS closedtest builds.
 4. **GO** int refresh-balance after the builds, and the refreshes on the plan in section 4.
 5. **Vercel:** turn off the Build Command override on `matchslot-legal` (section 1, step 2), or tell me "switch it".

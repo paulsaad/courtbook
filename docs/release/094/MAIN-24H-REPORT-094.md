@@ -1,5 +1,11 @@
 # MatchSlot: Main's release and Christmas readiness report (20 Dec 2026)
 
+> **Corrections (20 Dec, after Paul's and Aux's review):**
+> - `release/closedtest` was already moved to `614a0665` by Aux on Paul's GO (10:42Z). O-5 is removed.
+> - W-2 was wrong: c4 already shows `matchslot.contact@gmail.com`. It is withdrawn.
+> - L7 is corrected: player-initiated coach booking is **missing against spec v0.1**, not out of scope.
+> - Not every work package is complete (Paul): the continuation is in `MAIN-CONTINUATION-094.md`.
+
 Scope: Paul's 24-hour assignment, WP-M01 to WP-M24. Everything below was done locally, on preparation branches, or by
 reading. **No hosted operation was performed** (section 15).
 
@@ -16,7 +22,7 @@ reading. **No hosted operation was performed** (section 15).
 | M05 legal | complete except the owner decisions and the post-publication checks | §5 |
 | M06 data inventory | partial: relies on RELEASE-READINESS §3 (20 Dec) and Aux's store corrections; not re-reconciled today | — |
 | M07 Apple / deletion | complete (procedure, failure path: revocation failure → "pending", retried, never blocks deletion) | PRE-TEST §2, `src/lib/deletion/pipeline.ts` |
-| M08 email | complete for templates and addresses; delivery test after publication (P5) | §8 W-2, `docs/m3/email/README.md` |
+| M08 email | complete for templates and addresses; delivery test after publication (P5) | `docs/m3/email/README.md` |
 | M09 booking | complete (review, coverage map, new race tests) | §7 |
 | M11 coaching | partial | §13 |
 | M12 website | partial: register from code and CI; no new browser audit | §8 |
@@ -104,7 +110,7 @@ Nothing technical is open on Main's side. Android does not depend on anything Ap
 | Legal | final and indexable at matchslot.app (build gate `--mode fail`) |
 | Profile | `closedtest` (EAS env `development`) |
 | Credentials | EAS-managed Android keystore; Apple distribution for iOS (Aux §5) |
-| Approvals | GO release branch; GO checks-only; GO build; `staging-db` gate; `eas` gate |
+| Approvals | release branch: done (614a0665, 20 Dec); then configuration check incl. `LIVE_CRASH_REPORTING`; GO checks-only; separate GO paid build; `staging-db` gate; `eas` gate |
 | Artifacts | `.aab` (fingerprint `d86296ce…`, channel `closedtest`, runtime 0.9.0) |
 | Stop conditions | Aux §2a |
 
@@ -278,7 +284,7 @@ The refresh races above are the new coverage. **No double booking path was found
 | # | Severity | Defect | Where | Status |
 |---|---|---|---|---|
 | W-1 | Low | Demo-club wording differs between app and website (both say it is not real) | `ClubHeader.tsx` vs app | after the test |
-| W-2 | Low | App support address is `support@matchslot.app`; public contact is `matchslot.contact@gmail.com` (forwarding kept, so both work) | `mobile/lib/brand.ts` (Aux) | next app update |
+| W-2 | — | ~~App support address differs from the public contact~~ **Withdrawn (Main's error):** c4 `614a0665:mobile/lib/brand.ts:16` is `matchslot.contact@gmail.com` since 19 Dec (D6); `brand.test.ts` forbids `support@matchslot.app` in app text. I had read an older checkout | — | fixed before c4 |
 | W-3 | Low | Times shown without a "Lebanon time" label for testers in India | app and website | handout covers it; later improvement |
 | W-4 | — | Earlier "several Save buttons react together" (club settings) | `ClubSettings.tsx` | **fixed** (41cd189c, on staging W15: own save per section) |
 | W-5 | — | User-visible "CourtBook" text | `src/app`, `src/components` | none left (a function name only); `rebrand/matchslot_texts.sh` in CI |
@@ -410,7 +416,7 @@ Grouped into short sessions. Each GO is separate.
 | O-2 | Approve the legal text as sent | final review | "Legal text approved" | — | no |
 | O-3 | GO publication | pages must be final before any build | **"GO AUTH-LEGAL-WEB"** | Main reports P1–P6 | no |
 | O-4 | Vercel: `matchslot-legal` → Settings → Build and Deployment → Build Command → Override **off** → Save (or "switch it", if your computer is on) | the project refuses every build today | — | a deployment starts | no (with O-3) |
-| O-5 | GO release branch | the app to build | **"GO release/closedtest dd721601 → 614a0665"** | Aux reports `614a0665` | no |
+| O-5 | ~~GO release branch~~ **Done:** `release/closedtest` = `614a0665` since 20 Dec 10:42Z (your GO, Aux, fast-forward, CI 3/3). Not needed again | — | — | — | — |
 | O-6 | GO checks-only, then GO build Android | the build | **"GO checks-only android"**, **"GO build android"** | gates green, then the `.aab` | no |
 | O-7 | Approve the `staging-db` gate for `stage_attest`, then the `eas` gate(s) | GitHub approvals | links sent by Main and Aux | "proven" | no (within 24 h) |
 | O-8 | GitHub → Settings → Secrets and variables → Actions → Variables: confirm `LIVE_CRASH_REPORTING` is absent or not `on` | production crash reporting stays off | — | reply "checked" | 2 min, before O-6 |
@@ -451,7 +457,7 @@ Grouped into short sessions. Each GO is separate.
 | L4 | Counsel: applicable law, retention periods (D4, 0163), Law 81/2018 declaration | launch blocker (legal) | Paul | written answer; text updated |
 | L5 | Apple revocation in production | iOS launch blocker | Paul | I10 passes on production |
 | L6 | Production store reviewer accounts | launch blocker | Paul decision | — |
-| L7 | Player-initiated lesson booking: **not in approved scope**. Today coaches record lessons for clients and players see them. A booking flow would need coach availability → slot search → request/accept → lesson record (tables exist: `lessons`, coach hours). Product decision first | decision | Paul | — |
+| L7 | Player-initiated coach booking: **missing against spec v0.1** (Player: "book a coach"; Coach: "accept bookings"; phase 4 test). Plan: Aux `COACH-BOOKING-PLAN.md` (request → accept); app side on `aux/096-coach-requests` (isolated); server side being prepared by Main on an isolated branch. Model decisions by Paul (request vs instant, 48 h expiry, limits, private only) | launch blocker vs spec | Paul (model), Main (server), Aux (app) | Paul books a session with a real coach who set availability; the coach sees it (spec phase 4 test) |
 | L8 | W-1..W-3 (section 8) | improvement | Aux / Main | — |
 | L9 | Mobile dependency warnings: 26 moderate, all build/test tooling (glob, minimatch, jest) or `css-what` via `react-native-svg` (no untrusted CSS). Website: 1 low (minimatch). Upgrade after the test, not now | post-launch | Aux / Main | `npm audit --omit=dev` clean |
 | L10 | #518 intermittent `push_volume` test | quality | Main | root cause found |
