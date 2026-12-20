@@ -7,6 +7,14 @@ value below was read from the repository at `dd721601`, the workflows, or CI/run
 > `614a06659527c104df4e3a9cd164dc2a31fd04f0`**: `dd721601` + F1 `bfacc8c0` + int `9201bb0c` (c3 `87382c2c`, Main ACCEPT
 > 09:58Z) + F4 crash environment (`50930596`, `614a0665`). **Main ACCEPT of c4: 20 Dec 10:30Z; frozen.** Fingerprints unchanged.
 > **`release/closedtest` = `614a0665` since 20 Dec (Paul's GO; fast-forward from `dd721601`; tree `e137f17f`).**
+>
+> **20 Dec evening — proposed successor c5 `e087195e8…` (`aux/094-closedtest-c5`)**: c4 + D5 Android Google sign-in
+> return fix (`+native-intent`, reproduced through the real router) + D9 slot refresh after `slot_taken` + two test
+> commits. `mobile/` only (8 files). Native fingerprints **identical** to c4 (android `d86296ce`, iOS `25230d0e`), so B′,
+> the attestation (§2a) and the build steps (§14) are unchanged apart from the commit. CI: Mobile ✓, Website ✓; jest
+> 4303 passed; release-doctor closedtest: identity, version/runtime, channel, separation, native config, type check PASS.
+> **Awaiting Main's acceptance, then Paul's GO `release/closedtest 614a0665 → e087195e` (fast-forward).** Until then
+> every command below that names `614a0665` stays as written; after the GO, substitute `e087195e`.
 > The paid build needs a separate GO after: legal pages public, the configuration checklist (§12.3, incl. C1
 > `LIVE_CRASH_REPORTING`), and a passing free checks-only run.
 
