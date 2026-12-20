@@ -31,7 +31,7 @@ export default function PrivacyPage() {
             If you use Google or Apple, our sign-in service keeps the details they send for that sign-in, such as your
             email address and, from Google, your name. We never receive a password from you.</li>
           <li><b>Your name</b>, so a club knows who booked and the players in your games know who you are.</li>
-          <li><b>Phone number</b>, only if you add one. The club you book with can see it, to reach you about the booking.</li>
+          <li><b>Phone number</b>: the app asks for it before your first court booking, so the club can reach you about it. The club you book with can see it.</li>
           <li><b>Your sports and playing level</b>, which you choose yourself, to match you with suitable games.</li>
           <li><b>Your profile photo</b>, only if you add one. Before a new photo is published, a reduced copy (at most
             640 × 640 pixels) is checked automatically for inappropriate content by Google Cloud Vision (see “Who can see

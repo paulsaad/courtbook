@@ -120,6 +120,9 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     const { container: privacy } = render(<PrivacyPage />);
     const { container: terms } = render(<TermsPage />);
     for (const c of [privacy, terms]) expect(c.textContent).toMatch(/MatchSlot is run by Paul Saad personally/);
+    // DI-1 (Paul, 20 Dec): the phone is asked before the first court booking (the app requires it), never "only if you add one"
+    expect(privacy.textContent).toMatch(/Phone number: the app asks for it before your first court booking, so the club can reach you about it\./);
+    expect(privacy.textContent).not.toMatch(/only if you add one\. The club you book with/);
     // D2-b (Paul's option, 20 Dec): name and email only, no postal address until it is decided; never a blank or a guess
     for (const c of [privacy, terms]) {
       expect(c.textContent).not.toMatch(/postal address|, of\s*\./);
