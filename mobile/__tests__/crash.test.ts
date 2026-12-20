@@ -145,7 +145,8 @@ describe("crash reports: no free text, an allowlist of fields (M5 review)", () =
       for (const f of fs.readdirSync(d)) {
         const p = path.join(d, f);
         if (fs.statSync(p).isDirectory()) { if (!f.startsWith("(") && !f.startsWith("[")) screens.add(f); walk(p); }
-        else if (/\.tsx$/.test(f) && !f.startsWith("_") && !f.startsWith("[") && f !== "index.tsx") screens.add(f.replace(/\.tsx$/, ""));
+        // "+" files are Expo Router hooks, not screens (+native-intent rewrites incoming links; it renders nothing)
+        else if (/\.tsx$/.test(f) && !f.startsWith("_") && !f.startsWith("[") && !f.startsWith("+") && f !== "index.tsx") screens.add(f.replace(/\.tsx$/, ""));
       }
     })(path.join(root, "app"));
     expect([...screens].filter((x) => !ROUTE_SEGMENTS.has(x))).toEqual([]);
