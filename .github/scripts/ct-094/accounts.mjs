@@ -36,6 +36,14 @@ for (const [, id, email] of ACC) {                     // refuse before changing
   if (byEmail && byEmail !== id) die(`another account already uses ${email}.`);
   const byId = sqlf("select coalesce(email, '') from auth.users where id = :'v0'::uuid", id);
   if (byId && byId.toLowerCase() !== email) die(`closed-test id ${id.slice(0, 13)} is another account.`);
+  // 20 Dec (Paul): an existing closed-test sign-in is reused only if it has never been used. Setup runs once, before
+  // anyone signs in to these accounts; any sign-in, session or refresh token means something unexpected happened.
+  if (byId) {
+    const used = sqlf(`select (last_sign_in_at is not null
+        or exists (select 1 from auth.sessions s where s.user_id = u.id)
+        or exists (select 1 from auth.refresh_tokens t where t.user_id = u.id::text))::text from auth.users u where id = :'v0'::uuid`, id);
+    if (used !== "false") die(`closed-test sign-in ${email} has already been used (a sign-in, session or token exists): stop and report.`);
+  }
 }
 for (const [, id, email] of ACC) {
   if (sqlf("select 1 from auth.users where id = :'v0'::uuid", id)) { console.log(`account ${email}: exists`); continue; }

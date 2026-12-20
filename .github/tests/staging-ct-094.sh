@@ -61,6 +61,11 @@ run setup "$SU"; ok "R5 a real account already uses a closed-test address: refus
 q "update auth.users set email = 'real.person@example.test' where id = '11111111-2222-4333-8444-555555555555'" >/dev/null
 printf 'fail:POST:3' > "/tmp/fake-auth-$PORT.mode"; run setup "$SU"; rc=$?; printf '' > "/tmp/fake-auth-$PORT.mode"
 ok "S1 an API outage after three sign-ins: stops, says so, no closed-test data" $([ $rc -ne 0 ] && has "create failed" && [ "$(q "select count(*) from clubs where fixture_generation = 'dfx-094-ct.1-g1'")" = 0 ] && echo 0 || echo 1)
+q "update auth.users set last_sign_in_at = now() where id = 'c0940000-0000-4000-8000-000000000003'" >/dev/null
+run setup "$SU"; ok "S1b an existing closed-test sign-in that was used: refused before any change" $(has "has already been used" && [ "$(q "select count(*) from auth.users where id::text like 'c094%'")" = 3 ] && [ "$(q "select count(*) from clubs where slug like 'ct-%'")" = 0 ] && echo 0 || echo 1)
+q "update auth.users set last_sign_in_at = null where id = 'c0940000-0000-4000-8000-000000000003'; insert into auth.sessions (user_id) values ('c0940000-0000-4000-8000-000000000003')" >/dev/null
+run setup "$SU"; ok "S1c the same with an open session: refused" $(has "has already been used" && echo 0 || echo 1)
+q "delete from auth.sessions where user_id = 'c0940000-0000-4000-8000-000000000003'" >/dev/null
 run setup "$SU"; ok "S2 setup again: 14 sign-ins finished, clubs set up, refreshed, verified" $(has "ct-094 setup: done and verified" && has "verify PASS: 14 of 14" && has "6 clubs, 18 courts, 6 coaches" && echo 0 || echo 1)
 ok "S3 the fourteen sign-ins: confirmed, no phone, and no password sent by us (only Supabase's own random one, as on staging #426)" $([ "$(q "select count(*) from auth.users where id::text like 'c094%' and encrypted_password = 'server-random' and coalesce(phone, '') = '' and email_confirmed_at is not null")" = 14 ] && echo 0 || echo 1)
 run setup "$SU"; ok "S4 a second setup: refused (the clubs exist)" $(has "exist already" && echo 0 || echo 1)
