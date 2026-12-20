@@ -9,9 +9,19 @@ Photo rows need photo uploads on in staging (they are, since AUTH-PH1). Use a **
 
 ## Galaxy A17 — install from the Play closed-testing link
 
+**Session 20 Dec plan (WP-A14): about 30 minutes, on the build installed from Google Play internal testing (or the
+closed-test link if internal testing is skipped). Rows A1–A12, A15, A16 are mandatory; A13–A14 optional.** This is not
+another staging cycle: it checks only what differs in the store build (identity, staging backend from the live
+package, F1 website origin, no push prompt, camera, legal links). Main checks the server side (booking rows, Sentry) the
+same day.
+
+**Stop conditions (report to #517 / Aux at once, do not continue):** the app is named "MatchSlot Staging" or shows a
+"test database" row; a notification permission prompt appears; Add photo fails with a network or server error (F1);
+a booking shows "Confirmed" but is not in Bookings; the app closes by itself.
+
 | # | Mandatory | Do | Expected | PASS/FAIL |
 |---|---|---|---|---|
-| A1 | ✔ | Open the opt-in link signed in as yourself → Become a tester → install | Installs from Google Play | |
+| A1 | ✔ | Open the **internal-testing join link** (or the closed-test opt-in link) signed in as yourself → Accept / Become a tester → install | Installs from Google Play | |
 | A2 | ✔ | Open the app; Play Store → MatchSlot → About this app | Name **MatchSlot** (no "Staging"), the MatchSlot icon; version 0.9.0 | |
 | A3 | ✔ | Watch the first minute | **No notification permission prompt**, now or later | |
 | A4 | ✔ | Profile → Sign in → **Continue with Google** | Returns to MatchSlot, signed in | |
@@ -23,6 +33,8 @@ Photo rows need photo uploads on in staging (they are, since AUTH-PH1). Use a **
 | A10 | ✔ | First **Take a photo** | Camera permission asked only now, with "MatchSlot uses the camera only when you choose to take your profile photo." | |
 | A11 | ✔ | Change photo, then Remove photo | New photo; then initials | |
 | A12 | ✔ | Profile → Help & Feedback | Contact `matchslot.contact@gmail.com`; **Report an app problem** sends | |
+| A15 | ✔ | Profile → scroll to the bottom links → **Privacy policy**, **Terms of use**, **Deleting your account** | Each opens `matchslot.app/…` in the in-app browser, final text (no "draft") | |
+| A16 | ✔ | Close MatchSlot from recent apps, open it again | Still signed in; the cancelled booking (A6) is not upcoming; photo or initials as left | |
 | A13 | optional | Choose an **animated GIF** | Crop shows a still; note whether it is the first frame | |
 | A14 | optional | Deny the camera, tap Take a photo again | "Camera access is off for MatchSlot…"; Choose a photo still works | |
 
