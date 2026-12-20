@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { FlatList, Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hhmm } from "@shared/time";
@@ -54,6 +54,15 @@ export default function LessonChat() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const acceptRules = useAcceptRules();
   const list = useRef<FlatList<ChatMessage>>(null);
+  // Keyboard obstruction (as the game chat, 5-6 Dec): the keyboard shrinks the list from the bottom, so the newest
+  // messages slid under the composer while typing. A reader at the newest message stays there when the keyboard opens;
+  // one reading older messages is left where they are.
+  const atBottom = useRef(true);
+  useEffect(() => {
+    const follow = () => { if (atBottom.current) requestAnimationFrame(() => list.current?.scrollToEnd({ animated: true })); };
+    const subs = [Keyboard.addListener("keyboardDidShow", follow), Keyboard.addListener("keyboardDidChangeFrame", follow)];
+    return () => subs.forEach((x) => x.remove());
+  }, []);
   const last = msgs.data?.[msgs.data.length - 1]?.seq ?? 0;
   const readTo = useRef(0);
   // read up to the last message shown (the Bell row and the unread counts follow on the server)
@@ -102,7 +111,9 @@ export default function LessonChat() {
         keyExtractor={(m) => m.id}
         contentContainerStyle={[styles.list, msgs.data.length === 0 && { flexGrow: 1, justifyContent: "center" }]}
         ListEmptyComponent={<Empty title="No messages yet" body={info?.am_coach ? "Write to the players in this lesson." : "Write to your coach about this lesson."} />}
-        onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={() => { if (atBottom.current) list.current?.scrollToEnd({ animated: false }); }}
+        onScroll={(e) => { const n = e.nativeEvent; atBottom.current = n.contentOffset.y + n.layoutMeasurement.height >= n.contentSize.height - 48; }}
+        scrollEventThrottle={100}
         renderItem={({ item, index }) => {
           const prev = msgs.data![index - 1];
           const first = !prev || prev.author_id !== item.author_id;

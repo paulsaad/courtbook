@@ -31,6 +31,43 @@ const calls = (fn: string) => mockDb.calls.filter((c) => c.fn === fn).map((c) =>
 const msg = (seq: number, mine: boolean, body: string) => ({ id: `m${seq}`, seq, author_id: mine ? "u-player" : "u-coach", author_name: mine ? "Maya" : "Rami", mine, from_coach: !mine, body, created_at: "2026-12-20T15:00:00Z" });
 beforeEach(() => { mockDb.calls = []; mockDb.answers = {}; mockParams = { id: L }; jest.clearAllMocks(); });
 
+/** Keyboard obstruction (as the game chat, 5-6 Dec; found missing here 20 Dec): the reader at the newest message stays there. */
+describe("lesson chat keyboard", () => {
+  const { FlatList, Keyboard } = jest.requireActual("react-native");
+  const listeners: Record<string, () => void> = {};
+  let toEnd: jest.SpyInstance;
+  beforeEach(() => {
+    jest.spyOn(Keyboard, "addListener").mockImplementation(((ev: string, cb: () => void) => { listeners[ev] = cb; return { remove: () => { delete listeners[ev]; } }; }) as never);
+    toEnd = jest.spyOn(FlatList.prototype, "scrollToEnd").mockImplementation(() => {});
+    jest.spyOn(global, "requestAnimationFrame").mockImplementation(((cb: () => void) => { cb(); return 0; }) as never);
+    mockDb.answers.lesson_chat_messages = () => ({ data: Array.from({ length: 30 }, (_, i) => msg(i + 1, i % 2 === 0, `line ${i + 1}`)) });
+    mockDb.answers.my_lesson_chats = () => ({ data: [{ lesson_id: L, starts_at: "2026-12-21T15:00:00Z", sport: "padel", coach_name: "Rami", am_coach: false, last_at: null, last_body: null, unread: 0, open: true }] });
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+  it("at the newest message: the keyboard opening keeps it in view", async () => {
+    await render(wrap(<LessonChat />));
+    await screen.findByText("line 1");
+    toEnd.mockClear();
+    await act(async () => { listeners.keyboardDidShow?.(); });
+    expect(toEnd).toHaveBeenCalled();
+  });
+  it("reading older messages: the keyboard opening does not move the list", async () => {
+    await render(wrap(<LessonChat />));
+    await screen.findByText("line 1");
+    await act(async () => { fireEvent.scroll(screen.getByTestId("lesson-chat-list"), { nativeEvent: { contentOffset: { y: 0 }, contentSize: { height: 3000, width: 390 }, layoutMeasurement: { height: 600, width: 390 } } }); });
+    toEnd.mockClear();
+    await act(async () => { listeners.keyboardDidShow?.(); });
+    expect(toEnd).not.toHaveBeenCalled();
+  });
+  it("the listeners go away with the screen", async () => {
+    await render(wrap(<LessonChat />));
+    await screen.findByText("line 1");
+    await act(async () => { await screen.unmount(); });
+    expect(listeners.keyboardDidShow).toBeUndefined();
+    expect(listeners.keyboardDidChangeFrame).toBeUndefined();
+  });
+});
+
 describe("lesson chat", () => {
   const chat = (open: boolean) => ({ data: [{ lesson_id: L, starts_at: "2026-12-21T15:00:00Z", sport: "padel", coach_name: "Rami", am_coach: false, last_at: null, last_body: null, unread: 1, open }] });
   it("shows the thread, marks it read to the last message, sends once with the body as typed (trimmed)", async () => {
