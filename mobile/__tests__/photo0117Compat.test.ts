@@ -5,7 +5,7 @@
  * refusal, and never retry.
  */
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), auth: { getSession: jest.fn() } } }));
-jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
+jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging", serverVariant: "staging" }));
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PHOTO_TEXT, uploadPhoto } from "../lib/playerPhoto";

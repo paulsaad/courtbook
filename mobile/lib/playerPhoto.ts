@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isMissingFunction } from "./safety";
 import { onlineManager } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { installedVariant } from "./appIdentity";
+import { serverVariant } from "./appIdentity";
 import { DELETION_SERVER } from "./appleDeletionNative";
 import { useSession } from "./session";
 import type { Variant } from "./variant";
@@ -188,7 +188,7 @@ async function currentSession(): Promise<Authorized | null> {
 export const liveUploadDeps = (): UploadDeps => ({
   online: () => onlineManager.isOnline(),
   session: currentSession,
-  server: installedVariant ? PHOTO_SERVER[installedVariant] : null,
+  server: serverVariant ? PHOTO_SERVER[serverVariant] : null,
   send: async (url, token, file) => {
     const form = new FormData();
     form.append("file", { uri: file.uri, name: "photo.jpg", type: file.type } as unknown as Blob);
@@ -200,7 +200,7 @@ export const liveUploadDeps = (): UploadDeps => ({
 export const liveRemoveDeps = (): RemoveDeps => ({
   online: () => onlineManager.isOnline(),
   session: currentSession,
-  server: installedVariant ? PHOTO_SERVER[installedVariant] : null,
+  server: serverVariant ? PHOTO_SERVER[serverVariant] : null,
   remove: async (url, token) => {
     const res = await fetch(url, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
     return { status: res.status, body: await res.json().catch(() => null) };

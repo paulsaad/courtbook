@@ -9,7 +9,7 @@ import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
 import { noticeGameLine, noticeParts, noticeTarget, noticeText, kindIcon, relativeTime, useActivity, type Notice } from "../lib/activity";
 import { useSeenScreen } from "../lib/seenScreen";
-import { installedVariant } from "../lib/appIdentity";
+import { serverVariant } from "../lib/appIdentity";
 import { API_ORIGIN } from "../lib/apiOrigins";
 import { rowRegion } from "../lib/seenMap";
 import { useAgenda } from "../lib/bookings";
@@ -65,7 +65,7 @@ export default function Activity() {
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
 /** This app's own website (fixed per installed app, lib/apiOrigins): where an administrator reviews a new application. */
-const WEBSITE: string | null = installedVariant ? API_ORIGIN[installedVariant] : null;
+const WEBSITE: string | null = serverVariant ? API_ORIGIN[serverVariant] : null;
 
 export function ActivityRow({ n, now, unread = !n.read_at, game = null }: { n: Notice; now?: Date; unread?: boolean; game?: string | null }) {
   const when = relativeTime(n.created_at, now);

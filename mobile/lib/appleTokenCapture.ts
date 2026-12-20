@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { withAppleClient } from "./appleClient";
 import { supabase } from "./supabase";
-import { installedVariant } from "./appIdentity";
+import { serverVariant } from "./appIdentity";
 import { DELETION_SERVER } from "./appleDeletionNative";
 
 /**
@@ -54,8 +54,8 @@ export async function captureAppleToken(d: CaptureDeps, forUser: string, code: s
 
 export function liveCaptureDeps(): CaptureDeps {
   return {
-    on: process.env.EXPO_PUBLIC_APPLE_TOKEN_CAPTURE === "1" && Platform.OS === "ios" && !!installedVariant,
-    server: installedVariant ? DELETION_SERVER[installedVariant] : null,
+    on: process.env.EXPO_PUBLIC_APPLE_TOKEN_CAPTURE === "1" && Platform.OS === "ios" && !!serverVariant,
+    server: serverVariant ? DELETION_SERVER[serverVariant] : null,
     session: async () => {
       const s = (await supabase.auth.getSession()).data.session;
       return s?.user?.id && s.access_token ? { userId: s.user.id, token: s.access_token } : null;

@@ -10,7 +10,7 @@ jest.mock("expo-apple-authentication", () => ({}));
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: jest.fn(), openBrowserAsync: (...a: unknown[]) => mockOpen(...(a as [])) }));
 jest.mock("../lib/authRedirect", () => ({ AUTH_REDIRECT_URL: "matchslot-staging://auth-callback" }));
 jest.mock("../lib/appleAuth", () => ({ appleAvailable: async () => false, signInWithApple: jest.fn() }));
-jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
+jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging", serverVariant: "staging" }));
 jest.mock("../lib/diagnostics", () => ({ diagnose: jest.fn() }));
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";

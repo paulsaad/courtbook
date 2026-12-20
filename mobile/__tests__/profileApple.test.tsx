@@ -32,7 +32,7 @@ let mockIdentities: { provider: string }[] = [{ provider: "email" }];
 jest.mock("../lib/appleAuth", () => ({ ...jest.requireActual("../lib/appleAuth"), appleAvailable: async () => true }));   // follow-up 27 Nov: a test signs this phone out part way through
 jest.mock("../lib/session", () => ({ useSession: () => (mockSignedIn ? { status: "signed-in", session: { user: { id: "me", email: "rana@example.test", identities: mockIdentities } } } : { status: "signed-out" }) }));
 jest.mock("../lib/buildInfo", () => ({ currentBuild: () => [] }));
-jest.mock("../lib/appIdentity", () => ({ installedVariant: "live" }));
+jest.mock("../lib/appIdentity", () => ({ installedVariant: "live", serverVariant: "live" }));
 jest.mock("../lib/activity", () => ({ useActivity: () => ({ data: [] }), unreadCount: () => 0, badgeText: () => null }));
 jest.mock("../lib/safety", () => ({ useSafety: () => ({ available: false }) }));
 jest.mock("../lib/testFaults", () => ({ FAULT_LABEL: {}, currentFault: () => "off", faultRefusal: () => null, faultsAvailable: () => false, setFault: jest.fn(), subscribeFault: () => () => {} }));

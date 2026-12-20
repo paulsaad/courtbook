@@ -8,7 +8,7 @@
 process.env.EXPO_PUBLIC_PHOTO_UPLOADS = "1";
 const mockRpc = jest.fn<Promise<{ data: unknown; error: unknown }>, [string, unknown?]>();
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...(a as [string])), auth: { getSession: jest.fn() } } }));
-jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
+jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging", serverVariant: "staging" }));
 const mockViewer = { id: "A" as string | null };
 jest.mock("../lib/session", () => ({ useSession: () => (mockViewer.id ? { status: "signed-in", session: { user: { id: mockViewer.id } } } : { status: "signed-out" }) }));
 jest.mock("expo-file-system", () => ({ Paths: { cache: { uri: "file:///cache/" } }, File: jest.fn() }));

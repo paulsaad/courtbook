@@ -23,7 +23,7 @@ function withBuild(channel: string, variant: string, dev = false) {
   jest.resetModules();
   (globalThis as { __DEV__?: boolean }).__DEV__ = dev;
   jest.doMock("expo-updates", () => ({ channel, isEnabled: true, updateId: null, runtimeVersion: "1", createdAt: null }));
-  jest.doMock("../lib/appIdentity", () => ({ installedVariant: variant }));
+  jest.doMock("../lib/appIdentity", () => ({ installedVariant: variant, serverVariant: variant }));
 }
 
 describe("the component preview in each build", () => {

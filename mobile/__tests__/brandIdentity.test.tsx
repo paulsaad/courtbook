@@ -3,7 +3,7 @@
  * The files themselves are proven reproducible from the approved originals by `python3 brand/exports.py --check` (CI).
  */
 const mockVariant = { v: "live" as string };
-jest.mock("../lib/appIdentity", () => ({ get installedVariant() { return mockVariant.v; } }));
+jest.mock("../lib/appIdentity", () => ({ get installedVariant() { return mockVariant.v; }, get serverVariant() { return mockVariant.v; } }));
 
 import { createHash } from "crypto";
 import { readFileSync, readdirSync } from "fs";

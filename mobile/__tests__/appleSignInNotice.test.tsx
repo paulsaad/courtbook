@@ -29,7 +29,7 @@ jest.mock("../lib/appleAuth", () => ({
   signInWithApple: () => mockSignInWithApple(),
   saveAppleName: (...a: unknown[]) => mockSaveName(...(a as [])),
 }));
-jest.mock("../lib/appIdentity", () => ({ installedVariant: "production" }));
+jest.mock("../lib/appIdentity", () => ({ installedVariant: "production", serverVariant: "production" }));
 const mockCapture = jest.fn();
 jest.mock("../lib/appleTokenCapture", () => ({ captureAfterApple: (...a: unknown[]) => mockCapture(...a) }));
 

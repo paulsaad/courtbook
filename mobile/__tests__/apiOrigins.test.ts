@@ -18,7 +18,7 @@ describe("native API origin", () => {
     expect(DELETION_SERVER).toEqual(API_ORIGIN);
     expect(PHOTO_SERVER).toEqual(API_ORIGIN);
     expect(PAYMENT_SERVER).toEqual(API_ORIGIN);
-    expect(readFileSync(join(__dirname, "../lib/appleTokenCapture.ts"), "utf8")).toMatch(/DELETION_SERVER\[installedVariant\]/);
+    expect(readFileSync(join(__dirname, "../lib/appleTokenCapture.ts"), "utf8")).toMatch(/DELETION_SERVER\[serverVariant\]/);
   });
   it("no app code names the protected Vercel staging alias", () => {
     const files: string[] = [];

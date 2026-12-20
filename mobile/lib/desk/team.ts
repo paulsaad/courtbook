@@ -1,4 +1,4 @@
-import { installedVariant } from "../appIdentity";
+import { serverVariant } from "../appIdentity";
 import { API_ORIGIN } from "../apiOrigins";
 
 /**
@@ -10,7 +10,7 @@ import { API_ORIGIN } from "../apiOrigins";
  */
 export const TOKEN = /^[0-9a-f]{64}$/;
 
-export function inviteLink(token: string, variant = installedVariant): string {
+export function inviteLink(token: string, variant = serverVariant): string {
   return `${API_ORIGIN[variant ?? "production"]}/club-invite#${token}`;
 }
 

@@ -4,7 +4,7 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import * as Crypto from "expo-crypto";
 import { createClient } from "@supabase/supabase-js";
 import { supabase, supabaseOrigin } from "./supabase";
-import { installedVariant } from "./appIdentity";
+import { serverVariant } from "./appIdentity";
 import type { Variant } from "./variant";
 import type { AppleDeletionDeps, Session } from "./appleDeletion";
 import { revokeAllSessions } from "../shared/signOutAll";
@@ -28,8 +28,8 @@ export function ephemeralClient() {
 }
 
 export function nativeAppleDeletionDeps(): AppleDeletionDeps | null {
-  if (Platform.OS !== "ios" || !installedVariant) return null;
-  const server = DELETION_SERVER[installedVariant];
+  if (Platform.OS !== "ios" || !serverVariant) return null;
+  const server = DELETION_SERVER[serverVariant];
   return {
     mainSession: async (): Promise<Session | null> => {
       const { data } = await supabase.auth.getSession();
