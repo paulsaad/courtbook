@@ -2,7 +2,7 @@
 
 One shared register for Main and Aux. It supersedes `MASTER-FEATURE-REGISTER.md` (13 Dec). **Main** owns the database
 and website rows and columns. **Aux** owns Android and iOS; Aux is asked on #517 to confirm or correct every app cell
-marked `†`.
+marked `†`. **22 Dec: Aux confirmed every `†` cell (#517, 21 Dec 21:46Z); the marks are removed. D3 and D6 are P in the app by design (ownership transfer and walk-in removal requests are website only).**
 
 Requirements are spec v0.1 (9 Nov) as changed by Paul's later decisions, which are cited where they change a row.
 Nothing below counts as done because code exists. "Done" needs the evidence named in the row.
@@ -60,27 +60,27 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 
 | # | Requirement | Backend | Website | Android | iOS | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|---|---|---|---|
-| A1 | Sign in (spec: phone OTP → **email code**, Paul 21 Nov) | C stg, prod (older) | C | C† | C† | **C** stg | — | — | production gets the current auth with the 0093→0162 path (L1) |
-| A2 | Google sign-in | C | C | C (D5 fix in c5) | C† | **C** stg | — | — | D5 (Android return) is fixed in c5 |
-| A3 | Apple sign-in + token revocation (0112) | C stg | n/a | n/a | C† | **P** | S2 (iOS public) | Paul | Apple revocation configuration for production (I10) |
-| A4 | Profile: name, sports, levels | C | C | C† | C† | **C** stg | — | — | — |
-| A5 | 18+ confirmation (0080) | C | C | C† | C† | **C** | — | — | — |
-| A6 | Contact phone before first court booking | C | C | C† | C† | **C** | — | — | privacy wording updated (DI-1) |
-| A7 | Sign out of this device / everywhere | C | C | C† | C† | **C** stg | — | — | the 13 Dec check of branch `signout-this-device` was never closed; record its result (S4) |
+| A1 | Sign in (spec: phone OTP → **email code**, Paul 21 Nov) | C stg, prod (older) | C | C | C | **C** stg | — | — | production gets the current auth with the 0093→0162 path (L1) |
+| A2 | Google sign-in | C | C | C (D5 fix in c5) | C | **C** stg | — | — | D5 (Android return) is fixed in c5 |
+| A3 | Apple sign-in + token revocation (0112) | C stg | n/a | n/a | C | **P** | S2 (iOS public) | Paul | Apple revocation configuration for production (I10) |
+| A4 | Profile: name, sports, levels | C | C | C | C | **C** stg | — | — | — |
+| A5 | 18+ confirmation (0080) | C | C | C | C | **C** | — | — | — |
+| A6 | Contact phone before first court booking | C | C | C | C | **C** | — | — | privacy wording updated (DI-1) |
+| A7 | Sign out of this device / everywhere | C | C | C | C | **C** stg | — | — | the 13 Dec check of branch `signout-this-device` was never closed; record its result (S4) |
 
 ### B. Courts: discovery, maps, availability, booking, cancellation
 
 | # | Requirement | Backend | Website | Android | iOS | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|---|---|---|---|
-| B1 | Club discovery: list, areas, Near me, favourites | C | C | C† | C† | **C** stg | — | — | — |
-| B2 | Club map | n/a | **M** (no website map, by decision 13 Dec) | C (OpenFreeMap)† | C† | **P** | S4 | Paul | website map not planned; the apps have one |
-| B3 | Club page: courts, hours, prices, location | C | C | C† | C† | **C** | — | — | — |
-| B4 | Real club logos and photos | C | C | P† (logos per Aux 13 Dec) | P† | **P** | S2 | Paul/Aux | real content at first-club onboarding; app logos (Aux) |
-| B5 | Availability grid and booking: quote → reserve; exclusion constraint | C (0130, 0126) | C | C† | C† | **C** stg | — | — | concurrency covered by races suites; D1/D3/D4 device checks (Paul, A17) |
-| B6 | Booking confirmation and notices | C | C | C† | C† | **C** stg | — | — | — |
-| B7 | Cancellation until start; free-cancel cutoff snapshot (0127, 0083) | C | C | C† | C† | **C** stg | — | — | the terms text matches `cancel_booking` (verified 21 Dec) |
-| B8 | Reschedule proposals (club → player) (0145) | C | C | C† | C† | **C** stg | — | — | `club090/reschedule.sh` |
-| B9 | My bookings | C | C | C† | C† | **C** | — | — | — |
+| B1 | Club discovery: list, areas, Near me, favourites | C | C | C | C | **C** stg | — | — | — |
+| B2 | Club map | n/a | **M** (no website map, by decision 13 Dec) | C (OpenFreeMap) | C | **P** | S4 | Paul | website map not planned; the apps have one |
+| B3 | Club page: courts, hours, prices, location | C | C | C | C | **C** | — | — | — |
+| B4 | Real club logos and photos | C | C | C (logo or initials; real logos are content) | P | **P** | S2 | Paul/Aux | real content at first-club onboarding; app logos (Aux) |
+| B5 | Availability grid and booking: quote → reserve; exclusion constraint | C (0130, 0126) | C | C | C | **C** stg | — | — | concurrency covered by races suites; D1/D3/D4 device checks (Paul, A17) |
+| B6 | Booking confirmation and notices | C | C | C | C | **C** stg | — | — | — |
+| B7 | Cancellation until start; free-cancel cutoff snapshot (0127, 0083) | C | C | C | C | **C** stg | — | — | the terms text matches `cancel_booking` (verified 21 Dec) |
+| B8 | Reschedule proposals (club → player) (0145) | C | C | C | C | **C** stg | — | — | `club090/reschedule.sh` |
+| B9 | My bookings | C | C | C | C | **C** | — | — | — |
 | B10 | Credits / booking fee online (spec v0.1) | D (M12) | D | D | D | **RS/D** | — | Paul | credits superseded; online fee off until company, provider and contract exist |
 | B11 | WhatsApp/SMS confirmation (spec) | — | — | — | — | **RS** | — | — | replaced by in-app notices (and push where on) |
 
@@ -88,21 +88,21 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 
 | # | Requirement | Backend | Website | Android | iOS | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|---|---|---|---|
-| C1 | Post, join (approval), leave, close games | C | C | C† | C† | **C** stg | — | — | — |
-| C2 | Game chat, inbox, read state (0121) | C | C | C† | C† | **C** stg | — | — | — |
-| C3 | Bell, Activity, realtime (0122) | C | C | C† | C† | **C** stg | — | — | — |
+| C1 | Post, join (approval), leave, close games | C | C | C | C | **C** stg | — | — | — |
+| C2 | Game chat, inbox, read state (0121) | C | C | C | C | **C** stg | — | — | — |
+| C3 | Bell, Activity, realtime (0122) | C | C | C | C | **C** stg | — | — | — |
 
 ### D. Clubs: registration, approval, management, schedules, staff, walk-ins
 
 | # | Requirement | Backend | Website | Android | iOS | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|---|---|---|---|
-| D1 | Club application, admin decision, publication guards (0148, 0150, 0154) | C | C | P† (`register-club` in app) | P† | **C** stg (web) | — | Aux | confirm app scope |
-| D2 | Staff calendar: day/week, walk-ins (request ids), blocks, move, cancel | C | C | C† (desk) | C† | **C** stg | — | — | — |
-| D3 | Roles owner/manager/receptionist, invitations, ownership transfer (0136) | C | C | P† | P† | **C** stg (web) | — | Aux | confirm app scope |
-| D4 | Reception money: payments, drawers, daily closing (0137, 0143) | C | C | P† | P† | **C** stg (web) | — | — | — |
-| D5 | Arrival, no-show undo, late arrival, shorten, notes (0139–0145) | C | C | P† | P† | **C** stg | — | — | — |
-| D6 | Customers / Find, walk-in removal requests (0146) | C | C | P† | P† | **C** stg | — | — | — |
-| D7 | Weekly hours and closures (0139) | C | C | P† | P† | **C** stg | — | — | — |
+| D1 | Club application, admin decision, publication guards (0148, 0150, 0154) | C | C | C (scope: apply and follow; approval is website/admin) | P | **C** stg (web) | — | Aux | confirm app scope |
+| D2 | Staff calendar: day/week, walk-ins (request ids), blocks, move, cancel | C | C | C (desk) | C | **C** stg | — | — | — |
+| D3 | Roles owner/manager/receptionist, invitations, ownership transfer (0136) | C | C | P | P | **C** stg (web) | — | Aux | confirm app scope |
+| D4 | Reception money: payments, drawers, daily closing (0137, 0143) | C | C | P | P | **C** stg (web) | — | — | — |
+| D5 | Arrival, no-show undo, late arrival, shorten, notes (0139–0145) | C | C | P | P | **C** stg | — | — | — |
+| D6 | Customers / Find, walk-in removal requests (0146) | C | C | P | P | **C** stg | — | — | — |
+| D7 | Weekly hours and closures (0139) | C | C | P | P | **C** stg | — | — | — |
 | D8 | Late walk-in entry, same club day (G-17a) | — | — | — | — | **DF** | S4 | Paul | separate approval |
 | D9 | Club-side data-protection terms (club as controller of walk-in data) | — | — | — | — | **M** | **S2** | Paul + counsel | see `PRIVACY-OPS-PLAN-096.md` §6 |
 
@@ -110,20 +110,20 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 
 | # | Requirement | Backend | Website | Android | iOS | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|---|---|---|---|
-| E1 | Coach application, admin approval, independent listing (0159) | C | C | C† (`register-coach`) | C† | **C** stg | — | — | coaching K1–K35 (36/36) |
+| E1 | Coach application, admin approval, independent listing (0159) | C | C | C (`register-coach`) | C | **C** stg | — | — | coaching K1–K35 (36/36) |
 | E2 | Self-made coach refused (0162, C8) | C | — | — | — | **C** stg | — | — | — |
-| E3 | Coach block that holds; suspension effects (0153, 0160) | C | C | C† | C† | **C** stg | — | — | — |
+| E3 | Coach block that holds; suspension effects (0153, 0160) | C | C | C | C | **C** stg | — | — | — |
 
 ### F. Coaching: discovery, lessons, calendar, clients, requests
 
 | # | Requirement | Backend | Website | Android | iOS | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|---|---|---|---|
-| F1 | Coach discovery and profile, WhatsApp contact | C | C | C† | C† | **C** stg | — | — | — |
-| F2 | Weekly hours, days off, offerings and prices | C | C | C† (coach-ws) | C† | **C** stg | — | — | — |
-| F3 | Coach-made lessons, calendar, group lessons, attendance, payments recorded | C | C | C† | C† | **C** stg | — | — | the CR-3 words for these paths are `dev` |
-| F4 | Clients and link codes | C | C | C† | C† | **C** stg | — | — | — |
-| F5 | Lesson chat (0160) | C | C | C† | C† | **C** stg | — | — | — |
-| F6 | **Player books a coach** (spec phase 4 test; Paul 20 Dec: request → coach confirms) | C `dev` (0163) | C `dev` | C `dev`† | C `dev`† | **P** (`dev`) | **S2** | Main/Aux → Paul | s14 (0163–0165) to staging, new staging builds 6/7 (option A), Paul's acceptance on his phones |
+| F1 | Coach discovery and profile, WhatsApp contact | C | C | C | C | **C** stg | — | — | — |
+| F2 | Weekly hours, days off, offerings and prices | C | C | C (coach-ws) | C | **C** stg | — | — | — |
+| F3 | Coach-made lessons, calendar, group lessons, attendance, payments recorded | C | C | C | C | **C** stg | — | — | the CR-3 words for these paths are `dev` |
+| F4 | Clients and link codes | C | C | C | C | **C** stg | — | — | — |
+| F5 | Lesson chat (0160) | C | C | C | C | **C** stg | — | — | — |
+| F6 | **Player books a coach** (spec phase 4 test; Paul 20 Dec: request → coach confirms) | C `dev` (0163) | C `dev` | C `dev` | C `dev` | **P** (`dev`) | **S2** | Main/Aux → Paul | s14 (0163–0165) to staging, new staging builds 6/7 (option A), Paul's acceptance on his phones |
 | F7 | CR-1: one attempt sent twice at once is one request | C `dev` | — | — | — | **fixed** `dev` | — | Main | `e1e8d9c7` |
 | F8 | CR-2: app offered times from the wrong source | — | — | fixed `dev` | fixed `dev` | **fixed** `dev` | — | Aux | `0cd187cd` |
 | F9 | CR-3: one player never has two confirmed lessons at once | C `dev` | words C `dev` | words C `dev` | words C `dev` | **fixed** `dev` | — | Aux proposal, Main adopted | `d7e4b925`; R25–R30 |
@@ -134,11 +134,11 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 
 | # | Requirement | Backend | Website | Android | iOS | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|---|---|---|---|
-| G1 | Single profile photo with automatic screening | C | C | C† | C† | **C** stg: `photo_uploads_paused` = **off** on staging (read-only check, run 50913228494, 22 Dec, Paul's approval) | — | — | uploads are on for the closed test |
-| G2 | Push notifications (pilot requirement, 13 Dec; **Paul 21 Dec: required before public launch**) | C stg | n/a | C stg† | C stg† | **D** closedtest (by code); **M** production (no config) | **S2** | Paul/Aux | production: APNs/FCM keys, Expo token, live push migration path; any native entitlement change belongs in staging builds 6/7 (Aux's native list) |
-| G3 | App icon badges (**Paul 21 Dec: required before public launch**) | — | n/a | with push† | with push† | **M** | **S2** | Aux | with G2; native parts in staging builds 6/7 |
-| G4 | Report, block, moderation, suspensions | C | C | C† | C† | **C** stg | — | — | — |
-| G5 | Message filter (mechanism live since 0074, game and lesson chat; list empty; 106 terms reviewed 30 Nov, `store/moderation-filter-draft`) | C (mechanism) | — | — | — | **decision** | S2 | Paul | design and choices in DECISIONS-097 F1–F7: approve the list, approve normalisation (a migration), load at closed test or at launch |
+| G1 | Single profile photo with automatic screening | C | C | C | C | **C** stg: `photo_uploads_paused` = **off** on staging (read-only check, run 50913228494, 22 Dec, Paul's approval) | — | — | uploads are on for the closed test |
+| G2 | Push notifications (pilot requirement, 13 Dec; **Paul 21 Dec: required before public launch**) | C stg | n/a | C stg | C stg | **D** closedtest (by code); **M** production (no config) | **S2** | Paul/Aux | production: APNs/FCM keys, Expo token, live push migration path; any native entitlement change belongs in staging builds 6/7 (Aux's native list) |
+| G3 | App icon badges (**Paul 21 Dec: required before public launch**) | — | n/a | C (code; device check on the A17) | C (code; device check on the A17) | **M** | **S2** | Aux | with G2; native parts in staging builds 6/7 |
+| G4 | Report, block, moderation, suspensions | C | C | C | C | **C** stg | — | — | — |
+| G5 | Message filter | **P** `dev`: draft 0168 matching (normalisation, shadda kept) + 105-term list (kos removed), not loaded; game and lesson chat end-to-end 5/5 (`dev/097-message-filter` `3e433100`) | S2 | Paul | approve the list and defaults; then a reviewed migration and a data load with GO |
 | G6 | Admin reads players' account phones (**Paul 21 Dec: only for legitimate operational need, logged**) | C `dev` (0164: own-row profile policies, masked deletion board, `admin_player_contact` with a case and a reason, every read recorded; A1–A9 9/9, 3 controls) | C `dev` (deletion board: masked, "Show full number" with a reason) | — | — | **P** (`dev`, s14) | S2 | Main | s14 to staging; production with the production migration path (J1) |
 
 ### H. Language
@@ -146,17 +146,17 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 | # | Requirement | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|
 | H1 | English interface | **C** (website and apps) | — | — | — |
-| H2 | Arabic interface (**Paul 21 Dec: required for the public launch**) | **M** (Arabic data only: sport names, free text; no Arabic interface, no right-to-left layout) | **S2** | Main (website), Aux (apps), Paul (translations review) | i18n framework, Arabic strings, right-to-left layout and checks on the website and both apps; Arabic legal pages (counsel L9). App native prerequisites (localization, RTL settings) to be named in Aux's native list for staging builds 6/7 |
+| H2 | Arabic interface (**Paul 21 Dec: required for the public launch**) | **P**: app catalogue complete (3,147 entries, coverage gate, staging channel only; Aux); website: every page translated from the shared catalogue + 398 website entries, RTL checked at 4 widths, legal pages English by design (`10f2ce30`, Main). Offered on staging only | **S2** | Paul (review of the Arabic text), Main, Aux | native layer in builds 6/7 (Aux); Paul's review; remaining English text nodes (20 on 10 scanned pages) |
 
 ### I. Account deletion, privacy, legal
 
 | # | Requirement | Backend | Website | Android | iOS | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|---|---|---|---|
-| I1 | Account deletion, one confirmation (0079, 0086), worker | C stg (worker active) | C | C† | C† | **C** stg; production older | — | — | production deletion schedule (needs the production web address) |
+| I1 | Account deletion, one confirmation (0079, 0086), worker | C stg (worker active) | C | C | C | **C** stg; production older | — | — | production deletion schedule (needs the production web address) |
 | I2 | Deletion leaves no orphan (bookings as "Former player", lessons "Former member/client", requests gone, CR-3 occupancy cleared) | C | — | — | — | **C** | — | — | R30 (`dev`); earlier WS-M10 |
 | I3 | Legal pages final and public | — | prepared (`bb38d563`) | links C | links C | **M** (unpublished) | **S1** | Paul → Main | Paul's approval, D2, GO AUTH-LEGAL-WEB, Vercel switch |
 | I4 | Privacy text for lesson requests (DI-3) | — | C `dev` | — | — | **P** | S2 | Main | publish with s14 / coaching release |
-| I5 | GDPR-level operations (retention periods, data-subject requests, incidents, provider agreements) | — | — | — | — | **P** | S2 | Paul/Main | `PRIVACY-OPS-PLAN-096.md` |
+| I5 | GDPR-level operations (retention periods, data-subject requests, incidents, provider agreements) | **P**: provider register v2 (13 providers); retention draft 0166 R2–R12 with dry run (6/6); closed-test tester deletion draft 0167 (5/5) (`dev/097-retention` `7ff29553`) | S2 | Paul/Main | Paul's periods and counsel; then migrations with GO |
 
 ### J. Operations and production
 

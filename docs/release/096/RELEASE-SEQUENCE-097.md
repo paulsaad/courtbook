@@ -105,4 +105,4 @@
 | 7 | Paul | admin accounts: organisation-wide 2FA (Sentry; deferred), strong sign-in for admin accounts |
 | 8 | Main + Paul | Arabic on (`NEXT_PUBLIC_LOCALES`, the app's release control) after Paul's review of the Arabic text |
 
-**No new paid service is needed for this path.** The Supabase Free plan has no Supabase-managed daily backups, so production backups are done by `db-backup` (GitHub Actions) on a schedule: the J4 decision.
+**No new paid service is needed for this path.** Production backups by `db-backup` (GitHub Actions) on a schedule, verified by restore: the J4 decision. Whether the Supabase Free plan keeps any backup of its own is TO VERIFY in the dashboard; nothing here relies on it.
