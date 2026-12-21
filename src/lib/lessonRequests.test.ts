@@ -106,3 +106,12 @@ describe("lesson requests: the calls the app makes, with the same arguments", ()
     expect(noticeHref({ kind: "lesson_request_update", match_id: null, booking_id: null })).toBe("/lessons");
   });
 });
+
+describe("CR-3 words (Paul, 21 Dec): one player, never two lessons at once", () => {
+  it("requests: client_time_taken (the coach accepting), player_time_taken (the player sending), a deadlock is a retry", () => {
+    expect(requestRefusal({ message: "client_time_taken" }).text).toMatch(/^This player already has a lesson at that time/);
+    expect(requestRefusal({ message: "player_time_taken" }).text).toBe("You already have a lesson at that time. Choose another time.");
+    expect(requestRefusal({ code: "40P01", message: "deadlock detected" })).toEqual({ code: "try_again", text: REQUEST_WORDS.try_again });
+    expect(requestRefusal({ message: "ERROR: deadlock detected" }).code).toBe("try_again");
+  });
+});
