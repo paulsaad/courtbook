@@ -155,6 +155,9 @@ begin
   -- the time must be one the coach offers and has free now (re-checked again when the coach accepts)
   if not exists (select 1 from coach_free_times(p_coach, p_place_club, day, 1) f where tstzrange(f.starts_at, f.ends_at, '[)') @> r)
   then raise exception 'coach_time_taken'; end if;
+  -- CR-3 (Paul, 21 Dec): a time the player already has a confirmed lesson at is refused here, early and in the player's
+  -- words. Only a courtesy: the guarantee is lesson_participants_player_no_overlap at acceptance (below).
+  if exists (select 1 from lesson_participants lp where lp.player_id = me and lp.player_during && r) then raise exception 'player_time_taken'; end if;
   insert into lesson_requests (coach_id, player_id, offering_id, sport, minutes, price_usd, during, place_club_id, note, token, expires_at)
   values (p_coach, me, o.id, o.sport, o.minutes, o.price_usd, r, p_place_club, v_note, p_token, least(now() + interval '24 hours', p_start))
   returning lesson_requests.id into rid;
@@ -329,6 +332,154 @@ language sql immutable set search_path = public as $$
   end;
 $$;
 revoke all on function push_category(text) from public, anon, authenticated;
+
+-- ------------------------------------------------------------------ CR-3: one player, never two lessons at once
+-- Paul, 21 Dec: no overlapping CONFIRMED lessons for the same player, whatever the coaches (a coach's own lessons are
+-- already kept apart by lessons_no_overlap). Waiting requests with different coaches stay allowed; back-to-back lessons
+-- stay allowed ([) ranges); a cancelled lesson, a participant who left or was removed, and a client not linked to an
+-- account occupy nobody's time.
+-- How: each participation that occupies a player's time carries that player and the lesson's time (player_id,
+-- player_during), kept by triggers from the participation, its lesson and its client; an EXCLUSION CONSTRAINT on them is
+-- the guarantee (it holds for concurrent transactions and for every path: an accepted request, a coach-made lesson, an
+-- added or reinstated participant, a moved or restored lesson, a newly linked client). Before writing, the trigger takes
+-- the player's own transaction lock and checks, so a conflict is refused with a word (client_time_taken) instead of the
+-- constraint's error; two coaches accepting at the same moment are serialized on that lock and the second is refused.
+-- A refusal is an exception: the whole call rolls back (no lesson, no participant, no request change, no notice, no
+-- money row).
+alter table lesson_participants add column if not exists player_id uuid;
+alter table lesson_participants add column if not exists player_during tstzrange;
+
+create or replace function lesson_participants_occupancy() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare who uuid; span tstzrange; st text;
+begin
+  select c.profile_id into who from coach_clients c where c.id = new.client_id;
+  select l.during, l.status into span, st from lessons l where l.id = new.lesson_id;
+  if new.status = 'in' and st = 'scheduled' and who is not null then
+    new.player_id := who; new.player_during := span;
+    perform pg_advisory_xact_lock(hashtextextended('matchslot:player-lessons:' || who::text, 0));
+    if exists (select 1 from lesson_participants lp
+                where lp.player_id = who and lp.player_during && span and lp.id is distinct from new.id)
+    then raise exception 'client_time_taken'; end if;
+  else
+    new.player_id := null; new.player_during := null;
+  end if;
+  return new;
+end $$;
+revoke all on function lesson_participants_occupancy() from public, anon, authenticated;
+drop trigger if exists lesson_participants_occupancy on lesson_participants;
+create trigger lesson_participants_occupancy before insert or update on lesson_participants
+  for each row execute function lesson_participants_occupancy();
+
+-- a lesson's time or status changed, or a client was linked to (or unlinked from) an account: recompute its rows
+-- Lock order (Paul, 21 Dec: minimise deadlocks): the players of all affected rows are locked here first, in ascending
+-- id order, before any row is touched; the row trigger then re-takes locks it already holds (transaction advisory locks
+-- stack), so two concurrent moves of group lessons sharing players lock them in the same order. A deadlock that still
+-- happens (e.g. two coach-made lessons listing shared players in opposite orders) makes one call fail whole; the apps
+-- word it as a retry.
+-- A newly linked client (accept_coach_client_link) whose lessons with that coach overlap the player's other lessons:
+-- refused in the PLAYER's words (link_time_taken); the whole link call rolls back.
+create or replace function lessons_occupancy_refresh() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare who uuid;
+begin
+  if tg_table_name = 'lessons' then
+    for who in
+      select distinct c.profile_id from lesson_participants lp join coach_clients c on c.id = lp.client_id
+       where lp.lesson_id = new.id and c.profile_id is not null order by 1
+    loop
+      perform pg_advisory_xact_lock(hashtextextended('matchslot:player-lessons:' || who::text, 0));
+    end loop;
+    update lesson_participants set player_during = player_during where lesson_id = new.id;
+  else
+    begin
+      update lesson_participants set player_during = player_during where client_id = new.id;
+    exception when raise_exception then
+      if sqlerrm = 'client_time_taken' then raise exception 'link_time_taken'; end if;
+      raise;
+    end;
+  end if;
+  return null;
+end $$;
+revoke all on function lessons_occupancy_refresh() from public, anon, authenticated;
+drop trigger if exists lessons_occupancy_refresh on lessons;
+create trigger lessons_occupancy_refresh after update of during, status on lessons
+  for each row when (old.during is distinct from new.during or old.status is distinct from new.status)
+  execute function lessons_occupancy_refresh();
+drop trigger if exists coach_clients_occupancy_refresh on coach_clients;
+create trigger coach_clients_occupancy_refresh after update of profile_id on coach_clients
+  for each row when (old.profile_id is distinct from new.profile_id)
+  execute function lessons_occupancy_refresh();
+
+-- the linked players of these clients, locked in ascending id order (the same lock the participant trigger takes)
+create or replace function lesson_lock_players(p_clients uuid[]) returns void
+language plpgsql security definer set search_path = public as $$
+declare who uuid;
+begin
+  for who in select distinct c.profile_id from coach_clients c where c.id = any(coalesce(p_clients, '{}')) and c.profile_id is not null order by 1
+  loop
+    perform pg_advisory_xact_lock(hashtextextended('matchslot:player-lessons:' || who::text, 0));
+  end loop;
+end $$;
+revoke all on function lesson_lock_players(uuid[]) from public, anon, authenticated;
+
+-- create_lesson as in 0159, with the ordered player locks before any write (body otherwise unchanged)
+create or replace function create_lesson(p_kind text, p_sport text, p_start timestamptz, p_minutes int, p_capacity int,
+                                         p_place_club uuid, p_place_text text, p_booking uuid, p_clients uuid[], p_price numeric,
+                                         p_note text default null) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me uuid := my_coach_id(); r tstzrange; lid uuid; cap int; who text;
+begin
+  if me is null or not coach_can_work(me) then raise exception 'not_a_coach'; end if;
+  if p_start is null or p_start < now() then raise exception 'lesson_in_past'; end if;
+  if p_minutes is null or p_minutes < 15 or p_minutes > 480 then raise exception 'bad_lesson_length'; end if;
+  if p_price is null or p_price < 0 or p_price > 1000 then raise exception 'bad_price'; end if;
+  if not exists (select 1 from sports where code = p_sport and active) then raise exception 'coach_sport_unknown'; end if;
+  r := tstzrange(p_start, p_start + make_interval(mins => p_minutes), '[)');
+  cap := case when p_kind = 'individual' then 1 else coalesce(p_capacity, 0) end;
+  if cardinality(coalesce(p_clients, '{}')) > cap then raise exception 'lesson_full'; end if;
+  -- WS2: the booking row is locked first, so a cancellation either commits before (and the check below sees it) or
+  -- waits for this lesson to commit (and its trigger then unlinks it)
+  if p_booking is not null then perform 1 from bookings where id = p_booking for share; end if;
+  if not lesson_booking_ok(me, p_booking, r) then raise exception 'lesson_booking_invalid'; end if;
+  if p_place_club is not null and not exists (select 1 from clubs where id = p_place_club) then raise exception 'not_found'; end if;
+  if exists (select 1 from unnest(coalesce(p_clients, '{}')) x where not exists (select 1 from coach_clients c where c.id = x and c.coach_id = me and c.archived_at is null))
+  then raise exception 'not_found'; end if;
+  -- CR-3 lock order (Main, 21 Dec): the players of every listed client are locked FIRST, in ascending id order, before
+  -- any row is written; the participant trigger then re-takes locks it already holds. Two coach-made lessons listing
+  -- shared players in opposite orders can no longer deadlock.
+  perform lesson_lock_players(p_clients);
+  begin
+    insert into lessons (coach_id, kind, sport, during, capacity, place_club_id, place_text, booking_id, note)
+    values (me, p_kind, p_sport, r, cap, p_place_club, nullif(btrim(coalesce(p_place_text, '')), ''), p_booking, nullif(btrim(coalesce(p_note, '')), ''))
+    returning id into lid;
+  exception when exclusion_violation then raise exception 'lesson_overlap';
+  end;
+  insert into lesson_participants (lesson_id, client_id, price_usd) select lid, x, round(p_price, 2) from unnest(coalesce(p_clients, '{}')) x;
+  select p.name into who from coaches c join profiles p on p.id = c.profile_id where c.id = me;
+  perform lesson_notify(lid, 'lesson_update', 'New lesson with ' || coalesce(who, 'your coach') || ': ' || lesson_when(r));
+  return lid;
+exception when check_violation then raise exception 'bad_lesson';
+end $$;
+
+-- fill the columns for existing rows, then refuse to go on if existing data already has a player in two lessons at once
+-- (the constraint could not be created; the rows are named so they can be resolved first)
+alter table lesson_participants disable trigger lesson_participants_occupancy;
+update lesson_participants lp set
+  player_id = case when lp.status = 'in' and l.status = 'scheduled' then c.profile_id end,
+  player_during = case when lp.status = 'in' and l.status = 'scheduled' and c.profile_id is not null then l.during end
+  from lessons l, coach_clients c where l.id = lp.lesson_id and c.id = lp.client_id;
+alter table lesson_participants enable trigger lesson_participants_occupancy;
+do $$
+declare n int;
+begin
+  select count(*) into n from lesson_participants a join lesson_participants b
+    on a.player_id = b.player_id and a.id < b.id and a.player_during && b.player_during;
+  if n > 0 then raise exception '0163 CR-3: % pair(s) of overlapping lessons for one player already exist; resolve them first', n; end if;
+end $$;
+alter table lesson_participants drop constraint if exists lesson_participants_player_no_overlap;
+alter table lesson_participants add constraint lesson_participants_player_no_overlap
+  exclude using gist (player_id with =, player_during with &&) where (player_id is not null);
 
 -- ------------------------------------------------------------------ the expiry tick (where the platform has pg_cron)
 -- Every 10 minutes: pending requests past their expiry are written 'expired' and the player is told. Reads never wait
