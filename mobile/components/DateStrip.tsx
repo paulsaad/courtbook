@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { Text } from "./Text";
@@ -65,11 +66,11 @@ function DateSheet({ open, days, selected, note, onClose, onSelect }: { open: bo
   const { height } = useWindowDimensions();
   return (
     <Modal visible={open} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel={tr("Close")} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]} testID="date-sheet">
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>Choose a date</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
         {note ? <Text variant="secondary">{note}</Text> : null}
         {/* Scrolls at any text size; each month is named, so a window that crosses into the next month reads clearly. */}

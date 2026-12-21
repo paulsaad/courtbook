@@ -1,5 +1,7 @@
+import { LanguageChoice } from "../../components/LanguageChoice";
+import { tr } from "../../lib/i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "../../lib/supabase";
 import { signOutAllDevices, signOutThisDevice } from "../../lib/signOut";
@@ -36,7 +38,7 @@ const PushDiagnosticsPanel: typeof import("../../components/PushDiagnosticsPanel
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { ProfilePhotoHeader } from "../../components/ProfilePhoto";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH, elevation } from "../../lib/theme";
-import { AlertText } from "../../components/Text";
+import { AlertText, PlainText as Text } from "../../components/Text";
 import { useSportName } from "../../lib/sportNames";
 import { STAGING_APP_NAME } from "../../lib/brand";
 import { device } from "../../lib/push/PushRoot";
@@ -57,7 +59,7 @@ export const OFFLINE_SIGN_OUT = "You're offline. Notifications for this account 
 /** Profile → Activity: another way in, without a count (5 Dec decision: the Home bell is the only unread indicator). */
 function ActivityLink() {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Activity" onPress={() => router.push("/activity")}
+    <Pressable accessibilityRole="button" accessibilityLabel={tr("Activity")} onPress={() => router.push("/activity")}
                style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-activity">
       <Icon name="bell" size={22} color={color.cedarDeep} />
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Activity</Text>
@@ -204,7 +206,7 @@ export default function Profile() {
       ) : null}
       {session.status === "signed-in" ? <ActivityLink /> : null}
       {session.status === "signed-in" ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Where I play" onPress={() => router.push("/areas")}
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Where I play")} onPress={() => router.push("/areas")}
                    style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-areas">
           <Icon name="pin" size={22} color={color.cedarDeep} />
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Where I play</Text>
@@ -212,14 +214,15 @@ export default function Profile() {
         </Pressable>
       ) : null}
       {session.status === "signed-in" && pushOn() ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Notifications" onPress={() => router.push("/notifications")}
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Notifications")} onPress={() => router.push("/notifications")}
                    style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-notifications">
           <Icon name="bell" size={22} color={color.cedarDeep} />
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Notifications</Text>
           <Icon name="chevronRight" size={20} color={color.muted} />
         </Pressable>
       ) : null}
-      <Pressable accessibilityRole="button" accessibilityLabel="Help & Feedback" onPress={() => router.push("/help")}
+      <LanguageChoice />
+      <Pressable accessibilityRole="button" accessibilityLabel={tr("Help & Feedback")} onPress={() => router.push("/help")}
                  style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-help">
         <Icon name="info" size={22} color={color.cedarDeep} />
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Help & Feedback</Text>

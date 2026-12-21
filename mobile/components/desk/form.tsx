@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import type { ReactNode } from "react";
 import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import { AlertText, Text } from "../Text";
@@ -15,7 +16,7 @@ export function Field({ label, hint, ...p }: TextInputProps & { label: string; h
   );
 }
 export function TimeField({ label, value, onChange, testID }: { label: string; value: string; onChange: (v: string) => void; testID?: string }) {
-  return <TextInput value={value} onChangeText={(t) => onChange(t.replace(/[^\d:]/g, "").slice(0, 5))} placeholder="HH:MM" accessibilityLabel={label}
+  return <TextInput value={value} onChangeText={(t) => onChange(t.replace(/[^\d:]/g, "").slice(0, 5))} placeholder={tr("HH:MM")} accessibilityLabel={label}
     keyboardType="numbers-and-punctuation" style={st.time} placeholderTextColor={color.muted} maxLength={5} testID={testID} />;
 }
 /** The answer of the last save, in words: what the server said, or that it was saved. */

@@ -1,5 +1,6 @@
+import { tr } from "../lib/i18n";
 import { useEffect, useState } from "react";
-import { Alert, Platform, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Platform, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import {
@@ -13,7 +14,7 @@ import {
 } from "../lib/appleDeletion";
 import { nativeAppleDeletionDeps } from "../lib/appleDeletionNative";
 import { verifyCodeSameAccount } from "../lib/sameAccount";
-import { AlertText } from "./Text";
+import { AlertText, PlainText as Text } from "./Text";
 import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
@@ -144,7 +145,7 @@ export function DeleteAccount() {
             <>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{REAUTH_TEXT} {codeFor}</Text>
               <TextInput value={code} onChangeText={setCode} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code"
-                maxLength={10} accessibilityLabel="Sign-in code" style={styles.input} testID="delete-account-code" maxFontSizeMultiplier={MAX_FONT_SCALE} />
+                maxLength={10} accessibilityLabel={tr("Sign-in code")} style={styles.input} testID="delete-account-code" maxFontSizeMultiplier={MAX_FONT_SCALE} />
               <Button label="Confirm and delete my account" variant="dangerSolid" busy={busy} disabled={code.replace(/\D/g, "").length < 6} onPress={confirmCode} testID="delete-account-code-confirm" />
             </>
           ) : (
@@ -155,7 +156,7 @@ export function DeleteAccount() {
           {fallbackIntent ? null : usePassword ? (
             <>
               <TextInput value={password} onChangeText={setPassword} secureTextEntry textContentType="password" autoComplete="current-password"
-                autoCapitalize="none" autoCorrect={false} accessibilityLabel="Password" placeholder="Password" placeholderTextColor={color.muted}
+                autoCapitalize="none" autoCorrect={false} accessibilityLabel={tr("Password")} placeholder={tr("Password")} placeholderTextColor={color.muted}
                 style={styles.password} testID="delete-account-password" maxFontSizeMultiplier={MAX_FONT_SCALE} />
               <Button label="Confirm with my password and delete" variant="dangerSolid" busy={busy} disabled={!password} onPress={confirmPassword} testID="delete-account-password-confirm" />
             </>

@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { useState } from "react";
 import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useWindowInsets } from "../../lib/insets";
@@ -27,11 +28,11 @@ function Sheet({ visible, title, onClose, children }: { visible: boolean; title:
           Android does not resize it for the keyboard: the sheet is lifted by padding instead (as KeyboardAware does for
           screens), and its scrolling body keeps the text field and the send button reachable above the keyboard. */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" testID="sheet-keyboard">
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel={tr("Close")} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]}>
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{title}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="none">{children}</ScrollView>
       </View>
@@ -77,9 +78,9 @@ export function ReportSheet({ visible, what, onSend, onBlock, onClose, reasons =
         <>
           {reasons.map((r) => <ChoiceRow key={r.key} title={r.label} selected={reason === r.key} onPress={() => setReason(r.key)} testID={`reason-${r.key}`} />)}
           <TextInput
-            value={note} onChangeText={(t) => setNote(t.slice(0, REPORT_NOTE_MAX))} placeholder="Anything else we should know (optional)"
+            value={note} onChangeText={(t) => setNote(t.slice(0, REPORT_NOTE_MAX))} placeholder={tr("Anything else we should know (optional)")}
             placeholderTextColor={color.booked} multiline maxLength={REPORT_NOTE_MAX} maxFontSizeMultiplier={MAX_FONT_SCALE}
-            style={styles.note} accessibilityLabel="Note for the report"
+            style={styles.note} accessibilityLabel={tr("Note for the report")}
           />
           {problem ? <Text style={{ color: color.danger }} accessibilityRole="alert">{problem}</Text> : null}
           <Button label="Send report" busy={busy} disabled={!reason} onPress={() => void send()} testID="report-send" />

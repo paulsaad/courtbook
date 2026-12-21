@@ -54,7 +54,7 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
         <Text style={s.muted}>{statusBody(a)}</Text>
       </View>
       {a.decision_reason ? (
-        <View style={s.note} testID="app-review-note"><Text variant="strong">Message from MatchSlot</Text><Text>{a.decision_reason}</Text></View>
+        <View style={s.note} testID="app-review-note"><Text variant="strong">Message from MatchSlot</Text><Text noTranslate>{a.decision_reason}</Text></View>
       ) : null}
       {a.verification_method === "official_page_code" && a.verification_code && (a.editable || a.status === "submitted") ? (
         <View style={s.note} testID="app-code"><Text variant="strong">{`Your code: ${a.verification_code}`}</Text>

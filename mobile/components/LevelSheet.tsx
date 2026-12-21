@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useWindowInsets } from "../lib/insets";
@@ -33,11 +34,11 @@ export function LevelSheet({ sport, sportName, current, onClose }: { sport: stri
 
   return (
     <Modal visible={!!sport} animationType="slide" transparent onRequestClose={close}>
-      <Pressable style={styles.scrim} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
+      <Pressable style={styles.scrim} onPress={close} accessibilityRole="button" accessibilityLabel={tr("Close")} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]} testID="level-sheet">
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{sportName} level</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
         <Text variant="secondary" style={styles.lead}>Choose what you can do consistently in a game. Optional. It helps other players find a game that suits you.</Text>
         <ScrollView contentContainerStyle={styles.list} accessibilityRole="radiogroup">

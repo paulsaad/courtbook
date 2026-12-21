@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { useMemo, useState, type ReactNode } from "react";
 import { initials } from "../../lib/profile";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -96,7 +97,7 @@ export function CoachListRow({ c, sportsText }: { c: CoachEntry; sportsText: str
   const price = c.from_usd != null ? `From $${Number(c.from_usd).toFixed(0)}` : priceLine(c.price_usd);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${sportsText}, ${place}, ${price.replace("/h", " an hour")}`}
-               accessibilityHint="Opens the coach"
+               accessibilityHint={tr("Opens the coach")}
                onPress={() => router.push({ pathname: "/coaches/[id]", params: c.club_id ? { id: c.coach_id, club: c.club_id } : { id: c.coach_id } })}
                style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]} testID={`coach-${c.coach_id}`}>
       {c.profile_id ? <Avatar id={c.profile_id} name={name} version={c.photo_version} size={44} />

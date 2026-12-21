@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useCoverShown } from "../lib/a11yCover";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import { signOutThisDevice } from "../lib/signOut";
 import { useSession } from "../lib/session";
 import { useAgeState, useConfirmAge } from "../lib/age";
 import { color, font, space, text, MAX_FONT_SCALE } from "../lib/theme";
-import { AlertText } from "./Text";
+import { AlertText, PlainText as Text } from "./Text";
 import { APP_NAME } from "../lib/brand";
 import { DeleteAccount } from "./DeleteAccount";
 import { BrandLogo } from "./Brand";

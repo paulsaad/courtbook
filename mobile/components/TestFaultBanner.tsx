@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { PlainText as Text } from "./Text";
 import { useWindowInsets } from "../lib/insets";
 import { FAULT_LABEL, currentFault, subscribeFault } from "../lib/testFaults";
 import { color } from "../lib/theme";

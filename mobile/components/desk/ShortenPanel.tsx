@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -48,7 +49,7 @@ export function ShortenPanel({ b, grid, minMinutes, tz, onDone }: { b: DeskBooki
         {choices.map((ch, i) => <Chip key={`${ch.start}-${ch.end}`} label={`${timeIn(ch.start, tz)}–${timeIn(ch.end, tz)}`} selected={pick === i} onPress={() => void check(i)} role="radio" />)}
       </View>
       {c ? (
-        <View style={{ gap: space.xs }} accessible accessibilityLabel="What changes">
+        <View style={{ gap: space.xs }} accessible accessibilityLabel={tr("What changes")}>
           <Text variant="body">Court time released: {[c.releasedBefore, c.releasedAfter].filter(Boolean).map((r) => `${timeIn(r![0], tz)}–${timeIn(r![1], tz)}`).join(" and ")}</Text>
           {quote ? <Text variant="body">Price (from the club's prices): {quote.next === quote.current ? `stays ${usd(Math.round(quote.current * 100))}` : `${usd(Math.round(quote.current * 100))} → ${usd(Math.round(quote.next * 100))}`}</Text>
             : busy ? <Text variant="secondary">Asking the server for the price…</Text> : null}

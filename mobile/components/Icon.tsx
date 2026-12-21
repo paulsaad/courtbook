@@ -35,6 +35,7 @@ import { ShareNetworkIcon } from "phosphor-react-native/src/icons/ShareNetwork";
 import { ListBulletsIcon } from "phosphor-react-native/src/icons/ListBullets";
 import { MapTrifoldIcon } from "phosphor-react-native/src/icons/MapTrifold";
 import { color as palette } from "../lib/theme";
+import { isArabic } from "../lib/i18n";
 
 /**
  * Icons (Direction A+, shared visual specification §4): Phosphor 2.1 (MIT) through phosphor-react-native, the same
@@ -95,5 +96,9 @@ export function Icon({ name, size = 24, color = palette.ink }: { name: IconName;
   const [Glyph, weight] = MAP[name];
   // decorative: hidden from screen readers (the props reach the underlying Svg)
   const hidden = { accessible: false, importantForAccessibility: "no-hide-descendants" } as object;
-  return <Glyph size={size} color={color} weight={weight} testID={`icon-${name}`} {...hidden} />;
+  const mirror = isArabic && MIRRORED.has(name) ? { style: { transform: [{ scaleX: -1 }] } } : null;
+  return <Glyph size={size} color={color} weight={weight} testID={`icon-${name}`} {...hidden} {...mirror} />;
 }
+
+/** Icons that point along the reading direction are mirrored in Arabic (right to left): forward, back, send. */
+export const MIRRORED: ReadonlySet<IconName> = new Set<IconName>(["chevronRight", "back", "send"]);

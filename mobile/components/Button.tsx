@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, type PressableProps } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, type PressableProps } from "react-native";
+import { PlainText as Text } from "./Text";
 import { color, font, radius, TOUCH, MAX_FONT_SCALE } from "../lib/theme";
 
 type Props = Omit<PressableProps, "children" | "style"> & {

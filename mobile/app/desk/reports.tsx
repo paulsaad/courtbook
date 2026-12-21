@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { useToday } from "../../lib/days";
@@ -108,7 +109,7 @@ function Reports() {
     <KeyboardAware>
     <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-reports" refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
-      <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel="Period">
+      <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel={tr("Period")}>
         {(Object.keys(PRESET_LABEL) as Preset[]).map((k) => <Chip key={k} label={PRESET_LABEL[k]} selected={range === k} onPress={() => setRange(k)} role="radio" />)}
         <Chip label="Dates…" selected={range === "custom"} onPress={() => { setDraft(custom); setRange("custom"); }} role="radio" />
       </View>
@@ -119,7 +120,7 @@ function Reports() {
             {(["from", "to"] as const).map((k) => (
               <View key={k} style={{ flex: 1, gap: 2 }}>
                 <Text variant="caption">{k === "from" ? "From (club day)" : "To (club day)"}</Text>
-                <TextInput value={draft[k]} onChangeText={(v) => setDraft({ ...draft, [k]: v.trim() })} placeholder="YYYY-MM-DD" accessibilityLabel={k === "from" ? "First club day, year-month-day" : "Last club day, year-month-day"}
+                <TextInput value={draft[k]} onChangeText={(v) => setDraft({ ...draft, [k]: v.trim() })} placeholder={tr("YYYY-MM-DD")} accessibilityLabel={k === "from" ? "First club day, year-month-day" : "Last club day, year-month-day"}
                   autoCapitalize="none" autoCorrect={false} maxLength={10} placeholderTextColor={color.muted}
                   style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} />
               </View>
@@ -130,7 +131,7 @@ function Reports() {
         </Card>
       ) : null}
       {courts.length > 1 ? (
-        <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel="Courts in the court-use report">
+        <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel={tr("Courts in the court-use report")}>
           <Chip label="All courts" selected={!court && !sport} onPress={() => { setCourt(null); setSport(null); }} role="radio" />
           {sports.map((x) => <Chip key={x} label={sportName(x)} selected={sport === x && !court} onPress={() => { setSport(x); setCourt(null); }} role="radio" />)}
           {courts.map((c) => <Chip key={c.id} label={c.name} selected={court === c.id} onPress={() => { setCourt(c.id); setSport(null); }} role="radio" />)}

@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { translatedTitle } from "../components/HeaderTitle";
+import { tr } from "../lib/i18n";
 import { View } from "react-native";
 import { Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -29,9 +31,11 @@ import { currentFault, subscribeFault } from "../lib/testFaults";
 import { WindowInsetsContext, screenInsets } from "../lib/insets";
 import { useCovered } from "../lib/a11yCover";
 import { useDirectionReady } from "../lib/direction";
+import { installAlertTranslation } from "../lib/i18n/alert";
 
 startCrashReporting();
 wireAppLifecycle();
+installAlertTranslation();
 
 // A link straight to a screen (matchslot://club/…, matchslot://booking/…, from WhatsApp or a
 // notification) opens it on top of the tabs, so Back goes to Home instead of leaving the app.
@@ -70,7 +74,7 @@ export function Shell() {
               screenOptions={{
                 headerStyle: { backgroundColor: color.card },
                 headerTintColor: color.ink,
-                headerTitleStyle: { fontFamily: font.display, fontSize: 18 },
+                headerTitle: translatedTitle, headerTitleStyle: { fontFamily: font.display, fontSize: 18 },
                 headerShadowVisible: false,
                 // Back is the system chevron alone (iOS reads it as "Back"): the title gets the room,
                 // and the button never names a screen the person may not have come from.

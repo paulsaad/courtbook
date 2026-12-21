@@ -1,3 +1,4 @@
+import { DISPLAY_LOCALE } from "../../lib/i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
@@ -594,7 +595,7 @@ export function DamagedCheck({ res }: { res: ReturnType<typeof useReservation> }
           <Text variant="caption">{upcoming.length === 0 ? "MatchSlot shows no upcoming booking for you." : `MatchSlot shows ${upcoming.length} upcoming booking${upcoming.length === 1 ? "" : "s"}:`}</Text>
           {/* every upcoming booking is listed (none hidden) before the player can confirm they reviewed them */}
           {[...upcoming].sort((a, b) => a.start_at.localeCompare(b.start_at)).map((b) => (
-            <Text key={b.id} variant="caption" testID="reservation-damaged-row">{b.club_name} · {new Date(b.start_at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</Text>
+            <Text key={b.id} variant="caption" testID="reservation-damaged-row">{b.club_name} · {new Date(b.start_at).toLocaleString(DISPLAY_LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</Text>
           ))}
           <Button label="I've reviewed my bookings" variant="secondary" busy={busy} onPress={() => void confirm()} testID="reservation-damaged-ack" />
         </View>

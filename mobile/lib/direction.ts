@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { DevSettings, I18nManager, Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import * as Updates from "expo-updates";
+import { isArabic } from "./i18n";
 
 /**
  * Screen direction (Paul, 21 Dec: an Arabic interface is required for the public launch).
@@ -22,9 +23,9 @@ import * as Updates from "expo-updates";
 export const RETRY_MS = 60_000;
 const ATTEMPT_KEY = "matchslot.direction-attempt.v1";
 
-/** The interface language decides the direction. English only until the Arabic release. */
+/** The interface language (lib/i18n) decides the direction: Arabic right to left, English left to right. */
 export function wantRtl(): boolean {
-  return false;
+  return isArabic;
 }
 
 export type DirectionState = { isRTL: boolean; want: boolean; attempt: { want: boolean; at: number } | null; now: number };

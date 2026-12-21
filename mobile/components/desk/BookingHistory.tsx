@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -109,7 +110,7 @@ function Entry({ e, all, tz, onChanged }: { e: LedgerEntry; all: LedgerEntry[]; 
             <Text variant="strong">{`Void your ${e.method ?? ""} payment of ${usd(e.amount_cents)} from ${timeIn(e.recorded_at, tz)}?`}</Text>
             <Text variant="caption">The payment stays in the history with a void under it. What the booking owes is recalculated by the server. A cash void comes out of your open drawer.</Text>
             <Text variant="caption" testID="void-reason-privacy">{PERMANENT_TEXT}</Text>
-            <TextInput value={reason} onChangeText={setReason} placeholder="Reason (required), e.g. charged twice; no customer names" accessibilityLabel="Reason for voiding this payment" maxLength={200}
+            <TextInput value={reason} onChangeText={setReason} placeholder={tr("Reason (required), e.g. charged twice; no customer names")} accessibilityLabel={tr("Reason for voiding this payment")} maxLength={200}
               style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} placeholderTextColor={color.muted} />
             <Button label="Yes, void this payment" busy={state.kind === "sending" || state.kind === "checking"} onPress={() => void send()} testID={`void-confirm-${e.entry_id}`} />
             <Button variant="quiet" label="Keep it" onPress={() => { setOpen(false); setState({ kind: "idle" }); }} />

@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { router } from "expo-router";
@@ -84,7 +85,7 @@ function UpNext({ row }: { row: { id: string; start_at: string; end_at: string |
   const at = new Date(row.start_at);
   // A+ (shared spec §5): the next booking is the same ticket as the confirmation and My bookings
   return (
-    <Pressable accessibilityRole="button" accessibilityHint="Opens the booking" testID="home-next-booking"
+    <Pressable accessibilityRole="button" accessibilityHint={tr("Opens the booking")} testID="home-next-booking"
                onPress={() => router.push({ pathname: "/booking/[id]", params: { id: row.id } })}
                style={({ pressed }) => [pressed && { opacity: 0.9 }]}>
       <Ticket date={formatInTimeZone(at, tz, "EEEE d MMMM")} start={hhmm(row.start_at, tz)} end={row.end_at ? hhmm(row.end_at, tz) : undefined}

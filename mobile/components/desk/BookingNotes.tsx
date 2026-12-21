@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { useRef, useState } from "react";
 import { TextInput, View, StyleSheet } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -58,8 +59,8 @@ export function BookingNotes({ bookingId, tz }: { bookingId: string; tz: string 
             {n.can_withdraw && n.body !== null ? <Button variant="secondary" label="Withdraw this note" busy={busy} onPress={() => void withdraw(n.note_id)} /> : null}
           </View>
         ))}
-        <TextInput value={text} onChangeText={(v) => { setText(v); setMsg(null); }} multiline maxLength={NOTE_MAX + 50} placeholder="Add a note for the staff (not seen by the player)"
-          accessibilityLabel="New staff note" style={st.input} placeholderTextColor={color.muted} />
+        <TextInput value={text} onChangeText={(v) => { setText(v); setMsg(null); }} multiline maxLength={NOTE_MAX + 50} placeholder={tr("Add a note for the staff (not seen by the player)")}
+          accessibilityLabel={tr("New staff note")} style={st.input} placeholderTextColor={color.muted} />
         <Text variant="caption" style={{ color: text.trim().length > NOTE_MAX ? color.danger : color.muted }}>{text.trim().length} / {NOTE_MAX} · a note can't be edited; add a new one to correct it</Text>
         {msg ? <Text variant="strong" accessibilityRole="alert">{msg}</Text> : null}
         <Button label="Add note" busy={busy} onPress={() => void add()} />

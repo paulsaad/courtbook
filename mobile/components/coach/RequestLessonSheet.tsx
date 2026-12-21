@@ -3,6 +3,7 @@
  * windows at the chosen club → optional note → Send. One attempt token per open sheet, so a double tap or a retry after a
  * lost answer is the same request on the server. The coach answers; nothing is booked or paid here.
  */
+import { tr } from "../../lib/i18n";
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -72,11 +73,11 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
-      <Pressable style={styles.scrim} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
+      <Pressable style={styles.scrim} onPress={close} accessibilityRole="button" accessibilityLabel={tr("Close")} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]} testID="request-sheet">
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{`Request a lesson with ${coachName}`}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
         {sent ? (
           <View style={styles.body}>
@@ -112,8 +113,8 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
             </> : null}
             {time ? <>
               <Text variant="label">Note for the coach (optional)</Text>
-              <TextInput value={note} onChangeText={setNote} multiline maxLength={NOTE_MAX + 50} placeholder="Your level, what you want to work on"
-                placeholderTextColor={color.booked} accessibilityLabel="Note for the coach" maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.input} testID="request-note" />
+              <TextInput value={note} onChangeText={setNote} multiline maxLength={NOTE_MAX + 50} placeholder={tr("Your level, what you want to work on")}
+                placeholderTextColor={color.booked} accessibilityLabel={tr("Note for the coach")} maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.input} testID="request-note" />
               {expires ? <Text variant="caption" testID="request-expiry">{`If ${coachName} doesn't answer by ${shortDate(expires.toLocaleDateString("en-CA", { timeZone: tz }))} ${hhmm(expires.toISOString(), tz)}, the request expires.`}</Text> : null}
               <Text variant="caption">Times are the club&apos;s local time. Nothing is paid in the app: you pay the coach directly. A court is not booked for you.</Text>
             </> : null}

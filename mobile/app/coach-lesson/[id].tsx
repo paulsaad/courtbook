@@ -1,3 +1,4 @@
+import { DISPLAY_LOCALE } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
@@ -56,10 +57,10 @@ export default function LessonDetail() {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: l.kind === "group" ? "Group lesson" : "Lesson" }} />
       <Card>
-        <Text variant="label">{new Date(l.start).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" })} · {hhmm(l.start, TZ)}–{hhmm(end, TZ)}</Text>
+        <Text variant="label">{new Date(l.start).toLocaleDateString(DISPLAY_LOCALE, { timeZone: TZ, weekday: "long", day: "numeric", month: "long" })} · {hhmm(l.start, TZ)}–{hhmm(end, TZ)}</Text>
         <Text>{sport(l.sport)} · {l.kind === "group" ? `Group, ${l.participants.length} of ${l.capacity}` : "Individual"}</Text>
         <Text variant="secondary">{l.place_name ?? l.place_text ?? "Place not set"}</Text>
-        {l.note ? <Text variant="caption">{l.note}</Text> : null}
+        {l.note ? <Text noTranslate variant="caption">{l.note}</Text> : null}
         {cancelled ? <Text style={{ color: color.danger }} testID="lesson-cancelled">Cancelled</Text> : null}
       </Card>
 

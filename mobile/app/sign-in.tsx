@@ -1,8 +1,9 @@
+import { tr } from "../lib/i18n";
 import { GoogleMark } from "../components/GoogleMark";
 import { BrandLogo } from "../components/Brand";
 import { useEffect, useState } from "react";
 import { sendCodeError, verifyCodeError } from "@shared/authText";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { KeyboardAware } from "../components/KeyboardAware";
 import { router, useLocalSearchParams } from "expo-router";
 import { LEGAL_PAGES, openLegalPage } from "../lib/legal";
@@ -19,7 +20,7 @@ import { CODE_MAX, cleanCode, codeReady } from "../lib/otpCode";
 import { safeReturnPath } from "../lib/safeReturn";
 import { AUTH_RETURN_TEXT, readAuthReturn } from "../lib/authReturn";
 import { diagnose } from "../lib/diagnostics";
-import { AlertText } from "../components/Text";
+import { AlertText, PlainText as Text } from "../components/Text";
 import { captureAfterApple } from "../lib/appleTokenCapture";
 
 type Stage = "email" | "code";
@@ -165,7 +166,7 @@ export default function SignIn() {
         />
       )}
 
-      <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" style={[styles.secondary, styles.google, busy && styles.disabled]} onPress={google} disabled={busy}>
+      <Pressable accessibilityRole="button" accessibilityLabel={tr("Continue with Google")} style={[styles.secondary, styles.google, busy && styles.disabled]} onPress={google} disabled={busy}>
         <GoogleMark />
         <Text style={styles.secondaryText}>Continue with Google</Text>
       </Pressable>
@@ -180,9 +181,9 @@ export default function SignIn() {
         <>
           <TextInput
             testID="email"
-            accessibilityLabel="Email address"
+            accessibilityLabel={tr("Email address")}
             style={styles.input}
-            placeholder="you@example.com"
+            placeholder={tr("you@example.com")}
             placeholderTextColor="#9a9a9a"
             value={email}
             onChangeText={setEmail}
@@ -207,7 +208,7 @@ export default function SignIn() {
           <Text style={styles.muted}>We sent a code to {email.trim()}. Type it here to sign in.</Text>
           <TextInput
             testID="code"
-            accessibilityLabel="Code from the email"
+            accessibilityLabel={tr("Code from the email")}
             style={styles.input}
             placeholder="12345678"
             placeholderTextColor="#9a9a9a"
@@ -302,10 +303,10 @@ function PasswordSignIn({ mode, onDone }: { mode: Exclude<PasswordSignInMode, "o
       {!staging && <Text style={styles.muted}>{PASSWORD_HELP}</Text>}
       <TextInput testID="staging-email" accessibilityLabel={staging ? "Test account email" : "Email address for password sign-in"} style={styles.input}
         value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"
-        textContentType="username" autoComplete="email" placeholder={staging ? "test email" : "Email"} placeholderTextColor="#9a9a9a" />
+        textContentType="username" autoComplete="email" placeholder={tr(staging ? "test email" : "Email")} placeholderTextColor="#9a9a9a" />
       <TextInput testID="staging-password" accessibilityLabel={staging ? "Test account password" : "Password"} style={styles.input}
         value={password} onChangeText={setPassword} secureTextEntry textContentType="password" autoComplete="current-password"
-        autoCapitalize="none" autoCorrect={false} placeholder={staging ? "password" : "Password"} placeholderTextColor="#9a9a9a" onSubmitEditing={go} />
+        autoCapitalize="none" autoCorrect={false} placeholder={tr(staging ? "password" : "Password")} placeholderTextColor="#9a9a9a" onSubmitEditing={go} />
       <Pressable testID="staging-sign-in" accessibilityRole="button" accessibilityState={{ disabled: busy || !ready }}
         style={[styles.secondary, (busy || !ready) && styles.disabled]} onPress={go} disabled={busy || !ready}>
         <Text style={styles.secondaryText}>{staging ? "Sign in to the test account" : "Sign in"}</Text>

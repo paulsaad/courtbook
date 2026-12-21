@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useWindowInsets } from "../../lib/insets";
 import { formatInTimeZone } from "date-fns-tz";
@@ -23,11 +24,11 @@ export function BookingPicker({ visible, sport, onPick, onClose }: { visible: bo
   const rows = (agenda.data ?? []).filter((r) => r.kind === "booking" && r.status === "confirmed" && new Date(r.start_at).getTime() > now);
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel={tr("Close")} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]}>
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header">Link a booking</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
         <Text variant="secondary" style={styles.intro}>{`Your upcoming ${sportLabel(sport).toLowerCase()} bookings. The game moves to the booking's time and court.`}</Text>
         <ScrollView>

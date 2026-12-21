@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
@@ -25,7 +26,7 @@ export function GameCard({ row, onPress, now, label: forced }: { row: OpenGameRo
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={forced ? `${c.a11y}, ${forced}` : c.a11y}
-      accessibilityHint="Opens the game"
+      accessibilityHint={tr("Opens the game")}
       onPress={onPress}
       testID={`game-card-${row.match_id}`}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}

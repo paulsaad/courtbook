@@ -1,0 +1,134 @@
+import { Children, isValidElement, type ReactNode } from "react";
+import * as SecureStore from "expo-secure-store";
+import { getLocales } from "expo-localization";
+import AR from "./ar.json";
+
+/**
+ * Interface language (Paul, 21 Dec: an Arabic interface is required for the public launch).
+ *
+ * The language is decided ONCE, when the app starts, and never changes while it runs: switching language stores the
+ * choice and restarts the app (lib/direction.ts), because the screen direction itself can only change on a restart.
+ * So every string can be translated where it is drawn, with no re-render machinery:
+ *  - the English text is the key; the Arabic catalogue (lib/i18n/ar.json) maps it to Arabic;
+ *  - a key may hold numbered gaps, "{0} players", filled from the matching parts of the drawn text;
+ *  - anything without an Arabic entry is shown in English (never blank, never a key);
+ *  - user content (names, chat messages, notes, bios) is drawn with `noTranslate` and never looked up.
+ * Choice: the person's own choice (Profile → Language) wins; without one, the phone's first language decides.
+ */
+export type Lang = "en" | "ar";
+export const LANGUAGE_KEY = "matchslot.language.v1";
+
+export type LangDeps = { read: () => string | null; phone: () => string | null };
+const liveDeps: LangDeps = {
+  read: () => { try { return SecureStore.getItem(LANGUAGE_KEY); } catch { return null; } },
+  phone: () => { try { return getLocales()[0]?.languageCode ?? null; } catch { return null; } },
+};
+
+/** The person's stored choice, if it is a language the app has. */
+export function storedLanguage(d: LangDeps = liveDeps): Lang | null {
+  const v = d.read();
+  return v === "en" || v === "ar" ? v : null;
+}
+
+export function resolveLanguage(d: LangDeps = liveDeps): Lang {
+  return storedLanguage(d) ?? (d.phone() === "ar" ? "ar" : "en");
+}
+
+export const LANG: Lang = resolveLanguage();
+export const isArabic = LANG === "ar";
+
+/** Locale for dates shown to people: Arabic month and day names with Western digits (as written in Lebanon). */
+export const DISPLAY_LOCALE = isArabic ? "ar-LB-u-nu-latn" : "en-GB";
+
+/** Words that may be translated one by one inside a date; everything else only as a whole entry. */
+export const CALENDAR: ReadonlySet<string> = new Set([
+  "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  "January", "February", "March", "April", "June", "July", "August", "September", "October", "November", "December",
+  "Today", "Tomorrow", "Yesterday", "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa",
+]);
+
+// ---- lookup ----------------------------------------------------------------------------------------------------------
+
+type Catalogue = Record<string, string>;
+type Pattern = { re: RegExp; ar: string; order: string[] };
+
+export function makeTranslator(cat: Catalogue) {
+  const exact = new Map<string, string>();
+  const patterns: Pattern[] = [];
+  for (const [en, ar] of Object.entries(cat)) {
+    if (!ar) continue;
+    if (/\{\d+\}/.test(en)) {
+      const literal = en.replace(/\{\d+\}/g, "");
+      if (!/[A-Za-z]{2}/.test(literal)) continue;   // "{0} · {1}" alone would capture anything
+      const order: string[] = [];
+      // plain numbered groups (no named groups: kept to the oldest regular-expression features every engine has)
+      const src = en.split(/(\{\d+\})/).map((p) => {
+        if (/^\{\d+\}$/.test(p)) { order.push(p.slice(1, -1)); return "([\\s\\S]+?)"; }
+        return p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }).join("");
+      patterns.push({ re: new RegExp(`^${src}$`), ar, order });
+    } else exact.set(en, ar);
+  }
+  // the longest literal first: "{0} players waiting" before "{0} players"
+  patterns.sort((a, b) => b.re.source.length - a.re.source.length);
+  const cache = new Map<string, string>();
+
+  function word(s: string): string | undefined { return exact.get(s); }
+  /** Day and month names inside a date ("Sat 12 Dec", "December 2026"): each such word on its own, digits kept. */
+  function calendar(s: string): string | undefined {
+    let hit = false;
+    const out = s.replace(/[A-Za-z]+/g, (w) => { const a = CALENDAR.has(w) ? exact.get(w) : undefined; if (a) { hit = true; return a; } return w; });
+    return hit && !/[A-Za-z]{2}/.test(out.replace(/\b(am|pm)\b/gi, "")) ? out : undefined;
+  }
+
+  function translate(s: string): string {
+    const lead = /^\s*/.exec(s)![0];
+    const trail = /\s*$/.exec(s)![0];
+    const core = s.slice(lead.length, s.length - trail.length);
+    if (!core || !/[A-Za-z]/.test(core)) return s;
+    const hit = cache.get(core);
+    if (hit !== undefined) return lead + hit + trail;
+    let out = word(core);
+    if (out === undefined) {
+      for (const p of patterns) {
+        const m = p.re.exec(core);
+        if (!m) continue;
+        const g: Record<string, string> = {};
+        p.order.forEach((n, k) => { g[n] = m[k + 1] ?? ""; });
+        // a gap's own words are translated when they are a whole entry (a day name, a sport, a status)
+        out = p.ar.replace(/\{(\d+)\}/g, (_, i: string) => { const v = g[i] ?? ""; return word(v.trim()) ?? calendar(v) ?? v; });
+        break;
+      }
+    }
+    if (out === undefined) out = calendar(core) ?? core;
+    if (cache.size > 2000) cache.clear();
+    cache.set(core, out);
+    return lead + out + trail;
+  }
+  return { translate, word, size: exact.size + patterns.length };
+}
+
+const active = isArabic ? makeTranslator(AR as Catalogue) : null;
+
+/** The Arabic for this interface text, or the text itself (English, or no entry yet). */
+export function tr(s: string): string {
+  return active ? active.translate(s) : s;
+}
+
+/**
+ * Children of a Text, translated: a run of plain strings and numbers ("Week of ", date) is joined and looked up as
+ * one sentence ("Week of {0}"), so word order can change; with nested elements, each string part on its own.
+ */
+export function trChildren(children: ReactNode): ReactNode {
+  if (!active) return children;
+  if (typeof children === "string") return tr(children);
+  if (!Array.isArray(children)) return children;
+  const flat = Children.toArray(children);
+  if (flat.every((c) => typeof c === "string" || typeof c === "number")) {
+    const joined = flat.join("");
+    const t = tr(joined);
+    if (t !== joined) return t;
+  }
+  return Children.map(children, (c) => (typeof c === "string" ? tr(c) : isValidElement(c) ? c : c));
+}

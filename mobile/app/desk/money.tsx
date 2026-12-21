@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useEffect, useRef, useState } from "react";
 import { useToday } from "../../lib/days";
@@ -260,7 +261,7 @@ function PaySheet({ row, pending, blocked, tz, scope, onClose, onChanged }: { ro
             <Chip label="Cash" selected={method === "cash"} onPress={() => setMethod("cash")} role="radio" />
             <Chip label="Card" selected={method === "card"} onPress={() => setMethod("card")} role="radio" />
           </View>
-          <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" accessibilityLabel="Amount in US dollars" placeholder="Amount, e.g. 40.00" style={input} placeholderTextColor={color.muted} editable={!busy} />
+          <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" accessibilityLabel={tr("Amount in US dollars")} placeholder={tr("Amount, e.g. 40.00")} style={input} placeholderTextColor={color.muted} editable={!busy} />
           {amount && cents === null ? <Text variant="caption" style={{ color: color.danger }}>Enter dollars and cents, e.g. 40 or 40.50.</Text> : null}
           <Text variant="caption">{method === "card" ? "Take the card on the club's own machine first. MatchSlot never charges a card." : "Cash goes into your open drawer."}</Text>
           <Button label={cents ? `Record ${usd(cents)} ${method}` : "Record"} disabled={!cents} busy={busy} testID="money-record"
@@ -321,8 +322,8 @@ function Drawer({ state, onChanged, refetch }: { state: Read<CashSession | null>
         <>
           <Text variant="secondary">Open since {timeIn(s.opened_at, club.timezone)} · float {usd(s.float_cents)} · cash recorded into it {usd(s.cash_in_cents)}</Text>
           <Text variant="caption">Count the cash in the drawer and enter it. The server compares your count with what it expects and tells you the difference; the expected figure is shown after closing, in Daily close by staff.</Text>
-          <TextInput value={counted} onChangeText={setCounted} keyboardType="decimal-pad" accessibilityLabel="Cash counted in the drawer, in US dollars" placeholder="Cash counted, e.g. 140.00" style={input} placeholderTextColor={color.muted} />
-          <TextInput value={note} onChangeText={setNote} accessibilityLabel="Note if the count differs" placeholder="How much and why (needed if the count differs); no customer names" style={[input, { fontSize: 16 }]} placeholderTextColor={color.muted} />
+          <TextInput value={counted} onChangeText={setCounted} keyboardType="decimal-pad" accessibilityLabel={tr("Cash counted in the drawer, in US dollars")} placeholder={tr("Cash counted, e.g. 140.00")} style={input} placeholderTextColor={color.muted} />
+          <TextInput value={note} onChangeText={setNote} accessibilityLabel={tr("Note if the count differs")} placeholder={tr("How much and why (needed if the count differs); no customer names")} style={[input, { fontSize: 16 }]} placeholderTextColor={color.muted} />
           <Text variant="caption" testID="drawer-note-privacy">{PERMANENT_TEXT}</Text>
           {confirmClose ? (
             <>
@@ -336,7 +337,7 @@ function Drawer({ state, onChanged, refetch }: { state: Read<CashSession | null>
       ) : (
         <>
           <Text variant="secondary">Closed. Cash payments need your drawer open; card payments don't.</Text>
-          <TextInput value={float} onChangeText={setFloat} keyboardType="decimal-pad" accessibilityLabel="Starting float in US dollars" placeholder="Float, e.g. 50" style={input} placeholderTextColor={color.muted} />
+          <TextInput value={float} onChangeText={setFloat} keyboardType="decimal-pad" accessibilityLabel={tr("Starting float in US dollars")} placeholder={tr("Float, e.g. 50")} style={input} placeholderTextColor={color.muted} />
           <Button variant="secondary" label="Open my drawer" busy={busy} onPress={() => void open()} testID="drawer-open" />
         </>
       )}

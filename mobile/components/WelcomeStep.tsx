@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useState } from "react";
 import { useCoverShown } from "../lib/a11yCover";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -64,8 +65,8 @@ function WelcomeForm({ userId, email }: { userId: string; email: string | null }
             Skip it and start browsing now. A name is only needed when you join, post or chat, and you can add everything later in Profile.
           </Text>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Your name</Text>
-          <TextInput value={name} onChangeText={setName} placeholder="First name or nickname" placeholderTextColor={color.booked} style={styles.input}
-                     accessibilityLabel="Your name, optional" autoComplete="name" textContentType="name" maxLength={60} testID="welcome-name" />
+          <TextInput value={name} onChangeText={setName} placeholder={tr("First name or nickname")} placeholderTextColor={color.booked} style={styles.input}
+                     accessibilityLabel={tr("Your name, optional")} autoComplete="name" textContentType="name" maxLength={60} testID="welcome-name" />
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} variant="caption">Clubs see it on your bookings; players see it in games.</Text>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>What do you play? <Text style={styles.optional}>Optional</Text></Text>
           <View style={styles.chips}>

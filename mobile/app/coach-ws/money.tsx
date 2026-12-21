@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
@@ -52,7 +53,7 @@ export default function Money() {
             <Text testID="money-unpaid" style={{ color: rev.data.unpaid_cents ? color.danger : color.ink }}>{`Still owed ${usd(rev.data.unpaid_cents)}${rev.data.unpaid_count ? ` · ${rev.data.unpaid_count} ${rev.data.unpaid_count === 1 ? "payment" : "payments"}` : ""}`}</Text>
             <Text variant="caption">{rev.data.lessons} lesson{rev.data.lessons === 1 ? "" : "s"}, cancelled lessons not counted. Figures from MatchSlot&apos;s records of what you entered.</Text>
             {rev.data.by_day.length > 1 ? (
-              <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 3, height: 90, marginTop: space.sm }} accessibilityLabel="Earned by day" testID="money-chart">
+              <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 3, height: 90, marginTop: space.sm }} accessibilityLabel={tr("Earned by day")} testID="money-chart">
                 {rev.data.by_day.map((d) => (
                   <View key={d.day} style={{ flex: 1, height: `${Math.max(3, (d.earned_cents / max) * 100)}%`, backgroundColor: color.line, justifyContent: "flex-end" }}>
                     <View style={{ height: `${d.earned_cents ? (d.paid_cents / d.earned_cents) * 100 : 0}%`, backgroundColor: color.cedar }} />

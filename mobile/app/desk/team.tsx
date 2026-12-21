@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Alert, Platform, RefreshControl, ScrollView, Share, TextInput, View } from "react-native";
@@ -100,7 +101,7 @@ function Team() {
             <Chip label="Manager" selected={role === "manager"} onPress={() => setRole("manager")} role="radio" />
           </View>
         ) : <Text variant="secondary">You can invite receptionists.</Text>}
-        <TextInput value={note} onChangeText={setNote} maxLength={80} accessibilityLabel="Who the invitation is for" placeholder="Who it is for, e.g. Rita, weekend desk" placeholderTextColor={color.muted}
+        <TextInput value={note} onChangeText={setNote} maxLength={80} accessibilityLabel={tr("Who the invitation is for")} placeholder={tr("Who it is for, e.g. Rita, weekend desk")} placeholderTextColor={color.muted}
           style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} />
         <Text variant="caption">Write a name you will recognise, not a phone number or e-mail.</Text>
         <Button label={`Make an invitation link (${RANK_LABEL[owner ? role : "receptionist"].toLowerCase()})`} busy={busy === "invite"} onPress={() => void invite()} testID="team-invite" />

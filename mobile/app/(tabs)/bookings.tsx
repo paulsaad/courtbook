@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { ProposalsBanner } from "../../components/ProposalsBanner";
 import { useMinuteTick } from "../../lib/days";
 import { useState } from "react";
@@ -78,7 +79,7 @@ export default function Bookings() {
       <PendingReservationBanner />
       <ProposalsBanner />
       <Segmented options={[{ key: "upcoming", label: "Upcoming" }, { key: "past", label: "Past and cancelled" }]} value={view} onChange={setView} />
-      <View style={styles.filters} accessibilityRole="radiogroup" accessibilityLabel="Show">
+      <View style={styles.filters} accessibilityRole="radiogroup" accessibilityLabel={tr("Show")}>
         {([["all", "All"], ["booking", "Courts"], ["match", "Games"]] as const).map(([k, label]) => (
           <Chip key={k} label={label} role="radio" selected={filter === k} onPress={() => setFilter(k)} testID={`filter-${k}`} />
         ))}

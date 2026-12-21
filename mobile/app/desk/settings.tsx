@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
@@ -138,7 +139,7 @@ function Publish({ state, missing, onDone }: { state: string; missing: number; o
         </>
       ) : hiding ? (
         <>
-          <Field label="Why are you hiding the club?" value={reason} onChangeText={setReason} maxLength={200} placeholder="Closed for renovation" testID="publish-reason" />
+          <Field label="Why are you hiding the club?" value={reason} onChangeText={setReason} maxLength={200} placeholder={tr("Closed for renovation")} testID="publish-reason" />
           <Button variant="secondary" label="Hide the club from players" busy={busy} disabled={reason.trim().length < 3} onPress={() => void go(false)} testID="publish-off" />
           <Text variant="caption">Bookings already made stay valid. You can publish again later.</Text>
         </>

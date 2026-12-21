@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { readHours, readOfferings, readQualifications, usd } from "../../lib/coach/contract";
 import { useState, type ReactNode } from "react";
 import { ReportFlagButton, ReportRow } from "../../components/ReportRow";
@@ -89,10 +90,10 @@ export default function Coach() {
           <Text style={styles.price}>{priceLine(card.price_usd)}</Text>
         </View>
         <Text variant="secondary">{[sportsText, levelsLine(card.levels)].filter(Boolean).join(" · ")}</Text>
-        {card.bio ? <Text>{card.bio}</Text> : null}
+        {card.bio ? <Text noTranslate>{card.bio}</Text> : null}
 
         {card.clubs.length > 1 ? (
-          <View style={styles.clubs} accessibilityLabel="Club">
+          <View style={styles.clubs} accessibilityLabel={tr("Club")}>
             {card.clubs.map((c) => <Chip key={c.id} label={c.name} selected={c.id === club?.id} onPress={() => setChosen(c.id)} testID={`coach-club-${c.id}`} />)}
           </View>
         ) : null}
