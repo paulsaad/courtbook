@@ -140,17 +140,17 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
             {rows.length === 0 ? <Empty title="No bookings" /> : (
               <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Every booking of the day">
                 <table className="w-full min-w-[640px] text-sm">
-                  <thead><tr className="border-b border-grid text-left text-muted"><th className="py-2 pr-3 font-medium">Time</th><th className="pr-3 font-medium">Court</th><th className="pr-3 font-medium">Customer</th><th className="pr-3 font-medium">Status</th><th className="pr-3 text-right font-medium">Owes</th><th className="pr-3 text-right font-medium">Paid</th><th className="text-right font-medium">Balance</th></tr></thead>
+                  <thead><tr className="border-b border-grid text-start text-muted"><th className="py-2 pe-3 font-medium">Time</th><th className="pe-3 font-medium">Court</th><th className="pe-3 font-medium">Customer</th><th className="pe-3 font-medium">Status</th><th className="pe-3 text-end font-medium">Owes</th><th className="pe-3 text-end font-medium">Paid</th><th className="text-end font-medium">Balance</th></tr></thead>
                   <tbody>
                     {rows.map((x) => (
                       <tr key={x.booking_id} className="border-b border-grid/60">
-                        <td className="py-2 pr-3 tabular-nums">{hhmm(x.start_at, club.timezone)}–{hhmm(x.end_at, club.timezone)}</td>
-                        <td className="pr-3">{x.court}</td>
-                        <td className="pr-3"><Link href={`${nav(day)}&b=${x.booking_id}`} className="underline-offset-2 hover:underline" aria-label={`Money entries for ${x.customer ?? "this booking"}`}>{x.customer ?? "-"}</Link></td>
-                        <td className="pr-3">{x.status === "no_show" ? "No-show" : x.status === "cancelled" ? "Cancelled" : x.played ? "Played" : "Booked"}{x.paid_online ? " · paid online" : ""}</td>
-                        <td className="pr-3 text-right tabular-nums">{money(x.due_cents)}</td>
-                        <td className="pr-3 text-right tabular-nums">{money(x.paid_cents - x.refunded_cents)}</td>
-                        <td className={`text-right tabular-nums ${x.outstanding_cents > 0 ? "font-semibold text-sand-deep" : x.refund_due_cents > 0 ? "font-semibold text-cedar" : ""}`}>
+                        <td className="py-2 pe-3 tabular-nums">{hhmm(x.start_at, club.timezone)}–{hhmm(x.end_at, club.timezone)}</td>
+                        <td className="pe-3">{x.court}</td>
+                        <td className="pe-3"><Link href={`${nav(day)}&b=${x.booking_id}`} className="underline-offset-2 hover:underline" aria-label={`Money entries for ${x.customer ?? "this booking"}`}>{x.customer ?? "-"}</Link></td>
+                        <td className="pe-3">{x.status === "no_show" ? "No-show" : x.status === "cancelled" ? "Cancelled" : x.played ? "Played" : "Booked"}{x.paid_online ? " · paid online" : ""}</td>
+                        <td className="pe-3 text-end tabular-nums">{money(x.due_cents)}</td>
+                        <td className="pe-3 text-end tabular-nums">{money(x.paid_cents - x.refunded_cents)}</td>
+                        <td className={`text-end tabular-nums ${x.outstanding_cents > 0 ? "font-semibold text-sand-deep" : x.refund_due_cents > 0 ? "font-semibold text-cedar" : ""}`}>
                           {x.outstanding_cents > 0 ? `${upcoming(x) ? "to collect" : "owes"} ${money(x.outstanding_cents)}` : x.refund_due_cents > 0 ? `refund ${money(x.refund_due_cents)}` : "settled"}
                         </td>
                       </tr>
@@ -174,19 +174,19 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
                   <section key={x.profile_id ?? "none"} aria-label={x.name ?? "No recorded person"} className="rounded-xl border border-grid p-3">
                     <h3 className="text-sm font-semibold">{x.name ?? "No recorded person"}{x.role ? ` · ${x.role}` : ""}{x.current_member ? "" : " · no longer at the club"}</h3>
                     <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 text-sm tabular-nums">
-                      <dt>Cash taken</dt><dd className="text-right">{money(x.cash_cents)}</dd>
-                      <dt>Card taken</dt><dd className="text-right">{money(x.card_cents)}</dd>
-                      {x.voids_cents !== 0 && <><dt>Corrections (voids)</dt><dd className="text-right">{money(x.voids_cents)}</dd></>}
-                      {x.refunds_cents !== 0 && <><dt>Refunds given{x.refunds_cash_cents ? ` (cash ${money(x.refunds_cash_cents)})` : ""}</dt><dd className="text-right">{money(x.refunds_cents)}</dd></>}
-                      {x.waivers_cents !== 0 && <><dt>Waived</dt><dd className="text-right">{money(x.waivers_cents)}</dd></>}
-                      {x.adjustments_cents !== 0 && <><dt>Adjustments</dt><dd className="text-right">{money(x.adjustments_cents)}</dd></>}
-                      <dt>Entries</dt><dd className="text-right">{x.entries}</dd>
-                      <dt>Drawers{x.drawers_open ? ` (${x.drawers_open} still open)` : ""}</dt><dd className="text-right">{x.drawers}</dd>
-                      {x.drawers > 0 && <><dt>Starting float</dt><dd className="text-right">{money(x.float_cents)}</dd></>}
-                      {x.expected_cents !== null && <><dt>Cash expected in the drawer</dt><dd className="text-right">{money(x.expected_cents)}</dd></>}
-                      {x.counted_cents !== null ? <><dt>Cash counted at close</dt><dd className="text-right">{money(x.counted_cents)}</dd></>
-                        : x.drawers_open > 0 ? <><dt>Cash counted</dt><dd className="text-right">not closed yet</dd></> : null}
-                      {x.difference_cents !== null && <><dt>Difference</dt><dd className={`text-right ${x.difference_cents !== 0 ? "font-semibold text-danger" : ""}`}>{x.difference_cents > 0 ? "+" : ""}{money(x.difference_cents)}</dd></>}
+                      <dt>Cash taken</dt><dd className="text-end">{money(x.cash_cents)}</dd>
+                      <dt>Card taken</dt><dd className="text-end">{money(x.card_cents)}</dd>
+                      {x.voids_cents !== 0 && <><dt>Corrections (voids)</dt><dd className="text-end">{money(x.voids_cents)}</dd></>}
+                      {x.refunds_cents !== 0 && <><dt>Refunds given{x.refunds_cash_cents ? ` (cash ${money(x.refunds_cash_cents)})` : ""}</dt><dd className="text-end">{money(x.refunds_cents)}</dd></>}
+                      {x.waivers_cents !== 0 && <><dt>Waived</dt><dd className="text-end">{money(x.waivers_cents)}</dd></>}
+                      {x.adjustments_cents !== 0 && <><dt>Adjustments</dt><dd className="text-end">{money(x.adjustments_cents)}</dd></>}
+                      <dt>Entries</dt><dd className="text-end">{x.entries}</dd>
+                      <dt>Drawers{x.drawers_open ? ` (${x.drawers_open} still open)` : ""}</dt><dd className="text-end">{x.drawers}</dd>
+                      {x.drawers > 0 && <><dt>Starting float</dt><dd className="text-end">{money(x.float_cents)}</dd></>}
+                      {x.expected_cents !== null && <><dt>Cash expected in the drawer</dt><dd className="text-end">{money(x.expected_cents)}</dd></>}
+                      {x.counted_cents !== null ? <><dt>Cash counted at close</dt><dd className="text-end">{money(x.counted_cents)}</dd></>
+                        : x.drawers_open > 0 ? <><dt>Cash counted</dt><dd className="text-end">not closed yet</dd></> : null}
+                      {x.difference_cents !== null && <><dt>Difference</dt><dd className={`text-end ${x.difference_cents !== 0 ? "font-semibold text-danger" : ""}`}>{x.difference_cents > 0 ? "+" : ""}{money(x.difference_cents)}</dd></>}
                     </dl>
                     {x.difference_notes && <p className="mt-1 text-sm text-muted">Explanation: {x.difference_notes}</p>}
                   </section>

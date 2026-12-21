@@ -89,7 +89,7 @@ function LessonCard({ l, d, clientName }: { l: Lesson & { start: Date; end: Date
   const sb = createClient;
   return (
     <article className={`card flex flex-col gap-2 p-4 ${l.status === "cancelled" ? "opacity-60" : ""}`} data-testid="lesson-card">
-      <button type="button" className="flex flex-wrap items-baseline gap-x-3 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="flex flex-wrap items-baseline gap-x-3 text-start" aria-expanded={open} onClick={() => setOpen(!open)}>
         <b>{fmtTime(l.start)}–{fmtTime(l.end)}</b>
         <span>{d.sports.find((s) => s.code === l.sport)?.name ?? l.sport} · {l.kind === "group" ? `Group ${inside.length}/${l.capacity}` : clientName.get(inside[0]?.client_id ?? "") ?? "Individual"}</span>
         {place && <span className="text-sm text-muted">{place}</span>}
@@ -131,7 +131,7 @@ function ParticipantRow({ p, name, lesson, past }: { p: Participant; name: strin
     <li className="flex flex-col gap-1 rounded-xl border border-grid p-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <b>{name}</b><span>{usd(p.price_usd)}</span><span className="text-muted">{paidLabel(Number(p.price_usd), Number(p.paid_usd))}</span>
-        {past && <label className="ml-auto flex items-center gap-1"><input type="checkbox" checked={!!p.attended} disabled={busy}
+        {past && <label className="ms-auto flex items-center gap-1"><input type="checkbox" checked={!!p.attended} disabled={busy}
           onChange={(e) => run(() => createClient().rpc("set_lesson_attendance", { p_participant: p.id, p_attended: e.target.checked }))} /> Came</label>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -303,7 +303,7 @@ function Profile({ d }: { d: WsData }) {
           <button type="button" className="text-xs underline" onClick={() => setHours(hours.filter((_, j) => j !== i))}>Remove</button></div>)}
         <div className="flex gap-2"><button type="button" className={ghost} onClick={() => setHours([...hours, { weekday: 0, start: "16:00", end: "20:00" }])}>Add a time range</button>
           <button type="button" className={primary} disabled={busy} onClick={() => run(() => createClient().rpc("set_coach_hours", { p_weekly: hours }), "Hours saved.")}>Save hours</button></div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-grid pt-2"><label className="text-sm">Day off<input type="date" className={`${input} ml-2`} value={off} onChange={(e) => setOff(e.target.value)} /></label>
+        <div className="flex flex-wrap items-center gap-2 border-t border-grid pt-2"><label className="text-sm">Day off<input type="date" className={`${input} ms-2`} value={off} onChange={(e) => setOff(e.target.value)} /></label>
           <button type="button" className={ghost} disabled={!off || busy} onClick={() => run(() => createClient().rpc("set_coach_day", { p_date: off, p_available: false, p_start: null, p_end: null }), "Day off saved.")}>Mark as day off</button></div>
         {d.excs.length > 0 && <ul className="text-sm text-muted">{d.excs.map((x) => <li key={x.id}>{x.date}: {x.available ? "extra hours" : "day off"} <button type="button" className="underline" onClick={() => run(() => createClient().rpc("set_coach_day", { p_date: x.date, p_available: null, p_start: null, p_end: null }))}>Undo</button></li>)}</ul>}
       </section>

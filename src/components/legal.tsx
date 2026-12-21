@@ -17,7 +17,7 @@ const PENDING_LABEL: Record<PendingKind, string> = {
 export function Pending({ kind, children }: { kind: PendingKind; children: React.ReactNode }) {
   return (
     <mark data-pending={kind} className="rounded bg-amber-100 px-1 text-ink">
-      <span className="mr-1 text-xs font-bold uppercase tracking-wide text-amber-800">[{PENDING_LABEL[kind]}]</span>
+      <span className="me-1 text-xs font-bold uppercase tracking-wide text-amber-800">[{PENDING_LABEL[kind]}]</span>
       {children}
     </mark>
   );

@@ -137,11 +137,11 @@ function ReportCard({ r, blocks, st, photos = false }: { r: Report; blocks?: num
     <article className="rounded-2xl border border-grid bg-white p-4 text-sm" aria-label={`Report ${KINDS[r.target_kind]} ${REASONS[r.reason] ?? r.reason}`}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="font-medium">{KINDS[r.target_kind]} · {REASONS[r.reason] ?? r.reason}</h2>
-        <span className="text-xs text-muted">{st?.legal_hold && <span className="mr-2 rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">legal hold</span>}{when(r.created_at)}</span>
+        <span className="text-xs text-muted">{st?.legal_hold && <span className="me-2 rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">legal hold</span>}{when(r.created_at)}</span>
       </div>
       <p className="mt-1 text-muted">
         Reported by {r.reporter_name ?? "a player"}
-        {r.profile_id && <> · about <span className="text-ink">{r.reported_name ?? "a player"}</span>{r.reported_suspended && <span className="ml-1 rounded bg-red-50 px-1.5 py-0.5 text-xs text-danger">suspended</span>}{r.reports_against > 1 && <> · {r.reports_against} reports in total</>}{!!blocks && <> · blocked by {blocks} player{blocks > 1 ? "s" : ""}</>}</>}
+        {r.profile_id && <> · about <span className="text-ink">{r.reported_name ?? "a player"}</span>{r.reported_suspended && <span className="ms-1 rounded bg-red-50 px-1.5 py-0.5 text-xs text-danger">suspended</span>}{r.reports_against > 1 && <> · {r.reports_against} reports in total</>}{!!blocks && <> · blocked by {blocks} player{blocks > 1 ? "s" : ""}</>}</>}
       </p>
       {r.target_kind === "feedback" ? (
         <>
@@ -150,7 +150,7 @@ function ReportCard({ r, blocks, st, photos = false }: { r: Report; blocks?: num
         </>
       ) : r.note && <p className="mt-2"><span className="text-muted">Their note: </span>{r.note}</p>}
       {r.snapshot != null && r.target_kind !== "feedback" && (
-        <blockquote className="mt-2 rounded-lg border-l-4 border-grid bg-paper px-3 py-2">
+        <blockquote className="mt-2 rounded-lg border-s-4 border-grid bg-paper px-3 py-2">
           <div className="text-xs text-muted">{r.target_kind === "message" || r.target_kind === "lesson_message" ? "The message, as reported" : "As reported"}{r.message_deleted && " · since deleted"}</div>
           <div className="whitespace-pre-wrap break-words">{r.snapshot}</div>
         </blockquote>

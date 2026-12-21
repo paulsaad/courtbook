@@ -26,7 +26,7 @@ export default function PrivacyPage() {
     >
       <Section id="collect" title="What we collect and why">
         <h3 className="font-semibold">Your account</h3>
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li><b>Email address</b>, to sign you in. You sign in with a code we email you, with Google, or with Apple on iPhone.
             If you use Google or Apple, our sign-in service keeps the details they send for that sign-in, such as your
             email address and, from Google, your name. We never receive a password from you.</li>
@@ -51,7 +51,7 @@ export default function PrivacyPage() {
         </ul>
 
         <h3 className="mt-2 font-semibold">Bookings and payments</h3>
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>For each booking: the club, court, date and time, price, how it was made, and whether it was kept,
             cancelled or missed.</li>
           <li>Notes a club&apos;s staff write about a booking (for example “paid half by phone”). Only that club&apos;s staff see
@@ -63,7 +63,7 @@ export default function PrivacyPage() {
         </ul>
 
         <h3 className="mt-2 font-semibold">Games and chat</h3>
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>Games you post or join: the club, time, level range, your note, join requests and who took part.</li>
           <li>Messages you send in a game’s chat. A message you delete is removed for everyone; if someone had already
             reported it, the report keeps its copy until that copy is cleared (see “How long we keep it”). You can also
@@ -71,7 +71,7 @@ export default function PrivacyPage() {
         </ul>
 
         <h3 className="mt-2 font-semibold">Safety and support</h3>
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>Players you block.</li>
           <li>Reports you make about a message, a game, a player, a coach or a club, with a copy of what was reported, and the problems and
             suggestions you send us from the app.</li>
@@ -80,7 +80,7 @@ export default function PrivacyPage() {
         </ul>
 
         <h3 className="mt-2 font-semibold">Coaches and club staff</h3>
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>If you are a coach: your coach profile, including the price, description and WhatsApp number you choose to
             show to signed-in players.</li>
           <li>If you apply to be listed as an independent coach: your application (sports, levels, town, description,
@@ -106,7 +106,7 @@ export default function PrivacyPage() {
         </ul>
 
         <h3 className="mt-2 font-semibold">If you register a club</h3>
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>Your application: the club’s name, country, sports, description, address, map point, phone, email, website
             or social page, your name, phone, your role at the club, how you chose to show that you represent it (for
             example a code posted on the club’s official page, the page where you posted it, or a note).</li>
@@ -118,7 +118,7 @@ export default function PrivacyPage() {
         </ul>
 
         <h3 className="mt-2 font-semibold">Error reports and server records</h3>
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>When something goes wrong, the website and the app send an error report so we can fix it. A report holds
             the kind of error, where it happened in our code, the page or screen (with names, numbers and codes taken
             out of its address), the app version, and the device type and system version. The text of an error is left
@@ -139,7 +139,7 @@ export default function PrivacyPage() {
         </ul>
 
         <h3 className="mt-2 font-semibold">Notifications</h3>
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>Only if you allow notifications on your phone: the app registers the phone with our server, so we can tell
             you about your bookings, games, messages, lessons and account. We keep a random identifier for this
             installation of the app, the delivery address Expo gives your phone (a push token), whether it is an
@@ -152,7 +152,7 @@ export default function PrivacyPage() {
         </ul>
 
         <h3 className="mt-2 font-semibold">On your device</h3>
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>The app keeps your sign-in in the phone’s secure storage. The website keeps your sign-in in cookies and
             remembers the area and sport you last chose in your browser.</li>
           <li><b>Near me</b> is optional. Only when you tap it, the app or the website asks your phone or browser for your
@@ -163,7 +163,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="not-collected" title="What we do not do">
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>We never ask for your precise location or track it in the background, and your position never reaches us
             (Near me stays on your device, see above). The only location information we receive is the approximate
             location (country and city) that Sentry works out for app error reports, described under “Error reports and
@@ -183,7 +183,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="who-sees" title="Who can see what">
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li><b>Other players</b> see the name of a game’s organiser, the game’s details, and how many have joined. Only
             the players in a game see each other’s names and that game’s chat. Other players never see your email address
             or phone number through MatchSlot.</li>
@@ -226,7 +226,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="how-long" title="How long we keep it">
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>Your account and what belongs to it are kept while your account exists.</li>
           <li>An unpaid booking hold expires after a few minutes.</li>
           <li>Reports: once a report has been closed for 180 days, the copy of the reported content and the note
@@ -271,7 +271,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="choices" title="Your choices and rights">
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>Change your name, phone number, sports and level in your profile at any time.</li>
           <li>Delete your own chat messages, block players, and remove finished games from your list.</li>
           <li>Delete your account in the app or on the website (Profile → Delete my account), or by email: see{" "}

@@ -26,8 +26,8 @@ function Stub({ date }: { date: string }) {
 
 const Notches = () => (
   <span aria-hidden="true" data-testid="ticket-perforation">
-    <span className="absolute left-[73px] top-[-11px] h-[22px] w-[22px] rounded-full bg-paper" />
-    <span className="absolute bottom-[-11px] left-[73px] h-[22px] w-[22px] rounded-full bg-paper" />
+    <span className="absolute start-[73px] top-[-11px] h-[22px] w-[22px] rounded-full bg-paper" />
+    <span className="absolute bottom-[-11px] start-[73px] h-[22px] w-[22px] rounded-full bg-paper" />
   </span>
 );
 
@@ -80,7 +80,7 @@ export function TicketRow({ label, value, note, danger = false, last = false }: 
   return (
     <div className={`flex items-center justify-between gap-3 py-3 text-sm ${last ? "" : "border-b border-grid"}`}>
       <span className="text-muted">{label}</span>
-      <span className="flex min-w-0 flex-col items-end text-right">
+      <span className="flex min-w-0 flex-col items-end text-end">
         {danger
           ? <span className="rounded-[7px] bg-[#FDECEA] px-2.5 py-1 text-[13px] font-semibold uppercase tracking-[0.04em] text-danger" data-testid="status-badge">{value}</span>
           : <span className="font-semibold text-ink">{value}</span>}

@@ -29,7 +29,7 @@ export default function DeleteAccountInfo() {
 
       <section className="card p-4">
         <h2 className="font-bold">In the app or on the website</h2>
-        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
+        <ol className="mt-2 list-decimal space-y-1 ps-5 text-sm">
           <li>Sign in with the email address on your account.</li>
           <li>Open <b>Profile</b> and choose <b>Delete my account</b>.</li>
           <li>Confirm. Your account is closed at once and you are signed out. This cannot be undone.</li>
@@ -52,7 +52,7 @@ export default function DeleteAccountInfo() {
 
       <section className="card p-4">
         <h2 className="font-bold">What happens</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+        <ul className="mt-2 list-disc space-y-1 ps-5 text-sm">
           <li><Pending kind="legal">We aim to finish deleting your data within 30 days of your request.</Pending> Once your account is deleted, signing in with your email starts a new, empty account.</li>
           <li><b>Deleted:</b> your name, phone number, email sign-in, playing levels and sports, favourite clubs and saved playing areas, coach profile, chat messages,
             lesson requests (sent or received), notifications and blocked-player list. You are taken out of the games you joined.</li>

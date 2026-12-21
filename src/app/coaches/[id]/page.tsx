@@ -90,7 +90,7 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
       {pub && pub.qualifications.length > 0 && (
         <section className="rounded-2xl border border-grid bg-white p-4">
           <h2 className="mb-2 font-medium">Qualifications</h2>
-          <ul className="list-disc pl-5 text-sm">{pub.qualifications.map((q, i) => <li key={i}>{q.title}{q.issuer ? `, ${q.issuer}` : ""}{q.year ? ` (${q.year})` : ""}</li>)}</ul>
+          <ul className="list-disc ps-5 text-sm">{pub.qualifications.map((q, i) => <li key={i}>{q.title}{q.issuer ? `, ${q.issuer}` : ""}{q.year ? ` (${q.year})` : ""}</li>)}</ul>
         </section>
       )}
       {!club && pub && pub.hours.length > 0 && (

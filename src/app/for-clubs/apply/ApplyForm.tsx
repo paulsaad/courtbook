@@ -101,7 +101,7 @@ export default function ApplyForm({ initial, areas, sports, claimable }: {
         {STEPS.map((s) => (
           <li key={s.n} className="flex-1">
             <button type="button" disabled={busy || !v.id && s.n > 1} onClick={() => setStep(s.n)} aria-current={step === s.n ? "step" : undefined}
-              className={`flex w-full flex-col gap-1 rounded-xl border px-3 py-2 text-left text-[13px] ${step === s.n ? "border-turf bg-turf-soft text-turf" : "border-grid text-muted"} disabled:opacity-60`}>
+              className={`flex w-full flex-col gap-1 rounded-xl border px-3 py-2 text-start text-[13px] ${step === s.n ? "border-turf bg-turf-soft text-turf" : "border-grid text-muted"} disabled:opacity-60`}>
               <span className="font-semibold">{s.n}. {s.title}</span>
             </button>
           </li>

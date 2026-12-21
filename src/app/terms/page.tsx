@@ -33,7 +33,7 @@ export default function TermsPage() {
       </Section>
 
       <Section id="account" title="Your account">
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>You must be 18 or over. We ask before you book, join a game or chat.</li>
           <li>Use your own name and true details. You are responsible for what is done with your account.</li>
           <li>You can delete your account at any time: see{" "}
@@ -42,7 +42,7 @@ export default function TermsPage() {
       </Section>
 
       <Section id="bookings" title="Bookings and cancellation">
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           <li>A booking is confirmed when MatchSlot shows it as confirmed. A court cannot be booked twice for the same time.</li>
           <li>Each club sets its opening hours, how far ahead you can book, how short or long a booking can be, how many
             upcoming bookings you can hold there, and how long before the start you can cancel free of charge (shown with
@@ -62,7 +62,7 @@ export default function TermsPage() {
       <Section id="games" title="Games and chat">
         <p>When you post a game you choose the level, the number of players and whether you approve each person who asks
           to join. Before your first message, you agree to these community rules:</p>
-        <ol className="list-decimal space-y-1 pl-5">{COMMUNITY_RULES.map((r) => <li key={r}>{r}</li>)}</ol>
+        <ol className="list-decimal space-y-1 ps-5">{COMMUNITY_RULES.map((r) => <li key={r}>{r}</li>)}</ol>
         <p>You can report a message, a game or a player, and block a player, from the game or from Help in the app.</p>
       </Section>
 

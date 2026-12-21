@@ -64,8 +64,8 @@ export default function LessonChat({ lessonId, open, initial, photos }: { lesson
               {!m.mine && <p className="text-xs font-semibold">{m.author_name}{m.from_coach ? " · Coach" : ""}</p>}
               <p className="whitespace-pre-line break-words">{m.body}</p>
               <p className={`mt-0.5 text-[11px] ${m.mine ? "text-white/80" : "text-muted"}`}>{new Date(m.created_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}
-                {!m.mine && !reported.has(m.id) && <button type="button" className="ml-2 underline" onClick={() => setReporting(reporting === m.id ? null : m.id)}>Report</button>}
-                {reported.has(m.id) && <span className="ml-2">Reported</span>}</p>
+                {!m.mine && !reported.has(m.id) && <button type="button" className="ms-2 underline" onClick={() => setReporting(reporting === m.id ? null : m.id)}>Report</button>}
+                {reported.has(m.id) && <span className="ms-2">Reported</span>}</p>
               {reporting === m.id && <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label="Why are you reporting this message?">
                 {REASONS.map((r) => <button type="button" key={r.value} className="min-h-9 rounded-full border border-grid bg-white px-2 text-xs text-ink" onClick={() => report(m.id, r.value)}>{r.label}</button>)}</div>}
             </div>

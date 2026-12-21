@@ -35,7 +35,7 @@ export function RecordPayment({ slug, booking, outstandingCents, ledgerRev, labe
       <input type="hidden" name="rev" value={ledgerRev} />
       <label className="sr-only" htmlFor={`amt-${booking}`}>Amount in dollars</label>
       <input id={`amt-${booking}`} name="amount" inputMode="decimal" defaultValue={(outstandingCents / 100).toFixed(2)}
-        className="h-10 w-24 rounded-lg border border-grid px-2 text-right tabular-nums" />
+        className="h-10 w-24 rounded-lg border border-grid px-2 text-end tabular-nums" />
       <label className="sr-only" htmlFor={`m-${booking}`}>Method</label>
       <select id={`m-${booking}`} name="method" defaultValue="cash" className="h-10 rounded-lg border border-grid bg-white px-2">
         <option value="cash">Cash</option><option value="card">Card</option>
@@ -52,7 +52,7 @@ export function OpenDrawer({ slug, club }: { slug: string; club: string }) {
     <form action={action} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="slug" value={slug} /><input type="hidden" name="club" value={club} />
       <label className="text-sm">Cash already in the drawer ($)
-        <input name="float" inputMode="decimal" defaultValue="0.00" className="ml-2 h-10 w-24 rounded-lg border border-grid px-2 text-right" />
+        <input name="float" inputMode="decimal" defaultValue="0.00" className="ms-2 h-10 w-24 rounded-lg border border-grid px-2 text-end" />
       </label>
       <button disabled={pending} className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">Open my drawer</button>
       {state?.ok && <p role="status" className="w-full text-sm text-turf">{state.ok}</p>}
@@ -79,10 +79,10 @@ export function CloseDrawer({ slug, session, expectedCents }: { slug: string; se
     <form action={action} className="flex flex-wrap items-end gap-2" aria-label="Close my drawer">
       <input type="hidden" name="slug" value={slug} /><input type="hidden" name="session" value={session} />
       <label className="text-sm">Cash counted ($)
-        <input name="counted" inputMode="decimal" defaultValue={(expectedCents / 100).toFixed(2)} className="ml-2 h-10 w-24 rounded-lg border border-grid px-2 text-right tabular-nums" />
+        <input name="counted" inputMode="decimal" defaultValue={(expectedCents / 100).toFixed(2)} className="ms-2 h-10 w-24 rounded-lg border border-grid px-2 text-end tabular-nums" />
       </label>
       <label className="text-sm">Note (needed if it differs)
-        <input name="note" maxLength={200} placeholder="Why it differs (no customer names)" className="ml-2 h-10 w-48 rounded-lg border border-grid px-2" />
+        <input name="note" maxLength={200} placeholder="Why it differs (no customer names)" className="ms-2 h-10 w-48 rounded-lg border border-grid px-2" />
       </label>
       <button disabled={pending} className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">{pending ? "Closing…" : "Close my drawer"}</button>
       <Answer state={state} />
@@ -118,19 +118,19 @@ export function OwnerEntry({ slug, booking, request, refundDueCents, outstanding
     <form action={action} className="flex flex-wrap items-end gap-2" aria-label="Owner correction">
       <input type="hidden" name="slug" value={slug} /><input type="hidden" name="booking" value={booking} /><input type="hidden" name="request" value={request} />
       <label className="text-sm">What
-        <select name="kind" value={kind} onChange={(e) => setKind(e.target.value)} className="ml-2 h-10 rounded-lg border border-grid bg-white px-2">
+        <select name="kind" value={kind} onChange={(e) => setKind(e.target.value)} className="ms-2 h-10 rounded-lg border border-grid bg-white px-2">
           <option value="refund">Money handed back</option><option value="waiver">Waive what is owed</option><option value="adjustment">Adjustment</option>
         </select>
       </label>
       <label className="text-sm">Amount ($)
         <input name="amount" inputMode="decimal" defaultValue={((kind === "refund" ? refundDueCents : kind === "waiver" ? outstandingCents : 0) / 100).toFixed(2)}
-          key={kind} className="ml-2 h-10 w-24 rounded-lg border border-grid px-2 text-right tabular-nums" />
+          key={kind} className="ms-2 h-10 w-24 rounded-lg border border-grid px-2 text-end tabular-nums" />
       </label>
       {kind === "refund" && <label className="text-sm">How
-        <select name="method" defaultValue="cash" className="ml-2 h-10 rounded-lg border border-grid bg-white px-2"><option value="cash">Cash</option><option value="card">Card</option></select>
+        <select name="method" defaultValue="cash" className="ms-2 h-10 rounded-lg border border-grid bg-white px-2"><option value="cash">Cash</option><option value="card">Card</option></select>
       </label>}
       <label className="text-sm">Reason
-        <input name="reason" required maxLength={200} list="ledger-reasons" placeholder="e.g. customer request (no names)" className="ml-2 h-10 w-56 rounded-lg border border-grid px-2" />
+        <input name="reason" required maxLength={200} list="ledger-reasons" placeholder="e.g. customer request (no names)" className="ms-2 h-10 w-56 rounded-lg border border-grid px-2" />
         <datalist id="ledger-reasons">{["charged twice", "wrong amount", "wrong method", "wrong booking", "customer request", "goodwill", "price correction", "refund at the club", "no-show fee", "other"].map((r) => <option key={r} value={r} />)}</datalist>
       </label>
       <button disabled={pending} className="h-10 rounded-lg bg-turf px-3 text-sm font-semibold text-white disabled:opacity-60">{pending ? "Recording…" : "Record"}</button>
@@ -149,12 +149,12 @@ export function OwnerCloseDrawer({ slug, session, expectedCents, request, cashie
     <form action={action} className="flex flex-wrap items-end gap-2" aria-label={`Close ${cashier}'s drawer`}>
       <input type="hidden" name="slug" value={slug} /><input type="hidden" name="session" value={session} /><input type="hidden" name="request" value={request} />
       <label className="text-sm">Cash counted ($)
-        <input name="counted" inputMode="decimal" defaultValue={(expectedCents / 100).toFixed(2)} className="ml-2 h-10 w-24 rounded-lg border border-grid px-2 text-right tabular-nums" />
+        <input name="counted" inputMode="decimal" defaultValue={(expectedCents / 100).toFixed(2)} className="ms-2 h-10 w-24 rounded-lg border border-grid px-2 text-end tabular-nums" />
       </label>
-      <label className="text-sm">Why<select name="reason" required defaultValue="" className="ml-2 h-10 rounded-lg border border-grid bg-white px-2">
+      <label className="text-sm">Why<select name="reason" required defaultValue="" className="ms-2 h-10 rounded-lg border border-grid bg-white px-2">
         <option value="" disabled>Choose</option>{CLOSE_REASONS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
       <label className="text-sm">Explanation (needed if the count differs)
-        <input name="note" maxLength={200} placeholder="How much and why; no customer names" className="ml-2 h-10 w-56 rounded-lg border border-grid px-2" />
+        <input name="note" maxLength={200} placeholder="How much and why; no customer names" className="ms-2 h-10 w-56 rounded-lg border border-grid px-2" />
       </label>
       <button disabled={pending} className="h-10 rounded-lg border border-danger px-3 text-sm font-semibold text-danger">{pending ? "Closing…" : "Close this drawer"}</button>
       <Answer state={state} />

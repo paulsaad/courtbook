@@ -81,9 +81,11 @@ h1, h2, h3 { letter-spacing: -0.02em; font-weight: 600; }
   background-size: 16px 16px;
   border: 1px solid #8a918e;
   color: var(--color-ink);
-  padding-right: 40px;
+  padding-inline-end: 40px;
   cursor: pointer;
 }
+/* Arabic (right to left): the select arrow sits at the start of the reading direction's end */
+[dir="rtl"] .select-field { background-position: left 12px center; }
 .select-field:hover:not(:disabled) { border-color: var(--color-ink); }
 .select-field:focus-visible { outline: 2px solid var(--color-turf); outline-offset: 2px; border-color: var(--color-turf); }
 .select-field:disabled {

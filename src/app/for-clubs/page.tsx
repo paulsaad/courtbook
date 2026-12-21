@@ -40,7 +40,7 @@ export default async function ForClubsPage() {
   return (
     <main id="main" className="flex min-h-screen flex-col pb-28">
       <section className="relative overflow-hidden bg-turf text-white">
-        <svg aria-hidden="true" className="pointer-events-none absolute -right-20 -top-10 h-80 w-80 text-white/10 lg:h-[30rem] lg:w-[30rem]" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <svg aria-hidden="true" className="pointer-events-none absolute -end-20 -top-10 h-80 w-80 text-white/10 lg:h-[30rem] lg:w-[30rem]" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="1.5">
           <rect x="20" y="20" width="160" height="160" rx="6" /><line x1="100" y1="20" x2="100" y2="180" /><line x1="20" y1="100" x2="180" y2="100" /><circle cx="100" cy="100" r="22" />
         </svg>
         <div className="relative mx-auto flex max-w-md flex-col gap-5 px-5 pb-12 pt-12 md:max-w-2xl lg:max-w-[1040px] lg:pb-20 lg:pt-20">

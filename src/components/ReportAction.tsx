@@ -19,7 +19,7 @@ export default function ReportAction({ target, name = null }: { target: Target; 
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} data-testid={`report-${target.kind}`}
-        className="card flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
+        className="card flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
         <IconFlag size={20} className="text-muted" />
         <span className="flex min-w-0 flex-1 flex-col"><span className="text-[15px] font-medium text-ink">Report {SUBJECT[target.kind]}</span><span className="text-[13px] text-muted">Spam, abuse, inappropriate content or a threat</span></span>
         <IconChevron size={18} className="text-subtle" />
@@ -54,7 +54,7 @@ function Sheet({ target, name, onClose }: { target: Target; name: string | null;
       <section ref={ref} role="dialog" aria-modal="true" aria-label={title} className="sheet-enter flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-paper shadow-2xl outline-none lg:max-h-[85vh] lg:max-w-lg lg:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 pt-4">
           <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="-mr-2 flex h-11 w-11 items-center justify-center text-xl text-muted">×</button>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="-me-2 flex h-11 w-11 items-center justify-center text-xl text-muted">×</button>
         </div>
         <div className="flex flex-col gap-3 overflow-y-auto px-5 pt-2 text-sm" style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}>
           {sent ? (
@@ -67,7 +67,7 @@ function Sheet({ target, name, onClose }: { target: Target; name: string | null;
               <div role="radiogroup" aria-label="Reason" className="flex flex-col gap-2">
                 {REPORT_REASONS.map((r) => (
                   <button key={r.key} type="button" role="radio" aria-checked={reason === r.key} onClick={() => setReason(r.key)}
-                    className={`rounded-xl border px-3 py-2 text-left ${reason === r.key ? "border-ink bg-white" : "border-grid bg-white"}`}>{r.label}</button>
+                    className={`rounded-xl border px-3 py-2 text-start ${reason === r.key ? "border-ink bg-white" : "border-grid bg-white"}`}>{r.label}</button>
                 ))}
               </div>
               {reason === "danger" && <p role="note" className="rounded-lg bg-red-50 px-3 py-2 text-danger">{REPORT_DANGER}</p>}
