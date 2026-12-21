@@ -18,8 +18,9 @@ value below was read from the repository at `dd721601`, the workflows, or CI/run
 > TZ=Asia/Kolkata). Verified on this tree: the Google return address and code never survive crash scrubbing
 > (authReturnPrivacy 9/9); the Lebanon-time clock equals the app's court clock and an independent Lebanon-offset
 > calculation through 2026–2027 with the phone in India (zoneIndia). **Awaiting Main's formal ACCEPT of `bc699b09`, then
-> Paul's GO `release/closedtest 614a0665 → bc699b09` (fast-forward).** Until then every command below that names
-> `614a0665` stays as written; after the GO, substitute `bc699b09`.
+> Paul's GO `release/closedtest 614a0665 → bc699b09` (fast-forward).** **DONE 21 Dec: `release/closedtest` = `bc699b09`**
+> (Paul's GO; fast-forward; CI Mobile 50867362957 ✓, Website 50867362909 ✓). c5 is frozen. Every command below that names
+> `614a0665` now means `bc699b09`.
 > The paid build needs a separate GO after: legal pages public, the configuration checklist (§12.3, incl. C1
 > `LIVE_CRASH_REPORTING`), and a passing free checks-only run.
 

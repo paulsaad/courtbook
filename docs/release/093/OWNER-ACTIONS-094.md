@@ -9,7 +9,7 @@ app. **Critical path for 26 Dec: sessions A and B by 21–22 Dec** (Google's rev
 |---|---|---|---|---|
 | A1 | Legal **L-1** ("b": name and email only, or an address), **L-2** (text approved), **L-4** `GO AUTH-LEGAL-WEB` | both builds stop until the pages are final | Main publishes; "legal pages ready" | **yes** |
 | A2 | ~~`GO release/closedtest dd721601 → 614a0665`~~ **done 20 Dec** (fast-forward) | the accepted, frozen candidate | `release/closedtest` = `614a0665` | done |
-| A2b | **New (20 Dec):** **Paul chose c5 = `bc699b09` (D5 + D9 + D4), 20 Dec.** Then: `GO release/closedtest 614a0665 → bc699b09` — **Main formally ACCEPTED `bc699b09` on 20 Dec 20:03Z** (#517; fingerprints recomputed = c4; CI ✓) — ready for your GO | the first binary carries the sign-in fix | — | **yes** |
+| A2b | **New (20 Dec):** **Paul chose c5 = `bc699b09` (D5 + D9 + D4), 20 Dec.** Then: `GO release/closedtest 614a0665 → bc699b09` — **Main formally ACCEPTED `bc699b09` on 20 Dec 20:03Z** (#517; fingerprints recomputed = c4; CI ✓) — **DONE 21 Dec: GO given, `release/closedtest` = `bc699b09`, CI ✓** | the first binary carries the sign-in fix | — | **yes** |
 | A3 | `GO build android closedtest bc699b09` — **only after** legal pages public, B2 checked and the free checks-only run passed (C1) | first store binary | — | **yes** |
 | A4 | Optional: the standing rollback GO text in OPS §6a (only after the OTA path is merged) | undo a bad update without waiting | — | no |
 | A5 | `GO int refresh-balance` after the build, and the refresh plan (Main §4) | test data beyond 2 Jan | — | yes (after build) |
