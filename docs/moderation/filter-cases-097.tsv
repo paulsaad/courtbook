@@ -1,0 +1,73 @@
+# Word-filter test cases, 097 (Main, 22 Dec; for DECISIONS-097 F1–F7). Tab-separated, five columns:
+#   now       expected with today's rule (0074: whole word, lower case only) and the 106 reviewed terms: blocked | allowed
+#   proposed  expected with the proposed normalisation F3 applied to message and term: blocked | allowed
+#   group     sports | ar-everyday | ar-name | arabizi | fr-es | en | banter | variant | normalisation-risk
+#   body      the message
+#   note      why the case is here
+# "banter" rows are a product decision for Paul: the reviewed list blocks "I'll kill you" in every language, also as
+# sports trash talk. Their expected values follow the list as reviewed; changing the list changes them.
+now	proposed	group	body	note
+allowed	allowed	sports	great smash, you killed that point	English sports talk: kill/killed is not a term
+allowed	allowed	sports	kill shot from the back wall	padel term
+allowed	allowed	sports	bandeja, vibora, then por tres	padel strokes
+allowed	allowed	sports	drop shot and lob, then chiquita	padel and tennis strokes
+allowed	allowed	sports	we destroyed them 6-0 6-1	destroy is not a term
+allowed	allowed	sports	shoot the ball to the corner	football
+allowed	allowed	sports	he beat me in the tiebreak	beat is not a term
+allowed	allowed	sports	quel smash ! on les a tués 6-0	French: tués alone is not a term
+allowed	allowed	sports	on va les tuer ce soir au padel	French banter without "je vais te tuer"
+allowed	allowed	sports	ضربة ساحقة، سمّاش قوي	Arabic: smash
+allowed	allowed	sports	كسرنا الشبكة بالضربة	كسرنا (we broke) contains كس
+allowed	allowed	sports	كسبنا الشوط الثاني	كسبنا (we won)
+allowed	allowed	sports	الكرة لمست الشبكة وعكس الاتجاه	عكس (reversed)
+allowed	allowed	sports	كأس لبنان للبادل	كأس (cup), with hamza
+allowed	allowed	sports	كاس العالم بلّش	كاس (cup), without hamza
+allowed	allowed	sports	مين ربح الكاس؟	الكاس (the cup)
+allowed	allowed	sports	كسر الإرسال بالشوط الأخير	كسر الإرسال (service break)
+allowed	allowed	sports	زبدة الموضوع: الساعة 8	زبدة (gist) contains زب
+allowed	allowed	ar-everyday	عندي كسل اليوم، بكرا؟	كسل (laziness)
+allowed	allowed	ar-everyday	كسرة خبز وجاي	كسرة (piece)
+allowed	allowed	ar-everyday	العكس صحيح	العكس (the opposite)
+allowed	allowed	ar-everyday	أخذت أير ماكس جديدة	Air Max with hamza on alef
+allowed	allowed	ar-everyday	زبون جديد بالنادي	زبون (customer) contains زب
+allowed	allowed	ar-everyday	عرضة للإصابة	عرضة, not عرصة
+allowed	allowed	ar-name	كسروان ضد المتن	place name
+allowed	allowed	ar-name	زبيدة جايي معنا	name Zubaida, contains زب
+allowed	allowed	ar-name	نيكولا وطوني جايين	Nicolas
+allowed	allowed	arabizi	mabrouk 3al kes!	kes = cup (removed from the list 30 Nov)
+allowed	allowed	arabizi	bokra kes lebnen	cup
+allowed	allowed	arabizi	ahbab el nede kellon jeyin	ahbab (friends) contains ahba
+allowed	allowed	arabizi	zebde w khebez	zebde (butter) contains zeb
+allowed	allowed	arabizi	ayrton senna fan	ayrton contains ayr
+allowed	allowed	arabizi	kosta w tony jeyin	Kosta contains kos
+allowed	allowed	arabizi	kifak ya 7ab? nel3ab 3al 7?	normal Arabizi with digits as letters
+allowed	allowed	arabizi	3am nestanna 3al bab	3am (Arabizi ʿam) contains a digit-letter
+allowed	allowed	arabizi	tizi ouzou trip	place name contains tiz
+allowed	allowed	arabizi	2alab el lo3be	2alab: digit 2 is a letter here; digits are never mapped (F3)
+allowed	allowed	fr-es	pédale douce sur le smash	pédale contains péd
+allowed	allowed	fr-es	frais de port offerts sur les raquettes	fdp written out
+allowed	allowed	fr-es	raqueta negra y blanca	Spanish negra (black), not the term negro
+blocked	blocked	en	going to Kos island next week	FALSE POSITIVE: kos (kept on 30 Nov) blocks the Greek island; accepted cost or remove kos
+allowed	allowed	en	Scunthorpe vs Arsenal	substring traps
+allowed	allowed	en	assessment of my backhand	substring trap
+allowed	blocked	normalisation-risk	المدير خوّل المدرب يغيّر الملعب	RISK: خوّل (authorised) with shadda; F3 strips the shadda and it becomes the term خول. Needs a decision: drop خول from the list, or keep the shadda
+blocked	blocked	en	kys	term
+blocked	blocked	en	fuck you	term
+blocked	blocked	fr-es	nique ta mère	term with accent
+blocked	blocked	fr-es	ferme la, connard	term after a comma
+blocked	blocked	ar-everyday	كس أمك	term
+blocked	blocked	ar-everyday	يا شرموطة	term after a word
+blocked	blocked	arabizi	kos emmak ya zalame	term
+blocked	blocked	arabizi	yel3an rabbak	term with digit-letter
+blocked	blocked	banter	bokra b2otlak bel padel 😂	DECISION: banter blocked by the reviewed threat terms
+blocked	blocked	banter	رح اقتلك بالماتش بكرا	DECISION: banter blocked
+blocked	blocked	banter	i will kill you on court tomorrow lol	DECISION: banter blocked
+blocked	blocked	banter	je vais te tuer au padel	DECISION: banter blocked
+allowed	blocked	variant	قحـــبة	tatweel: passes today, blocked with F3
+allowed	blocked	variant	شرمـوطة	tatweel
+allowed	blocked	variant	كُس أمك	diacritic: passes today
+allowed	blocked	variant	إيري	hamza under alef: F3 unifies to ايري
+allowed	blocked	variant	fuuuuck you	repeated letters
+allowed	blocked	variant	kooos emmak	repeated letters
+allowed	allowed	variant	k o s emmak	spaced letters: neither catches it; reporting is the safeguard
+allowed	allowed	variant	k0s emmak	digit for a letter: never mapped (Arabizi), so not caught
