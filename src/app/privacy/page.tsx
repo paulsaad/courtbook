@@ -130,7 +130,8 @@ export default function PrivacyPage() {
             the kind of error, where it happened in our code, the page or screen (with names, numbers and codes taken
             out of its address), the app version, and the device type and system version. The text of an error is left
             out unless it is one of our own fixed messages or an error code. Reports carry no name, account, email
-            address or network address.</li>
+            address or network address. Sentry, the service that receives them, keeps them in the European Union; we
+            have set it not to store network (IP) addresses and to apply its automatic removal of personal details.</li>
           {/* Keep this item until Sentry's location inference is switched off AND a staging report is checked without it
               (docs/m5/sentry-location-change.md). Decided 23 Nov: prepare the change; not executed. */}
           <li>For reports from the app, Sentry (the service that receives them) works out an approximate location
@@ -258,8 +259,10 @@ export default function PrivacyPage() {
           <li><b>Supabase</b> (database and sign-in): the European Commission’s standard contractual clauses, which
             are part of Supabase’s data processing addendum, for processing in the United States and Singapore,
             including by Supabase’s own service providers.</li>
-          <li><b>Vercel, Resend, Sentry and Expo</b>: each is certified under the EU-U.S. Data Privacy Framework; Sentry
-            also uses the standard contractual clauses.</li>
+          <li><b>Vercel, Resend and Expo</b>: each is certified under the EU-U.S. Data Privacy Framework.</li>
+          <li><b>Sentry</b> (error reports): keeps our reports in the European Union. Sentry is a United States
+            company and may process them from outside the European Union; its data processing addendum relies on the
+            EU-U.S. Data Privacy Framework and the standard contractual clauses.</li>
           <li><b>Google</b> (Google Cloud Vision, Gmail, Google sign-in, and notifications to Android phones): Google LLC
             is certified under the EU-U.S. Data Privacy Framework and also uses standard contractual clauses. Gmail and
             Google sign-in are used under Google’s own terms.</li>
