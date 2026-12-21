@@ -19,7 +19,7 @@ app. **Critical path for 26 Dec: sessions A and B by 21–22 Dec** (Google's rev
 |---|---|---|---|---|
 | B1 | Vercel: turn the Build Command **Override** off on `matchslot-legal` (or tell Main "switch it") | Vercel → matchslot-legal → Settings → Build and Deployment | the legal site builds from `legal-web` | **yes** |
 | B2 | Check **`LIVE_CRASH_REPORTING`** | GitHub → repository → Settings → Secrets and variables → Actions → **Variables** | absent, or anything other than `on` (production crash reporting off). Tell us what you see | **yes** (read only) |
-| B3 | Check the **EAS build allowance** (READINESS §12.3 C15; restored to the checklist 21 Dec) | expo.dev → your account → Billing → Usage | at least one Android build left this period. Reply "EAS checked: N builds left" | **yes** (read only; before A3) |
+| B3 | Check the **EAS build allowance** (READINESS §12.3 C15; restored to the checklist 21 Dec) | expo.dev → your account → Billing → Usage | at least **4 builds** left (closed test Android + iOS, then new staging Android + iOS; STAGING-097 §2), ideally 1–2 spare. Reply "EAS checked: N builds left" | **yes** (read only; before A3) |
 | B4 | Play Console: everything marked READY/OWNER in PLAY-CONSOLE-094 §1–§3 and §5 (store settings, App content except privacy URL, listing text and graphics, closed track, India + Lebanon, feedback email, pre-launch report without sign-in) | Play Console → MatchSlot | items turn green; nothing submitted | **yes** |
 | B5 | Confirm the Dashboard shows "12 testers for 14 days" for MatchSlot | Play Console → Dashboard | the card is there (account-specific) | yes |
 

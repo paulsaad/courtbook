@@ -325,7 +325,7 @@ and report. Undo, if ever needed: only on Paul's GO (a move back is a non-fast-f
 | C12 | No staging-db run queued between attestation and last build | Actions → Staging database | none pending | Main |
 | C13 | ct-094 data | `ct_094_check` (read only, optional) | 6 clubs, 6 coaches, games upcoming | Main |
 | C14 | Reviewer/owner/admin credentials | — | never in tester materials (ONBOARDING Part B checked) | Paul |
-| C15 | **EAS build allowance** (restored 21 Dec, Paul) | expo.dev → your account → Billing → Usage (or Settings → Usage) | at least **one Android build** left this billing period on the account that owns project `e55084d2…`; a build that cannot start because the allowance is used up costs a day | Paul (read only; Aux cannot see the account) |
+| C15 | **EAS build allowance** (restored 21 Dec, Paul) | expo.dev → your account → Billing → Usage (or Settings → Usage) | at least **4 builds** left this billing period (2 closed test + 2 new staging, STAGING-097 §2) on the account that owns project `e55084d2…`; a build that cannot start because the allowance is used up costs a day | Paul (read only; Aux cannot see the account) |
 
 ## 12b. Joint build window: Android + iOS on one attestation (Paul, 21 Dec; proposed to Main on #517)
 Both builds from the frozen `bc699b09`, under **one** fresh `stage_attest`, if both are ready and the EAS allowance has
