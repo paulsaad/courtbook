@@ -69,26 +69,36 @@ Checks-only runs and OTA updates use no build allowance.
 | Database stage | **FAIL until s14** (the request functions are not in s13's client list): this is the intended guard |
 | Closed-test profile from the same tree | now `7e1ee52c` / `93aff695` (screen direction + expo-localization), so different from c5 (`d86296ce` / `25230d0e`). No effect on c5: closed-test builds and updates come only from `release/closedtest`. The next closed-test or production build comes from this line |
 
-## 4a. Native requirements: complete list before freezing (Aux, 21 Dec)
+## 4a. Native requirements: FROZEN for builds 6/7 (Aux, 22 Dec, candidate `b81af4fa`)
 
-Anything native that the public launch needs must be in a build; whatever is in builds 6/7 can then change by update.
+Whatever is in builds 6/7 can change by update afterwards; nothing below needs builds 8/9. No speculative dependency was added: the only new native module since builds 4/5 is `expo-localization` (SDK-matched ~58.0.5).
 
-| # | Requirement | In builds 6/7 (staging) | Needed later in a build | Status |
-|---|---|---|---|---|
-| N1 | Camera for "Take a photo" | yes | production build | done in candidate |
-| N2 | Privacy manifest = store answers | yes | production build (production values) | done |
-| N3 | **Right-to-left capable** (Arabic interface, Paul 21 Dec) | yes: `supportsRtl` true + direction decided in JavaScript | — | done `d9d2de77` |
-| N4 | **Phone languages readable on iOS** (to follow the phone's language) | yes: expo-localization | — | done `d9d2de77` |
-| N5 | iOS permission texts in Arabic (camera, photos, location) | no: only English texts exist; an Arabic bundle localization also changes the direction logic on iPhone | **production build**, with Arabic texts Paul approves | open (H2) |
-| N6 | Android 13+ per-app language in system settings | no (optional) | production build if wanted | not recommended: an in-app choice covers it |
-| N7 | Push, staging | yes (unchanged from builds 4/5) | — | done |
-| N8 | **Push, production** (G2) | — | production build: production bundle IDs with production FCM file and APNs key in EAS, production push secret and tables (J1) | open |
-| N9 | **App-icon badges** (G3) | yes: the count = Bell + Messages; iOS asks with `allowBadge` | none beyond N8 | done in code; on Android, whether a number or a dot shows depends on the launcher: checked on the Galaxy A17 (device check) |
-| N10 | Sign-in: Google and Apple returns | yes (D5 fix) | production: production redirect URLs and Apple revocation (A3) | done for staging |
-| N11 | Fonts for Arabic text | system fallback on both platforms | none | no native need |
+| Area | In builds 6/7 (staging) | Production build (later, new anyway) |
+|---|---|---|
+| Camera ("Take a photo") | Android `CAMERA` allowed, `RECORD_AUDIO` blocked; iOS camera text (English + Arabic) | same |
+| Photo picker / uploads | expo-image-picker (no photo-library permission: the system picker), expo-image-manipulator; uploads switched by channel | production photo project (Main) |
+| Privacy manifest / declarations | staging manifest = store answers (Photos, Device ID linked, Payment Info) | production values; closed test keeps Device ID not linked |
+| Android permissions | location coarse+fine (approximate by default), POST_NOTIFICATIONS, CAMERA; no background location, no microphone | same |
+| iOS permission texts | camera, location when in use: **English and Arabic** (`locales/ar.json` → ar.lproj, checked by prebuild) | same texts; Paul approves the Arabic |
+| Arabic / RTL | Android `supportsRtl` true; direction chosen in JavaScript with a one-restart guard | none |
+| Device language | `expo-localization` (phone languages on iOS) | none |
+| Push | expo-notifications, Firebase staging file (EAS), APNs key; staging channel only | production bundle IDs + production FCM file and APNs in EAS, production push secret and tables (J1) |
+| Notification icon | staging notification icon (release doctor: approved artwork PASS) | production icon |
+| Badges | count = Bell + Messages; iOS asks `allowBadge`; Android: number or dot depends on the launcher | nothing more |
+| Google sign-in | return `matchslot-staging://auth-callback` (D5 fix) | production redirect URL |
+| Apple sign-in | entitlement, per-bundle client hint | Apple revocation configuration (A3) |
+| Deep links | scheme `matchslot-staging`, `+native-intent` | scheme `matchslot` |
+| Secure storage | expo-secure-store (session, choices, language) | same |
+| Map | MapLibre native + OpenFreeMap; list fallback | same |
+| Crash reporting | Sentry native SDK, no sessions, no native breadcrumbs, JS scrubbing | production DSN/environment |
+| Account deletion | in app (JavaScript) | production deletion schedule (I1) |
+| OTA | runtime 0.9.0, channel `staging`, update identity gate | channel `production` |
 
-**Not native, so it can come by update after builds 6/7:** every Arabic string, mirrored icons (arrows, chevrons), right-to-left checks per screen, Arabic store-facing in-app texts, the language switch.
+**Fingerprints of the frozen layer (`b81af4fa`, staging):** Android `c14379de`, iOS `364683a9`. Builds 4/5: `858f6a5a` / `36abc53a` (different, as expected for option A).
 
+**Release doctor (staging, on the committed tree):** every local check PASS (identity, runtime 0.9.0, channel and environment, separation, notification capability and modules, artwork, prebuild native configuration, iOS entitlements, type check, **database stage s14 complete through 0165**). "BLOCKED" lines are external facts a local check cannot see (Firebase file in EAS, provisioning, server push) and a stale blocker list from 0.9.0 (staging "at 0135", push "off"): to be refreshed, not a defect of the candidate.
+
+**Arabic release control:** offered only on the `staging` channel; the closed-test and production binaries stay English until Paul approves (a reviewed one-line change, by update).
 
 ## 5. c5 against the new database (independent check, 21 Dec)
 - **0164 added since:** it only revokes 9 internal helpers from client roles (8 new in 0163, plus `push_category`, already revoked since 0124). c5 calls none of them, so 0164 changes nothing for c5. The new app passes every database suite at s14 with 0164 (localdb 84/84).
@@ -110,5 +120,8 @@ Anything native that the public launch needs must be in a build; whatever is in 
   - a CR-3 conflict between two coaches;
   - the Lebanon-time line with the phone set to India;
   - A17b and A18.
-- **Arabic phone (new):** with the A17's system language set to Arabic, the app opens left to right in English (at most one extra restart at the first start), and never restarts in a loop. Arabic names still read right to left.
+- **Language (new):** Profile → Language → العربية: one restart, the app is in Arabic, right to left (tabs, arrows, back). Switch back to English: one restart, all English. Then set the phone itself to Arabic with the app on English: it stays English; close and reopen: still English, no restart loop.
+- **Arabic phone, no choice made (new):** reinstall-free check: a phone set to Arabic that never chose opens in Arabic.
+- **iPhone permission texts (new):** with the iPhone in Arabic, the camera and location questions are in Arabic.
+- **Phone numbers in Arabic (new):** a club's phone shows "+961 …" with the + in front.
 - **Badge:** the app icon shows the unread count (Bell + Messages) on both phones; it clears when read.
