@@ -143,6 +143,17 @@ describe.runIf(run)("website ↔ database: lesson requests through the website's
     expect(await decideRequest(as(c.user), qb, false, "Fully booked")).toEqual({ ok: true, value: null });
     expect((await readRequests(as(q)))!.mine[0]).toMatchObject({ status: "declined", decline_reason: "Fully booked" });
   });
+  it("W8 CR-3 through the website: two coaches accept one player's overlapping requests at once -> one lesson, the other refused in its words; the player then cannot request that time", async () => {
+    const a = await coach("w8a"), b = await coach("w8b"), c = await coach("w8c"); const p = await person("w8p");
+    const ra = await send(p, a, await beirut(11, "10:00")); const rb = await send(p, b, await beirut(11, "10:30"));
+    if (!ra.ok || !rb.ok) throw new Error("setup");
+    const qa = (await readRequests(as(a.user)))!.toMe[0], qb = (await readRequests(as(b.user)))!.toMe[0];
+    const both = await Promise.all([decideRequest(as(a.user), qa, true, null), decideRequest(as(b.user), qb, true, null)]);
+    expect(both.filter((x) => x.ok)).toHaveLength(1);
+    expect(both.find((x) => !x.ok)).toMatchObject({ code: "client_time_taken", text: REQUEST_WORDS.client_time_taken });
+    expect((await sql(`select count(*)::int n from lesson_participants where player_id = $1`, [p]))[0].n).toBe(1);
+    expect(await send(p, c, await beirut(11, "10:15"))).toMatchObject({ ok: false, code: "player_time_taken", text: REQUEST_WORDS.player_time_taken });
+  });
   it("W7 every refusal the database gave in these runs has the website's own words (never 'That didn't work')", () => {
     for (const code of ["request_limit_coach", "request_limit", "slow_down", "lesson_overlap", "availability_changed", "not_a_coach", "request_expired", "request_not_pending"])
       expect(requestRefusal({ message: code }).code).toBe(code);
