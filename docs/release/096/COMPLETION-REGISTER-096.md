@@ -22,6 +22,17 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 | Push | on for **staging** (#415). Off by code for **closedtest**. Production has no push tables |
 | Photos | the closedtest app is approved for photos. Whether staging uploads are resumed (AUTH-PH1) is **not verified here** (no staging read): Paul or Aux to confirm |
 
+## 0a. Paul's decisions, 21 Dec (late)
+1. Arabic interface is required for the public launch (H2: S2).
+2. The release plan needs 4 EAS builds (2 closed-test, 2 staging), with spare capacity for failed builds.
+3. The next staging release gets new native builds (Android 6, iOS 7), not an OTA (option A).
+4. Staging preparation and authorized operations continue right after the protected joint-build window, subject to verified c5 compatibility. No wait for external testing.
+5. Coaching is accepted by Paul on his phones after integration.
+6. **All release guards must pass before the final candidate is accepted.**
+7. This register must be complete for Android and iOS (Aux).
+8. Admin access to players' phone numbers: only for legitimate operational need, logged (G6).
+9. Production push, badges and everything previously agreed must be ready before the public launch (G2, G3).
+
 ## 1. Status vocabulary
 
 | Code | Meaning |
@@ -124,18 +135,18 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 | # | Requirement | Backend | Website | Android | iOS | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|---|---|---|---|
 | G1 | Single profile photo with automatic screening | C | C | C† | C† | **C** code; staging activation **unverified here** | S1 if not resumed for the test | Paul/Aux | confirm `photo_uploads_paused` = off on staging before testers (AUTH-PH1) |
-| G2 | Push notifications (pilot requirement, 13 Dec) | C stg | n/a | C stg† | C stg† | **D** closedtest (by code); **M** production (no config) | S2 | Paul/Aux | production: APNs/FCM keys, Expo token, live push migration path |
-| G3 | App icon badges | — | n/a | with push† | with push† | **D** | S2 | Aux | with G2 |
+| G2 | Push notifications (pilot requirement, 13 Dec; **Paul 21 Dec: required before public launch**) | C stg | n/a | C stg† | C stg† | **D** closedtest (by code); **M** production (no config) | **S2** | Paul/Aux | production: APNs/FCM keys, Expo token, live push migration path; any native entitlement change belongs in staging builds 6/7 (Aux's native list) |
+| G3 | App icon badges (**Paul 21 Dec: required before public launch**) | — | n/a | with push† | with push† | **M** | **S2** | Aux | with G2; native parts in staging builds 6/7 |
 | G4 | Report, block, moderation, suspensions | C | C | C† | C† | **C** stg | — | — | — |
-| G5 | Message filter (`store/moderation-filter-draft`) | draft | — | — | — | **DF** | S3 | Paul | decide: revive or reject before store launch |
-| G6 | Admin reads players' account phones (A7 of 13 Dec) | C | C | — | — | **decision open** | S3 | Paul | keep as account administration, or record and mask like support access |
+| G5 | Message filter (mechanism live since 0074, game and lesson chat; list empty; 106 terms reviewed 30 Nov, `store/moderation-filter-draft`) | C (mechanism) | — | — | — | **decision** | S2 | Paul | design and choices in DECISIONS-097 F1–F7: approve the list, approve normalisation (a migration), load at closed test or at launch |
+| G6 | Admin reads players' account phones (**Paul 21 Dec: only for legitimate operational need, logged**) | C `dev` (0164: own-row profile policies, masked deletion board, `admin_player_contact` with a case and a reason, every read recorded; A1–A9 9/9, 3 controls) | C `dev` (deletion board: masked, "Show full number" with a reason) | — | — | **P** (`dev`, s14) | S2 | Main | s14 to staging; production with the production migration path (J1) |
 
 ### H. Language
 
 | # | Requirement | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|
 | H1 | English interface | **C** (website and apps) | — | — | — |
-| H2 | Arabic labels (spec v0.1: "English with Arabic labels" was an open decision) | **M** (Arabic data only: sport names, free text; no Arabic interface, no right-to-left layout) | **S2** if Paul requires it for the Lebanese public launch | Paul | decide; if yes, an i18n framework, translations and RTL checks for website and both apps |
+| H2 | Arabic interface (**Paul 21 Dec: required for the public launch**) | **M** (Arabic data only: sport names, free text; no Arabic interface, no right-to-left layout) | **S2** | Main (website), Aux (apps), Paul (translations review) | i18n framework, Arabic strings, right-to-left layout and checks on the website and both apps; Arabic legal pages (counsel L9). App native prerequisites (localization, RTL settings) to be named in Aux's native list for staging builds 6/7 |
 
 ### I. Account deletion, privacy, legal
 
@@ -184,12 +195,12 @@ Each row is accepted only with its evidence. "Device" means Paul's Galaxy A17 or
 | Games and chat | post, join, chat, report, block | ready | same on production | open (J1) |
 | Coaching | discovery, lesson view, lesson chat (no tester becomes a coach) | ready | **player books a coach** (F6) + everything in F | open (F6, s14) |
 | Photos | add, crop, replace, remove; screening | code ready; staging activation to confirm (G1) | production photo project configured | open |
-| Notifications | in-app Bell and Activity; **no push** (by design) | ready | push + badges (G2, G3) | open |
+| Notifications | in-app Bell and Activity; **no push** (by design) | ready | push + badges (G2, G3), required | open |
 | Deletion | in app and by email; worker on staging | ready | production deletion schedule (I1) | open |
 | Club side | not in the closed test (testers are players) | n/a | club onboarding with real content (B4), club terms (D9) | open |
-| Language | English | ready | Arabic if required (H2) | decision |
+| Language | English | ready | Arabic interface, required (H2) | open |
 | Operations | refresh plan R1 + weekly; support procedure | ready (after build) | backups (J4), monitoring, incident procedure (PRIVACY-OPS §5) | open |
-| Known defects | no S1 known in c5 | — | no S1/S2 open | open (F6, G2, I3, I5, J1–J5, D9, H2 decision) |
+| Known defects | no S1 known in c5 | — | no S1/S2 open | open (F6, G2, G3, G5, G6, H2, I3, I5, J1–J5, D9) |
 
 **Closed-test readiness:** after the legal publication (I3) and Paul's build GOs, nothing technical is open on the
 backend or website side. The photo activation (G1) needs confirming.
