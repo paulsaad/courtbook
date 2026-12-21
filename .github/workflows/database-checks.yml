@@ -118,6 +118,38 @@ jobs:
       - name: CLI dump rehearsal at 0158, 0159, 0160, 0161 (default mode reproduces #38; --keep-comments restores equal)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash supabase/tests/ops/cli_dump_rehearsal.sh 2>/tmp/dump-warnings.log
+  stage-s14:
+    # Development stage s14 (0163 lesson requests + CR-3, 0164 admin phone access, 0165 hardening) on club090 at s9 with
+    # 0154..0165, local only. Each control must make its suite fail with a recorded mutation.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the runner's local PostgreSQL
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: Let the postgres OS user read the checkout
+        run: d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+      - name: Stage s9 build (club090)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: S9=1 bash supabase/tests/club090/build.sh club090 > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+      - name: Lesson requests R1-R30 (races, CR-3, lock order), with controls tokenfirst and noplayerexcl
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/coaching/lesson_requests.sh
+          for c in tokenfirst noplayerexcl; do
+            if CONTROL=$c bash supabase/tests/coaching/lesson_requests.sh > /tmp/control-$c.log 2>&1; then echo "::error::control $c did not make the suite fail"; exit 1; fi
+            { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
+            echo "control $c: fails as it must"
+          done
+      - name: Admin access to players' phone numbers A1-A9 (0164), with controls nolog, nocase and policy
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/admin/admin_phone.sh
+          for c in nolog nocase policy; do
+            if CONTROL=$c bash supabase/tests/admin/admin_phone.sh > /tmp/control-$c.log 2>&1; then echo "::error::control $c did not make the suite fail"; exit 1; fi
+            { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
+            echo "control $c: fails as it must"
+          done
   browser-journeys:
     # The staff calendar and a new player's first booking in Chrome against this commit's website, built for the runner's own scratch database behind
     # PostgREST (supabase/tests/web_e2e/run.sh). Never reaches staging or live: the website is built with the
