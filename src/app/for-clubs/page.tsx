@@ -93,9 +93,9 @@ export default async function ForClubsPage() {
         </section>
 
         <section className="flex flex-col items-start gap-4 rounded-[18px] border border-grid bg-white p-6 lg:flex-row lg:items-center lg:justify-between lg:p-8">
-          <div className="flex items-center gap-4">
-            <span aria-hidden="true" className="grid h-12 w-12 place-items-center rounded-xl bg-turf-soft text-turf"><IconCourt size={24} /></span>
-            <div><p className="text-[18px] font-semibold">Ready when you are</p><p className="text-[15px] text-muted">Questions first? <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf underline underline-offset-2">{CONTACT_EMAIL}</a></p></div>
+          <div className="flex min-w-0 max-w-full items-center gap-4">
+            <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-turf-soft text-turf"><IconCourt size={24} /></span>
+            <div className="min-w-0"><p className="text-[18px] font-semibold">Ready when you are</p><p className="text-[15px] text-muted break-words">Questions first? <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf underline underline-offset-2">{CONTACT_EMAIL}</a></p></div>
           </div>
           <Link href="/for-clubs/apply" className="inline-flex min-h-12 items-center justify-center rounded-[14px] bg-turf px-6 text-[16px] font-semibold text-white">Register your club</Link>
         </section>
