@@ -1,4 +1,4 @@
-# MatchSlot: decisions for Paul (Main, 21 Dec 2026)
+# MatchSlot: decisions for Paul (Main, 21 Dec 2026; updated 22 Dec with Paul's answers)
 
 **Covers:** retention periods, the message filter, and the open legal questions. Each item is marked:
 - **Part 1:** needed **before external testing** (the 99tests closed test);
@@ -14,11 +14,11 @@ Basis: GDPR-level standards whatever the country of establishment. No address, c
 
 | # | Decision | My recommendation | Why |
 |---|---|---|---|
-| E1 | Approve the corrected legal text (`prep/094-legal-final-2` `bb38d563`) and give GO AUTH-LEGAL-WEB | approve | blocks the free checks-only runs and both builds |
+| E1 | Approve the corrected legal text (`prep/094-legal-final-3` `5922dd78`: `bb38d563` plus the Supabase transfer wording you verified on 22 Dec) and give GO AUTH-LEGAL-WEB | approve | blocks the free checks-only runs and both builds |
 | E2 | Contact details on the legal pages: your name and `matchslot.contact@gmail.com`, no postal address | keep for the closed test, and put question L1 to counsel before launch | no address can be published without inventing one; the closed test is free and limited |
-| E3 | Provider agreements: accept Supabase's DPA; accept Sentry's DPA and turn on "Prevent storing IP addresses" in both projects; tell me your Vercel plan | do the two acceptances now (free, account settings) | the privacy policy names these providers as processing for us |
+| E3 | Provider agreements | **Supabase: done** (DPA v2.1 of 7 Dec 2026, part of the terms including Free, SCCs in Section 12 and Schedule 2; Paul 22 Dec). **Vercel: Pro** (Paul). **Sentry: open**, 6 steps in PROVIDER-COMPLIANCE-REGISTER-097 §3 | the privacy policy names these providers; evidence is kept in the provider compliance register |
 | E4 | Retention during the closed test | **no new periods.** The published text already says plainly which periods are not yet set (Part 2, R1) | promising periods we have not built would be an invented commitment |
-| E5 | What happens to testers' accounts and activity **after** the closed test | decide one rule and add it to the tester onboarding message. Proposal: kept on the test service while testing continues; deleted 60 days after you announce the end, unless a tester asks to keep their account sooner or to delete it sooner | testers should know at the start; you asked that their data be kept throughout the test |
+| E5 | What happens to testers' accounts and activity **after** the closed test | **Agreed in principle (Paul 22 Dec):** external tester accounts are deleted 60 days after the announced end of testing, with advance notice, and with protection for non-test accounts (only accounts on the closed-test tester list are affected). Before external testing: the wording goes into the tester onboarding message, and the deletion step is prepared as a reviewed procedure that refuses any account not on that list | testers know at the start; their data is kept throughout the test |
 | E6 | Message filter during the closed test | **optional:** load the reviewed 106-term list on staging (a data insert, your GO), so false positives show up in real use. Not loading is also safe: reporting, blocking and the daily review are live | see the design in Part 2, F1–F7 |
 | E7 | Testers in India (counsel question L10) | ask counsel before or during the test; it does not block it in my view, but that is a legal judgement I can't make | they are real people whose data we process |
 
@@ -62,6 +62,7 @@ Basis: GDPR-level standards whatever the country of establishment. No address, c
 | F5 | What is stored | Nothing about a refused message: no text, no record of who sent it. At most a daily count per chat type, to tune the list |
 | F6 | Not the main protection | Reporting, blocking, suspension and the daily Admin → Reports review (24-hour target, threats first) stay the primary safeguard |
 | F7 | Tests | The 68 existing cases plus normalisation cases (each normalisation step, the Arabizi digits, the false positives already removed) on a real local database, before any load |
+| F8 | Test results (22 Dec, local, `prep/097-word-filter-tests` `d2365f4f`) | 132 cases (64 new + the 68 of 30 Nov), each under today's rule and under F3: all as expected. Three things for you to decide: (1) `kos` also blocks "Kos" (the Greek island): keep it as an accepted cost, or remove the term; (2) F3 turns خوّل ("authorised") into the listed term خول: drop that term, or do not strip the shadda; (3) trash talk such as "b2otlak bel padel" is blocked by the reviewed threat terms: keep it (safer) or remove the threat phrases (friendlier). Neither rule catches spaced letters or digits used for letters; reporting stays the safeguard |
 
 **Decide:**
 - (a) approve the 106-term list;
@@ -85,5 +86,5 @@ Basis: GDPR-level standards whatever the country of establishment. No address, c
 | L11 | Record of processing (Art. 30): the inventory in the privacy plan §1 is its basis. Is it required at our size, given the processing is not occasional? | launch |
 
 **Already decided (no action):**
-- **Admin access to players' phone numbers** (your 21 Dec decision): the change is being prepared for the next staging release. Normal admin screens show only the last 3 digits. A full number is shown only for a real case (deletion request, report, booking dispute; safety or support with a written reason), and every such read is recorded.
+- **Admin access to players' phone numbers** (your 21 Dec decision): the change is being prepared for the next staging release. Normal admin screens show only the last 3 digits. A full number is shown only for a real case (deletion request, report, booking dispute; safety or support with a written reason), and every such read is recorded. The 22 Dec bypass audit found one more way in: an admin could make themselves a club member, but only when admin club changes are switched on (off by default). That way is now refused too.
 - **Arabic, production push and badges:** required for launch; tracked in the register.
