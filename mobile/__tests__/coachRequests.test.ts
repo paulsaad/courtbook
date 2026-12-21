@@ -1,6 +1,6 @@
 /** Player-initiated lesson requests (isolated development, COACH-BOOKING-PLAN.md): the app side of the proposed contract. */
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn() } }));
-import { decideRequest, readRequests, requestLesson, requestProblem, requestRefusal, startOptions, withdrawRequest, REQUEST_WORDS, NOTE_MAX } from "../lib/coach/requests";
+import { decideRequest, readRequests, requestLesson, requestProblem, requestRefusal, freeStarts, startsByDay, readFreeTimes, withdrawRequest, REQUEST_WORDS, NOTE_MAX } from "../lib/coach/requests";
 
 const db = (answer: { data?: unknown; error?: unknown }) => {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
@@ -76,24 +76,39 @@ describe("writing", () => {
 describe("start options inside the coach's free windows (club time)", () => {
   const tz = "Asia/Beirut";
   const early = Date.parse("2027-01-01T00:00:00Z");
-  it("every 30 minutes while the lesson ends inside the window", () => {
-    expect(startOptions("2027-01-05", ["17:00–19:00"], 60, tz, early)).toEqual(["17:00", "17:30", "18:00"]);
-    expect(startOptions("2027-01-05", ["17:00–19:00"], 90, tz, early)).toEqual(["17:00", "17:30"]);
+  const P = (a: string, b: string) => ({ starts_at: a, ends_at: b });
+  const hm = (ds: Date[]) => startsByDay(ds, tz).flatMap((g) => g.times.map((t) => `${g.day} ${t.label}`));
+  // 17:00–19:00 Beirut on 5 Jan 2027 = 15:00–17:00 UTC
+  it("CR-2: every 30 minutes from a free period's start while the lesson ends inside it", () => {
+    expect(hm(freeStarts([P("2027-01-05T15:00:00Z", "2027-01-05T17:00:00Z")], 60, early))).toEqual(["2027-01-05 17:00", "2027-01-05 17:30", "2027-01-05 18:00"]);
+    expect(hm(freeStarts([P("2027-01-05T15:00:00Z", "2027-01-05T17:00:00Z")], 90, early))).toEqual(["2027-01-05 17:00", "2027-01-05 17:30"]);
   });
-  it("several windows, no duplicates, in order; a window too short gives nothing", () => {
-    expect(startOptions("2027-01-05", ["18:00–19:00", "09:00–10:00", "18:00–19:00"], 60, tz, early)).toEqual(["09:00", "18:00"]);
-    expect(startOptions("2027-01-05", ["09:00–09:45"], 60, tz, early)).toEqual([]);
+  it("a booked lesson already removed by the server splits the period: only the free parts are offered; a period ending :45 starts on :00/:30", () => {
+    // free 17:00–18:00 and 19:00–20:45 (the server took out a lesson 18:00–19:00)
+    expect(hm(freeStarts([P("2027-01-05T15:00:00Z", "2027-01-05T16:00:00Z"), P("2027-01-05T17:00:00Z", "2027-01-05T18:45:00Z")], 60, early)))
+      .toEqual(["2027-01-05 17:00", "2027-01-05 19:00", "2027-01-05 19:30"]);
+    // a period starting 17:15 (after a 45-minute lesson) offers 17:30 first
+    expect(hm(freeStarts([P("2027-01-05T15:15:00Z", "2027-01-05T17:00:00Z")], 60, early))).toEqual(["2027-01-05 17:30", "2027-01-05 18:00"]);
   });
-  it("never a time already past (Beirut is UTC+2 in January)", () => {
-    // 17:10 in Beirut: 17:30 is within 30 minutes (the server refuses it as request_in_past), so 18:00 is the first
-    expect(startOptions("2027-01-05", ["17:00–19:00"], 60, tz, Date.parse("2027-01-05T15:10:00Z"))).toEqual(["18:00"]);
-    expect(startOptions("2027-01-05", ["17:00–19:00"], 60, tz, Date.parse("2027-01-05T14:59:00Z"))).toEqual(["17:30", "18:00"]);   // 16:59: 17:30 is 31 min ahead
-    // at most 28 days ahead
-    expect(startOptions("2027-02-02", ["17:00–19:00"], 60, tz, Date.parse("2027-01-05T15:00:00Z"))).toEqual(["17:00"]);   // exactly 28 days: the last allowed
-    expect(startOptions("2027-02-03", ["17:00–19:00"], 60, tz, Date.parse("2027-01-05T15:00:00Z"))).toEqual([]);
+  it("several periods and days, no duplicates, in order; grouped by the club's local day", () => {
+    const g = startsByDay(freeStarts([P("2027-01-06T07:00:00Z", "2027-01-06T08:00:00Z"), P("2027-01-05T15:00:00Z", "2027-01-05T16:00:00Z"), P("2027-01-05T15:00:00Z", "2027-01-05T16:00:00Z")], 60, early), tz);
+    expect(g.map((d) => [d.day, d.times.map((t) => t.label)])).toEqual([["2027-01-05", ["17:00"]], ["2027-01-06", ["09:00"]]]);
+    // 23:30 Beirut belongs to that local day, not the UTC one
+    expect(startsByDay([new Date("2027-01-05T21:30:00Z")], tz)[0].day).toBe("2027-01-05");
+    expect(freeStarts([P("2027-01-05T15:00:00Z", "2027-01-05T15:45:00Z")], 60, early)).toEqual([]);
   });
-  it("a malformed window is ignored", () => {
-    expect(startOptions("2027-01-05", ["17:00"], 60, tz, early)).toEqual([]);
+  it("never inside the server's window edges: more than 30 minutes ahead, at most 28 days", () => {
+    const per = [P("2027-01-05T15:00:00Z", "2027-01-05T17:00:00Z")];
+    expect(hm(freeStarts(per, 60, Date.parse("2027-01-05T15:10:00Z")))).toEqual(["2027-01-05 18:00"]);
+    expect(hm(freeStarts(per, 60, Date.parse("2027-01-05T14:59:00Z")))).toEqual(["2027-01-05 17:30", "2027-01-05 18:00"]);
+    expect(hm(freeStarts([P("2027-02-02T15:00:00Z", "2027-02-02T17:00:00Z")], 60, Date.parse("2027-01-05T15:00:00Z")))).toEqual(["2027-02-02 17:00"]);
+  });
+  it("malformed rows are ignored; readFreeTimes asks for the club and 7 days, and reports a server without the function", async () => {
+    expect(freeStarts([P("x", "y")], 60, early)).toEqual([]);
+    const ok = db({ data: [P("2027-01-05T15:00:00Z", "2027-01-05T17:00:00Z"), { starts_at: 1 }], error: null });
+    expect(await readFreeTimes("k1", "c1", "2027-01-05", ok)).toEqual({ available: true, free: [P("2027-01-05T15:00:00Z", "2027-01-05T17:00:00Z")] });
+    expect(ok.calls).toEqual([{ fn: "coach_free_times", args: { p_coach: "k1", p_club: "c1", p_from: "2027-01-05", p_days: 7 } }]);
+    expect(await readFreeTimes("k1", null, "2027-01-05", db({ data: null, error: { code: "PGRST202" } }))).toEqual({ available: false });
   });
 });
 

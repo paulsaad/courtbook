@@ -21,7 +21,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../supabase";
-import { clubLocalToUtc, toMin } from "@shared/time";
+
 
 type Res = PromiseLike<{ data: unknown; error: unknown }>;
 export type RpcClient = { rpc(fn: string, args: Record<string, unknown>): Res };
@@ -143,23 +143,51 @@ export const decideRequest = (r: Pick<LessonRequest, "id" | "rev">, accept: bool
 /** The server's window for a request's start (Main's 0163): more than 30 minutes ahead, at most 28 days ahead. */
 export const MIN_LEAD_MS = 30 * 60_000;
 export const MAX_AHEAD_MS = 28 * 86_400_000;
+const STEP_MS = 30 * 60_000;
+
+/** A free period of the coach (coach_free_times row): offered hours at the club, minus every lesson, minus the past. */
+export type FreePeriod = { starts_at: string; ends_at: string };
 /**
- * Start times a player may pick inside the coach's free windows ("17:00–19:00") for one day: every 30 minutes from a
- * window's start while the lesson still ends inside it, and only inside the server's window (more than 30 minutes and
- * at most 28 days ahead), so a time offered here is never refused as request_in_past. Times are the club's (tz).
+ * CR-2 (Main, 21 Dec): start times come from the server's own `coach_free_times` (the coach's workspace hours and days
+ * off, minus booked lessons), as on the website. Every 30 minutes (on :00/:30; Lebanon's offsets are whole hours) from
+ * the start of a free period while the lesson still ends inside it, and only inside the server's request window, so a
+ * time offered here is refused only if something changed after it was read.
  */
-export function startOptions(day: string, windows: readonly string[], minutes: number, tz: string, now = Date.now()): string[] {
-  const out: string[] = [];
-  for (const w of windows) {
-    const [a, b] = w.split("–");
-    if (!a || !b) continue;
-    for (let m = toMin(a); m + minutes <= toMin(b); m += 30) {
-      const t = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-      const at = clubLocalToUtc(day, t, tz).getTime();
-      if (at > now + MIN_LEAD_MS && at <= now + MAX_AHEAD_MS && !out.includes(t)) out.push(t);
-    }
+export function freeStarts(free: readonly FreePeriod[], minutes: number, now = Date.now()): Date[] {
+  const out = new Set<number>();
+  for (const f of free) {
+    const a = Date.parse(f.starts_at), b = Date.parse(f.ends_at);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+    for (let t = Math.ceil(a / STEP_MS) * STEP_MS; t + minutes * 60_000 <= b; t += STEP_MS)
+      if (t > now + MIN_LEAD_MS && t <= now + MAX_AHEAD_MS) out.add(t);
   }
-  return out.sort();
+  return [...out].sort((x, y) => x - y).map((t) => new Date(t));
+}
+/** The same starts grouped by the club's local day, in order: [{ day: "2027-01-05", times: ["17:00", …] }]. */
+export function startsByDay(starts: readonly Date[], tz: string): { day: string; times: { label: string; at: Date }[] }[] {
+  const dayOf = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+  const hm = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const out: { day: string; times: { label: string; at: Date }[] }[] = [];
+  for (const at of starts) {
+    const day = dayOf.format(at);
+    let g = out[out.length - 1];
+    if (!g || g.day !== day) { g = { day, times: [] }; out.push(g); }
+    g.times.push({ label: hm.format(at), at });
+  }
+  return out;
+}
+export const FREE_DAYS = 7;
+/** The coach's free periods at a club for the next 7 days; `available: false` while the server has no such function. */
+export async function readFreeTimes(coachId: string, clubId: string | null, from: string, c: RpcClient = client):
+  Promise<{ available: false } | { available: true; free: FreePeriod[] }> {
+  const { data, error } = await c.rpc("coach_free_times", { p_coach: coachId, p_club: clubId, p_from: from, p_days: FREE_DAYS });
+  if (error) { if (notDeployed(error)) return { available: false }; throw new Error(requestRefusal(error).text); }
+  const rows = Array.isArray(data) ? data : [];
+  return { available: true, free: rows.filter((r): r is FreePeriod => !!r && typeof (r as FreePeriod).starts_at === "string" && typeof (r as FreePeriod).ends_at === "string") };
+}
+export const freeTimesKey = (coachId: string, clubId: string | null, from: string) => ["coach-free-times", coachId, clubId, from] as const;
+export function useCoachFreeTimes(coachId: string, clubId: string | null, from: string, enabled: boolean) {
+  return useQuery({ queryKey: freeTimesKey(coachId, clubId, from), enabled, staleTime: 30_000, queryFn: () => readFreeTimes(coachId, clubId, from) });
 }
 
 // ---------------------------------------------------------------- React Query hook (shared by the three screens)

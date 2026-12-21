@@ -461,6 +461,7 @@
       "my_lesson_chats",
       "push_preferences_all",
       "my_lesson_requests",
+      "coach_free_times",
       "request_lesson",
       "withdraw_lesson_request",
       "decide_lesson_request"
