@@ -131,3 +131,12 @@ describe("switching language", () => {
     expect(s.log).toEqual(["write ar", "direction rtl", "restart (words)"]);
   });
 });
+
+describe("left-to-right values inside Arabic", () => {
+  it("English start: phone numbers and addresses are untouched", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { ltr } = require("../lib/i18n") as typeof import("../lib/i18n");
+    expect(ltr("+961 3 123 456")).toBe("+961 3 123 456");
+    expect(ltr(null)).toBeNull();
+  });
+});

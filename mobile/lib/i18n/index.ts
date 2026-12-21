@@ -150,3 +150,15 @@ export function trChildren(children: ReactNode): ReactNode {
   }
   return Children.map(children, (c) => (typeof c === "string" ? tr(c) : isValidElement(c) ? c : c));
 }
+
+/**
+ * Text that is always read left to right (phone numbers, e-mail addresses, web addresses, codes) is isolated in an
+ * Arabic layout, so "+961 3 123 456" never shows as "961 3 123 456+" and an address never breaks around its dots.
+ * English is untouched.
+ */
+export function ltr(s: string): string;
+export function ltr(s: string | null): string | null;
+export function ltr(s: string | null | undefined): string | null | undefined;
+export function ltr(s: string | null | undefined) {
+  return isArabic && s ? `\u2066${s}\u2069` : s;
+}

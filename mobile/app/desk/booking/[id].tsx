@@ -1,3 +1,4 @@
+import { ltr } from "../../../lib/i18n";
 import { cancelOffer } from "../../../lib/desk/cancelRule";
 import { ClubReadFailed } from "../../../components/desk/ClubReadFailed";
 import { useEffect, useRef, useState } from "react";
@@ -174,7 +175,7 @@ function DeskBooking() {
         <Text variant="score" style={{ fontSize: 28, lineHeight: 32 }}>{timeIn(b.start_at, tz)}–{timeIn(b.end_at, tz)}</Text>
         <Text variant="strong">{court?.name ?? "Court"} · {dateIn(b.start_at, tz)}</Text>
         <Text variant="body">{who?.name ?? b.guest_name ?? (b.player_id ? "App player" : "Guest")}</Text>
-        {who?.phone ? <Text variant="label" style={{ color: color.cedarDeep }} accessibilityRole="link" onPress={() => void Linking.openURL(`tel:${who.phone!.replace(/\s/g, "")}`)}>Call {who.phone}</Text> : null}
+        {who?.phone ? <Text variant="label" style={{ color: color.cedarDeep }} accessibilityRole="link" onPress={() => void Linking.openURL(`tel:${who.phone!.replace(/\s/g, "")}`)}>Call {ltr(who.phone)}</Text> : null}
         {b.price_usd !== null ? <Text variant="secondary">Price {usd(Math.round(b.price_usd * 100))} · {cl.payment_mode === "at_desk" ? "payable at the club" : "court payable at the club, fee in the app"} · what was collected is under Money</Text> : null}
         {pay.data?.kind === "ok" && pay.data.value[b.id] && pay.data.value[b.id].status !== "none" ? <Text variant="secondary">Online payment: {pay.data.value[b.id].status}</Text> : null}
         {ci.arrivedAt ? <Text variant="label" style={{ color: color.cedarDeep }}>✓ Arrival registered at {timeIn(ci.arrivedAt, tz)}{mark?.arrived_by_name ? ` by ${mark.arrived_by_name}` : ""}{Date.parse(ci.arrivedAt) >= Date.parse(b.end_at) ? " (after the booking ended)" : ""}</Text> : null}

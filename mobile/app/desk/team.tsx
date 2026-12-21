@@ -1,4 +1,4 @@
-import { tr } from "../../lib/i18n";
+import { tr, ltr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Alert, Platform, RefreshControl, ScrollView, Share, TextInput, View } from "react-native";
@@ -158,7 +158,7 @@ function MemberLine({ m, last, owner, myRank, busy, onRole, onRemove }: { m: Sta
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }}>
         <View style={{ flex: 1 }}>
           <Text variant="strong" numberOfLines={2}>{m.name ?? "Unnamed"}{me ? " (you)" : ""}</Text>
-          {m.email ? <Text variant="caption" numberOfLines={1}>{m.email}</Text> : null}
+          {m.email ? <Text variant="caption" numberOfLines={1}>{ltr(m.email)}</Text> : null}
         </View>
         <Text variant="label">{m.role ? RANK_LABEL[m.role] : "Staff"}</Text>
       </View>

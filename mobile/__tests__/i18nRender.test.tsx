@@ -52,3 +52,10 @@ describe("Arabic start (stored choice: Arabic)", () => {
   });
 });
 
+
+describe("left-to-right values inside Arabic", () => {
+  it("a phone number is isolated so its + stays in front", () => {
+    expect(m.i18n.ltr("+961 3 123 456")).toBe("\u2066+961 3 123 456\u2069");
+    expect(m.i18n.ltr("")).toBe("");
+  });
+});
