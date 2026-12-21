@@ -142,7 +142,7 @@ export const API_SEGMENTS = new Set([
   "remove_lesson_participant", "set_lesson_payment", "set_lesson_attendance", "coach_revenue", "my_lessons",
   "coach_search", "lesson_chat_messages", "lesson_chat_send", "lesson_chat_read", "my_lesson_chats", "lesson_chat_unread", "lesson_photo_versions",
   // isolated development (COACH-BOOKING-PLAN.md): lesson requests
-  "my_lesson_requests", "request_lesson", "withdraw_lesson_request", "decide_lesson_request",
+  "my_lesson_requests", "coach_free_times", "request_lesson", "withdraw_lesson_request", "decide_lesson_request",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 

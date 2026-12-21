@@ -49,6 +49,8 @@ function server(requests: unknown, extra: Record<string, unknown> = {}) {
     if (fn === "my_lesson_requests") return requests;
     if (fn === "coach_card") return { data: [CARD], error: null };
     if (fn === "coach_availability") return { data: [{ day: tomorrow, start_time: "18:00:00", end_time: "20:00:00", source: "weekly" }], error: null };
+    // CR-2: the sheet's times come from coach_free_times (tomorrow 18:00–20:00 Beirut = 16:00–18:00 UTC in winter)
+    if (fn === "coach_free_times") return { data: [{ starts_at: clubLocalToUtc(tomorrow, "18:00", "Asia/Beirut").toISOString(), ends_at: clubLocalToUtc(tomorrow, "20:00", "Asia/Beirut").toISOString() }], error: null };
     if (fn === "my_coach_id") return { data: null, error: null };
     return { data: [], error: null };
   });

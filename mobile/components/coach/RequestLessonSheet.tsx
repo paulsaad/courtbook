@@ -14,9 +14,8 @@ import { Button } from "../Button";
 import { Chip } from "../Chip";
 import { shortDate } from "../../lib/days";
 import { usd, type Offering } from "../../lib/coach/contract";
-import { lessonRequestsKey as requestsKey, MAX_PENDING, REQUEST_WORDS, NOTE_MAX, requestExpiry, requestLesson, requestProblem, startOptions } from "../../lib/coach/requests";
-import { hhmm } from "@shared/time";
-import { clubLocalToUtc } from "@shared/time";
+import { lessonRequestsKey as requestsKey, MAX_PENDING, REQUEST_WORDS, NOTE_MAX, requestExpiry, requestLesson, requestProblem, freeStarts, startsByDay, freeTimesKey, useCoachFreeTimes } from "../../lib/coach/requests";
+import { clubLocalToUtc, hhmm, todayIn } from "@shared/time";
 import { color, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 
 export const SENT_TEXT = "Request sent. The coach will accept or decline; you'll see the answer in My lessons.";
@@ -24,12 +23,12 @@ export const SENT_TEXT = "Request sent. The coach will accept or decline; you'll
 type Props = {
   visible: boolean; onClose: () => void; coachId: string; coachName: string;
   club: { id: string; name: string; timezone: string } | undefined;
-  offerings: Offering[]; days: { day: string; times: string[] }[]; sportName: (s: string) => string;
+  offerings: Offering[]; sportName: (s: string) => string;
   /** the player's requests still waiting (at most MAX_PENDING), and those with this coach (at most 1) */
   pending: number; pendingWithCoach: number;
 };
 
-export function RequestLessonSheet({ visible, onClose, coachId, coachName, club, offerings: all, days, sportName, pending, pendingWithCoach }: Props) {
+export function RequestLessonSheet({ visible, onClose, coachId, coachName, club, offerings: all, sportName, pending, pendingWithCoach }: Props) {
   const offerings = all.filter((o) => o.kind !== "group");   // provisional requirement: individual lessons only
   const insets = useWindowInsets();
   const qc = useQueryClient();
@@ -42,8 +41,12 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
   const [problem, setProblem] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const tz = club?.timezone ?? "Asia/Beirut";
-  const openDays = useMemo(() => (offering ? days.filter((d) => startOptions(d.day, d.times, offering.minutes, tz).length) : []), [days, offering, tz]);
-  const starts = offering && day ? startOptions(day, days.find((d) => d.day === day)?.times ?? [], offering.minutes, tz) : [];
+  // CR-2: the coach's own free times from the server (workspace hours and days off, minus booked lessons)
+  const from = todayIn(tz);
+  const freeQ = useCoachFreeTimes(coachId, club?.id ?? null, from, visible);
+  const free = freeQ.data?.available ? freeQ.data.free : null;
+  const openDays = useMemo(() => (offering && free ? startsByDay(freeStarts(free, offering.minutes), tz) : []), [free, offering, tz]);
+  const starts = day ? (openDays.find((d) => d.day === day)?.times ?? []).map((t) => t.label) : [];
   const withCoach = pendingWithCoach >= 1;
   const full = withCoach || pending >= MAX_PENDING;
   const ready = !!offering?.id && !!day && !!time && !busy && !sent && !full;
@@ -57,7 +60,11 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
     setBusy(true); setProblem(null);
     const r = await requestLesson(input);
     setBusy(false);
-    if (!r.ok) { setProblem(r.text); return; }
+    if (!r.ok) {
+      setProblem(r.text);
+      if (r.code === "coach_time_taken" || r.code === "request_in_past") { setTime(null); void qc.invalidateQueries({ queryKey: freeTimesKey(coachId, club?.id ?? null, from) }); }
+      return;
+    }
     setSent(true);
     void qc.invalidateQueries({ queryKey: requestsKey });
   };
@@ -89,7 +96,9 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
             </View>
             {offering ? <>
               <Text variant="label">{club ? `Day (free times at ${club.name})` : "Day"}</Text>
-              {openDays.length ? (
+              {freeQ.isLoading ? <Text variant="secondary" testID="request-loading">Loading the coach&apos;s free times…</Text>
+              : freeQ.isError || (freeQ.data && !freeQ.data.available) ? <Text variant="secondary" testID="request-free-failed">Couldn&apos;t load the coach&apos;s free times. Close and try again.</Text>
+              : openDays.length ? (
                 <View style={styles.wrap} accessibilityRole="radiogroup">
                   {openDays.map((d) => <Chip key={d.day} role="radio" selected={day === d.day} label={shortDate(d.day)} onPress={() => { setDay(d.day); setTime(null); }} testID={`request-day-${d.day}`} />)}
                 </View>
