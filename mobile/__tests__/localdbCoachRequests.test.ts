@@ -10,7 +10,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 import { LocalDb, dbName, releaseStageAboveS8 } from "./fixtures/localdb/pgrest";
-import { decideRequest, readRequests, requestLesson, REQUEST_WORDS, startOptions, withdrawRequest, type RpcClient } from "../lib/coach/requests";
+import { decideRequest, freeStarts, readFreeTimes, readRequests, requestLesson, REQUEST_WORDS, withdrawRequest, type RpcClient } from "../lib/coach/requests";
 import { clubLocalToUtc, todayIn, shiftDate } from "@shared/time";
 
 const MIG_DIR = join(__dirname, "../../supabase/migrations");
@@ -152,13 +152,26 @@ d("coach requests through the app on the real database (0163)", () => {
     expect(m.available && [m.mine[0].status, m.mine[0].decline_reason]).toEqual(["declined", "Fully booked"]);
   });
 
-  it("every start the app offers inside the coach's hours is accepted by the server (no request_in_past), the first one included", async () => {
+  it("CR-2: the app's starts come from coach_free_times: every offered start is accepted, a booked lesson's time is never offered, a day off offers nothing", async () => {
     const k = await coach("Opts");
-    const offered = startOptions(day(1), ["08:00–22:00"], 60, TZ);
-    expect(offered.length).toBeGreaterThan(5);
-    const first = await send(await person("O1"), k, clubLocalToUtc(day(1), offered[0], TZ));
-    const last = await send(await person("O2"), k, clubLocalToUtc(day(1), offered[offered.length - 1], TZ));
+    const looker = await person("Look");
+    const read = async () => { const f = await readFreeTimes(k.coach, null, day(1), as(looker)); if (!f.available) throw new Error("no coach_free_times"); return f.free; };
+    const before = freeStarts(await read(), 60);
+    expect(before.length).toBeGreaterThan(5);
+    const first = await send(await person("O1"), k, before[0]);
+    const last = await send(await person("O2"), k, before[before.length - 1]);
     expect([first.ok, last.ok]).toEqual([true, true]);
+    // the coach accepts the first: that hour is a lesson now, so the app no longer offers any start overlapping it
+    const t = await readRequests(as(k.user));
+    const firstReq = t.available ? t.toMe.find((r) => first.ok && r.id === first.value)! : null;
+    expect((await decideRequest(firstReq!, true, null, as(k.user))).ok).toBe(true);
+    const lessonStart = before[0].getTime();
+    const after = freeStarts(await read(), 60).map((d) => d.getTime());
+    expect(after.filter((x) => x > lessonStart - 3600e3 && x < lessonStart + 3600e3)).toEqual([]);
+    // a day off for tomorrow (whole day): nothing is offered that day
+    await db.sql(`insert into availability_exceptions (coach_id, date, available) values ($1, $2, false)`, [k.coach, day(1)]);
+    const dayStart = clubLocalToUtc(day(1), "00:00", TZ).getTime(), dayEnd = clubLocalToUtc(day(2), "00:00", TZ).getTime();
+    expect(freeStarts(await read(), 60).filter((d) => d.getTime() >= dayStart && d.getTime() < dayEnd)).toEqual([]);
   });
 
   it("another player and an unrelated coach read none of these requests", async () => {
