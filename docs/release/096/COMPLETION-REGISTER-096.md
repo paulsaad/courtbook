@@ -20,7 +20,7 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 | Closed-test app | c5 `bc699b09` on `release/closedtest` (frozen); **not built** |
 | Development only | staging candidate `prep/097-staging-candidate` (Aux's `aux/097-staging-ota` + `dev/096-coach-requests-all`): s14 = 0163 lesson requests + CR-3, 0164 admin phone access, 0165 hardening (332 client functions); website requests UI; Aux's app; staging-db steps prepared (manifest 0163) |
 | Push | on for **staging** (#415). Off by code for **closedtest**. Production has no push tables |
-| Photos | the closedtest app is approved for photos. Whether staging uploads are resumed (AUTH-PH1) is **not verified here** (no staging read): Paul or Aux to confirm |
+| Photos | add, crop, replace, remove; screening | ready (uploads on, verified 22 Dec) | production photo project configured | open |
 
 ## 0a. Paul's decisions, 21 Dec (late)
 1. Arabic interface is required for the public launch (H2: S2).
@@ -134,7 +134,7 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 
 | # | Requirement | Backend | Website | Android | iOS | Status | Sev | Owner | Resolution / next |
 |---|---|---|---|---|---|---|---|---|---|
-| G1 | Single profile photo with automatic screening | C | C | C† | C† | **C** code; staging activation **unverified here** | S1 if not resumed for the test | Paul/Aux | confirm `photo_uploads_paused` = off on staging before testers (AUTH-PH1) |
+| G1 | Single profile photo with automatic screening | C | C | C† | C† | **C** stg: `photo_uploads_paused` = **off** on staging (read-only check, run 50913228494, 22 Dec, Paul's approval) | — | — | uploads are on for the closed test |
 | G2 | Push notifications (pilot requirement, 13 Dec; **Paul 21 Dec: required before public launch**) | C stg | n/a | C stg† | C stg† | **D** closedtest (by code); **M** production (no config) | **S2** | Paul/Aux | production: APNs/FCM keys, Expo token, live push migration path; any native entitlement change belongs in staging builds 6/7 (Aux's native list) |
 | G3 | App icon badges (**Paul 21 Dec: required before public launch**) | — | n/a | with push† | with push† | **M** | **S2** | Aux | with G2; native parts in staging builds 6/7 |
 | G4 | Report, block, moderation, suspensions | C | C | C† | C† | **C** stg | — | — | — |
@@ -203,7 +203,7 @@ Each row is accepted only with its evidence. "Device" means Paul's Galaxy A17 or
 | Known defects | no S1 known in c5 | — | no S1/S2 open | open (F6, G2, G3, G5, G6, H2, I3, I5, J1–J5, D9) |
 
 **Closed-test readiness:** after the legal publication (I3) and Paul's build GOs, nothing technical is open on the
-backend or website side. The photo activation (G1) needs confirming.
+backend or website side. Photo uploads are on (G1, verified 22 Dec).
 
 **Public-production readiness: not ready.** The S2 items above remain, and coach booking (F6) needs s14 on staging and
 then production, plus Paul's product approval.
