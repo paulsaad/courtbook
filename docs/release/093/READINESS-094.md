@@ -327,6 +327,20 @@ and report. Undo, if ever needed: only on Paul's GO (a move back is a non-fast-f
 | C14 | Reviewer/owner/admin credentials | — | never in tester materials (ONBOARDING Part B checked) | Paul |
 | C15 | **EAS build allowance** (restored 21 Dec, Paul) | expo.dev → your account → Billing → Usage (or Settings → Usage) | at least **one Android build** left this billing period on the account that owns project `e55084d2…`; a build that cannot start because the allowance is used up costs a day | Paul (read only; Aux cannot see the account) |
 
+## 12b. Joint build window: Android + iOS on one attestation (Paul, 21 Dec; proposed to Main on #517)
+Both builds from the frozen `bc699b09`, under **one** fresh `stage_attest`, if both are ready and the EAS allowance has
+≥ 2 builds (C15). **No test-data refresh correction between them.**
+1. Legal verified by Main (`check-legal-pages --mode fail` green) → 2. checks-only Android and iOS (free; Paul approves
+`eas` twice) → 3. Paul: allowance ≥ 2, `GO build android closedtest bc699b09` (+ `GO build ios closedtest bc699b09` if
+wanted) → 4. Main: one `stage_attest` at `9201bb0c` (Paul approves `staging-db`) → 5. Aux: Android build, then iOS
+build, both within 24 h; **no staging-db run of any kind until both finish** → 6. Aux posts "both done, database stage
+proven" → only then `GO int refresh-balance` and R1.
+**Why the order matters (guard, not compatibility):** the refresh fix changes only `ct-094/refresh.sql`, its hash, tests
+and docs — no migration, no `mobile/` file; the app is unaffected. But B′ (`stage-attestation-check.mjs`, closedtest
+B-check) requires the attested run's commit to be *contained* in the built commit; after the fix, int's head is not in
+`bc699b09`, so a later attestation would refuse `bc699b09`. The remedy is a no-app-change merge (new commit → Main's
+acceptance → Paul's GO); the rule is never relaxed. Building both before the refresh avoids it.
+
 ## 13. Android configuration matrix — closed-test build `614a0665` (WP-A02; read from source 20 Dec, Aux)
 
 Resolved with `expo config --type public` (`EAS_BUILD_PROFILE=closedtest APP_VARIANT=staging`, as EAS runs it), `eas.json`,
