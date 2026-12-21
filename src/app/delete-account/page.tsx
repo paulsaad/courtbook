@@ -62,8 +62,12 @@ export default function DeleteAccountInfo() {
             upcoming ones and the coach is told.</li>
           <li><b>Lessons kept without your name:</b> past lessons, what was recorded as paid, and lesson chat messages stay
             with the lesson for the coach and the other players; your messages show as from “Former member”.</li>
-          <li><b>Kept without your name:</b> past bookings and payments, because clubs and MatchSlot must keep them for their
-            accounts for the period the law requires.</li>
+          <li><b>Kept without your name:</b> past bookings and payments, shown as “Former player”, so that clubs’ calendars
+            and payment totals stay correct. They are no longer linked to your account, but a club may still know from its
+            own records who played. Any duty to keep accounting records is the club’s own; see the{" "}
+            <Link href="/privacy" className="font-semibold text-turf">privacy policy</Link>.</li>
+          <li><b>Backups:</b> deleted information can remain for a while in encrypted backup copies made before your
+            request, until those copies expire or are deleted. They are used only to recover from a failure.</li>
           <li><b>Kept for safety:</b> reports about content or players, as required to handle abuse, then cleared as described
             in the <Link href="/privacy" className="font-semibold text-turf">privacy policy</Link>.</li>
           <li><b>Club applications:</b> one still open is withdrawn; your name, phone and verification details are erased

@@ -20,8 +20,8 @@ export default function PrivacyPage() {
       title="Privacy policy"
       intro={<p>
         This explains what MatchSlot collects when you use the website or the MatchSlot app on iPhone or Android, why, who
-        can see it, how long it is kept, and what you can do about it. MatchSlot is run by Paul Saad personally.
-        You can reach us at <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf">{CONTACT_EMAIL}</a>.
+        can see it, how long it is kept, and what you can do about it. MatchSlot is run by Paul Saad personally, who
+        is responsible for your information (the “controller”). You can reach us at <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf">{CONTACT_EMAIL}</a>.
       </p>}
     >
       <Section id="collect" title="What we collect and why">
@@ -112,6 +112,18 @@ export default function PrivacyPage() {
             decision and any reason.</li>
         </ul>
 
+        <h3 className="mt-2 font-semibold">Information clubs and coaches enter about other people</h3>
+        <ul className="list-disc space-y-1 pl-5">
+          <li><b>Walk-in customers</b>: when a club books a court for someone at its desk, its staff can record that
+            person’s name and phone number with the booking, and notes about it. <b>Coaches’ clients</b>: a coach can
+            record a client’s name, phone number and notes in their client list. The club or the coach decides to record
+            this, and is responsible for having a good reason to, for telling the person, and for keeping it correct.
+            MatchSlot stores it for them and shows it only to that club’s staff or to that coach.</li>
+          <li>A club’s owner or manager can remove a walk-in customer’s name, phone number and notes from that person’s
+            past bookings at the club, and so can MatchSlot. A coach can change or clear a client’s phone number and
+            notes. If a club or a coach recorded information about you, you can ask them, or write to us.</li>
+        </ul>
+
         <h3 className="mt-2 font-semibold">Error reports and server records</h3>
         <ul className="list-disc space-y-1 pl-5">
           <li>When something goes wrong, the website and the app send an error report so we can fix it. A report holds
@@ -154,6 +166,25 @@ export default function PrivacyPage() {
             approximate position, rounds it to about a kilometre and uses it on your device to sort clubs by distance.
             It is never sent to us or stored; we only remember, on your device, that you chose Near me. If you say no,
             you choose an area instead.</li>
+        </ul>
+      </Section>
+
+      <Section id="legal-bases" title="Why we may use your information">
+        <ul className="list-disc space-y-1 pl-5">
+          <li><b>To provide MatchSlot to you</b> (our agreement with you, the terms of use): your account and sign-in,
+            your answer to the 18+ question, bookings, games and chat, lessons, club and coach applications, your profile and photo, the notices about
+            your own bookings, games and lessons, and deleting your account when you ask.</li>
+          <li><b>Our legitimate interests</b> in keeping MatchSlot safe, working and fair for everyone who uses it:
+            error reports and server records, the automatic check of new profile photos, reports, moderation, blocks and
+            suspensions, limits on repeated actions, and keeping past bookings and payments without your name after you
+            delete your account (see “How long we keep it”). You can object to these uses (see “Your choices and
+            rights”).</li>
+          <li><b>Your consent</b>, where we ask for it: notifications on your phone, which you allow on the phone and can
+            turn off at any time, and your choice about game alerts by email. Your phone or browser also asks your
+            permission for Near me and for the camera; that information stays on your device. Turning consent off does
+            not affect what was done before.</li>
+          <li><b>Legal obligations</b>: only where a law actually requires it, for example answering a lawful request
+            from a court or the police.</li>
         </ul>
       </Section>
 
@@ -202,7 +233,8 @@ export default function PrivacyPage() {
             verification details are never shown on the club’s page.</li>
           <li><b>MatchSlot’s administrators</b> can see what is needed to run the service, handle reports, and process
             deletion requests.</li>
-          <li><b>Our service providers</b> process data for us: Supabase (database and sign-in, hosted in Frankfurt,
+          <li><b>Our service providers</b> process data for us, some of them under their own terms (see “Where your
+            information is processed”): Supabase (database and sign-in, hosted in Frankfurt,
             Germany), Vercel (website, Frankfurt), Resend (sending our emails, such as sign-in codes), Google (Gmail, which carries our emails about club and coach applications, to our administrator and to the person who applied), Google (Google sign-in if you use it), Google Cloud Vision (the automatic check of new profile photos: it receives the reduced copy of the photo, not your name or account), Apple
             (Sign in with Apple), Sentry (error reports), Expo (delivering app updates and notifications), and Apple and Google, which carry notifications to iPhones and Android phones.{" "}
             Several of these providers are based outside Lebanon, and your information may be processed in the countries
@@ -212,6 +244,26 @@ export default function PrivacyPage() {
             logs do not keep IP addresses, that its error logs may keep the IP address and the address requested, how
             long it keeps its logs, that it uses no cookies, and that it may deliver the images through Cloudflare. The list of clubs and the club page work without the map.</li>
           <li>When the law requires us to, we share information, for example with a court or the police.</li>
+        </ul>
+      </Section>
+
+      <Section id="transfers" title="Where your information is processed">
+        <ul className="list-disc space-y-1 pl-5">
+          <li>Our database is stored by Supabase in Frankfurt, Germany, and our website’s server runs on Vercel in
+            Frankfurt (Vercel may deliver pages from its servers nearer to you). Some providers are based in the United States or elsewhere outside the European Union, so your
+            information can be processed there. Where European data protection law applies to such a transfer, it is
+            covered as follows, according to each provider’s published terms:</li>
+          <li><b>Supabase</b> (database and sign-in): the European Commission’s standard contractual clauses in
+            Supabase’s data processing addendum, for access from Singapore and the United States.</li>
+          <li><b>Vercel, Resend, Sentry and Expo</b>: each is certified under the EU-U.S. Data Privacy Framework; Sentry
+            also uses the standard contractual clauses.</li>
+          <li><b>Google</b> (Google Cloud Vision, Gmail, Google sign-in, and notifications to Android phones): Google LLC
+            is certified under the EU-U.S. Data Privacy Framework and also uses standard contractual clauses. Gmail and
+            Google sign-in are used under Google’s own terms.</li>
+          <li><b>Apple</b> (Sign in with Apple and notifications to iPhones): under Apple’s own terms.</li>
+          <li><b>OpenFreeMap</b> is run from Hungary, in the European Union; your phone contacts it directly (see “Who
+            can see what”).</li>
+          <li>You can ask us at {CONTACT_EMAIL} for a copy of, or a link to, these safeguards.</li>
         </ul>
       </Section>
 
@@ -249,10 +301,20 @@ export default function PrivacyPage() {
           <li>A club application is kept while your account exists. If you delete your account, an application still
             open is withdrawn, and the personal and verification details in every application you made are erased. The
             record that a decision was taken, when and why, is kept, so the club’s ownership can still be explained.</li>
-          <li>If you delete your account, we delete or anonymise your data as described on{" "}
+          <li>If you delete your account, we delete your data or remove your name from it as described on{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.{" "}
-            We have not yet set a period after which past bookings and payment records kept without your name are deleted.
-            Our hosting and database providers keep their server records under their own retention rules.</li>
+            Past bookings and payments are kept without your name or account: the booking shows “Former player”. They are
+            no longer linked to you in MatchSlot, but they are not necessarily anonymous, because the club may know from
+            its own records who played at that time. We keep them because the club’s calendar, its payment totals and the
+            answer to any dispute depend on them. Any duty to keep accounting
+            records is the club’s own, under the law that applies to it; MatchSlot takes no payment and does not need
+            these records for its own accounts. We have not yet set a period after which they are deleted.</li>
+          <li>A walk-in customer’s name, phone number and notes are kept with the club’s bookings until the club or
+            MatchSlot removes them (the text of booking notes is erased 400 days after the booking ends). A coach’s client
+            details are kept until the coach changes them, or deleted with the coach’s account.</li>
+          <li>Deleted information can remain for a while in encrypted backup copies of our database made before the
+            deletion, until those copies expire or are deleted. Backups are used only to recover from a failure. Our
+            hosting and database providers keep their server records under their own retention rules.</li>
         </ul>
       </Section>
 
@@ -263,6 +325,15 @@ export default function PrivacyPage() {
           <li>Delete your account in the app or on the website (Profile → Delete my account), or by email: see{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.</li>
           <li>Ask us at {CONTACT_EMAIL} for a copy of your information, to correct it, or to delete it.</li>
+          <li>You can also ask us to limit how we use your information while a question about it is settled
+            (restriction); object to a use based on our legitimate interests, and we stop unless we have a compelling
+            reason that overrides your interests or need it for a legal claim; and receive the information you gave us,
+            in a common machine-readable format, to take it elsewhere (portability).</li>
+          <li>Withdraw your consent at any time: turn notifications off in the app or in your phone’s settings, and
+            refuse or remove the phone’s permission for location or the camera.</li>
+          <li>If you are unhappy with how we handle your information, please tell us first. You can also complain to a
+            data protection authority: in the European Union or the European Economic Area, the authority in the country
+            where you live or work, or where you think the problem happened. In Lebanon, you can go to the courts.</li>
         </ul>
       </Section>
 

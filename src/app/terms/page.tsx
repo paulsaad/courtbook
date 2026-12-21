@@ -32,6 +32,20 @@ export default function TermsPage() {
         <p>MatchSlot is available in Lebanon.</p>
       </Section>
 
+      <Section id="closed-test" title="During the closed test">
+        <p>Until MatchSlot opens to the public, an invited group of testers is testing the app. This section applies only
+          to that test and will be removed when MatchSlot opens to the public.</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>The test app uses a separate test copy of MatchSlot, not the public service.</li>
+          <li>Clubs with “(test)” in their name, the demo club marked as not a real venue, and coaches whose profile says “Test
+            coach for MatchSlot’s closed test” are invented for the test. They are not real venues or people.</li>
+          <li>A booking or game at a test club is a simulation: no court is reserved, no coach is engaged and nothing is
+            paid.</li>
+          <li>Your own account and what you do in the test are real personal information, handled as the{" "}
+            <Link href="/privacy" className="font-semibold text-turf">privacy policy</Link> describes.</li>
+        </ul>
+      </Section>
+
       <Section id="account" title="Your account">
         <ul className="list-disc space-y-1 pl-5">
           <li>You must be 18 or over. We ask before you book, join a game or chat.</li>
@@ -43,7 +57,8 @@ export default function TermsPage() {
 
       <Section id="bookings" title="Bookings and cancellation">
         <ul className="list-disc space-y-1 pl-5">
-          <li>A booking is confirmed when MatchSlot shows it as confirmed. A court cannot be booked twice for the same time.</li>
+          <li>A booking is confirmed when MatchSlot shows it as confirmed. MatchSlot is designed to prevent two confirmed
+            bookings of the same court at overlapping times.</li>
           <li>Each club sets its opening hours, how far ahead you can book, how short or long a booking can be, how many
             upcoming bookings you can hold there, and how long before the start you can cancel free of charge (shown with
             the booking).</li>
@@ -63,6 +78,8 @@ export default function TermsPage() {
         <p>When you post a game you choose the level, the number of players and whether you approve each person who asks
           to join. Before your first message, you agree to these community rules:</p>
         <ol className="list-decimal space-y-1 pl-5">{COMMUNITY_RULES.map((r) => <li key={r}>{r}</li>)}</ol>
+        <p>Rule 4 does not stop coaches and clubs from offering their lessons and courts through MatchSlot’s own coach
+          and club features: coach profiles and lesson offers, club pages and bookings.</p>
         <p>You can report a message, a game or a player, and block a player, from the game or from Help in the app.</p>
       </Section>
 
