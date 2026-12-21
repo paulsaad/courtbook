@@ -13,6 +13,7 @@ function deps(isRTL: boolean, stored: string | null = null) {
   let attempt = stored;
   let rtl = isRTL;
   const d: DirectionDeps = {
+    native: true,
     isRTL: () => rtl,
     setDirection: (v) => { log.push(`set ${v}`); rtl = v; },
     readAttempt: () => attempt,
@@ -52,7 +53,7 @@ describe("settleDirection", () => {
     const r = settleDirection(false, d);
     expect(r.draw).toBe(false);
     await r.restarting;
-    expect(log).toEqual(["set false", "write attempt", "restart"]);
+    expect(log).toEqual(["write attempt", "set false", "restart"]);
   });
   it("after the restart worked: draws and clears the attempt", () => {
     const { d, log, attempt } = deps(false, JSON.stringify({ want: false, at: NOW - 1_000 }));
@@ -65,6 +66,17 @@ describe("settleDirection", () => {
     expect(settleDirection(false, d)).toEqual({ draw: true });
     expect(log).toEqual([]);
   });
+  it("a browser build (layout checks) never restarts, whatever the direction reads", () => {
+    const { d, log } = deps(true);
+    expect(settleDirection(false, { ...d, native: false })).toEqual({ draw: true });
+    expect(log).toEqual([]);
+  });
+  it("an attempt that cannot be stored (storage failing) means no restart: a loop is impossible", () => {
+    const { d, log } = deps(true);
+    const r = settleDirection(false, { ...d, writeAttempt: (v) => { log.push(`write ${v === null ? "clear" : "attempt"} (lost)`); } });
+    expect(r).toEqual({ draw: true });
+    expect(log).toEqual(["write attempt (lost)"]);
+  });
   it("a damaged stored attempt is ignored", () => {
     const { d } = deps(true, "{not json");
     expect(settleDirection(false, d).draw).toBe(false);
@@ -73,7 +85,7 @@ describe("settleDirection", () => {
     const { d, log } = deps(false);
     const r = settleDirection(true, d);
     await r.restarting;
-    expect(log).toEqual(["set true", "write attempt", "restart"]);
+    expect(log).toEqual(["write attempt", "set true", "restart"]);
   });
   it("until the Arabic release the interface is left to right", () => {
     expect(wantRtl()).toBe(false);

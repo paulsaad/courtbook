@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DevSettings, I18nManager } from "react-native";
+import { DevSettings, I18nManager, Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import * as Updates from "expo-updates";
 
@@ -38,6 +38,8 @@ export function directionStep(s: DirectionState): DirectionStep {
 }
 
 export type DirectionDeps = {
+  /** Only a phone app restarts for its direction: a browser build (layout checks) never does. */
+  native: boolean;
   isRTL: () => boolean;
   setDirection: (rtl: boolean) => void;
   readAttempt: () => string | null;
@@ -55,7 +57,8 @@ function parseAttempt(raw: string | null): DirectionState["attempt"] {
 }
 
 const live: DirectionDeps = {
-  isRTL: () => I18nManager.isRTL,
+  native: Platform.OS === "ios" || Platform.OS === "android",
+  isRTL: () => I18nManager.isRTL === true,
   setDirection: (rtl) => { I18nManager.allowRTL(rtl); I18nManager.forceRTL(rtl); },
   readAttempt: () => { try { return SecureStore.getItem(ATTEMPT_KEY); } catch { return null; } },
   writeAttempt: (v) => {
@@ -75,9 +78,12 @@ export function settleDirection(want: boolean = wantRtl(), d: DirectionDeps = li
     if (d.readAttempt() !== null) d.writeAttempt(null);
     return { draw: true };
   }
-  if (step === "draw-anyway") return { draw: true };
+  if (step === "draw-anyway" || !d.native) return { draw: true };
+  // the loop guard must be on the phone BEFORE any restart: if the attempt cannot be stored and read back, no restart
+  const mark = JSON.stringify({ want, at: d.now() });
+  d.writeAttempt(mark);
+  if (d.readAttempt() !== mark) return { draw: true };
   d.setDirection(want);
-  d.writeAttempt(JSON.stringify({ want, at: d.now() }));
   return { draw: false, restarting: d.restart() };
 }
 
