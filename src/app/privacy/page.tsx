@@ -249,12 +249,15 @@ export default function PrivacyPage() {
 
       <Section id="transfers" title="Where your information is processed">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Our database is stored by Supabase in Frankfurt, Germany, and our website’s server runs on Vercel in
-            Frankfurt (Vercel may deliver pages from its servers nearer to you). Some providers are based in the United States or elsewhere outside the European Union, so your
+          <li>Our database and its backups are stored by Supabase in Frankfurt, Germany, and our website’s server runs
+            on Vercel in Frankfurt (Vercel may deliver pages from its servers nearer to you). Supabase may process
+            technical records about the service, such as logs, usage data and support records, in other countries,
+            including the United States and Singapore. Some providers are based in the United States or elsewhere outside the European Union, so your
             information can be processed there. Where European data protection law applies to such a transfer, it is
             covered as follows, according to each provider’s published terms:</li>
-          <li><b>Supabase</b> (database and sign-in): the European Commission’s standard contractual clauses in
-            Supabase’s data processing addendum, for access from Singapore and the United States.</li>
+          <li><b>Supabase</b> (database and sign-in): the European Commission’s standard contractual clauses, which
+            are part of Supabase’s data processing addendum, for processing in the United States and Singapore,
+            including by Supabase’s own service providers.</li>
           <li><b>Vercel, Resend, Sentry and Expo</b>: each is certified under the EU-U.S. Data Privacy Framework; Sentry
             also uses the standard contractual clauses.</li>
           <li><b>Google</b> (Google Cloud Vision, Gmail, Google sign-in, and notifications to Android phones): Google LLC
