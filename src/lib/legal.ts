@@ -6,14 +6,14 @@
  * sentence as a marked item, and ask search engines not to index them. legal.test.tsx refuses "final" while any
  * marked item is left.
  */
-export const LEGAL_STATUS: "draft" | "final" = "draft";
+export const LEGAL_STATUS: "draft" | "final" = "final";
 /**
  * The support address on every page and message (Paul's decision D6, 19 Dec): MatchSlot's own Gmail mailbox, which
  * already receives the application e-mails. It works without any DNS or forwarding set-up on matchslot.app.
  */
 export const CONTACT_EMAIL = "matchslot.contact@gmail.com";
 /** The date shown as "Last updated" once final; null while draft. */
-export const LEGAL_UPDATED: string | null = null;
+export const LEGAL_UPDATED: string | null = "21 December 2026";
 
 export const LEGAL_LINKS = [
   { href: "/privacy", label: "Privacy policy" },
