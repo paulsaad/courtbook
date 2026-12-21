@@ -53,7 +53,9 @@ beforeAll(async () => {
   db = await LocalDb.copy(TEMPLATE, SCRATCH);
   await db.sql(`alter table auth.users add column if not exists email_confirmed_at timestamptz`);
   await db.sql(`create schema if not exists extensions; alter extension pgcrypto set schema extensions`);   // as the hosted projects (0159 note)
-  for (const f of [...releaseStageAboveS8(), "0163_lesson_requests"]) await db.sql(`set role postgres;\n${MIG(f)}\n;reset role;`);
+  // s14 (21 Dec): the release stage itself now holds 0163 (and 0164); before it, 0163 was appended here
+  const stage = releaseStageAboveS8();
+  for (const f of stage.includes("0163_lesson_requests") ? stage : [...stage, "0163_lesson_requests"]) await db.sql(`set role postgres;\n${MIG(f)}\n;reset role;`);
 });
 afterAll(async () => { if (TEMPLATE && HAS_0163) { await db.end(); await LocalDb.drop(SCRATCH); } });
 

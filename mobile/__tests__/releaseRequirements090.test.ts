@@ -45,8 +45,9 @@ describe("release/requirements.json is the 0.9.0 description", () => {
       "supabase/migrations/0154_club_application_corrections.sql", "supabase/migrations/0155_s10_internal_helper_grants.sql",
       "supabase/migrations/0156_push_confirm_disabled_row.sql", "supabase/migrations/0157_push_events_and_section_saves.sql", "supabase/migrations/0158_s11_internal_helper_grants.sql",
       "supabase/migrations/0159_coaching_platform.sql", "supabase/migrations/0160_coaching_chat_lifecycle.sql", "supabase/migrations/0161_s12_internal_helper_grants.sql",
-      "supabase/migrations/0162_s13_internal_helper_grants.sql"];
-    expect(req.backend.stage.name).toBe("s13");   // 19 Dec: s12 + 0162 (coach independence guard, Main's 9da21cea); s12 = s11 + 0159–0161 (#516)
+      "supabase/migrations/0162_s13_internal_helper_grants.sql", "supabase/migrations/0163_lesson_requests.sql",
+      "supabase/migrations/0164_s14_internal_helper_grants.sql"];
+    expect(req.backend.stage.name).toBe("s14");   // 21 Dec: s13 + 0163 (lesson requests, CR-3) + 0164 (its hardening, Main's 9e534228)   // 19 Dec: s12 + 0162 (coach independence guard, Main's 9da21cea); s12 = s11 + 0159–0161 (#516)
     // s11 (push candidate) = s10 + 0156 + 0157 + 0158 (Main's #515)
     expect(req.backend.stage.drafts).toEqual([...s8.map(rs.path), ...after]);
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
