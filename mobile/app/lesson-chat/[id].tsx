@@ -126,7 +126,7 @@ export default function LessonChat() {
         {problem ? <Text style={styles.problem} accessibilityRole="alert" testID="lesson-chat-problem">{problem}</Text> : null}
         {open ? (
           <View style={styles.inputRow}>
-            <TextInput value={text} onChangeText={(t) => { setText(t); if (problem) setProblem(null); }} placeholder={info?.am_coach ? "Message your players" : "Message your coach"}
+            <TextInput value={text} onChangeText={(t) => { setText(t); if (problem) setProblem(null); }} placeholder={tr(info?.am_coach ? "Message your players" : "Message your coach")}
               placeholderTextColor={color.booked} accessibilityLabel={tr("Message")} multiline maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.input} testID="lesson-chat-input" />
             <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")} accessibilityState={{ disabled: !text.trim() || over || busy, busy }} disabled={!text.trim() || over || busy}
               onPress={() => void send()} style={({ pressed }) => [styles.send, (!text.trim() || over) && styles.sendOff, pressed && { opacity: 0.7 }]} testID="lesson-chat-send">

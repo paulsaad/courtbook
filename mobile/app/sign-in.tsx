@@ -303,10 +303,10 @@ function PasswordSignIn({ mode, onDone }: { mode: Exclude<PasswordSignInMode, "o
       {!staging && <Text style={styles.muted}>{PASSWORD_HELP}</Text>}
       <TextInput testID="staging-email" accessibilityLabel={staging ? "Test account email" : "Email address for password sign-in"} style={styles.input}
         value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"
-        textContentType="username" autoComplete="email" placeholder={staging ? "test email" : "Email"} placeholderTextColor="#9a9a9a" />
+        textContentType="username" autoComplete="email" placeholder={tr(staging ? "test email" : "Email")} placeholderTextColor="#9a9a9a" />
       <TextInput testID="staging-password" accessibilityLabel={staging ? "Test account password" : "Password"} style={styles.input}
         value={password} onChangeText={setPassword} secureTextEntry textContentType="password" autoComplete="current-password"
-        autoCapitalize="none" autoCorrect={false} placeholder={staging ? "password" : "Password"} placeholderTextColor="#9a9a9a" onSubmitEditing={go} />
+        autoCapitalize="none" autoCorrect={false} placeholder={tr(staging ? "password" : "Password")} placeholderTextColor="#9a9a9a" onSubmitEditing={go} />
       <Pressable testID="staging-sign-in" accessibilityRole="button" accessibilityState={{ disabled: busy || !ready }}
         style={[styles.secondary, (busy || !ready) && styles.disabled]} onPress={go} disabled={busy || !ready}>
         <Text style={styles.secondaryText}>{staging ? "Sign in to the test account" : "Sign in"}</Text>

@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { color, radius, space } from "../lib/theme";
 import { LANG, type Lang } from "../lib/i18n";
 import { switchLanguage } from "../lib/i18n/switch";
+import { alertAsWritten } from "../lib/i18n/alert";
 
 /**
  * Profile → Language (Paul, 21 Dec). Each language is written in itself, so it can be found from either one. Choosing
@@ -19,7 +20,7 @@ export function LanguageChoice() {
   const choose = (o: (typeof OPTIONS)[number]) => {
     if (o.lang === LANG) return;
     // the question is asked in the language being chosen: the person picked it because they read it
-    Alert.alert(o.name, o.restart, [
+    alertAsWritten(o.name, o.restart, [
       { text: o.cancel, style: "cancel" },
       { text: o.go, onPress: () => { void switchLanguage(o.lang).then((r) => setFailed(r === "not-saved")); } },
     ]);
