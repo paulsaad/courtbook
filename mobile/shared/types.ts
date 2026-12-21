@@ -170,6 +170,13 @@ export const ERRORS: Record<string, string> = {
   booking_not_found: "Pick one of your own upcoming bookings.",
   not_pending_join: "That request is no longer pending.",
   join_declined: "You can't join this game: the organiser declined your request or removed you.",
+  // 20 Dec (Aux's refusal audit): codes a player, coach or staff member can reach that had no words
+  no_open_request: "There is no account closure in progress to cancel.",
+  move_needs_reload: "This page is out of date. Reload it (or update the app) and try the move again.",
+  not_a_change: "That is the booking's current court and time. Choose a different time or court.",
+  bad_validity: "Choose how long the offer stays open: between 10 minutes and 3 days.",
+  phone_search_members_only: "Searching by phone number is only for the club's own staff. Search by name instead.",
+  not_a_court_booking: "This booking has no court, so it can't be shortened here.",
   sport_mismatch: "That booking is for a different sport.",
   booking_already_posted: "A match is already posted for that booking.",
   // M3-S (chat and player safety) refusals
