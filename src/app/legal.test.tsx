@@ -67,8 +67,10 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
       // coach's client link code (0159 coach_client_link_code sets it, accept_coach_client_link refuses after it;
       // coaching suite K20). 19 Dec (D5): 90 days and 7 days, a phone's record and delivery records (0135
       // push_maintenance, in the 15-minute worker; 30 days also bounds which phones are sent to, 0124 push_prepare);
-      // 400 days, booking-note text (0141 club_retention_maintenance, same worker). Nothing else is implemented.
-      for (const x of periods) expect(["180 days", "30 days", "72 hours", "90 days", "7 days", "400 days"]).toContain(x);
+      // 400 days, booking-note text (0141 club_retention_maintenance, same worker). 24 hours (development, 0163): a
+      // lesson request lapses 24 h after it is sent or at its start (lesson_request_status, decide/withdraw refuse it,
+      // expire_lesson_requests writes it; lesson_requests.sh R12, R17). Nothing else is implemented.
+      for (const x of periods) expect(["180 days", "30 days", "72 hours", "90 days", "7 days", "400 days", "24 hours"]).toContain(x);
     });
 
     it(`${p.name}: no accessibility violations (axe-core)`, async () => {

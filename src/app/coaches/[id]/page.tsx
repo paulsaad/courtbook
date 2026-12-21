@@ -8,6 +8,8 @@ import { normalizePhone, waNumber } from "@/lib/phone";
 import { codeList, sportList } from "@/lib/labels";
 import { isMalformedId } from "@/lib/ids";
 import CoachReport from "./CoachReport";
+import RequestLesson, { type RequestOffering } from "./RequestLesson";
+import { pendingCount, readRequests, type RpcClient } from "@/lib/lessonRequests";
 import Avatar from "@/components/Avatar";
 import { photoUrl } from "@/lib/playerPhoto/shared";
 import { usd } from "@/lib/coaching";
@@ -45,6 +47,20 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
   const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(`${from}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); });
   const { data: me } = loaded(await supabase.from("profiles").select("name").eq("id", user.id).single(), "this coach");
   const { data: myCoach } = await supabase.rpc("my_coach_id").then((r) => r, () => ({ data: null }));   // no Report on one's own page
+  // 0163 (development): a lesson request at this club, individual lessons only, inside the coach's free times. Hidden
+  // when the database has no request functions, on one's own page, or without a club or an individual offering.
+  const now = new Date().getTime();
+  let request: { offerings: RequestOffering[]; free: { starts_at: string; ends_at: string }[]; pending: number; pendingWithCoach: number } | null = null;
+  if (club && myCoach !== id) {
+    const reqs = await readRequests(supabase as unknown as RpcClient).catch(() => null);
+    const { data: offs } = reqs ? loaded(await supabase.from("coach_offerings").select("id, kind, sport, minutes, price_usd").eq("coach_id", id).eq("active", true).eq("kind", "individual").order("minutes"), "this coach") : { data: [] };
+    const offerings = ((offs ?? []) as { id: string; sport: string; minutes: number; price_usd: number }[])
+      .map((o) => ({ id: o.id, sport: o.sport, sportName: sportNames.get(o.sport) ?? o.sport, minutes: o.minutes, price_usd: Number(o.price_usd) }));
+    if (reqs && offerings.length > 0) {
+      const { data: free } = loaded(await supabase.rpc("coach_free_times", { p_coach: id, p_club: club.id, p_from: from, p_days: 7 }), "this coach");
+      request = { offerings, free: (free ?? []) as { starts_at: string; ends_at: string }[], pending: pendingCount(reqs.mine, now), pendingWithCoach: pendingCount(reqs.mine, now, id) };
+    }
+  }
   const e164 = card.whatsapp ? normalizePhone(card.whatsapp) : null;
   const waNum = e164 ? waNumber(e164) : null;
   const waText = encodeURIComponent(`Hi ${card.name ?? ""}, I found you on MatchSlot${club ? ` (${club.name})` : ""}. I'd like to book a session.${me?.name ? ` Thanks, ${me.name}` : ""}`);
@@ -105,6 +121,9 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
           <p className="mt-2 text-xs text-muted">Times the coach says they are free. Agree the exact session with them; court booking is separate.</p>
         </section>
       )}
+
+      {club && request && <RequestLesson coachId={id} coachName={card.name ?? "The coach"} clubId={club.id} clubName={club.name} offerings={request.offerings}
+        free={request.free} pending={request.pending} pendingWithCoach={request.pendingWithCoach} now={now} />}
 
       {myCoach !== id && <CoachReport coachId={id} name={card.name} />}
 

@@ -55,7 +55,7 @@ export default function DeleteAccountInfo() {
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
           <li><Pending kind="legal">We aim to finish deleting your data within 30 days of your request.</Pending> Once your account is deleted, signing in with your email starts a new, empty account.</li>
           <li><b>Deleted:</b> your name, phone number, email sign-in, playing levels and sports, favourite clubs and saved playing areas, coach profile, chat messages,
-            notifications and blocked-player list. You are taken out of the games you joined.</li>
+            lesson requests (sent or received), notifications and blocked-player list. You are taken out of the games you joined.</li>
           <li><b>Cancelled:</b> your upcoming bookings, under the club’s normal cancellation rules, and the games you organise
             (their players are told).</li>
           <li><b>Kept without your name:</b> past bookings and payments, because clubs and MatchSlot must keep them for their
