@@ -106,3 +106,8 @@ h1, h2, h3 { letter-spacing: -0.02em; font-weight: 600; }
    flashes; the animation reveals it even if the script fails. */
 html.i18n-pending body { visibility: hidden; animation: i18n-reveal 0s linear 1.5s forwards; }
 @keyframes i18n-reveal { to { visibility: visible; } }
+/* H2 Arabic (as the app, Aux b81af4fa): phone numbers, e-mail addresses and web addresses read left to right inside the
+   right-to-left layout, so "+961 3 123 456" never turns into "456 123 3 961+". */
+[dir="rtl"] a[href^="tel:"], [dir="rtl"] a[href^="mailto:"], [dir="rtl"] input[type="tel"], [dir="rtl"] input[type="email"],
+[dir="rtl"] input[type="url"], [dir="rtl"] input[inputmode="tel"], [dir="rtl"] input[autocomplete="tel"] { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] input[type="tel"], [dir="rtl"] input[type="email"], [dir="rtl"] input[type="url"] { text-align: right; }
