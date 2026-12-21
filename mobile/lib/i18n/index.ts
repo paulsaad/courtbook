@@ -1,6 +1,7 @@
 import { Children, isValidElement, type ReactNode } from "react";
 import * as SecureStore from "expo-secure-store";
 import { getLocales } from "expo-localization";
+import * as Updates from "expo-updates";
 import AR from "./ar.json";
 
 /**
@@ -18,8 +19,22 @@ import AR from "./ar.json";
 export type Lang = "en" | "ar";
 export const LANGUAGE_KEY = "matchslot.language.v1";
 
-export type LangDeps = { read: () => string | null; phone: () => string | null };
+/**
+ * Release control (Paul 22 Dec: the Arabic interface stays behind the agreed release control until he approves it).
+ * Arabic is offered only on the STAGING channel (and in development/tests, where there is no channel). The closed-test
+ * and production binaries keep the English interface, whatever the phone's language, until this line is changed by a
+ * reviewed update. The check runs before any language is read, so a stored "ar" cannot turn it on elsewhere.
+ */
+export function arabicOffered(channel: string | null = installedChannel()): boolean {
+  return channel === null || channel === "staging";
+}
+function installedChannel(): string | null {
+  try { return Updates.channel ?? null; } catch { return null; }
+}
+
+export type LangDeps = { read: () => string | null; phone: () => string | null; offered?: boolean };
 const liveDeps: LangDeps = {
+  offered: arabicOffered(),
   read: () => { try { return SecureStore.getItem(LANGUAGE_KEY); } catch { return null; } },
   phone: () => { try { return getLocales()[0]?.languageCode ?? null; } catch { return null; } },
 };
@@ -31,11 +46,14 @@ export function storedLanguage(d: LangDeps = liveDeps): Lang | null {
 }
 
 export function resolveLanguage(d: LangDeps = liveDeps): Lang {
+  if (d.offered === false) return "en";
   return storedLanguage(d) ?? (d.phone() === "ar" ? "ar" : "en");
 }
 
 export const LANG: Lang = resolveLanguage();
 export const isArabic = LANG === "ar";
+/** Profile → Language is shown only where Arabic is offered. */
+export const LANGUAGE_CHOICE = liveDeps.offered !== false;
 
 /** Locale for dates shown to people: Arabic month and day names with Western digits (as written in Lebanon). */
 export const DISPLAY_LOCALE = isArabic ? "ar-LB-u-nu-latn" : "en-GB";
@@ -131,4 +149,16 @@ export function trChildren(children: ReactNode): ReactNode {
     if (t !== joined) return t;
   }
   return Children.map(children, (c) => (typeof c === "string" ? tr(c) : isValidElement(c) ? c : c));
+}
+
+/**
+ * Text that is always read left to right (phone numbers, e-mail addresses, web addresses, codes) is isolated in an
+ * Arabic layout, so "+961 3 123 456" never shows as "961 3 123 456+" and an address never breaks around its dots.
+ * English is untouched.
+ */
+export function ltr(s: string): string;
+export function ltr(s: string | null): string | null;
+export function ltr(s: string | null | undefined): string | null | undefined;
+export function ltr(s: string | null | undefined) {
+  return isArabic && s ? `\u2066${s}\u2069` : s;
 }

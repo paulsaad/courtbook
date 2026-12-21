@@ -2,7 +2,7 @@
  * Arabic interface (Paul 21-22 Dec): lookup, language choice and its persistence, switching with one restart, and
  * English kept whole when switching back.
  */
-import { makeTranslator, resolveLanguage, storedLanguage, CALENDAR } from "../lib/i18n";
+import { arabicOffered, makeTranslator, resolveLanguage, storedLanguage, CALENDAR } from "../lib/i18n";
 import { switchLanguage, type SwitchDeps } from "../lib/i18n/switch";
 
 const AR = {
@@ -53,6 +53,19 @@ describe("lookup", () => {
   });
   it("the calendar words are only day/month names and today/tomorrow/yesterday", () => {
     for (const w of CALENDAR) expect(w).toMatch(/^[A-Z][a-z]+$/);
+  });
+});
+
+describe("release control (Arabic not yet approved for the closed test or production)", () => {
+  it("offered on the staging channel and in development only", () => {
+    expect(arabicOffered("staging")).toBe(true);
+    expect(arabicOffered(null)).toBe(true);
+    expect(arabicOffered("closedtest")).toBe(false);
+    expect(arabicOffered("production")).toBe(false);
+    expect(arabicOffered("anything-else")).toBe(false);
+  });
+  it("where not offered: English, even with a stored Arabic choice on an Arabic phone", () => {
+    expect(resolveLanguage({ read: () => "ar", phone: () => "ar", offered: false })).toBe("en");
   });
 });
 
@@ -116,5 +129,14 @@ describe("switching language", () => {
     const s = switcher("en", { directionRestarts: false });
     expect(await switchLanguage("ar", s.d)).toBe("restarting");
     expect(s.log).toEqual(["write ar", "direction rtl", "restart (words)"]);
+  });
+});
+
+describe("left-to-right values inside Arabic", () => {
+  it("English start: phone numbers and addresses are untouched", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { ltr } = require("../lib/i18n") as typeof import("../lib/i18n");
+    expect(ltr("+961 3 123 456")).toBe("+961 3 123 456");
+    expect(ltr(null)).toBeNull();
   });
 });

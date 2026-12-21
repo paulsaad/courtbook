@@ -7,6 +7,7 @@ import { Alert } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 
 jest.mock("expo-secure-store", () => ({ getItem: (k: string) => (k === "matchslot.language.v1" ? "ar" : null), setItem: jest.fn(), getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(async () => {}), deleteItemAsync: jest.fn(async () => {}) }));
+jest.mock("expo-updates", () => ({ channel: "staging", reloadAsync: jest.fn() }));
 jest.mock("../lib/i18n/ar.json", () => ({ "Book a court": "احجز ملعباً", "{0} players": "{0} لاعبين", "Cancel": "إلغاء", "Cancel the booking?": "إلغاء الحجز؟", "Sat": "السبت", "Dec": "كانون الأول", "Opens the club": "يفتح النادي" }));
 import { Text } from "../components/Text";
 import { Icon } from "../components/Icon";
@@ -51,3 +52,10 @@ describe("Arabic start (stored choice: Arabic)", () => {
   });
 });
 
+
+describe("left-to-right values inside Arabic", () => {
+  it("a phone number is isolated so its + stays in front", () => {
+    expect(m.i18n.ltr("+961 3 123 456")).toBe("\u2066+961 3 123 456\u2069");
+    expect(m.i18n.ltr("")).toBe("");
+  });
+});

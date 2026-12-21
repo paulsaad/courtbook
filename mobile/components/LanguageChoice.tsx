@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { color, radius, space } from "../lib/theme";
-import { LANG, type Lang } from "../lib/i18n";
+import { LANG, LANGUAGE_CHOICE, type Lang } from "../lib/i18n";
 import { switchLanguage } from "../lib/i18n/switch";
 import { alertAsWritten } from "../lib/i18n/alert";
 
@@ -17,6 +17,7 @@ const OPTIONS: { lang: Lang; name: string; restart: string; go: string; cancel: 
 
 export function LanguageChoice() {
   const [failed, setFailed] = useState(false);
+  if (!LANGUAGE_CHOICE) return null;   // release control: lib/i18n arabicOffered
   const choose = (o: (typeof OPTIONS)[number]) => {
     if (o.lang === LANG) return;
     // the question is asked in the language being chosen: the person picked it because they read it
