@@ -258,6 +258,9 @@
       "url": "https://u.expo.dev/e55084d2-3e65-4c58-aa2e-5529dcafc77f",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
+    },
+    "locales": {
+      "ar": "./locales/ar.json"
     }
   }
 }
