@@ -80,6 +80,13 @@ export const WORDS: Record<string, string> = {
   age_not_confirmed: "Confirm that you are 18 or older first (Profile).",
   not_a_coach: "Only an approved coach can do this.",
   lesson_overlap: "This time overlaps another of your lessons.",
+  // CR-3 (Paul, 21 Dec): a player never has two confirmed lessons at once, whatever the coaches. The coach's own lessons
+  // never overlap (lesson_overlap above), so this one is always another coach's lesson; that coach is not named.
+  client_time_taken: "This player already has a lesson with another coach at that time. Choose another time, or leave them out.",
+  // the player linking to a coach (accept_coach_client_link): their lessons with that coach clash with another of theirs
+  link_time_taken: "You can't link to this coach yet: one of your lessons with them is at the same time as another lesson you have. Ask the coach to move it, then try again.",
+  // two changes to the same players' lessons at the same moment (Postgres deadlock 40P01): one call failed whole
+  try_again: "Someone changed these lessons at the same moment, so nothing was saved. Try again.",
   lesson_full: "This lesson is full.",
   lesson_in_past: "A lesson can't start in the past.",
   lesson_past: "This lesson is over: only attendance and payments can change.",
@@ -104,6 +111,7 @@ export const WORDS: Record<string, string> = {
 };
 export function refusal(error: unknown): { code: string; text: string } {
   const m = typeof error === "string" ? error : ((error as { message?: string } | null)?.message ?? "");
+  if ((error as { code?: string } | null)?.code === "40P01" || /deadlock detected/i.test(m)) return { code: "try_again", text: WORDS.try_again };
   // whole codes only, longest first: "lesson_past" must not match inside "lesson_in_past"
   const code = Object.keys(WORDS).sort((a, b) => b.length - a.length).find((k) => new RegExp(`(^|[^a-z_])${k}([^a-z_]|$)`).test(m))
     ?? (/fetch|network|timeout/i.test(m) ? "network" : "unknown");

@@ -97,6 +97,10 @@ export default function PrivacyPage() {
             other), and attendance. Lessons are paid between player and coach, not through MatchSlot; MatchSlot only
             keeps what the coach records.</li>
           <li>Messages sent in a lesson’s chat.</li>
+          <li><b>Lesson requests</b>: when you ask a coach for a lesson, the coach, the lesson you chose, the day, time and
+            place, the price shown, your note if you write one, when you sent it, and what happened to it (waiting,
+            accepted, declined with the reason the coach chose, withdrawn, or no answer in time). We count the requests
+            you send to slow down repeated requests. Nothing is paid through MatchSlot.</li>
           <li>If you work at a club: your staff role, the bookings, blocks and changes you make, and the photos you upload
             for the club.</li>
         </ul>
@@ -194,7 +198,10 @@ export default function PrivacyPage() {
             they show it) is seen by signed-in players. A coach application is seen only by you and by MatchSlot’s
             administrators. A coach sees their own client list and lessons. A player who has linked their account sees
             their own lessons, with the coach’s name, the price and what was recorded as paid. A lesson’s chat, with the
-            name of each sender, is seen by its coach and the players taking part.</li>
+            name of each sender, is seen by its coach and the players taking part. A lesson request is seen only by the
+            player who sent it and the coach it was sent to: the coach sees the player’s name, the lesson, the time,
+            the place and the note. When the coach accepts, the player becomes one of the coach’s clients (with their
+            name) and the lesson appears for both.</li>
           <li><b>A club’s staff</b> see your name and phone number (if you gave one) for your bookings at that club
             only.</li>
           <li><b>Anyone</b> can see whether a court is available or booked, but not who booked it.</li>
@@ -243,7 +250,11 @@ export default function PrivacyPage() {
             review).</Pending></li>
           <li>Coaching: when a coach’s account is closed or suspended, their future lessons are cancelled and the players
             are told; when a player’s account is closed or suspended, they are taken out of future lessons and the coach
-            is told. Past lessons and their payment records are kept. If a coach’s account is deleted, their client list
+            is told. Past lessons and their payment records are kept. Lesson requests still waiting are withdrawn when the
+            player’s account is closed or suspended, and declined (“Coach unavailable”) when the coach’s is; a request
+            gets no answer after 24 hours or once its lesson time starts. Lesson requests are deleted when the account
+            of the player or of the coach is deleted; we have not yet set a period after which other past requests are
+            deleted. If a coach’s account is deleted, their client list
             is deleted and their lessons and amounts are kept without names. If a client’s account is deleted, the coach
             keeps the lessons and amounts, with the client shown as “Former client” and no phone number or notes. Lesson
             chat messages are kept with the lesson; a message whose sender’s account is deleted shows “Former member”. We

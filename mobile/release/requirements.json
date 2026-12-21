@@ -459,7 +459,12 @@
       "lesson_chat_unread",
       "lesson_photo_versions",
       "my_lesson_chats",
-      "push_preferences_all"
+      "push_preferences_all",
+      "my_lesson_requests",
+      "coach_free_times",
+      "request_lesson",
+      "withdraw_lesson_request",
+      "decide_lesson_request"
     ],
     "_functions": "Every database function the app calls (generated from the source: __tests__/releaseRequirements090.test.ts fails on any difference). Each must exist and be executable by 'authenticated' at the stage above (supabase/tests/club090/app_functions.sh)."
   },
