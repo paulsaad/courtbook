@@ -46,9 +46,10 @@ it("the two Google sign-in diagnostics are fixed texts, sent without the returne
 it("no console output anywhere in the app's own source (app/, lib/, components/), except the emulator-only report dump", () => {
   const hits: string[] = [];
   const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.tsx?$/.test(f)) {
-    readFileSync(p, "utf8").split("\n").forEach((l, i) => { if (/\bconsole\.(log|warn|error|info|debug|trace)\(/.test(l)) hits.push(`${p}:${i + 1}`); }); } } };
+    readFileSync(p, "utf8").split("\n").forEach((l) => { if (/\bconsole\.(log|warn|error|info|debug|trace)\(/.test(l)) hits.push(`${p}: ${l.trim().slice(0, 60)}`); }); } } };
   for (const d of ["app", "lib", "components"]) walk(join(__dirname, "..", d));
-  expect(hits.map((h) => h.replace(/^.*mobile\//, ""))).toEqual(["lib/crash.ts:339"]);   // EXPO_PUBLIC_E2E emulator builds only (dumpEvent)
+  // the only one: the emulator-only report dump (EXPO_PUBLIC_E2E builds), matched by its text, not its line number
+  expect(hits.map((h) => h.replace(/^.*mobile\//, ""))).toEqual([expect.stringMatching(/^lib\/crash\.ts: .*console\.log\(`SENTRY_EVENT /)]);
 });
 
 it("the Supabase client never reads a session from a URL", () => {
