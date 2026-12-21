@@ -2,7 +2,7 @@
 // through to "Something went wrong". Each now has its own words, the same on the website and in the app.
 import { describe, expect, it } from "vitest";
 import { friendlyError, ERRORS } from "./types";
-import { ERRORS as APP_ERRORS } from "../../mobile/shared/types";
+import { readFileSync } from "node:fs";
 
 const CASES: Array<[string, string, RegExp]> = [
   ["no_open_request", "cancel_account_deletion", /no account closure in progress/],
@@ -19,8 +19,11 @@ describe("refusal words (Aux's audit)", () => {
     expect(shown).toMatch(words);
     expect(shown).not.toMatch(/Something went wrong/);
   });
-  it("the app shows the same words as the website", () => {
-    for (const [code] of CASES) expect(APP_ERRORS[code]).toBe(ERRORS[code]);
+  // Read as text, not imported: importing from mobile/ makes vite resolve mobile/tsconfig.json, whose base
+  // (expo/tsconfig.base) exists only where the app's packages are installed (the website job has none).
+  it("the app shows the same words as the website (its copy of types.ts is the same file, byte for byte)", () => {
+    expect(readFileSync("mobile/shared/types.ts", "utf8")).toBe(readFileSync("src/lib/types.ts", "utf8"));
+    for (const [code] of CASES) expect(ERRORS[code]).toBeTruthy();
   });
   it("no new key captures another code by substring (keys are matched longest first)", () => {
     const keys = Object.keys(ERRORS);
