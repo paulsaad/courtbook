@@ -9,6 +9,8 @@ describe("isTestBuild", () => {
   it.each([
     ["production", "live"], ["pilot", "live"], [null, "live"], [undefined, "live"], ["staging", "live"], ["main", "live"],
     ["production", null], ["pilot", null],
+    // the closed-test store binary: live bundle (installedVariant "production") on the closedtest channel (20 Dec)
+    ["closedtest", "production"], ["closedtest", "live"], ["closedtest", null],
   ])("store build: channel %s, app %s -> no test tools", (channel, variant) => {
     expect(isTestBuild(false, channel as string | null | undefined, variant as string | null)).toBe(false);
   });
