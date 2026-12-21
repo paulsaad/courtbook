@@ -18,7 +18,7 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 | Legal-only site (`matchslot.app`) | `legal-web` `1223403a` (**draft**). Final text prepared on `prep/094-legal-final-2` `bb38d563`, not published |
 | Staging apps | builds 4 (Android) and 5 (iOS) + OTA s12.1 (R13 `326c5127`) |
 | Closed-test app | c5 `bc699b09` on `release/closedtest` (frozen); **not built** |
-| Development only | `dev/096-coach-requests-all` `9e534228`: 0163 lesson requests + CR-3, 0164 s14 hardening, website requests UI, Aux's app |
+| Development only | staging candidate `prep/097-staging-candidate` (Aux's `aux/097-staging-ota` + `dev/096-coach-requests-all`): s14 = 0163 lesson requests + CR-3, 0164 admin phone access, 0165 hardening (332 client functions); website requests UI; Aux's app; staging-db steps prepared (manifest 0163) |
 | Push | on for **staging** (#415). Off by code for **closedtest**. Production has no push tables |
 | Photos | the closedtest app is approved for photos. Whether staging uploads are resumed (AUTH-PH1) is **not verified here** (no staging read): Paul or Aux to confirm |
 
@@ -123,7 +123,7 @@ Nothing below counts as done because code exists. "Done" needs the evidence name
 | F3 | Coach-made lessons, calendar, group lessons, attendance, payments recorded | C | C | C† | C† | **C** stg | — | — | the CR-3 words for these paths are `dev` |
 | F4 | Clients and link codes | C | C | C† | C† | **C** stg | — | — | — |
 | F5 | Lesson chat (0160) | C | C | C† | C† | **C** stg | — | — | — |
-| F6 | **Player books a coach** (spec phase 4 test; Paul 20 Dec: request → coach confirms) | C `dev` (0163) | C `dev` | C `dev`† | C `dev`† | **P** (`dev`) | **S2** | Main/Aux → Paul | s14 to staging (`0163`+`0164`), staging OTA, Paul's product approval and phone test |
+| F6 | **Player books a coach** (spec phase 4 test; Paul 20 Dec: request → coach confirms) | C `dev` (0163) | C `dev` | C `dev`† | C `dev`† | **P** (`dev`) | **S2** | Main/Aux → Paul | s14 (0163–0165) to staging, new staging builds 6/7 (option A), Paul's acceptance on his phones |
 | F7 | CR-1: one attempt sent twice at once is one request | C `dev` | — | — | — | **fixed** `dev` | — | Main | `e1e8d9c7` |
 | F8 | CR-2: app offered times from the wrong source | — | — | fixed `dev` | fixed `dev` | **fixed** `dev` | — | Aux | `0cd187cd` |
 | F9 | CR-3: one player never has two confirmed lessons at once | C `dev` | words C `dev` | words C `dev` | words C `dev` | **fixed** `dev` | — | Aux proposal, Main adopted | `d7e4b925`; R25–R30 |
