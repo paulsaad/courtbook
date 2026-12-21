@@ -53,7 +53,7 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
     expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");
     for (const f of [...s8.map(rs.path), ...after]) expect(fs.existsSync(path.join(root, "..", f))).toBe(true);
-    expect(req.backend.stage.reviewed.schema).toBe("ae7947c544d810792965aff97f6e60ca");   // s14 (Main, backend-manifest-0163); s13 a48138f1 (backend-manifest-0162); s12 abcb258d, s11 26da266c, s10 2e41ca4c
+    expect(req.backend.stage.reviewed.schema).toBe("31b13cd56e6efdff22d4b14048e08498");   // s14 (Main, backend-manifest-0163); s13 a48138f1 (backend-manifest-0162); s12 abcb258d, s11 26da266c, s10 2e41ca4c
     expect(req.backend.stage.reviewed._schema_s13).toBe("a48138f1247313a96b15eedefb9f1076");
     expect(req.backend.stage.reviewed._schema_s12).toBe("abcb258d2813450fd3e46e0cb181fd93");
   });

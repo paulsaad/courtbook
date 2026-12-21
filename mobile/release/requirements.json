@@ -221,7 +221,7 @@
             "sha256": "f8cd8cbfca2614e23fc356f3feb1b28c2dd5bc1cc00d7fbfd04e2f1204c5368e"
           }
         ],
-        "schema": "ae7947c544d810792965aff97f6e60ca",
+        "schema": "31b13cd56e6efdff22d4b14048e08498",
         "_schema_s13": "a48138f1247313a96b15eedefb9f1076",
         "schema_note": "17 Dec: s10 (0150-0155, 147 migrations) from Main's fix/090-acceptance-1 96a4e98d (town catalogue; notifications.application_id and club_id): 2e41ca4c, equal to Main's backend-manifest-0154.json after_local_build.",
         "_schema_s10": "2e41ca4c07d3cf065fdbbdcc6bab1107",
