@@ -164,3 +164,17 @@ it("lesson request notices: the coach's open Today (Requests), the player's open
   expect(pushTarget(parsePush(push("lesson_request_update")), ME)).toEqual({ pathname: "/my-lessons" });
   expect(pushTarget(parsePush(push("lesson_request", "22222222-2222-4222-8222-222222222222")), ME)).toEqual({ pathname: "/" });
 });
+
+describe("CR-3 words (Paul, 21 Dec)", () => {
+  const { refusal } = jest.requireActual("../lib/coach/contract");
+  const { requestRefusal: rr } = jest.requireActual("../lib/coach/requests");
+  it("coach-made lessons: client_time_taken has the coach's words; linking: link_time_taken has the player's words", () => {
+    expect(refusal({ message: "client_time_taken" })).toEqual({ code: "client_time_taken", text: expect.stringMatching(/^This player already has a lesson with another coach at that time/) });
+    expect(refusal({ message: "link_time_taken" }).text).toMatch(/^You can't link to this coach yet/);
+  });
+  it("a deadlock (one of two simultaneous changes failed whole) is a friendly retry, on both paths", () => {
+    expect(refusal({ code: "40P01", message: "deadlock detected" }).code).toBe("try_again");
+    expect(refusal({ message: "deadlock detected" }).text).toMatch(/nothing was saved\. Try again\.$/);
+    expect(rr({ code: "40P01", message: "deadlock detected" }).code).toBe("try_again");
+  });
+});

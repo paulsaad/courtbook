@@ -56,6 +56,7 @@ export const REQUEST_WORDS: Record<string, string> = {
   // CR-3 (Paul, 21 Dec): one player never has two confirmed lessons at once, whatever the coaches
   client_time_taken: "This player already has a lesson at that time. Decline the request, or ask them for another time.",
   player_time_taken: "You already have a lesson at that time. Choose another time.",
+  try_again: "Someone changed these lessons at the same moment, so nothing was saved. Try again.",
   // the coach accepting: the request is no longer inside the coach's offered hours (hours changed or a day off since)
   availability_changed: "This time is no longer inside your hours. Decline the request, or change your hours first.",
   request_limit: "You already have 3 requests waiting. Wait for an answer or withdraw one.",
@@ -87,6 +88,7 @@ export const STATUS_LABEL: Record<RequestStatus, string> = {
 
 export function requestRefusal(error: unknown): { code: string; text: string } {
   const m = typeof error === "string" ? error : ((error as { message?: string } | null)?.message ?? "");
+  if ((error as { code?: string } | null)?.code === "40P01" || /deadlock detected/i.test(m)) return { code: "try_again", text: REQUEST_WORDS.try_again };
   const code = Object.keys(REQUEST_WORDS).sort((a, b) => b.length - a.length).find((k) => new RegExp(`(^|[^a-z_])${k}([^a-z_]|$)`).test(m))
     ?? (/fetch|network|timeout/i.test(m) ? "network" : "unknown");
   return { code, text: REQUEST_WORDS[code] };

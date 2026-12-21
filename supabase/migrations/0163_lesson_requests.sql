@@ -372,13 +372,32 @@ create trigger lesson_participants_occupancy before insert or update on lesson_p
   for each row execute function lesson_participants_occupancy();
 
 -- a lesson's time or status changed, or a client was linked to (or unlinked from) an account: recompute its rows
+-- Lock order (Paul, 21 Dec: minimise deadlocks): the players of all affected rows are locked here first, in ascending
+-- id order, before any row is touched; the row trigger then re-takes locks it already holds (transaction advisory locks
+-- stack), so two concurrent moves of group lessons sharing players lock them in the same order. A deadlock that still
+-- happens (e.g. two coach-made lessons listing shared players in opposite orders) makes one call fail whole; the apps
+-- word it as a retry.
+-- A newly linked client (accept_coach_client_link) whose lessons with that coach overlap the player's other lessons:
+-- refused in the PLAYER's words (link_time_taken); the whole link call rolls back.
 create or replace function lessons_occupancy_refresh() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare who uuid;
 begin
   if tg_table_name = 'lessons' then
+    for who in
+      select distinct c.profile_id from lesson_participants lp join coach_clients c on c.id = lp.client_id
+       where lp.lesson_id = new.id and c.profile_id is not null order by 1
+    loop
+      perform pg_advisory_xact_lock(hashtextextended('matchslot:player-lessons:' || who::text, 0));
+    end loop;
     update lesson_participants set player_during = player_during where lesson_id = new.id;
   else
-    update lesson_participants set player_during = player_during where client_id = new.id;
+    begin
+      update lesson_participants set player_during = player_during where client_id = new.id;
+    exception when raise_exception then
+      if sqlerrm = 'client_time_taken' then raise exception 'link_time_taken'; end if;
+      raise;
+    end;
   end if;
   return null;
 end $$;

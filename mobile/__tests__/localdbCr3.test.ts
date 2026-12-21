@@ -156,4 +156,47 @@ d("CR-3: the database refuses a second confirmed lesson for the same player at a
         [b.coach, at(23, "10:15").toISOString(), cl, p])).rejects.toThrow(/lesson_participants_player_no_overlap/);
     } finally { await db.sql(`alter table lesson_participants enable trigger lesson_participants_occupancy`); }
   });
+
+  it("linking a client whose lessons with that coach clash with the player's other lessons: refused in the player's words; nothing linked", async () => {
+    const a = await coach("LinkA"), b = await coach("LinkB"); const p = await person("Linker");
+    const ra = await sendOk(p, a, at(24, "10:00"));
+    expect((await decideRequest((await reqOf(a, ra))!, true, null, as(a.user))).ok).toBe(true);
+    // coach B keeps the player as an UNLINKED client with a lesson at 10:30 (allowed: an unlinked client occupies nobody)
+    const [{ id: cl }] = await db.sql<{ id: string }>(`insert into coach_clients (coach_id, name) values ($1, 'Walk-in') returning id`, [b.coach]);
+    const mk = await as(b.user).rpc("create_lesson", { p_kind: "individual", p_sport: "padel", p_start: at(24, "10:30").toISOString(), p_minutes: 60, p_capacity: 1,
+      p_place_club: null, p_place_text: "Court 1", p_booking: null, p_clients: [cl], p_price: 20 });
+    expect(mk.error).toBeNull();
+    const code = await as(b.user).rpc("coach_client_link_code", { p_id: cl });
+    expect(code.error).toBeNull();
+    const r = await as(p).rpc("accept_coach_client_link", { p_code: code.data });
+    expect(String((r.error as { message?: string } | null)?.message ?? JSON.stringify(r.data))).toMatch(/link_time_taken/);
+    const [{ who }] = await db.sql<{ who: string | null }>(`select profile_id::text who from coach_clients where id = $1`, [cl]);
+    expect(who).toBeNull();
+    const [{ n }] = await db.sql<{ n: string }>(`select count(*)::text n from lesson_participants where player_id = $1`, [p]);
+    expect(n).toBe("1");
+  });
+
+  it("two coaches move group lessons sharing the same two players at the same moment, 20 rounds: never a deadlock (players locked in id order), each move whole", async () => {
+    const a = await coach("GA"), b = await coach("GB"); const p1 = await person("G1"), p2 = await person("G2");
+    const link = async (k: { coach: string }, p: string, name: string) => (await db.sql<{ id: string }>(`insert into coach_clients (coach_id, profile_id, name) values ($1, $2, $3) returning id`, [k.coach, p, name]))[0].id;
+    const [a1, a2, b1, b2] = [await link(a, p1, "G1"), await link(a, p2, "G2"), await link(b, p1, "G1"), await link(b, p2, "G2")];
+    const mkGroup = async (k: { user: string }, clients: string[], hm: string) => {
+      const r = await as(k.user).rpc("create_lesson", { p_kind: "group", p_sport: "padel", p_start: at(25, hm).toISOString(), p_minutes: 60, p_capacity: 4,
+        p_place_club: null, p_place_text: "Court", p_booking: null, p_clients: clients, p_price: 15 });
+      if (r.error) throw new Error(JSON.stringify(r.error)); return r.data as string;
+    };
+    const la = await mkGroup(a, [a1, a2], "08:00"), lb = await mkGroup(b, [b2, b1], "12:00");   // opposite listing orders
+    const errs: string[] = [];
+    for (let round = 0; round < 20; round++) {
+      const [ra, rb] = await db.sql<{ id: string; rev: number }>(`select id, rev from lessons where id = any($1::uuid[]) order by id = $2 desc`, [[la, lb], la]);
+      const hmA = round % 2 ? "08:00" : "09:00", hmB = round % 2 ? "12:00" : "13:00";
+      const mv = (k: { user: string }, id: string, rev: number, hm: string) => as(k.user).rpc("update_lesson", { p_lesson: id, p_rev: rev, p_start: at(25, hm).toISOString(),
+        p_minutes: 60, p_capacity: 4, p_place_club: null, p_place_text: "Court", p_booking: null, p_note: null });
+      const out = await Promise.all([mv(a, ra.id, ra.rev, hmA), mv(b, rb.id, rb.rev, hmB)]);
+      for (const o of out) if (o.error) errs.push(String((o.error as { code?: string; message?: string }).code ?? "") + " " + String((o.error as { message?: string }).message ?? ""));
+    }
+    expect(errs).toEqual([]);
+    const [{ n }] = await db.sql<{ n: string }>(`select count(*)::text n from lesson_participants where player_id in ($1, $2)`, [p1, p2]);
+    expect(n).toBe("4");
+  });
 });

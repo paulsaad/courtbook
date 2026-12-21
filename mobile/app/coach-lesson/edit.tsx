@@ -79,7 +79,7 @@ function Form({ lesson, date, client }: { lesson: import("../../lib/coach/contra
       const r = lesson ? await updateLesson(lesson.id, lesson.rev, v) : await createLesson(v);
       if (!r.ok) {
         // a stale screen, or a lost answer whose lesson was in fact saved (the retry overlaps it): read again
-        if (r.code === "stale_lesson" || r.code === "lesson_overlap") { await qc.invalidateQueries({ queryKey: ["coach-lesson"] }); await qc.invalidateQueries({ queryKey: ["coach-lessons"] }); }
+        if (r.code === "stale_lesson" || r.code === "lesson_overlap" || r.code === "client_time_taken" || r.code === "try_again") { await qc.invalidateQueries({ queryKey: ["coach-lesson"] }); await qc.invalidateQueries({ queryKey: ["coach-lessons"] }); }
         setProblem(r.text); return;
       }
       if (lesson) {
