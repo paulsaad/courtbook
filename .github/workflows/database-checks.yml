@@ -141,11 +141,11 @@ jobs:
             { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
             echo "control $c: fails as it must"
           done
-      - name: Admin access to players' phone numbers A1-A9 (0164), with controls nolog, nocase and policy
+      - name: Admin access to players' phone numbers A1-A13 (0164, incl. bypass checks), with controls nolog, nocase, policy and selfstaff
         env: { PSQL: "sudo -u postgres psql" }
         run: |
           bash supabase/tests/admin/admin_phone.sh
-          for c in nolog nocase policy; do
+          for c in nolog nocase policy selfstaff; do
             if CONTROL=$c bash supabase/tests/admin/admin_phone.sh > /tmp/control-$c.log 2>&1; then echo "::error::control $c did not make the suite fail"; exit 1; fi
             { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
             echo "control $c: fails as it must"

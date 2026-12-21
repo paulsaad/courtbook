@@ -10,8 +10,15 @@
 #   A7  refusals: short or missing reason, unknown purpose, own account, a non-admin, anonymous, an unknown account
 #   A8  every refusal writes no record and returns no number; the record is unreadable through the API
 #   A9  the stage's strict list: 332 client functions, admin_player_contact among them; mask_phone and the log closed
+#   Bypass checks (Paul 22 Dec: no bypass through direct API or database access with application admin credentials):
+#   A10 the access record cannot be read, written, changed, deleted or emptied by a signed-in admin
+#   A11 profiles through the table as an admin: no insert, no delete, no read or change of another account
+#   A12 with admin club changes ALLOWED: an admin cannot make themselves a club member (add_club_staff, or confirming
+#       their own invitation), so stays a non-member whose reads of club contact phones are masked and recorded
+#   A13 the functions that can return a phone to a signed-in account are exactly the reviewed nine (a new one fails here)
 # CONTROL=nolog    admin_player_contact does not record              -> A4 and A8 must FAIL
 # CONTROL=nocase   admin_player_contact accepts any purpose's case   -> A5 and A6 must FAIL
+# CONTROL=selfstaff add_club_staff accepts the admin's own e-mail           -> A12 must FAIL
 # CONTROL=policy   the admin branch is put back on the profiles policies -> A1 and A2 must FAIL (A7 follows: A2's write lands)
 #   PSQL="psql" bash supabase/tests/admin/admin_phone.sh
 set -u
@@ -35,6 +42,8 @@ db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 [ "${CONTROL:-}" = policy ] && { db "drop policy \"profiles: read own\" on profiles; create policy \"profiles: read own\" on profiles for select using (id = auth.uid() or is_admin());
   drop policy \"profiles: update own\" on profiles; create policy \"profiles: update own\" on profiles for update using (id = auth.uid() or is_admin())" >/dev/null
   [ "$(db "select count(*) from pg_policy where polrelid = 'profiles'::regclass and pg_get_expr(polqual, polrelid) like '%is_admin()%'")" = 2 ] && mut_ok "admin branch restored"; }
+[ "${CONTROL:-}" = selfstaff ] && mutate_fn $T 'add_club_staff(uuid,text)' \
+  "  if v_id = auth.uid() then raise exception 'self_assignment'; end if;" "  null;"
 mutation_required
 as() { $PSQL -X -At -q -d $T -c "set role ${3:-authenticated}" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
        | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(DETAIL|CONTEXT|HINT|LINE [0-9]+:|PL/pgSQL|SQL statement)|^[[:space:]]*\^' | tail -1; }
@@ -121,6 +130,41 @@ CLIENT=$(db "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pro
 GR=$(db "select has_function_privilege('authenticated', 'admin_player_contact(uuid,text,text)', 'execute') || '|' || has_function_privilege('anon', 'admin_player_contact(uuid,text,text)', 'execute')")
 ok "A9 the stage's strict list: 332 client functions; admin_player_contact for signed-in accounts only" \
    "$( [ "$CLIENT" = 332 ] && [ "$GR" = "true|false" ] && echo yes)" "$CLIENT | $GR"
+
+# ---- A10
+W1=$(as "$AD" "select count(*) from admin_support_access"); W2=$(as "$AD" "insert into admin_support_access (admin_id, action) values ('$AD', 'desk_bookings')")
+W3=$(as "$AD" "update admin_support_access set reason = 'x'"); W4=$(as "$AD" "delete from admin_support_access"); W5=$(as "$AD" "truncate admin_support_access")
+ok "A10 the access record: read, insert, update, delete and truncate all refused to a signed-in admin" \
+   "$(for w in "$W1" "$W2" "$W3" "$W4" "$W5"; do has "$w" 'permission denied' || echo no; done | grep -q no || echo yes)" "$W1 | $W2 | $W3 | $W4 | $W5"
+
+# ---- A11
+I1=$(as "$AD" "insert into profiles (id, name) values (gen_random_uuid(), 'x')"); I2=$(as "$AD" "delete from profiles where id = '$P3' returning id")
+I3=$(as "$AD" "select count(*) from profiles where phone is not null and id <> '$AD'"); STILL=$(db "select count(*) from profiles where id = '$P3'")
+ok "A11 profiles as an admin: insert refused, delete removes nothing, no other account's phone readable" \
+   "$( { has "$I1" 'permission denied' || has "$I1" 'row-level security'; } && { [ -z "$I2" ] || has "$I2" 'permission denied'; } && [ "$I3" = 0 ] && [ "$STILL" = 1 ] && echo yes)" "$I1 | $I2 | $I3 | $STILL"
+
+# ---- A12
+db "update app_settings set value = 'allowed' where key = 'club090.admin_club_changes'" >/dev/null
+CL=$(db "select c.id from clubs c where exists (select 1 from club_staff s where s.club_id = c.id) order by c.id limit 1")
+ADMAIL=$(db "select email from auth.users where id = '$AD'")
+SA=$(as "$AD" "select add_club_staff('$CL', '$ADMAIL')")
+TOK=$(as "$AD" "select create_club_invitation('$CL', 'receptionist', 'self')"); as "$AD" "select accept_club_invitation('$TOK')" >/dev/null
+INV=$(db "select id from club_invitations where accepted_by = '$AD' order by accepted_at desc limit 1")
+SC=$(as "$AD" "select confirm_club_invitation('$INV', true)")
+MEM=$(db "select count(*) from club_staff where profile_id = '$AD'")
+LC0=$(db "select count(*) from admin_support_access where action = 'club_customers'")
+CU=$(as "$AD" "select bool_and(phone is null or phone like '•••%') from club_customers('$CL', null, 20, 0)")
+LC1=$(db "select count(*) from admin_support_access where action = 'club_customers'")
+OTHER=$(mk staffother '+96170999888'); SB=$(as "$AD" "select add_club_staff('$CL', 'staffother@phone.test') is not null")
+db "update app_settings set value = 'refused' where key = 'club090.admin_club_changes'" >/dev/null
+ok "A12 admin club changes allowed: no self-made membership (add_club_staff, own invitation); still masked and recorded; adding someone else still works" \
+   "$(has "$SA" self_assignment && has "$SC" self_assignment && [ "$MEM" = 0 ] && [ "$CU" = t ] && [ "$LC1" -gt "$LC0" ] && [ "$SB" = t ] && echo yes)" "$SA | $SC | members $MEM | masked $CU | records $LC0 -> $LC1 | other $SB"
+
+# ---- A13
+PH=$(db "select string_agg(p.proname, ',' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
+  and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute')) and pg_get_function_result(p.oid) ~* 'phone'")
+ok "A13 the functions that return a phone column to a signed-in account are exactly the reviewed nine" \
+   "$( [ "$PH" = "admin_account_deletions,admin_player_contact,club_booking_contacts,club_customers,club_find_bookings,club_money_day,club_recent_guests,desk_booking,desk_bookings" ] && echo yes)" "$PH"
 
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]

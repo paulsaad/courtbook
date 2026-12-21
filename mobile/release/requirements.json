@@ -213,7 +213,7 @@
           {
             "draft": "supabase/drafts/0164_admin_phone_access.sql",
             "migration": "supabase/migrations/0164_admin_phone_access.sql",
-            "sha256": "69d3edfbcb3ee69ac93b143b459fbd3ed4418ae36876130b3f7a50213195509a"
+            "sha256": "911445f83f149d6a957f643a24bef7336acda54afbd8c56febc7c24678e76635"
           },
           {
             "draft": "supabase/drafts/0165_s14_internal_helper_grants.sql",

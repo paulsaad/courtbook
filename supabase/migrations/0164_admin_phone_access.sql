@@ -15,6 +15,11 @@
 --     purpose a written reason (10–300 characters) is required. Every read is recorded in admin_support_access
 --     (who, when, whom, purpose, reason) in the same transaction: no record, no number.
 --   Club walk-in and booking contact phones are unchanged: 0146 already masks and records an admin's reads of them.
+--   * No self-made club membership: a club member sees unmasked contact phones without an admin record, so an
+--     administrator may not make themselves a member through the admin paths (add_club_staff; confirming their own
+--     acceptance of an invitation). Both paths already need club090.admin_club_changes = 'allowed' (default 'refused');
+--     this closes them even when it is allowed, as admin_set_club_owner, admin_decide_club_application and
+--     admin_resolve_ownership_handover already refuse self_assignment. Bodies otherwise exactly 0016 / 0136.
 --   Club and coach APPLICATION phones are application data the applicant gives for verification; unchanged.
 -- c5 and the staging builds never read another account's profile (stage-compat at s14: 0 refused, 0 regressions).
 -- No BEGIN or COMMIT of its own (applied with psql -1).
@@ -88,3 +93,41 @@ begin
 end $$;
 revoke all on function admin_player_contact(uuid, text, text) from public, anon;
 grant execute on function admin_player_contact(uuid, text, text) to authenticated;
+
+-- ------------------------------------------------------------------------ no self-made club membership for an admin
+create or replace function add_club_staff(p_club uuid, p_email text) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if not admin_may_change_club() then raise exception 'forbidden'; end if;
+  select id into v_id from auth.users where lower(email) = lower(trim(p_email));
+  if v_id is null then raise exception 'user_not_found'; end if;
+  if v_id = auth.uid() then raise exception 'self_assignment'; end if;
+  insert into club_staff (club_id, profile_id) values (p_club, v_id) on conflict do nothing;
+  update profiles set roles = array_append(roles, 'staff') where id = v_id and not ('staff' = any(roles));
+  return v_id::text;
+end $$;
+
+create or replace function confirm_club_invitation(p_invitation uuid, p_confirm boolean) returns text
+language plpgsql security definer set search_path = public as $$
+declare i club_invitations%rowtype; me int;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  select * into i from club_invitations where id = p_invitation for update;
+  if not found then raise exception 'not_found'; end if;
+  me := club_rank(i.club_id);
+  if not ((me = 3 and i.role in ('manager', 'receptionist')) or (me = 2 and i.role = 'receptionist') or admin_may_change_club()) then raise exception 'not_found'; end if;
+  if i.accepted_at is null or i.confirmed_at is not null or i.revoked_at is not null or i.expires_at + interval '7 days' <= now() then raise exception 'invitation_invalid'; end if;
+  if p_confirm and i.accepted_by = auth.uid() then raise exception 'self_assignment'; end if;
+  if p_confirm and exists (select 1 from account_deletions where subject_id = i.accepted_by and status not in ('done', 'cancelled')) then raise exception 'account_closing'; end if;
+  perform lock_club_members(i.club_id);
+  if not p_confirm then
+    update club_invitations set revoked_at = now() where id = i.id;
+    insert into club_access_log (actor, actor_rank, club_id, subject, action, ref, reason) values (auth.uid(), case me when 3 then 'owner' when 2 then 'manager' else 'admin' end, i.club_id, i.accepted_by, 'invitation_revoked', i.id, 'not the intended person');
+    return 'revoked';
+  end if;
+  insert into club_staff (club_id, profile_id, role, created_by, invitation_id) values (i.club_id, i.accepted_by, i.role, auth.uid(), i.id);
+  update club_invitations set confirmed_by = auth.uid(), confirmed_at = now() where id = i.id;
+  insert into club_access_log (actor, actor_rank, club_id, subject, action, role_after, ref) values (auth.uid(), case me when 3 then 'owner' when 2 then 'manager' else 'admin' end, i.club_id, i.accepted_by, 'confirmed', i.role, i.id);
+  return 'confirmed';
+end $$;
