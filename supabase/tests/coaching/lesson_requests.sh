@@ -30,10 +30,20 @@
 #   R19 unauthorized acceptance: another coach (not_found), the requesting player and any non-coach (not_a_coach), an
 #       administrator who is not the coach (not_a_coach), a blocked coach (forbidden), anonymous (permission denied);
 #       the request stays pending and no lesson exists
+#   R20 RACE the same attempt three times at once (one token): one request, all three answered with its id (CR-1: never
+#       a misleading request_limit_coach)
+#   R21 RACE three sends at once by a player with 2 pending, to 3 coaches: exactly one created, two request_limit; 3 pending
+#   R22 RACE three sends at once to one coach (different tokens): exactly one pending, two request_limit_coach
+#   R23 RACE rolling limits: 9 sent in 24 h then 3 at once -> one created, two slow_down; 2 sent to a coach in 24 h then
+#       2 at once to that coach -> one created, one refused; never more than 10 / 3 in 24 h
+#   R24 RACE repeated acceptance: three accepts of one request at once, then a fourth: one lesson, one participant, one
+#       notice; every other accept refused with request_not_pending or stale_request (never lesson_overlap)
 # CONTROL=noexcl  the lessons exclusion constraint is dropped                  -> R9 and R16 must FAIL
 # CONTROL=noavail decide_lesson_request skips the availability re-check       -> R18 must FAIL
 # CONTROL=noexpiry decide_lesson_request skips the expiry re-check            -> R17 must FAIL
-# CONTROL=nolock  decide_lesson_request reads the request without locking it   -> R10 must FAIL
+# CONTROL=nolock  decide_lesson_request reads the request without locking it   -> R10 and R24 must FAIL
+# CONTROL=tokenfirst request_lesson reads the token before the player's lock (the CR-1 order) -> R20 must FAIL
+# CONTROL=noreqlock  request_lesson takes no player lock                       -> R21 and R23 must FAIL
 #   PSQL="psql" bash supabase/tests/coaching/lesson_requests.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -56,6 +66,22 @@ db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
   "if q.status = 'pending' and (q.expires_at <= now() or lower(q.during) <= now()) then" "if false then"
 [ "${CONTROL:-}" = nolock ] && mutate_fn $T 'decide_lesson_request(uuid,boolean,text,integer)' \
   "select * into q from lesson_requests where id = p_request and coach_id = me for update;" "select * into q from lesson_requests where id = p_request and coach_id = me;"
+[ "${CONTROL:-}" = tokenfirst ] && mutate_fn $T 'request_lesson(uuid,uuid,timestamptz,uuid,text,uuid)' \
+  "  perform pg_advisory_xact_lock(hashtextextended('matchslot:lesson-request:' || me::text, 0));
+  -- the same attempt again (double tap, retry after a lost answer) is the same request
+  select * into prev from lesson_requests where player_id = me and token = p_token;
+  if found then
+    if prev.coach_id = p_coach and prev.offering_id is not distinct from p_offering and lower(prev.during) = p_start then return prev.id; end if;
+    raise exception 'request_duplicate';
+  end if;" \
+  "  select * into prev from lesson_requests where player_id = me and token = p_token;
+  if found then
+    if prev.coach_id = p_coach and prev.offering_id is not distinct from p_offering and lower(prev.during) = p_start then return prev.id; end if;
+    raise exception 'request_duplicate';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('matchslot:lesson-request:' || me::text, 0));"
+[ "${CONTROL:-}" = noreqlock ] && mutate_fn $T 'request_lesson(uuid,uuid,timestamptz,uuid,text,uuid)' \
+  "  perform pg_advisory_xact_lock(hashtextextended('matchslot:lesson-request:' || me::text, 0));" "  null;"
 mutation_required
 as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
        | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(DETAIL|CONTEXT|HINT|LINE [0-9]+:|PL/pgSQL|SQL statement)|^[[:space:]]*\^' | tail -1; }
@@ -275,6 +301,69 @@ Z6=$(as "$CU2" "select decide_lesson_request('$U1', true, null, $(rev "$U1"))") 
 N19=$(db "select count(*) from lessons where coach_id = '$C2'")
 ok "R19 unauthorized acceptance refused: another coach (not_found), the player / another player / an admin (not_a_coach), anonymous (permission denied), a blocked coach (forbidden); no lesson" \
    "$(has "$Z1" not_found && has "$Z2" not_a_coach && has "$Z3" not_a_coach && has "$Z4" not_a_coach && has "$Z5" "permission denied" && has "$Z6" forbidden && [ "$N19" = 0 ] && echo yes)" "$Z1 | $Z2 | $Z3 | $Z4 | $Z5 | $Z6 | $N19"
+
+# ---- races on sending: three sessions at once; the first holds its transaction 2 s so the others arrive while it is open
+# the statement's own answer only: not the session's set_config echo (the caller's id) nor psql's follow-up notes
+heldr() { held "$1" "$2" "$3" | grep -vxF -- "$1" | grep -v "current transaction is aborted"; }
+race3() {  # $1 caller; then three statements; outputs /tmp/lreq.r1 .r2 .r3
+  local p=$1; ( heldr "$p" "$2" 2 > /tmp/lreq.r1 ) & sleep 0.5
+  ( heldr "$p" "$3" 0 > /tmp/lreq.r2 ) & ( heldr "$p" "$4" 0 > /tmp/lreq.r3 ) & wait; }
+ids() { cat /tmp/lreq.r1 /tmp/lreq.r2 /tmp/lreq.r3 | grep -cE '^[0-9a-f-]{36}$'; }
+refused() { cat /tmp/lreq.r1 /tmp/lreq.r2 /tmp/lreq.r3 | grep -c -- "$1"; }
+outs() { cat /tmp/lreq.r1 /tmp/lreq.r2 /tmp/lreq.r3 | tr '\n' ' '; }
+rq() { echo "select request_lesson('$1', '$2', $3, null, null, '$4')"; }
+CX=(); OX=(); for k in 6 7 8 9 10 11 12; do u=$(mk "coach$k"); c=$(coach "$u"); CX+=("$c"); OX+=("$(offer "$c" individual 1)"); done
+pending() { db "select count(*) from lesson_requests where player_id = '$1' and status = 'pending'"; }
+
+# ---- R20 (CR-1)
+P20=$(mk p20); TK=$(cat /proc/sys/kernel/random/uuid); Q="$(rq "${CX[0]}" "${OX[0]}" "$(at 21 '10:00')" "$TK")"
+race3 "$P20" "$Q" "$Q" "$Q"
+U20=$(cat /tmp/lreq.r1 /tmp/lreq.r2 /tmp/lreq.r3 | grep -E '^[0-9a-f-]{36}$' | sort -u | wc -l)
+N20=$(db "select count(*) from lesson_requests where player_id = '$P20'"); T20=$(db "select count(*) from notifications where kind = 'lesson_request' and actor_id = '$P20'")
+ok "R20 RACE one attempt three times at once: one request, every call answered with its id, one notice to the coach" \
+   "$( [ "$(ids)" = 3 ] && [ "$U20" = 1 ] && [ "$N20" = 1 ] && [ "$T20" = 1 ] && echo yes)" "$(outs)| rows $N20 notices $T20"
+
+# ---- R21
+P21=$(mk p21); req "$P21" "${CX[0]}" "${OX[0]}" "$(at 21 '12:00')" >/dev/null; req "$P21" "${CX[1]}" "${OX[1]}" "$(at 21 '12:00')" >/dev/null
+race3 "$P21" "$(rq "${CX[2]}" "${OX[2]}" "$(at 22 '10:00')" "$(cat /proc/sys/kernel/random/uuid)")" \
+             "$(rq "${CX[3]}" "${OX[3]}" "$(at 22 '10:00')" "$(cat /proc/sys/kernel/random/uuid)")" \
+             "$(rq "${CX[4]}" "${OX[4]}" "$(at 22 '10:00')" "$(cat /proc/sys/kernel/random/uuid)")"
+ok "R21 RACE three sends at once with 2 pending: one created, two request_limit; 3 pending" \
+   "$( [ "$(ids)" = 1 ] && [ "$(refused request_limit)" = 2 ] && [ "$(pending "$P21")" = 3 ] && echo yes)" "$(outs)| pending $(pending "$P21")"
+
+# ---- R22
+P22=$(mk p22); race3 "$P22" "$(rq "${CX[5]}" "${OX[5]}" "$(at 22 '12:00')" "$(cat /proc/sys/kernel/random/uuid)")" \
+                            "$(rq "${CX[5]}" "${OX[5]}" "$(at 22 '14:00')" "$(cat /proc/sys/kernel/random/uuid)")" \
+                            "$(rq "${CX[5]}" "${OX[5]}" "$(at 22 '16:00')" "$(cat /proc/sys/kernel/random/uuid)")"
+ok "R22 RACE three sends at once to one coach: one pending, two request_limit_coach" \
+   "$( [ "$(ids)" = 1 ] && [ "$(refused request_limit_coach)" = 2 ] && [ "$(pending "$P22")" = 1 ] && echo yes)" "$(outs)| pending $(pending "$P22")"
+
+# ---- R23
+P23=$(mk p23); for i in $(seq 1 9); do db "insert into lesson_requests (coach_id, player_id, offering_id, sport, minutes, price_usd, during, token, expires_at, status)
+  values ('${CX[6]}', '$P23', '${OX[6]}', 'padel', 60, 25, tstzrange($(at 23 '08:00') + interval '$i hours', $(at 23 '09:00') + interval '$i hours'), gen_random_uuid(), now() + interval '1 day', 'withdrawn')" >/dev/null; done
+race3 "$P23" "$(rq "${CX[0]}" "${OX[0]}" "$(at 24 '10:00')" "$(cat /proc/sys/kernel/random/uuid)")" \
+             "$(rq "${CX[1]}" "${OX[1]}" "$(at 24 '10:00')" "$(cat /proc/sys/kernel/random/uuid)")" \
+             "$(rq "${CX[2]}" "${OX[2]}" "$(at 24 '10:00')" "$(cat /proc/sys/kernel/random/uuid)")"
+G23="$(ids)/$(refused slow_down)/$(outs)"
+SENT23=$(db "select count(*) from lesson_requests where player_id = '$P23' and created_at > now() - interval '24 hours'")
+P23b=$(mk p23b); for i in 1 2; do db "insert into lesson_requests (coach_id, player_id, offering_id, sport, minutes, price_usd, during, token, expires_at, status)
+  values ('${CX[3]}', '$P23b', '${OX[3]}', 'padel', 60, 25, tstzrange($(at 23 '08:00') + interval '$i hours', $(at 23 '09:00') + interval '$i hours'), gen_random_uuid(), now() + interval '1 day', 'withdrawn')" >/dev/null; done
+( heldr "$P23b" "$(rq "${CX[3]}" "${OX[3]}" "$(at 25 '10:00')" "$(cat /proc/sys/kernel/random/uuid)")" 2 > /tmp/lreq.r1 ) & sleep 0.5
+( heldr "$P23b" "$(rq "${CX[3]}" "${OX[3]}" "$(at 25 '12:00')" "$(cat /proc/sys/kernel/random/uuid)")" 0 > /tmp/lreq.r2 ) & wait; : > /tmp/lreq.r3
+TOC=$(db "select count(*) from lesson_requests where player_id = '$P23b' and coach_id = '${CX[3]}' and created_at > now() - interval '24 hours'")
+ok "R23 RACE rolling limits: 9 sent + 3 at once -> one created, two slow_down (10 in 24 h); 2 to a coach + 2 at once -> one created, one refused (3 to that coach)" \
+   "$( [ "${G23%%/*}" = 1 ] && [ "$(echo "$G23" | cut -d/ -f2)" = 2 ] && [ "$SENT23" = 10 ] && [ "$(ids)" = 1 ] && cat /tmp/lreq.r1 /tmp/lreq.r2 | grep -qE "slow_down|request_limit_coach" && [ "$TOC" = 3 ] && echo yes)" "$G23 | sent $SENT23 | $(outs) | to coach $TOC"
+
+# ---- R24 repeated acceptance
+P24=$(mk p24); Q24=$(req "$P24" "${CX[6]}" "${OX[6]}" "$(at 26 '10:00')"); RV24=$(rev "$Q24"); CU24=$(db "select profile_id from coaches where id = '${CX[6]}'")
+A24="select decide_lesson_request('$Q24', true, null, $RV24)"
+race3 "$CU24" "$A24" "$A24" "$A24"
+A4=$(acc "$CU24" "$Q24")
+NL24=$(db "select count(*) from lessons where coach_id = '${CX[6]}' and status <> 'cancelled'"); NP24=$(db "select count(*) from lesson_participants lp join lessons l on l.id = lp.lesson_id where l.coach_id = '${CX[6]}'")
+NT24=$(db "select count(*) from notifications where profile_id = '$P24' and kind = 'lesson_update'")
+BADW=$(cat /tmp/lreq.r1 /tmp/lreq.r2 /tmp/lreq.r3 | grep -vE '^[0-9a-f-]{36}$' | grep -cvE "request_not_pending|stale_request")
+ok "R24 RACE repeated acceptance (3 at once, then a 4th): one lesson, one participant, one notice; the others refused request_not_pending/stale_request" \
+   "$( [ "$(ids)" = 1 ] && [ "$BADW" = 0 ] && has "$A4" request_not_pending && [ "$NL24/$NP24/$NT24" = 1/1/1 ] && echo yes)" "$(outs)| 4th $A4 | $NL24/$NP24/$NT24"
 
 echo "lesson requests (development): $pass passed, $fail failed"
 [ "$fail" = 0 ]

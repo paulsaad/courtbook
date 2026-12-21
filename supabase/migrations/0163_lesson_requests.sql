@@ -35,7 +35,7 @@ create table lesson_requests (
   expires_at    timestamptz not null,
   created_at    timestamptz not null default now(),
   decided_at    timestamptz,
-  unique (player_id, token),
+  constraint lesson_requests_token unique (player_id, token),
   check (status = 'accepted' or lesson_id is null)   -- only an accepted request has a lesson (it may later be deleted)
 );
 -- at most one pending request between a player and a coach (Paul, 20 Dec); a lapsed one is written 'expired' first
@@ -112,10 +112,14 @@ create function request_lesson(p_coach uuid, p_offering uuid, p_start timestampt
 returns uuid
 language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); c coaches%rowtype; o coach_offerings%rowtype; r tstzrange; prev lesson_requests%rowtype;
-        rid uuid; who text; v_note text := nullif(btrim(coalesce(p_note, '')), ''); day date;
+        rid uuid; who text; v_note text := nullif(btrim(coalesce(p_note, '')), ''); day date; cn text;
 begin
   if me is null then raise exception 'forbidden'; end if;
   if p_token is null then raise exception 'token_required'; end if;
+  -- One player's sends are serialized under their own lock, taken FIRST: the same attempt arriving twice at once (double
+  -- tap, a retry racing a slow first try) then finds the first one's request instead of being refused by the limits
+  -- below (CR-1), and two different sends cannot both pass the limits.
+  perform pg_advisory_xact_lock(hashtextextended('matchslot:lesson-request:' || me::text, 0));
   -- the same attempt again (double tap, retry after a lost answer) is the same request
   select * into prev from lesson_requests where player_id = me and token = p_token;
   if found then
@@ -140,8 +144,7 @@ begin
   then raise exception 'not_found'; end if;
   r := tstzrange(p_start, p_start + make_interval(mins => o.minutes), '[)');
   day := (p_start at time zone 'Asia/Beirut')::date;
-  -- one player's requests are counted under their own lock, so two quick sends cannot both pass the limits
-  perform pg_advisory_xact_lock(hashtextextended('matchslot:lesson-request:' || me::text, 0));
+  -- (the player's lock is held since the start: the limits below are counted under it)
   update lesson_requests set status = 'expired', rev = rev + 1 where player_id = me and status = 'pending' and (expires_at <= now() or lower(during) <= now());
   -- abuse prevention for repeated requests: every request sent counts, whatever happened to it since (withdrawn too)
   if (select count(*) from lesson_requests x where x.player_id = me and x.created_at > now() - interval '24 hours') >= 10
@@ -159,7 +162,15 @@ begin
   insert into notifications (profile_id, kind, body, actor_id, lesson_request_id)
   values (c.profile_id, 'lesson_request', 'Lesson request from ' || coalesce(who, 'a player') || ': ' || lesson_when(r), me, rid);
   return rid;
-exception when unique_violation then raise exception 'request_limit_coach';
+exception when unique_violation then
+  -- only reachable if the lock above were bypassed: the database's own unique rules still decide, with the right word
+  get stacked diagnostics cn = constraint_name;
+  if cn = 'lesson_requests_token' then
+    select * into prev from lesson_requests where player_id = me and token = p_token;
+    if found and prev.coach_id = p_coach and prev.offering_id is not distinct from p_offering and lower(prev.during) = p_start then return prev.id; end if;
+    raise exception 'request_duplicate';
+  end if;
+  raise exception 'request_limit_coach';
 end $$;
 revoke all on function request_lesson(uuid, uuid, timestamptz, uuid, text, uuid) from public, anon;
 grant execute on function request_lesson(uuid, uuid, timestamptz, uuid, text, uuid) to authenticated;
