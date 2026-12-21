@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Text, AlertText } from "./Text";
@@ -58,12 +59,12 @@ function NameSheet({ userId, purpose, status, onRetry, onClose }: { userId: stri
           Android nor iOS moves it for the keyboard: the sheet is lifted by padding and scrolls, so the field and Save
           stay above the keyboard (same as SafetySheets, A17 28 Nov; overnight review 5 Dec). */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" testID="name-sheet-keyboard">
-      <Pressable style={styles.scrim} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
+      <Pressable style={styles.scrim} onPress={close} accessibilityRole="button" accessibilityLabel={tr("Close")} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]} testID="name-sheet">
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="none">
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{ACTION[purpose].title}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
         {status === "checking" ? (
           <Text variant="secondary" accessibilityLiveRegion="polite" testID="name-sheet-checking">Checking your profile…</Text>
@@ -77,8 +78,8 @@ function NameSheet({ userId, purpose, status, onRetry, onClose }: { userId: stri
         {status === "ask" ? (
         <>
         <Text variant="secondary">Other players see your name when you join, post or chat. That&apos;s all we need: no level or photo.</Text>
-        <TextInput value={name} onChangeText={setName} placeholder="First name or nickname" placeholderTextColor={color.booked} maxLength={60}
-                   style={styles.input} accessibilityLabel="Your name" autoComplete="name" textContentType="name" autoFocus testID="name-sheet-input" />
+        <TextInput value={name} onChangeText={setName} placeholder={tr("First name or nickname")} placeholderTextColor={color.booked} maxLength={60}
+                   style={styles.input} accessibilityLabel={tr("Your name")} autoComplete="name" textContentType="name" autoFocus testID="name-sheet-input" />
         {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} accessibilityRole="alert">{problem}</AlertText> : null}
         <Button label="Save name" busy={save.isPending} disabled={!name.trim()} onPress={() => void submit()} testID="name-sheet-save" />
         <Button label="Not now" variant="quiet" disabled={save.isPending} onPress={close} testID="name-sheet-cancel" />

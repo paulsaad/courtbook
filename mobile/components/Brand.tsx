@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import type { ReactNode } from "react";
 import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "./Text";
@@ -59,7 +60,7 @@ export function HomeBrand({ size = LOCKUP.emblem, actions }: { size?: number; ac
           <Text style={styles.slogan} maxFontSizeMultiplier={LOCKUP_FONT_SCALE}>FIND</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={LOCKUP_FONT_SCALE}>BOOK</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={LOCKUP_FONT_SCALE}>PLAY</Text>
         </View>
         {appVariant === "staging" && (
-          <View style={[styles.staging, { alignSelf: stacked ? "center" : "flex-start" }]} accessibilityLabel="Staging app, test database"><Text style={styles.stagingText}>STAGING</Text></View>
+          <View style={[styles.staging, { alignSelf: stacked ? "center" : "flex-start" }]} accessibilityLabel={tr("Staging app, test database")}><Text style={styles.stagingText}>STAGING</Text></View>
         )}
       </View>
     </View>
@@ -82,7 +83,7 @@ export function Brand({ width = 240 }: { width?: number }) {   // review 3 Dec: 
       />
       {appVariant === "staging" && (
         // The staging app must never be mistaken for the real one, on any screen that shows the brand.
-        <View style={styles.staging} accessibilityLabel="Staging app, test database"><Text style={styles.stagingText}>STAGING</Text></View>
+        <View style={styles.staging} accessibilityLabel={tr("Staging app, test database")}><Text style={styles.stagingText}>STAGING</Text></View>
       )}
     </View>
   );

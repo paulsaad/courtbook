@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -182,7 +183,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
               ) : towns.isPending ? <Loading label="Loading towns" /> : towns.isError ? <Text style={{ color: color.danger }}>Couldn't load the towns.</Text>
                 : (towns.data ?? []).length === 0 ? <Text variant="caption" testID="reg-towns-empty">No towns listed for this district yet.</Text>
                 : <>
-                  <Input value={townQuery} onChangeText={setTownQuery} label="Search towns" placeholder="Search towns" autoCorrect={false} testID="reg-town-search" />
+                  <Input value={townQuery} onChangeText={setTownQuery} label="Search towns" placeholder={tr("Search towns")} autoCorrect={false} testID="reg-town-search" />
                   {matchTowns(towns.data ?? [], townQuery).length === 0 ? <Text variant="caption" testID="reg-towns-nomatch">No town matches. Check the spelling, or choose "My town isn't listed".</Text> : null}
                   <View style={s.chips}>{matchTowns(towns.data ?? [], townQuery).map((t) => (
                     <Chip key={t.id} label={t.name_en} selected={f.town_id === t.id} testID={`reg-town-${t.id}`}
@@ -210,7 +211,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
           <Label text="E-mail (optional)" />
           <Input value={f.email ?? ""} onChangeText={(t) => set("email", t)} label="E-mail, optional" keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={120} testID="reg-email" />
           <Label text="Website (optional)" />
-          <Input value={f.website ?? ""} onChangeText={(t) => set("website", t)} label="Website, optional" keyboardType="url" autoCapitalize="none" maxLength={200} placeholder="https://" testID="reg-website" />
+          <Input value={f.website ?? ""} onChangeText={(t) => set("website", t)} label="Website, optional" keyboardType="url" autoCapitalize="none" maxLength={200} placeholder={tr("https://")} testID="reg-website" />
           <Label text="Instagram or Facebook page (optional)" />
           <Input value={f.social ?? ""} onChangeText={(t) => set("social", t)} label="Instagram or Facebook page, optional" autoCapitalize="none" maxLength={200} testID="reg-social" />
         </Section>

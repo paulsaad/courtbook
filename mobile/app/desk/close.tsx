@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
@@ -80,7 +81,7 @@ function CloseCourt() {
       </> : null}
       <SectionTitle>Reason</SectionTitle>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>{REASONS.map((r) => <Chip key={r} label={r} selected={reason === r} onPress={() => setReason(r)} role="radio" />)}</View>
-      <TextInput value={note} onChangeText={setNote} placeholder="Note for the team (optional; no customer names)" accessibilityLabel="Note, optional" maxLength={120}
+      <TextInput value={note} onChangeText={setNote} placeholder={tr("Note for the team (optional; no customer names)")} accessibilityLabel={tr("Note, optional")} maxLength={120}
         style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} placeholderTextColor={color.muted} />
       {msg ? <Card><Text variant="strong" accessibilityRole="alert" style={{ color: msg.ok ? color.cedarDeep : color.danger }}>{msg.text}</Text></Card> : null}
       <Button label={k && start !== null && end !== null ? `Close ${k.name} ${hm(start)}–${hm(end)}` : "Close the court"} disabled={!k || start === null || end === null} busy={busy} onPress={() => void submit()} />

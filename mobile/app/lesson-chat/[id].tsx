@@ -1,3 +1,4 @@
+import { tr, DISPLAY_LOCALE } from "../../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -93,7 +94,7 @@ export default function LessonChat() {
     void qc.invalidateQueries({ queryKey: lessonChatKey(id ?? "") });
   });
 
-  const title = info ? `${sportName(info.sport)} · ${new Date(info.starts_at).toLocaleDateString("en-GB", { timeZone: TZ, day: "numeric", month: "short" })} ${hhmm(info.starts_at, TZ)}` : "Lesson chat";
+  const title = info ? `${sportName(info.sport)} · ${new Date(info.starts_at).toLocaleDateString(DISPLAY_LOCALE, { timeZone: TZ, day: "numeric", month: "short" })} ${hhmm(info.starts_at, TZ)}` : "Lesson chat";
   const page = (body: React.ReactNode) => <View style={styles.page}><Stack.Screen options={{ title }} />{body}</View>;
   if (session.status === "signed-out") return page(<SignInPrompt title="Lesson chat" body="Sign in to message your coach or your players." />);
   const code = (msgs.error as { code?: string } | null)?.code;
@@ -126,8 +127,8 @@ export default function LessonChat() {
         {open ? (
           <View style={styles.inputRow}>
             <TextInput value={text} onChangeText={(t) => { setText(t); if (problem) setProblem(null); }} placeholder={info?.am_coach ? "Message your players" : "Message your coach"}
-              placeholderTextColor={color.booked} accessibilityLabel="Message" multiline maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.input} testID="lesson-chat-input" />
-            <Pressable accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !text.trim() || over || busy, busy }} disabled={!text.trim() || over || busy}
+              placeholderTextColor={color.booked} accessibilityLabel={tr("Message")} multiline maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.input} testID="lesson-chat-input" />
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")} accessibilityState={{ disabled: !text.trim() || over || busy, busy }} disabled={!text.trim() || over || busy}
               onPress={() => void send()} style={({ pressed }) => [styles.send, (!text.trim() || over) && styles.sendOff, pressed && { opacity: 0.7 }]} testID="lesson-chat-send">
               <Icon name="send" size={22} color={color.onDark} strokeWidth={2.2} />
             </Pressable>
@@ -157,7 +158,7 @@ function Bubble({ m, first, photo, onPress }: { m: ChatMessage; first: boolean; 
       ) : null}
       <Pressable accessibilityLabel={`${who}, ${time}: ${m.body}`} accessibilityRole={onPress ? "button" : "text"} accessibilityHint={onPress ? "Opens: report or block" : undefined}
         onPress={onPress} onLongPress={onPress} delayLongPress={350} style={[styles.bubble, m.mine ? styles.mine : styles.theirs]} testID={`lesson-msg-${m.id}`}>
-        <Text style={[styles.body, m.mine && styles.onMine]}>{m.body}</Text>
+        <Text noTranslate style={[styles.body, m.mine && styles.onMine]}>{m.body}</Text>
       </Pressable>
       <Text variant="caption">{time}</Text>
     </View>

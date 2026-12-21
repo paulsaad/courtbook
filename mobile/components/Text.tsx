@@ -1,6 +1,7 @@
 import { Platform, StyleSheet, Text as RNText, useWindowDimensions, type StyleProp, type TextProps, type TextStyle } from "react-native";
 import { color, font, MAX_FONT_SCALE } from "../lib/theme";
 import { plainText, useAnnounce } from "../lib/announce";
+import { isArabic, tr, trChildren } from "../lib/i18n";
 
 /**
  * The type scale. Readability floor from the approved design: body 16–17, secondary 15,
@@ -22,19 +23,28 @@ export const variants = {
 
 export type Variant = keyof typeof variants;
 
-export function Text({ variant = "body", style, maxFontSizeMultiplier = MAX_FONT_SCALE, ...rest }: TextProps & { variant?: Variant }) {
+/**
+ * Interface text is translated where it is drawn (lib/i18n): `children` and the screen-reader label. Text that people
+ * wrote (names, messages, notes, bios, addresses) is passed with `noTranslate`, so it is never looked up.
+ */
+export function Text({ variant = "body", style, maxFontSizeMultiplier = MAX_FONT_SCALE, noTranslate, children, accessibilityLabel, ...rest }: TextProps & { variant?: Variant; noTranslate?: boolean }) {
   const capped = useCappedLineHeight([variants[variant], style], maxFontSizeMultiplier, rest.allowFontScaling);
-  const alert = useAlertProps(rest);
-  return <RNText maxFontSizeMultiplier={maxFontSizeMultiplier} style={[variants[variant], style, capped]} {...alert} {...rest} />;
+  const shown = noTranslate ? children : trChildren(children);
+  const alert = useAlertProps({ ...rest, children: shown });
+  const label = accessibilityLabel && !noTranslate ? tr(accessibilityLabel) : accessibilityLabel;
+  return <RNText maxFontSizeMultiplier={maxFontSizeMultiplier} style={[variants[variant], style, capped, isArabic ? ARABIC : null]} {...alert} {...rest} accessibilityLabel={label}>{shown}</RNText>;
 }
+/** Arabic letters join: Latin letter-spacing (titles use -0.5) would break the joins. */
+const ARABIC = { letterSpacing: 0 } as const;
 
 /**
  * React Native's own Text, unstyled, for screens that use it, with the same read-out as Text when it is an alert.
  * Use it for a message that appears after an action, with `accessibilityRole="alert"`.
  */
-export function AlertText(props: TextProps) {
-  const alert = useAlertProps(props);
-  return <RNText {...alert} {...props} />;
+export function AlertText({ children, ...props }: TextProps) {
+  const shown = trChildren(children);
+  const alert = useAlertProps({ ...props, children: shown });
+  return <RNText {...alert} {...props}>{shown}</RNText>;
 }
 
 /** A Text with the alert role is read out when it appears (lib/announce.ts); on Android it is also a polite live region. */
@@ -59,4 +69,9 @@ export function cappedLineHeight(lineHeight: number | undefined, fontScale: numb
 export function useCappedLineHeight(style: StyleProp<TextStyle>, cap: number | undefined, allowFontScaling?: boolean) {
   const { fontScale } = useWindowDimensions();
   return cappedLineHeight(StyleSheet.flatten(style)?.lineHeight, fontScale, cap, Platform.OS, allowFontScaling);
+}
+
+/** React Native's own Text with no type-scale style, translated like Text (for the screens that style it themselves). */
+export function PlainText({ children, accessibilityLabel, noTranslate, ...props }: TextProps & { noTranslate?: boolean }) {
+  return <RNText {...props} accessibilityLabel={accessibilityLabel && !noTranslate ? tr(accessibilityLabel) : accessibilityLabel}>{noTranslate ? children : trChildren(children)}</RNText>;
 }

@@ -1,4 +1,7 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { PlainText as Text } from "../../components/Text";
+import { translatedTitle } from "../../components/HeaderTitle";
+import { tr } from "../../lib/i18n";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBarStrip } from "../../components/StatusBarStrip";
@@ -26,7 +29,7 @@ function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
 const tab = (title: string, icon: IconName) => ({
   title,
   tabBarLabel: ({ focused, color: c }: { focused: boolean; color: import("react-native").ColorValue }) => (
-    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 12, lineHeight: 15, fontFamily: focused ? font.semibold : font.medium, color: c }}>{title}</Text>
+    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 12, lineHeight: 15, fontFamily: focused ? font.semibold : font.medium, color: c }}>{tr(title)}</Text>
   ),
   tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name={icon} focused={focused} />,
 });
@@ -46,7 +49,7 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: 12, fontFamily: font.medium },
         tabBarAllowFontScaling: true,
         headerStyle: { backgroundColor: color.card },
-        headerTitleStyle: { fontFamily: font.display, fontSize: 18 },
+        headerTitle: translatedTitle, headerTitleStyle: { fontFamily: font.display, fontSize: 18 },
         headerTintColor: color.ink,
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: color.ground },

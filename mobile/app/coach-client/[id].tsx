@@ -50,7 +50,7 @@ export default function ClientDetail() {
         <Card>
           <Text variant="label">{c.name}{c.linked ? " · MatchSlot player" : ""}</Text>
           {c.phone ? <Text onPress={() => void Linking.openURL(`tel:${c.phone!.replace(/\s/g, "")}`)} style={{ color: color.cedar }}>{c.phone}</Text> : null}
-          {c.notes ? <Text variant="secondary" testID="client-notes-text">{c.notes}</Text> : null}
+          {c.notes ? <Text noTranslate variant="secondary" testID="client-notes-text">{c.notes}</Text> : null}
           <Text variant="caption" testID="client-owing">{c.unpaid_cents ? `${usd(c.unpaid_cents)} owing` : "Nothing owing"}</Text>
           <Button variant="secondary" label="Edit" onPress={() => setEdit({ name: c.name, phone: c.phone ?? "", notes: c.notes ?? "" })} testID="client-edit" />
         </Card>

@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { useOnNewDay, useToday } from "../../lib/days";
 import { BEIRUT } from "../../lib/queries";
 import { useMemo, useState } from "react";
@@ -69,7 +70,7 @@ export default function FindAGame() {
     <View style={styles.header}>
       <View style={styles.pad}><ScreenTitle title="Games" action={GAME_WRITES_AVAILABLE ? <PostAction onPress={openPost} /> : undefined} /></View>
       {suspended ? <View style={styles.pad}><GameBanner tone="warn" title={SUSPENDED_TITLE} text={SUSPENDED_TEXT} testID="account-suspended" /></View> : null}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sports} accessibilityLabel="Sport">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sports} accessibilityLabel={tr("Sport")}>
         <Chip label="All sports" tone="sport" selected={!filters.sport} onPress={() => set({ sport: null })} />
         {boardSports.map(({ code: s, name }) => (
           <Chip key={s} label={name} tone="sport" selected={filters.sport === s} icon={<SportMark sport={s} size={16} />}
@@ -90,7 +91,7 @@ export default function FindAGame() {
         {active > 0 ? (
           <View style={styles.clearRow}>
             <Text variant="caption">{`Filters · ${active}`}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear filters" onPress={() => setFilters(DEFAULT_FILTERS)} style={styles.clear}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Clear filters")} onPress={() => setFilters(DEFAULT_FILTERS)} style={styles.clear}>
               <Text style={styles.clearText}>Clear</Text>
             </Pressable>
           </View>
@@ -129,7 +130,7 @@ export default function FindAGame() {
               <Text style={styles.guestButtonText}>Sign in to see games</Text>
             </Pressable>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Browse courts without an account" onPress={() => router.navigate("/courts")}
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Browse courts without an account")} onPress={() => router.navigate("/courts")}
                      style={({ pressed }) => [styles.browse, pressed && { opacity: 0.9 }]} testID="games-browse-courts">
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="strong">Browse courts without an account</Text>
@@ -187,7 +188,7 @@ const openPost = () => router.push("/games/post");
 /** "Post a game" in the header (04-ux-spec.md §4.3 header: green text action). */
 function PostAction({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Post a game" onPress={onPress} hitSlop={8}
+    <Pressable accessibilityRole="button" accessibilityLabel={tr("Post a game")} onPress={onPress} hitSlop={8}
                style={({ pressed }) => [styles.postAction, pressed && { opacity: 0.6 }]} testID="post-a-game">
       <Icon name="plus" size={18} color={color.onDark} strokeWidth={2.4} />
       <Text style={styles.postActionText} maxFontSizeMultiplier={1.3}>Post a game</Text>

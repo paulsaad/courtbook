@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
@@ -61,13 +62,13 @@ export function MapCredits() {
 export function MapControls({ onZoomIn, onZoomOut, onRecenter, recenterLabel, onLayout }: { onZoomIn: () => void; onZoomOut: () => void; onRecenter: () => void; recenterLabel: string; onLayout?: (h: number) => void }) {
   return (
     <View style={styles.toolbar} testID="map-toolbar" onLayout={(e) => onLayout?.(Math.round(e.nativeEvent.layout.height))}>
-      <View style={styles.legend} testID="map-legend" accessible accessibilityLabel="Green markers: free times. Grey markers: no free times on this day.">
+      <View style={styles.legend} testID="map-legend" accessible accessibilityLabel={tr("Green markers: free times. Grey markers: no free times on this day.")}>
         <View style={styles.legendItem}><View style={[styles.dot, styles.pinFree]} /><Text variant="caption">Free times</Text></View>
         <View style={styles.legendItem}><View style={[styles.dot, styles.pinNone]} /><Text variant="caption">None this day</Text></View>
       </View>
       <View style={styles.controls}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" onPress={onZoomIn} style={styles.ctrl} testID="map-zoom-in"><Text style={styles.ctrlText} maxFontSizeMultiplier={1.3}>+</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={onZoomOut} style={styles.ctrl} testID="map-zoom-out"><Text style={styles.ctrlText} maxFontSizeMultiplier={1.3}>−</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Zoom in")} onPress={onZoomIn} style={styles.ctrl} testID="map-zoom-in"><Text style={styles.ctrlText} maxFontSizeMultiplier={1.3}>+</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Zoom out")} onPress={onZoomOut} style={styles.ctrl} testID="map-zoom-out"><Text style={styles.ctrlText} maxFontSizeMultiplier={1.3}>−</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={recenterLabel} onPress={onRecenter} style={styles.ctrl} testID="map-recenter"><Icon name="compass" size={20} color={color.cedar} /></Pressable>
       </View>
     </View>
@@ -135,7 +136,7 @@ function ClubPreview({ club: c, date, sport, sportName, onClose, maxHeight, onLa
 
 function CloseButton({ onClose }: { onClose: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Close the club preview" onPress={onClose} hitSlop={8} style={styles.close} testID="map-preview-close">
+    <Pressable accessibilityRole="button" accessibilityLabel={tr("Close the club preview")} onPress={onClose} hitSlop={8} style={styles.close} testID="map-preview-close">
       <Text style={{ fontSize: 20, color: color.muted }}>✕</Text>
     </Pressable>
   );

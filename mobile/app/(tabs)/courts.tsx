@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
@@ -172,11 +173,11 @@ export default function Courts() {
           <Icon name="search" size={18} color={color.muted} />
           <TextInput
             value={typed} onChangeText={setTyped} onSubmitEditing={() => setSearch(typed.trim())} returnKeyType="search" enterKeyHint="search"
-            placeholder="Club or town" placeholderTextColor={color.booked} accessibilityLabel="Search clubs or towns" autoCorrect={false}
+            placeholder={tr("Club or town")} placeholderTextColor={color.booked} accessibilityLabel={tr("Search clubs or towns")} autoCorrect={false}
             maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.searchInput} testID="courts-search-input"
           />
           {typed ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => { setTyped(""); setSearch(""); }} style={styles.clear} testID="courts-search-clear">
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Clear search")} onPress={() => { setTyped(""); setSearch(""); }} style={styles.clear} testID="courts-search-clear">
               <Icon name="close" size={18} color={color.muted} />
             </Pressable>
           ) : null}

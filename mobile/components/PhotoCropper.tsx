@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useMemo, useRef, useState } from "react";
 import { PanResponder, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { Image } from "expo-image";
@@ -62,7 +63,7 @@ export function PhotoCropper({ photo, onUse, onAnother, onCancel }: {
   return (
     <View style={styles.wrap} testID="photo-cropper">
       <View style={[styles.frame, { width: V, height: V }]} {...responder.panHandlers}
-            accessible accessibilityRole="adjustable" accessibilityLabel="Photo crop. Drag to move, pinch to zoom."
+            accessible accessibilityRole="adjustable" accessibilityLabel={tr("Photo crop. Drag to move, pinch to zoom.")}
             accessibilityActions={[{ name: "increment", label: CROP_TEXT.zoomIn }, { name: "decrement", label: CROP_TEXT.zoomOut }]}
             onAccessibilityAction={(e) => setView(zoomBy(view, e.nativeEvent.actionName === "increment" ? 1.25 : 0.8, V, w, h))}
             testID="photo-crop-frame">
@@ -70,7 +71,7 @@ export function PhotoCropper({ photo, onUse, onAnother, onCancel }: {
         <View pointerEvents="none" style={[styles.ring, { width: V, height: V, borderRadius: V / 2 }]} />
       </View>
       <View style={styles.previewRow}>
-        <View style={styles.preview} accessible accessibilityRole="image" accessibilityLabel="Preview of your profile photo" testID="photo-crop-preview">
+        <View style={styles.preview} accessible accessibilityRole="image" accessibilityLabel={tr("Preview of your profile photo")} testID="photo-crop-preview">
           <Image source={{ uri: photo.uri }} style={prevStyle} contentFit="fill" cachePolicy="none" />
         </View>
         <Text variant="secondary" style={{ flex: 1 }}>{CROP_TEXT.hint}</Text>

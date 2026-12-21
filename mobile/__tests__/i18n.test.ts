@@ -1,0 +1,120 @@
+/**
+ * Arabic interface (Paul 21-22 Dec): lookup, language choice and its persistence, switching with one restart, and
+ * English kept whole when switching back.
+ */
+import { makeTranslator, resolveLanguage, storedLanguage, CALENDAR } from "../lib/i18n";
+import { switchLanguage, type SwitchDeps } from "../lib/i18n/switch";
+
+const AR = {
+  "Book a court": "احجز ملعباً",
+  "Week of {0}": "أسبوع {0}",
+  "{0} players": "{0} لاعبين",
+  "{0} players waiting": "{0} لاعبين بانتظار القبول",
+  "Cancel {0}?": "إلغاء {0}؟",
+  "Padel": "بادل",
+  "Sat": "السبت",
+  "Dec": "كانون الأول",
+  "December": "كانون الأول",
+  "Today": "اليوم",
+  "{0} · {1}": "should never be used: no words of its own",
+};
+
+describe("lookup", () => {
+  const t = makeTranslator(AR);
+  it("a whole entry, keeping the spaces around it", () => {
+    expect(t.translate("Book a court")).toBe("احجز ملعباً");
+    expect(t.translate("  Book a court ")).toBe("  احجز ملعباً ");
+  });
+  it("a sentence with gaps: Arabic word order, the gaps' own values kept", () => {
+    expect(t.translate("Week of 21 Dec")).toBe("أسبوع 21 كانون الأول");
+    expect(t.translate("4 players")).toBe("4 لاعبين");
+  });
+  it("the longest matching sentence wins", () => {
+    expect(t.translate("4 players waiting")).toBe("4 لاعبين بانتظار القبول");
+  });
+  it("a gap that is itself an entry is translated (a sport, a day)", () => {
+    expect(t.translate("Cancel Padel?")).toBe("إلغاء بادل؟");
+  });
+  it("dates: day and month names one by one, digits kept", () => {
+    expect(t.translate("Sat 12 Dec")).toBe("السبت 12 كانون الأول");
+    expect(t.translate("December 2026")).toBe("كانون الأول 2026");
+  });
+  it("a sentence with no Arabic entry stays English, whole (never half-translated, never a key)", () => {
+    expect(t.translate("Something new on the screen")).toBe("Something new on the screen");
+    expect(t.translate("Sat with friends")).toBe("Sat with friends");   // a day name inside an English sentence
+  });
+  it("a template with no words of its own is never used (it would capture anything)", () => {
+    expect(t.translate("Rana · Padel")).toBe("Rana · Padel");
+  });
+  it("numbers, symbols and empty text are returned as they are", () => {
+    expect(t.translate("12:30")).toBe("12:30");
+    expect(t.translate("")).toBe("");
+    expect(t.translate(" · ")).toBe(" · ");
+  });
+  it("the calendar words are only day/month names and today/tomorrow/yesterday", () => {
+    for (const w of CALENDAR) expect(w).toMatch(/^[A-Z][a-z]+$/);
+  });
+});
+
+describe("language choice", () => {
+  it("the person's stored choice wins over the phone", () => {
+    expect(resolveLanguage({ read: () => "en", phone: () => "ar" })).toBe("en");
+    expect(resolveLanguage({ read: () => "ar", phone: () => "en" })).toBe("ar");
+  });
+  it("without a choice, the phone's first language decides; anything but Arabic is English", () => {
+    expect(resolveLanguage({ read: () => null, phone: () => "ar" })).toBe("ar");
+    expect(resolveLanguage({ read: () => null, phone: () => "fr" })).toBe("en");
+    expect(resolveLanguage({ read: () => null, phone: () => null })).toBe("en");
+  });
+  it("a damaged stored value is ignored", () => {
+    expect(storedLanguage({ read: () => "xx", phone: () => "ar" })).toBeNull();
+    expect(resolveLanguage({ read: () => "xx", phone: () => "en" })).toBe("en");
+  });
+});
+
+function switcher(current: "en" | "ar", opts: { lose?: boolean; throwOnWrite?: boolean; directionRestarts?: boolean } = {}) {
+  const log: string[] = [];
+  let stored: string | null = current;
+  const d: SwitchDeps = {
+    current,
+    write: (v) => { if (opts.throwOnWrite) throw new Error("full"); log.push(`write ${v}`); if (!opts.lose) stored = v; },
+    read: () => stored,
+    settle: (rtl) => { log.push(`direction ${rtl ? "rtl" : "ltr"}`); return opts.directionRestarts === false ? { draw: true } : { draw: false, restarting: Promise.resolve().then(() => { log.push("restart"); }) }; },
+    restart: async () => { log.push("restart (words)"); },
+  };
+  return { d, log, stored: () => stored };
+}
+
+describe("switching language", () => {
+  it("English → Arabic: stored first, then right to left and one restart", async () => {
+    const s = switcher("en");
+    expect(await switchLanguage("ar", s.d)).toBe("restarting");
+    expect(s.log).toEqual(["write ar", "direction rtl", "restart"]);
+    expect(s.stored()).toBe("ar");
+  });
+  it("Arabic → English (back): stored, left to right, one restart; English comes back whole", async () => {
+    const s = switcher("ar");
+    expect(await switchLanguage("en", s.d)).toBe("restarting");
+    expect(s.log).toEqual(["write en", "direction ltr", "restart"]);
+    expect(s.stored()).toBe("en");
+    expect(resolveLanguage({ read: s.stored, phone: () => "ar" })).toBe("en");   // even on an Arabic phone
+  });
+  it("choosing the current language does nothing", async () => {
+    const s = switcher("ar");
+    expect(await switchLanguage("ar", s.d)).toBe("same");
+    expect(s.log).toEqual([]);
+  });
+  it("a choice that is not stored never restarts (no loop, nothing half-changed)", async () => {
+    const lost = switcher("en", { lose: true });
+    expect(await switchLanguage("ar", lost.d)).toBe("not-saved");
+    expect(lost.log).toEqual(["write ar"]);
+    const full = switcher("en", { throwOnWrite: true });
+    expect(await switchLanguage("ar", full.d)).toBe("not-saved");
+    expect(full.log).toEqual([]);
+  });
+  it("if the direction was already right (a guard drew the app), the words still need one restart", async () => {
+    const s = switcher("en", { directionRestarts: false });
+    expect(await switchLanguage("ar", s.d)).toBe("restarting");
+    expect(s.log).toEqual(["write ar", "direction rtl", "restart (words)"]);
+  });
+});

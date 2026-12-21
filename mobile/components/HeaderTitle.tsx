@@ -1,5 +1,6 @@
 import { Platform, Text, useWindowDimensions } from "react-native";
 import { color, font } from "../lib/theme";
+import { isArabic, tr } from "../lib/i18n";
 
 /**
  * Android only: a screen title that wraps to two lines instead of being cut ("Batroun Padel & T…",
@@ -34,4 +35,17 @@ export function wrappingTitle(title: string) {
   return Platform.OS === "android"
     ? { title, headerTitle: () => <WrappingHeaderTitle>{title}</WrappingHeaderTitle> }
     : { title };
+}
+
+/**
+ * Every navigator's default title (screenOptions.headerTitle): the screen's title in the interface language
+ * (lib/i18n). Same look as the navigator's own title; a screen with its own headerTitle (a club's name) keeps it.
+ */
+export function translatedTitle({ children, tintColor }: { children: string; tintColor?: import("react-native").ColorValue }) {
+  return (
+    <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE}
+      style={{ fontFamily: font.display, fontSize: 18, color: tintColor ?? color.ink, ...(isArabic ? { letterSpacing: 0 } : null) }}>
+      {tr(children)}
+    </Text>
+  );
 }

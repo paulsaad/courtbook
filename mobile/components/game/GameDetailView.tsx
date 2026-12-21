@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { ReportRow } from "../ReportRow";
 import type React from "react";
@@ -171,7 +172,7 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
             <FitPill text={details.fit.text} tone={details.fit.tone} />
           </View>
           {handlers.onOpenClub ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Club info and directions" onPress={handlers.onOpenClub} style={[styles.detailRow, styles.lastRow, styles.link]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Club info and directions")} onPress={handlers.onOpenClub} style={[styles.detailRow, styles.lastRow, styles.link]}>
               <Text style={styles.linkText}>Club info and directions</Text>
               <Icon name="chevronRight" size={20} color={color.cedar} />
             </Pressable>

@@ -1,3 +1,4 @@
+import { DISPLAY_LOCALE } from "../../lib/i18n";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -41,7 +42,7 @@ export default function Today() {
       {offline(q) ? <Offline what="Your lessons" /> : q.isPending ? <Loading label="Loading your lessons" /> : q.isError ? (
         <Card><Text>Couldn&apos;t load your lessons. Pull to try again.</Text></Card>
       ) : <>
-        <SectionTitle>{new Date().toLocaleDateString("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" })}</SectionTitle>
+        <SectionTitle>{new Date().toLocaleDateString(DISPLAY_LOCALE, { timeZone: TZ, weekday: "long", day: "numeric", month: "long" })}</SectionTitle>
         {day.length ? day.map((l) => <LessonRow key={l.id} l={l} />) : <Card><Text variant="secondary" testID="today-none">No lessons today.</Text></Card>}
         {due ? <Text variant="caption" testID="today-due">Still unpaid today: {usd(due)}</Text> : null}
         <SectionTitle>Next 7 days</SectionTitle>

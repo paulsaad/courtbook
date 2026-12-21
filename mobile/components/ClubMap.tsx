@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent } from "react-native";
 import { Camera, Map, Marker, type CameraRef, type MapRef, type StyleSpecification, type ViewStateChangeEvent } from "@maplibre/maplibre-react-native";
@@ -161,7 +162,7 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
           ))}
           {origin ? (
             <Marker id="me" lngLat={[origin.lng, origin.lat]} anchor="center">
-              <View style={s.me} accessible accessibilityLabel="Your approximate location" />
+              <View style={s.me} accessible accessibilityLabel={tr("Your approximate location")} />
             </Marker>
           ) : null}
         </Map>

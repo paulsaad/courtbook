@@ -1,3 +1,4 @@
+import { DISPLAY_LOCALE } from "../lib/i18n";
 import { KeyboardAware } from "../components/KeyboardAware";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
@@ -36,7 +37,7 @@ export default function MyLessons() {
   const before = all.filter((l) => !ahead.includes(l)).reverse();
   const row = (l: (typeof all)[number]) => (
     <Card key={l.id}>
-      <Text variant="label">{new Date(l.start).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })} · {hhmm(l.start, TZ)}</Text>
+      <Text variant="label">{new Date(l.start).toLocaleDateString(DISPLAY_LOCALE, { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })} · {hhmm(l.start, TZ)}</Text>
       <Text>{sport(l.sport)} · {l.kind === "group" ? "Group lesson" : "Lesson"} with <Text style={{ color: color.cedar }} onPress={() => router.push({ pathname: "/coaches/[id]", params: { id: l.coach_id } })}>{l.coach_name}</Text></Text>
       {l.place ? <Text variant="secondary">{l.place}</Text> : null}
       {l.status === "cancelled" ? <Text style={{ color: color.danger }}>Cancelled</Text>

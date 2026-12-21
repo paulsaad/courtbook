@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { PlainText as Text } from "./Text";
 import { color, font, space } from "../lib/theme";
 import { APP_NAME } from "../lib/brand";
 

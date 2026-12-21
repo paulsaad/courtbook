@@ -1,4 +1,6 @@
 import { View } from "react-native";
+import { translatedTitle } from "../../components/HeaderTitle";
+import { tr } from "../../lib/i18n";
 import { Redirect, Tabs, router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,7 +21,7 @@ export const coachKey = (uid: string) => ["my-coach", uid] as const;
 const tab = (title: string, icon: IconName) => ({
   title,
   tabBarLabel: ({ focused, color: c }: { focused: boolean; color: import("react-native").ColorValue }) => (
-    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 12, lineHeight: 14, fontFamily: focused ? font.semibold : font.medium, color: c }}>{title}</Text>
+    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 12, lineHeight: 14, fontFamily: focused ? font.semibold : font.medium, color: c }}>{tr(title)}</Text>
   ),
   tabBarIcon: ({ focused }: { focused: boolean }) => <View style={{ alignItems: "center" }}><Icon name={icon} color={focused ? color.cedar : color.ink3} size={24} /></View>,
 });
@@ -46,7 +48,7 @@ export default function CoachWorkspace() {
       tabBarActiveTintColor: color.cedar, tabBarInactiveTintColor: color.muted,
       tabBarStyle: { backgroundColor: color.card, borderTopColor: color.line, height: 64 + insets.bottom, paddingTop: 8 },
       headerStyle: { backgroundColor: color.night }, headerTintColor: color.onDark, headerShadowVisible: false,
-      headerTitleStyle: { fontFamily: font.display, fontSize: 17 }, sceneStyle: { backgroundColor: color.ground },
+      headerTitle: translatedTitle, headerTitleStyle: { fontFamily: font.display, fontSize: 17 }, sceneStyle: { backgroundColor: color.ground },
     }}>
       <Tabs.Screen name="today" options={tab("Today", "home")} />
       <Tabs.Screen name="calendar" options={tab("Calendar", "calendar")} />

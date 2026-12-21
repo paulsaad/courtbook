@@ -1,3 +1,4 @@
+import { DISPLAY_LOCALE } from "../../lib/i18n";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -30,7 +31,7 @@ export default function Calendar() {
       <Stack.Screen options={{ title: "Calendar" }} />
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Chip label="‹ Previous" onPress={() => move(-1)} testID="cal-prev" />
-        <Text variant="label">Week of {new Date(`${monday}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</Text>
+        <Text variant="label">Week of {new Date(`${monday}T12:00:00Z`).toLocaleDateString(DISPLAY_LOCALE, { day: "numeric", month: "short" })}</Text>
         <Chip label="Next ›" onPress={() => move(1)} testID="cal-next" />
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
@@ -40,7 +41,7 @@ export default function Calendar() {
             label={`${d === today ? "Today" : WD[i]} ${Number(d.slice(8))}${n ? ` · ${n}` : ""}`} />;
         })}
       </View>
-      <SectionTitle>{new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</SectionTitle>
+      <SectionTitle>{new Date(`${day}T12:00:00Z`).toLocaleDateString(DISPLAY_LOCALE, { weekday: "long", day: "numeric", month: "long" })}</SectionTitle>
       {offline(q) ? <Offline what="Your lessons" /> : q.isPending ? <Loading label="Loading the week" /> : q.isError ? <Card><Text>Couldn&apos;t load this week. Pull to try again.</Text></Card>
         : on(day).length ? on(day).map((l) => <LessonRow key={l.id} l={l} />) : <Card><Text variant="secondary" testID="cal-empty">No lessons this day.</Text></Card>}
       {day >= today ? <Button variant="secondary" label="Add a lesson this day" onPress={() => router.push({ pathname: "/coach-lesson/edit", params: { date: day } })} testID="cal-add" /> : null}

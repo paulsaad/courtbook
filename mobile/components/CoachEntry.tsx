@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -31,7 +32,7 @@ export function CoachEntry() {
         <View style={{ flex: 1 }}><Text variant="strong">{label}</Text><Text variant="caption">{sub}</Text></View>
         <Icon name="chevronRight" color={color.muted} />
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="My lessons. Lessons a coach added for you" testID="profile-my-lessons"
+      <Pressable accessibilityRole="button" accessibilityLabel={tr("My lessons. Lessons a coach added for you")} testID="profile-my-lessons"
         onPress={() => router.push("/my-lessons")} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>
         <Icon name="calendar" color={color.cedar} />
         <View style={{ flex: 1 }}><Text variant="strong">My lessons</Text><Text variant="caption">Lessons a coach added for you</Text></View>

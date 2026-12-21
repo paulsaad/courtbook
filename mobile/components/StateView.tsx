@@ -1,4 +1,5 @@
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { PlainText as Text } from "./Text";
 import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { color, space, text, MAX_FONT_SCALE } from "../lib/theme";

@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text as RNText, View } from "react-native";
@@ -71,7 +72,7 @@ export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
           <View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom }]} accessibilityViewIsModal testID="photo-sheet">
             <View style={styles.sheetHead}>
               <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} accessibilityRole="header" style={styles.sheetTitle}>{PHOTO_TEXT.sheetTitle}</RNText>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close" accessibilityState={{ disabled: busy }} disabled={busy}
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} accessibilityState={{ disabled: busy }} disabled={busy}
                          onPress={close} hitSlop={8} style={[styles.closeButton, busy && { opacity: 0.4 }]} testID="photo-sheet-close">
                 <Icon name="close" size={22} color={color.ink} />
               </Pressable>
@@ -291,7 +292,7 @@ export function ProfilePhotoActions({ userId, pick, pickRaw, camera, hasCamera, 
       {preview ? (
         <View style={styles.previewRow}>
           {chosen ? (
-            <View style={[preview.style, styles.preview, { overflow: "hidden" }]} accessible accessibilityRole="image" accessibilityLabel="The photo you chose, not yet saved" testID="photo-chosen">
+            <View style={[preview.style, styles.preview, { overflow: "hidden" }]} accessible accessibilityRole="image" accessibilityLabel={tr("The photo you chose, not yet saved")} testID="photo-chosen">
               <Image source={{ uri: chosen }} style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} contentFit="cover" cachePolicy="memory" />
             </View>
           ) : <MyPhoto userId={userId} name={preview.name} style={[preview.style, styles.preview]} />}

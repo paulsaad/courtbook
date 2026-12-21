@@ -1,4 +1,6 @@
 import { Stack } from "expo-router";
+import { translatedTitle } from "../../components/HeaderTitle";
+import { tr } from "../../lib/i18n";
 import { DeskProvider } from "../../lib/desk/context";
 import { color, font } from "../../lib/theme";
 
@@ -10,7 +12,7 @@ import { color, font } from "../../lib/theme";
 export default function DeskLayout() {
   return (
     <DeskProvider forceSample={process.env.EXPO_PUBLIC_E2E === "1"}>
-      <Stack screenOptions={{ headerStyle: { backgroundColor: color.card }, headerTitleStyle: { fontFamily: font.display, fontSize: 18 }, headerTintColor: color.ink, headerShadowVisible: false, contentStyle: { backgroundColor: color.ground } }}>
+      <Stack screenOptions={{ headerStyle: { backgroundColor: color.card }, headerTitle: translatedTitle, headerTitleStyle: { fontFamily: font.display, fontSize: 18 }, headerTintColor: color.ink, headerShadowVisible: false, contentStyle: { backgroundColor: color.ground } }}>
         <Stack.Screen name="index" options={{ title: "Club workspace" }} />
         <Stack.Screen name="(ws)" options={{ headerShown: false }} />
         <Stack.Screen name="walk-in" options={{ title: "New booking", presentation: "modal" }} />

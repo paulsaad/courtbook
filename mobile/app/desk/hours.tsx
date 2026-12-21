@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { useToday } from "../../lib/days";
@@ -173,7 +174,7 @@ function groupDates(rows: { on_date: string; open_min: number | null; close_min:
 }
 
 function TimeField({ value, label, onChange }: { value: string; label: string; onChange: (v: string) => void }) {
-  return <TextInput value={value} onChangeText={(t) => onChange(t.replace(/[^\d:]/g, "").slice(0, 5))} placeholder="HH:MM" accessibilityLabel={label} keyboardType="numbers-and-punctuation" style={st.time} placeholderTextColor={color.muted} maxLength={5} />;
+  return <TextInput value={value} onChangeText={(t) => onChange(t.replace(/[^\d:]/g, "").slice(0, 5))} placeholder={tr("HH:MM")} accessibilityLabel={label} keyboardType="numbers-and-punctuation" style={st.time} placeholderTextColor={color.muted} maxLength={5} />;
 }
 
 function DateRuleForm({ today, onAdd }: { today: string; onAdd: (r: DateRule) => void }) {
@@ -193,13 +194,13 @@ function DateRuleForm({ today, onAdd }: { today: string; onAdd: (r: DateRule) =>
     <Card>
       <Text variant="strong">Set a special day</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>{next.map((k, i) => <Chip key={k} label={i === 0 ? `Today, ${dayLabel(k).slice(5)}` : dayLabel(k)} selected={date === k} onPress={() => setDate(k)} role="radio" />)}</View>
-      <TextInput value={date} onChangeText={setDate} placeholder="YYYY-MM-DD (any date up to 400 days ahead)" accessibilityLabel="Date, year-month-day" style={st.input} placeholderTextColor={color.muted} maxLength={10} />
+      <TextInput value={date} onChangeText={setDate} placeholder={tr("YYYY-MM-DD (any date up to 400 days ahead)")} accessibilityLabel={tr("Date, year-month-day")} style={st.input} placeholderTextColor={color.muted} maxLength={10} />
       <View style={{ flexDirection: "row", gap: space.sm }}>
         <Chip label="Closed all day" selected={closed} onPress={() => setClosed(true)} role="radio" />
         <Chip label="Different hours" selected={!closed} onPress={() => setClosed(false)} role="radio" />
       </View>
       {!closed ? <View style={st.periodRow}><TimeField value={iv.open} label="Opens" onChange={(v) => setIv({ ...iv, open: v })} /><Text>–</Text><TimeField value={iv.close} label="Closes" onChange={(v) => setIv({ ...iv, close: v })} /></View> : null}
-      <TextInput value={note} onChangeText={setNote} placeholder="Note players see (optional), e.g. Christmas (no customer names)" accessibilityLabel="Note, optional" style={st.input} placeholderTextColor={color.muted} maxLength={80} />
+      <TextInput value={note} onChangeText={setNote} placeholder={tr("Note players see (optional), e.g. Christmas (no customer names)")} accessibilityLabel={tr("Note, optional")} style={st.input} placeholderTextColor={color.muted} maxLength={80} />
       {err ? <Text variant="strong" accessibilityRole="alert">{err}</Text> : null}
       <Button variant="secondary" label="Add to the change" onPress={add} />
     </Card>
@@ -237,10 +238,10 @@ function SeriesForm({ clubId, courts, today, tz, onDone }: { clubId: string; cou
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>{WEEKDAYS.map((w) => <Chip key={w.d} label={w.name.slice(0, 3)} selected={s.isodow === w.d} onPress={() => set({ isodow: w.d })} role="radio" />)}</View>
       <View style={st.periodRow}><TimeField value={s.start} label="Closure starts" onChange={(x) => set({ start: x })} /><Text>–</Text><TimeField value={s.end} label="Closure ends" onChange={(x) => set({ end: x })} /></View>
       <View style={st.periodRow}>
-        <TextInput value={s.from} onChangeText={(x) => set({ from: x })} placeholder="From YYYY-MM-DD" accessibilityLabel="First date" style={[st.input, { flex: 1 }]} maxLength={10} placeholderTextColor={color.muted} />
-        <TextInput value={s.until} onChangeText={(x) => set({ until: x })} placeholder="Until YYYY-MM-DD" accessibilityLabel="Last date" style={[st.input, { flex: 1 }]} maxLength={10} placeholderTextColor={color.muted} />
+        <TextInput value={s.from} onChangeText={(x) => set({ from: x })} placeholder={tr("From YYYY-MM-DD")} accessibilityLabel={tr("First date")} style={[st.input, { flex: 1 }]} maxLength={10} placeholderTextColor={color.muted} />
+        <TextInput value={s.until} onChangeText={(x) => set({ until: x })} placeholder={tr("Until YYYY-MM-DD")} accessibilityLabel={tr("Last date")} style={[st.input, { flex: 1 }]} maxLength={10} placeholderTextColor={color.muted} />
       </View>
-      <TextInput value={s.reason} onChangeText={(x) => set({ reason: x })} placeholder="Reason (required), e.g. Academy training (no customer names)" accessibilityLabel="Reason, required" style={st.input} maxLength={80} placeholderTextColor={color.muted} />
+      <TextInput value={s.reason} onChangeText={(x) => set({ reason: x })} placeholder={tr("Reason (required), e.g. Academy training (no customer names)")} accessibilityLabel={tr("Reason, required")} style={st.input} maxLength={80} placeholderTextColor={color.muted} />
       {!rows ? <Button variant="secondary" label="Check the dates" busy={busy} onPress={() => void dry()} /> : (
         <>
           <Text variant="strong">{v!.create} closure{v!.create === 1 ? "" : "s"} to create{v!.past ? `, ${v!.past} already passed` : ""}.</Text>

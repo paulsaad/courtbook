@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Switch, TextInput, View } from "react-native";
 import { Text } from "../Text";
@@ -77,7 +78,7 @@ export function LevelRangeField({ min, max, onChange }: { min: number | null; ma
           onValueChange={(v) => (v ? onChange(null, null) : onChange(4, 6))}
           trackColor={{ true: color.cedar, false: color.line }}
           thumbColor={color.card}
-          accessibilityLabel="All levels welcome"
+          accessibilityLabel={tr("All levels welcome")}
           testID="levels-all"
         />
       </View>
@@ -119,13 +120,13 @@ export function NoteField({ value, onChange, max }: { value: string; onChange: (
       <TextInput
         value={value}
         onChangeText={(t) => onChange(t.slice(0, max))}
-        placeholder="Friendly doubles, bring balls…"
+        placeholder={tr("Friendly doubles, bring balls…")}
         placeholderTextColor={color.booked}
         multiline
         maxLength={max}
         maxFontSizeMultiplier={MAX_FONT_SCALE}
         style={styles.note}
-        accessibilityLabel="Note for players"
+        accessibilityLabel={tr("Note for players")}
         testID="note"
       />
       <Text variant="caption" style={{ alignSelf: "flex-end" }} accessibilityLiveRegion={left <= 30 ? "polite" : "none"}>

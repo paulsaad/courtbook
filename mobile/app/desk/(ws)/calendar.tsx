@@ -1,3 +1,4 @@
+import { tr } from "../../../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClubReadFailed } from "../../../components/desk/ClubReadFailed";
 import { useFollowingDay, useMinuteTick } from "../../../lib/days";
@@ -227,7 +228,7 @@ function CellView({ cell, courtName, tz, marks, top, h, onFree, onClosed, onBook
         </>
       );
       return (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${cellLabel(cell, courtName, tz)}. Closure details`} accessibilityHint="Shows the closure; you can reopen the time from there"
+        <Pressable accessibilityRole="button" accessibilityLabel={`${cellLabel(cell, courtName, tz)}. Closure details`} accessibilityHint={tr("Shows the closure; you can reopen the time from there")}
                    onPress={() => onClosed(cell, courtName)}
                    style={({ pressed }) => [box, st.closed, pressed && { opacity: 0.8 }]} testID={`closed-${hm(cell.start)}`}>{tappable}</Pressable>
       );

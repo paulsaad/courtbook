@@ -4,6 +4,7 @@
  * CoachRequests: coach workspace Today → "Requests" (Accept, Decline with a reason). Nothing shows while the server has
  * no request functions (`available: false`) or when there is nothing to show.
  */
+import { tr, DISPLAY_LOCALE } from "../../lib/i18n";
 import { useState } from "react";
 import { View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,8 +18,8 @@ import { hhmm } from "@shared/time";
 import { color, space } from "../../lib/theme";
 
 const TZ = "Asia/Beirut";
-const when = (r: LessonRequest) => `${new Date(r.starts_at).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })} ${hhmm(r.starts_at, TZ)}`;
-const until = (r: LessonRequest) => `${new Date(r.expires_at).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })} ${hhmm(r.expires_at, TZ)}`;
+const when = (r: LessonRequest) => `${new Date(r.starts_at).toLocaleDateString(DISPLAY_LOCALE, { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })} ${hhmm(r.starts_at, TZ)}`;
+const until = (r: LessonRequest) => `${new Date(r.expires_at).toLocaleDateString(DISPLAY_LOCALE, { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })} ${hhmm(r.expires_at, TZ)}`;
 const what = (r: LessonRequest, sportName: (s: string) => string) => `${sportName(r.sport)} · ${r.minutes} min · ${usd(r.price_cents)}${r.place ? ` · ${r.place}` : ""}`;
 
 function useReload() {
@@ -84,7 +85,7 @@ export function CoachRequests({ data, sportName }: { data: Requests | undefined;
           {r.note ? <Text>{`“${r.note}”`}</Text> : null}
           <Text variant="caption" testID={`coach-request-until-${r.id}`}>{`Answer by ${until(r)}, or it expires`}</Text>
           {declining === r.id ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }} accessibilityLabel="Reason">
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }} accessibilityLabel={tr("Reason")}>
               {DECLINE_REASONS.map((x) => <Chip key={x} label={x} onPress={() => void decide(r, false, x)} disabled={!!busy} testID={`decline-reason-${x}`} />)}
               <Chip label="Back" onPress={() => setDeclining(null)} disabled={!!busy} />
             </View>

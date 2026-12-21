@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useState, type ReactNode } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
@@ -95,7 +96,7 @@ export function ClubInfoView({ query, onBook }: {
             <Text style={styles.btnPrimaryText} numberOfLines={2}>See free times</Text>
           </Pressable>
           {maps && (
-            <Pressable accessibilityRole="link" accessibilityHint="Opens the map" onPress={openMaps} style={({ pressed }) => [styles.btn, styles.btnSecondary, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="link" accessibilityHint={tr("Opens the map")} onPress={openMaps} style={({ pressed }) => [styles.btn, styles.btnSecondary, pressed && styles.pressed]}>
               <Icon name="pin" size={18} color={color.ink} />
               <Text style={styles.btnSecondaryText} numberOfLines={2}>Directions</Text>
             </Pressable>
@@ -113,7 +114,7 @@ export function ClubInfoView({ query, onBook }: {
       </View>
 
       {photos.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.gallery} accessibilityLabel="Photos">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.gallery} accessibilityLabel={tr("Photos")}>
           {photos.map((ph) => (
             <View key={ph.key} style={styles.photo}>
               <Image source={{ uri: ph.uri }} style={styles.photoImg} contentFit="cover" transition={fade(200)} accessibilityLabel={ph.label} />
@@ -180,7 +181,7 @@ export function ClubInfoView({ query, onBook }: {
 
       {club.description && (
         <Section title="About">
-          <View style={styles.card}><Text style={styles.body}>{club.description}</Text></View>
+          <View style={styles.card}><Text noTranslate style={styles.body}>{club.description}</Text></View>
         </Section>
       )}
 

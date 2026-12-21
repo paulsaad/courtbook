@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -93,7 +94,7 @@ function MyDetailsScreen() {
             <TextInput
               value={name} onChangeText={(t) => { setName(t); setErrors((x) => ({ ...x, name: undefined })); }} maxLength={NAME_MAX + 20}
               autoComplete="name" textContentType="name" autoCapitalize="words" returnKeyType="next" accessibilityLabelledBy="name-label"
-              accessibilityLabel="Name" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.input, errors.name && styles.inputBad]} testID="details-name"
+              accessibilityLabel={tr("Name")} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.input, errors.name && styles.inputBad]} testID="details-name"
             />
             {errors.name ? <Text style={styles.bad} accessibilityRole="alert">{errors.name}</Text> : null}
           </View>
@@ -103,8 +104,8 @@ function MyDetailsScreen() {
             <Text variant="label" nativeID="phone-label">Contact phone{forBooking ? "" : " (needed to book a court)"}</Text>
             <TextInput
               value={phone} onChangeText={(t) => { setPhone(t); setErrors((x) => ({ ...x, phone: undefined })); }} maxLength={24}
-              keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="03 123 456 or +961 3 123 456" placeholderTextColor={color.booked}
-              accessibilityLabelledBy="phone-label" accessibilityLabel="Contact phone" maxFontSizeMultiplier={MAX_FONT_SCALE}
+              keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder={tr("03 123 456 or +961 3 123 456")} placeholderTextColor={color.booked}
+              accessibilityLabelledBy="phone-label" accessibilityLabel={tr("Contact phone")} maxFontSizeMultiplier={MAX_FONT_SCALE}
               style={[styles.input, errors.phone && styles.inputBad]} testID="details-phone" onSubmitEditing={() => void submit()}
             />
             {errors.phone ? <Text style={styles.bad} accessibilityRole="alert">{errors.phone}</Text>

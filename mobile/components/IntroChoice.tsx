@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { Text } from "./Text";
@@ -30,7 +31,7 @@ export function IntroChoice() {
       <View style={s.mid}>
         <Emblem width={132} />
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={s.name} accessibilityRole="header">MatchSlot</Text>
-        <Text maxFontSizeMultiplier={1.3} style={s.tag} accessibilityLabel="Find, book, play">FIND · BOOK · PLAY</Text>
+        <Text maxFontSizeMultiplier={1.3} style={s.tag} accessibilityLabel={tr("Find, book, play")}>FIND · BOOK · PLAY</Text>
       </View>
       <View style={s.actions}>
         <Button label="Player" onPress={() => pick("player")} testID="intro-player" />

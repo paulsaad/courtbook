@@ -28,6 +28,6 @@ describe("P1 (Paul, 12 Dec; #441): free-text fields that become club records say
   it.each([
     ["app/desk/hours.tsx", 2], ["components/desk/BookingHistory.tsx", 1], ["app/desk/close.tsx", 1], ["app/desk/money.tsx", 1],
   ])("%s: %i placeholder(s) with the hint", (f, n) => {
-    expect((read(f).match(/placeholder="[^"]*no customer names[^"]*"/g) ?? []).length).toBe(n);
+    expect((read(f).match(/placeholder=(?:"|\{tr\(")[^"]*no customer names[^"]*"/g) ?? []).length).toBe(n);
   });
 });

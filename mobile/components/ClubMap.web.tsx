@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { hhmm } from "@shared/time";
@@ -52,7 +53,7 @@ export function ClubMap({ clubs, origin, date, sport, height, onReveal, onMapTou
             <MarkerBody cluster={cl} selected={!!current && cl.clubs.some((x) => current.clubs.some((y) => y.id === x.id))} />
           </Pressable>
         ))}
-        {origin ? <View accessibilityLabel="Your approximate location" style={[s.me, { left: x(origin.lng) - 8, top: y(origin.lat) - 8 }]} /> : null}
+        {origin ? <View accessibilityLabel={tr("Your approximate location")} style={[s.me, { left: x(origin.lng) - 8, top: y(origin.lat) - 8 }]} /> : null}
       </View>
       {current ? <MapPreview cluster={current} date={date} sport={sport} maxHeight={previewMax(windowH)} onLayout={setCardH} onClose={() => setSelected(null)}
         onPick={(c) => { setSelected([c.id]); go({ latitude: c.point.lat, longitude: c.point.lng, latitudeDelta: 0.02, longitudeDelta: 0.02 }); }} /> : null}
