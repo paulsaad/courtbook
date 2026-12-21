@@ -2,8 +2,8 @@
 
 For Paul, in Play Console order, with exact text. Nothing here uploads or submits: every upload, release and "Send for
 review" is Paul's own action after the build (or Aux's with a separate GO). App: **MatchSlot: Book Courts & Play**,
-`app.matchslot.mobile`, created in Play Console with Play App Signing available (S7, 19 Dec). Candidate: `614a0665`, accepted
-by Main and frozen (READINESS-094 §12–§15).
+`app.matchslot.mobile`, created in Play Console with Play App Signing available (S7, 19 Dec). Candidate: **c5 `bc699b09`** (on `release/closedtest`
+since 21 Dec, Paul's GO; accepted by Main; frozen; READINESS-094 §12–§15). Earlier text naming `614a0665` means `bc699b09`.
 
 **Status keys:** READY = exact value below, enter any time · OWNER = needs Paul's own entry or choice · AAB = needs the
 built file · LEGAL = needs the public legal pages · EXTERNAL = needs information from 99tests or Google · BLOCKED = named
@@ -64,10 +64,22 @@ temporary name for up to 48 h). This is Google's description, not a guarantee.
 3. On the A17: open the join link with the same Google account → Accept → install from Play. Expected: "MatchSlot",
    green icon. OWNER
 4. Device acceptance (DEVICE-ACCEPTANCE-093 short session §0) and store screenshots (STORE-093 §6). OWNER
+4b. **Gate before promoting (all must hold; Aux records each on #517):**
+   - the bundle on Play is the verified one: Play Console → Test and release → **App bundle explorer** → the version →
+     versionCode equals the EAS build's, and *Downloads → Signed, universal APK* is not needed; the **upload
+     certificate** SHA-256 shown under App integrity → App signing equals `verify_aab.py --cert-sha256` (the app signing
+     key shown there is Google's and differs by design);
+   - Paul's A17 session passed on the Play-installed app, including **A17b** (Google sign-in returns without "Unmatched
+     Route") and **A18** (phone set to India: the Lebanon-time line); any S1/S2 stops the promotion (OPS-094 §1);
+   - the **pre-launch report** (Release → Testing → Pre-launch report) shows no crash on any device; accessibility and
+     screenshot warnings are recorded, not blocking;
+   - one test crash/diagnostic event is **not** required: crash reporting is checked by C2 in CI, and the closed-test
+     environment label is `closedtest` (READINESS §12.3 C2).
 5. **Promote the same release:** Internal testing → Releases → the release → **Promote release → Closed testing**
    (if not offered: Closed testing → Create new release → **Add from library** → the same bundle; no new upload, no
    rebuild). OWNER
 - Internal testing does **not** count toward the 14-day closed-test requirement.
+- **No second build for the closed track:** promotion re-uses the bundle. A new upload is needed only if the gate above fails; then the fix goes through a successor candidate, Main's acceptance and Paul's GOs as before.
 - **Fallback if internal testing is delayed or refused:** skip it; upload the same verified bundle directly to Closed
   testing and send for review; Paul installs as a closed tester (his email on the list) and does the device check while
   Google reviews; screenshots from that install.
