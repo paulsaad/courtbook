@@ -70,7 +70,7 @@ PSQL=${PSQL:-psql}; T=coach_req; SRC=${SRC:-club090}
 $PSQL -X -q -d postgres -c "drop database if exists $T with (force)" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "cannot copy $SRC"; exit 2; }
 [ -n "${KEEP:-}" ] || trap '$PSQL -X -q -d postgres -c "drop database if exists $T with (force)" >/dev/null 2>&1' EXIT
 $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -c "create schema if not exists extensions; alter extension pgcrypto set schema extensions" >/dev/null || exit 2
-for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-4]_*.sql; do
+for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-5]_*.sql; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/lreq.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/lreq.err; exit 2; }
 done
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
