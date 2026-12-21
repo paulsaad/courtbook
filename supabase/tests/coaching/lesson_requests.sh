@@ -38,6 +38,21 @@
 #       2 at once to that coach -> one created, one refused; never more than 10 / 3 in 24 h
 #   R24 RACE repeated acceptance: three accepts of one request at once, then a fourth: one lesson, one participant, one
 #       notice; every other accept refused with request_not_pending or stale_request (never lesson_overlap)
+#   CR-3 (Paul, 21 Dec: one player never has two confirmed lessons at once, whatever the coaches; Aux's aux/096-cr3):
+#   R25 RACE two coaches accept the same player's overlapping requests at once (5 rounds): one lesson each round; the
+#       other refused client_time_taken with its lesson, participant, client row, request and notices unchanged
+#   R26 partial, inner, outer and identical overlaps refused; back-to-back allowed; cancelled frees the time;
+#       request_lesson refuses a time the player already has (player_time_taken), waiting requests elsewhere allowed
+#   R27 every path: create_lesson (rolled back whole), add_lesson_participant, update_lesson (move onto the player's
+#       other lesson), restoring a cancelled lesson, linking a client (link_time_taken, unlinked after); a direct write
+#       with the trigger off is still refused by the exclusion constraint
+#   R28 RACE lock order: two coaches create group lessons listing the same two players in opposite orders, and move
+#       group lessons sharing them, at the same moment (15 rounds each): no deadlock, every call whole
+#   R29 the occupancy columns cannot be forged: a participant row's player_id/player_during always follow its client
+#       and lesson
+# CONTROL=noplayerlock the participant trigger takes no player lock          -> R25 must FAIL (raw constraint error)
+# CONTROL=noplayerexcl the trigger's check and the constraint are both removed -> R25, R26, R27 must FAIL
+# CONTROL=nosortlock create_lesson does not pre-lock players in id order      -> R28 may FAIL (deadlock; timing-dependent)
 # CONTROL=noexcl  the lessons exclusion constraint is dropped                  -> R9 and R16 must FAIL
 # CONTROL=noavail decide_lesson_request skips the availability re-check       -> R18 must FAIL
 # CONTROL=noexpiry decide_lesson_request skips the expiry re-check            -> R17 must FAIL
@@ -82,6 +97,15 @@ db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
   perform pg_advisory_xact_lock(hashtextextended('matchslot:lesson-request:' || me::text, 0));"
 [ "${CONTROL:-}" = noreqlock ] && mutate_fn $T 'request_lesson(uuid,uuid,timestamptz,uuid,text,uuid)' \
   "  perform pg_advisory_xact_lock(hashtextextended('matchslot:lesson-request:' || me::text, 0));" "  null;"
+[ "${CONTROL:-}" = noplayerlock ] && mutate_fn $T lesson_participants_occupancy \
+  "    perform pg_advisory_xact_lock(hashtextextended('matchslot:player-lessons:' || who::text, 0));
+    if exists" "    if exists"
+[ "${CONTROL:-}" = noplayerexcl ] && { mutate_fn $T lesson_participants_occupancy "then raise exception 'client_time_taken'; end if;" "then null; end if;"
+  db "alter table lesson_participants drop constraint lesson_participants_player_no_overlap" >/dev/null; }
+[ "${CONTROL:-}" = nosortlock ] && mutate_fn $T lesson_lock_players "  loop
+    perform pg_advisory_xact_lock" "  loop
+    perform 1; perform pg_advisory_xact_lock" >/dev/null && mutate_fn $T 'create_lesson(text,text,timestamp with time zone,integer,integer,uuid,text,uuid,uuid[],numeric,text)' \
+  "  perform lesson_lock_players(p_clients);" "  perform 1;"
 mutation_required
 as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
        | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(DETAIL|CONTEXT|HINT|LINE [0-9]+:|PL/pgSQL|SQL statement)|^[[:space:]]*\^' | tail -1; }
@@ -364,6 +388,108 @@ NT24=$(db "select count(*) from notifications where profile_id = '$P24' and kind
 BADW=$(cat /tmp/lreq.r1 /tmp/lreq.r2 /tmp/lreq.r3 | grep -vE '^[0-9a-f-]{36}$' | grep -cvE "request_not_pending|stale_request")
 ok "R24 RACE repeated acceptance (3 at once, then a 4th): one lesson, one participant, one notice; the others refused request_not_pending/stale_request" \
    "$( [ "$(ids)" = 1 ] && [ "$BADW" = 0 ] && has "$A4" request_not_pending && [ "$NL24/$NP24/$NT24" = 1/1/1 ] && echo yes)" "$(outs)| 4th $A4 | $NL24/$NP24/$NT24"
+
+# ==================================================================== CR-3
+cuser() { db "select profile_id from coaches where id = '$1'"; }
+# every line a call printed (a refusal raised inside a trigger carries several lines of context)
+asx() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 | tr '\n' ' '; }
+occ() { db "select count(*) from lesson_participants where player_id = '$1'"; }
+client() { db "insert into coach_clients (coach_id, profile_id, name) values ('$1', $( [ -n "$2" ] && echo "'$2'" || echo null ), '${3:-Client}') returning id"; }
+DX=(); EX=(); for k in 13 14 15 16; do u=$(mk "coach$k"); c=$(coach "$u"); DX+=("$c"); EX+=("$(offer "$c" individual 1 60)"); done
+# ---- R25 two coaches accept the same player at the same instant, 5 rounds
+ok25=yes; detail25=""
+for round in 1 2 3 4 5; do
+  P=$(mk "p25r$round"); QA=$(req "$P" "${DX[0]}" "${EX[0]}" "$(at $((3 + round)) '10:00')"); QB=$(req "$P" "${DX[1]}" "${EX[1]}" "$(at $((3 + round)) '10:30')")
+  UA=$(cuser "${DX[0]}"); UB=$(cuser "${DX[1]}"); RA=$(rev "$QA"); RB=$(rev "$QB")
+  NB0=$(db "select count(*) from notifications where profile_id = '$P'")
+  ( heldr "$UA" "select decide_lesson_request('$QA', true, null, $RA)" 2 > /tmp/lreq.r1 ) & sleep 0.5
+  ( heldr "$UB" "select decide_lesson_request('$QB', true, null, $RB)" 0 > /tmp/lreq.r2 ) & wait; : > /tmp/lreq.r3
+  N=$(db "select count(*) from lessons l join lesson_participants lp on lp.lesson_id = l.id join coach_clients c on c.id = lp.client_id where c.profile_id = '$P' and l.status <> 'cancelled'")
+  LB=$(db "select count(*) from lessons where coach_id = '${DX[1]}' and during && tstzrange($(at $((3 + round)) '10:30'), $(at $((3 + round)) '11:30'))")
+  CB=$(db "select count(*) from coach_clients where coach_id = '${DX[1]}' and profile_id = '$P'")
+  SB=$(db "select status || '/' || rev from lesson_requests where id = '$QB'")
+  NB=$(db "select count(*) from notifications where profile_id = '$P'")
+  if ! { [ "$N" = 1 ] && [ "$(occ "$P")" = 1 ] && grep -q client_time_taken /tmp/lreq.r2 && [ "$LB" = 0 ] && [ "$CB" = 0 ] && [ "$SB" = "pending/$RB" ] && [ $((NB - NB0)) = 1 ]; }; then
+    ok25=no; detail25="round $round: lessons $N occ $(occ "$P") | $(tr '\n' ' ' < /tmp/lreq.r1) | $(tr '\n' ' ' < /tmp/lreq.r2) | B lesson $LB client $CB request $SB notices +$((NB - NB0))"; break; fi
+  db "update lessons set status = 'cancelled' where coach_id in ('${DX[0]}', '${DX[1]}')" >/dev/null
+done
+ok "R25 RACE two coaches accept one player's overlapping requests at the same instant (5 rounds): one lesson; the other refused client_time_taken, nothing of it written" "$ok25" "$detail25"
+
+# ---- R26 overlap shapes, back-to-back, cancel frees, early refusal on request
+P26=$(mk p26); C26=$(client "${DX[0]}" "$P26"); U0=$(cuser "${DX[0]}"); U1=$(cuser "${DX[1]}")
+L26=$(as "$U0" "select create_lesson('individual', 'padel', $(at 12 '12:00'), 60, 1, null, null, null, array['$C26']::uuid[], 20)")
+C26b=$(client "${DX[1]}" "$P26")
+shape() { as "$U1" "select create_lesson('individual', 'padel', $(at 12 "$1"), $2, 1, null, null, null, array['$C26b']::uuid[], 20)"; }
+S1=$(shape '11:30' 60); S2=$(shape '12:15' 30); S3=$(shape '11:00' 180); S4=$(shape '12:00' 60); S5=$(shape '12:30' 60)
+B1=$(shape '11:00' 60); B2=$(shape '13:00' 60)
+REQ26=$(req "$P26" "${DX[2]}" "${EX[2]}" "$(at 12 '12:30')")
+REQok=$(req "$P26" "${DX[3]}" "${EX[3]}" "$(at 12 '15:00')")
+as "$U0" "select cancel_lesson('$L26', (select rev from lessons where id = '$L26'), null)" >/dev/null
+AFTER=$(shape '12:00' 60)
+ok "R26 partial, inner, outer, identical and end overlaps refused (client_time_taken); back-to-back allowed; request for an occupied time refused (player_time_taken), another time allowed; cancelling frees the time" \
+   "$(has "$S1" client_time_taken && has "$S2" client_time_taken && has "$S3" client_time_taken && has "$S4" client_time_taken && has "$S5" client_time_taken \
+      && echo "$B1$B2" | grep -qE '^[0-9a-f-]{36}[0-9a-f-]{36}$' && has "$REQ26" player_time_taken && echo "$REQok" | grep -qE '^[0-9a-f-]{36}$' && echo "$AFTER" | grep -qE '^[0-9a-f-]{36}$' && echo yes)" \
+   "$S1|$S2|$S3|$S4|$S5|$B1|$B2|$REQ26|$REQok|$AFTER"
+
+# ---- R27 every path
+P27=$(mk p27); K0=$(client "${DX[0]}" "$P27"); K1=$(client "${DX[1]}" "$P27")
+L0=$(as "$U0" "select create_lesson('individual', 'padel', $(at 14 '10:00'), 60, 1, null, null, null, array['$K0']::uuid[], 20)")
+NL0=$(db "select count(*) from lessons where coach_id = '${DX[1]}'")
+E1=$(as "$U1" "select create_lesson('group', 'padel', $(at 14 '10:30'), 60, 4, null, null, null, array['$K1']::uuid[], 20)")
+NL1=$(db "select count(*) from lessons where coach_id = '${DX[1]}'")
+G=$(as "$U1" "select create_lesson('group', 'padel', $(at 14 '10:30'), 60, 4, null, null, null, array[]::uuid[], 20)")
+E2=$(asx "$U1" "select add_lesson_participant('$G', '$K1', 20)")
+G2=$(as "$U1" "select create_lesson('group', 'padel', $(at 14 '15:00'), 60, 4, null, null, null, array['$K1']::uuid[], 20)")
+E3=$(asx "$U1" "select update_lesson('$G2', (select rev from lessons where id = '$G2'), $(at 14 '09:30'), 60, 4, null, null, null, null)")
+STILL=$(db "select to_char(lower(during) at time zone 'Asia/Beirut', 'HH24:MI') from lessons where id = '$G2'")
+G3=$(as "$U1" "select create_lesson('individual', 'padel', $(at 15 '10:00'), 60, 1, null, null, null, array['$K1']::uuid[], 20)")
+as "$U1" "select cancel_lesson('$G3', (select rev from lessons where id = '$G3'), null)" >/dev/null
+as "$U0" "select create_lesson('individual', 'padel', $(at 15 '10:00'), 60, 1, null, null, null, array['$K0']::uuid[], 20)" >/dev/null
+E4=$(db "update lessons set status = 'scheduled' where id = '$G3'" 2>&1)
+P27b=$(mk p27b); KU=$(client "${DX[2]}" ""); U2=$(cuser "${DX[2]}")
+KL=$(client "${DX[0]}" "$P27b")
+as "$U0" "select create_lesson('individual', 'padel', $(at 16 '10:00'), 60, 1, null, null, null, array['$KL']::uuid[], 20)" >/dev/null
+as "$U2" "select create_lesson('individual', 'padel', $(at 16 '10:30'), 60, 1, null, null, null, array['$KU']::uuid[], 20)" >/dev/null
+CODE=$(as "$U2" "select coach_client_link_code('$KU')")
+E5=$(asx "$P27b" "select accept_coach_client_link('$CODE')")
+UNL=$(db "select profile_id is null from coach_clients where id = '$KU'")
+E6=$(db "alter table lesson_participants disable trigger lesson_participants_occupancy;
+         insert into lesson_participants (lesson_id, client_id, price_usd, player_id, player_during)
+           select l.id, '$K1', 1, '$P27', l.during from lessons l where l.id = '$G';" 2>&1; db "alter table lesson_participants enable trigger lesson_participants_occupancy" >/dev/null)
+ok "R27 every path: create_lesson refused and rolled back; add_lesson_participant, a move onto the player's other lesson, restoring a cancelled lesson refused; linking refused (link_time_taken) and left unlinked; a write with the trigger off refused by the constraint" \
+   "$(has "$E1" client_time_taken && [ "$NL0" = "$NL1" ] && has "$E2" client_time_taken && has "$E3" client_time_taken && [ "$STILL" = "15:00" ] && has "$E4" client_time_taken \
+      && has "$E5" link_time_taken && [ "$UNL" = t ] && has "$E6" lesson_participants_player_no_overlap && echo yes)" "$E1 | $NL0/$NL1 | $E2 | $E3 | $STILL | $E4 | $E5 | $UNL | $E6"
+
+# ---- R28 lock order under races
+QA28=(); QB28=(); for i in 1 2; do QA28+=("$(mk "p28_$i")"); done
+KA=(); KB=(); for pl in "${QA28[@]}"; do KA+=("$(client "${DX[2]}" "$pl")"); KB+=("$(client "${DX[3]}" "$pl")"); done
+U3=$(cuser "${DX[3]}"); dl=0; part=0
+for round in $(seq 1 15); do
+  d=$((17 + round % 9)); h=$(printf '%02d' $((8 + round % 12)))
+  A="select create_lesson('group', 'padel', $(at $d "$h:00"), 60, 4, null, null, null, array['${KA[0]}', '${KA[1]}']::uuid[], 20)"
+  B="select create_lesson('group', 'padel', $(at $d "$h:00"), 60, 4, null, null, null, array['${KB[1]}', '${KB[0]}']::uuid[], 20)"
+  ( heldr "$U2" "$A" 0 > /tmp/lreq.r1 ) & ( heldr "$U3" "$B" 0 > /tmp/lreq.r2 ) & wait
+  grep -q "deadlock" /tmp/lreq.r1 /tmp/lreq.r2 && dl=$((dl+1))
+  n=$(cat /tmp/lreq.r1 /tmp/lreq.r2 | grep -cE '^[0-9a-f-]{36}$'); [ "$n" = 1 ] || part=$((part+1))
+done
+GA=$(as "$U2" "select create_lesson('group', 'padel', $(at 27 '08:00'), 60, 4, null, null, null, array['${KA[0]}', '${KA[1]}']::uuid[], 20)")
+GB=$(as "$U3" "select create_lesson('group', 'padel', $(at 27 '10:00'), 60, 4, null, null, null, array['${KB[1]}', '${KB[0]}']::uuid[], 20)")
+mdl=0; for round in $(seq 1 15); do
+  ( heldr "$U2" "select update_lesson('$GA', (select rev from lessons where id = '$GA'), $(at 27 '08:00') + interval '$round minutes', 60, 4, null, null, null, null)" 0 > /tmp/lreq.r1 ) &
+  ( heldr "$U3" "select update_lesson('$GB', (select rev from lessons where id = '$GB'), $(at 27 '10:00') + interval '$round minutes', 60, 4, null, null, null, null)" 0 > /tmp/lreq.r2 ) & wait
+  grep -q "deadlock" /tmp/lreq.r1 /tmp/lreq.r2 && mdl=$((mdl+1))
+done
+ok "R28 RACE lock order: 15 simultaneous coach-made group lessons with shared players in opposite orders and 15 simultaneous group moves: 0 deadlocks; each create pair gives exactly one lesson (the other client_time_taken)" \
+   "$( [ "$dl" = 0 ] && [ "$part" = 0 ] && [ "$mdl" = 0 ] && [ "$(lessons_overlapping)" = 0 ] && echo yes)" "create deadlocks $dl, rounds without exactly one lesson $part, move deadlocks $mdl"
+
+# ---- R29 not forgeable
+P29=$(mk p29); K29=$(client "${DX[3]}" "$P29")
+L29=$(as "$U3" "select create_lesson('individual', 'padel', $(at 26 '18:00'), 60, 1, null, null, null, array['$K29']::uuid[], 20)")
+db "update lesson_participants set player_id = gen_random_uuid(), player_during = tstzrange(now(), now() + interval '1 minute') where lesson_id = '$L29'" >/dev/null
+F=$(db "select (player_id = '$P29') || '/' || (player_during = (select during from lessons where id = '$L29')) from lesson_participants where lesson_id = '$L29'")
+DIRECT=$(as "$P29" "update lesson_participants set player_id = null where lesson_id = '$L29'")
+ok "R29 the occupancy columns always follow the client and the lesson (a write of other values is replaced); players and coaches cannot write participants directly" \
+   "$( [ "$F" = "true/true" ] && has "$DIRECT" "permission denied" && echo yes)" "$F | $DIRECT"
 
 echo "lesson requests (development): $pass passed, $fail failed"
 [ "$fail" = 0 ]
