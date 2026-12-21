@@ -53,6 +53,9 @@ export const REQUEST_WORDS: Record<string, string> = {
   coach_time_taken: "The coach is no longer free at that time. Choose another time.",
   // the coach accepting: the lessons exclusion refused the new lesson (create_lesson's own code for the same refusal)
   lesson_overlap: "You already have a lesson at that time. Decline this request, or move the other lesson first.",
+  // CR-3 (Paul, 21 Dec): one player never has two confirmed lessons at once, whatever the coaches
+  client_time_taken: "This player already has a lesson at that time. Decline the request, or ask them for another time.",
+  player_time_taken: "You already have a lesson at that time. Choose another time.",
   // the coach accepting: the request is no longer inside the coach's offered hours (hours changed or a day off since)
   availability_changed: "This time is no longer inside your hours. Decline the request, or change your hours first.",
   request_limit: "You already have 3 requests waiting. Wait for an answer or withdraw one.",
