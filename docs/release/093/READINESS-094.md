@@ -320,12 +320,12 @@ and report. Undo, if ever needed: only on Paul's GO (a move back is a non-fast-f
 | C7 | Google sign-in for any account | staging consent screen, email + profile scopes only | works for a non-listed account (G3, verified) | — |
 | C8 | Staging email rate limit | Supabase (staging) → Rate Limits | 30/hour (unchanged) | Paul |
 | C9 | Website API origin for closedtest | build gate `check-api-origin` | `https://staging.matchslot.app` answers | Aux (build gate) |
-| C11 | **EAS build allowance** (restored 21 Dec, Paul) | expo.dev → your account → Billing → Usage (or Settings → Usage) | at least **one Android build** left this billing period on the account that owns project `e55084d2…`; a build that cannot start because the allowance is used up costs a day | Paul (read only; Aux cannot see the account) |
 | C10 | Legal pages | build gate `--mode fail` | final and public | Main/Aux |
 | C11 | Staging database stage | §2a attestation | 0162, 154 applied, `4c4124b4…` | Main |
 | C12 | No staging-db run queued between attestation and last build | Actions → Staging database | none pending | Main |
 | C13 | ct-094 data | `ct_094_check` (read only, optional) | 6 clubs, 6 coaches, games upcoming | Main |
 | C14 | Reviewer/owner/admin credentials | — | never in tester materials (ONBOARDING Part B checked) | Paul |
+| C15 | **EAS build allowance** (restored 21 Dec, Paul) | expo.dev → your account → Billing → Usage (or Settings → Usage) | at least **one Android build** left this billing period on the account that owns project `e55084d2…`; a build that cannot start because the allowance is used up costs a day | Paul (read only; Aux cannot see the account) |
 
 ## 13. Android configuration matrix — closed-test build `614a0665` (WP-A02; read from source 20 Dec, Aux)
 
