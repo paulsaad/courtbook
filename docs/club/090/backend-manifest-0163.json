@@ -1,5 +1,5 @@
 {
-  "_what": "Stage s14 after stage s13 (0162, backend-manifest-0162.json) (Main, 21 Dec; DEVELOPMENT, prepared, nothing applied): 0163 player-initiated lesson requests (request, accept/decline, withdraw, expiry; per-player and per-request locks) with CR-3 (Aux's aux/096-cr3: one player never in two scheduled lessons at once, whatever the coaches; exclusion constraint lesson_participants_player_no_overlap, kept by triggers; create_lesson pre-locks players in id order); 0164 admin access to players' account phone numbers (Paul 21 Dec: own-row profiles policies, masked deletion board, admin_player_contact for a real case with a reason, every read recorded); 0165 the stage's own final hardening in 0161's form (9 internal helpers revoked; strict closing check of the 332 client functions). Applied on staging one file at a time, each with its own phrase, byte for byte this manifest at the reviewed commit, after a verified backup at 0162, read-only preflight before and postcheck after. 0163's preflight counts existing overlapping lessons for one linked player: any found stops the stage for Paul. c5 (bc699b09) and the staging website 4f807928 at 0165: stage-compat 0 missing, 0 refused, 0 regressions.",
+  "_what": "Stage s14 after stage s13 (0162, backend-manifest-0162.json) (Main, 21 Dec; DEVELOPMENT, prepared, nothing applied): 0163 player-initiated lesson requests (request, accept/decline, withdraw, expiry; per-player and per-request locks) with CR-3 (Aux's aux/096-cr3: one player never in two scheduled lessons at once, whatever the coaches; exclusion constraint lesson_participants_player_no_overlap, kept by triggers; create_lesson pre-locks players in id order); 0164 admin access to players' account phone numbers (Paul 21 Dec: own-row profiles policies, masked deletion board, admin_player_contact for a real case with a reason, every read recorded, no self-made club membership for an admin); 0165 the stage's own final hardening in 0161's form (9 internal helpers revoked; strict closing check of the 332 client functions). Applied on staging one file at a time, each with its own phrase, byte for byte this manifest at the reviewed commit, after a verified backup at 0162, read-only preflight before and postcheck after. 0163's preflight counts existing overlapping lessons for one linked player: any found stops the stage for Paul. c5 (bc699b09) and the staging website 4f807928 at 0165: stage-compat 0 missing, 0 refused, 0 regressions.",
   "base": "0162",
   "files": [
     {
@@ -11,7 +11,7 @@
     },
     {
       "migration": "supabase/migrations/0164_admin_phone_access.sql",
-      "sha256": "69d3edfbcb3ee69ac93b143b459fbd3ed4418ae36876130b3f7a50213195509a",
+      "sha256": "911445f83f149d6a957f643a24bef7336acda54afbd8c56febc7c24678e76635",
       "preflight": "supabase/live/c090_0164_preflight.sql",
       "postcheck": "supabase/live/c090_0164_postcheck.sql",
       "authorize": "apply 0164 admin phone access on staging"
@@ -26,6 +26,6 @@
   ],
   "schema": {
     "before": "a48138f1247313a96b15eedefb9f1076",
-    "after_local_build": "ae7947c544d810792965aff97f6e60ca"
+    "after_local_build": "31b13cd56e6efdff22d4b14048e08498"
   }
 }
