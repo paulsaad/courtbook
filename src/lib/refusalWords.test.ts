@@ -19,12 +19,11 @@ describe("refusal words (Aux's audit)", () => {
     expect(shown).toMatch(words);
     expect(shown).not.toMatch(/Something went wrong/);
   });
-  // read as text, not imported: importing mobile/ makes vite resolve mobile/tsconfig.json, whose base (expo) is not
-  // installed in the website's CI (Website checks failed on aux/097-staging-ota d9d2de77)
-  it("the app shows the same words as the website", () => {
-    const src = readFileSync("mobile/shared/types.ts", "utf8");
-    const app = (k: string) => new RegExp(`\\n\\s+"?${k}"?: "([^"]+)"`).exec(src)?.[1];
-    for (const [code] of CASES) expect(app(code)).toBe(ERRORS[code]);
+  // Read as text, not imported: importing from mobile/ makes vite resolve mobile/tsconfig.json, whose base
+  // (expo/tsconfig.base) exists only where the app's packages are installed (the website job has none).
+  it("the app shows the same words as the website (its copy of types.ts is the same file, byte for byte)", () => {
+    expect(readFileSync("mobile/shared/types.ts", "utf8")).toBe(readFileSync("src/lib/types.ts", "utf8"));
+    for (const [code] of CASES) expect(ERRORS[code]).toBeTruthy();
   });
   it("no new key captures another code by substring (keys are matched longest first)", () => {
     const keys = Object.keys(ERRORS);

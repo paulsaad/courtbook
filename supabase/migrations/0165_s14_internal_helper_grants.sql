@@ -1,11 +1,11 @@
--- 0164 — stage s14 (DEVELOPMENT; Main, 21 Dec), its own final permission hardening for 0163 (player-initiated lesson
--- requests and CR-3), in 0161's form (the stage rule: a stage ends with an internal-helper-grants hardening whose
+-- 0165 — stage s14 (DEVELOPMENT; Main, 21 Dec), its own final permission hardening for 0163 (player-initiated lesson
+-- requests and CR-3) and 0164 (admin access to players' phone numbers), in 0161's form (the stage rule: a stage ends with an internal-helper-grants hardening whose
 -- revokes are exactly the recorded list and whose strict closing check names every client function).
 -- Internal (no client role may execute them): the 9 helpers 0163 adds or redefines that are not client calls: the
 -- request status and offered windows, the expiry tick (service role, scheduled), the account-event and occupancy
 -- triggers, the ordered player locks and push_category. Their revokes are restated here.
 -- Client functions: EXACTLY s13's 326 plus the 5 calls the website and the app make (coach_free_times, request_lesson,
--- withdraw_lesson_request, decide_lesson_request, my_lesson_requests) = 331. create_lesson is redefined by 0163 with the
+-- withdraw_lesson_request, decide_lesson_request, my_lesson_requests) plus 0164's admin_player_contact = 332. create_lesson is redefined by 0163 with the
 -- same signature and grants, so it stays in the list as it was.
 -- No BEGIN or COMMIT of its own (applied with psql -1).
 
@@ -52,6 +52,7 @@ declare internal text[] := array['coach_offered_windows(uuid,uuid,date,integer)'
     'admin_moderation_log(uuid,uuid)',
     'admin_ownership_handovers()',
     'admin_platform_fault(uuid,text)',
+    'admin_player_contact(uuid,text,text)',
     'admin_record_deletion_request(uuid)',
     'admin_reopen_report(uuid,text)',
     'admin_report_clubs(uuid[])',
@@ -356,10 +357,10 @@ declare internal text[] := array['coach_offered_windows(uuid,uuid,date,integer)'
         missing text; granted text; unexpected text; absent text;
 begin
   if not exists (select 1 from pg_constraint where conname = 'lesson_participants_player_no_overlap') then
-    raise exception '0164: CR-3 constraint lesson_participants_player_no_overlap missing (0163 not applied?)';
+    raise exception '0165: CR-3 constraint lesson_participants_player_no_overlap missing (0163 not applied?)';
   end if;
   if not exists (select 1 from pg_trigger where tgrelid = 'lesson_participants'::regclass and tgname = 'lesson_participants_occupancy' and not tgisinternal and tgenabled = 'O') then
-    raise exception '0164: lesson_participants_occupancy trigger missing or disabled';
+    raise exception '0165: lesson_participants_occupancy trigger missing or disabled';
   end if;
   select string_agg(x, ', ') into missing from unnest(internal) x where to_regprocedure(x) is null;
   select string_agg(x, ', ') into granted from unnest(internal) x where to_regprocedure(x) is not null
@@ -371,8 +372,8 @@ begin
        and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))) q
    where s <> all (kept);
   select string_agg(x, ', ') into absent from unnest(kept) x where to_regprocedure(x) is null;
-  if missing is not null then raise exception '0164: internal helpers missing (wrong stage or order): %', missing; end if;
-  if granted is not null then raise exception '0164: internal helpers still executable by a client role: %', granted; end if;
-  if unexpected is not null then raise exception '0164: functions executable by a client role that the reviewed list does not have: %', unexpected; end if;
-  if absent is not null then raise exception '0164: reviewed client functions missing: %', absent; end if;
+  if missing is not null then raise exception '0165: internal helpers missing (wrong stage or order): %', missing; end if;
+  if granted is not null then raise exception '0165: internal helpers still executable by a client role: %', granted; end if;
+  if unexpected is not null then raise exception '0165: functions executable by a client role that the reviewed list does not have: %', unexpected; end if;
+  if absent is not null then raise exception '0165: reviewed client functions missing: %', absent; end if;
 end $$;

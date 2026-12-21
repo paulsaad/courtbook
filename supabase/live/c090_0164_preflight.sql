@@ -1,0 +1,9 @@
+-- 0164 stage s14 admin phone access preflight: read only (Main, 21 Dec; DEVELOPMENT, prepared, never run). Every row must be OK.
+
+select '0163_lesson_requests.sql recorded', ((select count(*) from staging_meta.applied where name = '0163_lesson_requests.sql'))::text, case when coalesce((exists (select 1 from staging_meta.applied where name = '0163_lesson_requests.sql')), false) then 'OK' else 'STOP' end
+union all select '0164 not recorded yet', (coalesce((select string_agg(name, ', ') from staging_meta.applied where name > '0163_lesson_requests.sql'), 'none'))::text, case when coalesce((not exists (select 1 from staging_meta.applied where name > '0163_lesson_requests.sql')), false) then 'OK' else 'STOP' end
+union all select 'admin_support_access exists (0125)', (to_regclass('public.admin_support_access') is not null)::text, case when coalesce((to_regclass('public.admin_support_access') is not null), false) then 'OK' else 'STOP' end
+union all select 'mask_phone exists (0146)', (to_regprocedure('public.mask_phone(text)') is not null)::text, case when coalesce((to_regprocedure('public.mask_phone(text)') is not null), false) then 'OK' else 'STOP' end
+union all select 'admin_player_contact does not exist yet', (to_regprocedure('public.admin_player_contact(uuid,text,text)') is null)::text, case when coalesce((to_regprocedure('public.admin_player_contact(uuid,text,text)') is null), false) then 'OK' else 'STOP' end
+union all select 'profiles policies now (the admin branch is removed by 0164)', coalesce(((select string_agg(polname || ': ' || pg_get_expr(polqual, polrelid), '; ' order by polname) from pg_policy where polrelid = 'public.profiles'::regclass))::text, 'none'), 'OK'
+union all select 'accounts with the admin role (information)', coalesce(((select count(*) from profiles where 'admin' = any(roles)))::text, 'none'), 'OK';
