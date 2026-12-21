@@ -48,6 +48,8 @@
 #       with the trigger off is still refused by the exclusion constraint
 #   R28 RACE lock order: two coaches create group lessons listing the same two players in opposite orders, and move
 #       group lessons sharing them, at the same moment (15 rounds each): no deadlock, every call whole
+#   R30 account deletion leaves no orphan: a deleted player's occupancy is cleared and requests gone; a deleted coach's
+#       requests gone; the player's other occupancy intact; the constraint still holds
 #   R29 the occupancy columns cannot be forged: a participant row's player_id/player_during always follow its client
 #       and lesson
 # CONTROL=noplayerlock the participant trigger takes no player lock          -> R25 must FAIL (raw constraint error)
@@ -490,6 +492,22 @@ F=$(db "select (player_id = '$P29') || '/' || (player_during = (select during fr
 DIRECT=$(as "$P29" "update lesson_participants set player_id = null where lesson_id = '$L29'")
 ok "R29 the occupancy columns always follow the client and the lesson (a write of other values is replaced); players and coaches cannot write participants directly" \
    "$( [ "$F" = "true/true" ] && has "$DIRECT" "permission denied" && echo yes)" "$F | $DIRECT"
+
+# ---- R30 deletion leaves no orphan
+P30=$(mk p30); K30a=$(client "${DX[2]}" "$P30"); K30b=$(client "${DX[3]}" "$P30")
+L30a=$(as "$U2" "select create_lesson('individual', 'padel', $(at 25 '18:00'), 60, 1, null, null, null, array['$K30a']::uuid[], 20)")
+R30=$(req "$P30" "${DX[0]}" "${EX[0]}" "$(at 25 '20:00')")
+Q30=$(mk q30); L30q=$(as "$U3" "select create_lesson('individual', 'padel', $(at 25 '18:00'), 60, 1, null, null, null, array['$(client "${DX[3]}" "$Q30")']::uuid[], 20)")
+RQ=$(req "$Q30" "${DX[1]}" "${EX[1]}" "$(at 25 '21:00')")
+BEFORE=$(occ "$Q30")
+DEL=$(db "delete from auth.users where id = '$P30'" 2>&1)
+OR1=$(db "select count(*) from lesson_participants where player_id = '$P30'")
+OR2=$(db "select count(*) from lesson_requests where player_id = '$P30'")
+OR3=$(db "select count(*) from lesson_participants lp join coach_clients c on c.id = lp.client_id where lp.player_id is not null and c.profile_id is distinct from lp.player_id")
+CU30=$(cuser "${DX[1]}"); DEL2=$(db "delete from auth.users where id = '$CU30'" 2>&1)
+OR4=$(db "select count(*) from lesson_requests where coach_id = '${DX[1]}'")
+ok "R30 account deletion: the player's occupancy cleared, their requests gone; a deleted coach's requests gone; another player's occupancy kept; no participant row points at a player its client no longer is" \
+   "$( [ "$OR1/$OR2/$OR3/$OR4" = "0/0/0/0" ] && [ "$(occ "$Q30")" = "$BEFORE" ] && [ "$BEFORE" = 1 ] && echo yes)" "$DEL | $OR1/$OR2/$OR3/$OR4 | occ $BEFORE -> $(occ "$Q30") | $DEL2"
 
 echo "lesson requests (development): $pass passed, $fail failed"
 [ "$fail" = 0 ]
