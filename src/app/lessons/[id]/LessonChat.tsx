@@ -62,7 +62,7 @@ export default function LessonChat({ lessonId, open, initial, photos }: { lesson
             {!m.mine && <Avatar name={m.author_name} src={m.author_id && photos[m.author_id] ? photoUrl(m.author_id, photos[m.author_id]) : null} size={28} />}
             <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-[15px] ${m.mine ? "bg-turf text-white" : "border border-grid bg-white"}`}>
               {!m.mine && <p className="text-xs font-semibold">{m.author_name}{m.from_coach ? " · Coach" : ""}</p>}
-              <p className="whitespace-pre-line break-words">{m.body}</p>
+              <p translate="no" className="whitespace-pre-line break-words">{m.body}</p>
               <p className={`mt-0.5 text-[11px] ${m.mine ? "text-white/80" : "text-muted"}`}>{new Date(m.created_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}
                 {!m.mine && !reported.has(m.id) && <button type="button" className="ms-2 underline" onClick={() => setReporting(reporting === m.id ? null : m.id)}>Report</button>}
                 {reported.has(m.id) && <span className="ms-2">Reported</span>}</p>

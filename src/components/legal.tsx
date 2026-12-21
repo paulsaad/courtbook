@@ -40,7 +40,7 @@ export function LegalStatusNotice() {
 
 export function LegalPage({ path, title, intro, children }: { path: string; title: string; intro: React.ReactNode; children: React.ReactNode }) {
   return (
-    <main id="main" className="mx-auto flex min-h-screen max-w-md flex-col gap-5 p-5 pt-12 md:max-w-2xl lg:max-w-[720px]">
+    <main id="main" lang="en" dir="ltr" translate="no" className="mx-auto flex min-h-screen max-w-md flex-col gap-5 p-5 pt-12 md:max-w-2xl lg:max-w-[720px]">
       <Link href="/" className="text-sm text-muted">‹ MatchSlot</Link>
       <h1 className="text-[28px] font-extrabold tracking-tight">{title}</h1>
       <LegalStatusNotice />

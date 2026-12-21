@@ -8,6 +8,7 @@ import { isLegalSurface } from "@/lib/siteSurface";
 import { DEFAULT_LOCALE, dirOf, enabledLocales, type Locale } from "@/lib/i18n/config";
 import { getLocale } from "@/lib/i18n/server";
 import { LocaleProvider } from "@/lib/i18n/I18nProvider";
+import DomTranslator from "@/lib/i18n/DomTranslator";
 
 const SITE = (process.env.SITE_URL ?? "").replace(/\/+$/, "");
 const DESCRIPTION = "Find a game, book a court and play: sports courts, players and coaches in Lebanon.";
@@ -38,7 +39,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // always on the legal-only surface, the page is English and nothing about rendering changes.
   const locale: Locale = !isLegalSurface() && enabledLocales().length > 1 ? await getLocale() : DEFAULT_LOCALE;
   return (
-    <html lang={locale} dir={dirOf(locale)}>
+    <html lang={locale} dir={dirOf(locale)} className={locale === "ar" ? "i18n-pending" : undefined}>
       <body className="min-h-screen antialiased">
         <LocaleProvider locale={locale}>
         {/* Desktop (≥ 1024 px): the top bar goes here, before the content (keyboard order, H7); see TabBar. */}
@@ -47,6 +48,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div id="main" tabIndex={-1} className="pb-[calc(3.5rem+env(safe-area-inset-bottom))] outline-none lg:pb-0 lg:pt-16">{children}</div>
         {!isLegalSurface() && <TabBar />}{/* WS8: no navigation (and no sign-in state) on the legal-only surface */}
         <FreshOnReturn />
+        <DomTranslator />
         </LocaleProvider>
       </body>
     </html>

@@ -21,7 +21,7 @@ const CONTACT = CONTACT_EMAIL;
 
 export default function DeleteAccountInfo() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pt-12">
+    <main lang="en" dir="ltr" translate="no" className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pt-12">
       <Link href="/" className="text-sm text-muted">‹ MatchSlot</Link>
       <h1 className="text-[28px] font-extrabold tracking-tight">Delete your MatchSlot account</h1>
       {/* As on /privacy and /terms: the draft notice, or once final the date (the app's release gate requires it). */}

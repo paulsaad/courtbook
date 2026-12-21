@@ -299,7 +299,7 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
                     <button type="button" onClick={() => setMenuFor(menuFor === x.id ? null : x.id)} aria-expanded={menuFor === x.id}
                       aria-label={`Options for ${x.name ?? "this player"}'s message`} className="float-right -my-1.5 -me-2 ms-1 flex h-8 w-9 items-center justify-center rounded-full text-base leading-none text-muted">⋯</button>
                   )}
-                  {x.deleted ? <div className="text-[13px] italic">Message deleted</div> : x.blocked ? <div className="text-[13px] italic text-muted"><span>Message from a player you blocked</span> · <Link href={BLOCKED_PATH} className="not-italic underline">Blocked players</Link></div> : <div className="whitespace-pre-wrap break-words leading-snug">{x.body}</div>}
+                  {x.deleted ? <div className="text-[13px] italic">Message deleted</div> : x.blocked ? <div className="text-[13px] italic text-muted"><span>Message from a player you blocked</span> · <Link href={BLOCKED_PATH} className="not-italic underline">Blocked players</Link></div> : <div translate="no" className="whitespace-pre-wrap break-words leading-snug">{x.body}</div>}
                   {menuFor === x.id && canReport(x, meId) && (
                     <div className="mt-1.5 flex flex-col items-start gap-0.5 border-t border-grid pt-1.5" role="group" aria-label="Message options">
                       <button type="button" onClick={() => { setMenuFor(null); setReporting(x); }} className="min-h-9 text-sm font-medium text-ink">Report message</button>

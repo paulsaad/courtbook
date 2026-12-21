@@ -73,3 +73,55 @@ describe("layout classes are direction-neutral", () => {
     expect(hits).toEqual([]);
   });
 });
+
+// H2: one Arabic vocabulary for the website and the app. The website's own catalogue (ar-web.json) holds only text the
+// app's catalogue (mobile/lib/i18n/ar.json, Aux) lacks; navigation words equal the app's.
+import { makeTranslator } from "./catalogue";
+import { translateTree } from "./DomTranslator";
+import APP from "../../../mobile/lib/i18n/ar.json";
+import WEB from "./ar-web.json";
+describe("shared catalogue", () => {
+  const app = APP as Record<string, string>, web = WEB as Record<string, string>;
+  it("no website entry repeats or contradicts an app entry; navigation words equal the app's", () => {
+    expect(Object.keys(web).filter((k) => k in app)).toEqual([]);
+    for (const [en, key] of [["Home", "nav.home"], ["Courts", "nav.courts"], ["Games", "nav.games"], ["Bookings", "nav.bookings"],
+      ["Profile", "nav.profile"], ["Notifications", "nav.notifications"], ["Messages", "nav.messages"]] as const) expect(ar[key]).toBe(app[en]);
+  });
+  it("every entry keeps its {gaps}; no Latin words left in an Arabic text except brand and service names", () => {
+    for (const [en, a] of Object.entries(web)) {
+      expect((a.match(/\{\d+\}/g) ?? []).sort()).toEqual((en.match(/\{\d+\}/g) ?? []).sort());
+      expect(a.replace(/MatchSlot|Google|WhatsApp|\{\d+\}/g, "")).not.toMatch(/[A-Za-z]{3,}/);
+    }
+  });
+  it("the page is translated in place: text and labels, gaps filled, user content (translate=no) and form values untouched", () => {
+    const t = makeTranslator(web, app);
+    document.body.innerHTML = `<main><h1>Find your playing level</h1><p>Free cancellation until Fri 14:00</p>
+      <input placeholder="Search" value="Search"><div translate="no">Search</div><p data-no-translate>Retry</p><p>Unknown words stay</p></main>`;
+    const textBefore = document.querySelector("h1")!.firstChild;
+    translateTree(document.body, t);
+    expect(document.querySelector("h1")!.textContent).toBe(web["Find your playing level"]);
+    expect(document.querySelector("h1")!.firstChild).toBe(textBefore);                       // the same node, changed in place
+    expect(document.querySelector("main p")!.textContent).toBe("إلغاء مجاني حتى الجمعة 14:00".replace("الجمعة", app["Fri"] ?? "Fri"));
+    expect(document.querySelector("input")!.getAttribute("placeholder")).toBe(web["Search"] ?? app["Search"]);
+    expect((document.querySelector("input") as HTMLInputElement).value).toBe("Search");
+    expect(document.querySelector("[translate=no]")!.textContent).toBe("Search");
+    expect(document.querySelector("[data-no-translate]")!.textContent).toBe("Retry");
+    expect([...document.querySelectorAll("main p")].pop()!.textContent).toBe("Unknown words stay");
+  });
+});
+describe("patterns never half-translate a sentence", () => {
+  it("a short connective pattern is not used, and a gap never holds a sentence", () => {
+    const t = makeTranslator({ "{0} and {1}": "{0} و{1}", "Pay {0} at the club": "ادفع {0} في النادي", "Back to {0}": "عودة إلى {0}" });
+    expect(t.translate("Fill your courts, keep the desk in one calendar, and bring your players with you.")).toBe("Fill your courts, keep the desk in one calendar, and bring your players with you.");
+    expect(t.translate("Back to home")).toBe("Back to home");
+    expect(t.translate("Pay $30 at the club")).toBe("ادفع $30 في النادي");
+    expect(t.translate("Pay the court price you agreed with the owner at the club")).toBe("Pay the court price you agreed with the owner at the club");
+  });
+});
+describe("a pattern whose gaps split words", () => {
+  it("'{0} {1}{2} free' does not turn 'Independent, and free' into half Arabic", () => {
+    const t = makeTranslator({ "{0} {1}{2} free": "{0} {1}{2} متاحة" });
+    expect(t.translate("Independent, and free")).toBe("Independent, and free");
+    expect(t.translate("Court 12 free")).toBe("Court 12 متاحة");
+  });
+});

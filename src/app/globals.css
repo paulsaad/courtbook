@@ -101,3 +101,8 @@ h1, h2, h3 { letter-spacing: -0.02em; font-weight: 600; }
   body:has(> #print-day) > :not(#print-day) { display: none !important; }
   @page { size: A4; margin: 14mm; }
 }
+
+/* H2 Arabic: the page stays hidden until the first translation pass (DomTranslator), at most 1.5 s, so English never
+   flashes; the animation reveals it even if the script fails. */
+html.i18n-pending body { visibility: hidden; animation: i18n-reveal 0s linear 1.5s forwards; }
+@keyframes i18n-reveal { to { visibility: visible; } }
