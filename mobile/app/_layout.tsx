@@ -28,6 +28,7 @@ import { useOnline } from "../lib/online";
 import { currentFault, subscribeFault } from "../lib/testFaults";
 import { WindowInsetsContext, screenInsets } from "../lib/insets";
 import { useCovered } from "../lib/a11yCover";
+import { useDirectionReady } from "../lib/direction";
 
 startCrashReporting();
 wireAppLifecycle();
@@ -125,7 +126,9 @@ export function Shell() {
 function RootLayout() {
   const [queryClient] = useState(makeQueryClient);
   const [fontsLoaded, fontError] = useFonts(FONTS);
-  const ready = fontsLoaded || fontError !== null;
+  // the screen direction is settled before anything is drawn (lib/direction.ts): at most one restart, splash kept up
+  const directionReady = useDirectionReady();
+  const ready = (fontsLoaded || fontError !== null) && directionReady;
   useEffect(() => {
     // A font that fails to load is not a reason to keep the app closed: it falls back to the
     // system font and carries on.
