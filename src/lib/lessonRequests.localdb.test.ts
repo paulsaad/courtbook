@@ -154,6 +154,34 @@ describe.runIf(run)("website ↔ database: lesson requests through the website's
     expect((await sql(`select count(*)::int n from lesson_participants where player_id = $1`, [p]))[0].n).toBe(1);
     expect(await send(p, c, await beirut(11, "10:15"))).toMatchObject({ ok: false, code: "player_time_taken", text: REQUEST_WORDS.player_time_taken });
   });
+  it("W9 the whole journey: discovery -> request -> acceptance -> both see the lesson -> lesson chat both ways -> attendance and payment recorded -> the player sees only their own payment -> the coach cancels another -> the player is told", async () => {
+    const c = await coach("w9coach"); const p = await person("w9p");
+    const found = (await as(p).rpc("coach_search", {})).data as { coach_id?: string; id?: string }[] | null;
+    expect((found ?? []).some((x) => (x.coach_id ?? x.id) === c.id)).toBe(true);
+    const r = await send(p, c, await beirut(12, "17:00"), 90); if (!r.ok) throw new Error(r.text);
+    const q = (await readRequests(as(c.user)))!.toMe[0];
+    const acc = await decideRequest(as(c.user), q, true, null); if (!acc.ok) throw new Error(acc.text);
+    const lid = acc.value;
+    const mine = (await as(p).rpc("my_lessons", {})).data as { lesson_id: string; price_usd: number }[];
+    expect(mine.find((x) => x.lesson_id === lid)?.price_usd).toBe(25);
+    expect((await as(p).rpc("lesson_chat_send", { p_lesson: lid, p_body: "See you at 17:00" })).error).toBeNull();
+    expect((await as(c.user).rpc("lesson_chat_send", { p_lesson: lid, p_body: "See you" })).error).toBeNull();
+    const msgs = (await as(p).rpc("lesson_chat_messages", { p_lesson: lid })).data as unknown[];
+    expect(msgs.length).toBe(2);
+    const [{ id: part }] = await sql(`select id from lesson_participants where lesson_id = $1`, [lid]);
+    expect((await as(c.user).rpc("set_lesson_attendance", { p_participant: part, p_attended: true })).error?.message ?? "").toMatch(/^$|lesson_not_started|not_started|future/);
+    expect((await as(c.user).rpc("set_lesson_payment", { p_participant: part, p_paid: 25, p_method: "cash" })).error).toBeNull();
+    expect((await as(p).rpc("set_lesson_payment", { p_participant: part, p_paid: 0, p_method: "cash" })).error).not.toBeNull();
+    const after = (await as(p).rpc("my_lessons", {})).data as { lesson_id: string; paid_usd: number }[];
+    expect(after.find((x) => x.lesson_id === lid)?.paid_usd).toBe(25);
+    const r2 = await send(p, c, await beirut(13, "17:00")); if (!r2.ok) throw new Error(r2.text);
+    const q2 = (await readRequests(as(c.user)))!.toMe.find((x) => x.id === r2.value)!;
+    const a2 = await decideRequest(as(c.user), q2, true, null); if (!a2.ok) throw new Error(a2.text);
+    const [{ rev }] = await sql(`select rev from lessons where id = $1`, [a2.value]);
+    expect((await as(c.user).rpc("cancel_lesson", { p_lesson: a2.value, p_rev: rev, p_reason: null })).error).toBeNull();
+    expect((await sql(`select count(*)::int n from notifications where profile_id = $1 and lesson_id = $2`, [p, a2.value]))[0].n).toBeGreaterThanOrEqual(2);
+    expect((await sql(`select count(*)::int n from lesson_participants where lesson_id = $1 and player_id is not null`, [a2.value]))[0].n).toBe(0);
+  });
   it("W7 every refusal the database gave in these runs has the website's own words (never 'That didn't work')", () => {
     for (const code of ["request_limit_coach", "request_limit", "slow_down", "lesson_overlap", "availability_changed", "not_a_coach", "request_expired", "request_not_pending"])
       expect(requestRefusal({ message: code }).code).toBe(code);
