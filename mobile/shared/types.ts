@@ -282,6 +282,13 @@ export const ERRORS: Record<string, string> = {
   link_invalid: "That code is not valid or has expired. Ask your coach for a new one.",
   link_already: "You are already linked to this coach.",
   link_rate_limited: "Too many wrong codes. Try again in an hour.",
+  // CR-3 (Paul, 21 Dec; 0163 development): one player never has two confirmed lessons at once, whatever the coaches.
+  // A coach's own lessons never overlap (lesson_overlap), so this is always another coach's lesson; it is not named.
+  client_time_taken: "This player already has a lesson with another coach at that time. Choose another time, or leave them out.",
+  // the player linking to a coach: one of their lessons with that coach clashes with another of their lessons
+  link_time_taken: "You can't link to this coach yet: one of your lessons with them is at the same time as another lesson you have. Ask the coach to move it, then try again.",
+  // two changes to the same players' lessons at the same moment (Postgres 40P01): one call failed whole
+  "deadlock detected": "Someone changed these lessons at the same moment, so nothing was saved. Try again.",
   coach_whatsapp_invalid: "Enter the WhatsApp number with digits only (for example +961 3 123 456), or leave it empty.",
   email_not_confirmed: "Confirm your e-mail address first (check your inbox), then try again.",
   chat_closed: "This chat is closed.",

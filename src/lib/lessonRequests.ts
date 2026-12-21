@@ -30,6 +30,9 @@ export const DECLINE_REASONS = ["Not available then", "Fully booked", "Please me
 export const REQUEST_WORDS: Record<string, string> = {
   coach_time_taken: "The coach is no longer free at that time. Choose another time.",
   lesson_overlap: "You already have a lesson at that time. Decline this request, or move the other lesson first.",
+  client_time_taken: "This player already has a lesson at that time. Decline the request, or ask them for another time.",
+  player_time_taken: "You already have a lesson at that time. Choose another time.",
+  try_again: "Someone changed these lessons at the same moment, so nothing was saved. Try again.",
   availability_changed: "This time is no longer inside your hours. Decline the request, or change your hours first.",
   request_limit: "You already have 3 requests waiting. Wait for an answer or withdraw one.",
   request_limit_coach: "You already have a request waiting with this coach. Wait for their answer, or withdraw it in My lessons.",
@@ -66,6 +69,8 @@ export const STATUS_LABEL: Record<RequestStatus, string> = {
 /** A refusal's code and the website's words for it (the app's, except the reload wording). */
 export function requestRefusal(error: unknown): { code: string; text: string } {
   const m = typeof error === "string" ? error : ((error as { message?: string } | null)?.message ?? "");
+  // two changes to the same players' lessons at the same moment: one call failed whole (Postgres 40P01)
+  if ((error as { code?: string } | null)?.code === "40P01" || /deadlock detected/i.test(m)) return { code: "try_again", text: REQUEST_WORDS.try_again };
   const code = Object.keys(REQUEST_WORDS).sort((a, b) => b.length - a.length).find((k) => new RegExp(`(^|[^a-z_])${k}([^a-z_]|$)`).test(m))
     ?? (/fetch|network|timeout/i.test(m) ? "network" : "unknown");
   return { code, text: WEB_WORDS[code] ?? REQUEST_WORDS[code] };
