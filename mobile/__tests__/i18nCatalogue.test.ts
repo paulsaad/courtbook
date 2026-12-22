@@ -35,6 +35,10 @@ describe("Arabic catalogue", () => {
     const bad = Object.entries(ar).filter(([en, a]) => (a.match(/\{\d+\}/g) ?? []).some((g) => !en.includes(g)));
     expect(bad).toEqual([]);
   });
+  it("an English plural ending ('booking{1}' = 's') never reaches the Arabic: such a gap is dropped", () => {
+    const plural = ["MatchSlot shows {0} upcoming booking{1}:", "My level uses your {0} level{1}. Games in other sports show every level.", "{0} closure{1} to create{2}."];
+    for (const k of plural) expect(ar[k]).not.toContain("{1}");
+  });
   it("the not-read list holds no text that is now translated (kept tidy)", () => {
     expect([...skip].filter((k) => k in ar)).toEqual([]);
   });
