@@ -33,11 +33,14 @@ export function translateTree(root: Node, t: Translator) {
     }
     if (n.nodeType !== Node.ELEMENT_NODE) return;
     const el = n as Element;
-    if (skipped(el)) return;
+    // a text box's typed text is the person's own, but its label and placeholder are the interface's
+    const box = el.tagName === "TEXTAREA" && !skipped(el.parentElement) && el.getAttribute("translate") !== "no" && !el.hasAttribute("data-no-translate");
+    if (skipped(el) && !box) return;
     for (const a of ATTRS) {
       const v = el.getAttribute(a);
       if (v && /[A-Za-z]/.test(v)) { const x = t.translate(v); if (x !== v) el.setAttribute(a, x); }
     }
+    if (box) return;
     // a sentence split by emphasis ("Independent, and <span>free</span>") is one entry: translated whole into its first
     // text node, the other parts emptied (nodes kept, so React still owns them). Only plain inline emphasis; a link or
     // any nested element keeps the parts separate.
@@ -45,10 +48,14 @@ export function translateTree(root: Node, t: Translator) {
     if (kids.length > 1 && kids.every((c) => c.nodeType === Node.TEXT_NODE || (c.nodeType === Node.ELEMENT_NODE
         && INLINE.has((c as Element).tagName) && (c as Element).children.length === 0))) {
       const whole = (el.textContent ?? "").replace(/\s+/g, " ").trim();
-      if (t.has(whole)) {
+      // an entry or a pattern for the whole ("{sport} level" drawn as "Padel" + " level": مستوى بادل, word order changed)
+      // (a pattern only when the result is wholly Arabic: pieces that are separate values, "Wed 16 Dec" + "Tue 22 Dec",
+      // are translated one by one below instead of being run together)
+      const tw = t.translate(whole);
+      if (tw !== whole && (t.has(whole) || !/[A-Za-z]{3}/.test(tw))) {
         const texts: Node[] = [];
         kids.forEach((c) => (c.nodeType === Node.TEXT_NODE ? texts.push(c) : c.firstChild && texts.push(c.firstChild)));
-        texts.forEach((x, i) => { x.nodeValue = i === 0 ? t.translate(whole) : ""; });
+        texts.forEach((x, i) => { x.nodeValue = i === 0 ? tw : ""; });
         return;
       }
     }
@@ -64,9 +71,12 @@ export default function DomTranslator() {
     if (locale !== "ar") { html.classList.remove("i18n-pending"); return; }
     let alive = true;
     let observer: MutationObserver | null = null;
-    Promise.all([import("../../../mobile/lib/i18n/ar.json"), import("./ar-web.json")]).then(([app, web]) => {
+    // places: Lebanon's governorates, districts and seeded towns as the database names them in Arabic (name_ar), so a
+    // town or area shown on its own reads in Arabic (generated from the seed; see ar-places.json's test)
+    Promise.all([import("../../../mobile/lib/i18n/ar.json"), import("./ar-web.json"), import("./ar-places.json")]).then(([app, web, places]) => {
       if (!alive) return;
-      const t = makeTranslator((web.default ?? web) as Record<string, string>, (app.default ?? app) as Record<string, string>);
+      const t = makeTranslator((web.default ?? web) as Record<string, string>, (app.default ?? app) as Record<string, string>,
+        (places.default ?? places) as Record<string, string>);
       translateTree(document.body, t);
       html.classList.remove("i18n-pending");
       observer = new MutationObserver((records) => {
