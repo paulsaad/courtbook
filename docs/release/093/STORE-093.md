@@ -385,3 +385,90 @@ account roles and demo data after both updates are published.
 5. Apple: App ID with Sign in with Apple + Push; app record (name reserves it); TestFlight Test Information (§2); App Privacy (§5); age rating (§4).
 6. Staging reviewer account (Supabase Auth, 24+ character password, only in the store forms), then Main's roles and demo data.
 7. Device captures for §6 after the follow-up update.
+
+## 13. Listing for the builds 6/7 line → public release (Aux, 22 Dec; drafts, not entered anywhere)
+
+The closed test (c5) keeps §2 unchanged: English only, no lesson requests, no Arabic. Everything below is for the
+listing that goes with the 6/7 line, the shared candidate `17491309`, when it is promoted. Paul enters it in the consoles
+at that time. Each new claim is mapped to the screen and the test that prove it.
+
+### 13.1 Changes to the full description (English; added text in bold)
+- FOR PLAYERS, after "Find a coach…": **"• Ask a coach for a lesson at a time that suits you; the coach accepts or
+  declines, and the lesson appears under My lessons."**
+- FOR PLAYERS, after "See the lessons your coach adds…": **"• Leave a group lesson you can no longer attend; your court
+  booking and the other players stay as they are."**
+- FOR CLUBS, after "Run the club from your phone…": **"• Approve the coaches who teach at your club, and handle a
+  walk-in customer's request to remove their details."**
+- New closing line before FREE: **"IN ARABIC AND ENGLISH: choose the app's language under Profile → Language."**
+- Not claimed, and kept out until approved and live: notifications, payments in the app, self-service ownership transfer.
+
+| Claim | Where in the app | Proven by |
+|---|---|---|
+| ask a coach for a lesson; accept or decline | coach profile → Request a lesson; coach Today → requests | `coachRequestScreens`, `localdbCr3` (CR-3, real database) |
+| leave a group lesson; booking and others unaffected | My lessons → Leave this lesson | `leaveLesson`, `localdbCr3` (booking row byte-identical) |
+| approve coaches at the club | Settings → Manage the club → Coaches | `localdbCr3` (approve, decline, remove; outsiders refused) |
+| walk-in removal request | Customers → a walk-in → Remove this customer's details | `removeGuest`, `localdbCr3` |
+| Arabic and English | Profile → Language | `i18n`, `i18nRender`, `i18nCatalogue` (3,170+ entries, coverage gate) |
+
+### 13.2 Arabic listing (Play: add translation "ar"; Apple: add localization "Arabic")
+Character counts are measured. Names of clubs and towns stay as they are written.
+
+- **App name (30):** `MatchSlot: احجز والعب` (21). Alternatively keep the English name in both, which is common and also allowed.
+- **Play short description (80):** `احجز الملاعب، وجد لاعبين ومدرّبين في لبنان، وأدِر ناديك أو دروسك.` (65)
+- **Apple subtitle (30):** `ملاعب ولاعبون ومدرّبون` (22)
+- **Apple promotional text (170):** `احجز ملعباً، أو انضمّ إلى مباراة على مستواك، أو جد مدرّباً في لبنان. مجاني للاعبين والمدرّبين والأندية.` (103)
+- **Apple keywords (100):** `بادل,تنس,حجز ملاعب,نادي رياضي,مدرب,دروس,لاعبين,لبنان,طرابلس` (59)
+- **Full description (Arabic):**
+
+> يجمع MatchSlot اللاعبين والمدرّبين والأندية الرياضية في لبنان.
+>
+> للاعبين
+> • جد الأندية القريبة منك، في قائمة أو على الخريطة، واعرف الملاعب المتاحة اليوم.
+> • اطّلع على السعر قبل الحجز. تدفع للنادي مباشرة، في النادي، كالمعتاد.
+> • احتفظ بحجوزاتك في مكان واحد، وألغِ ضمن مهلة النادي عندما تتغيّر خططك.
+> • جد لاعبين على مستواك: انضمّ إلى مباريات مفتوحة أو ابدأ مباراتك، وتحدّث مع لاعبي مباراتك.
+> • جد مدرّباً: ابحث حسب الرياضة والمستوى والبلدة والسعر، واطّلع على دروس كل مدرّب وأسعاره ومؤهلاته وساعاته المعتادة.
+> • اطلب درساً من مدرّب في الوقت الذي يناسبك؛ يقبل المدرّب أو يرفض، ويظهر الدرس في دروسي.
+> • اطّلع على الدروس التي يضيفها مدرّبك لك، وراسل مدرّبك ومجموعتك في دردشة الدرس.
+> • انسحب من درس جماعي لم تعد تستطيع حضوره؛ يبقى حجز الملعب وباقي اللاعبين كما هم.
+> • أضف صورة لملفك الشخصي ليتعرّف عليك اللاعبون والمدرّبون الذين تلعب معهم.
+>
+> للمدرّبين
+> • قدّم طلبك كمدرّب من التطبيق. يتحقق MatchSlot من كل مدرّب قبل إدراجه.
+> • أدِر تدريبك من هاتفك: الدروس (فردية أو جماعية)، والتقويم، والعملاء، والمبالغ التي تتلقاها.
+> • ادعُ عملاءك برمز، وتحدّث معهم في دردشة كل درس.
+>
+> للأندية
+> • سجّل ناديك من التطبيق. يتحقق MatchSlot من كل نادٍ قبل نشره.
+> • أدِر النادي من هاتفك: الملاعب، والأسعار، وساعات العمل، والإغلاقات، والموظفون، والحجوزات، والزبائن المباشرون.
+> • وافق على المدرّبين الذين يدرّسون في ناديك، وتعامل مع طلب زبون مباشر بإزالة تفاصيله.
+> • حدّد قواعد الحجز ومهلة الإلغاء الخاصة بك.
+> • انشر ناديك عندما يكون جاهزاً، وأخفِه متى احتجت.
+>
+> بالعربية والإنكليزية
+> اختر لغة التطبيق من الملف الشخصي ← اللغة.
+>
+> مجاني
+> MatchSlot مجاني للاعبين والمدرّبين والأندية: لا رسوم لـ MatchSlot ولا اشتراكات. أسعار الملاعب والدروس هي أسعار النادي أو المدرّب، وتُدفع لهم مباشرة.
+>
+> آمن
+> أبلغ عن نادٍ أو مدرّب أو لاعب أو مباراة أو رسالة من التطبيق؛ يراجع MatchSlot كل بلاغ. يمكنك حظر لاعب، وطلب حذف حسابك مباشرة من التطبيق.
+
+The Arabic store texts use the same words as the app's catalogue: مدرّب, ملعب, حجز, دروسي, دردشة الدرس, الملف الشخصي,
+اللغة. Paul should read them on the phone together with the in-app journeys (PREP-098 §5).
+
+### 13.3 Screenshots for the 6/7 line
+- The §6a capture plan is unchanged. Capture is from builds 6/7 only, never from c5.
+- Add one Arabic set per store, using the same six screens with the language set to العربية: Courts, a club with free
+  times, Book, Games, Find a coach, Club workspace.
+- Fictional data only (demo-093). No real person's name or phone number is shown.
+
+### 13.4 Reviewer notes for the 6/7 line (replace §8's notes at that submission)
+Same account and paste places as §8. Add these lines after "Coaching":
+> - Ask for a lesson: Home → Find a coach → a coach → Request a lesson → a day and time → Send. The coach account
+>   sees it under Coach workspace → Today.
+> - Club coaches: Profile → Open Cedars Sports Club (demo) → Settings → Manage the club → Coaches.
+> - Arabic: Profile → Language → العربية (the app restarts once). Profile → Language → English switches back.
+
+Remove the closed-test sentence "This test version uses test data" only when the listing is production. The demo club
+stays fictional.
