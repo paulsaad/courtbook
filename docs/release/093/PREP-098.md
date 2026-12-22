@@ -21,7 +21,21 @@ c5 cannot receive the Arabic interface by an over-the-air update. There are thre
   - camera: «يستخدم MatchSlot الكاميرا فقط عندما تختار التقاط صورة ملفك الشخصي.»
   - location: «اسمح لـMatchSlot باستخدام موقعك التقريبي لإيجاد الأندية القريبة. لا يخزّن MatchSlot إحداثياتك ولا يرسلها إلى خوادمه. عند استخدام الخريطة، يتلقى مزوّد الخريطة معلومات عن المنطقة المعروضة.»
 
-  Paul to approve the wording. A wording change before the production build is free; after it, it needs another build.
+  **Approved by Paul (22 Dec)** and in the app exactly (`3d784c0e`).
+  - camera: «يستخدم MatchSlot الكاميرا فقط عندما تختار التقاط صورة لملفك الشخصي.»
+  - location: «يستخدم MatchSlot موقعك التقريبي للعثور على الأندية القريبة. لا يخزّن MatchSlot إحداثياتك ولا يرسلها إلى خوادمه. عند استخدام الخريطة، يتلقى مزوّد الخرائط معلومات عن المنطقة المعروضة.»
+
+  The texts are now part of the native fingerprint (`fingerprint.config.js`): a wording change means a new build, never a silent mismatch. Staging fingerprints are now Android `d8e9b5fe`, iOS `166227eb`.
+
+  **The location text matches the code:**
+  - approximate accuracy only;
+  - one reading, and only when the player taps "Near me";
+  - no watching, no background;
+  - the position is kept in memory and rounded to about 1 km for sorting by distance on the phone;
+  - it is never sent to MatchSlot's server or to Sentry; only the yes/no choice is stored on the phone;
+  - the map has no "your position" layer, so the map provider (OpenFreeMap) receives only the tiles of the area shown.
+
+  Club owners placing their club's pin send the CLUB's coordinates, not their own position. That is a separate, deliberate action.
 - **Before public launch, native, production build only:**
   - production bundle IDs with production push credentials (FCM file, APNs) and the push secret;
   - production sign-in return addresses;
@@ -30,21 +44,8 @@ c5 cannot receive the Arabic interface by an over-the-air update. There are thre
 
   None of these needs anything in builds 6/7.
 
-## 4. Developer accounts: personal → organization (research only)
-| | Apple | Google Play |
-|---|---|---|
-| Possible in place? | Yes, by request to Apple Developer Support | Yes: Play Console → Account details → About you → Change account type |
-| Needs | a legal entity, D-U-N-S of that entity, the founder/co-founder as requester, business documents on request | fully verified personal account; organization website verified first; a NEW organization payments profile (the personal one can't be reused); D-U-N-S; email/phone OTP; identity checks |
-| Delay | reports of days to many weeks, with slow support | website verification + profile verification; wait 72 h after the change before submitting new apps |
-| Reversible? | — | no (organization → personal needs a new account) |
-| App identifiers, signing | same team: bundle IDs, certificates, profiles stay with the team (Team ID unchanged in reported conversions); the seller name may not change by itself | same account: apps, package name `app.matchslot.mobile`, Play app signing key and history stay |
-| EAS | no change expected (same Team ID, same Play account); Expo credentials stay valid | no change |
-| Closed-test work | preserved | preserved (tracks, testers, listing stay with the app) |
-| 12 testers / 14 days | n/a | Google's rule is written for **personal accounts created after 13 Nov 2023**; organization accounts are described as exempt by every secondary source, but Google's own pages do not say whether a converted account is released from a test already required. Treat as unconfirmed; ask Play support before relying on it |
-
-**Prerequisite for both:** the legal operator (the entity question Main and Paul are settling) must exist and have its own D-U-N-S. The D-U-N-S itself is free from D&B, but issuing one can take time.
-
-**Recommendation:** don't convert before the closed test. Conversion keeps everything, so the closed test can start on the personal account. Convert once the entity and its D-U-N-S exist, before production access.
+## 4. Developer accounts: CLOSED (Paul, 22 Dec)
+MatchSlot launches under Paul's own name on his existing personal Apple and Google accounts. Nothing is to be converted, and the research is stopped. The Play closed-test requirement (12 testers, 14 days) therefore applies as planned.
 
 ## 5. Arabic review (automated checks, this pass)
 - **Latin words left in Arabic texts:** none, apart from brand and app names (MatchSlot, Google, Apple, WhatsApp, Instagram, Facebook, Whish) and the support e-mail address.
