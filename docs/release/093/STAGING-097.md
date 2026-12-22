@@ -126,7 +126,7 @@ Whatever is in builds 6/7 can change by update afterwards; nothing below needs b
 - **Phone numbers in Arabic (new):** a club's phone shows "+961 …" with the + in front.
 - **Badge:** the app icon shows the unread count (Bell + Messages) on both phones; it clears when read.
 
-## 6. Qualification of the shared candidate `8ae85736` for staging builds 6/7 (Aux, overnight 22–23 Dec)
+## 7. Qualification of the shared candidate `8ae85736` for staging builds 6/7 (Aux, overnight 22–23 Dec)
 `prep/097-staging-candidate-2` = `aux/097-staging-ota` = `8ae85736`: frozen; c6 workflow fix included.
 
 **Native fingerprints (staging, computed locally):** Android `d8e9b5fe`, iOS `166227eb`.
