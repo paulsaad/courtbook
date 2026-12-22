@@ -20,6 +20,8 @@ const AR = {
   "{0} {1}{2} free": "{0} {1}{2} متاحة",
   "{0} {1} courts free": "{0} ملاعب {1} متاحة",
   "Call {0}": "اتصل بـ{0}",
+  "Withdrawn{0}{1}": "مسحوبة{0}{1}",
+  "by {0}": "بواسطة {0}",
 };
 
 describe("lookup", () => {
@@ -55,6 +57,9 @@ describe("lookup", () => {
   });
   it("a lower-case sport name in a gap is found by its capitalised entry ('3 padel courts free')", () => {
     expect(t.translate("3 padel courts free")).toBe("3 ملاعب بادل متاحة");
+  });
+  it("a gap holding a translatable fragment is translated in turn ('Withdrawn by Rana')", () => {
+    expect(t.translate("Withdrawn by Rana")).toBe("مسحوبة بواسطة Rana");
   });
   it("an isolated phone number or e-mail inside a gap is not taken for English", () => {
     expect(t.translate("Call \u2066+961 3 123 456\u2069")).toBe("اتصل بـ\u2066+961 3 123 456\u2069");

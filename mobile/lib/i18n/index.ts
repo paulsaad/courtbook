@@ -69,7 +69,7 @@ export const CALENDAR: ReadonlySet<string> = new Set([
 // ---- lookup ----------------------------------------------------------------------------------------------------------
 
 type Catalogue = Record<string, string>;
-type Pattern = { re: RegExp; ar: string; order: string[] };
+type Pattern = { re: RegExp; ar: string; order: string[]; short: boolean };
 
 export function makeTranslator(cat: Catalogue) {
   const exact = new Map<string, string>();
@@ -80,14 +80,16 @@ export function makeTranslator(cat: Catalogue) {
       const literal = en.replace(/\{\d+\}/g, "");
       // a pattern needs a word of its own (4+ letters): "{0} · {1}" or "{0} {1}{2} on" would capture anything
       // (rule shared with the website, Main 22 Dec)
-      if (!/[A-Za-z]{4}/.test(literal)) continue;
+      // (a shorter word, "by {0}", is used only inside another sentence's gap, where the context is fixed)
+      if (!/[A-Za-z]{2}/.test(literal)) continue;
+      const short = !/[A-Za-z]{4}/.test(literal);
       const order: string[] = [];
       // plain numbered groups (no named groups: kept to the oldest regular-expression features every engine has)
       const src = en.split(/(\{\d+\})/).map((p) => {
         if (/^\{\d+\}$/.test(p)) { order.push(p.slice(1, -1)); return "([\\s\\S]+?)"; }
         return p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       }).join("");
-      patterns.push({ re: new RegExp(`^${src}$`), ar, order });
+      patterns.push({ re: new RegExp(`^${src}$`), ar, order, short });
     } else exact.set(en, ar);
   }
   // the longest literal first: "{0} players waiting" before "{0} players"
@@ -102,22 +104,23 @@ export function makeTranslator(cat: Catalogue) {
     return hit && !/[A-Za-z]{2}/.test(out.replace(/\b(am|pm)\b/gi, "")) ? out : undefined;
   }
 
-  function translate(s: string): string {
+  function translate(s: string, inGap = false): string {
     const lead = /^\s*/.exec(s)![0];
     const trail = /\s*$/.exec(s)![0];
     const core = s.slice(lead.length, s.length - trail.length);
     if (!core || !/[A-Za-z]/.test(core)) return s;
-    const hit = cache.get(core);
+    const hit = inGap ? undefined : cache.get(core);
     if (hit !== undefined) return lead + hit + trail;
     let out = word(core);
     if (out === undefined) {
       for (const p of patterns) {
+        if (p.short && !inGap) continue;
         const m = p.re.exec(core);
         if (!m) continue;
         const g: Record<string, string> = {};
         p.order.forEach((n, k) => { g[n] = m[k + 1] ?? ""; });
         // a gap's own words are translated when they are a whole entry (a day name, a sport, a status)
-        const filled = p.ar.replace(/\{(\d+)\}/g, (_, i: string) => { const v = g[i] ?? ""; const w = v.trim(); return word(w) ?? word(w.charAt(0).toUpperCase() + w.slice(1)) ?? calendar(v) ?? v; });
+        const filled = p.ar.replace(/\{(\d+)\}/g, (_, i: string) => { const v = g[i] ?? ""; const w = v.trim(); return word(w) ?? word(w.charAt(0).toUpperCase() + w.slice(1)) ?? (v.length < core.length ? translate(v, true) : v); });
         // a result that still holds an English word (3+ lower-case letters, outside isolated phone/e-mail/address
         // runs) means the pattern matched English it was not written for ("Independent, and free" →
         // "Independent, and متاحة"): refused, the next pattern or the English is used (rule shared with the website)
@@ -127,8 +130,7 @@ export function makeTranslator(cat: Catalogue) {
       }
     }
     if (out === undefined) out = calendar(core) ?? core;
-    if (cache.size > 2000) cache.clear();
-    cache.set(core, out);
+    if (!inGap) { if (cache.size > 2000) cache.clear(); cache.set(core, out); }
     return lead + out + trail;
   }
   return { translate, word, size: exact.size + patterns.length };
