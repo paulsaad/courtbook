@@ -12,6 +12,8 @@ import { dateIn, timeIn } from "../../lib/desk/format";
 import { pageLabel } from "../../lib/desk/find";
 import type { Customer, CustomerBooking } from "../../lib/desk/types";
 import { color, radius, space } from "../../lib/theme";
+import { offers } from "../../lib/desk/access";
+import { RemoveGuest } from "./RemoveGuest";
 
 /**
  * Customers of this club (draft 0151): the server searches, pages and counts (total = all matches; never counted on
@@ -118,6 +120,10 @@ export function CustomerHistory({ customerKey, name, tz }: { customerKey: string
               </View>
             ))}
             {v.rows.length < v.total ? <Button variant="secondary" label={`Show more (${v.total - v.rows.length} more)`} onPress={() => setPages(pages + 1)} /> : null}
+            {/* a walk-in's privacy request: managers and owners (as on the website); the database decides the rest */}
+            {customerKey.startsWith("guest:") && offers(club.rank, "settings_edit") && !d.useSample
+              ? <RemoveGuest key={customerKey} club={club.club_id} visits={v.rows} onDone={() => void q.refetch()}
+                  label={(b) => `${dateIn(b.start_at, tz)} ${timeIn(b.start_at, tz)} · ${b.court}${b.attendance && ATTEND[b.attendance] ? ` · ${ATTEND[b.attendance]}` : ""}`} /> : null}
           </>
         )}
     </View>
