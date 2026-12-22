@@ -13,7 +13,7 @@ export const LEGAL_STATUS: "draft" | "final" = "final";
  */
 export const CONTACT_EMAIL = "matchslot.contact@gmail.com";
 /** The date shown as "Last updated" once final; null while draft. */
-export const LEGAL_UPDATED: string | null = "21 December 2026";
+export const LEGAL_UPDATED: string | null = "22 December 2026";
 
 export const LEGAL_LINKS = [
   { href: "/privacy", label: "Privacy policy" },
