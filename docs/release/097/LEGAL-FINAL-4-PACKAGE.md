@@ -45,11 +45,11 @@ The legal-site run includes:
 - W8: Chrome at 320, 390, 768 and 1280 px: no sideways scroll, one h1, lang, named links.
 
 ## 4. Legal decisions still open (none blocks publication, on Paul's earlier decisions)
-- **D2 / L1:** name and e-mail without a postal address. Kept for the closed test. Counsel decides before the public launch.
+- **D2 / L1: DECIDED by Paul (22 Dec): MatchSlot operates under Paul's personal name for the initial launch.** The pages say "MatchSlot is run by Paul Saad personally", give the contact e-mail and publish no residential address. This is exactly `b942f9cd`'s text, so no change is needed. Paul stopped the company-formation and developer-account investigations the same day. **Open for counsel before the public launch:** whether a postal address must be given and in which form (for example, a service address), and the country whose law applies. No country of establishment is assumed in the text.
 - **Publication date:** `LEGAL_UPDATED` is changed to the publication day in the GO commit.
 - **Arabic:** the legal pages stay English. A binding Arabic version needs owner and counsel review (L9).
 
-## 5. Publication, on GO AUTH-LEGAL-WEB
+## 5. Publication, on GO AUTH-LEGAL-WEB (legal publication preparation resumed 22 Dec; nothing is published without the GO)
 1. **Main:**
    - on `b942f9cd`, set `LEGAL_UPDATED` to the day, in one commit;
    - CI green; `legal_site/run.sh` PASS;
