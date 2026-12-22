@@ -13,7 +13,7 @@ import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 import { LocalDb, dbName, releaseStageAboveS8 } from "./fixtures/localdb/pgrest";
 import { decideRequest, freeStarts, readFreeTimes, readRequests, requestLesson, REQUEST_WORDS, withdrawRequest, type RpcClient } from "../lib/coach/requests";
-import { decideClubCoach, readClubCoaches } from "../lib/desk/manage";
+import { decideClubCoach, readClubCoaches, removeGuestDetails } from "../lib/desk/manage";
 import { clubLocalToUtc, todayIn, shiftDate } from "@shared/time";
 
 const MIG_DIR = join(__dirname, "../../supabase/migrations");
@@ -235,6 +235,55 @@ d("CR-3: the database refuses a second confirmed lesson for the same player at a
     expect((await decideClubCoach(asDesk(manager), clubId, a.coach, false)).ok).toBe(true);
     const [{ status }] = await db.sql<{ status: string }>(`select status from coach_clubs where club_id = $1 and coach_id = $2`, [clubId, a.coach]);
     expect(status).toBe("removed");
+  });
+
+  it("a walk-in's privacy removal from the app (parity with the website): only the ticked finished walk-in bookings change; refusals change nothing; a resent attempt never removes twice", async () => {
+    const [{ id: clubId }] = await db.sql<{ id: string }>(`select id from clubs order by id limit 1`);
+    const [{ id: court }] = await db.sql<{ id: string }>(`select id from courts where club_id = $1 order by id limit 1`, [clubId]);
+    const manager = await person("RmMgr"), reception = await person("RmDesk"), outsider = await person("RmOut"), player = await person("RmPlayer");
+    await db.sql(`insert into club_staff (club_id, profile_id, role) values ($1, $2, 'manager'), ($1, $3, 'receptionist')`, [clubId, manager, reception]);
+    const mk = async (daysAgo: number, hour: number, extra: { cancelled?: boolean; player?: string } = {}) => {
+      const [{ id }] = await db.sql<{ id: string }>(`insert into bookings (club_id, court_id, player_id, guest_name, guest_phone, start_at, end_at, status, source, created_by, price_usd, fee_usd)
+        values ($1, $2, $3, $4, $5, date_trunc('day', now()) - make_interval(days => $6) + make_interval(hours => $7), date_trunc('day', now()) - make_interval(days => $6) + make_interval(hours => $7 + 1),
+                'confirmed', $8, $9, 0, 0) returning id`,
+        [clubId, court, extra.player ?? null, extra.player ? null : "Rana Walkin", extra.player ? null : "+96170000111", daysAgo, hour, extra.player ? "app" : "staff", manager]);
+      if (extra.cancelled) await db.sql(`update bookings set status = 'cancelled', cancelled_at = start_at - interval '1 hour' where id = $1`, [id]);
+      return id;
+    };
+    const past1 = await mk(400, 12, { cancelled: true }), past2 = await mk(401, 12), ahead = await mk(-40, 12), app = await mk(402, 12, { player });
+    const asDesk = (sub: string) => ({ rpc: (fn: string, args: Record<string, unknown>) => db.client(sub).rpc(fn, args) }) as never;
+    const rows = async () => Object.fromEntries((await db.sql<{ id: string; g: string }>(`select id::text, coalesce(guest_name, '-') || '/' || coalesce(guest_phone, '-') || '/' || price_usd::text || '/' || start_at::text g
+      from bookings where id = any($1::uuid[])`, [[past1, past2, ahead, app]])).map((r) => [r.id, r.g]));
+    const before = await rows();
+    const ask = (who: string, bookings: string[], request = uuid(), identity = "seen_in_person") =>
+      removeGuestDetails(asDesk(who), clubId, { bookings, reason: "asked_at_desk", identity, request });
+    // refused, each in words, and nothing changes: reception, an outsider, an upcoming booking, an app player's booking, no identity check
+    for (const [who, ids, code] of [[reception, [past1], "forbidden"], [outsider, [past1], "forbidden"], [manager, [past1, ahead], "has_upcoming_bookings"], [manager, [app], "use_account_deletion"]] as const) {
+      const r = await ask(who, [...ids]);
+      expect(r.ok).toBe(false);
+      if (!r.ok) { expect(r.code).toBe(code); expect(r.text).not.toMatch(/didn't work|Something went wrong/i); }
+    }
+    const noId = await ask(manager, [past1], uuid(), "");
+    expect(noId.ok).toBe(false);
+    expect(await rows()).toEqual(before);
+    // the manager removes the two finished walk-in bookings: only those lose name and phone; amounts and dates stay
+    const R = uuid();
+    const done = await ask(manager, [past1, past2], R);
+    expect(done.ok).toBe(true);
+    const after = await rows();
+    for (const id of [past1, past2]) expect(after[id]).toBe(before[id].replace("Rana Walkin/+96170000111", "Removed customer/-"));
+    expect(after[ahead]).toBe(before[ahead]);
+    expect(after[app]).toBe(before[app]);
+    // the same attempt resent (a lost answer): the same result, nothing more; a different set under the same attempt: refused
+    const again = await ask(manager, [past1, past2], R);
+    expect(again.ok && done.ok && again.value.reference).toBe(done.ok && done.value.reference);
+    const conflict = await ask(manager, [past1], R);
+    expect(conflict.ok).toBe(false);
+    // a new attempt on an already-removed booking: refused, nothing changes
+    const twice = await ask(manager, [past1], uuid());
+    expect(twice.ok).toBe(false);
+    if (!twice.ok) expect(twice.code).toBe("already_removed");
+    expect(await rows()).toEqual(after);
   });
 
   it("two coaches move group lessons sharing the same two players at the same moment, 20 rounds: never a deadlock (players locked in id order), each move whole", async () => {

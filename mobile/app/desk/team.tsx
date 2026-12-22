@@ -91,7 +91,7 @@ function Team() {
               onRemove={() => void act(`rm-${m.profile_id}`, () => d.source.changeMember(club.club_id, m.profile_id, "remove"), "Removed: their access ended now.")} />)}
           </Card>
         )}
-      <Text variant="caption">The owner is changed only by an ownership transfer that MatchSlot approves (on the website); the club always keeps an owner.</Text>
+      <Text variant="caption">The owner is changed only by an ownership transfer that MatchSlot approves; the club always keeps an owner.</Text>
 
       <SectionTitle>Invite someone</SectionTitle>
       <Card>

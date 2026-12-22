@@ -1,4 +1,5 @@
 import type { RpcClient } from "./source";
+import { friendlyError } from "@shared/types";
 
 /**
  * Club management from the phone (16 Dec, Paul's decision 3): courts, prices, club information, contact and publication,
@@ -192,5 +193,30 @@ export async function decideClubCoach(c: RpcClient, club: string, coach: string,
     // the decision raced another (a coach withdrew, a colleague decided): the server's word, not "only the owner…"
     if (/^(not_found|not_pending|not_active)\b/.test(msg)) return { ok: false, code: "changed", text: COACH_CHANGED };
     return refused(error);
+  } catch (e) { return refused(e); }
+}
+
+// ---------------------------------------------------------------- a walk-in's privacy removal (parity with the website's
+// customers page → "Remove this customer's details", Paul 22 Dec). club_remove_guest_details (0146) decides everything:
+// managers and owners only; walk-in bookings only (an app player closes their own account); never an upcoming booking or
+// one with money open; reason and identity check are codes (never a document number); p_request makes a retry of the
+// SAME attempt idempotent (a lost answer resent never removes twice, never a different set).
+export const REMOVAL_REASONS: [string, string][] = [["asked_at_desk", "Asked at the desk"], ["asked_by_phone", "Asked by phone"], ["asked_by_email", "Asked by e-mail"],
+  ["asked_through_matchslot", "Asked through MatchSlot"], ["legal_request", "A legal request"]];
+export const REMOVAL_IDENTITY: [string, string][] = [["seen_in_person", "Seen in person (we recognise them, or they showed ID)"], ["called_back_on_booking_phone", "Called back on the phone number of these bookings"],
+  ["reply_from_known_email", "A reply from an e-mail address we already know is theirs"], ["verified_legal_request", "A verified legal request"]];
+export async function removeGuestDetails(c: RpcClient, club: string, a: { bookings: string[]; reason: string; identity: string; request: string }): Promise<Done<{ bookings: number; reference: string }>> {
+  if (a.bookings.length === 0) return { ok: false, code: "bad_selection", text: "Tick the bookings that belong to the person asking. Only those are changed." };
+  if (!a.identity) return { ok: false, code: "identity_not_verified", text: "Choose how you checked that the person asking is the person on these bookings." };
+  try {
+    const { data, error } = await c.rpc("club_remove_guest_details", { p_club: club, p_bookings: a.bookings, p_reason: a.reason, p_identity: a.identity, p_request: a.request });
+    if (error) {
+      const msg = (error as { message?: string }).message ?? "";
+      const code = msg.split(/[\s:]/)[0] || "unknown";
+      const text = code === "forbidden" ? "Only the club's managers and owners can do this." : friendlyError(code);
+      return { ok: false, code, text: text === friendlyError(undefined) ? "Couldn't do that. Nothing was changed. Try again." : text };
+    }
+    const d = (data ?? {}) as { bookings?: number; reference?: string };
+    return { ok: true, value: { bookings: Number(d.bookings ?? 0), reference: String(d.reference ?? "") } };
   } catch (e) { return refused(e); }
 }
