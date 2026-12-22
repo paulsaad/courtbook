@@ -32,6 +32,10 @@ BUILD-AUTHORIZATIONS (22 Dec). **Nothing here runs without Paul's explicit GO.**
 C2–C5, C9–C11 were proven by run A.
 
 ## 2. The GO, and what follows (Main and Aux, in this order)
+
+**Who dispatches (Paul, 22 Dec):** only Aux starts `mobile-build.yml` runs, including checks-only runs. Aux posts on #517 the run IDs to expect before dispatching. Main runs database attestations (`staging-db`) and backend operations. Paul approves only the run IDs Aux names.
+
+**Update 22 Dec:** the release is now c6 `1f2adc83`, which is c5 plus the workflow identity fix. The builds are #48 (Android) and #49 (iOS). EAS build `72753683` was signed with the staging key: never upload it.
 Paul can send all three phrases in one message:
 `GO stage_attest closedtest; GO BUILD closedtest android bc699b09; GO BUILD closedtest ios bc699b09`
 
