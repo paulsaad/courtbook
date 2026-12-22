@@ -13,7 +13,7 @@ const CALENDAR: ReadonlySet<string> = new Set([
   "January", "February", "March", "April", "June", "July", "August", "September", "October", "November", "December",
   "Today", "Tomorrow", "Yesterday",
 ]);
-type Pattern = { re: RegExp; ar: string; order: string[] };
+type Pattern = { re: RegExp; ar: string; order: string[]; short: boolean };
 
 export function makeTranslator(...cats: Catalogue[]) {
   const exact = new Map<string, string>();
@@ -22,17 +22,26 @@ export function makeTranslator(...cats: Catalogue[]) {
     if (!ar || exact.has(en)) continue;
     if (/\{\d+\}/.test(en)) {
       const literal = en.replace(/\{\d+\}/g, "");
-      // a pattern must carry a real word of its own: "{0} and {1}" or "Back to {0}" would capture parts of any sentence
-      if (!/[A-Za-z]{4}/.test(literal)) continue;
+      // a pattern must carry a real word of its own: "{0} and {1}" or "Back to {0}" would capture parts of any sentence.
+      // A shorter word ("by {0}") is used only inside another sentence's gap, where the context is fixed (app rule,
+      // Aux a5f4c1be: "Withdrawn by Rana" → مسحوبة بواسطة Rana)
+      if (!/[A-Za-z]{2}/.test(literal)) continue;
+      // a pattern that starts with two gaps side by side ("{0}{1} booking{2}{3}{4}", from the app's plural
+      // endings) has no fixed edge: it would take "Add booking Padel 1" as {0}{1} and give "Add حجزPadel 1". It is used
+      // only inside another sentence's gap, like a short pattern (22 Dec, Arabic page scan)
+      const short = !/[A-Za-z]{4}/.test(literal) || /^\{\d+\}\{\d+\}/.test(en);
       const order: string[] = [];
       const src = en.split(/(\{\d+\})/).map((p) => {
         if (/^\{\d+\}$/.test(p)) { order.push(p.slice(1, -1)); return "([\\s\\S]+?)"; }
         return p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       }).join("");
-      patterns.push({ re: new RegExp(`^${src}$`), ar, order });
+      patterns.push({ re: new RegExp(`^${src}$`), ar, order, short });
     } else exact.set(en, ar);
   }
-  patterns.sort((a, b) => b.re.source.length - a.re.source.length);
+  // the longest fixed text first ("Add booking {0} {1}" before "{0} booking"), then the fewest gaps; not the longest
+  // regular expression, which put the patterns with the most gaps first
+  const fixed = (p: Pattern) => p.re.source.replace(/\(\[\\s\\S\]\+\?\)/g, "").length;
+  patterns.sort((a, b) => fixed(b) - fixed(a) || a.order.length - b.order.length);
   const cache = new Map<string, string>();
   const word = (s: string) => exact.get(s);
   function calendar(s: string): string | undefined {
@@ -40,12 +49,23 @@ export function makeTranslator(...cats: Catalogue[]) {
     const out = s.replace(/[A-Za-z]+/g, (w) => { const a = CALENDAR.has(w) ? exact.get(w) : undefined; if (a) { hit = true; return a; } return w; });
     return hit && !/[A-Za-z]{2}/.test(out.replace(/\b(am|pm)\b/gi, "")) ? out : undefined;
   }
-  function translate(s: string): string {
+  // a date inside a list of values ("Batroun Club, Padel 1, Wed 30 Dec, 09:00–10:00"): the day and month names next to a
+  // number become Arabic; the names around them are values and stay as written. Used only when everything else Latin
+  // in the text is a plain value (capitalised names, no lower-case word)
+  const DATE = /\b((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day|nesday|urday|sday)?\s+)?\d{1,2}\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b/g;
+  function dated(s: string): string | undefined {
+    if (!DATE.test(s)) return undefined;
+    DATE.lastIndex = 0;
+    const out = s.replace(DATE, (d) => d.replace(/[A-Za-z]+/g, (w) => (CALENDAR.has(w) ? exact.get(w) ?? w : w)));
+    const rest = out.replace(/\u2066[^\u2069]*\u2069/g, "");
+    return out !== s && !/(^|[^A-Za-z])[a-z]{2,}(?![A-Za-z])/.test(rest) ? out : undefined;
+  }
+  function translate(s: string, inGap = false): string {
     const lead = /^\s*/.exec(s)![0];
     const trail = /\s*$/.exec(s)![0];
     const core = s.slice(lead.length, s.length - trail.length).replace(/\s+/g, " ");
     if (!core || !/[A-Za-z]/.test(core)) return s;
-    const hit = cache.get(core);
+    const hit = inGap ? undefined : cache.get(core);
     if (hit !== undefined) return lead + hit + trail;
     let out = word(core);
     if (out === undefined) {
@@ -54,22 +74,40 @@ export function makeTranslator(...cats: Catalogue[]) {
         if (!m) continue;
         const g: Record<string, string> = {};
         p.order.forEach((n, k) => { g[n] = m[k + 1] ?? ""; });
+        // a short pattern ("Pay {0}", "{0} day", "(rev. {0})") is used on its own only when its gaps hold no letters
+        // (an amount, a number); otherwise only inside another sentence's gap
+        if (p.short && !inGap && Object.values(g).some((v) => /[A-Za-z]/.test(v))) continue;
         // a gap holds a value (a name, a time, a price), never a sentence: four or more English words mean this pattern
         // only happened to fit, and a half-translated sentence is worse than the English one
-        if (Object.values(g).some((v) => (v.match(/[A-Za-z]{2,}/g) ?? []).length >= 4)) continue;
+        if (Object.values(g).some((v) => (v.match(/(^|[^A-Za-z])[a-z]{2,}(?![A-Za-z])/g) ?? []).length >= 4)) continue;   // lower-case words: a long club name is a value
         const filled: Record<string, string> = {};
-        for (const [k, v] of Object.entries(g)) filled[k] = word(v.trim()) ?? calendar(v) ?? v;
-        // an untranslated ordinary word in a gap ("Back to home") would leave the sentence half English: names are
-        // written with capitals, so a lower-case English word of three letters or more means "not a value"
+        // a gap's own words: a whole entry, the same entry capitalised (a sport written "padel"), or, when shorter than
+        // the sentence, translated in turn as a fragment (app rule, Aux a5f4c1be)
+        for (const [k, v] of Object.entries(g)) {
+          const w = v.trim();
+          filled[k] = word(w) ?? word(w.charAt(0).toUpperCase() + w.slice(1)) ?? calendar(v) ?? dated(v) ?? (v.length < core.length ? translate(v, true) : v);
+        }
+        // a pattern with one fixed word ("{0} game", "{0} paid", "{0} {1} left": noun phrases such as "Padel game",
+        // "3 spots left") easily takes part of another sentence ("‹ Find a game", "Padel, Wednesday 30 December, 09:00,
+        // 3 spots left"). Each gap must have become Arabic or be a plain value: a name, a number, a time (no lower-case
+        // word, no list separator, no arrow or plus sign). Inside another gap the context is fixed (22 Dec, page scan)
+        const oneWord = (p.re.source.replace(/\(\[\\s\\S\]\+\?\)/g, "").match(/[A-Za-z]+/g) ?? []).length === 1;
+        const plain = (v: string) => !/[A-Za-z]{2}/.test(v) || (!/(^|[^A-Za-z])[a-z]+(?![A-Za-z])/.test(v) && !/, | · |[‹›+]/.test(v));
+        if (!inGap && oneWord && !Object.values(filled).every(plain)) continue;
+        // the same for a gap that opens the pattern ("{0} spots left"): it has no fixed word before it, so it can take
+        // the start of any sentence; a gap inside fixed words ("Your booking at {0} is confirmed") may hold a list
+        if (!inGap && p.re.source.startsWith("^([") && !plain(filled[p.order[0]] ?? "")) continue;
         const candidate = p.ar.replace(/\{(\d+)\}/g, (_, i: string) => filled[i] ?? "");
-        if (/(^|[^A-Za-z])[a-z]{3,}(?![A-Za-z])/.test(candidate)) continue;   // judged on the whole result, not gap by gap
+        // an untranslated ordinary word in a gap ("Back to home") would leave the sentence half English: names are
+        // written with capitals, so a lower-case English word of three letters or more means "not a value";
+        // isolated phone, e-mail and address runs (U+2066…U+2069) are values, not English
+        if (/(^|[^A-Za-z])[a-z]{3,}(?![A-Za-z])/.test(candidate.replace(/\u2066[^\u2069]*\u2069/g, ""))) continue;   // judged on the whole result, not gap by gap
         out = candidate;
         break;
       }
     }
-    if (out === undefined) out = calendar(core) ?? core;
-    if (cache.size > 4000) cache.clear();
-    cache.set(core, out);
+    if (out === undefined) out = calendar(core) ?? dated(core) ?? core;
+    if (!inGap) { if (cache.size > 4000) cache.clear(); cache.set(core, out); }
     return lead + out + trail;
   }
   return { translate, has: (s: string) => exact.has(s), size: exact.size + patterns.length };

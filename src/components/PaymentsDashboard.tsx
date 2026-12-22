@@ -41,12 +41,13 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-5 p-5 pb-16">
       <Link href={backHref} className="text-sm text-muted">‹ Back</Link>
-      <div className="flex items-end justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      {/* wraps on a narrow phone (320 px): the month switcher moves under the title instead of off the screen */}
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <h1 className="min-w-0 text-2xl font-semibold tracking-tight">{title}</h1>
         <div className="flex items-center gap-1">
-          <Link href={`${basePath}?month=${shift(-1)}`} className="grid h-9 w-9 place-items-center rounded-full border border-grid bg-white">‹</Link>
+          <Link href={`${basePath}?month=${shift(-1)}`} aria-label="Previous month" className="grid h-9 w-9 place-items-center rounded-full border border-grid bg-white">‹</Link>
           <span className="w-36 text-center text-sm font-medium">{monthLabel}</span>
-          <Link href={`${basePath}?month=${shift(1)}`} className="grid h-9 w-9 place-items-center rounded-full border border-grid bg-white">›</Link>
+          <Link href={`${basePath}?month=${shift(1)}`} aria-label="Next month" className="grid h-9 w-9 place-items-center rounded-full border border-grid bg-white">›</Link>
         </div>
       </div>
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
