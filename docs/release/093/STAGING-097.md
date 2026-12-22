@@ -125,3 +125,40 @@ Whatever is in builds 6/7 can change by update afterwards; nothing below needs b
 - **iPhone permission texts (new):** with the iPhone in Arabic, the camera and location questions are in Arabic.
 - **Phone numbers in Arabic (new):** a club's phone shows "+961 …" with the + in front.
 - **Badge:** the app icon shows the unread count (Bell + Messages) on both phones; it clears when read.
+
+## 6. Qualification of the shared candidate `8ae85736` for staging builds 6/7 (Aux, overnight 22–23 Dec)
+`prep/097-staging-candidate-2` = `aux/097-staging-ota` = `8ae85736`: frozen; c6 workflow fix included.
+
+**Native fingerprints (staging, computed locally):** Android `d8e9b5fe`, iOS `166227eb`.
+- These are unchanged by the workflow-only commit. They differ from staging builds 4/5 (`858f6a5a` / `36abc53a`) and from c6 (`d86296ce` / `25230d0e`).
+- So no update from this line can reach either installed build: `mobile-update.yml` publishes only to a finished build with the same fingerprint on the same channel.
+- **The Arabic interface therefore cannot reach c6 by an update.** The closed-test channel also only accepts updates published from `release/closedtest`.
+
+**Database prerequisite, proven with the stage checker (local scratch databases):**
+| App code | Database stage | Missing / regression / refused |
+|---|---|---|
+| candidate `8ae85736` | 0165 (s14) | **0 / 0 / 0** (51 table, 216 RPC calls) |
+| candidate `8ae85736` | 0162 (today's staging) | **5 / 5 / 0**: `my_lesson_requests`, `request_lesson`, `withdraw_lesson_request`, `decide_lesson_request`, `coach_free_times`. **s14 is required before builds 6/7.** |
+| c6 `1f2adc83` (closed testers) | 0165 | **0 / 0 / 0**: applying s14 on staging does not break the closed test |
+| staging installs (S12.1, R13 `326c5127`) | 0165 | **0 / 0 / 0**: builds 4/5 keep working after s14 |
+
+**Order for builds 6/7 (each step with Paul's GO):**
+1. Main applies s14 (0163–0165) on staging with its backup, then runs `stage_attest` showing staging=0165.
+2. Main records the stage in `.github/tests/website-stage-compat/deployed-stages.txt` (staging=0165, run id, applied sha) on the candidate line. **The build's database gate reads this file; at 0162 it refuses the candidate**, as the table shows.
+3. Aux posts on #517 the run numbers to expect, then dispatches checks-only. The new identity gate must print `app.matchslot.mobile.staging` twice:
+   `gh workflow run mobile-build.yml --ref prep/097-staging-candidate-2 -f app=staging -f platform=android -f checks_only=true` (and `-f platform=ios`).
+4. With Paul's build GO: the same commands with `checks_only=false`. 2 EAS builds; versionCode 6 and buildNumber 7 continue the staging counters.
+5. Device acceptance: PREP-098 §5 (Arabic), coaching journeys, then Paul's phones.
+
+**Channels:**
+| Channel | App | Database | Updates published from |
+|---|---|---|---|
+| `staging` | MatchSlot Staging (`app.matchslot.mobile.staging`) | staging | any branch, fingerprint-matched |
+| `closedtest` | MatchSlot (`app.matchslot.mobile`) | staging | `release/closedtest` only |
+
+- The app refuses at run time any database that doesn't match its identity and channel (`checkConnection`).
+- The closed-test update workflow sets `EAS_BUILD_PROFILE=closedtest` (since 20 Dec), so `eas update` already resolved the right identity. The build workflow lacked this until c6.
+
+**Native dependencies and permissions:**
+- Nothing new since the native freeze (§4a): `expo-localization` (no plugin, no permission), the `ar` locale file, and `supportsRtl`.
+- The Android permission set is c6's plus nothing. A verifier profile for staging is not needed for internal builds.
