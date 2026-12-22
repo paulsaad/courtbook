@@ -1,4 +1,4 @@
-# MatchSlot provider compliance register (Main; v2, 22 Dec 2026 night)
+# MatchSlot provider compliance register (Main; v3, 22 Dec 2026)
 
 **What this is:** one entry per service that receives personal data from MatchSlot, as found in the code (`src/`, `mobile/`, `supabase/`, `.github/`). It replaces PRIVACY-OPS-PLAN-096 §7.
 
@@ -27,6 +27,23 @@ No provider guarantee is stated beyond its own documents. Legal sufficiency is f
 | 11 | OpenFreeMap | map tiles, fetched by the phone directly | not a processor of ours | none |
 | 12 | GitHub | encrypted database backups (artifacts), code, CI | GitHub customer terms | record the GitHub DPA applicability |
 | 13 | Google Maps (links only) | the person opens directions in Google Maps by their own tap | not a processor | none |
+
+## Contractual safeguards vs operational compliance (v3, 22 Dec)
+
+A signed or incorporated DPA is a **contractual** safeguard: it says what the provider must do. It does not show what we actually send, how the provider is configured for us, or whether our own measures are in place. Those are **operational**, and each is marked with its evidence.
+
+| Provider | Contractual (what binds) | Operational: verified | Operational: not yet in place / to verify |
+|---|---|---|---|
+| Supabase | DPA v2.1 (7 Dec 2026) incorporated in the ToS, SCCs Module Two (Paul, 22 Dec) | Region Frankfurt (database and backups); RLS on every table; phone access restricted and logged (0164, tests A1–A13) | Current TIA **pending** (requested by Paul; not received). Sub-processor update subscription: confirmation e-mail to check. Practice: no personal data in support tickets (rule, not yet audited). No verified live backup (J4) |
+| Vercel (Pro) | Published DPA, DPF | Functions in `fra1`; no analytics or storage library (code) | How the DPA binds on Pro (version and date); log retention |
+| Sentry | DPA 5.1.0 accepted 21 Dec; DPF + SCCs | EU storage; IP addresses not stored; scrubbers and Enhanced Privacy on (Paul, screenshots 21 Dec); website events rebuilt from an allowlist (code); app `sendDefaultPii` off on both platforms (Aux, 22 Dec, SDK source) | Organisation-wide 2FA (deferred). Settings apply to new events only: earlier events are not claimed deleted |
+| Resend | DPA in its terms, DPF (published) | — | Version and date; region; **not yet used for notice e-mails** (still Gmail SMTP) |
+| Gmail (personal) | None (consumer terms) | — | **Gap:** carries notice and admin e-mails today. Move to Resend before public launch |
+| Google Cloud Vision | Cloud DPA, DPF + SCCs (published) | Synchronous screening only; nothing stored by us beyond the decision (code) | The project is under the Cloud DPA (console check) |
+| Expo / EAS | DPF self-certified (published) | Push carries only six fixed texts, never content (code: PUSH_TEXTS) | No customer DPA found: Paul to check |
+| GitHub | Customer terms | Staging backups encrypted before upload; 30-day artifact retention (default) | DPA applicability to the account |
+
+**Supabase sub-processor list, recorded correction (22 Dec):** the list Paul read dated **8 December 2026** is the **Turso Services** list. MatchSlot does not use Turso. The list that applies is the **Supabase Services** list dated **12 October 2026** (detail in §1). **TIA: pending** until Supabase sends the current one.
 
 ## 1. Supabase: CONFIRMED (Paul, 22 Dec)
 
