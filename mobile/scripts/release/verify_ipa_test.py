@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for verify_ipa.py: python3 -I mobile/scripts/release/verify_ipa_test.py (synthetic .ipa files)."""
-import datetime, io, os, plistlib, sys, tempfile, unittest, zipfile
+import base64, datetime, io, json, os, plistlib, sys, tempfile, unittest, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import verify_ipa as v  # noqa: E402
@@ -45,6 +45,24 @@ def ipa(path, i=None, e=None, pr=None, prov=None, js=b'createClient("https://pwz
         z.writestr(APP + "main.jsbundle", js)
 
 
+def b64(d):
+    return base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=")
+
+
+def jwt(ref, role="anon"):
+    return b64({"alg": "HS256", "typ": "JWT"}) + b"." + b64({"iss": "supabase", "ref": ref, "role": role}) + b".c2ln"
+
+
+def random_secret_key():
+    """Built at run time so no key-looking text is tracked (noCredentials guard)."""
+    return b"sb_" + b"secret_" + base64.urlsafe_b64encode(os.urandom(24)).rstrip(b"=")
+
+
+STAGING = b'createClient("https://pwznauyioqykdwodwpvx.supabase.co")'
+C6_LIKE = (STAGING + b' PROJECT_REF={production:"lgujfbwunokobjxlvpuf",staging:"pwznauyioqykdwodwpvx"} "https://x.supabase.co/rest" '
+           b"readApplicationOfferingsb_secret_INTERNAL_safeMathRandomCompleteYour sb_publishable_INTERNAL_safeDateNow *.supabase.co")
+
+
 class VerifyIpa(unittest.TestCase):
     def run_on(self, **kw):
         with tempfile.TemporaryDirectory() as d:
@@ -76,6 +94,26 @@ class VerifyIpa(unittest.TestCase):
     def test_secret(self):
         fake_header = ("-----BEGIN " + "PRIVATE KEY-----").encode()   # built at run time: no key text is ever tracked
         self.only_fails(self.run_on(js=b'"https://pwznauyioqykdwodwpvx.supabase.co" ' + fake_header), "secrets")
+
+    # ── 22 Dec calibration (c6) ──
+    def test_c6_like_bundle_passes(self):
+        r = self.run_on(js=C6_LIKE)
+        self.assertTrue(all(r.values()), [n for n, ok in r.items() if not ok])
+
+    def test_live_key(self): self.only_fails(self.run_on(js=C6_LIKE + b' "' + jwt("lgujfbwunokobjxlvpuf") + b'"'), "database")
+    def test_live_address_without_scheme(self): self.only_fails(self.run_on(js=C6_LIKE + b" lgujfbwunokobjxlvpuf.supabase.co"), "database")
+    def test_other_supabase_address(self): self.only_fails(self.run_on(js=C6_LIKE + b' "https://abcdefghijabcdefghij.supabase.co"'), "database")
+    def test_second_live_ref(self): self.only_fails(self.run_on(js=C6_LIKE + b' "lgujfbwunokobjxlvpuf"'), "database")
+    def test_no_staging_address(self): self.only_fails(self.run_on(js=b'x("pwznauyioqykdwodwpvx")'), "database")
+    def test_real_secret_key(self): self.only_fails(self.run_on(js=STAGING + b' "' + random_secret_key() + b'"'), "secrets")
+
+    def test_real_secret_key_next_to_reviewed_text(self):
+        key = random_secret_key()
+        for js in (C6_LIKE + key, STAGING + b" sb_secret_INTERNAL_safeMathRandom" + key, STAGING + key + b"sb_secret_INTERNAL_safeMathRandom"):
+            self.only_fails(self.run_on(js=js), "secrets")
+
+    def test_reviewed_text_twice(self): self.only_fails(self.run_on(js=C6_LIKE + b" sb_secret_INTERNAL_safeMathRandomOther"), "secrets")
+    def test_privileged_key(self): self.only_fails(self.run_on(js=C6_LIKE + b' "' + jwt("pwznauyioqykdwodwpvx", "service_role") + b'"'), "secrets")
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as d:

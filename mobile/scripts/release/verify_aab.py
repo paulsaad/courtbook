@@ -22,7 +22,7 @@ is an aapt2 protobuf XmlNode (Resources.proto). This script decodes that wire fo
 
 Exit 0 when every check passes, 1 otherwise. Prints names and values that are not secrets; never prints keys.
 """
-import hashlib, json, os, re, struct, subprocess, sys, zipfile
+import base64, hashlib, json, os, re, struct, subprocess, sys, zipfile
 
 EXPECT = {
     "closedtest": {
@@ -38,6 +38,31 @@ EXPECT = {
             "android.permission.ACCESS_NETWORK_STATE", "android.permission.WAKE_LOCK",
             "android.permission.RECEIVE_BOOT_COMPLETED", "com.google.android.c2dm.permission.RECEIVE",
             "app.matchslot.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+        },
+        # Added by linked libraries; reviewed one by one on the first real closed-test bundle (c6 1f2adc83, 22 Dec;
+        # Aux, then Main independently on #517). All normal-level, no user data, no Play declaration, no Data safety
+        # row. Exact names only: anything else, including another badge-looking name, still fails.
+        "libraryExtra": {
+            "android.permission.ACCESS_WIFI_STATE": "@react-native-community/netinfo (its own manifest)",
+            "android.permission.USE_BIOMETRIC": "expo-secure-store -> androidx.biometric:biometric:1.1.0",
+            "android.permission.USE_FINGERPRINT": "expo-secure-store -> androidx.biometric:biometric:1.1.0",
+            "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE": "expo-application -> com.android.installreferrer:installreferrer:2.2",
+            "android.permission.READ_APP_BADGE": "expo-notifications -> me.leolin:ShortcutBadger:1.1.22",
+            "com.anddoes.launcher.permission.UPDATE_COUNT": "ShortcutBadger (launcher badge)",
+            "com.htc.launcher.permission.READ_SETTINGS": "ShortcutBadger (launcher badge)",
+            "com.htc.launcher.permission.UPDATE_SHORTCUT": "ShortcutBadger (launcher badge)",
+            "com.huawei.android.launcher.permission.CHANGE_BADGE": "ShortcutBadger (launcher badge)",
+            "com.huawei.android.launcher.permission.READ_SETTINGS": "ShortcutBadger (launcher badge)",
+            "com.huawei.android.launcher.permission.WRITE_SETTINGS": "ShortcutBadger (launcher badge)",
+            "com.majeur.launcher.permission.UPDATE_BADGE": "ShortcutBadger (launcher badge)",
+            "com.oppo.launcher.permission.READ_SETTINGS": "ShortcutBadger (launcher badge)",
+            "com.oppo.launcher.permission.WRITE_SETTINGS": "ShortcutBadger (launcher badge)",
+            "com.sec.android.provider.badge.permission.READ": "ShortcutBadger (launcher badge)",
+            "com.sec.android.provider.badge.permission.WRITE": "ShortcutBadger (launcher badge)",
+            "com.sonyericsson.home.permission.BROADCAST_BADGE": "ShortcutBadger (launcher badge)",
+            "com.sonymobile.home.permission.PROVIDER_INSERT_BADGE": "ShortcutBadger (launcher badge)",
+            "me.everything.badger.permission.BADGE_COUNT_READ": "ShortcutBadger (launcher badge)",
+            "me.everything.badger.permission.BADGE_COUNT_WRITE": "ShortcutBadger (launcher badge)",
         },
         "forbidden": re.compile(r"(AD_ID|READ_MEDIA_|RECORD_AUDIO|ACCESS_FINE_LOCATION|ACCESS_BACKGROUND_LOCATION|"
                                 r"READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_CONTACTS|SYSTEM_ALERT_WINDOW|"
@@ -171,8 +196,99 @@ SECRET_PATTERNS = [
 ]
 
 
+# One exact byte sequence, reviewed on c6 (22 Dec): supabase-js's literal "sb_secret_" (isNewApiKey) packed by Hermes
+# so that its trailing "_" overlaps Sentry's "_INTERNAL_safeMathRandom". It is exempt only where it starts a match;
+# scanning resumes right after it, so a real key next to it is still found, and more than one copy fails.
+EXEMPT_SECRET_TEXT = b"sb_secret_INTERNAL_safeMathRandom"
+
+
 def secret_hits(data, name):
-    return [f"{label} in {name.split('/')[-1]}" for rx, label in SECRET_PATTERNS if rx.search(data)]
+    hits = []
+    for rx, label in SECRET_PATTERNS:
+        pos = exempt = 0
+        while True:
+            m = rx.search(data, pos)
+            if not m:
+                break
+            if data.startswith(EXEMPT_SECRET_TEXT, m.start()):
+                exempt += 1
+                pos = m.start() + len(EXEMPT_SECRET_TEXT)
+                continue
+            hits.append(f"{label} in {name.split('/')[-1]}")
+            break
+        if exempt > 1:
+            hits.append(f"{label} in {name.split('/')[-1]} (reviewed library text seen {exempt} times, expected at most 1)")
+    return hits
+
+
+# The app's identity table (lib/variant.ts PROJECT_REF, used by checkConnection only to REFUSE a mismatched database)
+# names both projects once. So the bare live ref may appear at most once; what must never appear is a live address
+# or a key issued for the live project, and staging must be the only Supabase address. "x" is the fake address of
+# lib/crash.ts's redaction self-test, allowed by exact name.
+ALLOWED_TEST_HOSTS = {"x"}
+
+
+def database_checks(bundle, staging_ref, live_ref):
+    hosts = sorted({h.decode() for h in re.findall(rb"https?://([a-z0-9-]+)\.supabase\.(?:co|in)", bundle)})
+    others = [h for h in hosts if h not in ({staging_ref} | ALLOWED_TEST_HOSTS)]
+    live_addr = re.search(re.escape(live_ref.encode()) + rb"\.supabase\.(?:co|in)", bundle) is not None
+    jwt_refs = sorted(set(jwt_refs_in(bundle)))
+    bare = bundle.count(live_ref.encode())
+    return [
+        (staging_ref in hosts, "database: the bundle connects to the staging project", f"https://{staging_ref}.supabase.co" if staging_ref in hosts else "missing"),
+        (not others, "database: no other Supabase address (staging only)", ", ".join(others) or "none"),
+        (not live_addr, "database: no live project address", "present" if live_addr else "none"),
+        (live_ref not in jwt_refs, "database: no key issued for the live project", ", ".join(jwt_refs) or "no keys"),
+        (bare <= 1, "database: live ref only in the refusal table (at most once)", f"{bare} occurrence(s)"),
+    ]
+
+
+def jwt_refs_in(data):
+    out = []
+    for m in re.finditer(rb"eyJ[A-Za-z0-9_\-]+\.(eyJ[A-Za-z0-9_\-]+)", data):
+        body = m.group(1) + b"=" * (-len(m.group(1)) % 4)
+        try:
+            out.append(str(json.loads(base64.urlsafe_b64decode(body)).get("ref", "?")))
+        except (ValueError, TypeError, AttributeError):
+            out.append("?")
+    return out
+
+
+# Resources.proto: ResourceTable{package=2}; Package{type=3}; Type{name=2, entry=3}; Entry{name=2, config_value=6};
+# ConfigValue{config=1, value=2}; Value{item=4}; Item{str=2}; String{value=1}
+def string_values(resources, name):
+    """Every configuration value of string resource <name>; a non-string value is returned as None."""
+    vals = []
+    if not resources:
+        return vals
+    for fn, wt, pkg in fields(resources):
+        if fn != 2 or wt != 2:
+            continue
+        for tfn, twt, typ in fields(pkg):
+            if tfn != 3 or twt != 2:
+                continue
+            tfields = list(fields(typ))
+            if not any(f == 2 and w == 2 and v == b"string" for f, w, v in tfields):
+                continue
+            for efn, ewt, ent in tfields:
+                if efn != 3 or ewt != 2:
+                    continue
+                ef = list(fields(ent))
+                if not any(f == 2 and w == 2 and v == name.encode() for f, w, v in ef):
+                    continue
+                for cfn, cwt, cv in ef:
+                    if cfn != 6 or cwt != 2:
+                        continue
+                    val = None
+                    for vfn, vwt, value in fields(cv):
+                        if vfn == 2 and vwt == 2:
+                            for ifn, iwt, item in fields(value):
+                                if ifn == 4 and iwt == 2:
+                                    for sfn, swt, sv in fields(item):
+                                        if sfn == 2 and swt == 2:
+                                            val = next((x.decode() for f, w, x in fields(sv) if f == 1 and w == 2), "")
+                    vals.append(val)
+    return vals
 
 
 def cert_sha256(path):
@@ -200,6 +316,7 @@ def verify(path, profile="closedtest"):
         bundle_name = next((n for n in ("base/assets/index.android.bundle",) if n in names), None)
         bundle = z.read(bundle_name) if bundle_name else b""
         appcfg = z.read("base/assets/app.config") if "base/assets/app.config" in names else b""
+        resources = z.read("base/resources.pb") if "base/resources.pb" in names else b""
         ads = sorted({sdk for n in names if n.endswith(".dex") for sdk in ad_sdks(z.read(n))})
         so64 = [n for n in names if n.endswith(".so") and re.search(r"/lib/(arm64-v8a|x86_64)/", n)]
         misaligned = [n.split("/")[-1] + f"@{n.split('/')[-2]}" for n in so64 if not elf_16k(z.read(n))]
@@ -221,8 +338,10 @@ def verify(path, profile="closedtest"):
     ok("permissions: none forbidden (AD_ID, media, audio, fine/background location, storage, ...)", not bad, ", ".join(bad) or "none")
     missing = sorted(exp["permissions"] - perms)
     ok("permissions: every expected one present", not missing, ", ".join(missing) or "all")
-    extra = sorted(perms - exp["permissions"] - exp["allowedExtra"])
+    extra = sorted(perms - exp["permissions"] - exp["allowedExtra"] - set(exp["libraryExtra"]))
     ok("permissions: nothing unexpected", not extra, ", ".join(extra) or "none")
+    lib = sorted(p for p in perms if p in exp["libraryExtra"])
+    ok("permissions: reviewed library permissions listed", True, f"{len(lib)}: " + "; ".join(f"{p.split('.')[-1]} ({exp['libraryExtra'][p]})" for p in lib) if lib else "none")
     ok("Play 'Advertising ID' answer = No (AD_ID absent)", not any("AD_ID" in p for p in perms))
     meta = {a(e, "name"): a(e, "value") for e in walk(root) if e["name"] == "meta-data"}
     headers = meta.get("expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY", "")
@@ -232,12 +351,17 @@ def verify(path, profile="closedtest"):
         chan = ""
     ok("updates: channel", chan == exp["channel"], chan or "(none)")
     rt = meta.get("expo.modules.updates.EXPO_RUNTIME_VERSION", "")
-    ok("updates: runtime", rt == exp["runtime"], rt or "(none)")
+    if rt.startswith("@string/"):
+        vals = string_values(resources, rt[len("@string/"):])
+        good = bool(vals) and all(x == exp["runtime"] for x in vals)
+        ok("updates: runtime", good, f"{rt} = {', '.join(repr(x) for x in vals) if vals else 'unresolved'}")
+    else:
+        ok("updates: runtime", rt == exp["runtime"], rt or "(none)")
     url = meta.get("expo.modules.updates.EXPO_UPDATE_URL", "")
     ok("updates: update URL is the project's", url == exp["updateUrl"], url or "(none)")
     ok("database: JS bundle embedded", bool(bundle), bundle_name or "missing")
-    ok("database: the bundle names the staging project", exp["stagingRef"].encode() in bundle)
-    ok("database: the bundle never names the live project", exp["liveRef"].encode() not in bundle)
+    for passed, name, got in database_checks(bundle, exp["stagingRef"], exp["liveRef"]):
+        ok(name, passed, got)
     if appcfg:
         ok("app.config: no live project in the embedded config", exp["liveRef"].encode() not in appcfg)
     appel = next((e for e in walk(root) if e["name"] == "application"), {"attrs": {}, "children": []})

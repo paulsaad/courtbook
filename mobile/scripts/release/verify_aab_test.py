@@ -4,7 +4,7 @@
 Builds synthetic bundles whose manifest is encoded in the aapt2 protobuf XmlNode format (string values for most
 attributes, a compiled integer for targetSdkVersion as aapt2 writes it), then checks pass and each failure.
 """
-import io, json, os, struct, sys, tempfile, unittest, zipfile
+import base64, io, json, os, struct, sys, tempfile, unittest, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import verify_aab as v  # noqa: E402
@@ -70,8 +70,41 @@ def manifest(perms=GOOD_PERMS, target=36, channel="closedtest", runtime="0.9.0",
     return el("manifest", [attr("package", pkg, ns=""), attr("versionCode", "1"), attr("versionName", "0.9.0")], kids)
 
 
-def bundle(path, man=None, js=b'createClient("https://pwznauyioqykdwodwpvx.supabase.co")', dex=b"dex\nLcom/facebook/react/", so=None):
+def resources(values=(("", "0.9.0"),), name="expo_runtime_version"):
+    """resources.pb with one string entry: one ConfigValue per (configuration bytes, value) pair."""
+    cvs = b"".join(_ld(6, _ld(1, cfg.encode()) + _ld(2, _ld(4, _ld(2, _ld(1, val.encode()))))) for cfg, val in values)
+    entry = _ld(1, _vf(1, 110)) + _ld(2, name.encode()) + cvs
+    typ = _ld(2, b"string") + _ld(3, entry)
+    return _ld(2, _ld(3, typ))
+
+
+LIBRARY_PERMS = sorted(v.EXPECT["closedtest"]["libraryExtra"])
+
+
+def b64(d):
+    return base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=")
+
+
+def jwt(ref, role="anon"):
+    return b64({"alg": "HS256", "typ": "JWT"}) + b"." + b64({"iss": "supabase", "ref": ref, "role": role}) + b".c2ln"
+
+
+def random_secret_key():
+    """A key-shaped value, built at run time so no key-looking text is tracked (noCredentials guard)."""
+    return b"sb_" + b"secret_" + base64.urlsafe_b64encode(os.urandom(24)).rstrip(b"=")
+
+
+STAGING = b'createClient("https://pwznauyioqykdwodwpvx.supabase.co")'
+# What c6 really carries (22 Dec): the refusal table names the live ref once, the redaction self-test's fake address,
+# the reviewed library text, and its publishable twin.
+C6_LIKE = (STAGING + b' PROJECT_REF={production:"lgujfbwunokobjxlvpuf",staging:"pwznauyioqykdwodwpvx"} "https://x.supabase.co/rest" '
+           b"readApplicationOfferingsb_secret_INTERNAL_safeMathRandomCompleteYour sb_publishable_INTERNAL_safeDateNow *.supabase.co")
+
+
+def bundle(path, man=None, js=STAGING, dex=b"dex\nLcom/facebook/react/", so=None, res=None):
     with zipfile.ZipFile(path, "w") as z:
+        if res is not None:
+            z.writestr("base/resources.pb", res)
         z.writestr("base/dex/classes.dex", dex)
         z.writestr("base/lib/arm64-v8a/libhermes.so", so if so is not None else elf())
         z.writestr("base/lib/armeabi-v7a/libhermes.so", b"\x7fELF\x01")
@@ -138,6 +171,74 @@ class VerifyAab(unittest.TestCase):
     def test_service_role_key_fails(self):
         jwt = b'"eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig"'
         self.assertOnlyFails(self.run_on(js=b'x("https://pwznauyioqykdwodwpvx.supabase.co",' + jwt + b")"), "secrets")
+
+    # ── 22 Dec calibration (c6): each relaxed check keeps failing on a genuine violation ──
+    def test_reviewed_library_permissions_pass(self):
+        r = self.run_on(man=manifest(GOOD_PERMS + LIBRARY_PERMS))
+        self.assertTrue(all(r.values()), [n for n, p in r.items() if not p])
+        self.assertEqual(len(LIBRARY_PERMS), 20)
+
+    def test_forbidden_permissions_still_fail_next_to_library_ones(self):
+        for bad in ("android.permission.ACCESS_FINE_LOCATION", "com.google.android.gms.permission.AD_ID",
+                    "android.permission.READ_MEDIA_IMAGES"):
+            self.assertOnlyFails(self.run_on(man=manifest(GOOD_PERMS + LIBRARY_PERMS + [bad])), "forbidden", "unexpected", "Advertising ID")
+
+    def test_unknown_permission_still_fails(self):
+        self.assertOnlyFails(self.run_on(man=manifest(GOOD_PERMS + LIBRARY_PERMS + ["com.example.X"])), "unexpected")
+
+    def test_a_21st_badge_looking_permission_still_fails(self):
+        self.assertOnlyFails(self.run_on(man=manifest(GOOD_PERMS + ["com.foo.launcher.permission.READ_SETTINGS"])), "unexpected")
+
+    def test_runtime_resource_resolved(self):
+        r = self.run_on(man=manifest(runtime="@string/expo_runtime_version"), res=resources())
+        self.assertTrue(all(r.values()), [n for n, p in r.items() if not p])
+
+    def test_runtime_resource_unresolved_fails(self):
+        self.assertOnlyFails(self.run_on(man=manifest(runtime="@string/expo_runtime_version")), "runtime")
+        self.assertOnlyFails(self.run_on(man=manifest(runtime="@string/expo_runtime_version"), res=resources(name="other")), "runtime")
+
+    def test_runtime_resource_with_a_differing_configuration_fails(self):
+        res = resources((("", "0.9.0"), ("\x08\x01", "0.8.0")))
+        self.assertOnlyFails(self.run_on(man=manifest(runtime="@string/expo_runtime_version"), res=res), "runtime")
+
+    def test_runtime_resource_wrong_value_fails(self):
+        self.assertOnlyFails(self.run_on(man=manifest(runtime="@string/expo_runtime_version"), res=resources((("", "1.0.0"),))), "runtime")
+
+    def test_wrong_literal_runtime_fails(self):
+        self.assertOnlyFails(self.run_on(man=manifest(runtime="0.8.0")), "runtime")
+
+    def test_c6_like_bundle_passes(self):
+        r = self.run_on(js=C6_LIKE)
+        self.assertTrue(all(r.values()), [n for n, p in r.items() if not p])
+
+    def test_live_key_fails(self):
+        self.assertOnlyFails(self.run_on(js=C6_LIKE + b' "' + jwt("lgujfbwunokobjxlvpuf") + b'"'), "database")
+
+    def test_live_address_without_scheme_fails(self):
+        self.assertOnlyFails(self.run_on(js=C6_LIKE + b" lgujfbwunokobjxlvpuf.supabase.in"), "database")
+
+    def test_another_supabase_address_fails(self):
+        self.assertOnlyFails(self.run_on(js=C6_LIKE + b' "https://abcdefghijabcdefghij.supabase.co"'), "database")
+
+    def test_a_second_copy_of_the_live_ref_fails(self):
+        self.assertOnlyFails(self.run_on(js=C6_LIKE + b' "lgujfbwunokobjxlvpuf"'), "database")
+
+    def test_no_staging_address_fails(self):
+        self.assertOnlyFails(self.run_on(js=b'x("pwznauyioqykdwodwpvx")'), "database")
+
+    def test_real_secret_key_fails(self):
+        self.assertOnlyFails(self.run_on(js=STAGING + b' "' + random_secret_key() + b'"'), "secrets")
+
+    def test_real_secret_key_next_to_the_reviewed_text_fails(self):
+        key = random_secret_key()
+        for js in (C6_LIKE + key, STAGING + b" sb_secret_INTERNAL_safeMathRandom" + key, STAGING + key + b"sb_secret_INTERNAL_safeMathRandom"):
+            self.assertOnlyFails(self.run_on(js=js), "secrets")
+
+    def test_reviewed_text_twice_fails(self):
+        self.assertOnlyFails(self.run_on(js=C6_LIKE + b" sb_secret_INTERNAL_safeMathRandomOther"), "secrets")
+
+    def test_privileged_key_still_fails(self):
+        self.assertOnlyFails(self.run_on(js=C6_LIKE + b' "' + jwt("pwznauyioqykdwodwpvx", "service_role") + b'"'), "secrets")
 
     def test_cli_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:

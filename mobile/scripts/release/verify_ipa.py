@@ -18,7 +18,7 @@ PrivacyInfo.xcprivacy, main.jsbundle and embedded.mobileprovision (a CMS envelop
   secrets       no service-role key, secret key, private key or access token in the bundle
 Exit 0 when every check passes, 1 otherwise. Prints no secret.
 """
-import datetime, hashlib, json, os, plistlib, re, sys, zipfile
+import base64, datetime, hashlib, json, os, plistlib, re, sys, zipfile
 
 EXPECT = {
     "bundleId": "app.matchslot.mobile", "version": "0.9.0", "runtime": "0.9.0", "channel": "closedtest",
@@ -38,6 +38,65 @@ SECRET_PATTERNS = [
     (re.compile(rb"\bAKIA[0-9A-Z]{16}\b"), "AWS access key"),
     (re.compile(rb"sk_live_[0-9A-Za-z]{10,}"), "live payment secret key"),
 ]
+
+
+# The same reviewed rules as verify_aab.py (kept in step; this script runs with -I, so it cannot import that one).
+# One exact byte sequence, reviewed on c6 (22 Dec): supabase-js's literal "sb_secret_" (isNewApiKey) packed by Hermes
+# so that its trailing "_" overlaps Sentry's "_INTERNAL_safeMathRandom". It is exempt only where it starts a match;
+# scanning resumes right after it, so a real key next to it is still found, and more than one copy fails.
+EXEMPT_SECRET_TEXT = b"sb_secret_INTERNAL_safeMathRandom"
+
+
+def secret_hits(data, name):
+    hits = []
+    for rx, label in SECRET_PATTERNS:
+        pos = exempt = 0
+        while True:
+            m = rx.search(data, pos)
+            if not m:
+                break
+            if data.startswith(EXEMPT_SECRET_TEXT, m.start()):
+                exempt += 1
+                pos = m.start() + len(EXEMPT_SECRET_TEXT)
+                continue
+            hits.append(f"{label} in {name.split('/')[-1]}")
+            break
+        if exempt > 1:
+            hits.append(f"{label} in {name.split('/')[-1]} (reviewed library text seen {exempt} times, expected at most 1)")
+    return hits
+
+
+# The app's identity table (lib/variant.ts PROJECT_REF, used by checkConnection only to REFUSE a mismatched database)
+# names both projects once. So the bare live ref may appear at most once; what must never appear is a live address
+# or a key issued for the live project, and staging must be the only Supabase address. "x" is the fake address of
+# lib/crash.ts's redaction self-test, allowed by exact name.
+ALLOWED_TEST_HOSTS = {"x"}
+
+
+def database_checks(bundle, staging_ref, live_ref):
+    hosts = sorted({h.decode() for h in re.findall(rb"https?://([a-z0-9-]+)\.supabase\.(?:co|in)", bundle)})
+    others = [h for h in hosts if h not in ({staging_ref} | ALLOWED_TEST_HOSTS)]
+    live_addr = re.search(re.escape(live_ref.encode()) + rb"\.supabase\.(?:co|in)", bundle) is not None
+    jwt_refs = sorted(set(jwt_refs_in(bundle)))
+    bare = bundle.count(live_ref.encode())
+    return [
+        (staging_ref in hosts, "database: the bundle connects to the staging project", f"https://{staging_ref}.supabase.co" if staging_ref in hosts else "missing"),
+        (not others, "database: no other Supabase address (staging only)", ", ".join(others) or "none"),
+        (not live_addr, "database: no live project address", "present" if live_addr else "none"),
+        (live_ref not in jwt_refs, "database: no key issued for the live project", ", ".join(jwt_refs) or "no keys"),
+        (bare <= 1, "database: live ref only in the refusal table (at most once)", f"{bare} occurrence(s)"),
+    ]
+
+
+def jwt_refs_in(data):
+    out = []
+    for m in re.finditer(rb"eyJ[A-Za-z0-9_\-]+\.(eyJ[A-Za-z0-9_\-]+)", data):
+        body = m.group(1) + b"=" * (-len(m.group(1)) % 4)
+        try:
+            out.append(str(json.loads(base64.urlsafe_b64decode(body)).get("ref", "?")))
+        except (ValueError, TypeError, AttributeError):
+            out.append("?")
+    return out
 
 
 def provision_plist(data):
@@ -105,9 +164,9 @@ def verify(path, team=None, now=None):
         ok("entitlements: Sign in with Apple", "com.apple.developer.applesignin" in ent, "present" if "com.apple.developer.applesignin" in ent else "missing")
         ok("entitlements: no associated domains", "com.apple.developer.associated-domains" not in ent)
     ok("database: JS bundle embedded", bool(bundle))
-    ok("database: the bundle names the staging project", EXPECT["stagingRef"].encode() in bundle)
-    ok("database: the bundle never names the live project", EXPECT["liveRef"].encode() not in bundle)
-    leaks = [f"{label} in {n.split('/')[-1]}" for n, d in [("main.jsbundle", bundle)] + assets for rx, label in SECRET_PATTERNS if rx.search(d)]
+    for passed, name, got in database_checks(bundle, EXPECT["stagingRef"], EXPECT["liveRef"]):
+        ok(name, passed, got)
+    leaks = [hit for n, d in [("main.jsbundle", bundle)] + assets for hit in secret_hits(d, n)]
     ok("secrets: none in the bundle or assets", not leaks, ", ".join(leaks) or "none")
     return out
 
