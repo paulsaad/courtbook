@@ -10,6 +10,8 @@
 #   T4 one rule failing is recorded under "errors" and rolled back alone; the other rules still run
 #   T5 a second run changes nothing; the worker's function records the counts
 #   T6 a signed-in client can neither preview, purge, set a period nor read the rules
+#   T7 stop switch: every period back to NULL, and the next run deletes nothing
+#   T8 recovery: the backup taken before the first enforced run restores every purged row (pg_dump / pg_restore)
 #   PSQL="sudo -u postgres psql" bash supabase/tests/retention/retention097.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -66,6 +68,9 @@ total() { db "select (select count(*) from match_messages)||'/'||(select count(*
 S0=$(total); P0=$(db "select count(*) filter (where enforced or eligible is not null) from retention_preview()"); R0=$(db "select retention_purge()")
 [ "$P0" = 0 ] && [ "$R0" = "{}" ] && [ "$(total)" = "$S0" ] && ok "T1 all rules NULL: nothing enforced, nothing previewed, nothing changed ($S0)" || no "T1 $P0 | $R0 | $(total)"
 
+# T8 (recovery, 22 Dec): the backup taken before the first enforced run (as the procedure requires) restores every
+# row the purge then removes; restored into a scratch database here, as db-backup's restore check does
+sudo -u postgres pg_dump -Fc -d $T -f /tmp/ret097_before.dump 2>/dev/null || { echo "backup before the purge failed"; exit 2; }
 # ---- T2 (lessons last: deleting lessons also removes their chat, so lesson_chat is run before it as the purge's order does)
 ALL='{"walk_in_details":365,"game_chat":365,"read_notices":365,"unread_notices":365,"lesson_requests":365,"lessons":365,"lesson_chat":365,"archived_clients":365,"coach_applications":365,"club_applications":365,"report_rows":365,"admin_access":365}'
 PREV=$(db "select string_agg(item || '=' || eligible, ' ' order by item) from retention_preview('$ALL')")
@@ -109,4 +114,18 @@ echo "$H" | grep -q '"admin_access": 1' && [ "$(echo "$H" | tr ',' '\n' | grep -
 as() { db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '${ID[reviewer]}', true); $1; commit" 2>&1; }
 x=$(as "select * from retention_preview()"; as "select retention_purge()"; as "select set_retention_days('lessons', 365, 'me')"; as "select count(*) from retention_rules"; as "select retention_game_chat(now(), 1)")
 [ "$(echo "$x" | grep -c 'permission denied')" = 5 ] && ok "T6 a signed-in client: no preview, purge, set, read or candidate call" || no "T6 $x"
+# ---- T7 (stop switch, 22 Dec): every period set back to NULL stops the very next run, with old items waiting
+for i in walk_in_details game_chat read_notices unread_notices lesson_requests lessons lesson_chat archived_clients coach_applications club_applications report_rows admin_access; do db "select set_retention_days('$i', null, 'test')" >/dev/null; done
+db "insert into admin_support_access (admin_id, action, at) values ('${ID[reviewer]}', 'desk_bookings', now() - interval '900 days')" >/dev/null
+S7=$(total); R7=$(db "select retention_purge()")
+[ "$R7" = "{}" ] && [ "$(total)" = "$S7" ] && ok "T7 all periods back to NULL: the next run deletes nothing, though an old item waits" || no "T7 $R7 | $S7 | $(total)"
+# ---- T8
+R=${T}_restore
+$PSQL -X -q -d postgres -c "drop database if exists $R with (force)" -c "create database $R" >/dev/null 2>&1
+sudo -u postgres pg_restore -d $R --no-owner /tmp/ret097_before.dump >/dev/null 2>&1
+RB=$($PSQL -X -At -q -d $R -c "select (select count(*) from match_messages)||'/'||(select count(*) from lesson_messages)||'/'||(select count(*) from notifications)||'/'||(select count(*) from lessons)
+  ||'/'||(select count(*) from lesson_requests)||'/'||(select count(*) from coach_clients)||'/'||(select count(*) from reports)||'/'||(select count(*) from admin_support_access)
+  ||'/'||(select count(*) from bookings where guest_name = 'Former customer')||'/'||(select count(*) from club_applications where erased_at is not null)||'/'||(select count(*) from coach_applications where data = '{}')" 2>&1)
+$PSQL -X -q -d postgres -c "drop database if exists $R with (force)" >/dev/null 2>&1; rm -f /tmp/ret097_before.dump
+[ "$RB" = "$S0" ] && ok "T8 the backup taken before the first enforced run restores what the purge removed ($RB = before; after purge $S7)" || no "T8 restored $RB | before $S0"
 echo "retention 097: $pass passed, $fail failed"; [ $fail = 0 ]
