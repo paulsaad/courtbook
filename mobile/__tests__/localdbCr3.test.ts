@@ -13,6 +13,7 @@ import { join } from "node:path";
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: () => { throw new Error("default client used"); } } }));
 import { LocalDb, dbName, releaseStageAboveS8 } from "./fixtures/localdb/pgrest";
 import { decideRequest, freeStarts, readFreeTimes, readRequests, requestLesson, REQUEST_WORDS, withdrawRequest, type RpcClient } from "../lib/coach/requests";
+import { decideClubCoach, readClubCoaches } from "../lib/desk/manage";
 import { clubLocalToUtc, todayIn, shiftDate } from "@shared/time";
 
 const MIG_DIR = join(__dirname, "../../supabase/migrations");
@@ -176,6 +177,64 @@ d("CR-3: the database refuses a second confirmed lesson for the same player at a
     expect(who).toBeNull();
     const [{ n }] = await db.sql<{ n: string }>(`select count(*)::text n from lesson_participants where player_id = $1`, [p]);
     expect(n).toBe("1");
+  });
+
+  it("a player leaving a group lesson (leave_lesson) changes only their own place: the court booking, the other player and the lesson stay; their time is free again", async () => {
+    const k = await coach("Leave"); const p1 = await person("Leaver"), p2 = await person("Stayer");
+    const link = async (p: string, name: string) => (await db.sql<{ id: string }>(`insert into coach_clients (coach_id, profile_id, name) values ($1, $2, $3) returning id`, [k.coach, p, name]))[0].id;
+    const [c1, c2] = [await link(p1, "Leaver"), await link(p2, "Stayer")];
+    const mk = await as(k.user).rpc("create_lesson", { p_kind: "group", p_sport: "padel", p_start: at(26, "10:00").toISOString(), p_minutes: 60, p_capacity: 4,
+      p_place_club: null, p_place_text: "Court 1", p_booking: null, p_clients: [c1, c2], p_price: 15 });
+    expect(mk.error).toBeNull();
+    const lesson = mk.data as string;
+    // a court booking linked to the lesson (any booking of the template; linked as the service role, as the coach's booking would be)
+    const [bk] = await db.sql<{ id: string }>(`select id from bookings order by id limit 1`);
+    await db.sql(`update lessons set booking_id = $2 where id = $1`, [lesson, bk.id]);
+    const snapBooking = async () => (await db.sql<{ j: string }>(`select to_jsonb(b)::text j from bookings b where id = $1`, [bk.id]))[0].j;
+    const before = await snapBooking();
+    const r = await as(p1).rpc("leave_lesson", { p_lesson: lesson });
+    expect(r.error).toBeNull();
+    expect(await snapBooking()).toBe(before);                                   // the court booking is untouched
+    const rows = await db.sql<{ client_id: string; status: string; player_id: string | null }>(`select client_id, status, player_id::text from lesson_participants where lesson_id = $1 order by status`, [lesson]);
+    expect(rows.find((x) => x.client_id === c2)).toMatchObject({ status: "in", player_id: p2 });   // the other player keeps the place and the occupancy
+    expect(rows.find((x) => x.client_id === c1)).toMatchObject({ status: "left", player_id: null });   // CR-3: the leaver's time is free
+    const [l] = await db.sql<{ status: string; booking_id: string }>(`select status, booking_id::text from lessons where id = $1`, [lesson]);
+    expect(l).toEqual({ status: "scheduled", booking_id: bk.id });               // the lesson goes on, still with its court
+    // the time is really free for the leaver: another coach's request at the same time is accepted
+    const other = await coach("Other");
+    const ro = await sendOk(p1, other, at(26, "10:00"));
+    expect((await decideRequest((await reqOf(other, ro))!, true, null, as(other.user))).ok).toBe(true);
+    // the coach is told once
+    const n1 = (await db.sql<{ n: string }>(`select count(*)::text n from notifications where lesson_id = $1 and kind = 'lesson_left'`, [lesson]))[0].n;
+    expect(n1).toBe("1");
+  });
+
+  it("club-side coach listing from the app (parity with the website): staff approve, decline and remove; outsiders are refused; a raced decision reads as changed", async () => {
+    const [{ id: clubId }] = await db.sql<{ id: string }>(`select id from clubs order by id limit 1`);
+    const manager = await person("ClubMgr"), outsider = await person("Outsider");
+    await db.sql(`insert into club_staff (club_id, profile_id, role) values ($1, $2, 'manager')`, [clubId, manager]);
+    const a = await coach("ListA"), b = await coach("ListB");
+    await db.sql(`insert into coach_clubs (coach_id, club_id) values ($1, $3), ($2, $3)`, [a.coach, b.coach, clubId]);
+    const asDesk = (sub: string) => ({ rpc: (fn: string, args: Record<string, unknown>) => db.client(sub).rpc(fn, args) }) as never;
+    const mine = (await readClubCoaches(asDesk(manager), clubId));
+    expect(mine.ok && mine.value.filter((k) => [a.coach, b.coach].includes(k.coach_id)).map((k) => k.status)).toEqual(["pending", "pending"]);
+    // an outsider sees nothing and cannot decide
+    const theirs = await readClubCoaches(asDesk(outsider), clubId);
+    expect(theirs.ok && theirs.value.length).toBe(0);
+    expect((await decideClubCoach(asDesk(outsider), clubId, a.coach, true)).ok).toBe(false);
+    // approve A, decline B
+    expect((await decideClubCoach(asDesk(manager), clubId, a.coach, true)).ok).toBe(true);
+    expect((await decideClubCoach(asDesk(manager), clubId, b.coach, false)).ok).toBe(true);
+    const st = await db.sql<{ coach_id: string; status: string }>(`select coach_id::text, status from coach_clubs where club_id = $1 and coach_id = any($2::uuid[]) order by status`, [clubId, [a.coach, b.coach]]);
+    expect(Object.fromEntries(st.map((r) => [r.coach_id, r.status]))).toEqual({ [a.coach]: "approved", [b.coach]: "declined" });
+    // deciding B again (already declined) reads as "changed", not as the owner-only publish words
+    const again = await decideClubCoach(asDesk(manager), clubId, b.coach, true);
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.code).toBe("changed");
+    // remove the listed coach
+    expect((await decideClubCoach(asDesk(manager), clubId, a.coach, false)).ok).toBe(true);
+    const [{ status }] = await db.sql<{ status: string }>(`select status from coach_clubs where club_id = $1 and coach_id = $2`, [clubId, a.coach]);
+    expect(status).toBe("removed");
   });
 
   it("two coaches move group lessons sharing the same two players at the same moment, 20 rounds: never a deadlock (players locked in id order), each move whole", async () => {
