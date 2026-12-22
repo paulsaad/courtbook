@@ -3,7 +3,6 @@ import nodemailer from "nodemailer";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { bearerMatches } from "@/lib/deletion/request";
 import { siteOrigin } from "@/lib/siteOrigin";
-import { arabicOffered, asLang, type Lang } from "@/lib/i18n/serverText";
 import { emailFor, type PendingNotice } from "@/lib/notifyEmail";
 
 /**
@@ -35,20 +34,11 @@ export async function POST(request: Request) {
   const list = (rows ?? []) as PendingNotice[];
   if (list.length === 0) return NextResponse.json({ sent: 0 });
 
-  // draft 0169: the language each person chose, asked only where this server offers Arabic; any failure (a server
-  // without 0169, a network error) leaves every e-mail in English
-  const langs = new Map<string, Lang>();
-  if (arabicOffered()) {
-    try {
-      const { data, error } = await admin.rpc("notice_languages", { p_ids: list.map((n) => n.id) });
-      if (!error) for (const r of (data ?? []) as { id: string; language: unknown }[]) { const l = asLang(r.language); if (l) langs.set(r.id, l); }
-    } catch { /* English */ }
-  }
   const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: smtpUser, pass: smtpPass } });
   const done: string[] = [];
   for (const n of list) {
     try {
-      const { subject, text } = emailFor(n, site, langs.get(n.id) ?? null);
+      const { subject, text } = emailFor(n, site);
       await transport.sendMail({ from: `MatchSlot <${smtpUser}>`, to: n.email, subject, text });
       done.push(n.id);
     } catch {

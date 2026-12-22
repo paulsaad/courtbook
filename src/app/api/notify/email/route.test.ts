@@ -146,7 +146,7 @@ describe("chat notices carry no chat text (H4): the stored body is never read fo
   });
   it("the route builds every email through emailFor (no other place reads the body)", () => {
     const src = readFileSync("src/app/api/notify/email/route.ts", "utf8");
-    expect(src).toMatch(/emailFor\(n, site(, langs\.get\(n\.id\) \?\? null)?\)/);   // 0169: the language is the only other argument
+    expect(src).toContain("emailFor(n, site)");
     expect(src).not.toMatch(/n\.body/);
   });
 });
