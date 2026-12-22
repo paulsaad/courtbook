@@ -7,6 +7,45 @@ onboarding. `docs/m5/store-package.md` §2 has the 13 Apple privacy types. This 
 Legend: **READY** = final text or asset. **PAUL** = needs Paul's console access or decision. **COUNSEL** = legal approval.
 **DEVICE** = needs a genuine device capture.
 
+## 0. Refresh, 22 Dec (Aux): what changed and what can be done before the legal pages
+**Operator (Paul, 22 Dec):** MatchSlot launches under Paul's own name, on his existing personal Play and Apple accounts. The store "developer"/"seller" shown is his name; no organization fields apply. The legal pages name him as operator (Main). Play's personal-account rule therefore applies: a closed test with at least 12 testers opted in for 14 days before production access (planned: 15 testers via 99tests).
+
+**The closed-test build (c5) is unchanged:**
+- English only;
+- no push notifications;
+- no player lesson requests (those come with the new line);
+- the texts, permissions, declarations and reviewer notes below are the ones for c5.
+
+The Home tile defect noted in §6a ("Coaches at the clubs…") is already fixed in the candidate line.
+
+**For the later production listing (not for the closed test), the listing must change when these ship:**
+- **Player lesson requests:** "request a lesson from a coach; the coach confirms; you pay the coach directly".
+- **Notifications:** generic texts only; the Data safety and App Privacy answers already cover push tokens.
+- **Arabic:** once Paul approves it for production, add an Arabic store listing translation and mention "English and Arabic".
+
+Until then, the claims check stays: no online payments, no subscriptions, no Arabic, no notifications, no user counts.
+
+**Possible now, without the legal pages (Paul, in the consoles):**
+- **Play:**
+  - store listing texts (§2), icon and feature graphic (§7);
+  - content rating questionnaire (§4);
+  - target audience (18+), ads = none, app access / reviewer instructions (§8);
+  - the Data safety form as a draft (§5b);
+  - internal testing track set-up and testers list.
+- **App Store Connect:**
+  - app record, subtitle and promotional text (§2), age rating (§4);
+  - export compliance (§1a, already in the build);
+  - TestFlight Test Information and Beta App Review notes (§8);
+  - App Privacy answers as a draft.
+
+**Needs the legal pages published first:**
+- the privacy policy URL on both stores;
+- Play's account-deletion web address (§1);
+- publishing any Play track;
+- Apple external TestFlight review.
+
+**Needs the builds:** screenshots (§6a, captured from the store-installed build with the demo reviewer account), then the uploads (§9a–§10).
+
 ## 1. Identity
 | | Value | State |
 |---|---|---|
