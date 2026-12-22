@@ -93,3 +93,19 @@ MatchSlot launches under Paul's own name on his existing personal Apple and Goog
 - 2 builds for staging 6/7.
 - 1–2 spare.
 - Production builds are later and need their own count.
+
+## 9. Club management parity in the app (Paul, 22 Dec) and future improvements
+
+In the shared candidate (`aux/097-staging-ota` `35c27482`; JS only; build 6/7 fingerprints unchanged, Android `d8e9b5fe`, iOS `166227eb`):
+- club-side coach approval: Settings → Manage the club → Coaches (approve, decline, remove), using `club_coach_requests` and `decide_coach_club`;
+- a walk-in's privacy removal: Customers → a walk-in → "Remove this customer's details". It uses `club_remove_guest_details` unchanged, with the same codes and safeguards as the website, plus a final can't-be-undone dialog. Managers and owners only;
+- a player leaves a group lesson: `leave_lesson`. A real-database test proves the court booking and the other players are untouched.
+
+Deliberately website- or admin-only:
+- **Ownership transfer stays under MatchSlot administrator control for the initial release (Paul, 22 Dec).** The owner asks MatchSlot; the administrator verifies the identity of both people and the current ownership, then changes the owner on the website's admin pages (`admin_set_club_owner_by_email`, or the handover panel after an account deletion). Admin actions are not in the app (Paul's earlier rule).
+
+**Future improvement (not a release blocker): self-service ownership transfer.** The database steps exist (0136/0151: owner requests to an existing member → recipient accepts → MatchSlot approves, 7-day expiry, one open transfer per club, no self-approval). Missing pieces:
+- a read function, so the owner and the recipient can see a pending transfer and an administrator can list transfers;
+- owner, recipient and administrator screens on the website, then the app.
+
+That is Main's migration after s14, followed by both interfaces.
