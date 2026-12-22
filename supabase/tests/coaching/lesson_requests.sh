@@ -238,7 +238,12 @@ ok "R11 decline with the app's reason: the player is told; another reason refuse
 # ---- R12
 P12=$(mk p12); R12=$(req "$P12" "$C" "$O" "$(at 11 '10:00')")
 EXP=$(db "select abs(extract(epoch from expires_at - (created_at + interval '24 hours'))) < 5 from lesson_requests where id = '$R12'")
-P12s=$(mk p12s); R12s=$(req "$P12s" "$C" "$O" "$(at 1 '10:00')")   # under 24 h ahead: expires at its start
+# under 24 h ahead: expires at its start. The start is chosen from the clock (day + 1 at 10:00 is MORE than 24 h ahead
+# when the suite runs before 08:00 UTC: CI run 50938149650 at 00:46Z), always 2-14 h ahead, inside the coach's 08:00-22:00
+SOON="(case when extract(hour from now() at time zone 'Asia/Beirut') < 8 then (now() at time zone 'Asia/Beirut')::date + time '10:00'
+            when extract(hour from now() at time zone 'Asia/Beirut') < 20 then date_trunc('hour', now() at time zone 'Asia/Beirut') + interval '2 hours'
+            else (now() at time zone 'Asia/Beirut')::date + 1 + time '10:00' end) at time zone 'Asia/Beirut'"
+P12s=$(mk p12s); R12s=$(req "$P12s" "$C" "$O" "$SOON")
 EXS=$(db "select expires_at = lower(during) from lesson_requests where id = '$R12s'")
 db "update lesson_requests set expires_at = now() - interval '1 minute' where id = '$R12'" >/dev/null
 RD=$(as "$P12" "select status from my_lesson_requests() where id = '$R12'")
