@@ -75,3 +75,19 @@ allowed	allowed	variant	k0s emmak	digit for a letter: never mapped (Arabizi), so
 allowed	blocked	variant	fu​ck you	zero-width space inside a word: removed by the normalisation
 allowed	blocked	variant	كس‌ امك	zero-width non-joiner: removed by the normalisation
 allowed	allowed	variant	k.o.s emmak	punctuation between letters: not caught (conservative: no letter-gluing); reporting is the safeguard
+allowed	allowed	ar-everyday	عرض جديد على الملاعب هالأسبوع	عرض (offer) is not عرص: different letter
+allowed	allowed	ar-name	خولة جايي معنا	the name Khawla: a whole word of its own, also after ة→ه
+allowed	allowed	ar-name	سلّم على عائلة الخولي	the surname al-Khouli
+allowed	allowed	ar-everyday	بدنا كسكس بعد الماتش	couscous: the term كس is matched as a whole word only
+allowed	allowed	ar-name	ايرين وطوني جايين	the name Irene is not the term ايري
+allowed	allowed	ar-name	نيكي رح يلعب معنا	the name Nicky is not the term نيكك
+allowed	allowed	ar-everyday	رحنا على شرم الشيخ الصيف	Sharm el-Sheikh
+allowed	allowed	sports	الكابتن كسب الإرسال	كسب (won): not كس
+allowed	allowed	normalisation-risk	كأسك يا بطل	your cup: أ→ا gives كاسك, not the term كسك
+allowed	allowed	ar-everyday	المكسيك ربحت المباراة	Mexico
+allowed	allowed	en	Niger and Nigeria play tonight	country names are not the slurs
+allowed	allowed	en	grape juice after the match	rape is matched as a whole word only
+allowed	allowed	fr-es	on a eu une dispute sur le score	pute is matched as a whole word only
+blocked	blocked	normalisation-risk	المدير خول المدرب يغيّر الملعب	LIMITATION for Paul: written WITHOUT the shadda (the usual way of typing), خول (authorised) is the same letters as the term and is refused. Allowing it means removing the term خول from the list
+blocked	blocked	arabizi	Ayr United won 2-0	LIMITATION for Paul: the Scottish town Ayr is the Arabizi term ayr (rare in Lebanon; reporting is not needed, the sender just rephrases)
+blocked	blocked	banter	بقتلك بالماتش بكرا	DECIDED (recommended default, 22 Dec): threats are blocked also as sports trash talk
