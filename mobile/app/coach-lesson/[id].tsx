@@ -53,7 +53,7 @@ export default function LessonDetail() {
   };
   return (
     <KeyboardAware>
-    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="lesson-detail"
+    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="lesson-detail"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: l.kind === "group" ? "Group lesson" : "Lesson" }} />
       <Card>

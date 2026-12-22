@@ -94,7 +94,7 @@ function Editor({ rules, onSaved }: { rules: PriceRule[]; onSaved: () => Promise
     : void save();
   return (
     <KeyboardAware>
-    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-prices">
+    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-prices">
       <SectionTitle>Now</SectionTitle>
       <Card style={{ padding: 0 }}>
         {rules.length === 0 ? <View style={{ padding: space.lg }}><Text variant="secondary" testID="prices-none">No prices yet. Players can't book until every opening hour has a price.</Text></View>

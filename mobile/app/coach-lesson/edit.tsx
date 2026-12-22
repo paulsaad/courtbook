@@ -96,7 +96,7 @@ function Form({ lesson, date, client }: { lesson: import("../../lib/coach/contra
 
   return (
     <KeyboardAware>
-    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="lesson-edit">
+    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="lesson-edit">
       <Stack.Screen options={{ title: lesson ? "Change lesson" : "New lesson" }} />
       <Group>
         <View style={{ flexDirection: "row", gap: space.sm }}>

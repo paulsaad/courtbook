@@ -142,7 +142,7 @@ function PostGameScreen() {
   return page(
     <KeyboardAware>
       {nameGate.sheet}
-      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="post-game">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="post-game">
         {usable.length > 0 || booking ? (
           <Field label="Court" hint={booking ? "Club, sport and time come from your booking." : null}>
             <ChoiceRow title="No booking, choose a time" detail="Arrange the court yourself" selected={!d.bookingId}

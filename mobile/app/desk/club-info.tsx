@@ -88,7 +88,7 @@ function Editor({ p, onSaved }: { p: ClubProfile; onSaved: () => Promise<void> }
   const whole = (t: string) => (/^\d{1,4}$/.test(t) ? Number(t) : NaN);
   return (
     <KeyboardAware>
-    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-club-info">
+    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-club-info">
       <Card><Row label={p.name} detail="Club name, as verified by MatchSlot. To change it, contact MatchSlot." last /></Card>
 
       <SectionTitle>About the club</SectionTitle>

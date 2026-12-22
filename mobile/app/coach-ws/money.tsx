@@ -33,7 +33,7 @@ export default function Money() {
   const max = Math.max(1, ...(rev.data?.by_day ?? []).map((d) => d.earned_cents));
   return (
     <KeyboardAware>
-    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="coach-money"
+    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="coach-money"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: "Money" }} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>

@@ -36,7 +36,7 @@ export default function ClientDetail() {
   };
   return (
     <KeyboardAware>
-    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="client-detail">
+    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="client-detail">
       <Stack.Screen options={{ title: c.name }} />
       {edit ? (
         <Group>

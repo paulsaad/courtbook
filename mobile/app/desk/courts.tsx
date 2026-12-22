@@ -47,7 +47,7 @@ function Courts() {
   const list = courts.data.value;
   return (
     <KeyboardAware>
-    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-courts">
+    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-courts">
       <SectionTitle>{`Courts (${list.filter((k) => k.active).length} in service)`}</SectionTitle>
       <Card style={{ padding: 0 }}>
         {list.length === 0 ? <View style={{ padding: space.lg }}><Text variant="secondary">No courts yet. Add the first one below.</Text></View> : list.map((k, i) => (
