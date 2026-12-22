@@ -387,7 +387,12 @@ export function ClubCard({ club, date, sport, cover, logo = null, userId = null,
   // honest as "from" when no sport is chosen; with a sport, the exact prices are on the club screen.
   const from = sport ? null : club.priceFrom;
   // Only courts with at least one free start that day come back, so this counts free courts.
-  const courts = `${club.courtCount} ${sport ? `${sportLabel(sport).toLowerCase()} ` : ""}${club.courtCount === 1 ? "court" : "courts"} free`;
+  // whole sentences per case, so each has its own Arabic (a sentence assembled from "court"/"courts" fragments can't be
+  // translated: the website and the app refuse a result that still holds English)
+  const label = sport ? sportLabel(sport).toLowerCase() : "";
+  const courts = club.courtCount === 1
+    ? (sport ? `1 ${label} court free` : "1 court free")
+    : (sport ? `${club.courtCount} ${label} courts free` : `${club.courtCount} courts free`);
   const more = club.startCount === null ? null : (club.startCount ?? club.starts.length) - shown.length;
   return (
     <View style={styles.card}>

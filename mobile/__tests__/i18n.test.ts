@@ -17,6 +17,9 @@ const AR = {
   "December": "كانون الأول",
   "Today": "اليوم",
   "{0} · {1}": "should never be used: no words of its own",
+  "{0} {1}{2} free": "{0} {1}{2} متاحة",
+  "{0} {1} courts free": "{0} ملاعب {1} متاحة",
+  "Call {0}": "اتصل بـ{0}",
 };
 
 describe("lookup", () => {
@@ -45,6 +48,17 @@ describe("lookup", () => {
   });
   it("a template with no words of its own is never used (it would capture anything)", () => {
     expect(t.translate("Rana · Padel")).toBe("Rana · Padel");
+  });
+  it("a pattern that matched English it was not written for is refused (Main's case: 'Independent, and free')", () => {
+    expect(t.translate("Independent, and free")).toBe("Independent, and free");
+    expect(t.translate("3 courts free")).toBe("3 courts free");   // 'courts' is an English word left in the result
+  });
+  it("a lower-case sport name in a gap is found by its capitalised entry ('3 padel courts free')", () => {
+    expect(t.translate("3 padel courts free")).toBe("3 ملاعب بادل متاحة");
+  });
+  it("an isolated phone number or e-mail inside a gap is not taken for English", () => {
+    expect(t.translate("Call \u2066+961 3 123 456\u2069")).toBe("اتصل بـ\u2066+961 3 123 456\u2069");
+    expect(t.translate("Call \u2066rana@example.com\u2069")).toBe("اتصل بـ\u2066rana@example.com\u2069");
   });
   it("numbers, symbols and empty text are returned as they are", () => {
     expect(t.translate("12:30")).toBe("12:30");

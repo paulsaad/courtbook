@@ -78,7 +78,9 @@ export function makeTranslator(cat: Catalogue) {
     if (!ar) continue;
     if (/\{\d+\}/.test(en)) {
       const literal = en.replace(/\{\d+\}/g, "");
-      if (!/[A-Za-z]{2}/.test(literal)) continue;   // "{0} · {1}" alone would capture anything
+      // a pattern needs a word of its own (4+ letters): "{0} · {1}" or "{0} {1}{2} on" would capture anything
+      // (rule shared with the website, Main 22 Dec)
+      if (!/[A-Za-z]{4}/.test(literal)) continue;
       const order: string[] = [];
       // plain numbered groups (no named groups: kept to the oldest regular-expression features every engine has)
       const src = en.split(/(\{\d+\})/).map((p) => {
@@ -115,7 +117,12 @@ export function makeTranslator(cat: Catalogue) {
         const g: Record<string, string> = {};
         p.order.forEach((n, k) => { g[n] = m[k + 1] ?? ""; });
         // a gap's own words are translated when they are a whole entry (a day name, a sport, a status)
-        out = p.ar.replace(/\{(\d+)\}/g, (_, i: string) => { const v = g[i] ?? ""; return word(v.trim()) ?? calendar(v) ?? v; });
+        const filled = p.ar.replace(/\{(\d+)\}/g, (_, i: string) => { const v = g[i] ?? ""; const w = v.trim(); return word(w) ?? word(w.charAt(0).toUpperCase() + w.slice(1)) ?? calendar(v) ?? v; });
+        // a result that still holds an English word (3+ lower-case letters, outside isolated phone/e-mail/address
+        // runs) means the pattern matched English it was not written for ("Independent, and free" →
+        // "Independent, and متاحة"): refused, the next pattern or the English is used (rule shared with the website)
+        if (/\b[a-z]{3,}\b/.test(filled.replace(/\u2066[^\u2069]*\u2069/g, ""))) continue;
+        out = filled;
         break;
       }
     }
