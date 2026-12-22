@@ -107,7 +107,8 @@ control_sql() {   # journey, SQL that opens a hole in the scratch database, patt
   echo "== CONTROL $1: $2"
   out=$(ROUTE_DAY=9 node "supabase/tests/web_e2e/$1.mjs" 2>&1); crc=$?
   echo "$out" | grep -E "^(FAIL|summary)" | head -4
-  if [ $crc != 0 ] && echo "$out" | grep -qE "^FAIL $3"; then echo "CONTROL $1: caught"; else echo "CONTROL $1 NOT CAUGHT"; exit 1; fi
+  if [ $crc != 0 ] && echo "$out" | grep -qE "^FAIL $3"; then echo "CONTROL $1: caught"
+  else echo "CONTROL $1 NOT CAUGHT (exit $crc); the journey's last lines:"; echo "$out" | tail -15 | sed 's/^/     /'; exit 1; fi
 }
 if [ "${WITH_CONTROL:-}" = 1 ]; then
   # a privilege change: another player becomes an admin (as a broken profile update would allow): the matrix must see it
