@@ -79,6 +79,21 @@ TB=$(q "with s as (select ((((now() at time zone 'Asia/Beirut')::date + 3) + mak
   insert into bookings (club_id, court_id, player_id, status, source, start_at, end_at, price_usd, fee_usd, created_by)
   select '$CL', '$CT', '11111111-2222-4333-8444-555555555555', 'confirmed', 'app', s.t, s.t + interval '60 minutes', 40, 0, '11111111-2222-4333-8444-555555555555' from s returning id" 2>&1 | head -1)
 run refresh "$RF"; ok "S7 a tester holds a slot the refresh wanted: skipped, the tester's booking untouched, the day refilled elsewhere" $(has "refresh: done and verified" && grep -q "slots skipped" "$TMP/last.out" && [ "$(q "select status from bookings where id = '$TB'")" = confirmed ] && [ "$(q "select count(*) from bookings where club_id = '$CL' and source = 'staff' and (start_at at time zone 'Asia/Beirut')::date = (now() at time zone 'Asia/Beirut')::date + 3")" -ge 2 ] && echo 0 || echo 1)
+# 20 Dec: post_match allows ten upcoming games per organizer. Five test players at that limit (filler games three weeks
+# out), one club's test games gone: the refresh gives all four to the one player with room. Then all six at the limit:
+# the four games are skipped (the rest of the refresh stands) and verify reports the club short of games.
+ZG=$(q "select id from clubs where slug = 'ct-zgharta-five'")
+fill() { q "insert into matches (club_id, sport, organizer_id, start_at, end_at, players_needed, join_mode, note)
+  select '$ZG', 'football', p::uuid, now() + interval '21 days' + g * interval '2 hours', now() + interval '21 days' + g * interval '2 hours' + interval '90 minutes', 3, 'open', 'ct-fill'
+  from unnest(string_to_array('$1', ' ')) p, generate_series(1, 10) g
+  where g > (select count(*) from matches x where x.organizer_id = p::uuid and x.status <> 'cancelled' and x.start_at > now())" >/dev/null; }
+regame() { q "update matches set status = 'cancelled' where club_id = '$CL' and coalesce(note, '') <> 'ct-fill' and start_at > now() and status <> 'cancelled'" >/dev/null; }
+P='c0940000-0000-4000-8000-0000000000'
+regame; fill "${P}09 ${P}10 ${P}11 ${P}13 ${P}14"
+run refresh "$RF"; ok "S7b five test players at the ten-game limit: the refresh gives the four new games to the sixth" $(has "refresh: done and verified" && has "4 games posted, 0 games skipped" && [ "$(q "select count(distinct organizer_id) || '/' || min(organizer_id::text) from matches where club_id = '$CL' and start_at > now() and status <> 'cancelled' and coalesce(note, '') <> 'ct-fill'")" = "1/${P}12" ] && echo 0 || echo 1)
+regame; fill "${P}12"
+run refresh "$RF"; ok "S7c all six at the limit: the games are skipped (not the refresh), and verify says so (check 8), the tester's booking untouched" $(has "0 games posted, 4 games skipped" && has "verify FAILED: 8 " && has "refreshed, but verify failed" && [ "$(q "select status from bookings where id = '$TB'")" = confirmed ] && echo 0 || echo 1)
+q "update matches set status = 'cancelled' where note = 'ct-fill'" >/dev/null; run refresh "$RF"
 q "insert into auth.sessions (user_id) values ('c0940000-0000-4000-8000-000000000001'), ('c0940000-0000-4000-8000-000000000009')" >/dev/null
 run check; ok "S8 check: 6 clubs live, 14 sign-ins, 2 sessions, 1 tester booking" $(has "closed-test clubs live: 6, sign-ins: 14 (confirmed, no phone: 14, ever signed in: 0, profiles: 14, staff rows: 12, coach rows: 6), profiles already using a tester number +91 00000 000NN: 0, open sessions: 2, upcoming tester bookings: 1" && echo 0 || echo 1)
 ok "S8b check shows what the refresh made: walk-ins, open games, six listed coaches" $(grep -Eq "upcoming walk-ins: [1-9][0-9]*, last walk-in day: [0-9]{4}-[0-9]{2}-[0-9]{2}, upcoming open games: [1-9][0-9]*, listed test coaches: 6" "$TMP/last.out" && echo 0 || echo 1)
