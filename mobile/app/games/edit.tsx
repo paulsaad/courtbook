@@ -81,7 +81,7 @@ function EditGameScreen() {
 
   return page(
     <KeyboardAware>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="edit-game">
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="edit-game">
         <Text variant="secondary" testID="edit-summary">{(() => { const w = gameWhen(d.start_at, d.end_at, d.club_timezone ?? undefined); return [sportLabel(d.sport), w.day, w.time, d.club_name].filter(Boolean).join(" · "); })()}</Text>
         <Field label="Players needed" hint={lim.minPlayers > 1 ? `Not counting you. ${d.joined} already in, so at least ${lim.minPlayers}.` : "Not counting you."}>
           <Stepper value={e.playersNeeded} min={lim.minPlayers} max={MAX_PLAYERS} onChange={(n) => set({ playersNeeded: n })} label="Players needed" unit={playersUnit} testID="players" />

@@ -51,7 +51,7 @@ export default function CoachProfile() {
   const c = me.data;
   return (
     <KeyboardAware>
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="coach-profile">
+    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="coach-profile">
       <Stack.Screen options={{ title: "Profile" }} />
       {c ? (
         <Card>

@@ -11,12 +11,12 @@ export function Field({ label, hint, ...p }: TextInputProps & { label: string; h
     <View style={{ gap: space.xs }}>
       <Text variant="label" maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
       {hint ? <Text variant="caption">{hint}</Text> : null}
-      <TextInput accessibilityLabel={label} placeholderTextColor={color.muted} style={[st.input, p.multiline && st.multi]} maxFontSizeMultiplier={MAX_FONT_SCALE} {...p} />
+      <TextInput accessibilityLabel={tr(label)} placeholderTextColor={color.muted} style={[st.input, p.multiline && st.multi]} maxFontSizeMultiplier={MAX_FONT_SCALE} {...p} />
     </View>
   );
 }
 export function TimeField({ label, value, onChange, testID }: { label: string; value: string; onChange: (v: string) => void; testID?: string }) {
-  return <TextInput value={value} onChangeText={(t) => onChange(t.replace(/[^\d:]/g, "").slice(0, 5))} placeholder={tr("HH:MM")} accessibilityLabel={label}
+  return <TextInput value={value} onChangeText={(t) => onChange(t.replace(/[^\d:]/g, "").slice(0, 5))} placeholder={tr("HH:MM")} accessibilityLabel={tr(label)}
     keyboardType="numbers-and-punctuation" style={st.time} placeholderTextColor={color.muted} maxLength={5} testID={testID} />;
 }
 /** The answer of the last save, in words: what the server said, or that it was saved. */

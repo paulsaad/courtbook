@@ -40,7 +40,7 @@ function Settings() {
   const { club: c, courts } = info.data.value;
   return (
     <KeyboardAware>
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-settings">
+    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-settings">
       {d.useSample ? <SampleBanner /> : null}
       {manager ? (
         <>

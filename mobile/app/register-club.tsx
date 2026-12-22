@@ -114,7 +114,7 @@ function Fields({ userId, start, reloaded, onConflict, onSaved }: {
 
   return (
     <KeyboardAware>
-      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" testID="register-club">
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" testID="register-club">
         {reloaded ? (
           <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={s.notice} accessibilityRole="alert" testID="reg-reloaded">
             This application was changed on another device. The latest version is shown below: check it and save again.

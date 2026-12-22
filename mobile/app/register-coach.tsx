@@ -106,7 +106,7 @@ function Editor({ uid, start, coach }: { uid: string; start: CoachApplication | 
 
   return (
     <KeyboardAware>
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="register-coach">
+    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="register-coach">
       <Stack.Screen options={{ title: approved ? "My coach profile" : a ? "Your coach application" : "Become a coach" }} />
       {a || approved ? (
         <Card>

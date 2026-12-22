@@ -40,7 +40,7 @@ export default function Clients() {
   };
   return (
     <KeyboardAware>
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="coach-clients"
+    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="coach-clients"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       <Stack.Screen options={{ title: "Clients" }} />
       <Field label="Search by name or phone" value={q} onChangeText={setQ} autoCorrect={false} testID="clients-search" />

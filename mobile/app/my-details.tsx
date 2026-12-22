@@ -82,7 +82,7 @@ function MyDetailsScreen() {
 
   return page(
     <KeyboardAware>
-      <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text variant="secondary">
           {forBooking
             ? ask.length === 2 ? "The club needs your name and a number to reach you about this booking. We ask once." : ask[0] === "name" ? "The club needs your name for this booking. We ask once." : "The club needs a number to reach you about this booking. We ask once."
