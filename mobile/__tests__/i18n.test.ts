@@ -159,3 +159,21 @@ describe("left-to-right values inside Arabic", () => {
     expect(ltr(null)).toBeNull();
   });
 });
+
+describe("the website's pattern rules, on the app's own catalogue (Main 5bfee1ae, 22 Dec)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const real = makeTranslator(require("../lib/i18n/ar.json") as Record<string, string>);
+  it("a pattern opening with two gaps never takes part of a sentence alone ('Add حجزPadel 1')", () => {
+    expect(real.translate("Add booking Padel 1 08:00")).not.toMatch(/[\u0600-\u06FF]/);
+    expect(real.translate("Show courts")).not.toMatch(/[\u0600-\u06FF]/);
+  });
+  it("a one-word pattern or an opening gap ends Arabic or a plain value, never half a sentence", () => {
+    for (const s of ["‹ Find a game", "+ New lesson", "Padel, Wednesday 30 December, 09:00, 3 spots left"]) expect(real.translate(s)).toBe(s);
+  });
+  it("still: fragments in gaps, whole plural sentences, isolated values, dates inside a list of values", () => {
+    expect(real.translate("Withdrawn by Rana")).toBe("مسحوبة بواسطة Rana");
+    expect(real.translate("3 courts free")).toBe("3 ملاعب متاحة");
+    expect(real.translate("Batroun Club, Padel 1, Wed 30 Dec, 09:00–10:00")).toBe("Batroun Club, Padel 1, الأربعاء 30 كانون الأول, 09:00–10:00");
+    expect(real.translate("Independent, and free")).toBe("Independent, and free");
+  });
+});

@@ -10,6 +10,7 @@ import { useSession } from "../session";
 import { supabase } from "../supabase";
 import { connectivity } from "../connectivityLive";
 import { refreshCounts } from "../activity";
+import { tr } from "../i18n";
 import { nativePush, notifications } from "./native";
 import { parseProofPush, parsePush } from "./payload";
 import { handleTap } from "./taps";
@@ -188,7 +189,7 @@ function PushRootOn(): null {
     const n = notifications();
     if (!n || !nativePush.available()) return;
     void device.retryPendingForget();
-    if (Platform.OS === "android") for (const c of ANDROID_CHANNELS) void n.setNotificationChannelAsync(c.id, { name: c.name, description: c.description, importance: n.AndroidImportance.HIGH, showBadge: true }).catch(() => {});
+    if (Platform.OS === "android") for (const c of ANDROID_CHANNELS) void n.setNotificationChannelAsync(c.id, { name: tr(c.name), description: tr(c.description), importance: n.AndroidImportance.HIGH, showBadge: true }).catch(() => {});
     n.setNotificationHandler({
       handleNotification: async (notice) => {
         const show = onForeground(notice.request.content.data, meRef.current, () => refreshCounts(qc));
