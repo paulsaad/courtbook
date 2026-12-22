@@ -6,7 +6,7 @@
 
 | Item | Value |
 |---|---|
-| Candidate | `prep/097-staging-candidate-2` **`10f2ce30`**: Aux's `aux/097-staging-ota` through `b81af4fa`, plus Main's website Arabic (`b8916f82`, `10f2ce30`) |
+| Candidate | `prep/097-staging-candidate-2` **`75110714`** (= `10f2ce30` + two test-only fixes; all guards green, run 50939913555): Aux's `aux/097-staging-ota` through `b81af4fa`, plus Main's website Arabic (`b8916f82`, `10f2ce30`) |
 | Database stage | **s14** = s13 (0162) + `0163_lesson_requests.sql` sha256 `4d6c32f5…` + `0164_admin_phone_access.sql` `911445f8…` + `0165_s14_internal_helper_grants.sql` `f8cd8cbf…` |
 | Manifest | `docs/club/090/backend-manifest-0163.json` (phrases, pre/postchecks); schema after a local build **`31b13cd56e6efdff22d4b14048e08498`** |
 | Client functions | **332** (s13 326 + 5 lesson-request calls + `admin_player_contact`) |
@@ -14,7 +14,7 @@
 | Website compatibility | stage-compat at 0165: staging website `4f807928` 0/0/0/0/0; candidate website 0/0/0/0/0 |
 | Mobile compatibility | stage-compat at 0165: **c5 `bc699b09` 0/0/0/0/0**; candidate app 0/0/0/0/0. c5 never calls the request functions and never reads another account's profile |
 | Native build requirements | builds 6/7 from the candidate (Aux's N1–N11: camera, Arabic-ready native layer, iOS permission texts). **Not OTA-compatible with builds 4/5** (option A, Paul) |
-| Release guards | green on the candidate lineage (`136c5ede`, `ac950b76`): mobile `checks` + `localdb`, web, stage-s14 (with its controls), database-regression, browser-journeys, stage-compat, backup-dump. CI for `10f2ce30` was dispatched at the time of writing |
+| Release guards | green on the candidate lineage (`136c5ede`, `ac950b76`): mobile `checks` + `localdb`, web, stage-s14 (with its controls), database-regression, browser-journeys, stage-compat, backup-dump. all green on `75110714` |
 
 ## B. Database execution sequence for s14 on staging (each step on Paul's authorization)
 
