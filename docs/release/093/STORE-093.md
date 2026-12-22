@@ -20,7 +20,7 @@ The Home tile defect noted in §6a ("Coaches at the clubs…") is already fixed 
 
 **For the later production listing (not for the closed test), the listing must change when these ship:**
 - **Player lesson requests:** "request a lesson from a coach; the coach confirms; you pay the coach directly".
-- **Notifications:** generic texts only; the Data safety and App Privacy answers already cover push tokens.
+- **Notifications:** generic texts only; re-check the Data safety and App Privacy answers for the push token (device ID) before that listing.
 - **Arabic:** once Paul approves it for production, add an Arabic store listing translation and mention "English and Arabic".
 
 Until then, the claims check stays: no online payments, no subscriptions, no Arabic, no notifications, no user counts.
