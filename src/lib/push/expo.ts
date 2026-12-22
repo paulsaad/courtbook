@@ -12,6 +12,8 @@
  */
 export const EXPO_SEND_URL = "https://exp.host/--/api/v2/push/send";
 export const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
+import { PUSH_TEXTS_AR } from "../i18n/serverText";
+
 export const EXPO_BATCH = 100;          // Expo: at most 100 messages per request
 export const EXPO_RECEIPT_BATCH = 1000; // Expo: at most 1000 ids per receipts request
 
@@ -19,6 +21,8 @@ export const EXPO_RECEIPT_BATCH = 1000; // Expo: at most 1000 ids per receipts r
 export type Claimed = {
   job_id: number; token: string; platform: "ios" | "android"; title: string | null; body: string | null;
   data: Record<string, unknown>; ttl: number; collapse: string | null; badge: number | null;
+  /** draft 0169: set by the sender only when this server offers Arabic and the person chose it; never from the claim */
+  language?: "ar" | null;
 };
 export type JobResult = { job: number; ok: true; ticket: string } | { job: number; ok: false; error: string; transient: boolean };
 
@@ -65,6 +69,8 @@ export function toExpoMessage(c: Claimed): Record<string, unknown> {
       if (!channel) throw new Error("push_text_refused");
       m.channelId = channel;
     }
+    // the text is checked and the channel chosen on the English text above; only then is it shown in Arabic
+    if (c.language === "ar" && PUSH_TEXTS_AR[c.body as string]) m.body = PUSH_TEXTS_AR[c.body as string];
   } else if (c.platform === "ios" && typeof c.badge === "number") {
     m.badge = c.badge;
   }

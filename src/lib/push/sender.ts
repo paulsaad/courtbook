@@ -49,7 +49,7 @@ function parseClaimed(data: unknown): Claimed[] | null {
 }
 
 export async function runPushSender(db: PushDb, post: Post, report: PushReport,
-                                    opts: { budgetMs?: number; maxBatches?: number; expoTimeoutMs?: number; now?: () => number } = {}): Promise<PushRun> {
+                                    opts: { budgetMs?: number; maxBatches?: number; expoTimeoutMs?: number; now?: () => number; arabic?: boolean } = {}): Promise<PushRun> {
   const now = opts.now ?? Date.now;
   const until = now() + (opts.budgetMs ?? 40_000);
   const run: PushRun = { prepared: null, claimed: 0, sent: 0, retrying: 0, failed: 0, receipts: 0, maintenance: false };
@@ -67,6 +67,14 @@ export async function runPushSender(db: PushDb, post: Post, report: PushReport,
     if (!jobs) { await report("pushRunFailed", "bad_claim"); break; }
     if (jobs.length === 0) break;
     run.claimed += jobs.length;
+    // draft 0169: who chose Arabic, asked only where this server offers it (opts.arabic); a failure leaves English
+    if (opts.arabic) {
+      try {
+        const l = await db.rpc("push_languages", { p_tokens: [...new Set(jobs.map((j) => j.token))] });
+        const ar = new Set(l.error ? [] : ((l.data ?? []) as { token: unknown; language: unknown }[]).filter((r) => r.language === "ar").map((r) => r.token));
+        for (const j of jobs) if (ar.has(j.token)) j.language = "ar";
+      } catch { /* English */ }
+    }
     const results: JobResult[] = await sendBatch(post, jobs, opts.expoTimeoutMs ?? 10_000);
     for (const r of results) {
       if (r.ok) run.sent++;

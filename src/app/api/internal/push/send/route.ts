@@ -1,3 +1,4 @@
+import { arabicOffered } from "@/lib/i18n/serverText";
 import { NextResponse } from "next/server";
 import { bearerMatches } from "@/lib/deletion/request";
 import { tickTokenMatches } from "@/lib/push/tickToken";
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
   };
   let failures = 0;
   try {
-    const run = await runPushSender(db as unknown as PushDb, post, (key, code) => { if (key === "pushRunFailed") failures++; return report(key, "push", { code }); });
+    const run = await runPushSender(db as unknown as PushDb, post, (key, code) => { if (key === "pushRunFailed") failures++; return report(key, "push", { code }); }, { arabic: arabicOffered() });
     await finishPushCheckIn(checkIn, runHealthy(run, failures), startedAt);
     return NextResponse.json(run);
   } catch (e) {
