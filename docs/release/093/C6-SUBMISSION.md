@@ -80,3 +80,39 @@ Expected: "Submitted your app to Apple App Store Connect!". After ≈ 10–15 mi
 - External testers only after your session passes: fill Test Information (What to Test from STORE-093 §2, feedback e-mail, privacy URL, §8 sign-in) → **Submit for Beta App Review**.
 - **Never** "Submit for Review" on the App Store tab with this build.
 - Finish with `npx eas-cli@latest logout`.
+
+## 5. Focused store-install acceptance (WS4): about 20 minutes per phone
+This is only what changed since the accepted phone sessions: a store-installed c6 binary, under the real app identity and signing. The full DEVICE-ACCEPTANCE-093 campaign is **not** repeated. Use the "(test)" clubs only.
+
+**Galaxy A17 (from the internal-testing join link)**
+| # | Do | Expected |
+|---|---|---|
+| S1 | Install from the join link; open; Play Store → MatchSlot → About this app | name **MatchSlot**, the MatchSlot icon, version 0.9.0. If MatchSlot Staging is also installed, both coexist (different apps) |
+| S2 | Watch the first minute | no notification permission prompt, now or later |
+| S3 | Courts | the "(test)" clubs are listed. That is the staging data, so this proves the staging environment. No real club with live bookings |
+| S4 | Profile → Sign in → **Continue with Google** | back in MatchSlot, signed in; never an "Unmatched Route" screen |
+| S5 | Sign out → **Email me a code** (throwaway address) → code | signed in; 18+ question and rules for a new account |
+| S6 | A "(test)" club → Book → a free time → Reserve → Bookings → **Cancel booking** | confirmed, listed, cancelled; the time is free again |
+| S7 | Games → a game at a "(test)" club → open its chat → send "c6 test" | the message appears once |
+| S8 | Profile → Add photo → choose → crop → Use photo; then **Take a photo** once | saved and shown; the camera permission is asked only now, with the approved text |
+| S9 | Profile → bottom links: Privacy policy, Deleting your account | `matchslot.app` pages, dated 22 December 2026, no "draft" |
+| S10 | Close from recent apps, reopen | still signed in; photo as left; still no notification |
+
+**iPhone 11 (TestFlight internal)**
+| # | Do | Expected |
+|---|---|---|
+| T1 | TestFlight → MatchSlot → Install; open | **MatchSlot** 0.9.0 (1) |
+| T2 | First minute | no notification prompt |
+| T3 | Courts | "(test)" clubs (staging) |
+| T4 | **Sign in with Apple** | signed in |
+| T5 | Sign out → **Continue with Google** | back in MatchSlot (not Safari, not MatchSlot Staging), signed in |
+| T6 | Reserve and cancel at a "(test)" club | as S6 |
+| T7 | A game → chat → send a message | as S7 |
+| T8 | Add a recent camera photo (HEIC) → crop → Use photo; then Take a photo once | upright and saved; camera asked only now |
+| T9 | Close and reopen | still signed in; no notification |
+
+**Pass rule:**
+- Every Android row passes before promoting to closed testing.
+- Every iPhone row passes before external TestFlight testers.
+
+Report a failure with the row number and a screenshot. Nothing gets fixed on the phone side by hand.
