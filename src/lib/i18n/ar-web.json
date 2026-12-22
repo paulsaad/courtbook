@@ -661,6 +661,8 @@
  "The coach confirms or declines within 24 hours (before the lesson at the latest). Individual lessons only. Nothing is paid in MatchSlot.": "يؤكّد المدرّب أو يرفض خلال 24 ساعة (وقبل الدرس كحدّ أقصى). الدروس الفردية فقط. لا يُدفع شيء في MatchSlot.",
  "The court booking for this game was cancelled, so joining is paused. Your players stay in the game.": "أُلغي حجز الملعب لهذه المباراة، لذلك توقّف الانضمام مؤقتًا. يبقى لاعبوك في المباراة.",
  "The court booking for this game was cancelled. Joining is paused until the organiser decides.": "أُلغي حجز الملعب لهذه المباراة. توقّف الانضمام إلى أن يقرّر المنظّم.",
+ "The court booking for your lesson was cancelled; the lesson is kept: {0}": "أُلغي حجز الملعب الخاص بدرسك؛ ويبقى الدرس: {0}",
+ "The court booking for your lesson was moved and no longer covers it; the lesson is kept: {0}": "نُقل حجز الملعب الخاص بدرسك ولم يعد يغطيه؛ ويبقى الدرس: {0}",
  "The exact map point is what players' Directions and “Near me” use, and a club needs it to be published. Paste the Google Maps link of the entrance (long form, with the numbers) and the point fills in.": "النقطة الدقيقة على الخريطة هي ما تستخدمه «الاتجاهات» و«بالقرب مني» لدى اللاعبين، ويحتاج النادي إليها ليُنشر. الصق رابط Google Maps للمدخل (الشكل الطويل، مع الأرقام) فتُملأ النقطة.",
  "The linked court booking stays: the new time must be inside it.": "يبقى حجز الملعب المرتبط: يجب أن يكون الوقت الجديد ضمنه.",
  "The organiser cancelled this game.": "ألغى المنظّم هذه المباراة.",
