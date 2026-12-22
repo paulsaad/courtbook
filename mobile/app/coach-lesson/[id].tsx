@@ -1,4 +1,4 @@
-import { DISPLAY_LOCALE } from "../../lib/i18n";
+import { DISPLAY_LOCALE, isArabic, tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
@@ -71,7 +71,7 @@ export default function LessonDetail() {
             <Text variant="label" onPress={() => router.push({ pathname: "/coach-client/[id]", params: { id: p.client_id } })}>{p.name}</Text>
             <Text testID={`pay-state-${p.client_id}`} style={{ color: owed(p) ? color.danger : color.cedarDeep }}>{owed(p) ? `${usd(owed(p))} unpaid` : "Paid"}</Text>
           </View>
-          <Text variant="caption">Price {usd(p.price_cents)} · paid {usd(p.paid_cents)}{p.method ? ` (${p.method})` : ""}</Text>
+          <Text variant="caption">Price {usd(p.price_cents)} · paid {usd(p.paid_cents)}{p.method ? ` (${isArabic ? tr(p.method[0].toUpperCase() + p.method.slice(1)) : p.method})` : ""}</Text>
           {!cancelled ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
             <>
               <Chip role="radio" label="Came" selected={p.attended === true} onPress={() => void act(`att-${p.client_id}`, () => setAttendance(p.id, true), "Attendance saved.")} testID={`att-yes-${p.client_id}`} />

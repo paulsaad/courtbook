@@ -174,7 +174,7 @@ function CoachDetails({ id }: { id: string }) {
         <Text variant="heading">Lessons</Text>
         {offers.data.map((o) => (
           <View key={o.id} style={styles.dayRow}>
-            <Text style={{ flex: 1 }}>{o.kind === "group" ? `Group (up to ${o.capacity})` : "Individual"} · {nameOf(o.sport, sports)} · {o.minutes} min</Text>
+            <Text style={{ flex: 1 }}>{o.kind === "group" ? `Group (up to ${o.capacity})` : "Individual"} · {nameOf(o.sport, sports)} · {`${o.minutes} min`}</Text>
             <Text style={styles.price}>{usd(o.price_cents)}</Text>
           </View>
         ))}

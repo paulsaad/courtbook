@@ -1,4 +1,4 @@
-import { tr } from "../lib/i18n";
+import { perHour, tr } from "../lib/i18n";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
@@ -117,7 +117,7 @@ function ClubPreview({ club: c, date, sport, sportName, onClose, maxHeight, onLa
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="strong">{c.name}</Text>
           <Text variant="secondary">{[dist?.text, c.town, sports].filter(Boolean).join(" · ")}</Text>
-          {from !== null ? <Text variant="secondary">{`from $${from}/h`}</Text> : null}
+          {from !== null ? <Text variant="secondary">{`from ${perHour(`$${from}`)}`}</Text> : null}
           {c.isDemo ? <Text variant="caption">Demo club, not a real venue</Text> : null}
         </View>
         <CloseButton onClose={onClose} />

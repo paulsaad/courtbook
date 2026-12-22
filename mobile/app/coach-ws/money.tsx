@@ -50,7 +50,7 @@ export default function Money() {
             {/* s12: collected = every payment on this period's lessons, including lessons cancelled since */}
             <Text testID="money-paid" style={{ color: color.cedarDeep }}>Collected {usd(rev.data.paid_cents)}</Text>
             {rev.data.collected_cancelled_cents ? <Text variant="caption" testID="money-collected-cancelled">{`Includes ${usd(rev.data.collected_cancelled_cents)} from cancelled lessons or removed players`}</Text> : null}
-            <Text testID="money-unpaid" style={{ color: rev.data.unpaid_cents ? color.danger : color.ink }}>{`Still owed ${usd(rev.data.unpaid_cents)}${rev.data.unpaid_count ? ` · ${rev.data.unpaid_count} ${rev.data.unpaid_count === 1 ? "payment" : "payments"}` : ""}`}</Text>
+            <Text testID="money-unpaid" style={{ color: rev.data.unpaid_cents ? color.danger : color.ink }}>{!rev.data.unpaid_count ? `Still owed ${usd(rev.data.unpaid_cents)}` : rev.data.unpaid_count === 1 ? `Still owed ${usd(rev.data.unpaid_cents)} · 1 payment` : `Still owed ${usd(rev.data.unpaid_cents)} · ${rev.data.unpaid_count} payments`}</Text>
             <Text variant="caption">{rev.data.lessons} lesson{rev.data.lessons === 1 ? "" : "s"}, cancelled lessons not counted. Figures from MatchSlot&apos;s records of what you entered.</Text>
             {rev.data.by_day.length > 1 ? (
               <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 3, height: 90, marginTop: space.sm }} accessibilityLabel={tr("Earned by day")} testID="money-chart">

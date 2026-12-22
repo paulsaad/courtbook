@@ -177,3 +177,23 @@ describe("the website's pattern rules, on the app's own catalogue (Main 5bfee1ae
     expect(real.translate("Independent, and free")).toBe("Independent, and free");
   });
 });
+
+describe("Arabic review on the web build (23 Dec): sentences that stayed English", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const real = makeTranslator(require("../lib/i18n/ar.json") as Record<string, string>);
+  it("the coach's money summary is a whole sentence in each form", () => {
+    expect(real.translate("Still owed $165")).toBe("ما زال مستحقاً $165");
+    expect(real.translate("Still owed $165 · 1 payment")).toBe("ما زال مستحقاً $165 · دفعة واحدة");
+    expect(real.translate("Still owed $165 · 6 payments")).toBe("ما زال مستحقاً $165 · عدد الدفعات: 6");
+  });
+  it("an isolated e-mail address no longer blocks its sentence", () => {
+    expect(real.translate("Signed in as \u2066coach@courtbook.test\u2069")).toBe("مسجّل الدخول باسم \u2066coach@courtbook.test\u2069");
+    expect(real.translate("Signed in as coach@courtbook.test")).toBe("Signed in as coach@courtbook.test");   // why the address is isolated
+  });
+  it("minutes, methods and 'with' have whole entries", () => {
+    expect(real.translate("60 min")).toBe("60 دقيقة");
+    expect(real.translate("Cash")).toBe("نقداً");
+    expect(real.translate("with {0}")).toBe("مع {0}");
+    expect(real.translate("from {0}")).toBe("من {0}");
+  });
+});

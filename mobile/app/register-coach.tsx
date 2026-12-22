@@ -20,6 +20,7 @@ import {
   type CoachApplication, type CoachFields, type CoachRow, type Offering,
 } from "../lib/coach/contract";
 import { color, space } from "../lib/theme";
+import { sportName } from "../lib/days";
 
 /**
  * Become a coach (WS8, Main's s12 contract 0159): one screen. Before approval it is the application MatchSlot reviews
@@ -194,7 +195,7 @@ function CoachExtras({ coachId }: { coachId: string }) {
     <Group>
       {(offers.data ?? []).map((x) => (
         <View key={x.id} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }} testID={`coach-offer-${x.id}`}>
-          <Text>{x.kind === "group" ? `Group of up to ${x.capacity}` : "Individual"} · {x.sport} · {x.minutes} min · {usd(x.price_cents)}</Text>
+          <Text>{x.kind === "group" ? `Group of up to ${x.capacity}` : "Individual"} · {sportName(x.sport)} · {`${x.minutes} min`} · {usd(x.price_cents)}</Text>
           <Button variant="secondary" label="Remove" onPress={async () => { const r = await removeOffering(x.id!); setMsg(r.ok ? null : r.text); await refresh(); }} />
         </View>
       ))}

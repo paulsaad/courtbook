@@ -3193,5 +3193,9 @@
  "Tick the bookings that belong to the person asking. Only those are changed.": "حدّد الحجوزات التي تخصّ الشخص الذي يطلب. لن يتغيّر سواها.",
  "Tick only the bookings that belong to the person asking: two different people can have the same name or share a phone. Their name and phone are removed from the ticked bookings, with their notes. Amounts and dates stay. Not possible for a booking still ahead or with money open. Do not write the person's name anywhere in MatchSlot.": "حدّد فقط الحجوزات التي تخصّ الشخص الذي يطلب: قد يحمل شخصان مختلفان الاسم نفسه أو يتشاركان هاتفاً. يُزال اسمه وهاتفه من الحجوزات المحدّدة، مع ملاحظاتها. تبقى المبالغ والتواريخ. غير ممكن لحجز لم يأتِ موعده بعد أو عليه مبلغ غير مسوّى. لا تكتب اسم الشخص في أي مكان في MatchSlot.",
  "1 booking": "حجز واحد",
- "{0} bookings": "{0} حجوزات"
+ "{0} bookings": "{0} حجوزات",
+ "Still owed {0}": "ما زال مستحقاً {0}",
+ "Still owed {0} · 1 payment": "ما زال مستحقاً {0} · دفعة واحدة",
+ "Still owed {0} · {1} payments": "ما زال مستحقاً {0} · عدد الدفعات: {1}",
+ "Signed in as your account": "تم تسجيل الدخول بحسابك"
 }

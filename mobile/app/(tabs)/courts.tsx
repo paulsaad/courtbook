@@ -1,4 +1,4 @@
-import { tr } from "../../lib/i18n";
+import { isArabic, tr } from "../../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
@@ -405,7 +405,7 @@ export function ClubCard({ club, date, sport, cover, logo = null, userId = null,
             {/* No line limit: at the largest text sizes the full name wraps rather than being cut (F1). */}
             <Text style={styles.name}>{club.name}</Text>
             {from !== null && (
-              <Text style={styles.from}>from <Text style={styles.price}>${from}</Text>/h</Text>
+              <Text style={styles.from}>{tr("from {0}").split("{0}")[0]}<Text style={styles.price}>${from}</Text>{isArabic ? " للساعة" : "/h"}</Text>
             )}
           </View>
           <Text variant="secondary">

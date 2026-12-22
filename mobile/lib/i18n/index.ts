@@ -198,6 +198,11 @@ export function trChildren(children: ReactNode): ReactNode {
   return Children.map(children, (c) => (typeof c === "string" ? tr(c) : isValidElement(c) ? c : c));
 }
 
+/** "$30/h" in English, "$30 للساعة" in Arabic: a unit glued to a number cannot be looked up as a whole sentence. */
+export function perHour(price: string): string {
+  return isArabic ? `${price} للساعة` : `${price}/h`;
+}
+
 /**
  * Text that is always read left to right (phone numbers, e-mail addresses, web addresses, codes) is isolated in an
  * Arabic layout, so "+961 3 123 456" never shows as "961 3 123 456+" and an address never breaks around its dots.

@@ -8,6 +8,7 @@ import { Text } from "../../components/Text";
 import { Loading } from "../../components/StateView";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { deskKey, useDesk } from "../../lib/desk/context";
+import { isArabic, perHour, tr } from "../../lib/i18n";
 import { decideClubCoach, readClubCoaches, type ClubCoach, type Done } from "../../lib/desk/manage";
 import type { RpcClient } from "../../lib/desk/source";
 import { useSportName } from "../../lib/sports";
@@ -46,7 +47,7 @@ function Coaches() {
   if (!q.data?.ok) return <View style={{ padding: space.lg }}><NotYet title="Couldn't read the coaches" body={q.data?.text ?? "Check the connection and try again."} /><Button variant="secondary" label="Try again" onPress={() => void q.refetch()} /></View>;
   const list = q.data.value;
   const pending = list.filter((k) => k.status === "pending"), listed = list.filter((k) => k.status === "approved");
-  const line = (k: ClubCoach) => [k.sports.map(sportName).join(", "), k.price_usd != null ? `$${k.price_usd.toFixed(0)}/h` : null].filter(Boolean).join(" · ");
+  const line = (k: ClubCoach) => [k.sports.map((s) => tr(sportName(s))).join(isArabic ? "، " : ", "), k.price_usd != null ? perHour(`$${k.price_usd.toFixed(0)}`) : null].filter(Boolean).join(" · ");
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-coaches"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>

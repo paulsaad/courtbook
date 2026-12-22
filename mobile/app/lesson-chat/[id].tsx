@@ -94,7 +94,7 @@ export default function LessonChat() {
     void qc.invalidateQueries({ queryKey: lessonChatKey(id ?? "") });
   });
 
-  const title = info ? `${sportName(info.sport)} · ${new Date(info.starts_at).toLocaleDateString(DISPLAY_LOCALE, { timeZone: TZ, day: "numeric", month: "short" })} ${hhmm(info.starts_at, TZ)}` : "Lesson chat";
+  const title = info ? `${tr(sportName(info.sport))} · ${new Date(info.starts_at).toLocaleDateString(DISPLAY_LOCALE, { timeZone: TZ, day: "numeric", month: "short" })} ${hhmm(info.starts_at, TZ)}` : "Lesson chat";
   const page = (body: React.ReactNode) => <View style={styles.page}><Stack.Screen options={{ title }} />{body}</View>;
   if (session.status === "signed-out") return page(<SignInPrompt title="Lesson chat" body="Sign in to message your coach or your players." />);
   const code = (msgs.error as { code?: string } | null)?.code;

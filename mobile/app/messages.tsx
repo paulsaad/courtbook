@@ -109,7 +109,7 @@ export function LessonChatRow({ c, sportName }: { c: LessonChat; sportName: (cod
       <View style={styles.icon}><Icon name="chat" size={20} color={color.cedarDeep} /></View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>{title}</Text>
-        <Text variant="secondary" numberOfLines={1}>{`${when} · ${who}`}</Text>
+        <Text variant="secondary" numberOfLines={1}>{`${when} · ${tr(who)}`}</Text>
         {c.last_body ? <Text noTranslate variant="caption" numberOfLines={1}>{c.last_body}</Text> : null}
       </View>
       {unread ? <View style={styles.count}><Text style={styles.countText} testID={`lesson-chat-unread-${c.lesson_id}`}>{c.unread > 99 ? "99+" : c.unread}</Text></View> : null}

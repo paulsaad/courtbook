@@ -1,5 +1,5 @@
 import { LanguageChoice } from "../../components/LanguageChoice";
-import { tr } from "../../lib/i18n";
+import { ltr, tr } from "../../lib/i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
@@ -154,7 +154,7 @@ export default function Profile() {
             <ProfilePhotoHeader key={session.session.user.id} userId={session.session.user.id} name={shownName ?? email} avatarStyle={styles.avatar} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.name} numberOfLines={2}>{shownName ?? "Signed in"}</Text>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.signedInAs} selectable>{`Signed in as ${email ?? "your account"}`}</Text>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.signedInAs} selectable>{email ? `Signed in as ${ltr(email)}` : "Signed in as your account"}</Text>
               {missing.includes("name") && details.data ? (
                 <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.nameHint} testID="profile-name-hint">Add your name. Clubs see it on your bookings.</Text>
               ) : null}
