@@ -474,6 +474,7 @@
       "archive_coach_client",
       "coach_client_link_code",
       "accept_coach_client_link",
+      "leave_lesson",
       "create_lesson",
       "update_lesson",
       "cancel_lesson",

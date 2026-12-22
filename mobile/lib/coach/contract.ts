@@ -301,6 +301,9 @@ export const createLesson = (l: LessonInput, c?: RpcClient) =>
 export const updateLesson = (id: string, rev: number, l: LessonInput, c?: RpcClient) =>
   call((k) => k.rpc("update_lesson", { p_lesson: id, p_rev: rev, p_start: l.start, p_minutes: l.minutes, p_capacity: l.kind === "group" ? l.capacity : 1,
     p_place_club: l.place_club_id, p_place_text: l.place_text, p_booking: null, p_note: l.note }), (d) => n(one(d)), c);
+/** A player leaves an upcoming lesson (as on the website's My lessons): their place ends, the coach is told, and the
+ *  time is theirs again (CR-3 frees it). Refused once the lesson is over (lesson_past) or not theirs (not_found). */
+export const leaveLesson = (id: string, c?: RpcClient) => call((k) => k.rpc("leave_lesson", { p_lesson: id }), () => null, c);
 export const cancelLesson = (id: string, rev: number, reason: string, c?: RpcClient) => call((k) => k.rpc("cancel_lesson", { p_lesson: id, p_rev: rev, p_reason: reason.trim() || null }), () => null, c);
 export const addParticipant = (lesson: string, clientId: string, priceCents: number, c?: RpcClient) =>
   call((k) => k.rpc("add_lesson_participant", { p_lesson: lesson, p_client: clientId, p_price: toUsd(priceCents) }), (d) => s(one(d)), c);
