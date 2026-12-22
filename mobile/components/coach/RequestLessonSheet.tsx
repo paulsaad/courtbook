@@ -5,7 +5,7 @@
  */
 import { tr } from "../../lib/i18n";
 import { useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import { useQueryClient } from "@tanstack/react-query";
 import { useWindowInsets } from "../../lib/insets";
@@ -73,6 +73,9 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
+      {/* the note field and Send stay above the keyboard (a Modal is outside the screen's KeyboardAware): same as the
+          name and safety sheets */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" testID="request-sheet-keyboard">
       <Pressable style={styles.scrim} onPress={close} accessibilityRole="button" accessibilityLabel={tr("Close")} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]} testID="request-sheet">
         <View style={styles.head}>
@@ -123,6 +126,7 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
           </ScrollView>
         )}
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

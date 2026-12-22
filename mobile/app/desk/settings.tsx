@@ -49,7 +49,8 @@ function Settings() {
             <Row label="Courts" detail="Add, rename, take out of service" onPress={() => router.push("/desk/courts")} testID="manage-courts" />
             <Row label="Prices" detail="Price per hour and busy-hour prices" onPress={() => router.push("/desk/prices")} testID="manage-prices" />
             <Row label="Club information" detail="Description, facilities, contact, map point, booking rules" onPress={() => router.push("/desk/club-info")} testID="manage-info" />
-            <Row label="Hours & closures" detail="Weekly hours, special days, recurring closures" onPress={() => router.push("/desk/hours")} last />
+            <Row label="Hours & closures" detail="Weekly hours, special days, recurring closures" onPress={() => router.push("/desk/hours")} />
+            <Row label="Coaches" detail="Approve, decline or remove coaches listed at the club" onPress={() => router.push("/desk/coaches")} testID="manage-coaches" last />
           </Card>
         </>
       ) : null}

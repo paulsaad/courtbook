@@ -165,3 +165,32 @@ export function readPriceRules(c: RpcClient, club: string): Promise<Done<PriceRu
 }
 export const DAY_SHORT = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];   // bit 0 = Monday, as the website and the database
 export function daysText(mask: number): string { return mask === 127 ? "every day" : DAY_SHORT.filter((_, i) => mask & (1 << i)).join(" "); }
+
+// ---------------------------------------------------------------- coaches listed at the club (parity with the website's
+// club settings → Coaches, Paul 22 Dec): coaches ask from their own profile; the club approves, declines or removes.
+// club_coach_requests(p_club) (0020) lists pending and approved; decide_coach_club (0136) is the decision, staff of the
+// club only (is_staff_of), pending → approved/declined, approved → removed.
+export type ClubCoach = { coach_id: string; name: string | null; sports: string[]; price_usd: number | null; status: "pending" | "approved"; requested_at: string | null };
+export function readClubCoaches(c: RpcClient, club: string): Promise<Done<ClubCoach[]>> {
+  return guard(() => c.rpc("club_coach_requests", { p_club: club }), (d) => {
+    if (d != null && !Array.isArray(d)) throw new Error("unexpected answer");
+    return ((d ?? []) as Record<string, unknown>[]).map((r) => ({
+      coach_id: String(r.coach_id), name: typeof r.name === "string" ? r.name : null,
+      sports: Array.isArray(r.sports) ? r.sports.map(String) : [],
+      price_usd: r.price_usd == null ? null : Number(r.price_usd),
+      status: r.status === "approved" ? "approved" as const : "pending" as const,
+      requested_at: typeof r.requested_at === "string" ? r.requested_at : null,
+    }));
+  });
+}
+const COACH_CHANGED = "This coach's request changed in the meantime. The list was read again.";
+export async function decideClubCoach(c: RpcClient, club: string, coach: string, approve: boolean): Promise<Done> {
+  try {
+    const { error } = await c.rpc("decide_coach_club", { p_coach: coach, p_club: club, p_approve: approve });
+    if (!error) return { ok: true, value: null };
+    const msg = (error as { message?: string }).message ?? "";
+    // the decision raced another (a coach withdrew, a colleague decided): the server's word, not "only the owner…"
+    if (/^(not_found|not_pending|not_active)\b/.test(msg)) return { ok: false, code: "changed", text: COACH_CHANGED };
+    return refused(error);
+  } catch (e) { return refused(e); }
+}

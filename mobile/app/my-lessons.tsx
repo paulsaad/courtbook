@@ -15,7 +15,8 @@ import { SignInPrompt } from "../components/SignInPrompt";
 import { TZ, offline, Offline } from "../components/coach/LessonRow";
 import { useSession } from "../lib/session";
 import { useSportName } from "../lib/sportNames";
-import { acceptLink, lessonChatsKey, LINK_CODE, readMyLessons, usd } from "../lib/coach/contract";
+import { acceptLink, leaveLesson, lessonChatsKey, LINK_CODE, readMyLessons, usd } from "../lib/coach/contract";
+import { Alert } from "react-native";
 import { color, space } from "../lib/theme";
 import { deviceTimeZone, zoneNote } from "../lib/timeLabels";
 import { useLessonRequests } from "../lib/coach/requests";
@@ -30,6 +31,19 @@ export default function MyLessons() {
   const q = useQuery({ queryKey: ["my-lessons", signedIn ? session.session.user.id : ""], enabled: signedIn, staleTime: 0,
     queryFn: async () => { const r = await readMyLessons(); if (!r.ok) throw new Error(r.text); return r.value; } });
   const pull = usePullRefresh(() => Promise.all([q.refetch(), requests.refetch()]));
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const [left, setLeft] = useState<{ ok: boolean; text: string } | null>(null);
+  const leave = (id: string) => Alert.alert("Leave this lesson?", "Your coach is told, and the time is free in your calendar again.", [
+    { text: "Keep it", style: "cancel" },
+    { text: "Leave", style: "destructive", onPress: () => {
+      setLeaving(id);
+      void leaveLesson(id).then((r) => {
+        setLeaving(null);
+        setLeft(r.ok ? { ok: true, text: "You left the lesson; your coach was told." } : { ok: false, text: r.text });
+        void q.refetch();
+      });
+    } },
+  ]);
   if (!signedIn) return <><Stack.Screen options={{ title: "My lessons" }} /><SignInPrompt title="Sign in to see your lessons" body="Lessons your coach adds for you appear here." /></>;
   const now = Date.now();
   const all = (q.data ?? []).slice().sort((a, b) => a.start.localeCompare(b.start));
@@ -44,6 +58,9 @@ export default function MyLessons() {
         : <Text variant="caption">{usd(l.price_cents)}{l.paid_cents >= l.price_cents ? " · paid" : l.paid_cents ? ` · ${usd(l.paid_cents)} paid` : " · to pay the coach"}</Text>}
       {/* the lesson chat stays readable after the lesson; the server says when it is closed for new messages */}
       <Button variant="secondary" label="Message the coach" onPress={() => router.push({ pathname: "/lesson-chat/[id]", params: { id: l.id } })} testID={`my-lesson-chat-${l.id}`} />
+      {/* parity with the website (My lessons → Leave this lesson): an upcoming lesson the player is still in */}
+      {l.status !== "cancelled" && new Date(l.start).getTime() + l.minutes * 60_000 > Date.now()
+        ? <Button variant="quiet" label="Leave this lesson" busy={leaving === l.id} onPress={() => leave(l.id)} testID={`my-lesson-leave-${l.id}`} /> : null}
     </Card>
   );
   return (
@@ -54,6 +71,7 @@ export default function MyLessons() {
       {offline(q) ? <Offline what="Your lessons" /> : q.isPending ? <Loading label="Loading your lessons" /> : q.isError ? <Card><Text>Couldn&apos;t load your lessons. Pull to try again.</Text></Card> : <>
         <LinkWithCoach onLinked={() => void q.refetch()} />
         <PlayerRequests data={requests.data} sportName={sport} />
+        {left ? <Text accessibilityRole="alert" style={{ color: left.ok ? color.cedar : color.danger }} testID="my-lesson-left">{left.text}</Text> : null}
         <SectionTitle>Upcoming</SectionTitle>
         {(() => { const z = ahead.length ? zoneNote(TZ, deviceTimeZone(), Date.now()) : null; return z ? <Text variant="caption" testID="zone-note">{z}</Text> : null; })()}
         {ahead.length ? ahead.map(row) : (

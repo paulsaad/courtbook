@@ -27,6 +27,10 @@ describe("iOS permission texts in Arabic", () => {
     }
     expect(Object.keys(ar).sort()).toEqual(Object.keys(english).sort());
   });
+  it("the texts are exactly the ones Paul approved (22 Dec)", () => {
+    expect(ar.NSCameraUsageDescription).toBe("يستخدم MatchSlot الكاميرا فقط عندما تختار التقاط صورة لملفك الشخصي.");
+    expect(ar.NSLocationWhenInUseUsageDescription).toBe("يستخدم MatchSlot موقعك التقريبي للعثور على الأندية القريبة. لا يخزّن MatchSlot إحداثياتك ولا يرسلها إلى خوادمه. عند استخدام الخريطة، يتلقى مزوّد الخرائط معلومات عن المنطقة المعروضة.");
+  });
   it("no photo-library text: the picker needs none (photosPermission false), so none is declared in Arabic either", () => {
     expect(ar.NSPhotoLibraryUsageDescription).toBeUndefined();
   });
