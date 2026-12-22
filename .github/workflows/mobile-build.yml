@@ -244,6 +244,25 @@ jobs:
           bash ../.github/scripts/eas-build-env.sh "$EAS_ENV" "$d/app.env"
           node scripts/feature-scope.mjs --app "$APP" --env-file "$d/app.env" --build
 
+      # 22 Dec (closed-test build #44/#45): eas-cli reads app.config.ts on this runner with the EAS environment's variables
+      # (APP_VARIANT=staging for closedtest) but WITHOUT EAS_BUILD_PROFILE, which only EAS's own servers set. The config
+      # then resolved the STAGING identity here: Android was signed with the staging keystore and iOS found no App Store
+      # credentials. The runner now resolves exactly as the server does, and this gate proves the identity eas-cli picks
+      # credentials for before any build is spent.
+      - name: The app identity EAS CLI resolves on this runner (it picks the signing credentials by it)
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          bash ../.github/scripts/eas-build-env.sh "$EAS_ENV" "$d/app.env"
+          variant=$(grep -E '^APP_VARIANT=' "$d/app.env" | head -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/' || true)
+          want=$( [ "$APP" = staging ] && echo app.matchslot.mobile.staging || echo app.matchslot.mobile )
+          APP_VARIANT="$variant" EAS_BUILD_PROFILE="$PROFILE" npx expo config --json --type public > "$d/config.json"
+          got=$(node -e 'const c=require(process.argv[1]); process.stdout.write(`${c.ios?.bundleIdentifier} ${c.android?.package}`)' "$d/config.json")
+          echo "profile $PROFILE, APP_VARIANT from EAS '${variant}': iOS and Android resolve to: $got (expected $want for both)"
+          [ "$got" = "$want $want" ] || { echo "::error::eas-cli would build and sign the wrong app ($got). Nothing was built."; exit 1; }
+
       - name: Checks only (no build)
         if: inputs.checks_only
         run: echo "Every check passed. checks_only was chosen, so no cloud build was started."
@@ -251,6 +270,8 @@ jobs:
       - name: Build
         if: ${{ !inputs.checks_only }}
         run: |
+          # the same profile name EAS's servers give app.config.ts, so the runner and the server resolve one identity
+          export EAS_BUILD_PROFILE="$PROFILE"
           eas build \
             --platform ${{ inputs.platform }} \
             --profile "$PROFILE" \
