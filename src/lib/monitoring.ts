@@ -36,6 +36,7 @@ export const SAFE_MESSAGES = {
   paymentReconcile: "payment: reconciliation run needs attention",
   paymentConflict: "payment: provider records conflict with a recorded charge",
   accountCloseFailed: "account: closing failed",
+  deletionCodeFailed: "account: deletion code failed",
   deletionStepFailed: "account: deletion step failed",
   deletionNeedsAttention: "account: deletion needs attention",
   appleRevokeFailed: "account: Apple token revocation failed",
@@ -103,7 +104,7 @@ export function safeText(text: unknown, exceptionType?: string): string {
 export const ROUTES = [
   "/", "/account-closed", "/admin", "/admin/applications", "/admin/applications/[id]", "/admin/clubs", "/admin/coach-applications", "/admin/clubs/[slug]", "/admin/deletions", "/admin/monitoring", "/admin/notices",
   "/admin/payments", "/admin/photos", "/admin/reports", "/admin/sports", "/age", "/api/account/apple-delete",
-  "/api/account/apple-delete/intent", "/api/account/apple-token", "/api/account/close", "/api/admin/delete-account",
+  "/api/account/apple-delete/intent", "/api/account/apple-token", "/api/account/close", "/api/account/close-with-code", "/api/account/deletion-code", "/api/admin/delete-account",
   "/api/admin/photo-evidence/[id]", "/api/admin/photo-review/[profile]/[version]", "/api/admin/photo-screening", "/api/club-applications/notify", "/api/admin/club-applications/notify-applicant", "/api/club-media", "/api/health", "/api/health/m1",
   "/api/internal/deletions/retry", "/api/internal/payments/sweep", "/api/internal/push/send", "/api/monitoring/test", "/api/native/pay/start",
   "/api/native/pay/status", "/api/notify/email", "/api/pay/callback/[provider]", "/api/pay/simulate",
