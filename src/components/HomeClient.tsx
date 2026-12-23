@@ -131,7 +131,7 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
 
         {signedIn && (
           <section className="flex flex-col gap-3 lg:gap-5">
-            <div className="flex items-baseline justify-between"><h2 className="text-[18px] font-semibold lg:text-[24px]">Games that need players</h2><Link href="/play" className="text-sm font-semibold text-turf">See all<span className="hidden lg:inline"> games</span></Link></div>
+            <div className="flex items-baseline justify-between"><h2 className="text-[18px] font-semibold lg:text-[24px]">Games that need players</h2><Link href="/play" className="text-sm font-semibold text-turf"><span className="lg:hidden">See all</span><span className="hidden lg:inline">See all games</span></Link></div>
             {failed ? (
               <p role="alert" className="card p-5 text-center text-sm text-danger">
                 Couldn&apos;t load open games for this area.{" "}
