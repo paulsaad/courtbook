@@ -210,6 +210,9 @@ export async function sendPhotoFile(url: string, token: string, file: Prepared, 
     r = await upload(file.uri, url, {
       httpMethod: "POST", uploadType: UploadType.MULTIPART, fieldName: "file", mimeType: file.type,
       headers: { Authorization: `Bearer ${token}` },
+      // iOS: an ordinary session, not the default background one (Main's review R1): the person waits on this screen,
+      // and an answer must come back to this JavaScript, or nothing is claimed
+      sessionType: "foreground",
     });
   } catch (e) { diagnose("photo_upload_no_answer"); throw e; }
   let body: unknown = null;
@@ -217,7 +220,7 @@ export async function sendPhotoFile(url: string, token: string, file: Prepared, 
   if (r.status === 200 && (body === null || typeof (body as { version?: unknown }).version !== "number")) diagnose("photo_upload_unreadable");
   return { status: r.status, body };
 }
-type UploadOptions = { httpMethod: "POST"; uploadType: UploadType; fieldName: string; mimeType: string; headers: Record<string, string> };
+type UploadOptions = { httpMethod: "POST"; uploadType: UploadType; fieldName: string; mimeType: string; headers: Record<string, string>; sessionType: "foreground" };
 export type PhotoUpload = (uri: string, url: string, o: UploadOptions) => Promise<{ status: number; body: string }>;
 const nativeUpload: PhotoUpload = (uri, url, o) => new FsFile(uri).upload(url, o);
 

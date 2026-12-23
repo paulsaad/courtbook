@@ -64,7 +64,7 @@ describe("the upload sends exactly the file from the crop screen", () => {
     expect(mockFileUris).toEqual([file.uri]);
     expect(file.type).toBe("image/jpeg");
     expect(mockUpload).toHaveBeenCalledWith("https://staging.matchslot.app/api/player-photo",
-      { httpMethod: "POST", uploadType: 1, fieldName: "file", mimeType: "image/jpeg", headers: { Authorization: "Bearer tok" } });
+      { httpMethod: "POST", uploadType: 1, fieldName: "file", mimeType: "image/jpeg", headers: { Authorization: "Bearer tok" }, sessionType: "foreground" });
     expect(r).toEqual({ status: 200, body: { version: 1, state: "approved" } });
   });
 
