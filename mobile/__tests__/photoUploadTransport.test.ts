@@ -21,7 +21,7 @@ it("sends the local file itself as multipart part \"file\", JPEG, POST, with onl
   const upload = jest.fn<ReturnType<PhotoUpload>, Parameters<PhotoUpload>>(async () => ({ status: 200, body: '{"version":7,"state":"approved"}' }));
   const r = await sendPhotoFile("https://staging.matchslot.app/api/player-photo", "tok", file, upload);
   expect(upload).toHaveBeenCalledWith(file.uri, "https://staging.matchslot.app/api/player-photo", {
-    httpMethod: "POST", uploadType: UploadType.MULTIPART, fieldName: "file", mimeType: "image/jpeg", headers: { Authorization: "Bearer tok" },
+    httpMethod: "POST", uploadType: UploadType.MULTIPART, fieldName: "file", mimeType: "image/jpeg", headers: { Authorization: "Bearer tok" }, sessionType: "foreground",
   });
   expect(r).toEqual({ status: 200, body: { version: 7, state: "approved" } });
   expect(mockDiagnose).not.toHaveBeenCalled();
