@@ -2,7 +2,7 @@
 // H2 (Paul 21 Dec: Arabic interface required for the public launch): the language foundation.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), usePathname: () => "/" }));
@@ -77,6 +77,7 @@ describe("layout classes are direction-neutral", () => {
 // H2: one Arabic vocabulary for the website and the app. The website's own catalogue (ar-web.json) holds only text the
 // app's catalogue (mobile/lib/i18n/ar.json, Aux) lacks; navigation words equal the app's.
 import { isolateRuns, makeTranslator, RUN_SOURCE, runSpans } from "./catalogue";
+import { agreeNumbers } from "./numbers";
 import { translateTree } from "./DomTranslator";
 import APP from "../../../mobile/lib/i18n/ar.json";
 import WEB from "./ar-web.json";
@@ -245,7 +246,7 @@ describe("times, ranges and amounts read left to right in Arabic (23 Dec; the ap
     document.body.innerHTML = "<div id=f></div>";
     const f = document.getElementById("f")!; f.append("2 courts", " · fee $", "1.50");
     translateTree(document.body, t);
-    expect(f.textContent).toBe(`${t.translate("2 courts")} · ${(WEB as Record<string, string>)["· fee $"].replace(/^· /, "").replace(/\$$/, "")}${L}$1.50${R}`);
+    expect(f.textContent).toBe(`${agreeNumbers(t.translate("2 courts"))} · ${(WEB as Record<string, string>)["· fee $"].replace(/^· /, "").replace(/\$$/, "")}${L}$1.50${R}`);
   });
   it("Thursday is a day name inside a list of values, like the others", () => {
     const t = makeTranslator(WEB as Record<string, string>, APP as Record<string, string>);
@@ -272,26 +273,49 @@ describe("Arabic typography (23 Dec, Paul: IBM Plex Sans Arabic for website and 
   });
 });
 
-describe("shared financial terminology, website and app (Paul, 23 Dec: the app's words are the reference)", () => {
-  // One word per money concept in both catalogues, so a player and a desk read the same thing everywhere:
-  // refund = استرداد (refund due = استرداد مستحق), owed = مستحق, earned = المكسب.
-  const RULES: Array<[RegExp, RegExp, string]> = [
-    [/\brefund/i, /ست[ُ]?رد/, "refund → استرداد / يُسترد / مسترد"],
-    [/\bowe[sd]?\b/i, /مستحق|يستحق/, "owed → مستحق"],
-    [/\bearned\b/i, /كسب/, "earned → المكسب / يُكسب"],
-  ];
-  // reviewed by exact key: natural Arabic without the noun, meaning unchanged
-  const REVIEWED = new Set(["The payment stays in the history with a void under it. What the booking owes is recalculated by the server. A cash void comes out of your open drawer."]);
-  for (const [name, cat] of [["website", WEB], ["app", APP]] as const) {
-    it(`${name}: every money entry uses the shared word`, () => {
-      const off: string[] = [];
-      for (const [en, ar] of Object.entries(cat as Record<string, string>)) {
-        for (const [rx, want, rule] of RULES) if (rx.test(en) && !want.test(ar) && !REVIEWED.has(en)) off.push(`${rule}: ${en} => ${ar}`);
-      }
-      expect(off).toEqual([]);
-    });
-  }
-  it("the reviewed exception still exists exactly (a reworded entry must be reviewed again)", () => {
-    for (const k of REVIEWED) expect(Object.prototype.hasOwnProperty.call(APP, k)).toBe(true);
+describe("financial words, website and app (Paul, 23 Dec; the app's test holds the same rules for its catalogue)", () => {
+  const web = WEB as Record<string, string>, app = APP as Record<string, string>;
+  it("the website's sentences name the amounts with Paul's words: إجمالي الإيرادات, المحصّل, المتبقي للتحصيل, الصندوق", () => {
+    const off: string[] = [];
+    for (const [en, ar] of Object.entries(web)) {
+      if (/\b(still owed|outstanding)\b/i.test(en) && !/what is owed|owes/i.test(en) && !/متبقية? للتحصيل/.test(ar)) off.push(`still owed: ${en}`);
+      if (/\b(cash|card) received\b/i.test(en) && !ar.includes("المحصّل")) off.push(`received: ${en}`);
+      if (/^Earned|: earned |“Earned”/.test(en) && !ar.includes("إجمالي")) off.push(`earned: ${en}`);
+      if (/\bdrawer/i.test(en) && !/صندوق/.test(ar)) off.push(`drawer: ${en}`);
+      if (/\brefund/i.test(en) && !/ست[ُ]?رد/.test(ar)) off.push(`refund: ${en}`);
+    }
+    expect(off).toEqual([]);
+  });
+  it("never المكسب, المقبوض, المستلم, ما زال مستحقاً or the other spelling المحصَّل; the drawer is never درج (website)", () => {
+    const all = Object.values(web).join("\n");
+    expect(all).not.toMatch(/مكسب|يُكسب|المستلم|المقبوض|ما زال مستحقاً|المحصَّل/);
+    expect(all).not.toMatch(/(?<![\u0621-\u064A\u064B-\u0652])(لل|ال)?درج(ي|ك|ه|اً)?(?![\u0621-\u064A])/);
+  });
+  it("the shared labels the website shows from the app's catalogue are Paul's", () => {
+    expect([app["Earned"], app["Collected"], app["Still owed"], app["My cash drawer"], app["Money"]]).toEqual(["إجمالي الإيرادات", "المحصّل", "المتبقي للتحصيل", "صندوقي", "المالية"]);
+    expect(web["Your cash drawer"]).toBe("صندوقك");
+    expect(web["to collect {0}"]).toBe("المتبقي للتحصيل {0}");
+  });
+  it("the admin's payout column is not a customer's debt: 'Not yet paid out', not the app's 'Outstanding'", () => {
+    const src = readFileSync(join(process.cwd(), "src/components/PaymentsDashboard.tsx"), "utf8");
+    expect(src).not.toMatch(/>Outstanding</);
+    expect(web["Not yet paid out"]).toBe("لم يُدفع للنادي بعد");
+  });
+});
+
+describe("Arabic number agreement on the website (Paul, 23 Dec: \"21 درساً\"): the app's own module", () => {
+  const L = "\u2066", R = "\u2069";
+  it("the website's numbers.ts is the app's file, byte for byte", () => {
+    expect(existsSync(join(process.cwd(), "src/lib/i18n/numbers.ts"))).toBe(true);
+    expect(readFileSync(join(process.cwd(), "src/lib/i18n/numbers.ts"), "utf8")).toBe(readFileSync(join(process.cwd(), "mobile/lib/i18n/numbers.ts"), "utf8"));
+  });
+  it("in the page: counts agree, times and amounts are left alone and still read left to right", () => {
+    const t = makeTranslator(WEB as Record<string, string>, APP as Record<string, string>);
+    document.body.innerHTML = `<p id=a>21 درس</p><p id=b>2 ملعب</p><p id=c>1 حجز</p><p id=d>$21 · 17:00–18:30</p><button id=e aria-label="11 ملعب متاح"></button>`;
+    translateTree(document.body, t);
+    const tx = (id: string) => document.getElementById(id)!.textContent;
+    expect([tx("a"), tx("b"), tx("c")]).toEqual(["21 درساً", "ملعبين", "حجز واحد"]);
+    expect(tx("d")).toBe(`${L}$21${R} · ${L}17:00–18:30${R}`);
+    const before = document.body.innerHTML; translateTree(document.body, t); expect(document.body.innerHTML).toBe(before);
   });
 });

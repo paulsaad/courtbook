@@ -83,7 +83,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
         <h2 className="mb-2 font-medium">Club balances (all time)</h2>
         <div className="-mx-4 overflow-x-auto px-4" tabIndex={0} role="region" aria-label="Club balances (scrolls sideways)">
         <table className="w-full min-w-max text-sm">
-          <thead className="text-start text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap ps-4 text-end">Club share</th><th className="whitespace-nowrap ps-4 text-end">Paid out</th><th className="whitespace-nowrap ps-4 text-end">Outstanding</th></tr></thead>
+          <thead className="text-start text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap ps-4 text-end">Club share</th><th className="whitespace-nowrap ps-4 text-end">Paid out</th><th className="whitespace-nowrap ps-4 text-end">Not yet paid out</th></tr></thead>
           <tbody>
             {balances.map((b) => (
               <tr key={b.club_id} className="border-t border-grid">

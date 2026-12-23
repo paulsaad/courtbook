@@ -6,7 +6,7 @@
 //     PSQL="sudo -u postgres psql" bash supabase/tests/web_e2e/run.sh
 // FAILS on: a page not right to left; a page wider than the screen (sideways scroll) at 320 or 360 px; an English
 // sentence or label left in a page (any visible text or placeholder/aria-label/title with an English word of 3+
-// letters, outside user content (translate=no), names, brands, e-mail addresses and the legal pages, which are English
+// letters (two or more since 23 Dec: Aux found "or" left on the app's sign-in screen), outside user content (translate=no), names, brands, e-mail addresses and the legal pages, which are English
 // by design until Paul reviews an Arabic version). AR_SCAN_REPORT=1 lists every leftover and exits 0 (discovery).
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -146,12 +146,12 @@ async function look(page, kind, path, width) {
           const out = [];
           const hidden = (el) => { for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === "none" || cs.visibility === "hidden") return true; if (e.closest("[translate=no],[data-no-translate],script,style,noscript,code,pre,textarea")) return true; } return false; };
           const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-          for (let n; (n = w.nextNode());) { const t = n.nodeValue.replace(/\s+/g, " ").trim(); if (/[A-Za-z]{3}/.test(t) && n.parentElement && !hidden(n.parentElement)) out.push(t); }
+          for (let n; (n = w.nextNode());) { const t = n.nodeValue.replace(/\s+/g, " ").trim(); if (/[A-Za-z]{2}/.test(t) && n.parentElement && !hidden(n.parentElement)) out.push(t); }
           for (const el of document.querySelectorAll("[placeholder],[aria-label],[title],img[alt]")) {
             if (el.closest("[translate=no],[data-no-translate]")) continue;
-            for (const a of ["placeholder", "aria-label", "title", "alt"]) { const v = el.getAttribute(a); if (v && /[A-Za-z]{3}/.test(v)) out.push(`[${a}] ${v}`); }
+            for (const a of ["placeholder", "aria-label", "title", "alt"]) { const v = el.getAttribute(a); if (v && /[A-Za-z]{2}/.test(v)) out.push(`[${a}] ${v}`); }
           }
-          for (const el of document.querySelectorAll("option")) { const t = el.textContent.trim(); if (/[A-Za-z]{3}/.test(t) && !el.closest("[translate=no]")) out.push(`[option] ${t}`); }
+          for (const el of document.querySelectorAll("option")) { const t = el.textContent.trim(); if (/[A-Za-z]{2}/.test(t) && !el.closest("[translate=no]")) out.push(`[option] ${t}`); }
           // 23 Dec: times, ranges and amounts must READ left to right (start time at the left, "$" before the digits), in
           // every visible text outside user content; measured from the rendered glyph positions, not from the characters
           const backwards = [];

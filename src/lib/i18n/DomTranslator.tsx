@@ -2,6 +2,10 @@
 import { useEffect } from "react";
 import { useLocale } from "./I18nProvider";
 import { makeTranslator, runSpans, type Translator } from "./catalogue";
+// Arabic number agreement (Paul, 23 Dec: "21 درساً"): a byte-for-byte copy of the app's mobile/lib/i18n/numbers.ts
+// (i18n.test.tsx compares the two files), so both always agree. Importing the app's file directly would make the
+// website's tools read the app's Expo configuration. Applied after translation, before the left-to-right marks.
+import { agreeNumbers } from "./numbers";
 
 /**
  * H2 (website Arabic): translates what the page shows, after React has drawn it, from the shared catalogue. Every page,
@@ -68,7 +72,8 @@ export function translateTree(root: Node, t: Translator) {
     if (n.nodeType === Node.TEXT_NODE) {
       const v = n.nodeValue ?? "";
       if (skipped(n.parentElement)) return;
-      if (/[A-Za-z]/.test(v)) { const a = t.translate(v); if (a !== v) n.nodeValue = a; }
+      const a = agreeNumbers(/[A-Za-z]/.test(v) ? t.translate(v) : v);
+      if (a !== v) n.nodeValue = a;
       // times, ranges and amounts left to right, translated or not ("17:00–18:30" has no letters but reads backwards).
       // Only once the element's text nodes are all translated: a mark put into a sibling first (" · fee $" + "1.50")
       // would stop that sibling's entry from matching. A text node changed on its own (React) is the root here.
@@ -82,7 +87,7 @@ export function translateTree(root: Node, t: Translator) {
     if (skipped(el) && !box) return;
     for (const a of ATTRS) {
       const v = el.getAttribute(a);
-      if (v && /[A-Za-z]/.test(v)) { const x = t.translate(v); if (x !== v) el.setAttribute(a, x); }
+      if (v && /[A-Za-z]/.test(v)) { const x = agreeNumbers(t.translate(v)); if (x !== v) el.setAttribute(a, x); }
     }
     if (box) return;
     // a sentence split by emphasis ("Independent, and <span>free</span>") is one entry: translated whole into its first
@@ -99,7 +104,8 @@ export function translateTree(root: Node, t: Translator) {
       if (tw !== whole && (t.has(whole) || !/[A-Za-z]{3}/.test(tw))) {
         const texts: Node[] = [];
         kids.forEach((c) => (c.nodeType === Node.TEXT_NODE ? texts.push(c) : c.firstChild && texts.push(c.firstChild)));
-        texts.forEach((x, i) => { x.nodeValue = i === 0 ? tw : ""; });
+        const agreed = agreeNumbers(tw);
+        texts.forEach((x, i) => { x.nodeValue = i === 0 ? agreed : ""; });
         isolateIn(el);
         if (texts[0]?.parentElement && texts[0].parentElement !== el) isolateIn(texts[0].parentElement);
         return;
