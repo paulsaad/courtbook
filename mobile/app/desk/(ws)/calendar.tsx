@@ -22,7 +22,7 @@ import { bookingState, stateText, type BookingStateKey } from "../../../lib/desk
 import type { DeskMark } from "../../../lib/desk/types";
 import { addDays, atMinute, dayKey, dayLabel, midnightIn, minuteOf, weekdayShort } from "../../../lib/desk/format";
 import { useSportName } from "../../../lib/sportNames";
-import { color, radius, space, elevation } from "../../../lib/theme";
+import { color, radius, space, elevation, font } from "../../../lib/theme";
 
 /**
  * Reception calendar on a phone (B4). A time column that stays put, court columns that scroll sideways (names kept
@@ -273,14 +273,14 @@ const st = StyleSheet.create({
   free: { borderRadius: radius.sm, borderWidth: 1, borderColor: color.line, backgroundColor: color.card, justifyContent: "center", ...elevation.card },
   freeInner: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6 },
   card: { borderRadius: radius.sm, padding: 6, gap: 1 },
-  cardTime: { fontFamily: "Inter_700Bold", fontSize: 13, lineHeight: 17 },
-  cardWho: { fontFamily: "Inter_600SemiBold", fontSize: 13, lineHeight: 17 },
-  cardState: { fontFamily: "Inter_600SemiBold", fontSize: 12, lineHeight: 16 },
+  cardTime: { fontFamily: font.bold, fontSize: 13, lineHeight: 17 },
+  cardWho: { fontFamily: font.semibold, fontSize: 13, lineHeight: 17 },
+  cardState: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16 },
   closed: { borderRadius: radius.sm, backgroundColor: color.track, borderLeftWidth: 6, borderLeftColor: color.ink, padding: 6 },
-  closedTitle: { color: color.ink, fontFamily: "Inter_700Bold", fontSize: 13, lineHeight: 17 },
+  closedTitle: { color: color.ink, fontFamily: font.bold, fontSize: 13, lineHeight: 17 },
   closedRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  closedMore: { color: color.emInk, fontFamily: "Inter_700Bold", fontSize: 18, lineHeight: 18 },
-  closedHint: { color: color.emInk, fontFamily: "Inter_600SemiBold" },
+  closedMore: { color: color.emInk, fontFamily: font.bold, fontSize: 18, lineHeight: 18 },
+  closedHint: { color: color.emInk, fontFamily: font.semibold },
   past: { opacity: 0.5 },
   courtRow: { flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, padding: space.md, minHeight: 64, ...elevation.card },
 });

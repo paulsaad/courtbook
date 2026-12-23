@@ -28,14 +28,47 @@ export type Variant = keyof typeof variants;
  * wrote (names, messages, notes, bios, addresses) is passed with `noTranslate`, so it is never looked up.
  */
 export function Text({ variant = "body", style, maxFontSizeMultiplier = MAX_FONT_SCALE, noTranslate, children, accessibilityLabel, ...rest }: TextProps & { variant?: Variant; noTranslate?: boolean }) {
-  const capped = useCappedLineHeight([variants[variant], style], maxFontSizeMultiplier, rest.allowFontScaling);
+  const arabic = isArabic ? arabicStyle([variants[variant], style]) : null;
+  const capped = useCappedLineHeight([variants[variant], style, arabic], maxFontSizeMultiplier, rest.allowFontScaling);
   const shown = noTranslate ? children : trChildren(children);
   const alert = useAlertProps({ ...rest, children: shown });
   const label = accessibilityLabel && !noTranslate ? tr(accessibilityLabel) : accessibilityLabel;
-  return <RNText maxFontSizeMultiplier={maxFontSizeMultiplier} style={[variants[variant], style, capped, isArabic ? ARABIC : null]} {...alert} {...rest} accessibilityLabel={label}>{shown}</RNText>;
+  return <RNText maxFontSizeMultiplier={maxFontSizeMultiplier} style={[variants[variant], style, arabic, capped]} {...alert} {...rest} accessibilityLabel={label}>{shown}</RNText>;
 }
-/** Arabic letters join: Latin letter-spacing (titles use -0.5) would break the joins. */
-const ARABIC = { letterSpacing: 0 } as const;
+/**
+ * Arabic letters join: Latin letter-spacing (titles use -0.5) would break the joins. Arabic also reaches further above
+ * and below the line than Latin (marks such as أُ, and the tails of ي ج ح): with the Latin line heights (1.25–1.375 of
+ * the size) one line's tails touch the next line's marks, and the last line's tails can be cut off at the bottom of the
+ * text box. Measured on all 3,199 Arabic strings shaped in the Arabic face (23 Dec, REVIEW-099 §2): 1.7 of the size
+ * keeps 95% of lines wholly inside their own line, so Arabic lines are at least that tall.
+ */
+export const ARABIC_LINE = 1.7;
+
+/** Weight → role, for the screens that style their own text with fontWeight and no family (those draw in the phone's font). */
+const ROLE_BY_WEIGHT: Record<string, "regular" | "medium" | "semibold" | "bold"> = {
+  "100": "regular", "200": "regular", "300": "regular", "400": "regular", normal: "regular", "500": "medium",
+  "600": "semibold", "700": "bold", bold: "bold", "800": "bold", "900": "bold",
+};
+/**
+ * In Arabic, text styled without a family gets the Arabic face at its weight (the weight is carried by the family, as
+ * everywhere else), and every Arabic text gets the Arabic line height. Null in English: nothing changes there.
+ */
+/** The style as given in English (no restyling); in Arabic, with the Arabic face and line height added. */
+export function withArabicFace(style: StyleProp<TextStyle>): StyleProp<TextStyle> {
+  const extra = arabicFace(style);
+  return extra ? [style, extra] : style;
+}
+export function arabicFace(style: StyleProp<TextStyle>): TextStyle | null {
+  if (!isArabic) return null;
+  const f = StyleSheet.flatten(style) ?? {};
+  const own = f.fontFamily ? null : { fontFamily: font[ROLE_BY_WEIGHT[String(f.fontWeight ?? "400")] ?? "regular"], fontWeight: "normal" as const };
+  return { ...arabicStyle(style), ...own };
+}
+export function arabicStyle(style: StyleProp<TextStyle>): TextStyle {
+  const f = StyleSheet.flatten(style) ?? {};
+  const size = f.fontSize ?? 16;
+  return { letterSpacing: 0, lineHeight: Math.max(f.lineHeight ?? 0, Math.ceil(size * ARABIC_LINE)) };
+}
 
 /**
  * React Native's own Text, unstyled, for screens that use it, with the same read-out as Text when it is an alert.
@@ -44,7 +77,7 @@ const ARABIC = { letterSpacing: 0 } as const;
 export function AlertText({ children, ...props }: TextProps) {
   const shown = trChildren(children);
   const alert = useAlertProps({ ...props, children: shown });
-  return <RNText {...alert} {...props}>{shown}</RNText>;
+  return <RNText {...alert} {...props} style={withArabicFace(props.style)}>{shown}</RNText>;
 }
 
 /** A Text with the alert role is read out when it appears (lib/announce.ts); on Android it is also a polite live region. */
@@ -73,5 +106,5 @@ export function useCappedLineHeight(style: StyleProp<TextStyle>, cap: number | u
 
 /** React Native's own Text with no type-scale style, translated like Text (for the screens that style it themselves). */
 export function PlainText({ children, accessibilityLabel, noTranslate, ...props }: TextProps & { noTranslate?: boolean }) {
-  return <RNText {...props} accessibilityLabel={accessibilityLabel && !noTranslate ? tr(accessibilityLabel) : accessibilityLabel}>{noTranslate ? children : trChildren(children)}</RNText>;
+  return <RNText {...props} style={withArabicFace(props.style)} accessibilityLabel={accessibilityLabel && !noTranslate ? tr(accessibilityLabel) : accessibilityLabel}>{noTranslate ? children : trChildren(children)}</RNText>;
 }

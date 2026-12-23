@@ -2,7 +2,7 @@ import { tr } from "../lib/i18n";
 import type { ReactNode } from "react";
 import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "./Text";
-import { color, font } from "../lib/theme";
+import { color, latinFont } from "../lib/theme";
 import { installedVariant as appVariant } from "../lib/appIdentity";
 import { APP_NAME } from "../lib/brand";
 
@@ -115,13 +115,13 @@ const styles = StyleSheet.create({
   textUnderActions: { paddingTop: 0, paddingRight: 104 },   // the column stops short of the two 44 pt icons (96 + 8)
   homeStacked: { flexDirection: "column", alignItems: "center", alignSelf: "stretch", gap: 12 },
   homeStackedText: { alignItems: "center" },
-  name: { fontFamily: font.bold, fontSize: LOCKUP.name, lineHeight: 28, letterSpacing: -0.3, color: color.cedar },   // the only Bold text besides badge numbers
+  name: { fontFamily: latinFont.bold, fontSize: LOCKUP.name, lineHeight: 28, letterSpacing: -0.3, color: color.cedar },   // the only Bold text besides badge numbers
   // One line, always (iPhone test, 5 Dec): a wrapping row let iOS shrink the text column to the name's width and break
   // FIND / BOOK / PLAY onto separate lines. Narrow screens and large text use the stacked layout, which has the room.
   // the slogan is a brand mark: FIND • BOOK • PLAY in this order, left to right, in every language
   sloganRow: { flexDirection: "row", direction: "ltr", alignItems: "center", flexWrap: "nowrap", columnGap: 6 },
-  slogan: { fontFamily: font.semibold, fontSize: LOCKUP.slogan, lineHeight: 16, letterSpacing: LOCKUP.slogan * 0.18, marginRight: -LOCKUP.slogan * 0.18, color: color.cedar },   // 12 px, 0.18 em (standards v1.2)
+  slogan: { fontFamily: latinFont.semibold, fontSize: LOCKUP.slogan, lineHeight: 16, letterSpacing: LOCKUP.slogan * 0.18, marginRight: -LOCKUP.slogan * 0.18, color: color.cedar },   // 12 px, 0.18 em (standards v1.2)
   dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: color.red },   // brand red: graphics only
   staging: { backgroundColor: color.warnSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
-  stagingText: { fontFamily: font.bold, fontSize: 12, letterSpacing: 0.8, color: color.warnInk },
+  stagingText: { fontFamily: latinFont.bold, fontSize: 12, letterSpacing: 0.8, color: color.warnInk },
 });

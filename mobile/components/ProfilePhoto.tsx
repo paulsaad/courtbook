@@ -6,7 +6,7 @@ import { useWindowInsets } from "../lib/insets";
 import { Image } from "expo-image";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
-import { AlertText, Text } from "./Text";
+import { AlertText, Text, arabicFace } from "./Text";
 import { initials } from "../lib/profile";
 import { color, font, radius, space, MAX_FONT_SCALE } from "../lib/theme";
 import {
@@ -31,7 +31,7 @@ export function MyPhoto({ userId, name, style }: { userId: string; name: string 
   return (
     <View style={[style, { overflow: "hidden" }]} accessible={false} testID="my-photo">
       {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" testID={uri === pending.data ? "my-photo-pending-image" : "my-photo-image"} />
-        : <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.initials}>{initials(name)}</RNText>}
+        : <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.initials, arabicFace(styles.initials)]}>{initials(name)}</RNText>}
     </View>
   );
 }
@@ -71,7 +71,7 @@ export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
               No explanatory paragraphs: the rules are the one-time step before the first upload (#254, #279). */}
           <View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom }]} accessibilityViewIsModal testID="photo-sheet">
             <View style={styles.sheetHead}>
-              <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} accessibilityRole="header" style={styles.sheetTitle}>{PHOTO_TEXT.sheetTitle}</RNText>
+              <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} accessibilityRole="header" style={[styles.sheetTitle, arabicFace(styles.sheetTitle)]}>{PHOTO_TEXT.sheetTitle}</RNText>
               <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} accessibilityState={{ disabled: busy }} disabled={busy}
                          onPress={close} hitSlop={8} style={[styles.closeButton, busy && { opacity: 0.4 }]} testID="photo-sheet-close">
                 <Icon name="close" size={22} color={color.ink} />
