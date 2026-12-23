@@ -6,6 +6,8 @@ import { supabase } from "./supabase";
 import { serverVariant } from "./appIdentity";
 import { DELETION_SERVER } from "./appleDeletionNative";
 import { useSession } from "./session";
+import { File as FsFile, UploadType } from "expo-file-system";
+import { diagnose } from "./diagnostics";
 import type { Variant } from "./variant";
 
 /**
@@ -189,13 +191,35 @@ export const liveUploadDeps = (): UploadDeps => ({
   online: () => onlineManager.isOnline(),
   session: currentSession,
   server: serverVariant ? PHOTO_SERVER[serverVariant] : null,
-  send: async (url, token, file) => {
-    const form = new FormData();
-    form.append("file", { uri: file.uri, name: "photo.jpg", type: file.type } as unknown as Blob);
-    const res = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
-    return { status: res.status, body: await res.json().catch(() => null) };
-  },
+  send: sendPhotoFile,
 });
+
+/**
+ * The upload itself (c6 acceptance S8, 23 Dec). Expo replaces the global fetch with expo/fetch
+ * (expo/src/winter/runtime.native.ts, unless EXPO_PUBLIC_USE_RN_FETCH). Its FormData encoder accepts only text, Blob or
+ * an object with bytes(), and refuses React Native's { uri, name, type } file part
+ * (expo/src/winter/fetch/convertFormData.ts): the request was never sent. No server log, and the app said "not sure".
+ * The local file is now sent by expo-file-system's own multipart upload (File.upload). It is native, reads the file
+ * itself, and resolves for every HTTP answer, so the status mapping below is unchanged. It rejects only when no answer
+ * came, which is the same "not sure" as before, now with a fixed diagnostic.
+ * The route still receives multipart/form-data with the part "file", JPEG.
+ */
+export async function sendPhotoFile(url: string, token: string, file: Prepared, upload: PhotoUpload = nativeUpload) {
+  let r: { status: number; body: string };
+  try {
+    r = await upload(file.uri, url, {
+      httpMethod: "POST", uploadType: UploadType.MULTIPART, fieldName: "file", mimeType: file.type,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch (e) { diagnose("photo_upload_no_answer"); throw e; }
+  let body: unknown = null;
+  try { body = JSON.parse(r.body); } catch { body = null; }
+  if (r.status === 200 && (body === null || typeof (body as { version?: unknown }).version !== "number")) diagnose("photo_upload_unreadable");
+  return { status: r.status, body };
+}
+type UploadOptions = { httpMethod: "POST"; uploadType: UploadType; fieldName: string; mimeType: string; headers: Record<string, string> };
+export type PhotoUpload = (uri: string, url: string, o: UploadOptions) => Promise<{ status: number; body: string }>;
+const nativeUpload: PhotoUpload = (uri, url, o) => new FsFile(uri).upload(url, o);
 
 export const liveRemoveDeps = (): RemoveDeps => ({
   online: () => onlineManager.isOnline(),
