@@ -41,13 +41,30 @@ SECRET_PATTERNS = [
 
 
 # The same reviewed rules as verify_aab.py (kept in step; this script runs with -I, so it cannot import that one).
+# Files reviewed by Main and Aux on #517 (22 Dec), by sha256. The two exceptions below apply ONLY to these files;
+# any other file gets the strict rules (no sb_secret_ match at all, no bare live ref). A new build needs a new review
+# that adds its hash here.
+REVIEWED_FILES = {
+    "fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc": "c6 Android build 2 (EAS d4be291c), reviewed 22 Dec",
+    "28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6": "c6 iOS build 1 (EAS 54b9f3e0), reviewed 22 Dec",
+}
+
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 # One exact byte sequence, reviewed on c6 (22 Dec): supabase-js's literal "sb_secret_" (isNewApiKey) packed by Hermes
-# so that its trailing "_" overlaps Sentry's "_INTERNAL_safeMathRandom". It is exempt only where it starts a match;
-# scanning resumes right after it, so a real key next to it is still found, and more than one copy fails.
+# so that its trailing "_" overlaps Sentry's "_INTERNAL_safeMathRandom". In a reviewed file it is exempt only where it
+# starts a match; scanning resumes right after it, so a real key next to it is still found, and more than one copy fails.
 EXEMPT_SECRET_TEXT = b"sb_secret_INTERNAL_safeMathRandom"
 
 
-def secret_hits(data, name):
+def secret_hits(data, name, reviewed=False):
     hits = []
     for rx, label in SECRET_PATTERNS:
         pos = exempt = 0
@@ -55,7 +72,7 @@ def secret_hits(data, name):
             m = rx.search(data, pos)
             if not m:
                 break
-            if data.startswith(EXEMPT_SECRET_TEXT, m.start()):
+            if reviewed and data.startswith(EXEMPT_SECRET_TEXT, m.start()):
                 exempt += 1
                 pos = m.start() + len(EXEMPT_SECRET_TEXT)
                 continue
@@ -73,7 +90,7 @@ def secret_hits(data, name):
 ALLOWED_TEST_HOSTS = {"x"}
 
 
-def database_checks(bundle, staging_ref, live_ref):
+def database_checks(bundle, staging_ref, live_ref, reviewed=False):
     hosts = sorted({h.decode() for h in re.findall(rb"https?://([a-z0-9-]+)\.supabase\.(?:co|in)", bundle)})
     others = [h for h in hosts if h not in ({staging_ref} | ALLOWED_TEST_HOSTS)]
     live_addr = re.search(re.escape(live_ref.encode()) + rb"\.supabase\.(?:co|in)", bundle) is not None
@@ -84,7 +101,7 @@ def database_checks(bundle, staging_ref, live_ref):
         (not others, "database: no other Supabase address (staging only)", ", ".join(others) or "none"),
         (not live_addr, "database: no live project address", "present" if live_addr else "none"),
         (live_ref not in jwt_refs, "database: no key issued for the live project", ", ".join(jwt_refs) or "no keys"),
-        (bare <= 1, "database: live ref only in the refusal table (at most once)", f"{bare} occurrence(s)"),
+        (bare <= (1 if reviewed else 0), "database: live ref only in the refusal table (once, reviewed files only)" if reviewed else "database: the bundle never names the live project", f"{bare} occurrence(s)"),
     ]
 
 
@@ -111,6 +128,8 @@ def verify(path, team=None, now=None):
     now = now or datetime.datetime.now(datetime.timezone.utc)
     out = []
     ok = lambda name, cond, got="": out.append((bool(cond), name, got))
+    reviewed = REVIEWED_FILES.get(file_sha256(path))
+    ok("review: exceptions apply only to a reviewed file", True, reviewed or "not a reviewed file: strict rules")
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
         apps = sorted({m.group(1) for n in names for m in [re.match(r"(Payload/[^/]+\.app)/", n)] if m})
@@ -164,9 +183,9 @@ def verify(path, team=None, now=None):
         ok("entitlements: Sign in with Apple", "com.apple.developer.applesignin" in ent, "present" if "com.apple.developer.applesignin" in ent else "missing")
         ok("entitlements: no associated domains", "com.apple.developer.associated-domains" not in ent)
     ok("database: JS bundle embedded", bool(bundle))
-    for passed, name, got in database_checks(bundle, EXPECT["stagingRef"], EXPECT["liveRef"]):
+    for passed, name, got in database_checks(bundle, EXPECT["stagingRef"], EXPECT["liveRef"], bool(reviewed)):
         ok(name, passed, got)
-    leaks = [hit for n, d in [("main.jsbundle", bundle)] + assets for hit in secret_hits(d, n)]
+    leaks = [hit for n, d in [("main.jsbundle", bundle)] + assets for hit in secret_hits(d, n, bool(reviewed))]
     ok("secrets: none in the bundle or assets", not leaks, ", ".join(leaks) or "none")
     return out
 

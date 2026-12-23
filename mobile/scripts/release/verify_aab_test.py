@@ -114,10 +114,17 @@ def bundle(path, man=None, js=STAGING, dex=b"dex\nLcom/facebook/react/", so=None
 
 
 class VerifyAab(unittest.TestCase):
-    def run_on(self, **kw):
+    def run_on(self, reviewed=False, **kw):
+        """reviewed=True: this test file's hash is registered as reviewed, for this run only."""
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "t.aab"); bundle(p, **kw)
-            return {name: passed for passed, name, _ in v.verify(p)}
+            h = v.file_sha256(p)
+            if reviewed:
+                v.REVIEWED_FILES[h] = "test"
+            try:
+                return {name: passed for passed, name, _ in v.verify(p)}
+            finally:
+                v.REVIEWED_FILES.pop(h, None) if reviewed else None
 
     def assertOnlyFails(self, r, *substrings):
         failed = [n for n, p in r.items() if not p]
@@ -208,20 +215,20 @@ class VerifyAab(unittest.TestCase):
         self.assertOnlyFails(self.run_on(man=manifest(runtime="0.8.0")), "runtime")
 
     def test_c6_like_bundle_passes(self):
-        r = self.run_on(js=C6_LIKE)
+        r = self.run_on(reviewed=True, js=C6_LIKE)
         self.assertTrue(all(r.values()), [n for n, p in r.items() if not p])
 
     def test_live_key_fails(self):
-        self.assertOnlyFails(self.run_on(js=C6_LIKE + b' "' + jwt("lgujfbwunokobjxlvpuf") + b'"'), "database")
+        self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE + b' "' + jwt("lgujfbwunokobjxlvpuf") + b'"'), "database")
 
     def test_live_address_without_scheme_fails(self):
-        self.assertOnlyFails(self.run_on(js=C6_LIKE + b" lgujfbwunokobjxlvpuf.supabase.in"), "database")
+        self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE + b" lgujfbwunokobjxlvpuf.supabase.in"), "database")
 
     def test_another_supabase_address_fails(self):
-        self.assertOnlyFails(self.run_on(js=C6_LIKE + b' "https://abcdefghijabcdefghij.supabase.co"'), "database")
+        self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE + b' "https://abcdefghijabcdefghij.supabase.co"'), "database")
 
     def test_a_second_copy_of_the_live_ref_fails(self):
-        self.assertOnlyFails(self.run_on(js=C6_LIKE + b' "lgujfbwunokobjxlvpuf"'), "database")
+        self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE + b' "lgujfbwunokobjxlvpuf"'), "database")
 
     def test_no_staging_address_fails(self):
         self.assertOnlyFails(self.run_on(js=b'x("pwznauyioqykdwodwpvx")'), "database")
@@ -232,13 +239,25 @@ class VerifyAab(unittest.TestCase):
     def test_real_secret_key_next_to_the_reviewed_text_fails(self):
         key = random_secret_key()
         for js in (C6_LIKE + key, STAGING + b" sb_secret_INTERNAL_safeMathRandom" + key, STAGING + key + b"sb_secret_INTERNAL_safeMathRandom"):
-            self.assertOnlyFails(self.run_on(js=js), "secrets")
+            self.assertOnlyFails(self.run_on(reviewed=True, js=js), "secrets")
 
     def test_reviewed_text_twice_fails(self):
-        self.assertOnlyFails(self.run_on(js=C6_LIKE + b" sb_secret_INTERNAL_safeMathRandomOther"), "secrets")
+        self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE + b" sb_secret_INTERNAL_safeMathRandomOther"), "secrets")
 
     def test_privileged_key_still_fails(self):
-        self.assertOnlyFails(self.run_on(js=C6_LIKE + b' "' + jwt("pwznauyioqykdwodwpvx", "service_role") + b'"'), "secrets")
+        self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE + b' "' + jwt("pwznauyioqykdwodwpvx", "service_role") + b'"'), "secrets")
+
+    def test_exceptions_are_bound_to_reviewed_files(self):
+        # the same c6-like contents in a file nobody reviewed: no bare live ref and no sb_secret_ match allowed
+        r = self.run_on(js=C6_LIKE)
+        self.assertOnlyFails(r, "database", "secrets")
+        self.assertFalse(r["database: the bundle never names the live project"])
+        self.assertFalse(next(ok for n, ok in r.items() if n.startswith("secrets")))
+
+    def test_the_reviewed_hashes_are_exactly_the_two_c6_files(self):
+        self.assertEqual(set(v.REVIEWED_FILES), {
+            "fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc",
+            "28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6"})
 
     def test_cli_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:

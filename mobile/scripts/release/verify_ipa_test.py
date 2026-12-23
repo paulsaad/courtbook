@@ -64,10 +64,17 @@ C6_LIKE = (STAGING + b' PROJECT_REF={production:"lgujfbwunokobjxlvpuf",staging:"
 
 
 class VerifyIpa(unittest.TestCase):
-    def run_on(self, **kw):
+    def run_on(self, reviewed=False, **kw):
+        """reviewed=True: this test file's hash is registered as reviewed, for this run only."""
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "t.ipa"); ipa(p, **kw)
-            return {n: ok for ok, n, _ in v.verify(p, team="ABCDE12345", now=datetime.datetime(2026, 12, 20, tzinfo=datetime.timezone.utc))}
+            h = v.file_sha256(p)
+            if reviewed:
+                v.REVIEWED_FILES[h] = "test"
+            try:
+                return {n: ok for ok, n, _ in v.verify(p, team="ABCDE12345", now=datetime.datetime(2026, 12, 20, tzinfo=datetime.timezone.utc))}
+            finally:
+                v.REVIEWED_FILES.pop(h, None) if reviewed else None
 
     def only_fails(self, r, *subs):
         failed = [n for n, ok in r.items() if not ok]
@@ -97,23 +104,35 @@ class VerifyIpa(unittest.TestCase):
 
     # ── 22 Dec calibration (c6) ──
     def test_c6_like_bundle_passes(self):
-        r = self.run_on(js=C6_LIKE)
+        r = self.run_on(reviewed=True, js=C6_LIKE)
         self.assertTrue(all(r.values()), [n for n, ok in r.items() if not ok])
 
-    def test_live_key(self): self.only_fails(self.run_on(js=C6_LIKE + b' "' + jwt("lgujfbwunokobjxlvpuf") + b'"'), "database")
-    def test_live_address_without_scheme(self): self.only_fails(self.run_on(js=C6_LIKE + b" lgujfbwunokobjxlvpuf.supabase.co"), "database")
-    def test_other_supabase_address(self): self.only_fails(self.run_on(js=C6_LIKE + b' "https://abcdefghijabcdefghij.supabase.co"'), "database")
-    def test_second_live_ref(self): self.only_fails(self.run_on(js=C6_LIKE + b' "lgujfbwunokobjxlvpuf"'), "database")
+    def test_live_key(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b' "' + jwt("lgujfbwunokobjxlvpuf") + b'"'), "database")
+    def test_live_address_without_scheme(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b" lgujfbwunokobjxlvpuf.supabase.co"), "database")
+    def test_other_supabase_address(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b' "https://abcdefghijabcdefghij.supabase.co"'), "database")
+    def test_second_live_ref(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b' "lgujfbwunokobjxlvpuf"'), "database")
     def test_no_staging_address(self): self.only_fails(self.run_on(js=b'x("pwznauyioqykdwodwpvx")'), "database")
     def test_real_secret_key(self): self.only_fails(self.run_on(js=STAGING + b' "' + random_secret_key() + b'"'), "secrets")
 
     def test_real_secret_key_next_to_reviewed_text(self):
         key = random_secret_key()
         for js in (C6_LIKE + key, STAGING + b" sb_secret_INTERNAL_safeMathRandom" + key, STAGING + key + b"sb_secret_INTERNAL_safeMathRandom"):
-            self.only_fails(self.run_on(js=js), "secrets")
+            self.only_fails(self.run_on(reviewed=True, js=js), "secrets")
 
-    def test_reviewed_text_twice(self): self.only_fails(self.run_on(js=C6_LIKE + b" sb_secret_INTERNAL_safeMathRandomOther"), "secrets")
-    def test_privileged_key(self): self.only_fails(self.run_on(js=C6_LIKE + b' "' + jwt("pwznauyioqykdwodwpvx", "service_role") + b'"'), "secrets")
+    def test_reviewed_text_twice(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b" sb_secret_INTERNAL_safeMathRandomOther"), "secrets")
+    def test_privileged_key(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b' "' + jwt("pwznauyioqykdwodwpvx", "service_role") + b'"'), "secrets")
+
+    def test_exceptions_are_bound_to_reviewed_files(self):
+        # the same c6-like contents in a file nobody reviewed: no bare live ref and no sb_secret_ match allowed
+        r = self.run_on(js=C6_LIKE)
+        self.only_fails(r, "database", "secrets")
+        self.assertFalse(r["database: the bundle never names the live project"])
+        self.assertFalse(next(ok for n, ok in r.items() if n.startswith("secrets")))
+
+    def test_the_reviewed_hashes_are_exactly_the_two_c6_files(self):
+        self.assertEqual(set(v.REVIEWED_FILES), {
+            "fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc",
+            "28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6"})
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as d:
