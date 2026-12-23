@@ -9,7 +9,7 @@ export const ar: Record<MessageKey, string> = {
   "nav.games": "المباريات",
   "nav.findGame": "ابحث عن مباراة",
   "nav.bookings": "الحجوزات",
-  "nav.profile": "الملف الشخصي",
+  "nav.profile": "حسابي",
   "nav.signIn": "تسجيل الدخول",
   "nav.forCoaches": "للمدرّبين",
   "nav.forClubs": "للأندية",

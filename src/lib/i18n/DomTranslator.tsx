@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { useLocale } from "./I18nProvider";
-import { makeTranslator, type Translator } from "./catalogue";
+import { makeTranslator, runSpans, type Translator } from "./catalogue";
 
 /**
  * H2 (website Arabic): translates what the page shows, after React has drawn it, from the shared catalogue. Every page,
@@ -24,11 +24,55 @@ export function skipped(el: Element | null): boolean {
   return false;
 }
 
+/**
+ * Times, ranges and amounts left to right (23 Dec): React often draws a range as separate text nodes ("08:00", "–",
+ * "23:00" from {open}–{close}), so the marks go at the run's first and last character across this element's own text
+ * nodes (the browser reads an element's adjacent text as one), changed in place like the translation.
+ */
+export function isolateIn(el: Element) {
+  if (skipped(el)) return;
+  const texts = Array.from(el.childNodes).filter((c): c is Text => c.nodeType === Node.TEXT_NODE);
+  if (texts.length === 0) return;
+  // only text nodes that are adjacent count as one run (an element between them breaks it)
+  const groups: Text[][] = [];
+  let cur: Text[] = [];
+  for (const c of Array.from(el.childNodes)) {
+    if (c.nodeType === Node.TEXT_NODE) cur.push(c as Text);
+    else if (cur.length) { groups.push(cur); cur = []; }
+  }
+  if (cur.length) groups.push(cur);
+  for (const g of groups) {
+    const whole = g.map((n) => n.nodeValue ?? "").join("");
+    const spans = runSpans(whole);
+    if (!spans.length) continue;
+    const marks: Array<[number, string]> = [];
+    for (const [a, b] of spans) { marks.push([a, "\u2066"], [b, "\u2069"]); }
+    // from the end, so earlier offsets stay valid; a mark at a node boundary goes into the node the run is in
+    marks.sort((x, y) => y[0] - x[0] || (x[1] === "\u2066" ? 1 : -1));
+    const vals = g.map((n) => n.nodeValue ?? "");
+    for (const [at, ch] of marks) {
+      let off = 0;
+      for (let i = 0; i < vals.length; i++) {
+        const len = vals[i].length;
+        const here = ch === "\u2066" ? at < off + len : at <= off + len && at > off;
+        if (here) { const k = at - off; vals[i] = vals[i].slice(0, k) + ch + vals[i].slice(k); break; }
+        off += len;
+      }
+    }
+    g.forEach((n, i) => { if (n.nodeValue !== vals[i]) n.nodeValue = vals[i]; });
+  }
+}
+
 export function translateTree(root: Node, t: Translator) {
   const walk = (n: Node) => {
     if (n.nodeType === Node.TEXT_NODE) {
       const v = n.nodeValue ?? "";
-      if (/[A-Za-z]/.test(v) && !skipped(n.parentElement)) { const a = t.translate(v); if (a !== v) n.nodeValue = a; }
+      if (skipped(n.parentElement)) return;
+      if (/[A-Za-z]/.test(v)) { const a = t.translate(v); if (a !== v) n.nodeValue = a; }
+      // times, ranges and amounts left to right, translated or not ("17:00–18:30" has no letters but reads backwards).
+      // Only once the element's text nodes are all translated: a mark put into a sibling first (" · fee $" + "1.50")
+      // would stop that sibling's entry from matching. A text node changed on its own (React) is the root here.
+      if (n === root && n.parentElement) isolateIn(n.parentElement);
       return;
     }
     if (n.nodeType !== Node.ELEMENT_NODE) return;
@@ -56,10 +100,13 @@ export function translateTree(root: Node, t: Translator) {
         const texts: Node[] = [];
         kids.forEach((c) => (c.nodeType === Node.TEXT_NODE ? texts.push(c) : c.firstChild && texts.push(c.firstChild)));
         texts.forEach((x, i) => { x.nodeValue = i === 0 ? tw : ""; });
+        isolateIn(el);
+        if (texts[0]?.parentElement && texts[0].parentElement !== el) isolateIn(texts[0].parentElement);
         return;
       }
     }
     for (const c of kids) walk(c);
+    isolateIn(el);
   };
   walk(root);
 }

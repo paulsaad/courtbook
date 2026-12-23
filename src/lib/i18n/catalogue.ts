@@ -52,7 +52,7 @@ export function makeTranslator(...cats: Catalogue[]) {
   // a date inside a list of values ("Batroun Club, Padel 1, Wed 30 Dec, 09:00–10:00"): the day and month names next to a
   // number become Arabic; the names around them are values and stay as written. Used only when everything else Latin
   // in the text is a plain value (capitalised names, no lower-case word)
-  const DATE = /\b((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day|nesday|urday|sday)?\s+)?\d{1,2}\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b/g;
+  const DATE = /\b((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day|nesday|urday|sday|rsday)?\s+)?\d{1,2}\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b/g;
   function dated(s: string): string | undefined {
     if (!DATE.test(s)) return undefined;
     DATE.lastIndex = 0;
@@ -113,3 +113,31 @@ export function makeTranslator(...cats: Catalogue[]) {
   return { translate, has: (s: string) => exact.has(s), size: exact.size + patterns.length };
 }
 export type Translator = ReturnType<typeof makeTranslator>;
+
+/**
+ * Arabic only (23 Dec; the app's rule, Aux 86e87b9b, mobile/lib/i18n/index.ts isolateRuns): a time range
+ * ("17:00–18:30"), a number range ("2–4") or a dollar amount ("$1,250.50") is kept left to right as one unit. Without
+ * this, the right-to-left paragraph shows "18:30–17:00", "4–2" and "21.00$" (measured in Chrome). Text already isolated
+ * (phone numbers, e-mail addresses) is left as it is; so are years and dates. The pattern is the app's, character for
+ * character (i18n.test.tsx checks it), so both draw the same.
+ */
+const RUN = /(\$\d[\d,]*(?:\.\d+)?|\d{1,2}(?::\d{2})?[\u2060 ]?–[\u2060 ]?\d{1,2}(?::\d{2})?(?![\d:]))/g;
+export const RUN_SOURCE = RUN.source;
+/** Where isolateRuns would put its marks in s: [start, end) of each run, skipping runs already isolated. */
+export function runSpans(s: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  let depth = 0;
+  const inside: boolean[] = [];
+  for (const ch of s) { if (ch === "\u2066") depth++; inside.push(depth > 0); if (ch === "\u2069" && depth > 0) depth--; }
+  for (const m of s.matchAll(RUN)) {
+    const at = m.index ?? 0;
+    if (inside[at] || /\d$/.test(s.slice(0, at))) continue;
+    out.push([at, at + m[0].length]);
+  }
+  return out;
+}
+export function isolateRuns(s: string): string {
+  if (!RUN.test(s)) return s;
+  RUN.lastIndex = 0;
+  return s.split(/(\u2066[^\u2069]*\u2069)/).map((part) => (part.startsWith("\u2066") ? part : part.replace(RUN, (m, _x, at: number, all: string) => (/\d$/.test(all.slice(0, at)) ? m : `\u2066${m}\u2069`)))).join("");
+}

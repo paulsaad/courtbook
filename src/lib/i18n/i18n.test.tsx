@@ -76,7 +76,7 @@ describe("layout classes are direction-neutral", () => {
 
 // H2: one Arabic vocabulary for the website and the app. The website's own catalogue (ar-web.json) holds only text the
 // app's catalogue (mobile/lib/i18n/ar.json, Aux) lacks; navigation words equal the app's.
-import { makeTranslator } from "./catalogue";
+import { isolateRuns, makeTranslator, RUN_SOURCE, runSpans } from "./catalogue";
 import { translateTree } from "./DomTranslator";
 import APP from "../../../mobile/lib/i18n/ar.json";
 import WEB from "./ar-web.json";
@@ -85,7 +85,11 @@ describe("shared catalogue", () => {
   it("no website entry repeats or contradicts an app entry; navigation words equal the app's", () => {
     expect(Object.keys(web).filter((k) => k in app)).toEqual([]);
     for (const [en, key] of [["Home", "nav.home"], ["Courts", "nav.courts"], ["Games", "nav.games"], ["Bookings", "nav.bookings"],
-      ["Profile", "nav.profile"], ["Notifications", "nav.notifications"], ["Messages", "nav.messages"]] as const) expect(ar[key]).toBe(app[en]);
+      ["Notifications", "nav.notifications"], ["Messages", "nav.messages"]] as const) expect(ar[key]).toBe(app[en]);
+    // the Profile tab uses the app's short tab word (Aux 86e87b9b: "الملف الشخصي" was cut in a five-tab bar)
+    const appTabs = readFileSync(join(process.cwd(), "mobile/lib/i18n/index.ts"), "utf8");
+    expect(appTabs).toMatch(/TAB_SHORT_AR[^=]*=\s*\{\s*Profile:\s*"حسابي"/);
+    expect(ar["nav.profile"]).toBe("حسابي");
   });
   it("every entry keeps its {gaps}; no Latin words left in an Arabic text except brand and service names", () => {
     for (const [en, a] of Object.entries(web)) {
@@ -190,5 +194,77 @@ describe("a sentence drawn in pieces, translated whole when a pattern fits", () 
     const h = document.querySelector("h2")!; h.append("Padel", " level");
     translateTree(document.body, t);
     expect(h.textContent).toBe(app["{0} level"].replace("{0}", app["Padel"]));
+  });
+});
+
+describe("times, ranges and amounts read left to right in Arabic (23 Dec; the app's rule, Aux 86e87b9b)", () => {
+  const L = "\u2066", R = "\u2069";
+  it("the website's pattern is the app's, character for character", () => {
+    const appSrc = readFileSync(join(process.cwd(), "mobile/lib/i18n/index.ts"), "utf8");
+    const m = /const RUN = \/(.+)\/g;/.exec(appSrc);
+    expect(m && m[1]).toBe(RUN_SOURCE);
+  });
+  it("time ranges, number ranges and dollar amounts are isolated; years, dates and isolated runs are not", () => {
+    expect(isolateRuns("الأربعاء 17:00–18:30")).toBe(`الأربعاء ${L}17:00–18:30${R}`);
+    expect(isolateRuns("المستويات 2–4")).toBe(`المستويات ${L}2–4${R}`);
+    expect(isolateRuns("ادفع $1,250.50")).toBe(`ادفع ${L}$1,250.50${R}`);
+    expect(isolateRuns("(08:00–23:00)")).toBe(`(${L}08:00–23:00${R})`);
+    expect(isolateRuns("2026–2027")).toBe("2026–2027");
+    expect(isolateRuns("الأربعاء 30 كانون الأول")).toBe("الأربعاء 30 كانون الأول");
+    expect(isolateRuns(`${L}+961 3 123–456${R}`)).toBe(`${L}+961 3 123–456${R}`);
+    const once = isolateRuns("17:00–18:30, $5"); expect(isolateRuns(once)).toBe(once);   // idempotent
+  });
+  it("in the page: a bare time range is isolated, a translated sentence too, user content never", () => {
+    const t = makeTranslator(WEB as Record<string, string>, APP as Record<string, string>);
+    document.body.innerHTML = `<main><span id="a">17:00–18:30</span><p id="b">$21.00</p><p id="c" translate="no">17:00–18:30</p></main>`;
+    translateTree(document.body, t);
+    expect(document.getElementById("a")!.textContent).toBe(`${L}17:00–18:30${R}`);
+    expect(document.getElementById("b")!.textContent).toBe(`${L}$21.00${R}`);
+    expect(document.getElementById("c")!.textContent).toBe("17:00–18:30");
+    const before = document.body.innerHTML; translateTree(document.body, t); expect(document.body.innerHTML).toBe(before);
+  });
+  it("a range React draws as separate text nodes ({open}–{close}) is marked at its first and last character", () => {
+    const t = makeTranslator(WEB as Record<string, string>, APP as Record<string, string>);
+    document.body.innerHTML = "<p id=r></p><p id=s></p>";
+    const r = document.getElementById("r")!; r.append("Batroun · ", "08:00", "–", "23:00", " · ", "$15");
+    const nodes = Array.from(r.childNodes);
+    translateTree(document.body, t);
+    expect(Array.from(r.childNodes)).toEqual(nodes);                                         // the same nodes, changed in place
+    expect(r.textContent).toBe(`Batroun · ${L}08:00–23:00${R} · ${L}$15${R}`);
+    expect(nodes[1].nodeValue).toBe(`${L}08:00`); expect(nodes[3].nodeValue).toBe(`23:00${R}`);
+    const s2 = document.getElementById("s")!; s2.append("08:00", document.createElement("br"), "–23:00");
+    translateTree(document.body, t);
+    expect(s2.textContent).toBe("08:00–23:00");                                              // an element between breaks the run
+    const again = document.body.innerHTML; translateTree(document.body, t); expect(document.body.innerHTML).toBe(again);
+    expect(runSpans(`${L}08:00–23:00${R} and 09:00–10:00`)).toEqual([[18, 29]]);
+  });
+  it("an amount drawn after its label (\" · fee $\" + \"1.50\") is translated first, then marked", () => {
+    const t = makeTranslator(WEB as Record<string, string>, APP as Record<string, string>);
+    document.body.innerHTML = "<div id=f></div>";
+    const f = document.getElementById("f")!; f.append("2 courts", " · fee $", "1.50");
+    translateTree(document.body, t);
+    expect(f.textContent).toBe(`${t.translate("2 courts")} · ${(WEB as Record<string, string>)["· fee $"].replace(/^· /, "").replace(/\$$/, "")}${L}$1.50${R}`);
+  });
+  it("Thursday is a day name inside a list of values, like the others", () => {
+    const t = makeTranslator(WEB as Record<string, string>, APP as Record<string, string>);
+    const app = APP as Record<string, string>;
+    expect(t.translate("Padel 1, Thursday 31 Dec, 09:00–10:00")).toBe(`Padel 1, ${app["Thursday"]} 31 ${app["Dec"]}, 09:00–10:00`);
+  });
+});
+
+describe("Arabic typography (23 Dec: a dedicated Arabic face, as the app)", () => {
+  const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+  const layout = readFileSync(join(process.cwd(), "src/app/layout.tsx"), "utf8");
+  it("Arabic pages use Noto Sans Arabic first, self-hosted; English pages keep Inter first", () => {
+    expect(layout).toContain('import "@fontsource-variable/noto-sans-arabic";');
+    expect(css).toMatch(/html\[lang="ar"\]\s*\{\s*--font-sans:\s*"Noto Sans Arabic Variable", "Inter Variable"/);
+    expect(css).toMatch(/--font-sans:\s*"Inter Variable",/);
+    expect(css + layout).not.toMatch(/fonts\.googleapis|fonts\.gstatic/);
+  });
+  it("letter spacing is off on Arabic pages; the brand mark keeps Inter and reads left to right", () => {
+    expect(css).toMatch(/html\[lang="ar"\] body :not\(\.font-brand, \.font-brand \*\) \{ letter-spacing: normal; \}/);
+    const brand = readFileSync(join(process.cwd(), "src/components/Brand.tsx"), "utf8");
+    expect((brand.match(/font-brand[^"`]*font-\[700\][^>]*>MatchSlot/g) ?? []).length).toBe(3);
+    expect(brand).toMatch(/<span dir="ltr" className=\{`font-brand whitespace-nowrap font-semibold uppercase/);
   });
 });

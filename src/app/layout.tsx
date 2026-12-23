@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
+// Arabic pages only (globals.css html[lang="ar"]): the same face as the app's Arabic interface. Self-hosted, like Inter: no
+// font service is contacted. A browser downloads a face only when a page uses it, so English pages are unchanged.
+import "@fontsource-variable/noto-sans-arabic";
 import "./globals.css";
 import TabBar from "@/components/TabBar";
 import FreshOnReturn from "@/components/FreshOnReturn";

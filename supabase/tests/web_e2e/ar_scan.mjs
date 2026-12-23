@@ -141,6 +141,7 @@ try {
 } finally { await browser.close(); }
 async function look(page, kind, path, width) {
         const where = new URL(page.url()).pathname;
+        await page.evaluate(() => document.fonts.ready).catch(() => {});
         const r = await page.evaluate(() => {
           const out = [];
           const hidden = (el) => { for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === "none" || cs.visibility === "hidden") return true; if (e.closest("[translate=no],[data-no-translate],script,style,noscript,code,pre,textarea")) return true; } return false; };
@@ -151,7 +152,39 @@ async function look(page, kind, path, width) {
             for (const a of ["placeholder", "aria-label", "title", "alt"]) { const v = el.getAttribute(a); if (v && /[A-Za-z]{3}/.test(v)) out.push(`[${a}] ${v}`); }
           }
           for (const el of document.querySelectorAll("option")) { const t = el.textContent.trim(); if (/[A-Za-z]{3}/.test(t) && !el.closest("[translate=no]")) out.push(`[option] ${t}`); }
-          return { out, dir: document.documentElement.dir, lang: document.documentElement.lang, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+          // 23 Dec: times, ranges and amounts must READ left to right (start time at the left, "$" before the digits), in
+          // every visible text outside user content; measured from the rendered glyph positions, not from the characters
+          const backwards = [];
+          const rg = document.createRange();
+          const xOf = (node, i, len) => { rg.setStart(node, i); rg.setEnd(node, i + len); const c = rg.getClientRects()[0]; return c ? c.left : null; };
+          // an element's adjacent text nodes read as one ("08:00" "–" "23:00" from {open}–{close}): measured across them
+          const at = (group, off) => { for (const n of group) { if (off < n.length) return [n, off]; off -= n.length; } return null; };
+          const xAt = (group, off, len) => { const p = at(group, off), q = at(group, off + len - 1); if (!p || !q) return null; rg.setStart(p[0], p[1]); rg.setEnd(q[0], q[1] + 1); const c = rg.getClientRects()[0]; return c ? c.left : null; };
+          for (const el of document.body.querySelectorAll("*")) {
+            if (hidden(el)) continue;
+            let group = [];
+            const groups = [];
+            for (const c of el.childNodes) { if (c.nodeType === 3) group.push(c); else if (group.length) { groups.push(group); group = []; } }
+            if (group.length) groups.push(group);
+            for (const g of groups) {
+              const v = g.map((n) => n.nodeValue).join("");
+              for (const m of v.matchAll(/(\d{1,2}(?::\d{2})?)[\u2060 \u2066\u2069]*–[\u2060 \u2066\u2069]*(\d{1,2}(?::\d{2})?)(?![\d:])/g)) {
+                if (/\d$/.test(v.slice(0, m.index).replace(/[\u2066\u2069]/g, ""))) continue;
+                const x1 = xAt(g, m.index, m[1].length), x2 = xAt(g, m.index + m[0].length - m[2].length, m[2].length);
+                if (x1 !== null && x2 !== null && !(x1 < x2)) backwards.push(`${m[0]} in “${v.trim().slice(0, 60)}”`);
+              }
+              for (const m of v.matchAll(/\$(\d)/g)) {
+                const x1 = xAt(g, m.index, 1), x2 = xAt(g, m.index + 1, 1);
+                if (x1 !== null && x2 !== null && !(x1 < x2)) backwards.push(`$${m[1]}… in “${v.trim().slice(0, 60)}”`);
+              }
+            }
+          }
+          // the bottom tab bar: every label on one line, never cut (the app's rule)
+          const cut = [...document.querySelectorAll("nav.fixed a")].filter((a) => a.scrollWidth > a.clientWidth + 1 || [...a.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim() && (() => { rg.selectNodeContents(c); return rg.getClientRects().length > 1; })())).map((a) => a.textContent.trim());
+          // the face: Noto Sans Arabic on an Arabic page, loaded (not a system fallback)
+          const face = getComputedStyle(document.body).fontFamily.split(",")[0].replace(/["']/g, "").trim();
+          const faceLoaded = [...document.fonts].some((f) => f.family.replace(/["']/g, "") === "Noto Sans Arabic Variable" && f.status === "loaded");
+          return { out, backwards, cut, face, faceLoaded, dir: document.documentElement.dir, lang: document.documentElement.lang, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
         });
         const legal = /^\/(privacy|terms|delete-account|support)$/.test(where);
         const english = legal ? [] : r.out.filter((t) => {
@@ -163,6 +196,9 @@ async function look(page, kind, path, width) {
         scanned.push(`${kind} ${path} → ${where}: ${english.length} English`);
         check(r.dir === "rtl" && r.lang === "ar", `${kind} ${path}: Arabic, right to left`, `${r.lang} ${r.dir} at ${where}`);
         check(r.sw <= r.cw + 1, `${kind} ${path}: no sideways scroll at ${width} px`, `${r.sw} > ${r.cw}`);
+        check(r.backwards.length === 0, `${kind} ${path}: times, ranges and amounts read left to right`, r.backwards.slice(0, 6).join(" ‖ "));
+        check(r.cut.length === 0, `${kind} ${path}: tab labels on one line, not cut`, r.cut.join(" ‖ "));
+        check(r.face === "Noto Sans Arabic Variable" && r.faceLoaded, `${kind} ${path}: Arabic face Noto Sans Arabic`, `${r.face} loaded=${r.faceLoaded}`);
         if (!REPORT) check(english.length === 0, `${kind} ${path}: no English text left`, english.slice(0, 6).join(" ‖ "));
 }
 const lines = [...leftovers].sort((a, b) => b[1].size - a[1].size).map(([t, s]) => `${s.size}\t${t}\t${[...s].slice(0, 3).join(", ")}`);
