@@ -63,6 +63,8 @@ MatchSlot launches under Paul's own name on his existing personal Apple and Goog
 8. iPhone in Arabic: the camera and location questions are in Arabic.
 9. Profile → Language → English → Restart: everything English. Close and reopen twice: no extra restart.
 10. Set the phone's own language to Arabic with the app on English: stays English.
+11. Any screen with a back arrow in the header: the arrow points **right** (iOS and Android mirror their own back button in right to left).
+12. Home: the slogan reads **FIND • BOOK • PLAY**. Coach workspace: a lesson shows its time as **17:00–18:30** (start first), and an amount as **$15**. The tab bar says **حسابي**, not cut off. In Calendar, the week buttons point outward: **السابق** on the right, pointing right; **التالي** on the left, pointing left.
 
 ## 6. Sentry: what a crash event holds (store declarations)
 - **JavaScript errors** (most crashes) pass our filter. Messages are only known codes or our fixed texts. Addresses are route templates. There is no user, IP, request body, screenshot or view hierarchy.
