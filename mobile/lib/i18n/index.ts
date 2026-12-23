@@ -194,7 +194,7 @@ export function isolateRuns(s: string): string {
 }
 
 /** Short Arabic tab labels where the full word does not fit a five-tab bar. */
-const TAB_SHORT_AR: Record<string, string> = { Profile: "حسابي" };
+const TAB_SHORT_AR: Record<string, string> = { Profile: "حسابي", "Sign in": "الدخول" };
 export function tabLabel(title: string): string {
   return isArabic && TAB_SHORT_AR[title] ? TAB_SHORT_AR[title] : tr(title);
 }

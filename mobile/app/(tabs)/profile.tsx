@@ -175,6 +175,9 @@ export default function Profile() {
             Sign in with Apple is no longer a card here; it is under Account and privacy. */}
         </>
       )}
+      {/* Paul 23 Dec: the language is easy to find before and after signing in, so it sits right under the sign-in
+          prompt or the account card, in the same place in both states (it was below the sports and the links). */}
+      {session.status !== "loading" ? <LanguageChoice style={{ marginTop: space.lg }} /> : null}
       {userId ? (
         <>
           {/* 17 Dec (acceptance): the club entries at the top of Profile, so an approved owner finds the workspace at once */}
@@ -221,7 +224,6 @@ export default function Profile() {
           <Icon name="chevronRight" size={20} color={color.muted} />
         </Pressable>
       ) : null}
-      <LanguageChoice />
       <Pressable accessibilityRole="button" accessibilityLabel={tr("Help & Feedback")} onPress={() => router.push("/help")}
                  style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-help">
         <Icon name="info" size={22} color={color.cedarDeep} />

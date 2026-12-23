@@ -182,9 +182,9 @@ describe("Arabic review on the web build (23 Dec): sentences that stayed English
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const real = makeTranslator(require("../lib/i18n/ar.json") as Record<string, string>);
   it("the coach's money summary is a whole sentence in each form", () => {
-    expect(real.translate("Still owed $165")).toBe("ما زال مستحقاً $165");
-    expect(real.translate("Still owed $165 · 1 payment")).toBe("ما زال مستحقاً $165 · دفعة واحدة");
-    expect(real.translate("Still owed $165 · 6 payments")).toBe("ما زال مستحقاً $165 · عدد الدفعات: 6");
+    expect(real.translate("Still owed $165")).toBe("المتبقي $165");
+    expect(real.translate("Still owed $165 · 1 payment")).toBe("المتبقي $165 · دفعة واحدة");
+    expect(real.translate("Still owed $165 · 6 payments")).toBe("المتبقي $165 · عدد الدفعات: 6");
   });
   it("an isolated e-mail address no longer blocks its sentence", () => {
     expect(real.translate("Signed in as \u2066coach@courtbook.test\u2069")).toBe("مسجّل الدخول باسم \u2066coach@courtbook.test\u2069");
