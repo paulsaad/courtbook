@@ -173,7 +173,7 @@ function PayoutForm({ clubId }: { clubId: string }) {
     <form onSubmit={save} className="mt-3 flex flex-wrap items-end gap-2 border-t border-grid pt-3 text-sm">
       <label className="flex flex-col gap-1">Record payout ($)<input className="w-28 rounded-lg border border-grid px-3 py-2" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
       <label className="flex flex-col gap-1">Method<select className="rounded-lg border border-grid px-3 py-2" value={method} onChange={(e) => setMethod(e.target.value)}><option>Whish</option><option>Cash</option><option>Bank</option></select></label>
-      <label className="flex flex-1 flex-col gap-1">Reference<input className="rounded-lg border border-grid px-3 py-2" value={reference} onChange={(e) => setReference(e.target.value)} /></label>
+      <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">Reference<input className="w-full min-w-0 rounded-lg border border-grid px-3 py-2" value={reference} onChange={(e) => setReference(e.target.value)} /></label>
       <button disabled={busy} className="rounded-lg bg-action px-4 py-2 font-medium text-white disabled:opacity-50">Save</button>
       {error && <p className="w-full text-danger">{error}</p>}
     </form>

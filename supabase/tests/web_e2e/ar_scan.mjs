@@ -184,7 +184,17 @@ async function look(page, kind, path, width) {
           // the face: IBM Plex Sans Arabic on an Arabic page (Paul, 23 Dec), loaded (not a system fallback)
           const face = getComputedStyle(document.body).fontFamily.split(",")[0].replace(/["']/g, "").trim();
           const faceLoaded = [...document.fonts].some((f) => f.family.replace(/["']/g, "") === "IBM Plex Sans Arabic" && f.status === "loaded");
-          return { out, backwards, cut, face, faceLoaded, dir: document.documentElement.dir, lang: document.documentElement.lang, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+          // the widest element past the page edge, to name the cause when the page scrolls sideways
+          let wide = "";
+          if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) {
+            let worst = 0;
+            const clipped = (el) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { if (/auto|scroll|hidden|clip/.test(getComputedStyle(a).overflowX)) return true; } return false; };
+            for (const el of document.body.querySelectorAll("*")) {
+              const b = el.getBoundingClientRect(); const past = Math.max(-b.left, b.right - document.documentElement.clientWidth);
+              if (b.width > 0 && past > worst && !clipped(el)) { worst = past; wide = `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} “${(el.textContent || "").trim().slice(0, 40)}” ${Math.round(b.width)}px`; }
+            }
+          }
+          return { wide, out, backwards, cut, face, faceLoaded, dir: document.documentElement.dir, lang: document.documentElement.lang, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
         });
         const legal = /^\/(privacy|terms|delete-account|support)$/.test(where);
         const english = legal ? [] : r.out.filter((t) => {
@@ -195,7 +205,7 @@ async function look(page, kind, path, width) {
         for (const t of english) { if (!leftovers.has(t)) leftovers.set(t, new Set()); leftovers.get(t).add(`${kind} ${path}`); }
         scanned.push(`${kind} ${path} → ${where}: ${english.length} English`);
         check(r.dir === "rtl" && r.lang === "ar", `${kind} ${path}: Arabic, right to left`, `${r.lang} ${r.dir} at ${where}`);
-        check(r.sw <= r.cw + 1, `${kind} ${path}: no sideways scroll at ${width} px`, `${r.sw} > ${r.cw}`);
+        check(r.sw <= r.cw + 1, `${kind} ${path}: no sideways scroll at ${width} px`, `${r.sw} > ${r.cw} ${r.wide}`);
         check(r.backwards.length === 0, `${kind} ${path}: times, ranges and amounts read left to right`, r.backwards.slice(0, 6).join(" ‖ "));
         check(r.cut.length === 0, `${kind} ${path}: tab labels on one line, not cut`, r.cut.join(" ‖ "));
         check(r.face === "IBM Plex Sans Arabic" && r.faceLoaded, `${kind} ${path}: Arabic face IBM Plex Sans Arabic`, `${r.face} loaded=${r.faceLoaded}`);
