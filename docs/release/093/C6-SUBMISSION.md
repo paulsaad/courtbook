@@ -9,7 +9,7 @@ upload GO**, which is asked only after Main reviews the verifier corrections (`a
 |---|---|---|
 | Upload GO | **given** by Paul ("GO UPLOAD closedtest c6", 23 Dec) | chat |
 | Android `d4be291c` (versionCode 2) to Play **internal testing** | **done**; installed from Play on the Galaxy A17 | Paul, 23 Dec: "Android build 2 is verified" |
-| iOS `54b9f3e0` (0.9.0 (1)) to **TestFlight** | **done**, after the interactive Apple login failed twice (eas-cli "first argument must be of type string… Received undefined"). EAS Submit used an App Store Connect API key, `--id 54b9f3e0…`, `--non-interactive` (local submit profile, not committed). Installed from TestFlight (internal) on the iPhone 11 | Paul, 23 Dec: "the iPhone TestFlight installation launches correctly" |
+| iOS `54b9f3e0` (0.9.0 (1)) to **TestFlight** | **done**; installed from TestFlight (internal) on the iPhone 11. The interactive Apple login had failed twice (eas-cli "first argument must be of type string… Received undefined"); the non-interactive API-key procedure was provided. Which route completed the upload is not yet recorded | Paul, 23 Dec: "the iPhone TestFlight installation launches correctly" |
 | Focused acceptance S1–S10 / T1–T9 (§5) | **open**, Paul | — |
 | Closed testing for 99tests (Android) | **not started**; needs S1–S10 passed and Paul's GO. Procedure: `CLOSEDTEST-PROMOTION-C6.md` | — |
 | External TestFlight testers | **not started**; needs T1–T9 passed and Paul's GO | — |
