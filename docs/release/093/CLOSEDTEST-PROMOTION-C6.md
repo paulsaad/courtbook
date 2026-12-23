@@ -13,6 +13,7 @@ promoted. Never to Production: this build uses the staging database.
 | G4 | Google sign-in for outside testers: Google Cloud → OAuth consent screen **In production** (not "Testing") | Paul | consent screen page shows "In production" |
 | G5 | Staging email-code limit sized for a batch of 15 sign-ups (E1) | Paul decides; Main checks | — |
 | G6 | ct-094 test data fresh: `ct_094_refresh` run within the last 7 days and verify PASS (14 days of free slots, games, coaches) | Main, Paul approves the run | run output on #517 |
+| G6b | Paul's own c6 acceptance activity no longer reachable by a new player: leave today's S7 test game with both accounts (`6f4b0650`, `02111629`), then `exposure_audit` X5/X6 pass. Accepted temporarily by Paul 23 Dec on the condition it is resolved before testers are admitted | Paul (in the app), Main re-runs the audit after the c6.1 window |
 | G7 | The 15 testers' **Google-account e-mails** from 99tests, and the bug-form link | 99tests → Paul | private sheet only, never in GitHub or chat |
 
 ## 2. Promote (Paul, Play Console, after the GO)
