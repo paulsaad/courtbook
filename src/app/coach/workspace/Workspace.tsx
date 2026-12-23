@@ -89,7 +89,7 @@ function LessonCard({ l, d, clientName }: { l: Lesson & { start: Date; end: Date
   const sb = createClient;
   return (
     <article className={`card flex flex-col gap-2 p-4 ${l.status === "cancelled" ? "opacity-60" : ""}`} data-testid="lesson-card">
-      <button type="button" className="flex flex-wrap items-baseline gap-x-3 text-start" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="flex flex-wrap items-baseline gap-x-3 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
         <b>{fmtTime(l.start)}–{fmtTime(l.end)}</b>
         <span>{d.sports.find((s) => s.code === l.sport)?.name ?? l.sport} · {l.kind === "group" ? `Group ${inside.length}/${l.capacity}` : clientName.get(inside[0]?.client_id ?? "") ?? "Individual"}</span>
         {place && <span className="text-sm text-muted">{place}</span>}
@@ -112,7 +112,6 @@ function LessonCard({ l, d, clientName }: { l: Lesson & { start: Date; end: Date
               <button type="button" className={ghost} disabled={!add || busy} onClick={() => run(() => sb().rpc("add_lesson_participant", { p_lesson: l.id, p_client: add, p_price: Number(inside[0]?.price_usd ?? 0) }), "Added.")}>Add</button>
             </div>
           )}
-          {!past && l.status === "scheduled" && <Reschedule l={l} />}
           {!past && l.status === "scheduled" && (
             <button type="button" className={`${ghost} self-start text-danger`} disabled={busy}
               onClick={() => run(() => sb().rpc("cancel_lesson", { p_lesson: l.id, p_rev: l.rev, p_reason: null }), "Lesson cancelled; participants were told.")}>Cancel lesson</button>
@@ -124,35 +123,6 @@ function LessonCard({ l, d, clientName }: { l: Lesson & { start: Date; end: Date
   );
 }
 
-/** Change a coming lesson's date, time or length (update_lesson, the app's "Edit lesson": parity, 22 Dec). Everything
- *  else is kept as it is: kind, capacity, place, the linked court booking and the note. The database refuses an overlap
- *  with another of the coach's lessons (lesson_overlap), a time a participant already has another lesson
- *  (client_time_taken), a court booking that no longer covers the lesson (lesson_booking_invalid) and a stale screen
- *  (stale_lesson). Participants are told by the database when the time or place changed. */
-function Reschedule({ l }: { l: Lesson & { start: Date; end: Date } }) {
-  const { busy, error, done, run } = useRun();
-  const [open, setOpen] = useState(false);
-  const [date, setDate] = useState(beirutDate(l.start));
-  const [time, setTime] = useState(fmtTime(l.start));
-  const [minutes, setMinutes] = useState(Math.round((l.end.getTime() - l.start.getTime()) / 60000));
-  if (!open) return <><button type="button" className={`${ghost} self-start`} onClick={() => setOpen(true)}>Change time</button><Status error={null} done={done} /></>;
-  return (
-    <form className="flex flex-col gap-2 rounded-xl border border-grid p-3" onSubmit={(e) => { e.preventDefault(); run(() => createClient().rpc("update_lesson", {
-      p_lesson: l.id, p_rev: l.rev, p_start: beirutInstant(date, time).toISOString(), p_minutes: minutes,
-      p_capacity: l.capacity, p_place_club: l.place_club_id, p_place_text: l.place_text, p_booking: l.booking_id, p_note: l.note,
-    }), "Lesson moved; participants were told.", () => setOpen(false)); }}>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="flex flex-col gap-1 text-sm">Date<input type="date" className={input} value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label className="flex flex-col gap-1 text-sm">Start<input type="time" step={900} className={input} value={time} onChange={(e) => setTime(e.target.value)} /></label>
-        <label className="flex flex-col gap-1 text-sm">Minutes<input type="number" min={15} max={480} step={15} className={input} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} /></label>
-      </div>
-      {l.booking_id && <p className="text-sm text-muted">The linked court booking stays: the new time must be inside it.</p>}
-      <Status error={error} done={done} />
-      <div className="flex gap-2"><button type="submit" className={primary} disabled={busy}>{busy ? "Saving…" : "Save new time"}</button><button type="button" className={ghost} onClick={() => setOpen(false)}>Close</button></div>
-    </form>
-  );
-}
-
 function ParticipantRow({ p, name, lesson, past }: { p: Participant; name: string; lesson: Lesson; past: boolean }) {
   const { busy, error, run } = useRun();
   const [amount, setAmount] = useState(String(p.price_usd));
@@ -161,7 +131,7 @@ function ParticipantRow({ p, name, lesson, past }: { p: Participant; name: strin
     <li className="flex flex-col gap-1 rounded-xl border border-grid p-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <b>{name}</b><span>{usd(p.price_usd)}</span><span className="text-muted">{paidLabel(Number(p.price_usd), Number(p.paid_usd))}</span>
-        {past && <label className="ms-auto flex items-center gap-1"><input type="checkbox" checked={!!p.attended} disabled={busy}
+        {past && <label className="ml-auto flex items-center gap-1"><input type="checkbox" checked={!!p.attended} disabled={busy}
           onChange={(e) => run(() => createClient().rpc("set_lesson_attendance", { p_participant: p.id, p_attended: e.target.checked }))} /> Came</label>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -333,7 +303,7 @@ function Profile({ d }: { d: WsData }) {
           <button type="button" className="text-xs underline" onClick={() => setHours(hours.filter((_, j) => j !== i))}>Remove</button></div>)}
         <div className="flex gap-2"><button type="button" className={ghost} onClick={() => setHours([...hours, { weekday: 0, start: "16:00", end: "20:00" }])}>Add a time range</button>
           <button type="button" className={primary} disabled={busy} onClick={() => run(() => createClient().rpc("set_coach_hours", { p_weekly: hours }), "Hours saved.")}>Save hours</button></div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-grid pt-2"><label className="text-sm">Day off<input type="date" className={`${input} ms-2`} value={off} onChange={(e) => setOff(e.target.value)} /></label>
+        <div className="flex flex-wrap items-center gap-2 border-t border-grid pt-2"><label className="text-sm">Day off<input type="date" className={`${input} ml-2`} value={off} onChange={(e) => setOff(e.target.value)} /></label>
           <button type="button" className={ghost} disabled={!off || busy} onClick={() => run(() => createClient().rpc("set_coach_day", { p_date: off, p_available: false, p_start: null, p_end: null }), "Day off saved.")}>Mark as day off</button></div>
         {d.excs.length > 0 && <ul className="text-sm text-muted">{d.excs.map((x) => <li key={x.id}>{x.date}: {x.available ? "extra hours" : "day off"} <button type="button" className="underline" onClick={() => run(() => createClient().rpc("set_coach_day", { p_date: x.date, p_available: null, p_start: null, p_end: null }))}>Undo</button></li>)}</ul>}
       </section>

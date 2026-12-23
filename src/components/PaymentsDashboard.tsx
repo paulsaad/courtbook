@@ -41,13 +41,12 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-5 p-5 pb-16">
       <Link href={backHref} className="text-sm text-muted">‹ Back</Link>
-      {/* wraps on a narrow phone (320 px): the month switcher moves under the title instead of off the screen */}
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <h1 className="min-w-0 text-2xl font-semibold tracking-tight">{title}</h1>
+      <div className="flex items-end justify-between">
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         <div className="flex items-center gap-1">
-          <Link href={`${basePath}?month=${shift(-1)}`} aria-label="Previous month" className="grid h-9 w-9 place-items-center rounded-full border border-grid bg-white">‹</Link>
+          <Link href={`${basePath}?month=${shift(-1)}`} className="grid h-9 w-9 place-items-center rounded-full border border-grid bg-white">‹</Link>
           <span className="w-36 text-center text-sm font-medium">{monthLabel}</span>
-          <Link href={`${basePath}?month=${shift(1)}`} aria-label="Next month" className="grid h-9 w-9 place-items-center rounded-full border border-grid bg-white">›</Link>
+          <Link href={`${basePath}?month=${shift(1)}`} className="grid h-9 w-9 place-items-center rounded-full border border-grid bg-white">›</Link>
         </div>
       </div>
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
@@ -62,16 +61,16 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
         )}
         <div className="-mx-4 overflow-x-auto px-4" tabIndex={0} role="region" aria-label="Payments by club (scrolls sideways)">
         <table className="w-full min-w-max text-sm">
-          <thead className="text-start text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap ps-4 text-end">Paid bookings</th><th className="whitespace-nowrap ps-4 text-end">Collected</th><th className="whitespace-nowrap ps-4 text-end">MatchSlot fees</th><th className="whitespace-nowrap ps-4 text-end">Club share</th></tr></thead>
+          <thead className="text-left text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap pl-4 text-right">Paid bookings</th><th className="whitespace-nowrap pl-4 text-right">Collected</th><th className="whitespace-nowrap pl-4 text-right">MatchSlot fees</th><th className="whitespace-nowrap pl-4 text-right">Club share</th></tr></thead>
           <tbody>
             {summary.map((s) => (
               <tr key={s.club_id} className="border-t border-grid">
-                <td className="py-2">{s.club_name}{s.refunds_due > 0 && <span className="ms-2 rounded-full bg-red-50 px-2 py-0.5 text-xs text-danger">{s.refunds_due} refund{s.refunds_due > 1 ? "s" : ""} due</span>}</td>
-                <td className="whitespace-nowrap ps-4 text-end">{s.bookings}</td><td className="whitespace-nowrap ps-4 text-end">{usd(s.gross)}</td><td className="whitespace-nowrap ps-4 text-end font-medium text-turf">{usd(s.fees)}</td><td className="whitespace-nowrap ps-4 text-end">{usd(s.owed_to_club)}</td>
+                <td className="py-2">{s.club_name}{s.refunds_due > 0 && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs text-danger">{s.refunds_due} refund{s.refunds_due > 1 ? "s" : ""} due</span>}</td>
+                <td className="whitespace-nowrap pl-4 text-right">{s.bookings}</td><td className="whitespace-nowrap pl-4 text-right">{usd(s.gross)}</td><td className="whitespace-nowrap pl-4 text-right font-medium text-turf">{usd(s.fees)}</td><td className="whitespace-nowrap pl-4 text-right">{usd(s.owed_to_club)}</td>
               </tr>
             ))}
             {summary.length > 1 && (
-              <tr className="border-t border-grid font-medium"><td className="py-2">Total</td><td className="whitespace-nowrap ps-4 text-end">{totals.bookings}</td><td className="whitespace-nowrap ps-4 text-end">{usd(totals.gross)}</td><td className="whitespace-nowrap ps-4 text-end text-turf">{usd(totals.fees)}</td><td className="whitespace-nowrap ps-4 text-end">{usd(totals.owed)}</td></tr>
+              <tr className="border-t border-grid font-medium"><td className="py-2">Total</td><td className="whitespace-nowrap pl-4 text-right">{totals.bookings}</td><td className="whitespace-nowrap pl-4 text-right">{usd(totals.gross)}</td><td className="whitespace-nowrap pl-4 text-right text-turf">{usd(totals.fees)}</td><td className="whitespace-nowrap pl-4 text-right">{usd(totals.owed)}</td></tr>
             )}
           </tbody>
         </table>
@@ -83,16 +82,16 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
         <h2 className="mb-2 font-medium">Club balances (all time)</h2>
         <div className="-mx-4 overflow-x-auto px-4" tabIndex={0} role="region" aria-label="Club balances (scrolls sideways)">
         <table className="w-full min-w-max text-sm">
-          <thead className="text-start text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap ps-4 text-end">Club share</th><th className="whitespace-nowrap ps-4 text-end">Paid out</th><th className="whitespace-nowrap ps-4 text-end">Not yet paid out</th></tr></thead>
+          <thead className="text-left text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap pl-4 text-right">Club share</th><th className="whitespace-nowrap pl-4 text-right">Paid out</th><th className="whitespace-nowrap pl-4 text-right">Outstanding</th></tr></thead>
           <tbody>
             {balances.map((b) => (
               <tr key={b.club_id} className="border-t border-grid">
-                <td className="py-2">{b.club_name}</td><td className="whitespace-nowrap ps-4 text-end">{usd(b.club_share)}</td><td className="whitespace-nowrap ps-4 text-end">{usd(b.paid_out)}</td>
-                <td className={`whitespace-nowrap ps-4 text-end font-medium ${Number(b.outstanding) > 0 ? "text-danger" : ""}`}>
+                <td className="py-2">{b.club_name}</td><td className="whitespace-nowrap pl-4 text-right">{usd(b.club_share)}</td><td className="whitespace-nowrap pl-4 text-right">{usd(b.paid_out)}</td>
+                <td className={`whitespace-nowrap pl-4 text-right font-medium ${Number(b.outstanding) > 0 ? "text-danger" : ""}`}>
                   {usd(b.outstanding)}
                   {/* Negative means CourtBook paid out more than it collected — the opposite of a debt
                       to the club, and a red number alone would read as exactly that. */}
-                  {Number(b.outstanding) < 0 && <span className="ms-1 text-xs font-normal text-muted">overpaid</span>}
+                  {Number(b.outstanding) < 0 && <span className="ml-1 text-xs font-normal text-muted">overpaid</span>}
                 </td>
               </tr>
             ))}
@@ -173,7 +172,7 @@ function PayoutForm({ clubId }: { clubId: string }) {
     <form onSubmit={save} className="mt-3 flex flex-wrap items-end gap-2 border-t border-grid pt-3 text-sm">
       <label className="flex flex-col gap-1">Record payout ($)<input className="w-28 rounded-lg border border-grid px-3 py-2" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
       <label className="flex flex-col gap-1">Method<select className="rounded-lg border border-grid px-3 py-2" value={method} onChange={(e) => setMethod(e.target.value)}><option>Whish</option><option>Cash</option><option>Bank</option></select></label>
-      <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">Reference<input className="w-full min-w-0 rounded-lg border border-grid px-3 py-2" value={reference} onChange={(e) => setReference(e.target.value)} /></label>
+      <label className="flex flex-1 flex-col gap-1">Reference<input className="rounded-lg border border-grid px-3 py-2" value={reference} onChange={(e) => setReference(e.target.value)} /></label>
       <button disabled={busy} className="rounded-lg bg-action px-4 py-2 font-medium text-white disabled:opacity-50">Save</button>
       {error && <p className="w-full text-danger">{error}</p>}
     </form>

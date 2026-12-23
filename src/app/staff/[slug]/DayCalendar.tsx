@@ -1027,10 +1027,10 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         {view === "grid" && (
           // phones only: the grid scrolls with the page, so its own name row would scroll away (S1). This copy sits in
           // the sticky header; onScroll below keeps it lined up with the columns. Screen readers use the grid's row.
-          <div ref={namesRef} aria-hidden="true" data-testid="court-names" className="overflow-hidden ps-0 pe-2 lg:hidden">
+          <div ref={namesRef} aria-hidden="true" data-testid="court-names" className="overflow-hidden pl-0 pr-2 lg:hidden">
             <div className="flex min-w-max">
               {/* covers the names as they scroll left, like the time column below it */}
-              <div className="sticky start-0 z-10 w-[3.75rem] shrink-0 bg-paper" />
+              <div className="sticky left-0 z-10 w-[3.75rem] shrink-0 bg-paper" />
               <div className="grid flex-1 gap-x-1.5 [--col-min:7rem]" style={{ gridTemplateColumns: `repeat(${courts.length}, minmax(var(--col-min), 1fr))` }}>
                 {courts.map((c) => courtHead(c, "min-h-9"))}
               </div>
@@ -1099,14 +1099,14 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
           onOpen={(b) => openSheet({ kind: "booking", booking: b })}
         />
       ) : view === "grid" ? (
-        <div className="flex-1 overflow-x-auto pb-24 ps-0 pe-2 lg:overflow-visible lg:pb-6 lg:ps-2" onScroll={(e) => { if (namesRef.current) namesRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
+        <div className="flex-1 overflow-x-auto pb-24 pl-0 pr-2 lg:overflow-visible lg:pb-6 lg:pl-2" onScroll={(e) => { if (namesRef.current) namesRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
           <div className="flex min-w-max">
             {/* time axis: pinned on the left while the courts scroll sideways (S2); on phones it starts level with the
                 first row, because the court names are in the header. z-[8]: above bookings (≤ z-[6]), below the
                 sticky header (z-10) and the sheets (z-20) */}
-            <div className="sticky start-0 z-[8] w-[3.75rem] shrink-0 bg-paper lg:z-20 lg:mt-9 lg:w-14" style={{ height: times.length * ROW_PX }}>
+            <div className="sticky left-0 z-[8] w-[3.75rem] shrink-0 bg-paper lg:z-20 lg:mt-9 lg:w-14" style={{ height: times.length * ROW_PX }}>
               {times.map((t, i) => i % labelEvery === 0 && (
-                <div key={t} className="absolute end-1.5 -translate-y-1/2 whitespace-nowrap text-xs text-muted lg:end-2 lg:text-[13px]" style={{ top: i * ROW_PX }}>{t}</div>
+                <div key={t} className="absolute right-1.5 -translate-y-1/2 whitespace-nowrap text-xs text-muted lg:right-2 lg:text-[13px]" style={{ top: i * ROW_PX }}>{t}</div>
               ))}
             </div>
             {/* courts: one Tab stop; arrows move inside (see onGridKey) */}
@@ -1166,7 +1166,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                         <button key={id} {...common}
                           onClick={() => { if (openSheet({ kind: "block", block: k })) returnTo.current = { kind: "cell", courtId: c.id, row: it.row }; }}
                           aria-label={`${k.reason ?? "Blocked"}, ${range}, ${c.name}, blocked`}
-                          className="hatch absolute inset-x-1 rounded-md border border-grid bg-slate-soft px-2 py-1 text-start text-xs text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-turf lg:text-sm">
+                          className="hatch absolute inset-x-1 rounded-md border border-grid bg-slate-soft px-2 py-1 text-left text-xs text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-turf lg:text-sm">
                           {k.reason ?? "Blocked"}
                         </button>
                       );
@@ -1182,8 +1182,8 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                         onClick={() => { if (openSheet({ kind: "booking", booking: b })) returnTo.current = { kind: "cell", courtId: c.id, row: it.row }; }}
                         aria-label={`${pending ? "Paying…" : who}, ${range}, ${pending ? "being paid" : app ? "app booking" : "desk booking"}${phone ? `, ${phone}` : ""}${pending ? `, ${who}` : ""}${arrived ? ", arrived" : ""}, ${c.name}`}
                         aria-current={sheet?.kind === "booking" && sheet.booking.id === b.id ? "true" : undefined}
-                        className={`absolute inset-x-1 overflow-hidden rounded-md border-s-4 px-2 py-1 text-start text-xs focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-turf lg:text-sm ${sheet?.kind === "booking" && sheet.booking.id === b.id ? "ring-2 ring-ink" : foundIds.has(b.id) ? "ring-2 ring-turf" : ""} ${pending ? "border-dashed border-turf bg-white" : app ? "border-turf bg-turf-soft" : "border-sand bg-sand-soft"}`}>
-                        <div className="truncate text-sm font-medium lg:text-[15px]">{arrived && <span aria-hidden="true" className="me-1 font-bold text-turf" title="Arrived">✓</span>}{pending ? "Paying…" : who}</div>{" "}
+                        className={`absolute inset-x-1 overflow-hidden rounded-md border-l-4 px-2 py-1 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-turf lg:text-sm ${sheet?.kind === "booking" && sheet.booking.id === b.id ? "ring-2 ring-ink" : foundIds.has(b.id) ? "ring-2 ring-turf" : ""} ${pending ? "border-dashed border-turf bg-white" : app ? "border-turf bg-turf-soft" : "border-sand bg-sand-soft"}`}>
+                        <div className="truncate text-sm font-medium lg:text-[15px]">{arrived && <span aria-hidden="true" className="mr-1 font-bold text-turf" title="Arrived">✓</span>}{pending ? "Paying…" : who}</div>{" "}
                         <div className="text-muted">{range}<span className="hidden lg:inline"> · {pending ? "being paid" : app ? "app booking" : "desk booking"}</span></div>
                         {phone && <div className="hidden truncate text-muted lg:block">{phone}</div>}
                       </button>
@@ -1200,7 +1200,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                     const range = it.kind === "booking" ? `${hhmm(it.b.start_at, club.timezone)}–${hhmm(it.b.end_at, club.timezone)}` : `${hhmm(it.k.start_at, club.timezone)}–${hhmm(it.k.end_at, club.timezone)}`;
                     return (
                       <div data-testid="peek" aria-hidden="true" style={pos}
-                           className="pointer-events-none absolute start-1 z-30 hidden w-64 rounded-lg bg-ink px-3 py-2 text-sm text-white shadow-lg lg:block">
+                           className="pointer-events-none absolute left-1 z-30 hidden w-64 rounded-lg bg-ink px-3 py-2 text-sm text-white shadow-lg lg:block">
                         {it.kind === "booking" ? (
                           <>
                             <div className="font-semibold">{it.b.guest_name ?? it.b.player_name ?? "Player"}</div>
@@ -1224,7 +1224,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                     const row = (d.startMin - openMin) / club.slot_minutes, span = (d.endMin - d.startMin) / club.slot_minutes;
                     return (
                       <div data-testid="draft" aria-hidden="true"
-                           className="pointer-events-none absolute inset-x-1 z-[5] overflow-hidden rounded-md border-2 border-dashed border-draft bg-draft-soft/90 px-2 py-1 text-start text-xs lg:text-sm"
+                           className="pointer-events-none absolute inset-x-1 z-[5] overflow-hidden rounded-md border-2 border-dashed border-draft bg-draft-soft/90 px-2 py-1 text-left text-xs lg:text-sm"
                            style={{ top: row * ROW_PX + 2, height: span * ROW_PX - 4 }}>
                         <div className="font-semibold text-draft">Not saved</div>
                         <div className="text-ink">{minToHhmm(d.startMin)}–{minToHhmm(d.endMin)}{d.asBlock ? " · block" : ""}</div>
@@ -1262,7 +1262,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             </li>
           ) : r.kind === "block" ? (
             <li key={r.k.id} className="hidden lg:block">
-              <button onClick={() => openSheet({ kind: "block", block: r.k })} className="flex w-full items-center gap-3 px-4 py-3 text-start">
+              <button onClick={() => openSheet({ kind: "block", block: r.k })} className="flex w-full items-center gap-3 px-4 py-3 text-left">
                 <span className="hatch h-10 w-1 rounded bg-slate-soft" />
                 <div className="w-28 shrink-0">
                   <div className="font-medium">{hhmm(r.k.start_at, club.timezone)}–{hhmm(r.k.end_at, club.timezone)}</div>
@@ -1275,7 +1275,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             </li>
           ) : (
             <li key={r.b.id}>
-              <button onClick={() => openSheet({ kind: "booking", booking: r.b })} className="flex w-full items-center gap-3 px-4 py-3 text-start">
+              <button onClick={() => openSheet({ kind: "booking", booking: r.b })} className="flex w-full items-center gap-3 px-4 py-3 text-left">
                 <span className={`h-10 w-1 rounded ${r.b.source === "app" ? "bg-turf" : "bg-sand"}`} />
                 <div className="w-28 shrink-0">
                   <div className="font-medium">{hhmm(r.b.start_at, club.timezone)}–{hhmm(r.b.end_at, club.timezone)}</div>
@@ -1301,7 +1301,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
           not modal — the calendar stays usable; with nothing open it shows the Now summary or a hint. */}
       {(sheet || isDesktop) && (
         <div
-          className={isDesktop ? `sticky flex w-[400px] shrink-0 flex-col border-s border-grid bg-white ${inWorkspace ? "top-0 h-dvh" : "top-16 h-[calc(100vh-4rem)]"}` : "fixed inset-0 z-20 flex items-end justify-center bg-ink/30"}
+          className={isDesktop ? `sticky flex w-[400px] shrink-0 flex-col border-l border-grid bg-white ${inWorkspace ? "top-0 h-dvh" : "top-16 h-[calc(100vh-4rem)]"}` : "fixed inset-0 z-20 flex items-end justify-center bg-ink/30"}
           onClick={isDesktop ? undefined : () => { if (!busy) { addDirty.current = false; setSheet(null); } }}
         >
           {sheet ? (
@@ -1392,25 +1392,25 @@ function PrintDay({ club, title, sport, rows, courtName, bookings, blocks }: {
       <p className="mb-3 text-sm">{sport ? `${sport} courts · ` : ""}{dayCount(bookings, blocks)} · printed {formatInTimeZone(new Date(), club.timezone, "d MMM HH:mm")}</p>
       <table className="w-full border-collapse text-sm">
         <thead>
-          <tr className="border-b-2 border-black text-start">
-            <th className="py-1 pe-3">Time</th><th className="py-1 pe-3">Court</th><th className="py-1 pe-3">Customer</th><th className="py-1 pe-3">Type</th><th className="w-12 py-1">Here</th>
+          <tr className="border-b-2 border-black text-left">
+            <th className="py-1 pr-3">Time</th><th className="py-1 pr-3">Court</th><th className="py-1 pr-3">Customer</th><th className="py-1 pr-3">Type</th><th className="w-12 py-1">Here</th>
           </tr>
         </thead>
         <tbody>
           {rows.length === 0 && <tr><td colSpan={5} className="py-2">No bookings.</td></tr>}
           {rows.map((r) => r.kind === "block" ? (
             <tr key={r.k.id} className="border-b border-gray-400">
-              <td className="py-1 pe-3 tabular-nums">{range(r.k.start_at, r.k.end_at)}</td>
-              <td className="py-1 pe-3">{courtName(r.k.court_id)}</td>
-              <td className="py-1 pe-3 italic" colSpan={2}>Blocked{r.k.reason ? `: ${r.k.reason}` : ""}</td>
+              <td className="py-1 pr-3 tabular-nums">{range(r.k.start_at, r.k.end_at)}</td>
+              <td className="py-1 pr-3">{courtName(r.k.court_id)}</td>
+              <td className="py-1 pr-3 italic" colSpan={2}>Blocked{r.k.reason ? `: ${r.k.reason}` : ""}</td>
               <td className="py-1" />
             </tr>
           ) : (
             <tr key={r.b.id} className="border-b border-gray-400">
-              <td className="py-1 pe-3 tabular-nums">{range(r.b.start_at, r.b.end_at)}</td>
-              <td className="py-1 pe-3">{courtName(r.b.court_id)}</td>
-              <td className="py-1 pe-3">{r.b.guest_name ?? r.b.player_name ?? "Player"}</td>
-              <td className="py-1 pe-3">{bookingType(r.b)}</td>
+              <td className="py-1 pr-3 tabular-nums">{range(r.b.start_at, r.b.end_at)}</td>
+              <td className="py-1 pr-3">{courtName(r.b.court_id)}</td>
+              <td className="py-1 pr-3">{r.b.guest_name ?? r.b.player_name ?? "Player"}</td>
+              <td className="py-1 pr-3">{bookingType(r.b)}</td>
               <td className="py-1">☐</td>
             </tr>
           ))}
@@ -1454,7 +1454,7 @@ function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen
         className="h-9 w-56 rounded-lg border border-[#8a918e] bg-white px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-turf" />
       {shown && <span className="sr-only" aria-live="polite">{results.length === 1 ? "1 booking found" : `${results.length} bookings found`}</span>}
       {shown && (
-        <ul ref={listRef} aria-label="Matching bookings" className="absolute end-0 top-10 z-40 w-80 divide-y divide-grid rounded-xl border border-grid bg-white text-sm text-ink shadow-lg">
+        <ul ref={listRef} aria-label="Matching bookings" className="absolute right-0 top-10 z-40 w-80 divide-y divide-grid rounded-xl border border-grid bg-white text-sm text-ink shadow-lg">
           {results.length === 0 && <li className="px-3 py-2 text-muted">No booking on this day matches.</li>}
           {results.map((b, i) => (
             <li key={b.id}>
@@ -1465,7 +1465,7 @@ function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen
                   else if (e.key === "ArrowUp") { e.preventDefault(); (i === 0 ? inputRef.current : all[i - 1])?.focus(); }
                   else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); inputRef.current?.focus(); }
                 }}
-                className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-paper focus-visible:bg-paper focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf">
+                className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-paper focus-visible:bg-paper focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf">
                 <span className="w-24 shrink-0 tabular-nums">{hhmm(b.start_at, tz)}–{hhmm(b.end_at, tz)}</span>
                 <span className="w-16 shrink-0 text-muted">{courtName(b.court_id)}</span>
                 <span className="min-w-0 flex-1 truncate">{b.guest_name ?? b.player_name ?? "Player"}</span>
@@ -1475,7 +1475,7 @@ function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen
           ))}
           {everyDateSlug && findSearchable(value) && (
             <li><button type="button" onClick={() => { handOff(everyDateSlug, value.trim()); router.push(`/staff/${everyDateSlug}/bookings`); }}
-              className="block w-full px-3 py-2 text-start font-semibold text-turf underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf">Search every date for “{value.trim()}”</button></li>
+              className="block w-full px-3 py-2 text-left font-semibold text-turf underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf">Search every date for “{value.trim()}”</button></li>
           )}
         </ul>
       )}
@@ -1625,17 +1625,17 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
         <div ref={rootRef} role="group" aria-label={`Week, ${court.name}`} aria-describedby="week-keys-hint" onKeyDown={onKey}
              tabIndex={activeFree && !canAdd ? 0 : -1}
              className="grid outline-none focus-visible:ring-2 focus-visible:ring-turf" style={{ gridTemplateColumns: `3rem repeat(7, minmax(2.5rem, 1fr))` }}>
-          <div className="sticky start-0 z-10 bg-paper lg:top-0 lg:z-30" style={{ gridColumn: 1, gridRow: 1 }} />
+          <div className="sticky left-0 z-10 bg-paper lg:top-0 lg:z-30" style={{ gridColumn: 1, gridRow: 1 }} />
           {days.map((d, di) => (
             <Link key={d} href={dayHref(d)} style={{ gridColumn: di + 2, gridRow: 1 }}
-                  className={`border-b border-grid pb-1 text-center text-xs leading-tight lg:sticky lg:top-0 lg:z-20 lg:px-2 lg:pt-1 lg:text-start ${d === today ? "font-semibold text-turf lg:bg-turf-soft" : "text-muted lg:bg-paper"}`}>
+                  className={`border-b border-grid pb-1 text-center text-xs leading-tight lg:sticky lg:top-0 lg:z-20 lg:px-2 lg:pt-1 lg:text-left ${d === today ? "font-semibold text-turf lg:bg-turf-soft" : "text-muted lg:bg-paper"}`}>
               <div className="lg:hidden">
                 <div>{formatInTimeZone(clubLocalToUtc(d, "12:00", tz), tz, "EEE")}</div>
                 <div className="text-sm text-ink">{formatInTimeZone(clubLocalToUtc(d, "12:00", tz), tz, "d")}</div>
                 <div className="tabular-nums">{loading ? "·" : `${grid[di].filter((g) => g.cell !== null).length}/${times.length}`}</div>
               </div>
               <div className="hidden lg:block" data-testid="week-day-heading">
-                <div className="text-[15px] font-semibold text-ink">{dayLabels[di]}{d === today && <span className="ms-1.5 text-xs font-semibold text-turf">Today</span>}</div>
+                <div className="text-[15px] font-semibold text-ink">{dayLabels[di]}{d === today && <span className="ml-1.5 text-xs font-semibold text-turf">Today</span>}</div>
                 <div className="text-[13px] font-normal text-muted">{loading ? "·" : closedOn(di) ? "Closed" : dayCount(bookingsOn(di), 0)}</div>
               </div>
             </Link>
@@ -1643,7 +1643,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
 
           {times.map((t, i) => (
             <div key={t} className="contents">
-              <div className="sticky start-0 z-10 bg-paper pe-1 text-end text-[12px] text-muted lg:text-[13px]" style={{ height: rowPx, gridColumn: 1, gridRow: i + 2 }}>
+              <div className="sticky left-0 z-10 bg-paper pr-1 text-right text-[12px] text-muted lg:text-[13px]" style={{ height: rowPx, gridColumn: 1, gridRow: i + 2 }}>
                 {i % labelEvery === 0 ? t : ""}
               </div>
               {days.map((d, di) => {
@@ -1658,7 +1658,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
                   return (
                     <button key={d + t} {...cellProps(d, t)} onClick={() => onAdd(d, t)} disabled={!canAdd} aria-label={`Add a booking on ${d} at ${t}`}
                             data-draft={inDraft ? "true" : undefined} data-past={past ? "true" : undefined}
-                            className={`relative border-s focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf disabled:cursor-not-allowed ${inDraft ? "border-x-2 border-dashed border-draft bg-draft-soft" : `border-b border-grid/60 bg-white ${past ? PAST_BG_LG : ""}`} ${head ? "border-t-2" : ""} ${inDraft && m + club.slot_minutes === draft.endMin ? "border-b-2" : ""}`}
+                            className={`relative border-l focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf disabled:cursor-not-allowed ${inDraft ? "border-x-2 border-dashed border-draft bg-draft-soft" : `border-b border-grid/60 bg-white ${past ? PAST_BG_LG : ""}`} ${head ? "border-t-2" : ""} ${inDraft && m + club.slot_minutes === draft.endMin ? "border-b-2" : ""}`}
                             style={place}>
                       {head && <span aria-hidden="true" className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[12px] font-semibold leading-tight text-draft">Not saved</span>}
                     </button>
@@ -1671,7 +1671,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
                             onFocus={() => { cellProps(d, t).onFocus(); setPeek({ d: di, r: i }); }}
                             onClick={() => onOpenBlock(k, d, t)}
                             aria-label={`${k.reason ?? "Blocked"}, ${court.name}, ${dayLabels[di]}, ${range(cell)}, blocked`}
-                            className="relative border-b border-s border-grid/60 bg-[repeating-linear-gradient(45deg,#e7e5e4_0,#e7e5e4_3px,#fff_3px,#fff_6px)] focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf lg:bg-none" style={place} />
+                            className="relative border-b border-l border-grid/60 bg-[repeating-linear-gradient(45deg,#e7e5e4_0,#e7e5e4_3px,#fff_3px,#fff_6px)] focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf lg:bg-none" style={place} />
                   );
                 }
                 const b = cell.b;
@@ -1681,7 +1681,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
                           onFocus={() => { cellProps(d, t).onFocus(); setPeek({ d: di, r: i }); }}
                           onClick={() => onOpenBooking(b, d, t)}
                           aria-label={`${who(b)}, ${court.name}, ${dayLabels[di]}, ${range(cell)}, ${kindWord(b)}`}
-                          className={`relative border-s border-grid/60 focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf lg:bg-transparent ${head ? "border-t" : ""} ${b.status === "pending" ? "border-dashed bg-sand/40" : b.source === "app" ? "bg-turf-soft" : "bg-sand"}`}
+                          className={`relative border-l border-grid/60 focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf lg:bg-transparent ${head ? "border-t" : ""} ${b.status === "pending" ? "border-dashed bg-sand/40" : b.source === "app" ? "bg-turf-soft" : "bg-sand"}`}
                           style={place}>
                     {head && (
                       <span className="absolute inset-x-0 top-0.5 truncate px-0.5 text-[12px] font-medium leading-tight lg:hidden">
@@ -1699,14 +1699,14 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
             const span = g.r1 - g.r0;
             const c = g.c;
             const tone = c.kind === "block" ? "hatch border border-grid bg-slate-soft text-muted"
-              : c.b.status === "pending" ? "border border-s-4 border-dashed border-turf bg-white"
-              : c.b.source === "app" ? "border-s-4 border-turf bg-turf-soft" : "border-s-4 border-sand bg-sand-soft";
+              : c.b.status === "pending" ? "border border-l-4 border-dashed border-turf bg-white"
+              : c.b.source === "app" ? "border-l-4 border-turf bg-turf-soft" : "border-l-4 border-sand bg-sand-soft";
             const title = c.kind === "booking" ? who(c.b) : c.k.reason ?? "Blocked";
             const type = c.kind === "booking" ? (c.b.status === "pending" ? "being paid" : c.b.source === "app" ? "app" : "desk") : "blocked";
             return (
               <div key={`${cellId(c)}|${g.di}`} aria-hidden="true" data-week-block={cellId(c)} data-rows={`${g.r0}-${g.r1}`}
                    style={{ gridColumn: g.di + 2, gridRow: `${g.r0 + 2} / ${g.r1 + 2}` }}
-                   className={`pointer-events-none relative z-[3] mx-[3px] my-[2px] hidden overflow-hidden rounded-md px-1.5 py-0.5 text-start leading-tight lg:block ${tone}`}>
+                   className={`pointer-events-none relative z-[3] mx-[3px] my-[2px] hidden overflow-hidden rounded-md px-1.5 py-0.5 text-left leading-tight lg:block ${tone}`}>
                 {span === 1 ? (
                   <div className="truncate text-[13px]"><span className="font-medium text-ink">{title}</span> <span className="text-xs text-muted">{range(c)}</span></div>
                 ) : (
@@ -1726,7 +1726,7 @@ function WeekGrid({ club, court, days, times, today, data, canAdd, dayHref, onOp
           {/* full details of the booking or block pointed at or focused (desktop; the label says it too) */}
           {peek && peekCell && (
             <div aria-hidden="true" style={{ gridColumn: peek.d + 2, gridRow: peek.r + 2 }} className="pointer-events-none relative z-30 hidden lg:block">
-              <div data-testid="week-peek" className={`absolute w-64 rounded-lg bg-ink px-3 py-2 text-sm text-white shadow-lg ${peek.r <= times.length - 4 ? "top-full mt-1" : "bottom-full mb-1"} ${peek.d >= 5 ? "end-0" : "start-0"}`}>
+              <div data-testid="week-peek" className={`absolute w-64 rounded-lg bg-ink px-3 py-2 text-sm text-white shadow-lg ${peek.r <= times.length - 4 ? "top-full mt-1" : "bottom-full mb-1"} ${peek.d >= 5 ? "right-0" : "left-0"}`}>
                 {peekCell.kind === "booking" ? (
                   <>
                     <div className="font-semibold">{who(peekCell.b)}</div>
@@ -1816,16 +1816,16 @@ function AllCourtsWeek({ club, courts, days, times, data, failed = false, cellHr
         <span id="week-keys-hint" className="sr-only">Arrow keys move between times and days; Enter opens that day in Courts at that time.</span>
         <div ref={rootRef} role="group" aria-label="Week, all courts" aria-describedby="all-week-hint week-keys-hint" onKeyDown={onKey}
              className="grid outline-none" style={{ gridTemplateColumns: `3rem repeat(7, minmax(2.5rem, 1fr))` }}>
-          <div className="sticky start-0 top-0 z-30 bg-paper" style={{ gridColumn: 1, gridRow: 1 }} />
+          <div className="sticky left-0 top-0 z-30 bg-paper" style={{ gridColumn: 1, gridRow: 1 }} />
           {days.map((d, di) => (
             <Link key={d} href={dayHref(d)} style={{ gridColumn: di + 2, gridRow: 1 }}
-                  className={`sticky top-0 z-20 border-b border-grid px-2 pb-1 pt-1 text-start leading-tight ${d === today ? "bg-turf-soft" : "bg-paper"}`}>
-              <div className="text-[15px] font-semibold text-ink">{dayLabels[di]}{d === today && <span className="ms-1.5 text-xs font-semibold text-turf">Today</span>}</div>
+                  className={`sticky top-0 z-20 border-b border-grid px-2 pb-1 pt-1 text-left leading-tight ${d === today ? "bg-turf-soft" : "bg-paper"}`}>
+              <div className="text-[15px] font-semibold text-ink">{dayLabels[di]}{d === today && <span className="ml-1.5 text-xs font-semibold text-turf">Today</span>}</div>
             </Link>
           ))}
           {times.map((t, i) => (
             <div key={t} className="contents">
-              <div className="sticky start-0 z-10 bg-paper pe-1 text-end text-[13px] text-muted" style={{ height: rowPx, gridColumn: 1, gridRow: i + 2 }}>
+              <div className="sticky left-0 z-10 bg-paper pr-1 text-right text-[13px] text-muted" style={{ height: rowPx, gridColumn: 1, gridRow: i + 2 }}>
                 {i % labelEvery === 0 ? t : ""}
               </div>
               {days.map((d, di) => {
@@ -1836,7 +1836,7 @@ function AllCourtsWeek({ club, courts, days, times, data, failed = false, cellHr
                   return (
                     <button key={d + t} type="button" {...cellProps(d, t)} aria-disabled="true" data-unverified="true"
                             aria-label={`${dayLabels[di]}, ${t}: ${failed ? "availability not loaded" : "loading"}`} style={place}
-                            className={`relative cursor-not-allowed border-b border-s border-grid/60 text-[13px] text-muted focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf ${past ? PAST_BG : "bg-white"}`}>
+                            className={`relative cursor-not-allowed border-b border-l border-grid/60 text-[13px] text-muted focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf ${past ? PAST_BG : "bg-white"}`}>
                       <span aria-hidden="true">–</span>
                     </button>
                   );
@@ -1846,7 +1846,7 @@ function AllCourtsWeek({ club, courts, days, times, data, failed = false, cellHr
                   <Link key={d + t} {...cellProps(d, t)} href={cellHref(d, t)} data-free={n} data-past={past ? "true" : undefined}
                         aria-label={`${n} of ${total} ${total === 1 ? "court" : "courts"} free, ${dayLabels[di]}, ${t}`}
                         style={place}
-                        className={`relative flex items-center justify-center border-b border-s border-grid/60 text-[13px] tabular-nums focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf ${past ? `${PAST_BG} text-muted` : tone(n)}`}>
+                        className={`relative flex items-center justify-center border-b border-l border-grid/60 text-[13px] tabular-nums focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf ${past ? `${PAST_BG} text-muted` : tone(n)}`}>
                     {n === 0 ? "Full" : `${n} free`}
                   </Link>
                 );
@@ -1882,7 +1882,7 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
 
   const row = (b: Booking, trailing: React.ReactNode) => (
     <li key={b.id}>
-      <button onClick={() => onOpen(b)} className="flex w-full items-center gap-3 px-4 py-3 text-start">
+      <button onClick={() => onOpen(b)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
         <span className={`h-10 w-1 shrink-0 rounded ${b.source === "app" ? "bg-turf" : "bg-sand"}`} />
         <div className="w-24 shrink-0">
           <div className="font-medium">{hhmm(b.start_at, club.timezone)}–{hhmm(b.end_at, club.timezone)}</div>
@@ -1942,7 +1942,7 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
 
       {later.length > 0 && (
         <section>
-          <button onClick={onToggleLater} className="w-full px-1 py-2 text-start text-sm font-semibold uppercase tracking-wide text-muted">
+          <button onClick={onToggleLater} className="w-full px-1 py-2 text-left text-sm font-semibold uppercase tracking-wide text-muted">
             Later today ({later.length}) {showLater ? "▴" : "▾"}
           </button>
           {showLater && (
@@ -2069,9 +2069,9 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
             // a suggestion fills this customer's own phone, or clears it when they have none
             <li key={`${g.name}|${g.phone ?? ""}`} id={`guest-hint-${i}`} role="option" aria-selected={i === hi}
                 onMouseDown={(e) => e.preventDefault()} onClick={() => pickGuest(g)}
-                className={`flex cursor-pointer items-center justify-between px-3 py-2 text-start ${i === hi ? "bg-turf-soft" : ""}`}>
+                className={`flex cursor-pointer items-center justify-between px-3 py-2 text-left ${i === hi ? "bg-turf-soft" : ""}`}>
               <span className="truncate">{g.name}</span>
-              <span className="ms-3 shrink-0 text-muted">{g.phone ?? "no phone"}</span>
+              <span className="ml-3 shrink-0 text-muted">{g.phone ?? "no phone"}</span>
             </li>
           ))}
         </ul>

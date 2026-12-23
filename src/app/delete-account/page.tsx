@@ -21,7 +21,7 @@ const CONTACT = CONTACT_EMAIL;
 
 export default function DeleteAccountInfo() {
   return (
-    <main lang="en" dir="ltr" translate="no" className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pt-12">
+    <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pt-12">
       <Link href="/" className="text-sm text-muted">‹ MatchSlot</Link>
       <h1 className="text-[28px] font-extrabold tracking-tight">Delete your MatchSlot account</h1>
       {/* As on /privacy and /terms: the draft notice, or once final the date (the app's release gate requires it). */}
@@ -29,7 +29,7 @@ export default function DeleteAccountInfo() {
 
       <section className="card p-4">
         <h2 className="font-bold">In the app or on the website</h2>
-        <ol className="mt-2 list-decimal space-y-1 ps-5 text-sm">
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
           <li>Sign in with the email address on your account.</li>
           <li>Open <b>Profile</b> and choose <b>Delete my account</b>.</li>
           <li>Confirm. Your account is closed at once and you are signed out. This cannot be undone.</li>
@@ -52,10 +52,10 @@ export default function DeleteAccountInfo() {
 
       <section className="card p-4">
         <h2 className="font-bold">What happens</h2>
-        <ul className="mt-2 list-disc space-y-1 ps-5 text-sm">
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
           <li><Pending kind="legal">We aim to finish deleting your data within 30 days of your request.</Pending> Once your account is deleted, signing in with your email starts a new, empty account.</li>
           <li><b>Deleted:</b> your name, phone number, email sign-in, playing levels and sports, favourite clubs and saved playing areas, coach profile, chat messages,
-            lesson requests (sent or received), notifications and blocked-player list. You are taken out of the games you joined.</li>
+            notifications and blocked-player list. You are taken out of the games you joined.</li>
           <li><b>Cancelled:</b> your upcoming bookings, under the club’s normal cancellation rules, and the games you organise
             (their players are told).</li>
           <li><b>Kept without your name:</b> past bookings and payments, because clubs and MatchSlot must keep them for their

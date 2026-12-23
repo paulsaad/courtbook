@@ -86,7 +86,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ slug:
                     <span className="font-medium">{r.customer ?? "Unnamed"}</span>
                     <span>{r.court}</span>
                     <span className="text-muted">{prettyDate(bookingDate(r.start_at, o.timezone))} {hhmm(r.start_at, o.timezone)}</span>
-                    <span className="ms-auto text-xs text-muted">{r.event === "cancelled" ? "cancelled" : "made"}{bookingDate(r.at, o.timezone) === bookingDate(o.as_of, o.timezone) ? "" : ` ${prettyDate(bookingDate(r.at, o.timezone))}`} {hhmm(r.at, o.timezone)}</span>
+                    <span className="ml-auto text-xs text-muted">{r.event === "cancelled" ? "cancelled" : "made"}{bookingDate(r.at, o.timezone) === bookingDate(o.as_of, o.timezone) ? "" : ` ${prettyDate(bookingDate(r.at, o.timezone))}`} {hhmm(r.at, o.timezone)}</span>
                   </li>
                 ))}
               </ul>

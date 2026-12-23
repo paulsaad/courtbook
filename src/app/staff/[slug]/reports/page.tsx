@@ -74,9 +74,9 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
 
           <div className="grid gap-5 lg:grid-cols-2">
             <Card title="By court">
-              <table className="w-full text-sm"><thead><tr className="text-start text-muted"><th className="py-1 font-medium">Court</th><th className="text-end font-medium">Bookings</th><th className="text-end font-medium">Booked</th><th className="text-end font-medium">Use</th></tr></thead>
+              <table className="w-full text-sm"><thead><tr className="text-left text-muted"><th className="py-1 font-medium">Court</th><th className="text-right font-medium">Bookings</th><th className="text-right font-medium">Booked</th><th className="text-right font-medium">Use</th></tr></thead>
                 <tbody>{u.courts.map((c) => (
-                  <tr key={c.court_id} className="border-t border-grid/60"><td className="py-1.5"><Link href={q({ court: c.court_id, sport: null })} className="hover:underline">{c.name}</Link></td><td className="text-end tabular-nums">{c.bookings}</td><td className="text-end tabular-nums">{hours(c.booked_min)}</td><td className="text-end tabular-nums">{pct(c.occupancy)}</td></tr>
+                  <tr key={c.court_id} className="border-t border-grid/60"><td className="py-1.5"><Link href={q({ court: c.court_id, sport: null })} className="hover:underline">{c.name}</Link></td><td className="text-right tabular-nums">{c.bookings}</td><td className="text-right tabular-nums">{hours(c.booked_min)}</td><td className="text-right tabular-nums">{pct(c.occupancy)}</td></tr>
                 ))}</tbody></table>
             </Card>
             <Card title="Busy and quiet hours" aside={<span className="text-muted">share of open court time booked</span>}>
@@ -85,7 +85,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
                   <li key={h.hour} className="grid grid-cols-[3.5rem_1fr_3rem] items-center gap-2 text-sm">
                     <span className="tabular-nums text-muted">{String(h.hour).padStart(2, "0")}:00</span>
                     <span className="h-3 rounded bg-slate-soft"><span className="block h-3 rounded bg-turf" style={{ width: `${Math.round(100 * Number(h.occupancy ?? 0) / maxH)}%` }} /></span>
-                    <span className="text-end tabular-nums">{pct(h.occupancy)}</span>
+                    <span className="text-right tabular-nums">{pct(h.occupancy)}</span>
                   </li>
                 ))}
               </ul>
@@ -97,11 +97,11 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
               : money90.error ? <p className="text-sm text-muted">{club.rank >= 3 ? "Couldn't load the money report." : "The money report is shown for the last 93 days."}</p>
               : !m || m.length === 0 ? <Empty title="No money recorded" /> : (
                 <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Money by day table"><table className="w-full min-w-[560px] text-sm">
-                  <thead><tr className="text-start text-muted"><th className="py-1 font-medium">Day</th><th className="text-end font-medium">Played</th><th className="text-end font-medium">Earned</th><th className="text-end font-medium">Cash</th><th className="text-end font-medium">Card</th><th className="text-end font-medium">Waived</th><th className="text-end font-medium">Owed (completed)</th></tr></thead>
+                  <thead><tr className="text-left text-muted"><th className="py-1 font-medium">Day</th><th className="text-right font-medium">Played</th><th className="text-right font-medium">Earned</th><th className="text-right font-medium">Cash</th><th className="text-right font-medium">Card</th><th className="text-right font-medium">Waived</th><th className="text-right font-medium">Owed (completed)</th></tr></thead>
                   <tbody>{m.map((d) => (
-                    <tr key={d.day} className="border-t border-grid/60"><td className="py-1.5">{prettyDate(d.day)}</td><td className="text-end tabular-nums">{d.bookings_played}</td><td className="text-end tabular-nums">{money(d.earned_cents)}</td><td className="text-end tabular-nums">{money(d.cash_received_cents)}</td><td className="text-end tabular-nums">{money(d.card_received_cents)}</td><td className="text-end tabular-nums">{money(d.waived_cents)}</td><td className={`text-end tabular-nums ${d.outstanding_cents ? "text-sand-deep" : ""}`}>{money(d.outstanding_cents)}</td></tr>
+                    <tr key={d.day} className="border-t border-grid/60"><td className="py-1.5">{prettyDate(d.day)}</td><td className="text-right tabular-nums">{d.bookings_played}</td><td className="text-right tabular-nums">{money(d.earned_cents)}</td><td className="text-right tabular-nums">{money(d.cash_received_cents)}</td><td className="text-right tabular-nums">{money(d.card_received_cents)}</td><td className="text-right tabular-nums">{money(d.waived_cents)}</td><td className={`text-right tabular-nums ${d.outstanding_cents ? "text-sand-deep" : ""}`}>{money(d.outstanding_cents)}</td></tr>
                   ))}</tbody>
-                  {tot && <tfoot><tr className="border-t-2 border-grid font-semibold"><td className="py-1.5">Total</td><td className="text-end tabular-nums">{tot.bookings_played}</td><td className="text-end tabular-nums">{money(tot.earned_cents)}</td><td className="text-end tabular-nums">{money(tot.cash_received_cents)}</td><td className="text-end tabular-nums">{money(tot.card_received_cents)}</td><td className="text-end tabular-nums">{money(tot.waived_cents)}</td><td className="text-end tabular-nums">{money(tot.outstanding_cents)}</td></tr></tfoot>}
+                  {tot && <tfoot><tr className="border-t-2 border-grid font-semibold"><td className="py-1.5">Total</td><td className="text-right tabular-nums">{tot.bookings_played}</td><td className="text-right tabular-nums">{money(tot.earned_cents)}</td><td className="text-right tabular-nums">{money(tot.cash_received_cents)}</td><td className="text-right tabular-nums">{money(tot.card_received_cents)}</td><td className="text-right tabular-nums">{money(tot.waived_cents)}</td><td className="text-right tabular-nums">{money(tot.outstanding_cents)}</td></tr></tfoot>}
                 </table></div>
               )}
             <p className="mt-2 text-xs text-muted">“Earned” is the court price of bookings played, no-shows and late cancellations of that day, not money received; bookings still to be played are not counted. Cash and card are what was recorded at the desk on that day. Online payments are off.</p>

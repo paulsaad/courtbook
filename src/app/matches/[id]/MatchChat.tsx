@@ -292,14 +292,14 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
                     <div className="flex items-start justify-between gap-2">
                       <div className="text-[12px] font-semibold text-turf">{x.name ?? "Player"}</div>
                       <button type="button" onClick={() => setMenuFor(menuFor === x.id ? null : x.id)} aria-expanded={menuFor === x.id}
-                        aria-label={`Options for ${x.name ?? "this player"}'s message`} className="-my-2 -me-2 flex h-9 w-10 shrink-0 items-center justify-center rounded-full text-base leading-none text-muted">⋯</button>
+                        aria-label={`Options for ${x.name ?? "this player"}'s message`} className="-my-2 -mr-2 flex h-9 w-10 shrink-0 items-center justify-center rounded-full text-base leading-none text-muted">⋯</button>
                     </div>
                   )}
                   {!mine && !x.deleted && !x.blocked && sameSender && (
                     <button type="button" onClick={() => setMenuFor(menuFor === x.id ? null : x.id)} aria-expanded={menuFor === x.id}
-                      aria-label={`Options for ${x.name ?? "this player"}'s message`} className="float-right -my-1.5 -me-2 ms-1 flex h-8 w-9 items-center justify-center rounded-full text-base leading-none text-muted">⋯</button>
+                      aria-label={`Options for ${x.name ?? "this player"}'s message`} className="float-right -my-1.5 -mr-2 ml-1 flex h-8 w-9 items-center justify-center rounded-full text-base leading-none text-muted">⋯</button>
                   )}
-                  {x.deleted ? <div className="text-[13px] italic">Message deleted</div> : x.blocked ? <div className="text-[13px] italic text-muted"><span>Message from a player you blocked</span> · <Link href={BLOCKED_PATH} className="not-italic underline">Blocked players</Link></div> : <div translate="no" className="whitespace-pre-wrap break-words leading-snug">{x.body}</div>}
+                  {x.deleted ? <div className="text-[13px] italic">Message deleted</div> : x.blocked ? <div className="text-[13px] italic text-muted"><span>Message from a player you blocked</span> · <Link href={BLOCKED_PATH} className="not-italic underline">Blocked players</Link></div> : <div className="whitespace-pre-wrap break-words leading-snug">{x.body}</div>}
                   {menuFor === x.id && canReport(x, meId) && (
                     <div className="mt-1.5 flex flex-col items-start gap-0.5 border-t border-grid pt-1.5" role="group" aria-label="Message options">
                       <button type="button" onClick={() => { setMenuFor(null); setReporting(x); }} className="min-h-9 text-sm font-medium text-ink">Report message</button>
@@ -321,7 +321,7 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
         {rules && (
           <div className="mb-3 rounded-[14px] bg-turf-soft p-4 text-[14px]" role="dialog" aria-label={COMMUNITY_RULES_TITLE}>
             <p className="mb-2 font-semibold text-turf">{COMMUNITY_RULES_TITLE}</p>
-            <ol className="mb-3 list-decimal space-y-1 ps-5">{COMMUNITY_RULES.map((r) => <li key={r}>{r}</li>)}</ol>
+            <ol className="mb-3 list-decimal space-y-1 pl-5">{COMMUNITY_RULES.map((r) => <li key={r}>{r}</li>)}</ol>
             <div className="flex gap-2">
               <button disabled={busy} onClick={acceptRules} className="rounded-[14px] bg-turf px-5 py-2.5 font-semibold text-white disabled:opacity-50">I agree</button>
               <button disabled={busy} onClick={() => setRules(false)} className="rounded-[14px] border border-[#c9cfcb] bg-white px-5 py-2.5 font-semibold">Not now</button>

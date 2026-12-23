@@ -120,7 +120,7 @@ export default function DeleteAccount() {
   return (
     <section className="flex scroll-mt-28 flex-col gap-3 rounded-[16px] border border-[#f3c9c5] bg-[#fdf2f2] p-4 lg:rounded-[20px] lg:p-5" aria-labelledby="delete-account">
       {/* destructive (standards v1.2): error red on its tint, always with an icon and words */}
-      <div className="flex items-center gap-2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b42318" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg><h3 id="delete-account" className="text-[15px] font-semibold text-danger">Delete account</h3><span className="ms-auto rounded-full bg-white px-2 py-0.5 text-[12px] font-semibold text-danger">Permanent</span></div>
+      <div className="flex items-center gap-2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b42318" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg><h3 id="delete-account" className="text-[15px] font-semibold text-danger">Delete account</h3><span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[12px] font-semibold text-danger">Permanent</span></div>
       {codeFor ? (
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void verifyAndConfirm(); }}>
           <p className="text-sm">{REAUTH_TEXT} <b>{codeFor}</b></p>

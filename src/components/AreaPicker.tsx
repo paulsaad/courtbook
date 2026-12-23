@@ -23,7 +23,7 @@ export default function AreaPicker({ areas, value, onChange, trigger }: { areas:
   return (
     <>
       {trigger ? trigger(() => { setGov(value.gov); setOpen(true); }, areaLabel(areas, value)) : (
-        <button onClick={() => { setGov(value.gov); setOpen(true); }} aria-haspopup="dialog" aria-label={`Area: ${areaLabel(areas, value)}`} className="flex min-w-0 max-w-[60%] items-center gap-1 text-start text-sm font-medium">
+        <button onClick={() => { setGov(value.gov); setOpen(true); }} aria-haspopup="dialog" aria-label={`Area: ${areaLabel(areas, value)}`} className="flex min-w-0 max-w-[60%] items-center gap-1 text-left text-sm font-medium">
           {/* H8: at 150 % text the name was cut ("All Leb…"); it now wraps */}
           <span className="text-turf" aria-hidden="true">◉</span><span className="min-w-0 break-words">{areaLabel(areas, value)}</span><span className="text-muted" aria-hidden="true">▾</span>
         </button>
@@ -36,13 +36,13 @@ export default function AreaPicker({ areas, value, onChange, trigger }: { areas:
               {g ? <button onClick={() => setGov(null)} className="text-sm text-action">‹ Governorates</button> : <button onClick={() => setOpen(false)} className="text-sm text-muted">Close</button>}
             </div>
             <ul className="divide-y divide-grid overflow-hidden rounded-2xl border border-grid bg-white">
-              {!g && <li><button onClick={() => pick({ gov: null, district: null })} className="w-full px-4 py-3.5 text-start font-medium">All Lebanon</button></li>}
+              {!g && <li><button onClick={() => pick({ gov: null, district: null })} className="w-full px-4 py-3.5 text-left font-medium">All Lebanon</button></li>}
               {!g && areas.map((x) => (
-                <li key={x.code}><button onClick={() => setGov(x.code)} className="flex w-full items-center justify-between px-4 py-3.5 text-start"><span>{x.name_en}</span><span className="text-muted" aria-hidden="true">›</span></button></li>
+                <li key={x.code}><button onClick={() => setGov(x.code)} className="flex w-full items-center justify-between px-4 py-3.5 text-left"><span>{x.name_en}</span><span className="text-muted" aria-hidden="true">›</span></button></li>
               ))}
-              {g && <li><button onClick={() => pick({ gov: g.code, district: null })} className="w-full px-4 py-3.5 text-start font-medium">All of {g.name_en}</button></li>}
+              {g && <li><button onClick={() => pick({ gov: g.code, district: null })} className="w-full px-4 py-3.5 text-left font-medium">All of {g.name_en}</button></li>}
               {g && g.districts.map((d) => (
-                <li key={d.code}><button onClick={() => pick({ gov: g.code, district: d.code })} className="w-full px-4 py-3.5 text-start">{d.name_en}</button></li>
+                <li key={d.code}><button onClick={() => pick({ gov: g.code, district: d.code })} className="w-full px-4 py-3.5 text-left">{d.name_en}</button></li>
               ))}
             </ul>
           </div>

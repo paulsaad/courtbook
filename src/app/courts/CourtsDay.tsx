@@ -326,7 +326,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
           const hidden = (full ? times.length : c.start_times) - CARD_TIMES;
           return (
             <article key={c.club_id} className="card overflow-hidden">
-              <div className="flex items-center pe-2">
+              <div className="flex items-center pr-2">
               <Link href={`/club/${c.slug}?date=${date}`} className="flex min-w-0 flex-1 items-center gap-3 p-4">
                 <ClubLogo name={c.club_name} url={logos[c.club_id]} size={48} />
                 <div className="min-w-0 flex-1">

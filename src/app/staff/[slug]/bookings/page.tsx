@@ -58,14 +58,14 @@ export default async function BookingsPage({ params, searchParams }: { params: P
         <Link href={link({ date: shiftDate(from, -days) })} aria-label="Earlier" className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3">‹</Link>
         <Link href={link({ date: todayIn(club.timezone) })} className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3 text-sm font-semibold">Today</Link>
         <Link href={link({ date: shiftDate(from, days) })} aria-label="Later" className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3">›</Link>
-        <Link href={`/staff/${slug}?date=${from}`} className="ms-2 inline-flex min-h-11 items-center rounded-xl bg-turf px-4 text-sm font-semibold text-white">Open in calendar</Link>
+        <Link href={`/staff/${slug}?date=${from}`} className="ml-2 inline-flex min-h-11 items-center rounded-xl bg-turf px-4 text-sm font-semibold text-white">Open in calendar</Link>
       </div>}>
       {/* the filters name nobody: an ordinary GET form; the name-or-phone search is BookingsView's (memory only) */}
       <form method="get" className="mb-2 flex flex-wrap items-end gap-2" aria-label="Filters">
         <input type="hidden" name="date" value={from} />
-        <label className="text-sm">Show<select name="days" defaultValue={String(days)} className="ms-2 h-10 rounded-lg border border-grid bg-white px-2"><option value="1">1 day</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
-        <label className="text-sm">Status<select name="status" defaultValue={status} className="ms-2 h-10 rounded-lg border border-grid bg-white px-2"><option value="">All</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-        <label className="text-sm">Court<select name="court" defaultValue={sp.court ?? ""} className="ms-2 h-10 max-w-[12rem] rounded-lg border border-grid bg-white px-2"><option value="">All courts</option>{[...courts].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
+        <label className="text-sm">Show<select name="days" defaultValue={String(days)} className="ml-2 h-10 rounded-lg border border-grid bg-white px-2"><option value="1">1 day</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
+        <label className="text-sm">Status<select name="status" defaultValue={status} className="ml-2 h-10 rounded-lg border border-grid bg-white px-2"><option value="">All</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label className="text-sm">Court<select name="court" defaultValue={sp.court ?? ""} className="ml-2 h-10 max-w-[12rem] rounded-lg border border-grid bg-white px-2"><option value="">All courts</option>{[...courts].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
         <button className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">Apply</button>
       </form>
       <BookingsView key={`${club.club_id}:${club.role}:${viewerTag(userId)}:${from}:${days}`} slug={slug} timezone={club.timezone} rank={club.rank} viewer={viewerTag(userId)} rows={rows} days={days} counts={counts} />

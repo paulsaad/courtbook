@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/safeNext";
 import LoginForm from "./LoginForm";
-import LanguageSwitch from "@/lib/i18n/LanguageSwitch";
 
 /**
  * Sign-in. A player who is already signed in goes straight on to where they were heading (the same safe
@@ -16,5 +15,5 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (user) redirect(safeNextPath(Array.isArray(next) ? next[0] : next));
-  return <Suspense fallback={null}><LoginForm /><LanguageSwitch className="mx-auto flex max-w-md justify-center p-5" /></Suspense>;
+  return <Suspense fallback={null}><LoginForm /></Suspense>;
 }

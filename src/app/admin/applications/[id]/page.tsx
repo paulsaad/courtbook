@@ -51,7 +51,7 @@ export default async function AdminApplication({ params }: { params: Promise<{ i
       {matches.length > 0 && (
         <section className="rounded-xl border border-sand bg-sand/10 p-4 text-sm" aria-labelledby="dup-h">
           <h2 id="dup-h" className="font-semibold">Possible duplicates</h2>
-          <ul className="mt-2 list-disc ps-5">{matches.map((m) => <li key={m.match_kind + m.ref}>{m.match_kind === "application" ? <Link className="underline" href={`/admin/applications/${m.ref}`}>Application: {m.name}</Link> : `Club: ${m.name}`}, {m.detail}</li>)}</ul>
+          <ul className="mt-2 list-disc pl-5">{matches.map((m) => <li key={m.match_kind + m.ref}>{m.match_kind === "application" ? <Link className="underline" href={`/admin/applications/${m.ref}`}>Application: {m.name}</Link> : `Club: ${m.name}`}, {m.detail}</li>)}</ul>
         </section>
       )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">

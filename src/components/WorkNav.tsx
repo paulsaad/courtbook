@@ -107,7 +107,7 @@ export function WorkNavBar(props: Props & { openReports?: number | null; pending
       // dashboard's cards are the navigation there. Static, so it never covers the page.
       <header className="border-b border-grid bg-white lg:hidden">
         <nav aria-label="Admin" className="mx-auto flex h-14 max-w-[1600px] items-center gap-1 px-2 min-[400px]:gap-1.5 min-[400px]:px-3">
-          <Link href="/" aria-label="MatchSlot home" className="me-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><CompactLockup narrowEmblemOnly /></Link>
+          <Link href="/" aria-label="MatchSlot home" className="mr-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><CompactLockup narrowEmblemOnly /></Link>
           <Link href="/admin" aria-current={props.active === "dashboard" ? "page" : undefined}
             className="inline-flex min-h-11 items-center rounded-xl border border-grid px-2.5 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-turf min-[400px]:px-3">Dashboard</Link>
           {/* 0154 (Paul's acceptance, 17 Dec): applications one tap away on phones too, with what is waiting */}
@@ -122,8 +122,8 @@ export function WorkNavBar(props: Props & { openReports?: number | null; pending
     )}
     <header className="fixed inset-x-0 top-0 z-20 hidden h-16 border-b border-grid bg-white/95 backdrop-blur lg:block">
       <nav aria-label={props.area === "staff" ? "Club staff" : "Admin"} className="mx-auto flex h-16 max-w-[1600px] items-center gap-1 px-6">
-        <Link href="/" aria-label="MatchSlot home" className="me-4 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><CompactLockup /></Link>
-        {title && <span className="me-4 max-w-[320px] truncate border-s border-grid ps-4 text-[15px] font-semibold text-ink" title={title}>{title}</span>}
+        <Link href="/" aria-label="MatchSlot home" className="mr-4 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><CompactLockup /></Link>
+        {title && <span className="mr-4 max-w-[320px] truncate border-l border-grid pl-4 text-[15px] font-semibold text-ink" title={title}>{title}</span>}
         {items.map((i) => {
           const on = i.key === props.active;
           return (
@@ -133,7 +133,7 @@ export function WorkNavBar(props: Props & { openReports?: number | null; pending
             </Link>
           );
         })}
-        <div className="ms-auto flex items-center gap-4 text-[15px]">
+        <div className="ml-auto flex items-center gap-4 text-[15px]">
           {/* D9: admin keeps only Profile here (eight items must fit at 1024 px); the player side is the wordmark */}
           {props.area === "staff" && <Link href="/me" className="font-medium text-[#5f6663] hover:text-ink">My bookings</Link>}
           <Link href="/profile" className="font-medium text-[#5f6663] hover:text-ink">Profile</Link>

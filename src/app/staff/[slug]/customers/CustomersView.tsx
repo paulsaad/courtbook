@@ -76,22 +76,22 @@ export function CustomersView({ slug, clubId, timezone, rank, viewer, initial, i
       {picked && (
         <Card>
           <div className="mb-2 flex items-baseline justify-between gap-2">
-            <h2 className="font-semibold">{picked.who?.name ?? "Customer"}{picked.who?.phone ? <span className="ms-2 font-normal text-muted">{picked.who.phone}</span> : null}</h2>
+            <h2 className="font-semibold">{picked.who?.name ?? "Customer"}{picked.who?.phone ? <span className="ml-2 font-normal text-muted">{picked.who.phone}</span> : null}</h2>
             <button type="button" onClick={() => { pickGen.current += 1; setPicked(null); }} className="min-h-11 text-sm underline-offset-2 hover:underline">Close</button>
           </div>
           {picked.rows.length === 0 ? <p className="text-sm text-muted">No bookings at this club.</p> : (
             <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="This customer's bookings">
               <table className="w-full min-w-[640px] text-sm">
-                <thead><tr className="border-b border-grid text-start text-muted"><th className="py-2 pe-3 font-medium">When</th><th className="pe-3 font-medium">Court</th><th className="pe-3 font-medium">Attendance</th><th className="pe-3 text-end font-medium">Price</th><th className="pe-3 text-end font-medium">Paid</th><th className="text-end font-medium">Left to pay</th></tr></thead>
+                <thead><tr className="border-b border-grid text-left text-muted"><th className="py-2 pr-3 font-medium">When</th><th className="pr-3 font-medium">Court</th><th className="pr-3 font-medium">Attendance</th><th className="pr-3 text-right font-medium">Price</th><th className="pr-3 text-right font-medium">Paid</th><th className="text-right font-medium">Left to pay</th></tr></thead>
                 <tbody>
                   {picked.rows.map((v) => (
                     <tr key={v.booking_id} className="border-b border-grid/60">
-                      <td className="py-2 pe-3">{day(v.start_at)}</td>
-                      <td className="pe-3">{v.court}</td>
-                      <td className="pe-3">{ATTENDANCE[v.attendance] ?? v.attendance}</td>
-                      <td className="pe-3 text-end tabular-nums">{money(v.price_cents)}</td>
-                      <td className="pe-3 text-end tabular-nums">{v.money_hidden ? <span className="text-xs text-muted">Owner only</span> : money(v.paid_cents)}</td>
-                      <td className={`text-end tabular-nums ${v.outstanding_cents ? "font-semibold text-sand-deep" : ""}`}>{v.money_hidden ? <span className="text-xs text-muted">Owner only</span> : money(v.outstanding_cents)}</td>
+                      <td className="py-2 pr-3">{day(v.start_at)}</td>
+                      <td className="pr-3">{v.court}</td>
+                      <td className="pr-3">{ATTENDANCE[v.attendance] ?? v.attendance}</td>
+                      <td className="pr-3 text-right tabular-nums">{money(v.price_cents)}</td>
+                      <td className="pr-3 text-right tabular-nums">{v.money_hidden ? <span className="text-xs text-muted">Owner only</span> : money(v.paid_cents)}</td>
+                      <td className={`text-right tabular-nums ${v.outstanding_cents ? "font-semibold text-sand-deep" : ""}`}>{v.money_hidden ? <span className="text-xs text-muted">Owner only</span> : money(v.outstanding_cents)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -116,19 +116,19 @@ export function CustomersView({ slug, clubId, timezone, rank, viewer, initial, i
         <Card>
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Customers table">
             <table className="w-full min-w-[720px] text-sm">
-              <thead><tr className="border-b border-grid text-start text-muted"><th className="py-2 pe-3 font-medium">Customer</th><th className="pe-3 font-medium">Phone</th><th className="pe-3 text-end font-medium">Played</th><th className="pe-3 text-end font-medium">Upcoming</th><th className="pe-3 text-end font-medium">Cancelled</th><th className="pe-3 text-end font-medium">No-shows</th><th className="pe-3 font-medium">Last visit</th><th className="pe-3 font-medium">Next</th><th className="text-end font-medium">Court time</th></tr></thead>
+              <thead><tr className="border-b border-grid text-left text-muted"><th className="py-2 pr-3 font-medium">Customer</th><th className="pr-3 font-medium">Phone</th><th className="pr-3 text-right font-medium">Played</th><th className="pr-3 text-right font-medium">Upcoming</th><th className="pr-3 text-right font-medium">Cancelled</th><th className="pr-3 text-right font-medium">No-shows</th><th className="pr-3 font-medium">Last visit</th><th className="pr-3 font-medium">Next</th><th className="text-right font-medium">Court time</th></tr></thead>
               <tbody>
                 {rows.map((c) => (
                   <tr key={c.customer_key} className="border-b border-grid/60">
-                    <td className="py-2 pe-3"><button type="button" onClick={() => pick(c, c.customer_key)} className="text-start font-medium underline-offset-2 hover:underline">{c.name ?? "Unnamed"}</button> <span className={`ms-1 rounded-full px-1.5 py-0.5 text-xs ${c.kind === "player" ? "bg-turf-soft text-turf" : "bg-sand-soft text-sand-deep"}`}>{c.kind === "player" ? "App" : "Walk-in"}</span></td>
-                    <td className="pe-3 tabular-nums">{c.phone ? <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="underline-offset-2 hover:underline">{c.phone}</a> : "-"}</td>
-                    <td className="pe-3 text-end tabular-nums">{c.bookings}</td>
-                    <td className="pe-3 text-end tabular-nums">{c.upcoming}</td>
-                    <td className="pe-3 text-end tabular-nums">{c.cancelled}</td>
-                    <td className={`pe-3 text-end tabular-nums ${c.no_shows ? "font-semibold text-sand-deep" : ""}`}>{c.no_shows}</td>
-                    <td className="pe-3">{day(c.last_visit)}</td>
-                    <td className="pe-3">{day(c.next_visit)}</td>
-                    <td className="text-end tabular-nums">{hours(c.booked_min)}</td>
+                    <td className="py-2 pr-3"><button type="button" onClick={() => pick(c, c.customer_key)} className="text-left font-medium underline-offset-2 hover:underline">{c.name ?? "Unnamed"}</button> <span className={`ml-1 rounded-full px-1.5 py-0.5 text-xs ${c.kind === "player" ? "bg-turf-soft text-turf" : "bg-sand-soft text-sand-deep"}`}>{c.kind === "player" ? "App" : "Walk-in"}</span></td>
+                    <td className="pr-3 tabular-nums">{c.phone ? <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="underline-offset-2 hover:underline">{c.phone}</a> : "-"}</td>
+                    <td className="pr-3 text-right tabular-nums">{c.bookings}</td>
+                    <td className="pr-3 text-right tabular-nums">{c.upcoming}</td>
+                    <td className="pr-3 text-right tabular-nums">{c.cancelled}</td>
+                    <td className={`pr-3 text-right tabular-nums ${c.no_shows ? "font-semibold text-sand-deep" : ""}`}>{c.no_shows}</td>
+                    <td className="pr-3">{day(c.last_visit)}</td>
+                    <td className="pr-3">{day(c.next_visit)}</td>
+                    <td className="text-right tabular-nums">{hours(c.booked_min)}</td>
                   </tr>
                 ))}
               </tbody>

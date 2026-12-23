@@ -47,7 +47,7 @@ export default async function AdminApplications({ searchParams }: { searchParams
             <li key={r.id}>
               <Link href={`/admin/applications/${r.id}`} className="card flex flex-wrap items-center gap-x-4 gap-y-1 p-4 hover:border-turf focus-visible:outline-2 focus-visible:outline-turf">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[16px] font-semibold">{r.club_name ?? "Untitled"}{r.kind === "claim" && <span className="ms-2 text-sm font-normal text-muted">claim of an existing club</span>}</span>
+                  <span className="block truncate text-[16px] font-semibold">{r.club_name ?? "Untitled"}{r.kind === "claim" && <span className="ml-2 text-sm font-normal text-muted">claim of an existing club</span>}</span>
                   <span className="block text-sm text-muted">{[r.applicant_name, r.town, r.country].filter(Boolean).join(" · ")} · sent {when(r.submitted_at)}</span>
                 </span>
                 {r.matches > 0 && <span className="rounded-full bg-sand/20 px-2 py-0.5 text-xs font-semibold text-sand-deep">{r.matches} possible duplicate{r.matches === 1 ? "" : "s"}</span>}

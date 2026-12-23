@@ -10,7 +10,7 @@ export default function MonitoringTest({ environment, enabled }: { environment: 
     setTimeout(() => { throw new Error(message); }, 0);
     setSent(label);
   };
-  const button = "min-h-11 rounded-xl border border-grid px-4 py-3 text-start font-medium";
+  const button = "min-h-11 rounded-xl border border-grid px-4 py-3 text-left font-medium";
   return (
     <main className="mx-auto flex max-w-md flex-col gap-3 p-6 md:max-w-2xl lg:max-w-[720px]">
       <h1 className="text-xl font-semibold">Monitoring test</h1>
