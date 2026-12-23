@@ -269,9 +269,9 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
       )}
 
       {/* phones (W3): court names stay in view while the page scrolls; they follow the grid's sideways scroll */}
-      <div ref={namesRef} aria-hidden="true" data-testid="court-names" className="sticky top-0 z-[9] overflow-hidden bg-paper pl-0 pr-2 pt-2 lg:hidden">
+      <div ref={namesRef} aria-hidden="true" data-testid="court-names" className="sticky top-0 z-[9] overflow-hidden bg-paper ps-0 pe-2 pt-2 lg:hidden">
         <div className="flex min-w-max">
-          <div className="sticky left-0 z-10 w-[3.75rem] shrink-0 bg-paper lg:w-12" />
+          <div className="sticky start-0 z-10 w-[3.75rem] shrink-0 bg-paper lg:w-12" />
           <div className="grid flex-1 gap-x-1.5" style={{ gridTemplateColumns: `repeat(${courts.length}, minmax(6.5rem, 1fr))` }}>
             {courts.map((c) => courtHead(c, "min-h-9"))}
           </div>
@@ -281,11 +281,11 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
       <div className="lg:mt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6">
       {/* WS5 (11 Dec): late in the day every time is past (disabled buttons): the sideways-scrolling grid then had nothing a
           keyboard could reach (axe scrollable-region-focusable). It is a named region that takes focus itself. */}
-      <div tabIndex={0} role="region" aria-label="Courts and times" className={`card mx-2 mt-2 flex-1 overflow-x-auto pb-4 pl-0 pr-2 pt-1 mb-28 lg:mx-0 lg:mb-10 lg:mt-0 lg:pl-2 lg:pt-3 ${known ? "" : "opacity-60"}`} onScroll={(e) => { if (namesRef.current) namesRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
+      <div tabIndex={0} role="region" aria-label="Courts and times" className={`card mx-2 mt-2 flex-1 overflow-x-auto pb-4 ps-0 pe-2 pt-1 mb-28 lg:mx-0 lg:mb-10 lg:mt-0 lg:ps-2 lg:pt-3 ${known ? "" : "opacity-60"}`} onScroll={(e) => { if (namesRef.current) namesRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
         <div className="flex min-w-max">
           {/* time axis: pinned on the left while the courts scroll sideways */}
-          <div className="sticky left-0 z-[8] w-[3.75rem] shrink-0 bg-white lg:mt-11 lg:w-14" style={{ height: times.length * ROW_PX }}>
-            {times.map((t, i) => i % labelEvery === 0 && <div key={t} className="absolute right-2 -translate-y-1/2 whitespace-nowrap text-[12px] font-medium tabular-nums text-muted" style={{ top: i * ROW_PX }}>{t}</div>)}
+          <div className="sticky start-0 z-[8] w-[3.75rem] shrink-0 bg-white lg:mt-11 lg:w-14" style={{ height: times.length * ROW_PX }}>
+            {times.map((t, i) => i % labelEvery === 0 && <div key={t} className="absolute end-2 -translate-y-1/2 whitespace-nowrap text-[12px] font-medium tabular-nums text-muted" style={{ top: i * ROW_PX }}>{t}</div>)}
           </div>
           <div className="grid flex-1 gap-x-1.5" style={{ gridTemplateColumns: `repeat(${courts.length}, minmax(6.5rem, 1fr))` }}>
             {courts.map((c) => courtHead(c, "h-11 max-lg:sr-only"))}

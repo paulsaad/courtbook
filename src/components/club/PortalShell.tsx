@@ -42,7 +42,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
   return (
     // the root layout leaves room for the player tab bar (phones) and a fixed top bar (desktop); the workspace has neither
     <div className="-mb-[calc(3.5rem+env(safe-area-inset-bottom))] min-h-dvh bg-paper text-ink lg:-mt-16 lg:mb-0 lg:grid lg:grid-cols-[264px_1fr]">
-      <aside className="hidden border-r border-grid bg-white lg:flex lg:min-h-dvh lg:flex-col" aria-label="Club workspace">
+      <aside className="hidden border-e border-grid bg-white lg:flex lg:min-h-dvh lg:flex-col" aria-label="Club workspace">
         <div className="flex h-16 items-center border-b border-grid px-5">
           <Link href="/" aria-label="MatchSlot home" className="rounded-lg focus-visible:outline-2 focus-visible:outline-turf"><CompactLockup /></Link>
         </div>
@@ -78,8 +78,8 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
         <header className="relative border-b border-grid bg-white lg:hidden">
           <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
             <Link href="/" aria-label="MatchSlot home"><CompactLockup /></Link>
-            <span className="truncate border-l border-grid pl-3 text-sm font-semibold" title={club.name}>{club.name}</span>
-            <span className="ml-auto shrink-0 rounded-full bg-turf-soft px-2 py-0.5 text-xs font-semibold text-turf">{ROLE_LABEL[club.role]}</span>
+            <span className="truncate border-s border-grid ps-3 text-sm font-semibold" title={club.name}>{club.name}</span>
+            <span className="ms-auto shrink-0 rounded-full bg-turf-soft px-2 py-0.5 text-xs font-semibold text-turf">{ROLE_LABEL[club.role]}</span>
           </div>
           {/* Review 10 Dec: on phones every section the person may open is one tap away. Today's sections stay as tabs;
               the rest (people, money, reports, set-up, the public page) are in "More", grouped as on desktop, so nothing
@@ -98,7 +98,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
               const more = items.filter((g) => g.title !== "Today");
               const moreActive = more.flatMap((g) => g.items).find((i) => i.key === active);
               return (
-                <details className="group ml-auto">
+                <details className="group ms-auto">
                   <summary aria-label={`More sections${moreActive ? `, now ${moreActive.label}` : ""}`}
                     className={`inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-full border px-3 text-sm [&::-webkit-details-marker]:hidden ${moreActive ? "border-turf bg-turf font-semibold text-white" : "border-grid bg-white font-medium text-ink"}`}>
                     {/* WS10 (10 Dec night): always "More", even when a section inside it is open. The open section's own
@@ -136,7 +136,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
               <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">{title}</h1>
               {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
             </div>
-            {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
+            {actions && <div className="ms-auto flex flex-wrap gap-2">{actions}</div>}
           </div>
           {children}
         </main>}

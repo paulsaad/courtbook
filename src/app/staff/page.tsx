@@ -41,7 +41,7 @@ export default async function StaffIndex() {
                 <Link href={`/staff/${c.slug}/overview`} className="card flex items-center gap-3 p-4 hover:border-turf">
                   <ClubLogo name={c.name} url={logos.get(c.club_id)} size={40} />
                   <span className="min-w-0"><span className="block truncate font-semibold">{c.name}</span><span className="text-sm text-muted">{ROLE_LABEL[c.role]}{c.published ? "" : " · not published"}</span></span>
-                  <span aria-hidden className="ml-auto text-turf">›</span>
+                  <span aria-hidden className="ms-auto text-turf">›</span>
                 </Link>
               </li>
             ))}

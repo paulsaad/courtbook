@@ -1,4 +1,5 @@
 "use client";
+import LanguageSwitch from "@/lib/i18n/LanguageSwitch";
 
 import { forgetDeskWalkInsOnSignOut } from "@/app/staff/[slug]/walkInRequest";
 import Link from "next/link";
@@ -101,7 +102,7 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
           <span className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-turf text-[32px] font-semibold text-white lg:h-28 lg:w-28" aria-hidden="true">{initials}</span>
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-4 text-center lg:text-left">
+        <div className="flex min-w-0 flex-col gap-4 text-center lg:text-start">
           <div className="min-w-0">
             <div className="text-[22px] font-bold leading-tight lg:text-[28px]">{initial.name || "Your profile"}</div>
             <div className="mt-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">Signed in as</div>
@@ -164,6 +165,7 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
       <Link href="/for-clubs" className="text-center text-sm text-muted" data-testid="profile-for-clubs">Run a club? <span className="font-semibold text-turf">MatchSlot for clubs</span></Link>
       <section id="account" className="flex scroll-mt-28 flex-col gap-3" aria-labelledby="account-settings">
         <h2 id="account-settings" className="text-[18px] font-bold lg:text-[20px]">Account settings</h2>
+        <LanguageSwitch />
         <SignOutEverywhere />
         <DeleteAccount />
       </section>

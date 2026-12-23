@@ -27,7 +27,7 @@ export default function ClubHeader({ club, tab, signedIn = false }: { club: Club
   // Direction A+ (approved 13 Dec): the club on a white band with its logo (initials without one), the place, hours,
   // price and Directions; the four tabs as one segmented control (Book, Games, Coaches, Info).
   return (
-    <header className="relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen border-b border-grid bg-white">
+    <header className="relative left-1/2 right-1/2 -ms-[50vw] -me-[50vw] w-screen border-b border-grid bg-white">
       <div className="mx-auto max-w-[1200px] px-5 pb-4 pt-4 lg:px-10 lg:pt-8">
         <Link href="/courts" className="inline-flex min-h-11 items-center text-sm font-medium text-muted">‹ Courts</Link>
         <div className="mt-1 flex items-start gap-3.5">

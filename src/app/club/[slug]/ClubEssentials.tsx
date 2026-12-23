@@ -78,7 +78,7 @@ export default function ClubEssentials({ slug, clubName, timezone, courts, sport
       )}
       <div className="space-y-3 px-4 lg:px-0">
         <ul className="flex flex-wrap gap-1.5">
-          {bySport.map(([sp, n]) => <li key={sp} className={chip}><b className="mr-1">{n}</b>{sportLabel(sp, sportNames[sp])} court{n === 1 ? "" : "s"}</li>)}
+          {bySport.map(([sp, n]) => <li key={sp} className={chip}><b className="me-1">{n}</b>{sportLabel(sp, sportNames[sp])} court{n === 1 ? "" : "s"}</li>)}
           <li className={chip}>{paymentLine}</li>
           <li className={chip}>{cancelLine}</li>
           <li className={chip}>Book up to {windowDays} days ahead</li>

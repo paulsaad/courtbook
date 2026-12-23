@@ -75,17 +75,35 @@ is undone or deleted automatically. `ct_094_check` (read only) shows which state
 
 **Refresh cadence.** One refresh fills the next fourteen days (the clubs' booking window): walk-ins for every day, and
 open games 2, 5, 9 and 12 days ahead. Run it on the day testing starts and then every seven days until the test ends.
-A second run on the same day adds nothing. It never changes or moves what a tester made.
+A second run on the same day adds nothing. It never changes or moves what a tester made: it only inserts (desk
+walk-ins, games by test players, a test player joining a game just posted), and a slot a tester holds is skipped.
+Each game goes to the test player with the fewest upcoming games, because post_match allows ten per organizer (the
+first version's fixed pick would have put 13 on one player in a 26 Dec run and rolled the whole refresh back). A game
+that still cannot be posted is skipped and counted; verify then reports a club short of games (check 8).
 
 **Reviewed files:**
 - `.github/scripts/ct-094/files.sha256` pins setup, refresh, verify and remove.
 - `.github/scripts/ct-094.sh` refuses any other content, a live address, a database without the staging marker, and a stage below s13 (0162, the coach independence guard: setup.sql checks it again inside the database).
 
-**Rehearsal (CI, Database checks):** `.github/tests/staging-ct-094.sh` 19/19. It covers:
+**One refresh at a time.** refresh.sql takes a transaction-level advisory lock first, so a second refresh waits and then
+adds nothing (the staging-db workflow already runs one job at a time; this also covers a manual run).
+
+**Preservation rehearsal (CI, Database checks):** `.github/tests/staging-ct-094-preserve.sh` 33/33. Two testers act
+through the app's calls (bookings, a cancellation, a held booking, a game with a second tester, a tester in a test
+game, chat, a report, a favourite, a block, a photo, levels and preferences). A hash of every row in `public` and
+`auth` that names them is identical across refreshes at T, T again, T+7, T+14 and a killed-then-retried run. Real
+concurrent sessions: refresh vs booking (the tester gets "That slot was just taken", never an overlap), tester first
+vs refresh (the refresh skips), cancellation, desk booking, game creation, joining, and two refreshes at once.
+Controls: a one-cent change is detected; without the lock two refreshes duplicate games. A hold past its 10 minutes
+ends as `expired` by the booking system's own lazy expiry (any booking on that court does it, for every player); the
+closed-test clubs take no online payment, so testers cannot hold there.
+
+**Rehearsal (CI, Database checks):** `.github/tests/staging-ct-094.sh` 23/23. It covers:
 - the refusals;
 - an Auth outage part way;
 - setup, verify and an idempotent refresh;
 - a tester's booking on a slot the refresh wanted (skipped, untouched);
+- test players at post_match's ten-game limit (games balanced, or skipped with verify reporting it);
 - removal (the tester's booking is cancelled by the club);
 - everything outside the fixture unchanged.
 

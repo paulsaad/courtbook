@@ -169,7 +169,13 @@ ok "K9 an edit from a stale screen is refused; a lesson in the past cannot be cr
 
 # ---- K10
 # 19 Dec: a court that is free then (the s9 fixture club has bookings of its own: the first court could be taken that day)
-S4=$(inmonth 6); COURT=$(db "select c.id from courts c where c.club_id = '$CLUB' and c.active and not exists (select 1 from bookings b where b.court_id = c.id and b.status <> 'cancelled' and tstzrange(b.start_at, b.end_at) && tstzrange('$S4', '$S4'::timestamptz + interval '2 hours')) order by c.id limit 1")
+# 21 Dec: and not blocked then. The fixture's blocks are fixed dates (the template's build), so on some run dates every
+# court of the club is blocked at +6 days 10:00 (K10 then failed slot_blocked, K11 after it): the first day from +6 on
+# with a free, unblocked court is used.
+for d in $(seq 6 30); do
+  S4=$(inmonth $d); COURT=$(db "select c.id from courts c where c.club_id = '$CLUB' and c.active and not exists (select 1 from bookings b where b.court_id = c.id and b.status <> 'cancelled' and tstzrange(b.start_at, b.end_at) && tstzrange('$S4', '$S4'::timestamptz + interval '2 hours')) and not exists (select 1 from blocks k where k.court_id = c.id and k.period && tstzrange('$S4', '$S4'::timestamptz + interval '2 hours')) order by c.id limit 1")
+  [ -n "$COURT" ] && break
+done
 BK=$(db "insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('$CLUB', '$COURT', '$C1', '$S4', '$S4'::timestamptz + interval '2 hours', 'confirmed', 'app') returning id")
 BAD=$(as "$C1" "select create_lesson('individual', 'tennis', '$S4'::timestamptz + interval '90 minutes', 60, 1, '$CLUB', null, '$BK', array['$CL2']::uuid[], 30)")
 L4=$(as "$C1" "select create_lesson('individual', 'tennis', '$S4', 60, 1, '$CLUB', null, '$BK', array['$CL2']::uuid[], 30)")

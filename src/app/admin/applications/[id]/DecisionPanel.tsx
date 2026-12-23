@@ -69,7 +69,7 @@ export default function DecisionPanel({ id, status, revision, isMine, clubSlug, 
     try { const { error: e } = await createClient().rpc("admin_retry_notification", { p_application: id }); if (e) setError(applyError(e)); else router.refresh(); }
     catch { setError("You seem to be offline."); } finally { setBusy(false); }
   }
-  const chip = (on: boolean) => `inline-flex min-h-11 items-center rounded-xl border px-3 text-left text-sm ${on ? "border-turf bg-turf-soft font-semibold text-turf" : "border-grid bg-white text-ink"}`;
+  const chip = (on: boolean) => `inline-flex min-h-11 items-center rounded-xl border px-3 text-start text-sm ${on ? "border-turf bg-turf-soft font-semibold text-turf" : "border-grid bg-white text-ink"}`;
   const deliveryLine = (n: Notice | undefined, who: string) => !n ? null
     : n.status === "sent" ? `${who}: delivered ${new Date(n.sent_at as string).toLocaleString("en-GB", { timeZone: "Asia/Beirut" })}.`
     : n.status === "dead" ? `${who}: not delivered after ${n.attempts} attempts.` : `${who}: waiting to be sent${n.attempts ? ` (attempt ${n.attempts})` : ""}.`;

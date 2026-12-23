@@ -17,7 +17,7 @@ export default async function LevelsGuide() {
       <p className="text-[15px] leading-relaxed">{INTRO}</p>
       <section className="card p-4">
         <h2 className="font-bold">How to choose</h2>
-        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">{HOW_TO_CHOOSE.map((t) => <li key={t}>{t}</li>)}</ol>
+        <ol className="mt-2 list-decimal space-y-1 ps-5 text-sm">{HOW_TO_CHOOSE.map((t) => <li key={t}>{t}</li>)}</ol>
         <p className="mt-3 text-sm text-muted">If you have never played, start at Level 1. If you are unsure, choose “Not sure yet” and set it later. Levels are self-assessed and separate for every sport.</p>
       </section>
       <section className="card overflow-hidden">

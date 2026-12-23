@@ -19,7 +19,9 @@ PSQL=${PSQL:-psql}; T=demo093_q; SRC=${SRC:-club090}; F=supabase/fixtures/demo-0
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "cannot copy $SRC"; exit 2; }
 [ -n "${KEEP:-}" ] || trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -c "create schema if not exists extensions; alter extension pgcrypto set schema extensions" >/dev/null || exit 2
-for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[01]_*.sql; do
+# DEMO_STAGE=s14 (22 Dec): the same rehearsal with s13-s14 too (0162-0165), as staging will be after the s14 release
+case "${DEMO_STAGE:-s12}" in s12) LAST='016[01]' ;; s14) LAST='016[0-5]' ;; *) echo "DEMO_STAGE: s12 or s14"; exit 2 ;; esac
+for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/${LAST}_*.sql; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/demo.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/demo.err; exit 2; }
 done
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
@@ -53,6 +55,10 @@ db "alter table bookings disable trigger user; alter table matches disable trigg
     update matches set start_at = start_at - interval '8 days', end_at = end_at - interval '8 days' where club_id = (select id from clubs where fixture_generation = 'dfx-093-demo.1-g1');
     update lessons set during = tstzrange(lower(during) - interval '8 days', upper(during) - interval '8 days', '[)') where place_club_id = (select id from clubs where fixture_generation = 'dfx-093-demo.1-g1');
     alter table bookings enable trigger user; alter table matches enable trigger user; alter table lessons enable trigger user" >/dev/null
+# at s14 a participant's own copy of the lesson's time (0163 CR-3, player_during) is kept by triggers, which the move
+# above switched off; time passing never needs this (a past lesson's range stays where it was), the test's move does
+[ "$(db "select count(*) from information_schema.columns where table_name = 'lesson_participants' and column_name = 'player_during'")" = 1 ] \
+  && db "update lesson_participants set lesson_id = lesson_id where lesson_id in (select id from lessons where place_club_id = (select id from clubs where fixture_generation = 'dfx-093-demo.1-g1'))" >/dev/null
 v0=$(run verify.sql local-disposable); r3=$(run refresh.sql local-disposable); v3=$(run verify.sql local-disposable)
 h=$(db "select count(*) from bookings where club_id = (select id from clubs where fixture_generation = 'dfx-093-demo.1-g1') and start_at < now()")
 { echo "$v0" | grep -q "verify FAILED"; echo "$r3" | grep -q "reviewer booking"; } && echo "$v3" | grep -q "verify PASS: 14 of 14"  && [ "$h" -ge 3 ] \

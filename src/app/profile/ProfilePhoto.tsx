@@ -189,7 +189,7 @@ export default function ProfilePhoto({ userId, initials, approved: approved0, pe
             <button type="button" className="font-medium text-action underline" aria-expanded={rulesOpen} onClick={() => setRulesOpen((o) => !o)}>{PHOTO_TEXT.fullRules}</button>.
           </span>
           {rulesOpen && (
-            <span className="mt-1 flex flex-col gap-1 rounded-lg bg-turf-soft/40 p-2 text-left text-xs text-ink" data-testid="photo-rules">
+            <span className="mt-1 flex flex-col gap-1 rounded-lg bg-turf-soft/40 p-2 text-start text-xs text-ink" data-testid="photo-rules">
               <span>{PHOTO_RULES.allowed}</span>
               <span>{PHOTO_RULES.forbidden}</span>
               <span className="text-muted">{PHOTO_RULES.checks}</span>

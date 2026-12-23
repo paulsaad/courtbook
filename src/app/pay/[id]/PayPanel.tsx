@@ -136,7 +136,7 @@ export default function PayPanel(p: Props) {
         <div className="rounded-2xl border border-grid bg-white p-4 text-sm" data-testid="checkout-terms">
           {t.lines.map((l) => <div key={l.label} className="flex justify-between py-1"><span>{l.label}</span><span>{l.amount}</span></div>)}
           <div className="mt-2 flex justify-between border-t border-grid pt-3 text-base font-semibold"><span>{t.total.label}</span><span>{t.total.amount}</span></div>
-          <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted">{t.conditions.map((c) => <li key={c}>{c}</li>)}</ul>
+          <ul className="mt-3 list-disc space-y-1 ps-5 text-xs text-muted">{t.conditions.map((c) => <li key={c}>{c}</li>)}</ul>
         </div>); })()
       ) : (
       <div className="rounded-2xl border border-grid bg-white p-4 text-sm">
