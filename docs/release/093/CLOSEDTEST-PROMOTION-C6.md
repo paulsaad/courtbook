@@ -4,6 +4,28 @@
 testing: EAS `d4be291c`, versionCode **2**, c6 `1f2adc83`. Nothing is rebuilt or re-uploaded; the same release is
 promoted. Never to Production: this build uses the staging database.
 
+## 0. Status, night of 23–24 Dec (WS5 review)
+- **What is promoted:** versionCode 2 is promoted unchanged. It runs **c6.1** after its first relaunch: closed-test update Android `01a2a4ff-c3ff-7a03-822f-2decd8a86dc5`, published 23 Dec 22:22Z (C61-OTA.md). No new bundle.
+- **Tester material:** TESTERS-C61.md (handout with the update check, photo, coaching, same-time booking, rules; structured bug form).
+
+| Gate | State | Who acts |
+|---|---|---|
+| G1 device acceptance | S1, S3–S7 PASS; **S8 PASS on c6.1** (A17 and iPhone 11, 23 Dec). S2 (Google sign-in on the store build), S9 (partial) and S10 still open. Short re-checks only; no full campaign. | Paul |
+| G2 App content | **Not confirmed done.** Paul to open Dashboard; any open App-content task is listed there. Answers: STORE-093 §5b, PLAY-CONSOLE-094 §2. | Paul |
+| G3 Store listing | **Not confirmed done.** Texts in STORE-093; screenshots from the installed store build, test data only. | Paul |
+| G4 OAuth consent "In production" | **Open.** Without it, outside testers' Google sign-in fails (only listed test users). Email code still works. | Paul |
+| G5 email limit for 15 sign-ups | **Open:** Paul decides; Main checks the staging Auth limit. | Paul + Main |
+| G6 fresh ct-094 data | **Open:** D2 `ct_094_refresh` after the c6.1 window (Main's sequence), within 7 days of the start. | Main, Paul's GO |
+| G6b S7 game cleared | **Open:** Paul leaves today's S7 game on both accounts and deletes the test message; Main re-runs `exposure_audit` (D4). | Paul, then Main |
+| G7 15 Google e-mails + bug-form link | **Open:** from 99tests; form fields in TESTERS-C61 Part 2. | 99tests → Paul |
+
+**Availability:** India and Lebanon only (testers in India; Paul in Lebanon). Nothing else.
+**Release notes (closed track):** `Test version with test data. Profile photo upload fixed (update 0.9.0-c6.1).`
+**Reviewer access (App content → App access):** the reviewer sign-in only (Main's reviewer account, password in the
+console, never in GitHub). Not the club-owner or admin accounts; not shown to testers.
+**Privacy policy:** `https://matchslot.app/privacy` (live since 22 Dec); deletion `https://matchslot.app/delete-account`.
+**Opt-in link:** sent only by Paul after Google approves, in the handout. Never posted publicly.
+
 ## 1. Before the GO (gates)
 | # | Gate | Owner | How to check |
 |---|---|---|---|
@@ -42,7 +64,7 @@ promoted. Never to Production: this build uses the staging database.
 
 ## 4. During the 14 days
 - Feedback: in-app reports (staging admin Reports) + 99tests' form → Main files GitHub issues with tester **codes only**.
-- A JavaScript fix for the closed test: **no OTA** to closedtest (D2); fixes wait for a new build with Paul's GO.
+- A JavaScript fix for the closed test: a closed-test update from `release/closedtest` (B′ attestation, free check, publish), each with Paul's GO, as c6.1 (superseded D2, 23 Dec). Native fixes wait for a new build.
 - Weekly `ct_094_refresh` (Main, Paul approves).
 - Do not leave the program or delete accounts until Paul announces the end.
 
