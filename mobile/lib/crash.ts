@@ -350,6 +350,8 @@ export function reportDiagnostic(d: Diagnostic) {
     google_return_wrong_place: "Google sign-in: return to another address",
     payment_status_contradiction: "Payment status: awaiting payment after a succeeded attempt",
     map_render_failed: "Map: failed while drawing, list shown",
+    photo_upload_no_answer: "Photo upload: no answer",
+    photo_upload_unreadable: "Photo upload: unreadable answer",
   };
   Sentry.captureMessage(text[d], "warning");
 }

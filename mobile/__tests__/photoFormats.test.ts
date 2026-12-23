@@ -14,7 +14,13 @@ const mockCtx = { crop: jest.fn(), resize: jest.fn(), renderAsync: jest.fn(async
 const mockManipulate = jest.fn((..._a: unknown[]) => mockCtx);
 jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: (...a: unknown[]) => mockLaunch(...a), UIImagePickerPreferredAssetRepresentationMode: { Current: "current" } }));
 jest.mock("expo-image-manipulator", () => ({ ImageManipulator: { manipulate: (...a: unknown[]) => mockManipulate(...a) }, SaveFormat: { JPEG: "jpeg" } }));
-jest.mock("expo-file-system", () => ({ Paths: { cache: { uri: "file:///cache/" } }, File: jest.fn() }));
+const mockUpload = jest.fn(async (..._a: unknown[]) => ({ status: 200, body: '{"version":1,"state":"approved"}', headers: {} }));
+const mockFileUris: string[] = [];
+jest.mock("expo-file-system", () => ({
+  Paths: { cache: { uri: "file:///cache/" } },
+  File: jest.fn().mockImplementation((uri: string) => { mockFileUris.push(uri); return { upload: (...a: unknown[]) => mockUpload(...a) }; }),
+  UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
+}));
 import { cropPhoto, pickPhoto } from "../lib/photoPicker";
 
 beforeEach(() => { mockLaunch.mockReset(); mockManipulate.mockClear(); mockSave.mockClear(); Object.values(mockCtx).forEach((f) => (f as jest.Mock).mockClear()); });
@@ -47,19 +53,19 @@ describe("uploads through the app: every picker image is accepted and converted 
 
 describe("the upload sends exactly the file from the crop screen", () => {
   it("one part 'file': the cropped JPEG's own uri, image/jpeg; no other transform between the crop and the server", async () => {
+    // c6 S8 (23 Dec): this used to mock FormData and fetch, so it passed while the real expo/fetch refused the { uri }
+    // part on the phone. It now checks the call that actually sends: expo-file-system's native multipart upload.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { liveUploadDeps } = require("../lib/playerPhoto") as typeof import("../lib/playerPhoto");
-    const parts: [string, unknown][] = [];
-    const realForm = global.FormData, realFetch = global.fetch;
-    global.FormData = class { append(k: string, v: unknown) { parts.push([k, v]); } } as unknown as typeof FormData;
-    const fetchMock = jest.fn(async () => ({ status: 200, json: async () => ({ version: 1, state: "approved" }) }));
-    global.fetch = fetchMock as unknown as typeof fetch;
-    try {
-      mockLaunch.mockResolvedValue({ canceled: false, assets: [{ uri: "file:///cache/e.gif", mimeType: "image/gif", width: 2000, height: 1500 }] });
-      const file = await cropPhoto((await pickPhoto())!, { originX: 0, originY: 0, width: 1200, height: 1200 });
-      await liveUploadDeps().send("https://staging.matchslot.app/api/player-photo", "tok", file);
-      expect(parts).toEqual([["file", { uri: file.uri, name: "photo.jpg", type: "image/jpeg" }]]);
-      expect(fetchMock).toHaveBeenCalledWith("https://staging.matchslot.app/api/player-photo", expect.objectContaining({ method: "POST" }));
-    } finally { global.FormData = realForm; global.fetch = realFetch; }
+    mockUpload.mockClear(); mockFileUris.length = 0;
+    mockLaunch.mockResolvedValue({ canceled: false, assets: [{ uri: "file:///cache/e.gif", mimeType: "image/gif", width: 2000, height: 1500 }] });
+    const file = await cropPhoto((await pickPhoto())!, { originX: 0, originY: 0, width: 1200, height: 1200 });
+    const r = await liveUploadDeps().send("https://staging.matchslot.app/api/player-photo", "tok", file);
+    expect(mockFileUris).toEqual([file.uri]);
+    expect(file.type).toBe("image/jpeg");
+    expect(mockUpload).toHaveBeenCalledWith("https://staging.matchslot.app/api/player-photo",
+      { httpMethod: "POST", uploadType: 1, fieldName: "file", mimeType: "image/jpeg", headers: { Authorization: "Bearer tok" } });
+    expect(r).toEqual({ status: 200, body: { version: 1, state: "approved" } });
   });
+
 });
