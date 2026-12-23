@@ -46,5 +46,26 @@ npx eas-cli@latest logout
 ```
 Then App Store Connect → TestFlight: the build appears after processing (10–15 min); internal group `Owner`.
 
-The helper script (`matchslot-submit-profile.js`) is reproduced in the 23 Dec chat instructions; it validates the
-app ID (9–10 digits), the Key ID (10 characters), the Issuer ID (UUID) and that the key file exists, and never prints the path.
+## The helper (create once, outside the repository)
+It checks the app ID (9–10 digits), Key ID (10 characters), Issuer ID (UUID) and that the key file exists, writes the
+local submit profile, and never prints the key path.
+```powershell
+@'
+const fs = require("fs");
+const id = process.env.ASC_APP_ID || "";
+if (!/^\d{9,10}$/.test(id)) { console.error("ASC_APP_ID must be the 9-10 digit Apple ID"); process.exit(1); }
+const ios = { ascAppId: id };
+const p = process.env.ASC_KEY_PATH;
+if (p) {
+  if (!fs.existsSync(p)) { console.error("Key file not found: " + p); process.exit(1); }
+  if (!/^[A-Z0-9]{10}$/.test(process.env.ASC_KEY_ID || "")) { console.error("ASC_KEY_ID must be 10 characters"); process.exit(1); }
+  if (!/^[0-9a-f-]{36}$/i.test(process.env.ASC_ISSUER_ID || "")) { console.error("ASC_ISSUER_ID must be the issuer UUID"); process.exit(1); }
+  Object.assign(ios, { ascApiKeyPath: p, ascApiKeyId: process.env.ASC_KEY_ID, ascApiKeyIssuerId: process.env.ASC_ISSUER_ID });
+}
+const j = JSON.parse(fs.readFileSync("eas.json", "utf8"));
+j.submit = j.submit || {};
+j.submit.closedtest = { ios };
+fs.writeFileSync("eas.json", JSON.stringify(j, null, 2) + "\n");
+console.log("submit.closedtest.ios =", JSON.stringify({ ...ios, ascApiKeyPath: p ? "(set)" : undefined }));
+'@ | Set-Content -Encoding UTF8 "$HOME\matchslot-submit-profile.js"
+```
