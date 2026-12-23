@@ -12,6 +12,7 @@ const mockState: { session: { status: string; session?: { user: { id: string } }
   unread: { paul: 2, rana: 0 },
 };
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), channel: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
+jest.mock("../components/ProfileTabIcon", () => ({ ProfileTabIcon: () => null }));   // its own test: profileTabIcon.test.tsx (needs a query client)
 jest.mock("../lib/session", () => ({ useSession: () => mockState.session }));
 jest.mock("../lib/activity", () => {
   const actual = jest.requireActual("../lib/activity");

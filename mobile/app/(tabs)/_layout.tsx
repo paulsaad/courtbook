@@ -8,6 +8,7 @@ import { StatusBarStrip } from "../../components/StatusBarStrip";
 import { Icon, type IconName } from "../../components/Icon";
 import { color, font } from "../../lib/theme";
 import { useSession } from "../../lib/session";
+import { ProfileTabIcon } from "../../components/ProfileTabIcon";
 
 /**
  * Five tabs, as on the website (approved 4 Dec): Home, Courts, Games, Bookings, Profile. Signed out: Home, Courts,
@@ -61,6 +62,8 @@ export default function TabsLayout() {
       <Tabs.Screen name="bookings" options={{ ...tab("Bookings", "calendar"), headerShown: false, href: signedOut ? null : undefined }} />
       <Tabs.Screen name="profile" options={{
         ...tab(signedOut ? "Sign in" : "Profile", "person"),
+        // WS2 (Paul 23 Dec): the approved photo as a round avatar, the person icon otherwise (components/ProfileTabIcon)
+        tabBarIcon: ({ focused }: { focused: boolean }) => <ProfileTabIcon focused={focused} />,
         headerShown: false,
       }} />
     </Tabs>
