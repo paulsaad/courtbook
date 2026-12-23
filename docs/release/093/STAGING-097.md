@@ -162,3 +162,55 @@ Whatever is in builds 6/7 can change by update afterwards; nothing below needs b
 **Native dependencies and permissions:**
 - Nothing new since the native freeze (§4a): `expo-localization` (no plugin, no permission), the `ar` locale file, and `supportsRtl`.
 - The Android permission set is c6's plus nothing. A verifier profile for staging is not needed for internal builds.
+
+## 8. Builds 6/7 from the bilingual candidate (Aux, night 23–24 Dec): ready except Paul's GOs
+Supersedes the ref in §7 step 3. Nothing has been built.
+
+**Candidate:** `aux/102-tab-avatar` = **`39220439`**. Main may re-cut it as a `prep/` branch, with the same tree.
+- Contents:
+  - int `ad7b8b25` (= Main's candidate `6c17cfa0` + the s14 stage record R15, staging=0165, X 51437965159);
+  - the photo upload fix `7ff8ae6b` (the c6.1 transport, reviewed by Main);
+  - the Profile-tab avatar `03ae5ad7` (WS2);
+  - the photo quality suite `39220439` (WS3).
+- English and Arabic (IBM Plex Sans Arabic, Inter for English), persistent language switch, RTL, club management and coaching as in `6c17cfa0`.
+- Since `6c17cfa0`, JS only: no new native module, permission or plugin.
+- Tests: full jest **4538 passed / 0 failed** (87 skipped as before), tsc 0, check:shared ok, script tests 98/0.
+- CI on `39220439`: Workflow ✓, Website ✓, Mobile (see #517).
+
+**Identity and native layer (unchanged since the freeze, §4a):**
+| | Android | iOS |
+|---|---|---|
+| App | MatchSlot Staging, `app.matchslot.mobile.staging` | same |
+| Scheme / channel / runtime | `matchslot-staging` / `staging` / `0.9.0` | same |
+| EAS profile | `staging`: internal distribution, APK, env `development`, `autoIncrement`, remote version source | `staging`: internal (ad hoc), same env |
+| Staging fingerprint | **`d8e9b5fe`** (= `6c17cfa0`) | **`166227eb`** (= `6c17cfa0`) |
+| Expected number | **versionCode 6** | **buildNumber 7** |
+| Signing | existing EAS staging keystore, unchanged | existing ad hoc provisioning (registered devices), unchanged |
+
+These fingerprints differ from builds 4/5 (`858f6a5a` / `36abc53a`) and from c6 (`d86296ce` / `25230d0e`). No update can cross between these lines.
+
+**Database:**
+- Staging is at 0165 (AUTH-S14), and the candidate's `deployed-stages.txt` records staging=0165, so the build gate accepts it.
+- If Main runs `ct_094_refresh` (D2) first, X (51437965159) no longer covers the build. One fresh `stage_attest` is then needed within 24 h before the builds (Main's run, Paul's GO).
+
+**Sequence (each step on #517 first, run IDs announced):**
+1. Free checks-only runs (no credit). The identity gate must print `app.matchslot.mobile.staging`:
+   ```
+   gh workflow run mobile-build.yml --ref <candidate> -f app=staging -f platform=android -f checks_only=true
+   gh workflow run mobile-build.yml --ref <candidate> -f app=staging -f platform=ios -f checks_only=true
+   ```
+2. Paul: **`GO build staging android+ios <sha>`**. Then the same commands with `checks_only=false`.
+3. Aux verifies the artifacts before install:
+   - APK: package, versionCode 6, signer = staging keystore, fingerprint, channel, runtime, no extra permission;
+   - IPA: bundle ID, build 7, provisioning profile, entitlements.
+
+**Credit use:** 2 EAS builds (1 Android, 1 iOS). Allow 1 spare for a rebuild.
+
+**Install and acceptance (Paul):**
+- Android: install the APK from the EAS build page on the A17. It installs alongside the store app (separate ID).
+- iPhone: install via the EAS internal link (device already registered).
+- Then the §6 checks, plus:
+  - **Language:** switch to العربية, one restart, all screens right to left in IBM Plex. Back to English. Persistence after closing the app.
+  - **Profile tab avatar (new):** no photo → person icon; add a photo → after approval it appears in the tab (selected: emerald ring). Remove it → icon at once. Sign out → icon. Sign in as another account → never the previous face.
+  - **Photos:** P1–P7 of C61-OTA.md, on the staging app.
+  - **Club management and coaching:** the §6 coaching rows, and the club workspace (calendar, walk-in, cancellation, money).
