@@ -89,4 +89,30 @@ from coaches_ c join coaches c2 on c2.id = c.id where c.profile_id in (select id
 union all
 select 'X9 REAL accounts with a profile name (seen only through X4/X5/X8 or as a club''s customer by its staff)', true,
        format('%s of %s real accounts', count(*) filter (where coalesce(p.name, '') <> ''), count(*))
-from real_ r left join profiles p on p.id = r.id;
+from real_ r left join profiles p on p.id = r.id
+union all
+-- 23 Dec (Paul: identify the exact game to clean up): each joinable game that reaches a REAL account, with its club (test
+-- fixtures only reach here: X3), its start in Lebanon time, its organiser and the REAL accounts in it or in its chat.
+-- Information only; X4-X6 decide. Ids as 8-character prefixes; no name, e-mail, phone or message text.
+select 'X5d games that reach a REAL account (information): game, club, start (Lebanon), organiser, REAL players, REAL messages', true,
+       coalesce(string_agg(d.line, '; ' order by d.start_at), '-')
+from (select g.id, m.start_at,
+             format('%s at %s, %s, organiser %s (%s), REAL players: %s, REAL messages: %s live / %s deleted%s',
+                    left(g.id::text, 8), c.name, to_char(m.start_at at time zone 'Asia/Beirut', 'Dy DD Mon HH24:MI'),
+                    left(g.organizer_id::text, 8), case when g.organizer_id in (select id from real_) then 'REAL' else 'test' end,
+                    coalesce((select string_agg(left(mp.profile_id::text, 8), ', ') from match_players mp
+                               where mp.match_id = g.id and mp.status = 'accepted' and mp.profile_id in (select id from real_)), 'none'),
+                    (select count(*) from match_messages x where x.match_id = g.id and x.deleted_at is null and x.profile_id in (select id from real_)),
+                    (select count(*) from match_messages x where x.match_id = g.id and x.deleted_at is not null and x.profile_id in (select id from real_)),
+                    coalesce(' (by ' || (select string_agg(distinct left(x.profile_id::text, 8), ', ') from match_messages x
+                                          where x.match_id = g.id and x.profile_id in (select id from real_)) || ')', '')) as line
+        from g join matches m on m.id = g.id join clubs c on c.id = g.club_id
+       where g.organizer_id in (select id from real_)
+          or exists (select 1 from match_players mp where mp.match_id = g.id and mp.status = 'accepted' and mp.profile_id in (select id from real_))
+          or exists (select 1 from match_messages x where x.match_id = g.id and x.profile_id in (select id from real_))) d
+union all
+-- 23 Dec: a deleted message keeps its author's NAME in the thread ("Message deleted" under the name: conversation_messages
+-- returns profiles.name for every message), so deleting the text alone does not hide who wrote it. Information only.
+select 'X6b deleted messages by REAL accounts that still show the author''s name to a new player after joining (information)', true,
+       format('%s messages in %s games', count(*), count(distinct m.match_id))
+from match_messages m where m.match_id in (select id from g) and m.deleted_at is not null and m.profile_id in (select id from real_);

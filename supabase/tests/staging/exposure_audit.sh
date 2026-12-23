@@ -45,7 +45,7 @@ db "begin; set local role authenticated; select set_config('request.jwt.claim.su
     select set_player_level('padel', 4);
     select post_match('$CLUB', 'padel', now() + interval '3 days', now() + interval '3 days 90 minutes', 2, 6, 3, 'a real game', null, 'open'); commit" >/dev/null
 A=$(audit)
-x4=$(row "$A" X4); x5=$(row "$A" X5)
+x4=$(row "$A" X4); x5=$(row "$A" "X5 REAL")
 [ "${x4%%|*}" = f ] && [ "${x5%%|*}" = f ] && echo "$x5" | grep -q aaaaaaaa && ! echo "$A" | grep -q -e "Real Person" -e "someone.real" \
   && ok "E2 a real organiser: X4 and X5 fail, by id prefix only (no name, no email)" || no "E2 $x4 | $x5"
 db "insert into coaches (profile_id, sports, levels, price_usd, active, independent_at, whatsapp) values ('$R', '{padel}', '{beginner}', 10, true, now(), '+96170000000')" >/dev/null
@@ -63,7 +63,7 @@ db "begin; set local role authenticated; select set_config('request.jwt.claim.su
     insert into match_messages (match_id, profile_id, body) values ('$GAME', '$R2', 'see you there'); commit" >/dev/null
 db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '$R', true);
     insert into match_messages (match_id, profile_id, body) values ('$GAME', '$R', 'court booked'); commit" >/dev/null
-A=$(audit); x5=$(row "$A" X5); x6=$(row "$A" X6)
+A=$(audit); x5=$(row "$A" "X5 REAL"); x6=$(row "$A" "X6 chat")
 PRED=$(echo "${x5#*|}" | sed 's/^[0-9]*: //' | tr ',' '\n' | tr -d ' ' | grep -v '^-$' | sort)
 TU=$(db "insert into auth.users (id, email) values (gen_random_uuid(), 'matchslot.contact+ex-tester@gmail.com') returning id")
 REALS=$(db "select array_agg(id)::text from auth.users where not (coalesce(email, '') like '%@courtbook.test' or coalesce(email, '') ~ '^matchslot\\.contact\\+[a-z0-9-]+@gmail\\.com$')")
@@ -89,4 +89,26 @@ X6N=$(echo "${x6#*|}" | grep -oE '^[0-9]+')
 [ -n "$GOT" ] && [ -z "$MISSING" ] && echo "$GOT" | grep -q "^aaaaaaaa" && echo "$GOT" | grep -q "^bbbbbbbb" && [ "$MSGS" -le "$X6N" ] && [ "$MSGS" -ge 2 ] \
   && ok "E5 after onboarding and joining, everything reached of real people (organiser and other participant: $(echo $GOT | tr '\n' ' '); $MSGS chat messages) was predicted by X5/X6" \
   || no "E5 predicted [$(echo $PRED | tr '\n' ' ')] X6 $X6N, reached [$(echo $GOT | tr '\n' ' ')] messages $MSGS, missing [$MISSING]"
+# E6 (23 Dec, Paul's clean-up): a real player joins a TEST-organised game and writes once. X5d names that game (club,
+# Lebanon time, organiser test, the real player and 1 live message). After deleting the message and leaving: X5 no longer
+# lists the player, X6 counts nothing, X5d shows "none" and "0 live / 1 deleted", X6b counts it, and a tester who joins
+# then really does see the author's name on the deleted message (body empty) - the reason X6b exists. No name printed.
+R3=$(db "insert into auth.users (id, email) values ('cccccccc-0000-4000-8000-0000000000e3', 'third.real@example.org') returning id")
+db "update profiles set name = 'Third Real' where id = '$R3'" >/dev/null
+TG=$(db "select id from matches where organizer_id = '$TST' and status = 'open' limit 1")
+db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '$R3', true); select confirm_age(true, 'web'); select accept_community_rules();
+    select set_player_level('padel', 4); select join_match('$TG'); commit" >/dev/null
+MID=$(db "insert into match_messages (match_id, profile_id, body) values ('$TG', '$R3', 'hello from a real account') returning id")
+A=$(audit); d=$(row "$A" X5d)
+echo "$d" | grep -q "${TG:0:8} at .*organiser ${TST:0:8} (test), REAL players: cccccccc, REAL messages: 1 live / 0 deleted (by cccccccc)" \
+  && echo "$(row "$A" "X5 REAL")" | grep -q cccccccc && ok "E6a X5d names the game, its club and time, the real player and 1 live message" || no "E6a $d"
+db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '$R3', true); select delete_match_message('$MID'); select leave_match('$TG'); commit" >/dev/null
+A=$(audit); d=$(row "$A" X5d); x6b=$(row "$A" X6b)
+SEEN=$(db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '$TU', true);
+    select join_match('$TG');
+    select name || '|' || deleted::text || '|' || length(body) from conversation_messages('$TG', null, null, 50) where profile_id = '$R3'; rollback" 2>&1 | grep -E '\|' | tail -1)
+! echo "$(row "$A" "X5 REAL")" | grep -q cccccccc && echo "$d" | grep -q "${TG:0:8} at .*REAL players: none, REAL messages: 0 live / 1 deleted (by cccccccc)" \
+  && [ "${x6b#*|}" = "1 messages in 1 games" ] && [ "$SEEN" = "Third Real|true|0" ] && ! echo "$A" | grep -q -e "Third Real" -e "hello from" \
+  && ok "E6b after delete + leave: not in X5, text gone, X6b counts the name still shown on 'Message deleted' (seen: name, deleted, empty body)" \
+  || no "E6b X5d [$d] X6b [$x6b] seen [$SEEN]"
 echo "exposure audit: $pass passed, $fail failed"; [ $fail = 0 ]
