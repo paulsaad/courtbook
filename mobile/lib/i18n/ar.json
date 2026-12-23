@@ -3197,5 +3197,6 @@
  "Still owed {0}": "المتبقي للتحصيل {0}",
  "Still owed {0} · 1 payment": "المتبقي للتحصيل {0} · دفعة واحدة",
  "Still owed {0} · {1} payments": "المتبقي للتحصيل {0} · عدد الدفعات: {1}",
- "Signed in as your account": "تم تسجيل الدخول بحسابك"
+ "Signed in as your account": "تم تسجيل الدخول بحسابك",
+ "or": "أو"
 }

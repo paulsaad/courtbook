@@ -127,6 +127,9 @@ describe("financial words (Paul, 23 Dec: natural in Lebanon; revenue, payments a
     expect(all).not.toMatch(/(?<![\u0621-\u064A])(لل|ال)?درج(ي|ك|ه|اً)?(?![\u0621-\u064A])/);
     expect(AR["My cash drawer"]).toBe("صندوقي");
   });
+  it("short words the catalogue scan cannot see (found on the rendered sign-in screen)", () => {
+    expect(AR["or"]).toBe("أو");
+  });
   it("directions to a tab use the tab's own name", () => {
     expect(read("lib/i18n/index.ts")).toMatch(/Profile: "حسابي"/);
     const invite = Object.entries(AR).find(([en]) => en.startsWith("Hi {0}, to see our lessons in MatchSlot"))![1];
