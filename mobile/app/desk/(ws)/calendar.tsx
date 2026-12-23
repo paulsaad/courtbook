@@ -248,7 +248,7 @@ function CellView({ cell, courtName, tz, marks, top, h, onFree, onClosed, onBook
       style={({ pressed }) => [box, st.card, look.box, pressed && { opacity: 0.85 }]}>
       <Text variant="caption" numberOfLines={1} style={[st.cardTime, { color: look.fg }]}>{hm(cell.start)}–{hm(cell.end)}</Text>
       <Text variant="caption" numberOfLines={h > 70 ? 2 : 1} style={[st.cardWho, { color: look.fg }]}>{who}</Text>
-      {h > 56 ? <Text variant="caption" numberOfLines={1} style={[st.cardState, { color: look.fg }]}>{stateText(state)}{h > 90 ? ` · ${source}` : ""}</Text> : null}
+      {h > 56 ? <Text variant="caption" numberOfLines={1} style={[st.cardState, { color: look.fg }]}>{stateText(state)}{h > 90 ? ` · ${tr(source)}` : ""}</Text> : null}
     </Pressable>
   );
 }

@@ -1,4 +1,4 @@
-import { tr } from "../../lib/i18n";
+import { ltr, tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { useToday } from "../../lib/days";
@@ -114,7 +114,8 @@ function Reports() {
         {(Object.keys(PRESET_LABEL) as Preset[]).map((k) => <Chip key={k} label={PRESET_LABEL[k]} selected={range === k} onPress={() => setRange(k)} role="radio" />)}
         <Chip label="Dates…" selected={range === "custom"} onPress={() => { setDraft(custom); setRange("custom"); }} role="radio" />
       </View>
-      <Text variant="caption" testID="report-basis">{`${dayLabel(from)}${from === to ? "" : ` – ${dayLabel(to)}`} · club days in ${tz}, both ends included · a week is Monday–Sunday`}</Text>
+      <Text variant="caption" testID="report-basis">{/* WS7: translated in parts; the two-gap sentence "{0}{1} · …" did not match in Arabic */}
+        {`${tr(dayLabel(from))}${from === to ? "" : ` – ${tr(dayLabel(to))}`} · ${tr(`club days in ${tz}, both ends included · a week is Monday–Sunday`)}`}</Text>
       {range === "custom" ? (
         <Card>
           <View style={{ flexDirection: "row", gap: space.sm }}>
@@ -138,7 +139,7 @@ function Reports() {
           {courts.map((c) => <Chip key={c.id} label={c.name} selected={court === c.id} onPress={() => { setCourt(c.id); setSport(null); }} role="radio" />)}
         </View>
       ) : null}
-      <Text variant="caption">Club days {from} to {to} ({tz}). Every figure is the server's.</Text>
+      <Text variant="caption">Club days {ltr(from)} to {ltr(to)} ({ltr(tz)}). Every figure is the server's.</Text>
 
       <SectionTitle>Court use</SectionTitle>
       {usage.isLoading ? <Loading label="Reading the report" /> : usage.data?.kind === "unavailable" ? (

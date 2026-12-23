@@ -1,0 +1,99 @@
+/**
+ * WS7 Arabic audit (Aux, 24 Dec), defects found on the 384 pt (Galaxy A17) and 414 pt (iPhone 11) renders:
+ *  A1  Profile → Sports and levels: "Padel · Level 5 · Intermediate" / "Tennis · Set your level" stayed English (the
+ *      label was composed before translation, and no entry matched the whole; "Set your level" had no entry).
+ *  A2  Tab bar: the dots under ب and ي were cut (label line 15 pt; Arabic is drawn at 1.7×).
+ *  A3  A button label that wraps (عدّل الملف الشخصي at 384 pt) was aligned to one side instead of centred.
+ */
+const mockStore = new Map<string, string>();
+jest.mock("expo-secure-store", () => ({ getItem: (k: string) => mockStore.get(k) ?? null, setItem: jest.fn(), getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
+jest.mock("expo-updates", () => ({ channel: null, reloadAsync: jest.fn() }));
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn() } }));
+jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-out" }) }));
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { StyleSheet } from "react-native";
+import { levelLabel } from "@shared/levels";
+
+function inLanguage<T>(lang: "ar" | "en", load: () => T): T {
+  mockStore.set("matchslot.language.v1", lang);
+  let out!: T;
+  jest.isolateModules(() => { out = load(); });
+  return out;
+}
+const LATIN_WORD = /[A-Za-z]{2,}/;
+
+describe("A1 level chips are Arabic", () => {
+  it("each part is translated: sport, level and 'Set your level'", () => {
+    const { tr, isArabic } = inLanguage("ar", () => require("../lib/i18n"));
+    expect(isArabic).toBe(true);
+    for (const [sport, level] of [["Padel", 5], ["Tennis", null], ["Football", 8], ["Squash", 1]] as const) {
+      const label = `${tr(sport)} · ${tr(level != null ? levelLabel(level) : "Set your level")}`;
+      expect(tr(label)).not.toMatch(LATIN_WORD);
+    }
+  });
+  it("English unchanged", () => {
+    const { tr } = inLanguage("en", () => require("../lib/i18n"));
+    expect(`${tr("Padel")} · ${tr(levelLabel(5))}`).toBe(`Padel · ${levelLabel(5)}`);
+    expect(tr("Set your level")).toBe("Set your level");
+  });
+  it("Profile composes the chip from translated parts (source check)", () => {
+    const src = readFileSync(join(__dirname, "../app/(tabs)/profile.tsx"), "utf8");
+    expect(src).toContain("${tr(sportLabel(sp))} · ${tr(");
+  });
+});
+
+describe("A2 tab labels have room for Arabic descenders", () => {
+  it("Arabic: 21 pt label line, bar 6 pt taller; English: 15 pt and 64 pt as approved", () => {
+    const ar = inLanguage("ar", () => require("../app/(tabs)/_layout"));
+    expect(ar.TAB_LABEL_LINE).toBe(21);
+    expect(ar.TAB_BAR_HEIGHT).toBe(70);
+    const { ARABIC_LINE } = inLanguage("ar", () => require("../components/Text"));
+    expect(ar.TAB_LABEL_LINE).toBeGreaterThanOrEqual(Math.ceil(12 * ARABIC_LINE));
+    const en = inLanguage("en", () => require("../app/(tabs)/_layout"));
+    expect(en.TAB_LABEL_LINE).toBe(15);
+    expect(en.TAB_BAR_HEIGHT).toBe(64);
+  });
+  it("the label never shrinks below its line (source check)", () => {
+    const src = readFileSync(join(__dirname, "../app/(tabs)/_layout.tsx"), "utf8");
+    expect(src).toMatch(/lineHeight: TAB_LABEL_LINE, flexShrink: 0/);
+  });
+});
+
+describe("A3 wrapped button labels are centred", () => {
+  it("Button's label text is centred", () => {
+    mockStore.set("matchslot.language.v1", "en");
+    const { render } = require("@testing-library/react-native");
+    const { Button } = require("../components/Button");
+    return render(<Button label="Edit profile" onPress={() => {}} />).then(() => {
+      const { screen } = require("@testing-library/react-native");
+      expect(StyleSheet.flatten(screen.getByText("Edit profile").props.style).textAlign).toBe("center");
+    });
+  });
+});
+
+describe("A4–A6 club workspace", () => {
+  it("A4 booking state words are Arabic in the calendar and day list (mark kept)", () => {
+    const { stateText } = inLanguage("ar", () => require("../lib/desk/states"));
+    for (const k of ["confirmed", "no_show"] as const) {
+      const t = stateText(k);
+      expect(t).toMatch(/^[●○◐◑✓✕·—\S] /);
+      expect(t.slice(2)).not.toMatch(LATIN_WORD);
+    }
+    const en = inLanguage("en", () => require("../lib/desk/states"));
+    expect(en.stateText("confirmed")).toBe("● Confirmed");
+  });
+  it("A5 the report basis line is Arabic", () => {
+    const { tr } = inLanguage("ar", () => require("../lib/i18n"));
+    const { dayLabel } = require("../lib/desk/format");
+    const line = `${tr(dayLabel("2026-12-21"))} – ${tr(dayLabel("2026-12-24"))} · ${tr("club days in Asia/Beirut, both ends included · a week is Monday–Sunday")}`;
+    expect(line.replace("Asia/Beirut", "")).not.toMatch(LATIN_WORD);
+    const src = readFileSync(join(__dirname, "../app/desk/reports.tsx"), "utf8");
+    expect(src).toContain("tr(`club days in ${tz}, both ends included · a week is Monday–Sunday`)");
+  });
+  it("A6 ISO dates in the report caption are kept left to right (isolated)", () => {
+    const src = readFileSync(join(__dirname, "../app/desk/reports.tsx"), "utf8");
+    expect(src).toContain("Club days {ltr(from)} to {ltr(to)} ({ltr(tz)})");
+  });
+});

@@ -188,7 +188,7 @@ export default function Profile() {
               <View style={styles.levelChips}>
                 {/* P3: alphabetical by the catalogue's display name, like every other sport list */}
                 {[...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), "en", { sensitivity: "base" })).map((sp) => (
-                  <Chip key={sp} label={`${sportLabel(sp)} · ${levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : "Set your level"}`}
+                  <Chip key={sp} label={`${tr(sportLabel(sp))} · ${tr(levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : "Set your level")}`}
                         onPress={() => setLevelFor(sp)} testID={`level-chip-${sp}`} />
                 ))}
               </View>
