@@ -197,6 +197,15 @@ export function isolateRuns(s: string): string {
 
 /** Short Arabic tab labels where the full word does not fit a five-tab bar. */
 const TAB_SHORT_AR: Record<string, string> = { Profile: "حسابي", "Sign in": "الدخول" };
+/**
+ * WS7 (24 Dec): a " · "-separated line of counts ("3 played · 1 no-show · 2 cancelled") translated part by part. As one
+ * sentence it matched a short pattern that swallowed the rest of the line (a count and a word were lost in Arabic).
+ * Empty parts are left out.
+ */
+export function trParts(parts: (string | false | null | undefined)[]): string {
+  return parts.filter((p): p is string => !!p).map((p) => tr(p)).join(" · ");
+}
+
 export function tabLabel(title: string): string {
   return isArabic && TAB_SHORT_AR[title] ? TAB_SHORT_AR[title] : tr(title);
 }

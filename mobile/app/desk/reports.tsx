@@ -1,4 +1,4 @@
-import { ltr, tr } from "../../lib/i18n";
+import { ltr, tr, trParts } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { useToday } from "../../lib/days";
@@ -55,7 +55,7 @@ function DayMoney({ r }: { r: PeriodRow }) {
   return (
     <View style={{ padding: space.md, gap: space.xs, borderBottomWidth: 1, borderBottomColor: color.line }} accessible
       accessibilityLabel={`${r.day}: earned ${usd(r.earned_cents)}, cash received ${usd(r.cash_received_cents)}, card received ${usd(r.card_received_cents)}, online ${usd(r.online_received_cents)}, still owed ${usd(r.outstanding_cents)}, reserved for later ${usd(r.reserved_future_cents)}${r.waived_cents ? `, waived ${usd(r.waived_cents)}` : ""}, ${r.bookings_played} played`}>
-      <Text variant="strong">{r.day} · {r.bookings_played} played{r.no_shows ? ` · ${r.no_shows} no-show` : ""}{r.cancelled ? ` · ${r.cancelled} cancelled` : ""}</Text>
+      <Text variant="strong">{trParts([ltr(r.day), `${r.bookings_played} played`, r.no_shows ? `${r.no_shows} no-show${r.no_shows > 1 ? "s" : ""}` : null, r.cancelled ? `${r.cancelled} cancelled` : null])}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
         {cell("Earned", r.earned_cents)}
         {cell("Cash received", r.cash_received_cents)}

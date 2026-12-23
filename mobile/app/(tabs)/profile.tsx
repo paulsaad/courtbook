@@ -338,12 +338,12 @@ const styles = StyleSheet.create({
   nameHint: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.warnInk, marginTop: 2 },
   signedInAs: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.muted },
   accountActions: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
-  accountButton: { flexGrow: 1, flexBasis: 130, minHeight: 48, borderRadius: radius.button, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
+  accountButton: { flexGrow: 1, flexBasis: 130, minHeight: 48, borderRadius: radius.button, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg, paddingVertical: 6 },   // WS7: a two-line Arabic label grows the button, never clipped
   accountPrimary: { backgroundColor: color.cedar },
-  accountPrimaryText: { fontFamily: font.medium, fontSize: 16, color: color.onDark },
+  accountPrimaryText: { fontFamily: font.medium, fontSize: 16, textAlign: "center", color: color.onDark },
   // Sign out: an outlined button in the error colour (amendment 3: the brand red is no longer an outline)
   accountQuiet: { borderWidth: 1.5, borderColor: color.danger, backgroundColor: color.card },
-  accountQuietText: { fontFamily: font.medium, fontSize: 16, color: color.danger },
+  accountQuietText: { fontFamily: font.medium, fontSize: 16, textAlign: "center", color: color.danger },
   initials: { fontFamily: font.display, fontSize: 22, color: color.cedarDeep },
   name: { fontFamily: font.display, fontSize: 22, lineHeight: 27, color: color.ink },
   page: { flex: 1, backgroundColor: color.ground },

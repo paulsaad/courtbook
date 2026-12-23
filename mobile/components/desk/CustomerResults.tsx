@@ -1,4 +1,4 @@
-import { ltr } from "../../lib/i18n";
+import { ltr, trParts } from "../../lib/i18n";
 import { useState } from "react";
 import { View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
@@ -56,7 +56,7 @@ export function CustomerResults({ term, tz }: { term: string; tz: string }) {
           <View key={c.customer_key}>
             <Row last={i === a.length - 1 && open !== c.customer_key} testID={`customer-${i}`}
               label={`${c.name ?? "Unnamed"}${c.kind === "player" ? " · app" : ""}`}
-              detail={`${c.phone ? `${ltr(c.phone)} · ` : ""}${c.bookings} booking${c.bookings === 1 ? "" : "s"}${c.no_shows ? ` · ${c.no_shows} no-show` : ""}${c.next_visit ? ` · next ${dateIn(c.next_visit, tz)} ${timeIn(c.next_visit, tz)}` : c.last_visit ? ` · last ${dateIn(c.last_visit, tz)}` : ""}`}
+              detail={trParts([c.phone ? ltr(c.phone) : null, c.bookings === 1 ? "1 booking" : `${c.bookings} bookings`, c.no_shows ? `${c.no_shows} no-show${c.no_shows > 1 ? "s" : ""}` : null, c.next_visit ? `next ${dateIn(c.next_visit, tz)} ${timeIn(c.next_visit, tz)}` : c.last_visit ? `last ${dateIn(c.last_visit, tz)}` : null])}
               onPress={() => setOpen(open === c.customer_key ? null : c.customer_key)} />
             {open === c.customer_key ? <CustomerHistory customerKey={c.customer_key} name={c.name} tz={tz} /> : null}
           </View>

@@ -97,3 +97,27 @@ describe("A4–A6 club workspace", () => {
     expect(src).toContain("Club days {ltr(from)} to {ltr(to)} ({ltr(tz)})");
   });
 });
+
+describe("A7 Profile account buttons (Edit profile wraps to two lines in Arabic at 384 pt)", () => {
+  it("labels centred, button grows with vertical padding (source check)", () => {
+    const src = readFileSync(join(__dirname, "../app/(tabs)/profile.tsx"), "utf8");
+    expect(src).toMatch(/accountButton: \{[^}]*paddingVertical: 6 \}/);
+    expect(src).toMatch(/accountPrimaryText: \{[^}]*textAlign: "center"/);
+    expect(src).toMatch(/accountQuietText: \{[^}]*textAlign: "center"/);
+  });
+});
+
+describe("A8 count lines (reports day rows, Overview no-shows, customer search)", () => {
+  it("translated part by part: no count or word lost, nothing English", () => {
+    const { trParts, ltr, tr } = inLanguage("ar", () => require("../lib/i18n"));
+    const row = trParts([ltr("2026-12-21"), "3 played", "1 no-show", "2 cancelled"]);
+    expect(row.split(" · ")).toHaveLength(4);
+    expect(row.replace(/\u2066[^\u2069]*\u2069/g, "")).not.toMatch(LATIN_WORD);
+    expect(row).toMatch(/3 .* · 1 .* · 2 /);
+    for (const s of ["1 no-show", "2 no-shows", "next Thu, 24 Dec 18:00", "last Mon, 21 Dec"]) expect(tr(s)).not.toMatch(LATIN_WORD);
+  });
+  it("English unchanged", () => {
+    const { trParts } = inLanguage("en", () => require("../lib/i18n"));
+    expect(trParts(["21 Dec", "3 played", null, "2 cancelled"])).toBe("21 Dec · 3 played · 2 cancelled");
+  });
+});
