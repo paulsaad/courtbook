@@ -97,6 +97,12 @@ q "update matches set status = 'cancelled' where note = 'ct-fill'" >/dev/null; r
 q "insert into auth.sessions (user_id) values ('c0940000-0000-4000-8000-000000000001'), ('c0940000-0000-4000-8000-000000000009')" >/dev/null
 run check; ok "S8 check: 6 clubs live, 14 sign-ins, 2 sessions, 1 tester booking" $(has "closed-test clubs live: 6, sign-ins: 14 (confirmed, no phone: 14, ever signed in: 0, profiles: 14, staff rows: 12, coach rows: 6), profiles already using a tester number +91 00000 000NN: 0, open sessions: 2, upcoming tester bookings: 1" && echo 0 || echo 1)
 ok "S8b check shows what the refresh made: walk-ins, open games, six listed coaches" $(grep -Eq "upcoming walk-ins: [1-9][0-9]*, last walk-in day: [0-9]{4}-[0-9]{2}-[0-9]{2}, upcoming open games: [1-9][0-9]*, listed test coaches: 6" "$TMP/last.out" && echo 0 || echo 1)
+# S8c (Paul WS4, 23 Dec): coaching stays bookable all campaign without any refresh: the six test coaches' hours are
+# weekly rules (availability_rules), so every coach offers free times on most days of the next 28 (coach_free_times as a
+# signed-in player, the call the app makes), not only on the refresh's fourteen.
+CF=$(psql -X -At -d $S -c "begin" -c "set local role authenticated" -c "select set_config('request.jwt.claim.sub', 'c0940000-0000-4000-8000-000000000009', true)" \
+  -c "select string_agg(n::text, ',' order by n) from (select c.id, (select count(distinct (f.starts_at at time zone 'Asia/Beirut')::date) from coach_free_times(c.id, null, (now() at time zone 'Asia/Beirut')::date, 28) f) n from coaches c where c.profile_id::text like 'c0940000-%' and c.active) x" -c "rollback" 2>&1 | grep -E '^[0-9,]+$' | tail -1)
+ok "S8c six test coaches offer free times on at least 8 of the next 28 days each (two or more weekdays every week), with no refresh ($CF)" $(python3 -c "import sys; v=[int(x) for x in '$CF'.split(',') if x]; sys.exit(0 if len(v)==6 and min(v)>=8 else 1)" && echo 0 || echo 1)
 run remove "$RM"; ok "S9 remove: clubs hidden, sessions ended, the tester's booking cancelled by the club" $(has "clubs hidden, sessions ended" && [ "$(q "select count(*) from auth.sessions")" = 0 ] && [ "$(q "select status || '/' || cancelled_cause from bookings where id = '$TB'")" = "cancelled/club" ] && echo 0 || echo 1)
 run verify; ok "S10 verify after removal: fails" $(has "verify FAILED" && echo 0 || echo 1)
 ok "S11 real data unchanged throughout (bookings, clubs, staff, sign-ins outside the closed test)" $([ "$(outside)" = "$OUT0" ] && echo 0 || echo 1)
