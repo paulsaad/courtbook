@@ -129,7 +129,8 @@ test("coverage: each call's method is sent by its transport and probed with the 
   const src = Object.fromEntries((await appSources()).map((s) => [s.file, s.code]));
   const present = await presentCalls();
   for (const c of present) {
-    assert.ok(src[c.transport]?.includes(`method: "${c.method}"`), `${c.transport} does not send ${c.method}`);
+    // fetch's `method`, or `httpMethod` for expo-file-system's native upload (the photo, c6 S8 23 Dec)
+    assert.ok(src[c.transport]?.includes(`method: "${c.method}"`) || src[c.transport]?.includes(`httpMethod: "${c.method}"`), `${c.transport} does not send ${c.method}`);
     const r = ALL_ROUTES.find((x) => x.path === c.path && x.method === c.method);
     assert.ok(r, `${c.method} ${c.path} is not probed`);
     assert.equal(r.feature, c.feature, `${c.method} ${c.path}: probed under ${r.feature}, called under ${c.feature}`);
