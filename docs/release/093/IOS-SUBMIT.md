@@ -1,0 +1,50 @@
+# iOS upload to TestFlight: the working method (Paul's decision, 23 Dec 2026)
+
+**Use this for every iOS release.** The interactive Apple-ID login in `eas submit` failed twice on 23 Dec (eas-cli:
+"The first argument must be of type string or an instance of Buffer… Received undefined"). The non-interactive upload
+with an App Store Connect API key worked first time.
+
+| Fact | Value |
+|---|---|
+| App | MatchSlot: Book Courts & Play, bundle `app.matchslot.mobile`, team 28GH75WDR6 |
+| Apple app ID (`ascAppId`) | **6849520164** (App Store Connect → App Information → Apple ID) |
+| Key | the existing App Store Connect API key, **Developer** role (upload only). Its `.p8` stays on Paul's PC, outside any repository; Key ID and Issuer ID are typed per session |
+| First success | c6 iOS build `54b9f3e0-fd5e-4cdf-b68d-1035dd5c0c0a` → EAS submission `137f17d1-7f5f-4ec5-a522-7a78a2a89790`, 23 Dec 2026 |
+
+## Rules
+- Only a build that Aux has verified and Paul has given an upload GO for, named by its EAS build id (`--id`). Never "pick from a list".
+- `--non-interactive` always: EAS stops instead of asking for an Apple login or creating keys, certificates or profiles.
+- The submit profile is added locally for the session and removed afterwards; nothing is committed. (A committed
+  submit profile with `ascAppId` 6849520164 can be proposed for a future candidate; it changes no binary.)
+- New keys, key revocation, certificates, profiles: never in this flow; each needs Paul's approval.
+- TestFlight internal first; external testers and App Review are separate GOs.
+
+## Steps (Windows PowerShell)
+```powershell
+cd $HOME\CourtBook-iOS-signing\mobile
+git fetch
+git checkout <verified release commit>
+git status --short                          # prints nothing
+npx eas-cli@latest whoami                   # paulsaad
+
+$env:ASC_APP_ID    = "6849520164"
+$env:ASC_KEY_ID    = "<Key ID>"
+$env:ASC_ISSUER_ID = "<Issuer ID>"
+$env:ASC_KEY_PATH  = "<full path to AuthKey_<Key ID>.p8, outside the repository>"
+$env:EAS_BUILD_PROFILE = "closedtest"       # or the release's profile
+
+node "$HOME\matchslot-submit-profile.js"    # helper from the 23 Dec instructions; adds submit.closedtest.ios locally
+git diff --stat                             # only eas.json
+
+npx eas-cli@latest submit --platform ios --profile closedtest --id <verified EAS build id> --non-interactive
+# expect: "Submitted your app to Apple App Store Connect!"
+
+git checkout -- eas.json
+git status --short                          # prints nothing
+Remove-Item Env:ASC_KEY_PATH, Env:ASC_KEY_ID, Env:ASC_ISSUER_ID, Env:ASC_APP_ID
+npx eas-cli@latest logout
+```
+Then App Store Connect → TestFlight: the build appears after processing (10–15 min); internal group `Owner`.
+
+The helper script (`matchslot-submit-profile.js`) is reproduced in the 23 Dec chat instructions; it validates the
+app ID (9–10 digits), the Key ID (10 characters), the Issuer ID (UUID) and that the key file exists, and never prints the path.
