@@ -197,3 +197,28 @@ describe("Arabic review on the web build (23 Dec): sentences that stayed English
     expect(real.translate("from {0}")).toBe("من {0}");
   });
 });
+
+describe("Arabic display units (Paul, 23 Dec): ranges and amounts stay left to right; chevrons rely on bidi mirroring", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { isolateRuns } = require("../lib/i18n") as typeof import("../lib/i18n");
+  const L = "\u2066", R = "\u2069";
+  it("time ranges, number ranges and dollar amounts are isolated", () => {
+    expect(isolateRuns("17:00–18:30")).toBe(`${L}17:00–18:30${R}`);
+    expect(isolateRuns("17:00\u2060–\u206018:30 · بادل")).toBe(`${L}17:00\u2060–\u206018:30${R} · بادل`);
+    expect(isolateRuns("المستويات 2–4")).toBe(`المستويات ${L}2–4${R}`);
+    expect(isolateRuns("من $15 للساعة")).toBe(`من ${L}$15${R} للساعة`);
+    expect(isolateRuns("$1,250.50 غير مدفوع")).toBe(`${L}$1,250.50${R} غير مدفوع`);
+  });
+  it("leaves what is already isolated, years, and dates alone", () => {
+    expect(isolateRuns(`${L}+961 70 000 000${R}`)).toBe(`${L}+961 70 000 000${R}`);
+    expect(isolateRuns(`${L}17:00–18:30${R}`)).toBe(`${L}17:00–18:30${R}`);
+    expect(isolateRuns("2024–2026")).toBe("2024–2026");
+    expect(isolateRuns("23 كانون الأول")).toBe("23 كانون الأول");
+  });
+  it("the Arabic week chevrons keep the English characters (the renderer mirrors them in right-to-left text)", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ar = require("../lib/i18n/ar.json") as Record<string, string>;
+    expect(ar["‹ Previous"]).toBe("‹ السابق");
+    expect(ar["Next ›"]).toBe("التالي ›");
+  });
+});

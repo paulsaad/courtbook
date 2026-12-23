@@ -118,7 +118,8 @@ const styles = StyleSheet.create({
   name: { fontFamily: font.bold, fontSize: LOCKUP.name, lineHeight: 28, letterSpacing: -0.3, color: color.cedar },   // the only Bold text besides badge numbers
   // One line, always (iPhone test, 5 Dec): a wrapping row let iOS shrink the text column to the name's width and break
   // FIND / BOOK / PLAY onto separate lines. Narrow screens and large text use the stacked layout, which has the room.
-  sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "nowrap", columnGap: 6 },
+  // the slogan is a brand mark: FIND • BOOK • PLAY in this order, left to right, in every language
+  sloganRow: { flexDirection: "row", direction: "ltr", alignItems: "center", flexWrap: "nowrap", columnGap: 6 },
   slogan: { fontFamily: font.semibold, fontSize: LOCKUP.slogan, lineHeight: 16, letterSpacing: LOCKUP.slogan * 0.18, marginRight: -LOCKUP.slogan * 0.18, color: color.cedar },   // 12 px, 0.18 em (standards v1.2)
   dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: color.red },   // brand red: graphics only
   staging: { backgroundColor: color.warnSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },

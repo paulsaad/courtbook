@@ -178,7 +178,25 @@ const active = isArabic ? makeTranslator(AR as Catalogue) : null;
 
 /** The Arabic for this interface text, or the text itself (English, or no entry yet). */
 export function tr(s: string): string {
-  return active ? active.translate(s) : s;
+  return active ? isolateRuns(active.translate(s)) : s;
+}
+
+/**
+ * Arabic only: a time range ("17:00–18:30"), a number range ("2–4") or a dollar amount ("$1,250.50") is kept
+ * left to right as one unit. Without this, the right-to-left paragraph reorders it ("18:30–17:00", "15$").
+ * Text already isolated (ltr()) is left as it is.
+ */
+const RUN = /(\$\d[\d,]*(?:\.\d+)?|\d{1,2}(?::\d{2})?[\u2060 ]?–[\u2060 ]?\d{1,2}(?::\d{2})?(?![\d:]))/g;
+export function isolateRuns(s: string): string {
+  if (!RUN.test(s)) return s;
+  RUN.lastIndex = 0;
+  return s.split(/(\u2066[^\u2069]*\u2069)/).map((part) => (part.startsWith("\u2066") ? part : part.replace(RUN, (m, _x, at: number, all: string) => (/\d$/.test(all.slice(0, at)) ? m : `\u2066${m}\u2069`)))).join("");
+}
+
+/** Short Arabic tab labels where the full word does not fit a five-tab bar. */
+const TAB_SHORT_AR: Record<string, string> = { Profile: "حسابي" };
+export function tabLabel(title: string): string {
+  return isArabic && TAB_SHORT_AR[title] ? TAB_SHORT_AR[title] : tr(title);
 }
 
 /**
