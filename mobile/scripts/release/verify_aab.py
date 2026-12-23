@@ -196,12 +196,20 @@ SECRET_PATTERNS = [
 ]
 
 
-# Files reviewed by Main and Aux on #517 (22 Dec), by sha256. The two exceptions below apply ONLY to these files;
-# any other file gets the strict rules (no sb_secret_ match at all, no bare live ref). A new build needs a new review
-# that adds its hash here.
-REVIEWED_FILES = {
-    "fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc": "c6 Android build 2 (EAS d4be291c), reviewed 22 Dec",
-    "28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6": "c6 iOS build 1 (EAS 54b9f3e0), reviewed 22 Dec",
+# Files reviewed on #517 (Aux, then Main independently, 22-23 Dec), keyed by sha256, with every reviewed occurrence at
+# its byte offset in the named member. Only these exact occurrences are accepted, only in these files; anything else,
+# in these files or any other, fails and needs a new review. Offsets reproduced by both reviewers.
+REVIEWED = {
+    "fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc": {
+        "name": "c6 Android build 2 (EAS d4be291c)",
+        "liveRef": {"base/assets/index.android.bundle": [633150]},
+        "exemptSecret": {"base/assets/index.android.bundle": [607844]},
+    },
+    "28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6": {
+        "name": "c6 iOS build 1 (EAS 54b9f3e0)",
+        "liveRef": {"main.jsbundle": [641994]},
+        "exemptSecret": {"main.jsbundle": [608933]},
+    },
 }
 
 
@@ -213,50 +221,62 @@ def file_sha256(path):
     return h.hexdigest()
 
 
-# One exact byte sequence, reviewed on c6 (22 Dec): supabase-js's literal "sb_secret_" (isNewApiKey) packed by Hermes
-# so that its trailing "_" overlaps Sentry's "_INTERNAL_safeMathRandom". In a reviewed file it is exempt only where it
-# starts a match; scanning resumes right after it, so a real key next to it is still found, and more than one copy fails.
+# supabase-js's literal "sb_secret_" (isNewApiKey), packed by Hermes so that its trailing "_" overlaps Sentry's
+# "_INTERNAL_safeMathRandom". Accepted only as this exact text at a recorded offset of a reviewed file.
 EXEMPT_SECRET_TEXT = b"sb_secret_INTERNAL_safeMathRandom"
 
 
-def secret_hits(data, name, reviewed=False):
+def secret_hits(data, name, review=None):
+    """Secrets in one member. The reviewed text is skipped only at its recorded offsets for this member."""
+    allowed = set(((review or {}).get("exemptSecret") or {}).get(name, []))
     hits = []
     for rx, label in SECRET_PATTERNS:
-        pos = exempt = 0
+        pos = 0
         while True:
             m = rx.search(data, pos)
             if not m:
                 break
-            if reviewed and data.startswith(EXEMPT_SECRET_TEXT, m.start()):
-                exempt += 1
+            if m.start() in allowed and data.startswith(EXEMPT_SECRET_TEXT, m.start()):
                 pos = m.start() + len(EXEMPT_SECRET_TEXT)
                 continue
-            hits.append(f"{label} in {name.split('/')[-1]}")
+            short = name.split("/")[-1]
+            if data.startswith(EXEMPT_SECRET_TEXT, m.start()):
+                hits.append(f"{label} in {short} at {m.start()} (reviewed for c6 only; needs a new review)")
+            else:
+                hits.append(f"{label} in {short}")
             break
-        if exempt > 1:
-            hits.append(f"{label} in {name.split('/')[-1]} (reviewed library text seen {exempt} times, expected at most 1)")
     return hits
 
 
-# The app's identity table (lib/variant.ts PROJECT_REF, used by checkConnection only to REFUSE a mismatched database)
-# names both projects once. So the bare live ref may appear at most once; what must never appear is a live address
-# or a key issued for the live project, and staging must be the only Supabase address. "x" is the fake address of
-# lib/crash.ts's redaction self-test, allowed by exact name.
-ALLOWED_TEST_HOSTS = {"x"}
+# lib/crash.ts's redaction self-test uses this fake address; it is allowed only as exactly this text.
+ALLOWED_TEST_ADDRESS = b"https://x.supabase.co"
+REF_PATTERNS = [
+    re.compile(rb"([a-z0-9]{20})\.(?:[a-z0-9-]+\.)*supabase\.(?:co|in|com)", re.I),
+    re.compile(rb"postgres\.([a-z0-9]{20})@", re.I),
+    re.compile(rb"supabase\.com/dashboard/project/([a-z0-9]{20})", re.I),
+]
 
 
-def database_checks(bundle, staging_ref, live_ref, reviewed=False):
-    hosts = sorted({h.decode() for h in re.findall(rb"https?://([a-z0-9-]+)\.supabase\.(?:co|in)", bundle)})
-    others = [h for h in hosts if h not in ({staging_ref} | ALLOWED_TEST_HOSTS)]
-    live_addr = re.search(re.escape(live_ref.encode()) + rb"\.supabase\.(?:co|in)", bundle) is not None
+def database_checks(bundle, staging_ref, live_ref, review=None, member=""):
+    refs = sorted({m.group(1).decode().lower() for rx in REF_PATTERNS for m in rx.finditer(bundle)})
+    others = [r for r in refs if r != staging_ref]
+    hosts = {h.decode().lower() for h in re.findall(rb"(?i)https?://([a-z0-9-]+)\.supabase\.(?:co|in|com)", bundle)}
+    stray = sorted(h for h in hosts if len(h) != 20 and h != "x")
+    x_ok = all(bundle[m.start():m.start() + len(ALLOWED_TEST_ADDRESS) + 1][len(ALLOWED_TEST_ADDRESS):] in (b"", b"/", b'"', b"'")
+               for m in re.finditer(rb"(?i)https?://x\.supabase\.", bundle))
     jwt_refs = sorted(set(jwt_refs_in(bundle)))
-    bare = bundle.count(live_ref.encode())
+    at = [m.start() for m in re.finditer(re.escape(live_ref.encode()), bundle, re.I)]
+    recorded = ((review or {}).get("liveRef") or {}).get(member)
+    if recorded is not None:
+        bare_ok, bare_name = at == recorded, "database: live ref only at the reviewed c6 occurrence (#517)"
+    else:
+        bare_ok, bare_name = not at, "database: the bundle never names the live project"
+    bare_got = (f"{len(at)} occurrence(s) at {at}" if at else "none") + ("" if bare_ok or recorded is not None else ": live ref present, needs a new review (#517)")
     return [
-        (staging_ref in hosts, "database: the bundle connects to the staging project", f"https://{staging_ref}.supabase.co" if staging_ref in hosts else "missing"),
-        (not others, "database: no other Supabase address (staging only)", ", ".join(others) or "none"),
-        (not live_addr, "database: no live project address", "present" if live_addr else "none"),
+        (staging_ref in refs, "database: the bundle connects to the staging project", f"{staging_ref}" if staging_ref in refs else "missing"),
+        (not others and not stray and x_ok, "database: staging is the only Supabase project", ", ".join(others + stray) or ("none" if x_ok else "x.supabase.co used beyond the self-test address")),
         (live_ref not in jwt_refs, "database: no key issued for the live project", ", ".join(jwt_refs) or "no keys"),
-        (bare <= (1 if reviewed else 0), "database: live ref only in the refusal table (once, reviewed files only)" if reviewed else "database: the bundle never names the live project", f"{bare} occurrence(s)"),
+        (bare_ok, bare_name, bare_got),
     ]
 
 
@@ -327,8 +347,8 @@ def verify(path, profile="closedtest"):
     exp = EXPECT[profile]
     results = []
     ok = lambda name, cond, got="": results.append((bool(cond), name, got))
-    reviewed = REVIEWED_FILES.get(file_sha256(path))
-    ok("review: exceptions apply only to a reviewed file", True, reviewed or "not a reviewed file: strict rules")
+    review = REVIEWED.get(file_sha256(path))
+    ok("review: recorded occurrences apply only to a reviewed file (#517)", True, review["name"] if review else "not a reviewed file: strict rules")
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
         man = element(z.read("base/manifest/AndroidManifest.xml"))
@@ -342,7 +362,7 @@ def verify(path, profile="closedtest"):
         leaks = []
         for n in names:
             if n.startswith("base/assets/") or n == bundle_name:
-                leaks += secret_hits(z.read(n), n, bool(reviewed))
+                leaks += secret_hits(z.read(n), n, review)
     root = man
     pkg = root["attrs"].get(("", "package"), "")
     ok("identity: package", pkg == exp["package"], pkg)
@@ -379,7 +399,7 @@ def verify(path, profile="closedtest"):
     url = meta.get("expo.modules.updates.EXPO_UPDATE_URL", "")
     ok("updates: update URL is the project's", url == exp["updateUrl"], url or "(none)")
     ok("database: JS bundle embedded", bool(bundle), bundle_name or "missing")
-    for passed, name, got in database_checks(bundle, exp["stagingRef"], exp["liveRef"], bool(reviewed)):
+    for passed, name, got in database_checks(bundle, exp["stagingRef"], exp["liveRef"], review, bundle_name or ""):
         ok(name, passed, got)
     if appcfg:
         ok("app.config: no live project in the embedded config", exp["liveRef"].encode() not in appcfg)
@@ -406,7 +426,7 @@ def verify(path, profile="closedtest"):
     ok("ad SDKs: none in the dex files", not ads, ", ".join(ads) or "none")
     ok("native libs: present (64-bit)", bool(so64), f"{len(so64)} arm64/x86_64 .so")
     ok("native libs: 16 KB page alignment (all 64-bit LOAD segments)", not misaligned, ", ".join(misaligned[:8]) or "all aligned")
-    ok("secrets: none in the JS bundle or assets", not leaks, ", ".join(sorted(set(leaks))) or "none")
+    ok("secrets: none in the JS bundle or assets", not leaks, ", ".join(sorted(set(leaks))) or ("none (reviewed c6 occurrence " + str(review["exemptSecret"]) + ", #517)" if review else "none"))
     for perm, row in exp["dataSafety"].items():
         if perm in perms:
             ok(f"Data safety: {perm.split('.')[-1]} → declare '{row}'", True, "declared in STORE-093 §5b")

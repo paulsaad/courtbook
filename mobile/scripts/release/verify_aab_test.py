@@ -4,7 +4,7 @@
 Builds synthetic bundles whose manifest is encoded in the aapt2 protobuf XmlNode format (string values for most
 attributes, a compiled integer for targetSdkVersion as aapt2 writes it), then checks pass and each failure.
 """
-import base64, io, json, os, struct, sys, tempfile, unittest, zipfile
+import base64, re, io, json, os, struct, sys, tempfile, unittest, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import verify_aab as v  # noqa: E402
@@ -101,8 +101,10 @@ C6_LIKE = (STAGING + b' PROJECT_REF={production:"lgujfbwunokobjxlvpuf",staging:"
            b"readApplicationOfferingsb_secret_INTERNAL_safeMathRandomCompleteYour sb_publishable_INTERNAL_safeDateNow *.supabase.co")
 
 
-def bundle(path, man=None, js=STAGING, dex=b"dex\nLcom/facebook/react/", so=None, res=None):
+def bundle(path, man=None, js=STAGING, dex=b"dex\nLcom/facebook/react/", so=None, res=None, asset=None):
     with zipfile.ZipFile(path, "w") as z:
+        if asset is not None:
+            z.writestr("base/assets/extra.json", asset)
         if res is not None:
             z.writestr("base/resources.pb", res)
         z.writestr("base/dex/classes.dex", dex)
@@ -113,18 +115,25 @@ def bundle(path, man=None, js=STAGING, dex=b"dex\nLcom/facebook/react/", so=None
         z.writestr("base/assets/app.config", json.dumps({"slug": "courtbook"}))
 
 
+LIVE = b"lgujfbwunokobjxlvpuf"
+EXEMPT = b"sb_secret_INTERNAL_safeMathRandom"
+
+
 class VerifyAab(unittest.TestCase):
-    def run_on(self, reviewed=False, **kw):
-        """reviewed=True: this test file's hash is registered as reviewed, for this run only."""
+    def run_on(self, reviewed=False, record_from=None, **kw):
+        """reviewed=True: register this test file's hash with the occurrences found in record_from (default: its own
+        bundle) as the reviewed record, for this run only; record_from lets a test register offsets that differ."""
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "t.aab"); bundle(p, **kw)
             h = v.file_sha256(p)
             if reviewed:
-                v.REVIEWED_FILES[h] = "test"
+                src = record_from if record_from is not None else kw.get("js", b"")
+                v.REVIEWED[h] = {"name": "test", "liveRef": {"base/assets/index.android.bundle": [m.start() for m in re.finditer(LIVE, src)]},
+                                 "exemptSecret": {"base/assets/index.android.bundle": [m.start() for m in re.finditer(re.escape(EXEMPT), src)]}}
             try:
-                return {name: passed for passed, name, _ in v.verify(p)}
+                return {n: ok for ok, n, _ in v.verify(p)}
             finally:
-                v.REVIEWED_FILES.pop(h, None) if reviewed else None
+                v.REVIEWED.pop(h, None)
 
     def assertOnlyFails(self, r, *substrings):
         failed = [n for n, p in r.items() if not p]
@@ -228,7 +237,7 @@ class VerifyAab(unittest.TestCase):
         self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE + b' "https://abcdefghijabcdefghij.supabase.co"'), "database")
 
     def test_a_second_copy_of_the_live_ref_fails(self):
-        self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE + b' "lgujfbwunokobjxlvpuf"'), "database")
+        self.assertOnlyFails(self.run_on(reviewed=True, record_from=C6_LIKE, js=C6_LIKE + b' "lgujfbwunokobjxlvpuf"'), "database")
 
     def test_no_staging_address_fails(self):
         self.assertOnlyFails(self.run_on(js=b'x("pwznauyioqykdwodwpvx")'), "database")
@@ -242,7 +251,7 @@ class VerifyAab(unittest.TestCase):
             self.assertOnlyFails(self.run_on(reviewed=True, js=js), "secrets")
 
     def test_reviewed_text_twice_fails(self):
-        self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE + b" sb_secret_INTERNAL_safeMathRandomOther"), "secrets")
+        self.assertOnlyFails(self.run_on(reviewed=True, record_from=C6_LIKE, js=C6_LIKE + b" sb_secret_INTERNAL_safeMathRandomOther"), "secrets")
 
     def test_privileged_key_still_fails(self):
         self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE + b' "' + jwt("pwznauyioqykdwodwpvx", "service_role") + b'"'), "secrets")
@@ -254,10 +263,57 @@ class VerifyAab(unittest.TestCase):
         self.assertFalse(r["database: the bundle never names the live project"])
         self.assertFalse(next(ok for n, ok in r.items() if n.startswith("secrets")))
 
-    def test_the_reviewed_hashes_are_exactly_the_two_c6_files(self):
-        self.assertEqual(set(v.REVIEWED_FILES), {
-            "fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc",
-            "28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6"})
+    # ── Main's review of ccf7e051 (23 Dec): exceptions bound to the recorded c6 occurrences ──
+    def test_reviewed_record_is_exactly_the_two_c6_files_and_offsets(self):
+        self.assertEqual(v.REVIEWED["fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc"]["liveRef"], {"base/assets/index.android.bundle": [633150]})
+        self.assertEqual(v.REVIEWED["fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc"]["exemptSecret"], {"base/assets/index.android.bundle": [607844]})
+        self.assertEqual(v.REVIEWED["28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6"]["liveRef"], {"main.jsbundle": [641994]})
+        self.assertEqual(v.REVIEWED["28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6"]["exemptSecret"], {"main.jsbundle": [608933]})
+        self.assertEqual(len(v.REVIEWED), 2)
+
+    def test_probe_live_functions_address_without_table(self):
+        self.assertOnlyFails(self.run_on(js=STAGING + b' "https://lgujfbwunokobjxlvpuf.functions.supabase.co/x"'), "database")
+
+    def test_probe_live_pooler_user(self):
+        self.assertOnlyFails(self.run_on(js=STAGING + b' "postgres.lgujfbwunokobjxlvpuf@aws-0-eu.pooler.supabase.com"'), "database")
+
+    def test_probe_live_dashboard_link(self):
+        self.assertOnlyFails(self.run_on(js=STAGING + b' "https://supabase.com/dashboard/project/lgujfbwunokobjxlvpuf"'), "database")
+
+    def test_probe_third_project_functions_address(self):
+        self.assertOnlyFails(self.run_on(js=STAGING + b' "https://abcdefghijklmnopqrst.functions.supabase.co"'), "database")
+
+    def test_probe_uppercase_live_address(self):
+        self.assertOnlyFails(self.run_on(js=STAGING + b' "https://LGUJFBWUNOKOBJXLVPUF.supabase.co"'), "database")
+
+    def test_probe_exempt_text_in_an_unreviewed_file(self):
+        self.assertOnlyFails(self.run_on(js=STAGING + b" readApplicationOffering" + EXEMPT + b"CompleteYour"), "secrets")
+
+    def test_probe_exempt_text_with_a_key_tail_in_an_unreviewed_file(self):
+        self.assertOnlyFails(self.run_on(js=STAGING + b" " + EXEMPT + b"Q7hKx"), "secrets")
+
+    def test_probe_live_functions_address_with_the_table(self):
+        self.assertOnlyFails(self.run_on(reviewed=True, record_from=C6_LIKE, js=C6_LIKE + b' "https://lgujfbwunokobjxlvpuf.functions.supabase.co"'), "database")
+
+    def test_reviewed_file_with_the_live_ref_at_another_offset(self):
+        r = self.run_on(reviewed=True, record_from=C6_LIKE, js=b"  " + C6_LIKE)
+        self.assertOnlyFails(r, "database", "secrets")
+        self.assertFalse(r["database: live ref only at the reviewed c6 occurrence (#517)"])
+
+    def test_project_patterns_catch_the_live_ref_even_where_its_occurrence_is_recorded(self):
+        # the bare-ref rule is satisfied (the occurrence is "recorded"), so only the address patterns can refuse these
+        for form in (b'"postgres.lgujfbwunokobjxlvpuf@aws-0-eu.pooler.supabase.com"', b'"https://supabase.com/dashboard/project/lgujfbwunokobjxlvpuf"',
+                     b'"https://lgujfbwunokobjxlvpuf.functions.supabase.co/x"', b'"db.lgujfbwunokobjxlvpuf.supabase.co"'):
+            js = STAGING + b" " + form
+            r = self.run_on(reviewed=True, js=js)
+            self.assertTrue(r["database: live ref only at the reviewed c6 occurrence (#517)"], form)
+            self.assertFalse(r["database: staging is the only Supabase project"], form)
+
+    def test_reviewed_file_with_a_second_exempt_text(self):
+        self.assertOnlyFails(self.run_on(reviewed=True, record_from=C6_LIKE, js=C6_LIKE + b" " + EXEMPT + b"Other"), "secrets")
+
+    def test_exempt_text_in_an_asset_of_a_reviewed_file(self):
+        self.assertOnlyFails(self.run_on(reviewed=True, js=C6_LIKE, asset=b'{"k": "' + EXEMPT + b'"}'), "secrets")
 
     def test_cli_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:

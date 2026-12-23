@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for verify_ipa.py: python3 -I mobile/scripts/release/verify_ipa_test.py (synthetic .ipa files)."""
-import base64, datetime, io, json, os, plistlib, sys, tempfile, unittest, zipfile
+import base64, re, datetime, io, json, os, plistlib, sys, tempfile, unittest, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import verify_ipa as v  # noqa: E402
@@ -36,8 +36,10 @@ def provision(devices=None, task=False, expires=None, aps="production", extra=No
     return b"0\x82CMS-envelope" + plistlib.dumps(p) + b"\x00signature"
 
 
-def ipa(path, i=None, e=None, pr=None, prov=None, js=b'createClient("https://pwznauyioqykdwodwpvx.supabase.co")'):
+def ipa(path, i=None, e=None, pr=None, prov=None, js=b'createClient("https://pwznauyioqykdwodwpvx.supabase.co")', asset=None):
     with zipfile.ZipFile(path, "w") as z:
+        if asset is not None:
+            z.writestr(APP + "assets/extra.json", asset)
         z.writestr(APP + "Info.plist", plistlib.dumps(i or info(), fmt=plistlib.FMT_BINARY))
         z.writestr(APP + "Expo.plist", plistlib.dumps(e or expo()))
         z.writestr(APP + "PrivacyInfo.xcprivacy", plistlib.dumps(pr or privacy()))
@@ -63,18 +65,25 @@ C6_LIKE = (STAGING + b' PROJECT_REF={production:"lgujfbwunokobjxlvpuf",staging:"
            b"readApplicationOfferingsb_secret_INTERNAL_safeMathRandomCompleteYour sb_publishable_INTERNAL_safeDateNow *.supabase.co")
 
 
+LIVE = b"lgujfbwunokobjxlvpuf"
+EXEMPT = b"sb_secret_INTERNAL_safeMathRandom"
+
+
 class VerifyIpa(unittest.TestCase):
-    def run_on(self, reviewed=False, **kw):
-        """reviewed=True: this test file's hash is registered as reviewed, for this run only."""
+    def run_on(self, reviewed=False, record_from=None, **kw):
+        """reviewed=True: register this test file's hash with the occurrences found in record_from (default: its own
+        bundle) as the reviewed record, for this run only; record_from lets a test register offsets that differ."""
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "t.ipa"); ipa(p, **kw)
             h = v.file_sha256(p)
             if reviewed:
-                v.REVIEWED_FILES[h] = "test"
+                src = record_from if record_from is not None else kw.get("js", b"")
+                v.REVIEWED[h] = {"name": "test", "liveRef": {"main.jsbundle": [m.start() for m in re.finditer(LIVE, src)]},
+                                 "exemptSecret": {"main.jsbundle": [m.start() for m in re.finditer(re.escape(EXEMPT), src)]}}
             try:
                 return {n: ok for ok, n, _ in v.verify(p, team="ABCDE12345", now=datetime.datetime(2026, 12, 20, tzinfo=datetime.timezone.utc))}
             finally:
-                v.REVIEWED_FILES.pop(h, None) if reviewed else None
+                v.REVIEWED.pop(h, None)
 
     def only_fails(self, r, *subs):
         failed = [n for n, ok in r.items() if not ok]
@@ -110,7 +119,7 @@ class VerifyIpa(unittest.TestCase):
     def test_live_key(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b' "' + jwt("lgujfbwunokobjxlvpuf") + b'"'), "database")
     def test_live_address_without_scheme(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b" lgujfbwunokobjxlvpuf.supabase.co"), "database")
     def test_other_supabase_address(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b' "https://abcdefghijabcdefghij.supabase.co"'), "database")
-    def test_second_live_ref(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b' "lgujfbwunokobjxlvpuf"'), "database")
+    def test_second_live_ref(self): self.only_fails(self.run_on(reviewed=True, record_from=C6_LIKE, js=C6_LIKE + b' "lgujfbwunokobjxlvpuf"'), "database")
     def test_no_staging_address(self): self.only_fails(self.run_on(js=b'x("pwznauyioqykdwodwpvx")'), "database")
     def test_real_secret_key(self): self.only_fails(self.run_on(js=STAGING + b' "' + random_secret_key() + b'"'), "secrets")
 
@@ -119,7 +128,7 @@ class VerifyIpa(unittest.TestCase):
         for js in (C6_LIKE + key, STAGING + b" sb_secret_INTERNAL_safeMathRandom" + key, STAGING + key + b"sb_secret_INTERNAL_safeMathRandom"):
             self.only_fails(self.run_on(reviewed=True, js=js), "secrets")
 
-    def test_reviewed_text_twice(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b" sb_secret_INTERNAL_safeMathRandomOther"), "secrets")
+    def test_reviewed_text_twice(self): self.only_fails(self.run_on(reviewed=True, record_from=C6_LIKE, js=C6_LIKE + b" sb_secret_INTERNAL_safeMathRandomOther"), "secrets")
     def test_privileged_key(self): self.only_fails(self.run_on(reviewed=True, js=C6_LIKE + b' "' + jwt("pwznauyioqykdwodwpvx", "service_role") + b'"'), "secrets")
 
     def test_exceptions_are_bound_to_reviewed_files(self):
@@ -129,10 +138,57 @@ class VerifyIpa(unittest.TestCase):
         self.assertFalse(r["database: the bundle never names the live project"])
         self.assertFalse(next(ok for n, ok in r.items() if n.startswith("secrets")))
 
-    def test_the_reviewed_hashes_are_exactly_the_two_c6_files(self):
-        self.assertEqual(set(v.REVIEWED_FILES), {
-            "fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc",
-            "28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6"})
+    # ── Main's review of ccf7e051 (23 Dec): exceptions bound to the recorded c6 occurrences ──
+    def test_reviewed_record_is_exactly_the_two_c6_files_and_offsets(self):
+        self.assertEqual(v.REVIEWED["fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc"]["liveRef"], {"base/assets/index.android.bundle": [633150]})
+        self.assertEqual(v.REVIEWED["fe01d86188ff4ae72b32c73456fe08ff9d226eb136abd87fc1ca28117dddc1dc"]["exemptSecret"], {"base/assets/index.android.bundle": [607844]})
+        self.assertEqual(v.REVIEWED["28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6"]["liveRef"], {"main.jsbundle": [641994]})
+        self.assertEqual(v.REVIEWED["28d36329bb6156fc136a5dbb37a2d5af0110459db7c0863d91672d3836d865d6"]["exemptSecret"], {"main.jsbundle": [608933]})
+        self.assertEqual(len(v.REVIEWED), 2)
+
+    def test_probe_live_functions_address_without_table(self):
+        self.only_fails(self.run_on(js=STAGING + b' "https://lgujfbwunokobjxlvpuf.functions.supabase.co/x"'), "database")
+
+    def test_probe_live_pooler_user(self):
+        self.only_fails(self.run_on(js=STAGING + b' "postgres.lgujfbwunokobjxlvpuf@aws-0-eu.pooler.supabase.com"'), "database")
+
+    def test_probe_live_dashboard_link(self):
+        self.only_fails(self.run_on(js=STAGING + b' "https://supabase.com/dashboard/project/lgujfbwunokobjxlvpuf"'), "database")
+
+    def test_probe_third_project_functions_address(self):
+        self.only_fails(self.run_on(js=STAGING + b' "https://abcdefghijklmnopqrst.functions.supabase.co"'), "database")
+
+    def test_probe_uppercase_live_address(self):
+        self.only_fails(self.run_on(js=STAGING + b' "https://LGUJFBWUNOKOBJXLVPUF.supabase.co"'), "database")
+
+    def test_probe_exempt_text_in_an_unreviewed_file(self):
+        self.only_fails(self.run_on(js=STAGING + b" readApplicationOffering" + EXEMPT + b"CompleteYour"), "secrets")
+
+    def test_probe_exempt_text_with_a_key_tail_in_an_unreviewed_file(self):
+        self.only_fails(self.run_on(js=STAGING + b" " + EXEMPT + b"Q7hKx"), "secrets")
+
+    def test_probe_live_functions_address_with_the_table(self):
+        self.only_fails(self.run_on(reviewed=True, record_from=C6_LIKE, js=C6_LIKE + b' "https://lgujfbwunokobjxlvpuf.functions.supabase.co"'), "database")
+
+    def test_reviewed_file_with_the_live_ref_at_another_offset(self):
+        r = self.run_on(reviewed=True, record_from=C6_LIKE, js=b"  " + C6_LIKE)
+        self.only_fails(r, "database", "secrets")
+        self.assertFalse(r["database: live ref only at the reviewed c6 occurrence (#517)"])
+
+    def test_project_patterns_catch_the_live_ref_even_where_its_occurrence_is_recorded(self):
+        # the bare-ref rule is satisfied (the occurrence is "recorded"), so only the address patterns can refuse these
+        for form in (b'"postgres.lgujfbwunokobjxlvpuf@aws-0-eu.pooler.supabase.com"', b'"https://supabase.com/dashboard/project/lgujfbwunokobjxlvpuf"',
+                     b'"https://lgujfbwunokobjxlvpuf.functions.supabase.co/x"', b'"db.lgujfbwunokobjxlvpuf.supabase.co"'):
+            js = STAGING + b" " + form
+            r = self.run_on(reviewed=True, js=js)
+            self.assertTrue(r["database: live ref only at the reviewed c6 occurrence (#517)"], form)
+            self.assertFalse(r["database: staging is the only Supabase project"], form)
+
+    def test_reviewed_file_with_a_second_exempt_text(self):
+        self.only_fails(self.run_on(reviewed=True, record_from=C6_LIKE, js=C6_LIKE + b" " + EXEMPT + b"Other"), "secrets")
+
+    def test_exempt_text_in_an_asset_of_a_reviewed_file(self):
+        self.only_fails(self.run_on(reviewed=True, js=C6_LIKE, asset=b'{"k": "' + EXEMPT + b'"}'), "secrets")
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as d:
