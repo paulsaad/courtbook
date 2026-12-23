@@ -1,6 +1,7 @@
 import { tr } from "../../lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Alert, FlatList, Keyboard, Pressable, StyleSheet, View } from "react-native";
+import { TextInput } from "../../components/TextInput";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { onScreen } from "../../lib/push/onScreen";
 import { hhmm } from "@shared/time";

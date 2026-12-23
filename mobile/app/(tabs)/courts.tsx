@@ -1,6 +1,7 @@
 import { isArabic, tr } from "../../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { TextInput } from "../../components/TextInput";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { PendingReservationBanner } from "../../components/PendingReservation";
 import { router, useLocalSearchParams } from "expo-router";

@@ -1,6 +1,7 @@
 import { tr } from "../lib/i18n";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { TextInput } from "./TextInput";
 import { Text, AlertText } from "./Text";
 import { Button } from "./Button";
 import { Icon } from "./Icon";

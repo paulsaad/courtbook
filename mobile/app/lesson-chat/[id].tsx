@@ -1,6 +1,7 @@
 import { tr, DISPLAY_LOCALE } from "../../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { FlatList, Keyboard, Pressable, StyleSheet, View } from "react-native";
+import { TextInput } from "../../components/TextInput";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hhmm } from "@shared/time";

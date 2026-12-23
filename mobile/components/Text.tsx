@@ -33,7 +33,7 @@ export function Text({ variant = "body", style, maxFontSizeMultiplier = MAX_FONT
   const shown = noTranslate ? children : trChildren(children);
   const alert = useAlertProps({ ...rest, children: shown });
   const label = accessibilityLabel && !noTranslate ? tr(accessibilityLabel) : accessibilityLabel;
-  return <RNText maxFontSizeMultiplier={maxFontSizeMultiplier} style={[variants[variant], style, arabic, capped]} {...alert} {...rest} accessibilityLabel={label}>{shown}</RNText>;
+  return <RNText maxFontSizeMultiplier={maxFontSizeMultiplier} style={[variants[variant], style, arabic, capped]} accessibilityLanguage={A11Y_LANG} {...alert} {...rest} accessibilityLabel={label}>{shown}</RNText>;
 }
 /**
  * Arabic letters join: Latin letter-spacing (titles use -0.5) would break the joins. Arabic also reaches further above
@@ -44,25 +44,33 @@ export function Text({ variant = "body", style, maxFontSizeMultiplier = MAX_FONT
  */
 export const ARABIC_LINE = 1.7;
 
+/**
+ * VoiceOver reads each text in the language it is written in (iOS; ignored on Android, where TalkBack follows the
+ * phone's language). Without it, an Arabic interface on a phone set to English is read with the English voice.
+ */
+export const A11Y_LANG = isArabic ? "ar" : undefined;
+
 /** Weight → role, for the screens that style their own text with fontWeight and no family (those draw in the phone's font). */
 const ROLE_BY_WEIGHT: Record<string, "regular" | "medium" | "semibold" | "bold"> = {
   "100": "regular", "200": "regular", "300": "regular", "400": "regular", normal: "regular", "500": "medium",
   "600": "semibold", "700": "bold", bold: "bold", "800": "bold", "900": "bold",
 };
 /**
- * In Arabic, text styled without a family gets the Arabic face at its weight (the weight is carried by the family, as
- * everywhere else), and every Arabic text gets the Arabic line height. Null in English: nothing changes there.
+ * Text styled without a family (PlainText, AlertText, header titles, the profile photo) gets the interface face at its
+ * weight: Inter in English (it drew in the phone's font before: Paul 23 Dec, not intended), the Arabic face in Arabic.
+ * The weight is carried by the family, as everywhere else. In Arabic every text also gets the Arabic line height. A
+ * style that already names a family is not changed in English.
  */
-/** The style as given in English (no restyling); in Arabic, with the Arabic face and line height added. */
-export function withArabicFace(style: StyleProp<TextStyle>): StyleProp<TextStyle> {
-  const extra = arabicFace(style);
-  return extra ? [style, extra] : style;
-}
-export function arabicFace(style: StyleProp<TextStyle>): TextStyle | null {
-  if (!isArabic) return null;
+export function faceFor(style: StyleProp<TextStyle>): TextStyle | null {
   const f = StyleSheet.flatten(style) ?? {};
   const own = f.fontFamily ? null : { fontFamily: font[ROLE_BY_WEIGHT[String(f.fontWeight ?? "400")] ?? "regular"], fontWeight: "normal" as const };
+  if (!isArabic) return own;
   return { ...arabicStyle(style), ...own };
+}
+/** The style with faceFor added; the same object when nothing needs adding. */
+export function withFace(style: StyleProp<TextStyle>): StyleProp<TextStyle> {
+  const extra = faceFor(style);
+  return extra ? [style, extra] : style;
 }
 export function arabicStyle(style: StyleProp<TextStyle>): TextStyle {
   const f = StyleSheet.flatten(style) ?? {};
@@ -77,7 +85,7 @@ export function arabicStyle(style: StyleProp<TextStyle>): TextStyle {
 export function AlertText({ children, ...props }: TextProps) {
   const shown = trChildren(children);
   const alert = useAlertProps({ ...props, children: shown });
-  return <RNText {...alert} {...props} style={withArabicFace(props.style)}>{shown}</RNText>;
+  return <RNText accessibilityLanguage={A11Y_LANG} {...alert} {...props} style={withFace(props.style)}>{shown}</RNText>;
 }
 
 /** A Text with the alert role is read out when it appears (lib/announce.ts); on Android it is also a polite live region. */
@@ -106,5 +114,5 @@ export function useCappedLineHeight(style: StyleProp<TextStyle>, cap: number | u
 
 /** React Native's own Text with no type-scale style, translated like Text (for the screens that style it themselves). */
 export function PlainText({ children, accessibilityLabel, noTranslate, ...props }: TextProps & { noTranslate?: boolean }) {
-  return <RNText {...props} style={withArabicFace(props.style)} accessibilityLabel={accessibilityLabel && !noTranslate ? tr(accessibilityLabel) : accessibilityLabel}>{noTranslate ? children : trChildren(children)}</RNText>;
+  return <RNText accessibilityLanguage={A11Y_LANG} {...props} style={withFace(props.style)} accessibilityLabel={accessibilityLabel && !noTranslate ? tr(accessibilityLabel) : accessibilityLabel}>{noTranslate ? children : trChildren(children)}</RNText>;
 }

@@ -20,13 +20,17 @@ function load(arabic: boolean) {
 }
 
 describe("typefaces", () => {
-  it("English: Inter only, nothing Arabic is loaded, and text styles are passed on untouched", () => {
+  it("English: Inter only, nothing Arabic is loaded; a style naming a family is untouched, one without gets Inter by weight", () => {
     const { fonts, theme, text } = load(false);
     expect(Object.keys(fonts.FONTS).sort()).toEqual(["Inter_400Regular", "Inter_500Medium", "Inter_600SemiBold", "Inter_700Bold"]);
     expect(theme.font).toBe(theme.latinFont);
-    expect(text.arabicFace({ fontSize: 16, fontWeight: "600" })).toBeNull();
-    const style = { color: "red" };
-    expect(text.withArabicFace(style)).toBe(style);
+    const named = { fontFamily: "Inter_500Medium", fontSize: 16 };
+    expect(text.faceFor(named)).toBeNull();
+    expect(text.withFace(named)).toBe(named);
+    // Paul 23 Dec: these drew in the phone's font in English, unintended
+    expect(text.faceFor({ fontSize: 16, fontWeight: "600" })).toEqual({ fontFamily: "Inter_600SemiBold", fontWeight: "normal" });
+    expect(text.faceFor({ color: "red" })).toEqual({ fontFamily: "Inter_400Regular", fontWeight: "normal" });
+    expect(text.faceFor({ fontWeight: "bold" })?.fontFamily).toBe("Inter_700Bold");
   });
 
   it("Arabic: every role is the Arabic face at the same weight, and its file is loaded at start-up", () => {
@@ -43,11 +47,11 @@ describe("typefaces", () => {
 
   it("Arabic: text styled by weight alone gets the face at that weight; Arabic lines are at least 1.7 of the size", () => {
     const { text } = load(true);
-    expect(text.arabicFace({ fontSize: 16, fontWeight: "600" })).toEqual({ letterSpacing: 0, lineHeight: 28, fontFamily: "IBMPlexSansArabic_600SemiBold", fontWeight: "normal" });
-    expect(text.arabicFace({ fontSize: 14, fontWeight: "bold" })?.fontFamily).toBe("IBMPlexSansArabic_700Bold");
-    expect(text.arabicFace({ fontSize: 15 })?.fontFamily).toBe("IBMPlexSansArabic_400Regular");
+    expect(text.faceFor({ fontSize: 16, fontWeight: "600" })).toEqual({ letterSpacing: 0, lineHeight: 28, fontFamily: "IBMPlexSansArabic_600SemiBold", fontWeight: "normal" });
+    expect(text.faceFor({ fontSize: 14, fontWeight: "bold" })?.fontFamily).toBe("IBMPlexSansArabic_700Bold");
+    expect(text.faceFor({ fontSize: 15 })?.fontFamily).toBe("IBMPlexSansArabic_400Regular");
     // a family already chosen is kept, and a taller line is never shortened
-    expect(text.arabicFace({ fontFamily: "Inter_600SemiBold", fontSize: 13, lineHeight: 30 })).toEqual({ letterSpacing: 0, lineHeight: 30 });
+    expect(text.faceFor({ fontFamily: "Inter_600SemiBold", fontSize: 13, lineHeight: 30 })).toEqual({ letterSpacing: 0, lineHeight: 30 });
     expect(text.arabicStyle({ fontSize: 27, lineHeight: 33 }).lineHeight).toBe(46);
   });
 
@@ -67,20 +71,59 @@ describe("typefaces", () => {
   });
 });
 
+describe("text boxes (Paul 23 Dec: the Arabic face in every text-entry field; input alignment)", () => {
+  function input(arabic: boolean) {
+    let m: typeof import("../components/TextInput") | null = null;
+    jest.isolateModules(() => {
+      jest.doMock("../lib/i18n", () => ({ ...jest.requireActual("../lib/i18n"), isArabic: arabic, LANG: arabic ? "ar" : "en" }));
+      m = require("../components/TextInput");
+    });
+    jest.dontMock("../lib/i18n");
+    return m!;
+  }
+  it("English: Inter by weight, nothing else changed", () => {
+    const { inputFace } = input(false);
+    expect(inputFace({ style: { fontSize: 16 } })).toEqual({ fontFamily: "Inter_400Regular", fontWeight: "normal" });
+    expect(inputFace({ style: { fontFamily: "Inter_500Medium" } })).toEqual({});
+  });
+  it("Arabic: the Arabic face, typed text from the right, addresses and numbers left to right, multi-line Arabic line height", () => {
+    const { inputFace } = input(true);
+    expect(inputFace({ style: { fontSize: 16 } })).toEqual({ fontFamily: "IBMPlexSansArabic_400Regular", fontWeight: "normal", letterSpacing: 0, textAlign: "right", writingDirection: "rtl" });
+    expect(inputFace({ style: { fontSize: 16 }, keyboardType: "email-address" }).writingDirection).toBe("ltr");
+    expect(inputFace({ style: { fontSize: 16 }, keyboardType: "phone-pad" }).writingDirection).toBe("ltr");
+    expect(inputFace({ style: { fontSize: 16 }, inputMode: "numeric" }).writingDirection).toBe("ltr");
+    expect(inputFace({ style: { fontSize: 16, textAlign: "center" } }).textAlign).toBeUndefined();
+    expect(inputFace({ style: { fontSize: 16 }, multiline: true }).lineHeight).toBe(28);
+    expect(inputFace({ style: { fontSize: 16 } }).lineHeight).toBeUndefined();
+  });
+  it("every screen takes TextInput from components/TextInput, never from react-native", () => {
+    const { execSync } = require("node:child_process") as typeof import("node:child_process");
+    const out = execSync(`grep -rlE 'import \\{[^}]*\\bTextInput\\b[^}]*\\} from "react-native"' app components lib || true`, { cwd: root }).toString().trim().split("\n").filter(Boolean);
+    expect(out).toEqual(["components/TextInput.tsx"]);
+  });
+});
+
 describe("financial words (Paul, 23 Dec: natural in Lebanon; revenue, payments and amounts still owed kept apart)", () => {
-  it("revenue, received, still owed and the money screen", () => {
-    expect(AR["Earned"]).toBe("الإيرادات");
-    expect(AR["Earned today"]).toBe("إيرادات اليوم");
-    expect(AR["Cash received"]).toBe("المقبوض نقداً");
-    expect(AR["Card received"]).toBe("المقبوض بالبطاقة");
-    expect(AR["Still owed"]).toBe("المتبقي");
-    expect(AR["Outstanding"]).toBe("المستحق");
+  it("Paul's terms (23 Dec): إجمالي الإيرادات, المحصّل, المتبقي للتحصيل, الصندوق; the money screen is المالية", () => {
+    expect(AR["Earned"]).toBe("إجمالي الإيرادات");
+    expect(AR["Earned today"]).toBe("إجمالي إيرادات اليوم");
+    expect(AR["Collected"]).toBe("المحصّل");
+    expect(AR["Cash received"]).toBe("المحصّل نقداً");
+    expect(AR["Card received"]).toBe("المحصّل بالبطاقة");
+    expect(AR["Still owed"]).toBe("المتبقي للتحصيل");
+    expect(AR["Outstanding"]).toBe("المتبقي للتحصيل");
     expect(AR["Money"]).toBe("المالية");
     expect(AR["Money report not available on this server"]).toBe("التقرير المالي غير متاح على هذا الخادم");
+    // the same label in every sentence that names these amounts
+    for (const [en, ar] of Object.entries(AR)) {
+      if (/\b(still owed|outstanding)\b/i.test(en) && !/what is owed|owes/i.test(en)) expect([en, ar.includes("المتبقي للتحصيل")]).toEqual([en, true]);
+      if (/\b(cash|card) received\b/i.test(en)) expect([en, ar.includes("المحصّل")]).toEqual([en, true]);
+      if (/^Earned|: earned /.test(en)) expect([en, ar.includes("إجمالي")]).toEqual([en, true]);
+    }
   });
   it("no المكسب (a gain or winnings, not revenue), and the cash drawer is the صندوق everywhere", () => {
     const all = Object.values(AR).join("\n");
-    expect(all).not.toMatch(/مكسب|المستلم/);
+    expect(all).not.toMatch(/مكسب|المستلم|المقبوض|ما زال مستحقاً|المحصَّل/);
     expect(all).not.toMatch(/(?<![\u0621-\u064A])(لل|ال)?درج(ي|ك|ه|اً)?(?![\u0621-\u064A])/);
     expect(AR["My cash drawer"]).toBe("صندوقي");
   });

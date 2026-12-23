@@ -1,6 +1,7 @@
 import { tr } from "../../lib/i18n";
 import { useRef, useState } from "react";
-import { TextInput, View, StyleSheet } from "react-native";
+import { View, StyleSheet } from "react-native";
+import { TextInput } from "../TextInput";
 import * as Crypto from "expo-crypto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "../Text";

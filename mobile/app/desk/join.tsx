@@ -1,7 +1,8 @@
 import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { TextInput } from "../../components/TextInput";
 import { useRouter } from "expo-router";
 import { Text } from "../../components/Text";
 import { Button } from "../../components/Button";

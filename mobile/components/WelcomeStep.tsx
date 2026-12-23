@@ -1,7 +1,8 @@
 import { tr } from "../lib/i18n";
 import { useState } from "react";
 import { useCoverShown } from "../lib/a11yCover";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { TextInput } from "./TextInput";
 import { Text, AlertText } from "./Text";
 import { Button } from "./Button";
 import { Chip } from "./Chip";

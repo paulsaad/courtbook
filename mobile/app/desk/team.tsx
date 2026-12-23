@@ -1,7 +1,8 @@
 import { tr, ltr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
-import { Alert, Platform, RefreshControl, ScrollView, Share, TextInput, View } from "react-native";
+import { Alert, Platform, RefreshControl, ScrollView, Share, View } from "react-native";
+import { TextInput } from "../../components/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireClub } from "../../components/desk/RequireClub";
 import { Text } from "../../components/Text";

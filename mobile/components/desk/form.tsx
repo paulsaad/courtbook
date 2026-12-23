@@ -1,6 +1,7 @@
 import { tr } from "../../lib/i18n";
 import type { ReactNode } from "react";
-import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { StyleSheet, View, type TextInputProps } from "react-native";
+import { TextInput } from "../TextInput";
 import { AlertText, Text } from "../Text";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 import type { Done } from "../../lib/desk/manage";

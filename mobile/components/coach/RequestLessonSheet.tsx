@@ -5,7 +5,8 @@
  */
 import { tr } from "../../lib/i18n";
 import { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { TextInput } from "../TextInput";
 import * as Crypto from "expo-crypto";
 import { useQueryClient } from "@tanstack/react-query";
 import { useWindowInsets } from "../../lib/insets";

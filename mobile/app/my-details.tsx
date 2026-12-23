@@ -1,6 +1,7 @@
 import { tr } from "../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { TextInput } from "../components/TextInput";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { normalizePhone } from "@shared/phone";
 import { Text } from "../components/Text";

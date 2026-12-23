@@ -176,15 +176,21 @@ describe("the website's pattern rules, on the app's own catalogue (Main 5bfee1ae
     expect(real.translate("Batroun Club, Padel 1, Wed 30 Dec, 09:00–10:00")).toBe("Batroun Club, Padel 1, الأربعاء 30 كانون الأول, 09:00–10:00");
     expect(real.translate("Independent, and free")).toBe("Independent, and free");
   });
+  it("Thursday inside a list of values (Main 23 Dec: the day rule allowed day/nesday/urday/sday, not rsday)", () => {
+    expect(real.translate("Batroun Club, Padel 1, Thursday 31 Dec, 09:00–10:00")).toBe("Batroun Club, Padel 1, الخميس 31 كانون الأول, 09:00–10:00");
+    expect(real.translate("Batroun Club, Padel 1, Thu 31 Dec, 09:00–10:00")).toBe("Batroun Club, Padel 1, الخميس 31 كانون الأول, 09:00–10:00");
+    for (const [en, ar] of [["Sunday", "الأحد"], ["Monday", "الإثنين"], ["Tuesday", "الثلاثاء"], ["Wednesday", "الأربعاء"], ["Friday", "الجمعة"], ["Saturday", "السبت"]])
+      expect(real.translate(`Padel 1, ${en} 3 Jan, 09:00`)).toBe(`Padel 1, ${ar} 3 كانون الثاني, 09:00`);
+  });
 });
 
 describe("Arabic review on the web build (23 Dec): sentences that stayed English", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const real = makeTranslator(require("../lib/i18n/ar.json") as Record<string, string>);
   it("the coach's money summary is a whole sentence in each form", () => {
-    expect(real.translate("Still owed $165")).toBe("المتبقي $165");
-    expect(real.translate("Still owed $165 · 1 payment")).toBe("المتبقي $165 · دفعة واحدة");
-    expect(real.translate("Still owed $165 · 6 payments")).toBe("المتبقي $165 · عدد الدفعات: 6");
+    expect(real.translate("Still owed $165")).toBe("المتبقي للتحصيل $165");
+    expect(real.translate("Still owed $165 · 1 payment")).toBe("المتبقي للتحصيل $165 · دفعة واحدة");
+    expect(real.translate("Still owed $165 · 6 payments")).toBe("المتبقي للتحصيل $165 · عدد الدفعات: 6");
   });
   it("an isolated e-mail address no longer blocks its sentence", () => {
     expect(real.translate("Signed in as \u2066coach@courtbook.test\u2069")).toBe("مسجّل الدخول باسم \u2066coach@courtbook.test\u2069");
@@ -208,6 +214,12 @@ describe("Arabic display units (Paul, 23 Dec): ranges and amounts stay left to r
     expect(isolateRuns("المستويات 2–4")).toBe(`المستويات ${L}2–4${R}`);
     expect(isolateRuns("من $15 للساعة")).toBe(`من ${L}$15${R} للساعة`);
     expect(isolateRuns("$1,250.50 غير مدفوع")).toBe(`${L}$1,250.50${R} غير مدفوع`);
+  });
+  it("a price range is one unit (Main 23 Dec: '$15–99/h' was isolated as '$15' only and read backwards)", () => {
+    expect(isolateRuns("من $15–99/h")).toBe(`من ${L}$15–99${R}/h`);
+    expect(isolateRuns("$15–$99")).toBe(`${L}$15–$99${R}`);
+    expect(isolateRuns("$15\u2060–\u2060$99 للساعة")).toBe(`${L}$15\u2060–\u2060$99${R} للساعة`);
+    expect(isolateRuns("$1,250.50 · 17:00–18:30")).toBe(`${L}$1,250.50${R} · ${L}17:00–18:30${R}`);
   });
   it("leaves what is already isolated, years, and dates alone", () => {
     expect(isolateRuns(`${L}+961 70 000 000${R}`)).toBe(`${L}+961 70 000 000${R}`);

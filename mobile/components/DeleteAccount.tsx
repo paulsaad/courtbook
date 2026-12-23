@@ -1,6 +1,7 @@
 import { tr } from "../lib/i18n";
 import { useEffect, useState } from "react";
-import { Alert, Platform, StyleSheet, TextInput, View } from "react-native";
+import { Alert, Platform, StyleSheet, View } from "react-native";
+import { TextInput } from "./TextInput";
 import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import {

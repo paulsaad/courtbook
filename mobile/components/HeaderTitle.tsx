@@ -1,7 +1,7 @@
 import { Platform, Text, useWindowDimensions } from "react-native";
 import { color, font } from "../lib/theme";
 import { tr } from "../lib/i18n";
-import { arabicFace } from "./Text";
+import { faceFor } from "./Text";
 
 /**
  * Android only: a screen title that wraps to two lines instead of being cut ("Batroun Padel & T…",
@@ -24,7 +24,7 @@ export function WrappingHeaderTitle({ children }: { children: string }) {
       adjustsFontSizeToFit
       minimumFontScale={0.85}
       maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE}
-      style={[{ fontFamily: font.display, fontSize: 18, lineHeight: 21, color: color.ink, maxWidth: width - HEADER_SIDE_ROOM }, arabicFace({ fontFamily: font.display, fontSize: 18, lineHeight: 21 })]}
+      style={[{ fontFamily: font.display, fontSize: 18, lineHeight: 21, color: color.ink, maxWidth: width - HEADER_SIDE_ROOM }, faceFor({ fontFamily: font.display, fontSize: 18, lineHeight: 21 })]}
     >
       {children}
     </Text>
@@ -45,7 +45,7 @@ export function wrappingTitle(title: string) {
 export function translatedTitle({ children, tintColor }: { children: string; tintColor?: import("react-native").ColorValue }) {
   return (
     <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE}
-      style={[{ fontFamily: font.display, fontSize: 18, color: tintColor ?? color.ink }, arabicFace({ fontFamily: font.display, fontSize: 18 })]}>
+      style={[{ fontFamily: font.display, fontSize: 18, color: tintColor ?? color.ink }, faceFor({ fontFamily: font.display, fontSize: 18 })]}>
       {tr(children)}
     </Text>
   );

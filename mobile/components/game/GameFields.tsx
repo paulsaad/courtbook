@@ -1,6 +1,7 @@
 import { tr } from "../../lib/i18n";
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Switch, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { TextInput } from "../TextInput";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
 import { Segmented } from "../Segmented";

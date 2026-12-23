@@ -2,6 +2,7 @@ import { Children, isValidElement, type ReactNode } from "react";
 import * as SecureStore from "expo-secure-store";
 import { getLocales } from "expo-localization";
 import * as Updates from "expo-updates";
+import { agreeNumbers } from "./numbers";
 import AR from "./ar.json";
 
 /**
@@ -111,7 +112,7 @@ export function makeTranslator(cat: Catalogue) {
   // a date inside a list of values ("Batroun Club, Padel 1, Wed 30 Dec, 09:00–10:00"): the day and month names next to a
   // number become Arabic; the names around them are values and stay as written. Used only when everything else Latin
   // in the text is a plain value (capitalised names, no lower-case word)
-  const DATE = /\b((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day|nesday|urday|sday)?\s+)?\d{1,2}\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b/g;
+  const DATE = /\b((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day|nesday|urday|sday|rsday)?\s+)?\d{1,2}\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b/g;
   function dated(s: string): string | undefined {
     if (!DATE.test(s)) return undefined;
     DATE.lastIndex = 0;
@@ -178,15 +179,16 @@ const active = isArabic ? makeTranslator(AR as Catalogue) : null;
 
 /** The Arabic for this interface text, or the text itself (English, or no entry yet). */
 export function tr(s: string): string {
-  return active ? isolateRuns(active.translate(s)) : s;
+  return active ? isolateRuns(agreeNumbers(active.translate(s))) : s;
 }
 
 /**
- * Arabic only: a time range ("17:00–18:30"), a number range ("2–4") or a dollar amount ("$1,250.50") is kept
+ * Arabic only: a time range ("17:00–18:30"), a number range ("2–4"), a dollar amount ("$1,250.50") or a price range
+ * ("$15–99", "$15–$99"; Main 23 Dec, found on the website's club header) is kept
  * left to right as one unit. Without this, the right-to-left paragraph reorders it ("18:30–17:00", "15$").
  * Text already isolated (ltr()) is left as it is.
  */
-const RUN = /(\$\d[\d,]*(?:\.\d+)?|\d{1,2}(?::\d{2})?[\u2060 ]?–[\u2060 ]?\d{1,2}(?::\d{2})?(?![\d:]))/g;
+const RUN = /(\$\d[\d,]*(?:\.\d+)?(?:[\u2060 ]?–[\u2060 ]?\$?\d[\d,]*(?:\.\d+)?)?|\d{1,2}(?::\d{2})?[\u2060 ]?–[\u2060 ]?\d{1,2}(?::\d{2})?(?![\d:]))/g;
 export function isolateRuns(s: string): string {
   if (!RUN.test(s)) return s;
   RUN.lastIndex = 0;

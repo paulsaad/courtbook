@@ -1,6 +1,7 @@
 import { tr } from "../lib/i18n";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { TextInput } from "../components/TextInput";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Text, AlertText } from "../components/Text";
