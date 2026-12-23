@@ -42,11 +42,12 @@
 
 html { background: var(--color-paper); color: var(--color-ink); }
 body { font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; overflow-x: clip; }
-/* Arabic (23 Dec, Paul: a dedicated Arabic font, consistent with the app): Noto Sans Arabic for everything on an Arabic
-   page, Arabic and Latin alike, exactly as the app draws its Arabic interface, so a club name or a time looks the same in
-   both. Weights 400/500/600/700 as in English. Letter spacing is off (it breaks the joined letters), as in the app.
-   The brand mark (MatchSlot, FIND • BOOK • PLAY) stays Inter in every language (.font-brand). */
-html[lang="ar"] { --font-sans: "Noto Sans Arabic Variable", "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+/* Arabic (23 Dec, Paul: IBM Plex Sans Arabic for the website and the app; Inter for English and the brand): on an
+   Arabic page every text is IBM Plex Sans Arabic, Arabic and Latin alike, exactly as the app draws its Arabic interface
+   (one face per text there), so a club name or a time looks the same in both. Weights 400/500/600/700 as in English.
+   Letter spacing is off (it breaks the joined letters), as in the app. The brand mark (MatchSlot, FIND • BOOK • PLAY)
+   stays Inter in every language (.font-brand). */
+html[lang="ar"] { --font-sans: "IBM Plex Sans Arabic", "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 html[lang="ar"] body :not(.font-brand, .font-brand *) { letter-spacing: normal; }
 .font-brand { font-family: "Inter Variable", system-ui, sans-serif; }
 

@@ -181,9 +181,9 @@ async function look(page, kind, path, width) {
           }
           // the bottom tab bar: every label on one line, never cut (the app's rule)
           const cut = [...document.querySelectorAll("nav.fixed a")].filter((a) => a.scrollWidth > a.clientWidth + 1 || [...a.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim() && (() => { rg.selectNodeContents(c); return rg.getClientRects().length > 1; })())).map((a) => a.textContent.trim());
-          // the face: Noto Sans Arabic on an Arabic page, loaded (not a system fallback)
+          // the face: IBM Plex Sans Arabic on an Arabic page (Paul, 23 Dec), loaded (not a system fallback)
           const face = getComputedStyle(document.body).fontFamily.split(",")[0].replace(/["']/g, "").trim();
-          const faceLoaded = [...document.fonts].some((f) => f.family.replace(/["']/g, "") === "Noto Sans Arabic Variable" && f.status === "loaded");
+          const faceLoaded = [...document.fonts].some((f) => f.family.replace(/["']/g, "") === "IBM Plex Sans Arabic" && f.status === "loaded");
           return { out, backwards, cut, face, faceLoaded, dir: document.documentElement.dir, lang: document.documentElement.lang, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
         });
         const legal = /^\/(privacy|terms|delete-account|support)$/.test(where);
@@ -198,7 +198,7 @@ async function look(page, kind, path, width) {
         check(r.sw <= r.cw + 1, `${kind} ${path}: no sideways scroll at ${width} px`, `${r.sw} > ${r.cw}`);
         check(r.backwards.length === 0, `${kind} ${path}: times, ranges and amounts read left to right`, r.backwards.slice(0, 6).join(" ‖ "));
         check(r.cut.length === 0, `${kind} ${path}: tab labels on one line, not cut`, r.cut.join(" ‖ "));
-        check(r.face === "Noto Sans Arabic Variable" && r.faceLoaded, `${kind} ${path}: Arabic face Noto Sans Arabic`, `${r.face} loaded=${r.faceLoaded}`);
+        check(r.face === "IBM Plex Sans Arabic" && r.faceLoaded, `${kind} ${path}: Arabic face IBM Plex Sans Arabic`, `${r.face} loaded=${r.faceLoaded}`);
         if (!REPORT) check(english.length === 0, `${kind} ${path}: no English text left`, english.slice(0, 6).join(" ‖ "));
 }
 const lines = [...leftovers].sort((a, b) => b[1].size - a[1].size).map(([t, s]) => `${s.size}\t${t}\t${[...s].slice(0, 3).join(", ")}`);

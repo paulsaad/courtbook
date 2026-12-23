@@ -209,6 +209,8 @@ describe("times, ranges and amounts read left to right in Arabic (23 Dec; the ap
     expect(isolateRuns("المستويات 2–4")).toBe(`المستويات ${L}2–4${R}`);
     expect(isolateRuns("ادفع $1,250.50")).toBe(`ادفع ${L}$1,250.50${R}`);
     expect(isolateRuns("(08:00–23:00)")).toBe(`(${L}08:00–23:00${R})`);
+    expect(isolateRuns("من $15–99/h")).toBe(`من ${L}$15–99${R}/h`);                   // a price range is one run
+    expect(isolateRuns("$15–$99")).toBe(`${L}$15–$99${R}`);
     expect(isolateRuns("2026–2027")).toBe("2026–2027");
     expect(isolateRuns("الأربعاء 30 كانون الأول")).toBe("الأربعاء 30 كانون الأول");
     expect(isolateRuns(`${L}+961 3 123–456${R}`)).toBe(`${L}+961 3 123–456${R}`);
@@ -252,12 +254,13 @@ describe("times, ranges and amounts read left to right in Arabic (23 Dec; the ap
   });
 });
 
-describe("Arabic typography (23 Dec: a dedicated Arabic face, as the app)", () => {
+describe("Arabic typography (23 Dec, Paul: IBM Plex Sans Arabic for website and app; Inter for English and the brand)", () => {
   const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
   const layout = readFileSync(join(process.cwd(), "src/app/layout.tsx"), "utf8");
-  it("Arabic pages use Noto Sans Arabic first, self-hosted; English pages keep Inter first", () => {
-    expect(layout).toContain('import "@fontsource-variable/noto-sans-arabic";');
-    expect(css).toMatch(/html\[lang="ar"\]\s*\{\s*--font-sans:\s*"Noto Sans Arabic Variable", "Inter Variable"/);
+  it("Arabic pages use IBM Plex Sans Arabic first (the four weights), self-hosted; English pages keep Inter first", () => {
+    for (const w of [400, 500, 600, 700]) expect(layout).toContain(`import "@fontsource/ibm-plex-sans-arabic/${w}.css";`);
+    expect(css).toMatch(/html\[lang="ar"\]\s*\{\s*--font-sans:\s*"IBM Plex Sans Arabic", "Inter Variable"/);
+    expect(css + layout).not.toMatch(/noto-sans-arabic|Noto Sans Arabic/);
     expect(css).toMatch(/--font-sans:\s*"Inter Variable",/);
     expect(css + layout).not.toMatch(/fonts\.googleapis|fonts\.gstatic/);
   });
@@ -266,5 +269,29 @@ describe("Arabic typography (23 Dec: a dedicated Arabic face, as the app)", () =
     const brand = readFileSync(join(process.cwd(), "src/components/Brand.tsx"), "utf8");
     expect((brand.match(/font-brand[^"`]*font-\[700\][^>]*>MatchSlot/g) ?? []).length).toBe(3);
     expect(brand).toMatch(/<span dir="ltr" className=\{`font-brand whitespace-nowrap font-semibold uppercase/);
+  });
+});
+
+describe("shared financial terminology, website and app (Paul, 23 Dec: the app's words are the reference)", () => {
+  // One word per money concept in both catalogues, so a player and a desk read the same thing everywhere:
+  // refund = استرداد (refund due = استرداد مستحق), owed = مستحق, earned = المكسب.
+  const RULES: Array<[RegExp, RegExp, string]> = [
+    [/\brefund/i, /ست[ُ]?رد/, "refund → استرداد / يُسترد / مسترد"],
+    [/\bowe[sd]?\b/i, /مستحق|يستحق/, "owed → مستحق"],
+    [/\bearned\b/i, /كسب/, "earned → المكسب / يُكسب"],
+  ];
+  // reviewed by exact key: natural Arabic without the noun, meaning unchanged
+  const REVIEWED = new Set(["The payment stays in the history with a void under it. What the booking owes is recalculated by the server. A cash void comes out of your open drawer."]);
+  for (const [name, cat] of [["website", WEB], ["app", APP]] as const) {
+    it(`${name}: every money entry uses the shared word`, () => {
+      const off: string[] = [];
+      for (const [en, ar] of Object.entries(cat as Record<string, string>)) {
+        for (const [rx, want, rule] of RULES) if (rx.test(en) && !want.test(ar) && !REVIEWED.has(en)) off.push(`${rule}: ${en} => ${ar}`);
+      }
+      expect(off).toEqual([]);
+    });
+  }
+  it("the reviewed exception still exists exactly (a reworded entry must be reviewed again)", () => {
+    for (const k of REVIEWED) expect(Object.prototype.hasOwnProperty.call(APP, k)).toBe(true);
   });
 });

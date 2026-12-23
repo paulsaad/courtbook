@@ -1,8 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
-// Arabic pages only (globals.css html[lang="ar"]): the same face as the app's Arabic interface. Self-hosted, like Inter: no
-// font service is contacted. A browser downloads a face only when a page uses it, so English pages are unchanged.
-import "@fontsource-variable/noto-sans-arabic";
+// Arabic pages only (globals.css html[lang="ar"]): IBM Plex Sans Arabic, Paul's choice (23 Dec) for the website and the
+// app, in the four weights the interface uses. Self-hosted, like Inter: no font service is contacted. A browser downloads
+// a face only when a page uses it, so English pages are unchanged.
+import "@fontsource/ibm-plex-sans-arabic/400.css";
+import "@fontsource/ibm-plex-sans-arabic/500.css";
+import "@fontsource/ibm-plex-sans-arabic/600.css";
+import "@fontsource/ibm-plex-sans-arabic/700.css";
 import "./globals.css";
 import TabBar from "@/components/TabBar";
 import FreshOnReturn from "@/components/FreshOnReturn";

@@ -116,12 +116,13 @@ export type Translator = ReturnType<typeof makeTranslator>;
 
 /**
  * Arabic only (23 Dec; the app's rule, Aux 86e87b9b, mobile/lib/i18n/index.ts isolateRuns): a time range
- * ("17:00–18:30"), a number range ("2–4") or a dollar amount ("$1,250.50") is kept left to right as one unit. Without
+ * ("17:00–18:30"), a number range ("2–4"), a dollar amount ("$1,250.50") or a price range ("$15–99", "$15–$99")
+ * is kept left to right as one unit. Without
  * this, the right-to-left paragraph shows "18:30–17:00", "4–2" and "21.00$" (measured in Chrome). Text already isolated
  * (phone numbers, e-mail addresses) is left as it is; so are years and dates. The pattern is the app's, character for
  * character (i18n.test.tsx checks it), so both draw the same.
  */
-const RUN = /(\$\d[\d,]*(?:\.\d+)?|\d{1,2}(?::\d{2})?[\u2060 ]?–[\u2060 ]?\d{1,2}(?::\d{2})?(?![\d:]))/g;
+const RUN = /(\$\d[\d,]*(?:\.\d+)?(?:[\u2060 ]?–[\u2060 ]?\$?\d[\d,]*(?:\.\d+)?)?|\d{1,2}(?::\d{2})?[\u2060 ]?–[\u2060 ]?\d{1,2}(?::\d{2})?(?![\d:]))/g;
 export const RUN_SOURCE = RUN.source;
 /** Where isolateRuns would put its marks in s: [start, end) of each run, skipping runs already isolated. */
 export function runSpans(s: string): Array<[number, number]> {
