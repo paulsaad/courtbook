@@ -108,6 +108,8 @@ jobs:
         run: bash supabase/tests/coach_guard/coach_guard.sh
       - name: Closed-test environment ct-094 at the latest stage (0162) (six test clubs, coaches, games; refresh skips testers' slots; isolation; removal; staging step rehearsed with a stand-in Auth API)
         run: PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-ct-094.sh
+      - name: ct-094 refresh preserves what testers create (footprint across refreshes at T, T+7, T+14 and a killed run; races with booking, cancelling, desk, games, a second refresh)
+        run: PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-ct-094-preserve.sh
       - name: Draft 0163 retention rules (after 0162) (NULL = not enforced; 365-day run purges only old, unreported, decided items; clients locked out)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash supabase/tests/retention/retention.sh
