@@ -11,7 +11,7 @@ MOCK
 FUTURE=2099-01-01T00:00:00.000Z; PAST=2020-01-01T00:00:00.000Z
 fixture() {   # iOS build credentials JSON list → fixture file
   cat > "$work/f.json" <<JSON
-{"data":{"app":{"byFullName":{"androidAppCredentials":[{"applicationIdentifier":"${BUNDLE:-app.matchslot.mobile}","androidAppBuildCredentialsList":[{"name":"k","isDefault":true,"androidKeystore":{"type":"JKS","keyAlias":"a","createdAt":"2026-11-01"}}]}],
+{"data":{"app":{"byFullName":{"androidAppCredentials":[{"applicationIdentifier":"${BUNDLE:-app.matchslot.mobile}","androidAppBuildCredentialsList":[{"name":"k","isDefault":true,"androidKeystore":{"type":"JKS","keyAlias":"a","createdAt":"2026-11-01","sha256CertificateFingerprint":"${AFP-B6:20:7E:48:32:B5:27:92:84:C4:1B:7F:F4:10:CF:A0:1A:DD:AF:49:D0:48:A1:DB:E0:B4:8A:66:96:3B:DA:ED}"}}${EXTRA_ANDROID:-}]}],
  "iosAppCredentials":[{"appleAppIdentifier":{"bundleIdentifier":"${BUNDLE:-app.matchslot.mobile}"},"iosAppBuildCredentialsList":$1}]}}}}
 JSON
 }
@@ -107,6 +107,7 @@ check "staging (internal → ad hoc): a fitting App Store set does not count; th
 fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG")]"
 check "required entitlements not computed: refused (never 'nothing required')" "$(ENTF=/nonexistent run ios staging)" 1
 check "staging app name with the live bundle: refused" "$(BUNDLE=$LIVE run ios staging)" 1
+AFP=11:22:33 fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG")]"   # WS9: the staging key is not the live one
 check "Android staging: unaffected by the iOS profile check" "$(run android staging)" 0
 # 15 Dec, run #25: Expo reports the provisioning profile status in lower case ("active"); the fixtures above used an
 # invented "ACTIVE", so a real, valid profile was refused. Expo's actual value must be accepted (both spellings), and
@@ -134,6 +135,23 @@ for st in expired invalid " active" ""; do
   fixture "[$(cred APP_STORE $FUTURE $FUTURE "$st")]"
   check "status '$st': pilot App Store credentials refused" "$(run ios pilot)" 1
 done
+# WS9 (24 Dec): the Play upload key pinned for the live package
+fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
+check "Android closedtest: the Play upload key accepted" "$(run android closedtest)" 0
+AFP=AA:BB:CC fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
+check "Android closedtest: another key refused" "$(run android closedtest)" 1
+check "  ...and the message names the expected key" "$(grep -c 'not the Play upload key B6:20' "$work/out")" 1
+check "Android pilot: another key refused" "$(run android pilot)" 1
+check "Android live: another key refused" "$(run android live)" 1
+AFP= fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
+check "Android closedtest: no fingerprint reported refused" "$(run android closedtest)" 1
+EXTRA_ANDROID=',{"name":"k2","isDefault":true,"androidKeystore":{"type":"JKS","keyAlias":"b","createdAt":"2026-12-01","sha256CertificateFingerprint":"AA"}}' fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
+check "Android closedtest: two default keys (ambiguous) refused" "$(run android closedtest)" 1
+BUNDLE=app.matchslot.mobile.staging fixture "[]"
+check "Android staging: signed with the LIVE key refused" "$(BUNDLE=app.matchslot.mobile.staging run android staging)" 1
+BUNDLE=app.matchslot.mobile.staging AFP=11:22:33 fixture "[]"
+check "Android staging: its own key accepted" "$(BUNDLE=app.matchslot.mobile.staging run android staging)" 0
+unset AFP EXTRA_ANDROID
 unset BUNDLE
 echo "eas-credentials-check: $pass ok, $fail failed"
 [ "$fail" -eq 0 ]
