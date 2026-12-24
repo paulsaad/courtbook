@@ -91,6 +91,23 @@ describe("coach page", () => {
     expect(screen.getByTestId("request-problem").props.children).toBe("The coach is no longer free at that time. Choose another time.");
     expect(screen.queryByTestId("request-sent")).toBeNull();
   });
+  it("WS14 (0173): the club stopped taking lessons: the words, never 'sent', Send off for that place, the coach re-read; a second tap sends nothing", async () => {
+    server({ data: [], error: null }, { request_lesson: { data: null, error: { message: "place_unavailable" } } });
+    await render(wrap(<Coach />));
+    await act(async () => { fireEvent.press(await screen.findByTestId("coach-request")); });
+    await act(async () => { fireEvent.press(await screen.findByTestId(`request-day-${tomorrow}`)); });
+    await act(async () => { fireEvent.press(screen.getByTestId("request-time-18:00")); });
+    const sends = () => rpc.mock.calls.filter((c: unknown[]) => c[0] === "request_lesson").length;
+    const cardReads = () => rpc.mock.calls.filter((c: unknown[]) => c[0] === "coach_card").length;
+    const before = cardReads();
+    await act(async () => { fireEvent.press(screen.getByTestId("request-send")); });
+    expect(screen.getByTestId("request-problem").props.children).toBe("This club isn't taking lessons right now. Choose another place.");
+    expect(screen.queryByTestId("request-sent")).toBeNull();
+    expect(sends()).toBe(1);
+    expect(cardReads()).toBeGreaterThan(before);   // the coach's places are read again
+    await act(async () => { fireEvent.press(screen.getByTestId("request-send")); });
+    expect(sends()).toBe(1);
+  });
   it("a request already waiting with THIS coach: the sheet says so and Send stays off", async () => {
     server({ data: [req({ id: "a" })], error: null });
     await render(wrap(<Coach />));

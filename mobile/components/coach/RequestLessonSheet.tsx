@@ -9,6 +9,7 @@ import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } 
 import { TextInput } from "../TextInput";
 import * as Crypto from "expo-crypto";
 import { useQueryClient } from "@tanstack/react-query";
+import { coachKey } from "../../lib/coaches";
 import { useWindowInsets } from "../../lib/insets";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
@@ -42,6 +43,9 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  // WS14 (Main 0173): the club stopped taking lessons (hidden or retired) after this sheet opened: nothing was created;
+  // Send stays off for this place, and the coach page reads its places again (the club may no longer be offered)
+  const [placeGone, setPlaceGone] = useState<string | null>(null);
   const tz = club?.timezone ?? "Asia/Beirut";
   // CR-2: the coach's own free times from the server (workspace hours and days off, minus booked lessons)
   const from = todayIn(tz);
@@ -51,7 +55,7 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
   const starts = day ? (openDays.find((d) => d.day === day)?.times ?? []).map((t) => t.label) : [];
   const withCoach = pendingWithCoach >= 1;
   const full = withCoach || pending >= MAX_PENDING;
-  const ready = !!offering?.id && !!day && !!time && !busy && !sent && !full;
+  const ready = !!offering?.id && !!day && !!time && !busy && !sent && !full && placeGone !== (club?.id ?? null);
   const expires = day && time ? requestExpiry(new Date(), clubLocalToUtc(day, time, tz)) : null;
 
   const send = async () => {
@@ -65,6 +69,7 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
     if (!r.ok) {
       setProblem(r.text);
       if (r.code === "coach_time_taken" || r.code === "request_in_past") { setTime(null); void qc.invalidateQueries({ queryKey: freeTimesKey(coachId, club?.id ?? null, from) }); }
+      if (r.code === "place_unavailable") { setPlaceGone(club?.id ?? null); setTime(null); void qc.invalidateQueries({ queryKey: coachKey(coachId) }); void qc.invalidateQueries({ queryKey: freeTimesKey(coachId, club?.id ?? null, from) }); }
       return;
     }
     setSent(true);
