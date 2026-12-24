@@ -6,6 +6,8 @@
 #      (the documented product decision)
 #   C4 same result shape, grants and access rule as 0121: a non-member is refused (no_access); anonymous refused
 #   C5 nothing else changed: mark_conversation_read and conversation_access are byte for byte as before
+#   C6 (24 Dec, Aux's review) a deleted message carries no author id for others either (so no photo or grouping can
+#      name the author); the author still gets their own id
 #   PSQL="sudo -u postgres psql" bash supabase/tests/chat101/chat_deleted_author.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -47,6 +49,10 @@ ok "C2 deleted: no name, no text for a later member and the organiser; the autho
 C3a=$(view "$N" "$MB2"); C3b=$(view "$N" "$MB")
 ok "C3 a player who left: deleted message nameless; live message keeps the name (product decision, documented)" \
   "$( [ "$C3a" = "∅|true|" ] && [ "$C3b" = "Bob|false|from bob, kept" ] && echo yes)" "$C3a / $C3b"
+pid() { as "$1" "select coalesce(profile_id::text, '∅') from conversation_messages('$G', null, null, 50) where id = '$2'" | tail -1; }
+C6a=$(pid "$N" "$MA2"); C6b=$(pid "$O" "$MA2"); C6c=$(pid "$A" "$MA2"); C6d=$(pid "$N" "$MA")
+ok "C6 deleted: no author id for a later member or the organiser; the author keeps theirs; live messages unchanged" \
+  "$( [ "$C6a" = "∅" ] && [ "$C6b" = "∅" ] && [ "$C6c" = "$A" ] && [ "$C6d" = "$A" ] && echo yes)" "$C6a / $C6b / $C6c / $C6d"
 C4a=$(as "$X" "select count(*) from conversation_messages('$G', null, null, 50)" | tail -1)
 C4b=$($PSQL -X -At -q -d $T -c "set role anon" -c "select count(*) from conversation_messages('$G', null, null, 50)" 2>&1 | tail -1)
 ok "C4 same shape; outsider no_access; anonymous refused" "$( [ "$SIG0" = "$SIG1" ] && echo "$C4a" | grep -q no_access && echo "$C4b" | grep -q 'permission denied' && echo yes)" "$SIG0 | $C4a | $C4b"

@@ -6,6 +6,12 @@
 -- the unread counts are unchanged. Clients already show "Player" for a missing name (mobile app/chat/[id].tsx
 -- `m.name ?? "Player"`; website ChatPanel), so no client change and no OTA is needed; c6.1, builds 4/5 and the website
 -- keep working (same name and shape). Moderation reads match_messages directly and is unaffected.
+-- 24 Dec (Aux's review, aux/107-chat-deleted 38eb33e7): the author's id is withheld from others too, since an id still
+-- names the author through the photo and message grouping. Older apps (c6.1, builds 4/5) were read: a null id gives
+-- the plain initial avatar, no crash; their "Report or block" on a deleted message then fails with the usual error
+-- instead of blocking (Aux's new app hides that action). KNOWN, not changed here: members can still read profile_id of
+-- a deleted row directly from match_messages (RLS "members read", 0074; Realtime uses the same rule); the text is
+-- blank (0042). Closing that changes what Realtime delivers, so it is a separate reviewed change, not this draft.
 -- Not changed (a product decision, Paul): live messages of a player who has LEFT the game keep the author's name for
 -- the members who join later, as a chat history does.
 create or replace function conversation_messages(p_match uuid, p_after_seq bigint default null, p_before_seq bigint default null, p_limit int default 100)
@@ -17,7 +23,8 @@ begin
   if not conversation_access(p_match, me) then raise exception 'no_access'; end if;
   return query
   select * from (
-    select x.id, x.seq, x.profile_id, case when x.deleted_at is not null and x.profile_id <> me then null else p.name end,
+    select x.id, x.seq, case when x.deleted_at is not null and x.profile_id <> me then null else x.profile_id end,
+           case when x.deleted_at is not null and x.profile_id <> me then null else p.name end,
            case when x.deleted_at is not null or bl.blocked_id is not null then '' else x.body end,
            x.created_at, x.deleted_at is not null, bl.blocked_id is not null
       from match_messages x join profiles p on p.id = x.profile_id
