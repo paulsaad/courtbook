@@ -288,6 +288,6 @@ Supersedes §9's ref. Nothing built; every paid or hosted step waits for Paul's 
 1. Main: independent acceptance of `a9737e4b`; Database checks green.
 2. Paul: `GO int a9737e4b` → Main fast-forwards int (no force).
 3. Main: `stage_attest` within 24 h before the builds (Paul approves the gate).
-4. Aux posts the run IDs on #517, then two **free** checks-only runs from int: `gh workflow run mobile-build.yml --ref int/pilot-26nov-staging -f app=staging -f platform=android -f checks_only=true`, and the same with `-f platform=ios`. Paul approves each `eas` gate. Expect: stage PROVEN, credentials check passes (staging keystore, not the live key), "checks_only: stopping before the build", no EAS build created.
+4. Aux posts the run IDs on #517, then two **free** checks-only runs from int: `gh workflow run mobile-build.yml --ref int/pilot-26nov-staging -f app=staging -f platform=android -f checks_only=true`, and the same with `-f platform=ios`. Paul approves each `eas` gate. Expect: stage PROVEN, credentials check passes (staging keystore, not the live key), the EAS build step skipped, and no new build in the expo.dev list.
 5. Paul: **`GO build staging android+ios a9737e4b`** → the same two commands with `checks_only=false`. Expected numbers Android versionCode 6, iOS buildNumber 7; 2 credits.
 6. Aux verifies APK and IPA (identity `app.matchslot.mobile.staging`, channel `staging`, runtime 0.9.0, signer = staging key, permissions incl. Arabic iOS texts), then install as §9 step 5.
