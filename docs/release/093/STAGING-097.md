@@ -314,7 +314,7 @@ Candidate **frozen at `a9737e4b`**. The builds come from Main's stage-record com
 **Focused phone acceptance: only what builds 4/5 lack.** About 15 minutes per phone, on the staging app (green "STAGING" mark), signed in with your own staging account.
 | # | Check | Expected | Why this build |
 |---|---|---|---|
-| B1 | Profile → About this app | version 0.9.0, build 6 (Android) / 7 (iOS), **Code: Built-in** | new binary |
+| B1 | Profile → About this app, after opening twice | version 0.9.0, build 6 (Android) / 7 (iOS), **Code: Built-in** | new binary. The staging channel still holds older 0.9.0 updates published for builds 4/5. expo-updates loads a downloaded update only if it is newer than the embedded code, so they must not start. **If About shows Code: Update, stop and report it**: the phone would be running old code on the new binary |
 | B2 | Profile → Language → العربية | the whole app turns right-to-left, in Arabic, in the IBM Plex Arabic font; switching back to English works | expo-localization and RTL are new native parts |
 | B3 | In Arabic: Courts → a "(test)" club → a day | dates, times, durations ("1 س 30") and prices ("$15/س") are in Arabic | A10 and date translation |
 | B4 | In Arabic, iPhone: Profile → photo → Take a photo | the camera permission question is in Arabic; the camera opens | iOS Arabic permission texts, camera plugin |
