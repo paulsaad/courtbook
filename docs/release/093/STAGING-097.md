@@ -263,3 +263,31 @@ These fingerprints differ from builds 4/5 (`858f6a5a` / `36abc53a`) and from c6 
    - **iPhone 11:** open the EAS internal link in Safari → Install.
 
    Then the §6/§8 checks.
+
+## 10. Final staging candidate for builds 6/7 (Aux, 24 Dec evening): `aux/109-staging-candidate` = **`a9737e4b`**
+Supersedes §9's ref. Nothing built; every paid or hosted step waits for Paul's GO.
+
+**Contents** (merges only, fast-forward-able from int):
+| Part | Commit | What |
+|---|---|---|
+| Main's combined candidate | `prep/102-combined` `fb849d26` | Aux `e5136f35` (Arabic A1–A8, Profile-tab avatar, photo fix and suite, `place_unavailable` words) + W16 website line + website Arabic fixes |
+| Club management | `aux/105-club-parity` (G1 cancel after check-in incl. after the end, G3 cancelled bookings in the List, G5 player preview; screen test) | existing RPCs only (0142, 0125, 0138) |
+| Arabic | `aux/108-arabic-2` `c2723d17` | A9 About rows, A10 hour unit (Main's rule) |
+| int | `int/pilot-26nov-staging` `a7cc723e` | exposure-detail audit (supabase/staging only) |
+| Build safeguards | `dev/101-build-safeguards` `5b4bf583` (Main) | keystore required, live upload key pinned, staging refused with the live key, one build per signing identity |
+
+**Left out on purpose:** `aux/104` deletion code (server not deployed; off), `aux/106` lesson-sheet `place_unavailable` handling and `aux/107` chat deleted-author (both wait for drafts 0173/0171), G2 money corrections (after the campaign), G6 closure (website-only), optional photo tests P1–P7 (deferred). The no-show procedure for ended bookings without check-in is unchanged.
+
+**Evidence on `a9737e4b`** (mobile/ identical to `dc99a86a`):
+- jest 4588/0 (87 skipped), tsc 0, check:shared ok, nodetest 98/98, LOCAL_DB 87/87, no ar.json/ar-web.json duplicates.
+- Workflow tests run locally: eas-credentials-check 71/0, build-safeguards 7/0, checks-only, credential-environments, secret-guard-cases 54/0.
+- CI: Mobile 51671783050 ✓, Website 51671782942 ✓, Workflow 51671783105 ✓. **Database checks: Main to dispatch.**
+- Fingerprints: staging Android **`d8e9b5fe`**, iOS **`166227eb`** (= §9; JS-only changes since). Under the closed-test profile `461f3fbb` / `1b6036d3` ≠ c6 `d86296ce` / `25230d0e`, so nothing from this tree can be published to the installed closed-test apps.
+
+**Branch for the builds.** The `eas` environment allows exact named branches only. `int/pilot-26nov-staging` `a7cc723e` is an ancestor of `a9737e4b`, so the clean route needs no settings change:
+1. Main: independent acceptance of `a9737e4b`; Database checks green.
+2. Paul: `GO int a9737e4b` → Main fast-forwards int (no force).
+3. Main: `stage_attest` within 24 h before the builds (Paul approves the gate).
+4. Aux posts the run IDs on #517, then two **free** checks-only runs from int: `gh workflow run mobile-build.yml --ref int/pilot-26nov-staging -f app=staging -f platform=android -f checks_only=true`, and the same with `-f platform=ios`. Paul approves each `eas` gate. Expect: stage PROVEN, credentials check passes (staging keystore, not the live key), "checks_only: stopping before the build", no EAS build created.
+5. Paul: **`GO build staging android+ios a9737e4b`** → the same two commands with `checks_only=false`. Expected numbers Android versionCode 6, iOS buildNumber 7; 2 credits.
+6. Aux verifies APK and IPA (identity `app.matchslot.mobile.staging`, channel `staging`, runtime 0.9.0, signer = staging key, permissions incl. Arabic iOS texts), then install as §9 step 5.
