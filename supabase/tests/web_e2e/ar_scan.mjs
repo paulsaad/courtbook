@@ -194,12 +194,28 @@ async function look(page, kind, path, width) {
               if (b.width > 0 && past > worst && !clipped(el)) { worst = past; wide = `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} “${(el.textContent || "").trim().slice(0, 40)}” ${Math.round(b.width)}px`; }
             }
           }
-          return { wide, out, backwards, cut, face, faceLoaded, dir: document.documentElement.dir, lang: document.documentElement.lang, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+          // 24 Dec (WS10): what a person types into an email, phone, number, date or time field is Latin or digits; it must
+          // run left to right (dir=ltr or direction ltr), or "name@mail.com" and "+961 70…" come out scrambled while typing.
+          // Fields that hold their own text stay right to left. Measured on the visible fields only.
+          // Digits alone (numeric, decimal, number fields) read correctly either way, so those may follow the page.
+          const ltrKinds = new Set(["email", "tel", "url", "password"]);
+          const typedWrong = [...document.querySelectorAll("input")].filter((el) => !hidden(el) && el.getBoundingClientRect().width > 0
+              && (ltrKinds.has(el.type) || /^(tel|email|url)$/.test(el.inputMode || ""))
+              && getComputedStyle(el).direction !== "ltr")
+            .map((el) => `${el.type}${el.inputMode ? "/" + el.inputMode : ""} ${el.name || el.id || el.getAttribute("aria-label") || ""}`.trim());
+          // a field or button wider than the page (cut at the edge)
+          // (a control inside a strip that scrolls or clips sideways, like the day picker, is meant to run past the edge)
+          const inStrip = (el) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { if (/auto|scroll|hidden|clip/.test(getComputedStyle(a).overflowX)) return true; } return false; };
+          const tooWide = [...document.querySelectorAll("input,select,textarea,button")].filter((el) => !hidden(el) && !inStrip(el)).filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && (b.right > document.documentElement.clientWidth + 1 || b.left < -1); })
+            .map((el) => `${el.tagName.toLowerCase()} “${(el.textContent || el.getAttribute("aria-label") || el.name || "").trim().slice(0, 30)}”`);
+          return { typedWrong, tooWide, wide, out, backwards, cut, face, faceLoaded, dir: document.documentElement.dir, lang: document.documentElement.lang, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
         });
         const legal = /^\/(privacy|terms|delete-account|support)$/.test(where);
         const english = legal ? [] : r.out.filter((t) => {
           const words = t.replace(/^\[\w+(-\w+)?\] /, "").replace(/Asia\/Beirut|\S+@\S+|https?:\/\/\S+|…\/\w+\/…|\b[\w.-]+\.(app|com|lb|org)\b/g, "").match(/[A-Za-z]{3,}/g) ?? [];
           if (CONTENT.some((re) => re.test(t.replace(/^\[\w+(-\w+)?\] /, "")))) return false;
+          // 24 Dec (WS10): the hour unit is one letter ("1 h", "$15/h") and was missed by the two-letter rule
+          if (/\d h(?![A-Za-z])|\/h(?![A-Za-z])/.test(t)) return true;
           return words.some((w) => !keep.has(w.toLowerCase()));
         });
         for (const t of english) { if (!leftovers.has(t)) leftovers.set(t, new Set()); leftovers.get(t).add(`${kind} ${path}`); }
@@ -208,6 +224,9 @@ async function look(page, kind, path, width) {
         check(r.sw <= r.cw + 1, `${kind} ${path}: no sideways scroll at ${width} px`, `${r.sw} > ${r.cw} ${r.wide}`);
         check(r.backwards.length === 0, `${kind} ${path}: times, ranges and amounts read left to right`, r.backwards.slice(0, 6).join(" ‖ "));
         check(r.cut.length === 0, `${kind} ${path}: tab labels on one line, not cut`, r.cut.join(" ‖ "));
+        check(r.typedWrong.length === 0, `${kind} ${path}: typed email, phone, numbers and dates run left to right`, r.typedWrong.slice(0, 6).join(" ‖ "));
+        check(r.tooWide.length === 0, `${kind} ${path}: fields and buttons inside the page at ${width} px`, r.tooWide.slice(0, 6).join(" ‖ "));
+        if (process.env.AR_SHOTS) await page.screenshot({ path: `${process.env.AR_SHOTS}/${width}-${kind}-${(path.replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "") || "home").slice(0, 60)}.png` }).catch(() => {});
         check(r.face === "IBM Plex Sans Arabic" && r.faceLoaded, `${kind} ${path}: Arabic face IBM Plex Sans Arabic`, `${r.face} loaded=${r.faceLoaded}`);
         if (!REPORT) check(english.length === 0, `${kind} ${path}: no English text left`, english.slice(0, 6).join(" ‖ "));
 }

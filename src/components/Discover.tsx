@@ -121,7 +121,7 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
                 </div>
                 {c.price_from != null && <span className="shrink-0 text-sm"><span className="text-muted">from </span><b>${Number(c.price_from).toFixed(0)}</b><span className="text-muted">/h</span></span>}
               </div>
-              <p className="mt-2 text-sm">{c.sports.map(sportName).join(" · ")}</p>
+              <p className="mt-2 text-sm">{c.sports.map((s, i) => <span key={s}>{i > 0 ? " · " : ""}{sportName(s)}</span>)}</p>
             </Link>
             <div className="flex items-center justify-between border-t border-grid px-4 py-2.5 text-sm">
               {c.next_free_at ? (

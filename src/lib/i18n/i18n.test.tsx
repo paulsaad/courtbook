@@ -319,3 +319,22 @@ describe("Arabic number agreement on the website (Paul, 23 Dec: \"21 درساً\
     const before = document.body.innerHTML; translateTree(document.body, t); expect(document.body.innerHTML).toBe(before);
   });
 });
+
+describe("hours and per-hour prices (24 Dec, WS10: seen at 320 px on the booking sheets)", () => {
+  const app = APP as Record<string, string>, web = WEB as Record<string, string>;
+  const t = makeTranslator(web, app);
+  it("durations drawn '1 h', '1 h 30', '1 h 30 min' and prices '$15–99/h' become Arabic", () => {
+    expect(t.translate("1 h")).toBe("1 س");
+    expect(t.translate("1 h 30")).toBe("1 س 30");
+    expect(t.translate("2 h 30 min")).not.toMatch(/[A-Za-z]/);   // the app catalogue has its own "{0} h {1} min" (ساعة)
+    expect(t.translate("$15–99/h")).toBe("$15–99/س");
+  });
+  it("inside a sentence's gap: 'Bookings … 1 h to 3 h.' reads 1 س إلى 3 س", () => {
+    expect(t.translate("1 h to 3 h")).toBe("1 س إلى 3 س");
+  });
+  it("never touches a word that merely contains h, or English left around it", () => {
+    expect(t.translate("Ahmad h")).toBe("Ahmad h");
+    expect(t.translate("1 h of fun")).toBe("1 h of fun");
+    expect(t.translate("hh")).toBe("hh");
+  });
+});
