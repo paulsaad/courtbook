@@ -21,7 +21,7 @@ const query = `query($fullName: String!, $appId: String!) {
   app { byFullName(fullName: $fullName) {
     androidAppCredentials(filter: { applicationIdentifier: $appId }) {
       applicationIdentifier
-      androidAppBuildCredentialsList { name isDefault androidKeystore { type keyAlias createdAt } }
+      androidAppBuildCredentialsList { name isDefault androidKeystore { type keyAlias createdAt sha256CertificateFingerprint } }
     }
     iosAppCredentials {
       appleAppIdentifier { bundleIdentifier }
@@ -49,10 +49,12 @@ if (body.errors) {
 }
 const app = body.data.app.byFullName;
 
-const android = (app.androidAppCredentials ?? [])
+// 24 Dec (Aux's review): every set, INCLUDING one with no keystore yet, decides which set EAS would use; a set with no
+// keystore is never silently skipped (EAS could then create a new key for it).
+const androidAll = (app.androidAppCredentials ?? [])
   .filter((c) => c.applicationIdentifier === bundleId)
-  .flatMap((c) => c.androidAppBuildCredentialsList)
-  .filter((b) => b.androidKeystore);
+  .flatMap((c) => c.androidAppBuildCredentialsList ?? []);
+const android = androidAll.filter((b) => b.androidKeystore);
 // 11 Dec review: every credential set for the bundle, INCLUDING incomplete ones. eas-cli picks
 // iosAppCredentials[0].iosAppBuildCredentialsList[0] for the distribution type (IosAppBuildCredentialsQuery,
 // eas-cli 28.2.0); dropping incomplete sets first could hide the very set EAS would take.
@@ -71,6 +73,37 @@ if (!ios.length) console.log("  ios: none");
 if ((platform === "android" ? android : iosAll).length === 0) {
   console.log(`::error::No ${platform} signing credentials in EAS for ${bundleId}. Nothing was built.`);
   process.exit(1);
+}
+
+// WS9 (24 Dec): the live package (live, pilot, closedtest) is signed with ONE upload key, the one Play knows: Paul
+// confirmed its certificate on 22 Dec (expo.dev "Build Credentials GxONz1HLpq", SHA-256 B6:20:…:DA:ED; c6 review). EAS
+// signs with the package's default Android build credentials (with a single set, that one); their certificate
+// fingerprint is public, not a secret. Any other key, an ambiguous choice, or no fingerprint: refused before a build is
+// spent, because Play would reject the upload (or, worse, a new key would have to be registered). The staging package
+// must never be signed with the live key.
+const LIVE_UPLOAD_SHA256 = "B6207E4832B5279284C41B7FF410CFA01ADDAF49D048A1DBE0B48A66963BDAED";
+const fp = (s) => (typeof s === "string" ? s.replace(/[^0-9a-f]/gi, "").toUpperCase() : "");
+if (platform === "android" && appName) {
+  const defaults = androidAll.filter((b) => b.isDefault);
+  const used = defaults.length === 1 ? defaults[0] : defaults.length === 0 && androidAll.length === 1 ? androidAll[0] : null;
+  if (!used) {
+    console.log(`::error::${androidAll.length} Android credential sets for ${bundleId} and ${defaults.length} marked default: which key EAS would sign with is ambiguous. Keep one default (expo.dev → the app → Credentials). Nothing was built.`);
+    process.exit(1);
+  }
+  if (!used.androidKeystore) {
+    console.log(`::error::The Android credential set EAS would use for ${bundleId}${used.name ? ` ("${used.name}")` : ""} has no keystore. EAS could create a new key, which Play would refuse. Nothing was built.`);
+    process.exit(1);
+  }
+  const got = fp(used.androidKeystore?.sha256CertificateFingerprint);
+  if (["live", "pilot", "closedtest"].includes(appName) && got !== LIVE_UPLOAD_SHA256) {
+    console.log(`::error::The Android key EAS would sign ${bundleId} with has certificate SHA-256 ${got || "unknown"}, not the Play upload key B6:20:…:DA:ED. Play would refuse this build. Nothing was built.`);
+    process.exit(1);
+  }
+  if (appName === "staging" && got === LIVE_UPLOAD_SHA256) {
+    console.log(`::error::The staging package ${bundleId} would be signed with the LIVE upload key. Nothing was built.`);
+    process.exit(1);
+  }
+  console.log(`Android ${appName}: signing certificate ${got.slice(0, 4)}…${got.slice(-4)}${["live", "pilot", "closedtest"].includes(appName) ? " = the Play upload key" : ""}.`);
 }
 
 // Expo reports a provisioning profile's status in lower case ("active", seen in run #25, 15 Dec); the check accepts

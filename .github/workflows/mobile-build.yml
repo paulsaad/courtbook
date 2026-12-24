@@ -22,6 +22,14 @@ on:
 permissions:
   contents: read
 
+# WS9 (24 Dec): never two cloud builds of the same signing identity and platform at once (22 Dec: two duplicate
+# closed-test runs were queued and had to be cancelled by hand). live, pilot and closedtest are ONE identity
+# (app.matchslot.mobile: one upload key, one remote build-number counter); staging is the other. A second run waits;
+# GitHub replaces an older WAITING run of the same group, never a running one (cancel-in-progress: false).
+concurrency:
+  group: mobile-build-${{ inputs.app == 'staging' && 'staging' || 'live-package' }}-${{ inputs.platform }}
+  cancel-in-progress: false
+
 jobs:
   # G1/G2: the Expo token is account-wide (it can also publish to the live app). It exists only in
   # the GitHub environments eas (staging app) and eas-live (live app, main only), both of which wait
