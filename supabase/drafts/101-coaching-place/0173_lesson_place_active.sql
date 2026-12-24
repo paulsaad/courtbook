@@ -7,13 +7,18 @@
 --   lessons: a new lesson, or a lesson moved to another place, must be at an active club -> 'place_unavailable'
 -- Unchanged: lessons and requests with no club (the coach's own place); everything already stored (a club hidden
 -- later keeps its past lessons; a pending request there simply cannot be accepted and expires in at most 24 hours).
+-- Concurrency (24 Dec, WS6): the check takes a share lock on the club's row. A club being hidden in a transaction that
+-- has not committed makes the request or acceptance wait; when the hide commits, the row is read again and the place
+-- is refused. A hide that starts after the acceptance waits for it, and the lesson then counts as "hidden later" (kept).
+-- Clubs have no other state: a retired fixture club is always inactive (clubs_fixture_retired_needs_generation), and
+-- suspension applies to accounts (account_suspensions), not to clubs; both are covered by 'active' and by 0163's checks.
 -- The app and website show their generic refusal until both add the words for 'place_unavailable' (Aux; website).
 create or replace function lesson_place_must_be_open() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if new.place_club_id is not null
      and (tg_op = 'INSERT' or new.place_club_id is distinct from old.place_club_id)
-     and not exists (select 1 from clubs c where c.id = new.place_club_id and c.active) then
+     and not exists (select 1 from clubs c where c.id = new.place_club_id and c.active for share) then
     raise exception 'place_unavailable';
   end if;
   return new;
