@@ -149,3 +149,18 @@ describe("A9 Profile → About this app in Arabic (24 Dec, second pass)", () => 
     }
   });
 });
+
+describe("A10 the hour unit in Arabic (Main's website finding, 24 Dec)", () => {
+  it("durations and prices: 'h' becomes س, as on the website; English unchanged", () => {
+    const ar = inLanguage("ar", () => ({ i18n: require("../lib/i18n"), courts: require("../lib/courts") }));
+    expect([60, 90, 120].map(ar.courts.durationLabel)).toEqual(["1 س", "1 س 30", "2 س"]);
+    for (const s of ["1 h to 3 h", "Book 1 h 30", "$15/h", "1 h · $20"]) expect(ar.i18n.tr(s).replace(/\u2066[^\u2069]*\u2069/g, "")).not.toMatch(/(^|[^A-Za-z])h(?![A-Za-z])|[A-Za-z]{2}/);
+    expect(ar.i18n.tr("for 1 h 30")).toBe("for 1 h 30");   // nothing else translated: left as it is, as the website does
+    const en = inLanguage("en", () => require("../lib/courts"));
+    expect([30, 60, 90].map(en.durationLabel)).toEqual(["30 min", "1 h", "1 h 30"]);
+  });
+  it("the walk-in chips use the same unit (source)", () => {
+    const src = readFileSync(join(__dirname, "../app/desk/walk-in.tsx"), "utf8");
+    expect(src).toContain('const HOUR = isArabic ? "س" : "h";');
+  });
+});

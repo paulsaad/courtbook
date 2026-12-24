@@ -120,6 +120,16 @@ export function makeTranslator(cat: Catalogue) {
     const rest = out.replace(/\u2066[^\u2069]*\u2069/g, "");
     return out !== s && !/(^|[^A-Za-z])[a-z]{2,}(?![A-Za-z])/.test(rest) ? out : undefined;
   }
+  // 24 Dec (WS10, seen on the rendered Arabic pages at 320 px): hours are drawn "1 h", "1 h 30", "1 h 30 min" and prices
+  // "$15–99/h". "h" is one letter, so no catalogue pattern can carry it ("{0} h" has no word of its own). Converted here,
+  // and only when nothing else English is left: "1 h" → "1 س", "$15/h" → "$15/س" (the catalogue's own "{0} h before the
+  // start" → "{0} س قبل البداية"). Main's website rule (5830a341), line for line.
+  function units(v: string): string | undefined {
+    if (!/\d h(?![A-Za-z])|\/h(?![A-Za-z])/.test(v)) return undefined;
+    const out = v.replace(/(\d+) h(?: (\d+)( min)?)?(?![A-Za-z])/g, (_, h: string, m?: string, mn?: string) =>
+      m ? `${h} س ${m}${mn ? " دقيقة" : ""}` : `${h} س`).replace(/\/h(?![A-Za-z])/g, "/س");
+    return /[A-Za-z]{2}|(^|[^A-Za-z])h(?![A-Za-z])/.test(out) ? undefined : out;
+  }
   function translate(s: string, inGap = false): string {
     const lead = /^\s*/.exec(s)![0];
     const trail = /\s*$/.exec(s)![0];
@@ -136,7 +146,7 @@ export function makeTranslator(cat: Catalogue) {
         p.order.forEach((n, k) => { g[n] = m[k + 1] ?? ""; });
         // a short pattern ("Pay {0}", "{0} day", "(rev. {0})") is used on its own only when its gaps hold no letters
         // (an amount, a number); otherwise only inside another sentence's gap
-        if (p.short && !inGap && Object.values(g).some((v) => /[A-Za-z]/.test(v))) continue;
+        if (p.short && !inGap && Object.values(g).some((v) => /[A-Za-z]/.test(units(v) ?? v))) continue;
         // a gap holds a value (a name, a time, a price), never a sentence: four or more English words mean this pattern
         // only happened to fit, and a half-translated sentence is worse than the English one
         if (Object.values(g).some((v) => (v.match(/(^|[^A-Za-z])[a-z]{2,}(?![A-Za-z])/g) ?? []).length >= 4)) continue;   // lower-case words: a long club name is a value
@@ -145,7 +155,7 @@ export function makeTranslator(cat: Catalogue) {
         // the sentence, translated in turn as a fragment (app rule, Aux a5f4c1be)
         for (const [k, v] of Object.entries(g)) {
           const w = v.trim();
-          filled[k] = word(w) ?? word(w.charAt(0).toUpperCase() + w.slice(1)) ?? calendar(v) ?? dated(v) ?? (v.length < core.length ? translate(v, true) : v);
+          filled[k] = word(w) ?? word(w.charAt(0).toUpperCase() + w.slice(1)) ?? calendar(v) ?? dated(v) ?? units(v) ?? (v.length < core.length ? translate(v, true) : v);
         }
         // a pattern with one fixed word ("{0} game", "{0} paid", "{0} {1} left": noun phrases such as "Padel game",
         // "3 spots left") easily takes part of another sentence ("‹ Find a game", "Padel, Wednesday 30 December, 09:00,
@@ -168,7 +178,7 @@ export function makeTranslator(cat: Catalogue) {
         break;
       }
     }
-    if (out === undefined) out = calendar(core) ?? dated(core) ?? core;
+    if (out === undefined) out = calendar(core) ?? dated(core) ?? units(core) ?? core;
     if (!inGap) { if (cache.size > 4000) cache.clear(); cache.set(core, out); }
     return lead + out + trail;
   }
