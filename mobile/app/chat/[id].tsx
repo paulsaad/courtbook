@@ -22,6 +22,7 @@ import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
   highestSeq, readThrough,
+  anonymous,
 } from "../../lib/chat";
 import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety, reportArgs } from "../../lib/safety";
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
@@ -382,7 +383,8 @@ function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extrac
     <View style={[styles.msgWrap, mine ? styles.right : styles.left, r.first && { marginTop: space.sm }]}>
       {!mine && r.first ? (
         <View style={styles.nameRow}>
-          <Avatar id={m.profile_id} name={m.name} version={m.blocked ? null : photo} size={24} />
+          {/* WS15: a deleted message of someone else shows no picture of its author (the name is already withheld, 0171) */}
+          <Avatar id={anonymous(m) ? `deleted:${m.id}` : m.profile_id} name={anonymous(m) ? null : m.name} version={m.blocked || anonymous(m) ? null : photo} size={24} />
           <Text variant="caption" style={styles.name}>{who}</Text>
         </View>
       ) : null}

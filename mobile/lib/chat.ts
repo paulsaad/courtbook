@@ -267,6 +267,17 @@ export function dayLabel(iso: string, tz: string, now = new Date()): string {
 /** `owner` (the screen's account and game, set by the chat screen) lets a late visibility callback be traced to it. */
 export type ChatRow = { kind: "day"; key: string; label: string } | { kind: "msg"; key: string; m: ChatMessage; first: boolean; last: boolean; owner?: string };
 
+/**
+ * WS15 (Main's draft 0171): a message deleted by someone else comes without the author's name. It must not be grouped
+ * under its author's earlier or later messages either (the run's name above it would tell who wrote it), so it is a
+ * sender of its own. The author's own deleted messages still come with their name and stay in their run.
+ */
+export function senderKey(m: ChatMessage): string {
+  return m.deleted && m.name == null ? `deleted:${m.id}` : m.profile_id;
+}
+/** True for a deleted message whose author the server no longer names to this reader. */
+export const anonymous = (m: ChatMessage) => m.deleted && m.name == null;
+
 /** Day separators and runs (same sender, same day): name above the first bubble, time under the last. */
 export function chatRows(messages: ChatMessage[], tz: string, now = new Date()): ChatRow[] {
   const out: ChatRow[] = [];
@@ -279,8 +290,8 @@ export function chatRows(messages: ChatMessage[], tz: string, now = new Date()):
     if (day !== prevDay) out.push({ kind: "day", key: `day-${day}-${m.id}`, label: day });
     out.push({
       kind: "msg", key: m.id, m,
-      first: !prev || prev.profile_id !== m.profile_id || prevDay !== day,
-      last: !next || next.profile_id !== m.profile_id || nextDay !== day,
+      first: !prev || senderKey(prev) !== senderKey(m) || prevDay !== day,
+      last: !next || senderKey(next) !== senderKey(m) || nextDay !== day,
     });
   });
   return out;
