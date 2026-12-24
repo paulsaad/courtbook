@@ -291,3 +291,40 @@ Supersedes §9's ref. Nothing built; every paid or hosted step waits for Paul's 
 4. Aux posts the run IDs on #517, then two **free** checks-only runs from int: `gh workflow run mobile-build.yml --ref int/pilot-26nov-staging -f app=staging -f platform=android -f checks_only=true`, and the same with `-f platform=ios`. Paul approves each `eas` gate. Expect: stage PROVEN, credentials check passes (staging keystore, not the live key), the EAS build step skipped, and no new build in the expo.dev list.
 5. Paul: **`GO build staging android+ios a9737e4b`** → the same two commands with `checks_only=false`. Expected numbers Android versionCode 6, iOS buildNumber 7; 2 credits.
 6. Aux verifies APK and IPA (identity `app.matchslot.mobile.staging`, channel `staging`, runtime 0.9.0, signer = staging key, permissions incl. Arabic iOS texts), then install as §9 step 5.
+
+## 11. Builds 6/7: complete procedure and focused phone acceptance (Aux, 25 Dec night)
+Candidate **frozen at `a9737e4b`**. The builds come from Main's stage-record commit on top of it: the record line only, revdiff = record.
+
+**Procedure. Every step waits for the one before it.**
+1. **Main's independent acceptance** of `a9737e4b`: Database checks plus a review of the merges. Requested on #517 (8047331255).
+2. **Paul `GO int a9737e4b`.** Main fast-forwards int (ancestor `a7cc723e` → `a9737e4b`, no force).
+3. **Fresh attestation.** All six staging operations are done (newest run 51676538425). Main starts `stage_attest` from int at `a9737e4b`; Paul approves the gate. It must stay the newest staging-db run until the builds.
+4. **Paul's GO for the stage-record commit.** Main sets `staging_attested_run_id` and moves int to that commit, called **B** below.
+5. **Free checks.** Aux posts the two run IDs on #517 first, then dispatches `mobile-build.yml --ref int/pilot-26nov-staging -f app=staging -f checks_only=true`, once with `platform=android` and once with `platform=ios`. Paul approves each `eas` gate. Expect:
+   - stage PROVEN, naming the step 3 run;
+   - the credentials check passes with the staging keystore (the live upload key is refused for staging);
+   - the build step skipped, and no new build in expo.dev.
+6. **Paul `GO build staging android+ios B`.** The same two runs with `checks_only=false`, within 24 h of step 3's read time. Expect Android versionCode 6 and iOS buildNumber 7: 2 credits.
+7. **Artifact verification (Aux, before any install):**
+   - Android: package `app.matchslot.mobile.staging`, versionCode 6, versionName 0.9.0, signer = the staging keystore (not `B6:20…DA:ED`), channel `staging`, runtime 0.9.0, no `AD_ID`, permissions as §4a (camera added).
+   - iOS: bundle `app.matchslot.mobile.staging`, build 7, ad hoc profile containing the iPhone 11, channel and runtime as Android, Arabic permission texts present, privacy manifest present.
+   - Fingerprints match the build log: local `d8e9b5fe` / `166227eb` at `a9737e4b`, unchanged by the record line.
+8. **Install** (§9 step 5): A17 from the EAS link → Download → Install; iPhone 11 from the EAS internal link in Safari. The staging app installs next to the store MatchSlot and does not replace it.
+
+**Focused phone acceptance: only what builds 4/5 lack.** About 15 minutes per phone, on the staging app (green "STAGING" mark), signed in with your own staging account.
+| # | Check | Expected | Why this build |
+|---|---|---|---|
+| B1 | Profile → About this app | version 0.9.0, build 6 (Android) / 7 (iOS), **Code: Built-in** | new binary |
+| B2 | Profile → Language → العربية | the whole app turns right-to-left, in Arabic, in the IBM Plex Arabic font; switching back to English works | expo-localization and RTL are new native parts |
+| B3 | In Arabic: Courts → a "(test)" club → a day | dates, times, durations ("1 س 30") and prices ("$15/س") are in Arabic | A10 and date translation |
+| B4 | In Arabic, iPhone: Profile → photo → Take a photo | the camera permission question is in Arabic; the camera opens | iOS Arabic permission texts, camera plugin |
+| B5 | Profile → photo → from the library (both phones) | saved; the Profile tab icon shows your photo (or "pending" until it is approved) | photo fix and tab avatar in a binary |
+| B6 | Desk (an owner or manager test account) → Calendar → List | cancelled bookings are listed, marked cancelled | G3 |
+| B7 | Desk → a confirmed booking → **Arrived**, then **Cancel after check-in…** → pick a reason → confirm | the warning, then "Cancelled after check-in. The time is free again." | G1 |
+| B8 | Desk → Settings → what players will be offered | the player preview for the next days | G5 |
+
+**Not repeated** (already proven on these phones or by tests):
+- sign-in methods, booking and cancelling, chat, the legal links;
+- push stays off;
+- duplicate walk-in protection (request-id replay; jest and database tests);
+- the no-show procedure (unchanged).
