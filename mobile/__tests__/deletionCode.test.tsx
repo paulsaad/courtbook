@@ -227,3 +227,53 @@ describe("the step on screen", () => {
     expect(d.post).not.toHaveBeenCalled();
   });
 });
+
+describe("server timings (Main #517 8026545771: expires_at, retry_after_s), with sane bounds", () => {
+  const { timing } = jest.requireActual("../lib/deletionCode") as typeof import("../lib/deletionCode");
+  const now = Date.parse("2026-12-24T10:00:00Z");
+  it("used when present and sane; otherwise null (the app's 10 min / 60 s)", () => {
+    expect(timing({ expires_at: "2026-12-24T10:10:00Z", retry_after_s: 60 }, now)).toEqual({ expiresAt: Date.parse("2026-12-24T10:10:00Z"), retryAfterS: 60 });
+    expect(timing({}, now)).toEqual({ expiresAt: null, retryAfterS: null });
+    expect(timing({ expires_at: "2026-12-24T10:00:30Z" }, now).expiresAt).toBeNull();   // under a minute: a wrong clock
+    expect(timing({ expires_at: "2026-12-25T10:00:00Z" }, now).expiresAt).toBeNull();   // a day ahead
+    expect(timing({ expires_at: "soon", retry_after_s: -5 }, now)).toEqual({ expiresAt: null, retryAfterS: null });
+    expect(timing({ retry_after_s: 99999 }, now).retryAfterS).toBeNull();
+    expect(timing({ retry_after_s: 12.2 }, now).retryAfterS).toBe(13);
+  });
+  it("request: a sent answer carries the timings; 429 with a wait says when", async () => {
+    const d = { ...deps([{ status: 200, body: { sent: true, expires_at: "2026-12-24T10:10:00Z", retry_after_s: 90 } }]), now: () => now };
+    expect(await requestDeletionCode(d, "A")).toEqual({ kind: "sent", expiresAt: Date.parse("2026-12-24T10:10:00Z"), retryAfterS: 90 });
+    const r = await requestDeletionCode(deps([{ status: 429, body: { reason: "too_many", retry_after_s: 1200 } }]), "A");
+    expect(r).toMatchObject({ kind: "refused", message: "Too many codes were asked for. You can ask for a new one in 20:00." });
+  });
+});
+
+describe("the step with server timings, accessibility and Arabic", () => {
+  let t = 1_000_000;
+  beforeEach(() => { jest.useFakeTimers(); t = 1_000_000; });
+  afterEach(() => { jest.useRealTimers(); });
+  it("the countdown and the resend wait follow the server's values", async () => {
+    await render(<DeletionCodeStep userId="A" email={null} deps={deps([])} onOutcome={jest.fn()} onCancel={jest.fn()} now={() => t} expiresAt={t + 5 * 60_000} retryAfterS={90} />);
+    expect(screen.getByTestId("deletion-code-expiry").props.children).toBe("The code expires in 5:00.");
+    expect(screen.getByTestId("deletion-code-resend-wait").props.children).toBe("You can ask for a new code in 1:30.");
+    expect(screen.getByTestId("deletion-code-sent").props.children).toBe(T.sentToYou);
+  });
+  it("screen readers: the countdown is a polite live region, problems are alerts, the warning is one readable block", async () => {
+    await render(<DeletionCodeStep userId="A" email="x@example.test" deps={deps([{ status: 422, body: { reason: "code_wrong", left: 2 } }])} onOutcome={jest.fn()} onCancel={jest.fn()} now={() => t} />);
+    expect(screen.getByTestId("deletion-code-expiry").props.accessibilityLiveRegion).toBe("polite");
+    expect(screen.getByTestId("deletion-code-warning").props.accessible).toBe(true);
+    expect(screen.getByTestId("deletion-code-input").props.accessibilityLabel).toBe(T.label);
+    await fireEvent.changeText(screen.getByTestId("deletion-code-input"), "111111");
+    await fireEvent.press(screen.getByTestId("deletion-code-confirm"));
+    expect(screen.getByTestId("deletion-code-problem").props.accessibilityRole).toBe("alert");
+  });
+  it("every message has Arabic with no English left (MatchSlot and the e-mail subject excepted)", () => {
+    const AR = jest.requireActual("../lib/i18n/ar.json") as Record<string, string>;
+    for (const [k, en] of Object.entries(T)) {
+      const key = en.replace(/MatchSlot account deletion/, "MatchSlot account deletion");
+      const ar = AR[key] ?? AR[en.replace(/MatchSlot/g, "{0}")];
+      expect([k, typeof ar]).toEqual([k, "string"]);
+      expect(ar.replace(/«[^»]*»/g, "").replace(/\{0\}/g, "")).not.toMatch(/[A-Za-z]{3,}/);
+    }
+  });
+});

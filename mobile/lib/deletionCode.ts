@@ -52,6 +52,7 @@ export const DELETION_CODE_TEXT = {
   noCode: "There's no deletion code for this account right now. Send a new one.",
   badCode: "Enter the 6-digit code from the email.",
   tooMany: "Too many codes were asked for. Wait a few minutes, then send a new code.",
+  tooManyWait: "Too many codes were asked for. You can ask for a new one in {0}.",
   sendFailed: "We couldn't send the email just now, so no code is waiting. Send a new code.",
   noEmail: `Your account has no email address, so we can't send a code. Contact ${APP_NAME} support.`,
   alreadyClosing: "This account is already being deleted.",
@@ -65,10 +66,26 @@ export type CodeDeps = {
   /** The session of the account signed in now, or null. */
   session: () => Promise<{ userId: string; token: string } | null>;
   post: Post;
+  /** Tests: the clock. */
+  now?: () => number;
 };
 
+/**
+ * Main (#517 8026545771): the request answer will carry `expires_at` (ISO) and `retry_after_s`; until it does, the app
+ * uses CODE_LIFETIME_S / RESEND_AFTER_S. Values outside sane bounds are ignored (a wrong clock never shows 0:00 at once
+ * or a day-long wait): expiry 1–30 minutes ahead, wait 0–3600 s.
+ */
+export function timing(body: unknown, now: number): { expiresAt: number | null; retryAfterS: number | null } {
+  const b = (body && typeof body === "object" ? body : {}) as { expires_at?: unknown; retry_after_s?: unknown };
+  const at = typeof b.expires_at === "string" ? Date.parse(b.expires_at) : NaN;
+  const expiresAt = Number.isFinite(at) && at - now >= 60_000 && at - now <= 30 * 60_000 ? at : null;
+  const w = b.retry_after_s;
+  const retryAfterS = typeof w === "number" && Number.isFinite(w) && w >= 0 && w <= 3600 ? Math.ceil(w) : null;
+  return { expiresAt, retryAfterS };
+}
+
 export type RequestOutcome =
-  | { kind: "sent" }
+  | { kind: "sent"; expiresAt: number | null; retryAfterS: number | null }
   | { kind: "not_supported" }                      // 404/405: a server without the routes → the existing flow
   | { kind: "aborted" }                            // another account, or the step was left
   | { kind: "refused"; message: string; retry: boolean };
@@ -103,12 +120,15 @@ export async function requestDeletionCode(d: CodeDeps, forUser: string, live: ()
   if (!live()) return { kind: "aborted" };
   if (!r) return { kind: "refused", message: REAUTH_UNREACHABLE, retry: true };   // nothing to undo: a code may or may not be on its way; a new one replaces it
   const reason = reasonOf(r.body);
-  if (r.status === 200) return { kind: "sent" };
+  if (r.status === 200) return { kind: "sent", ...timing(r.body, d.now?.() ?? Date.now()) };
   if (r.status === 404 || r.status === 405) return { kind: "not_supported" };
   if (r.status === 401) return { kind: "refused", message: DELETION_CODE_TEXT.signedOut, retry: false };
   if (r.status === 409) return { kind: "refused", message: DELETION_CODE_TEXT.alreadyClosing, retry: false };
   if (r.status === 422) return { kind: "refused", message: DELETION_CODE_TEXT.noEmail, retry: false };
-  if (r.status === 429) return { kind: "refused", message: DELETION_CODE_TEXT.tooMany, retry: true };
+  if (r.status === 429) {
+    const wait = timing(r.body, 0).retryAfterS;
+    return { kind: "refused", message: wait ? DELETION_CODE_TEXT.tooManyWait.replace("{0}", mmss(wait)) : DELETION_CODE_TEXT.tooMany, retry: true };
+  }
   if (r.status === 502) return { kind: "refused", message: DELETION_CODE_TEXT.sendFailed, retry: true };
   if (r.status === 503) return { kind: "refused", message: DELETION_CODE_TEXT.unavailable, retry: true };
   void reason;

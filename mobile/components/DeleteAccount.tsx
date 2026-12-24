@@ -54,7 +54,7 @@ export function DeleteAccount() {
   const [usePassword, setUsePassword] = useState(false);   // E7: the reviewer account confirms with its password
   const [password, setPassword] = useState("");
   // WS9: the dedicated deletion code (on with EXPO_PUBLIC_DELETION_CODE=1; a server without its routes → the flow above)
-  const [codeStep, setCodeStep] = useState<{ email: string | null } | null>(null);
+  const [codeStep, setCodeStep] = useState<{ email: string | null; expiresAt: number | null; retryAfterS: number | null } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -131,7 +131,7 @@ export function DeleteAccount() {
     if (deletionCodeOn() && !appleOn && who) {
       const deps = codeDeps();
       const r = deps ? await requestDeletionCode(deps, who) : ({ kind: "not_supported" } as const);
-      if (r.kind === "sent") { setCodeStep({ email: session.status === "signed-in" ? session.session.user.email ?? null : null }); return; }
+      if (r.kind === "sent") { setCodeStep({ email: session.status === "signed-in" ? session.session.user.email ?? null : null, expiresAt: r.expiresAt, retryAfterS: r.retryAfterS }); return; }
       if (r.kind === "refused") { setProblem(r.message); return; }
       if (r.kind === "aborted") return;
       // not_supported: the server has no deletion-code routes yet → the existing flow, unchanged
@@ -173,7 +173,7 @@ export function DeleteAccount() {
   return (
     <View style={styles.card} testID="delete-account">
       {codeStep && who && codeDeps() ? (
-        <DeletionCodeStep userId={who} email={codeStep.email} deps={codeDeps()!} onOutcome={(o) => { void codeOutcome(o); }}
+        <DeletionCodeStep userId={who} email={codeStep.email} expiresAt={codeStep.expiresAt} retryAfterS={codeStep.retryAfterS} deps={codeDeps()!} onOutcome={(o) => { void codeOutcome(o); }}
           onCancel={() => { setCodeStep(null); setProblem(null); }} />
       ) : codeFor ? (
         <>
