@@ -57,5 +57,16 @@ C4a=$(as "$X" "select count(*) from conversation_messages('$G', null, null, 50)"
 C4b=$($PSQL -X -At -q -d $T -c "set role anon" -c "select count(*) from conversation_messages('$G', null, null, 50)" 2>&1 | tail -1)
 ok "C4 same shape; outsider no_access; anonymous refused" "$( [ "$SIG0" = "$SIG1" ] && echo "$C4a" | grep -q no_access && echo "$C4b" | grep -q 'permission denied' && echo yes)" "$SIG0 | $C4a | $C4b"
 ok "C5 mark_conversation_read and conversation_access unchanged" "$( [ -n "$BEFORE" ] && [ "$BEFORE" = "$AFTER" ] && echo yes)" "$BEFORE $AFTER"
+# K (24 Dec, the Koura message): what happens when the author leaves the game BEFORE deleting. Read only on staging
+# was impossible; reproduced here. K1: after leaving, the author can no longer open the game's chat (so the app shows no
+# message to long-press); K2: the message stays live for the members and for anyone who joins later; K3: the server
+# itself would still delete it if asked by its author (delete_match_message checks authorship only, 0042).
+MK=$(db "insert into match_messages (match_id, profile_id, body) values ('$G', '$A', 'from alice, before leaving') returning id")
+as "$A" "select leave_match('$G')" >/dev/null
+K1=$(as "$A" "select count(*) from conversation_messages('$G', null, null, 50)" | tail -1)
+K2=$(as "$N" "select count(*) from conversation_messages('$G', null, null, 50) where id = '$MK' and body <> ''" | tail -1)
+K3=$(as "$A" "select delete_match_message('$MK')" ; db "select (deleted_at is not null)::text from match_messages where id = '$MK'")
+ok "K the author left first: chat closed to them (K1), message still live for members (K2), the server still deletes on the author's own call (K3)" \
+  "$(echo "$K1" | grep -qiE 'no_access|not_member|not_found|forbidden|denied|^0$' && [ "$K2" = 1 ] && echo "$K3" | grep -q true && echo yes)" "K1=$K1 | K2=$K2 | K3=$K3"
 echo "chat deleted author 0171 (draft): $pass passed, $fail failed"
 [ $fail = 0 ]
