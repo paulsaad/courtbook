@@ -13,8 +13,13 @@ No new AAB. Nothing in this page is sent, submitted or promoted without Paul's G
 | Resend usage checked | **DONE** (Paul) |
 | Staging e-mail limit | **DONE: 30 an hour already set. Do not change it** (Paul) |
 | Photo upload on c6.1 (A17 and iPhone 11) | **DONE** (S8, T8a) |
-| Staging data operations (E3a, E2, E3b, E4, E5, E6) | **in progress with Main.** E4 is being repeated after Paul's cleanup of both test games |
-| Phone checks S2, S9, S10, R1 (steps 1–3 and 5 below) | outstanding |
+| Staging data operations (E3a, E2, E3b, E4, E5, E6) | **DONE** (Main, 24 Dec 20:15–22:16Z): refresh verify 14/14; 6 test clubs, 260 walk-ins to 6 Jan, 36 open games; reviewer account and demo club OK; photo uploads ON |
+| Exposure audit E4 (51675617052) | **DONE with one accepted exception** (Paul): 1 test message by Paul's account in the Koura Tennis Courts (test) game of Fri 25 Dec 19:00. No further cleanup |
+| S2 no notification question | **verified in code** (c6.1 `1fd2cae6`): the closed-test channel turns push off (`lib/push/switch.ts`), and the only prompt paths (`lib/push/prompt.ts`, `app/notifications.tsx`) return before asking. Target API 36: Android never asks by itself |
+| S9 legal links | **verified in code**: `lib/legal.ts` opens `https://matchslot.app/privacy` and `/delete-account`, live since 22 Dec 13:44Z |
+| S10 still signed in after reopening | **verified in use**: the c6.1 update only starts after a full close and reopen, and Paul then uploaded photos while signed in |
+| R1 reviewer sign-in in the closed-test app | **outstanding: the one phone check left (about 2 minutes, below)** |
+| External Google sign-in (an account outside the project) | **first-tester check** (WS3a): the consent screen being In production doesn't prove it; the first two testers prove it before the other 13 are invited |
 | Play Console: App content, Store listing (2 screenshots), App access, tester list, `GO PROMOTE closedtest c6` | outstanding (WS2) |
 | 99tests: opt-in link, form link, handout | outstanding, after the promotion |
 | c6.1 / `release/closedtest` `1fd2cae6` | frozen |
@@ -44,13 +49,13 @@ No new AAB. Nothing in this page is sent, submitted or promoted without Paul's G
 | T2–T7, T9 | iPhone: no prompt, test clubs, Apple and Google sign-in, reserve and cancel, chat, reopen | not run | **mandatory before wider iOS testing** |
 | T8b, P1, P6 | iPhone HEIC and camera; app sent to the background mid-upload | not run | **mandatory before wider iOS testing** |
 
-### Paul's next phone session (Galaxy A17, about 8 minutes; step 4 removed: the consent screen is In production)
-1. **Fully close MatchSlot** (recent apps → swipe it away). Open it. **Wait one minute.** You should see **no** notification question. *(S2)*
-2. **Profile** → scroll down → **About this app**: **Code: Update**, Update `01a2a4ff-c3ff…`. Close MatchSlot fully again and reopen: you are **still signed in**, and your photo is still there. *(S10)*
-3. **Profile** → bottom links → **Privacy policy**: the page opens at matchslot.app, dated 22 December 2026. Back. **Deleting your account**: the same. *(S9)*
-4. **Reviewer check:** **Sign in** → the reviewer password link → reviewer e-mail and the password you keep. You should see the **Cedars Sports Club (demo)** club entry. Then **Profile → Sign out**. *(R1)*
+### Paul's one remaining phone check (Galaxy A17, about 2 minutes): R1
+1. MatchSlot → **Profile** → **Sign out** (if signed in).
+2. **Sign in** → the password sign-in link at the bottom → reviewer e-mail `matchslot.contact+demo-reviewer@gmail.com` and the password you keep.
+3. You should land signed in; **Profile** shows the club entry **Cedars Sports Club (demo)**.
+4. **Profile → Sign out.** Sign back in with your own account if you want.
 
-If any step fails, write down the step number and what you saw; nothing else is needed.
+If it fails, write down what you saw: Google's reviewer would hit the same, so the promotion waits.
 
 ---
 
@@ -89,6 +94,11 @@ If any step fails, write down the step number and what you saw; nothing else is 
    - **Save**.
 3. **Data safety**: open it and check the "Delete account URL" field shows `https://matchslot.app/delete-account`. Do not change other answers.
 
+**B2. Store listing (Grow → Store presence → Main store listing)**: name `MatchSlot: Book Courts & Play`; short description `Book courts, find players and coaches in Lebanon, and run your club or lessons.`; full description STORE-091 §4; icon `docs/release/090-expanded/play/MatchSlot_Play_Icon_512.png`; feature graphic `docs/release/090-expanded/play/MatchSlot_Play_Feature_1024x500.png`; category Sports; contact `matchslot.contact@gmail.com`.
+- **Screenshots: 2 minimum (up to 8)**, PNG or JPEG, from the closed-test app on the A17 (1080×2340 fits Play's rules: sides 320–3840 px, at most 2.3:1). Take them with the volume-down + power buttons on: **Courts** (the "(test)" clubs) and a **club's day** with free times. Before uploading, check each: no real person's name or photo, no notifications in the status bar, nothing cut off.
+
+**B3. Pre-launch report** (Test and release → Testing → Pre-launch report → Settings): leave it on, **without** sign-in credentials, so Google's robot stays signed out and creates nothing on staging.
+
 **C. Promote versionCode 2 (only after your GO "GO PROMOTE closedtest c6")**
 1. **Test and release → Testing → Closed testing** → **Create track** (if none) → name `99tests`.
 2. Track `99tests` → **Testers** tab → **Create email list** → name `99tests` → paste the 15 e-mails, one per line → **Save** → tick the list → **Feedback URL or email**: `matchslot.contact@gmail.com` → **Save**.
@@ -104,6 +114,13 @@ If any step fails, write down the step number and what you saw; nothing else is 
 2. Give the link to the 99tests coordinator with the handout (WS3) and the form link (WS4).
 
 ---
+
+### What only Paul provides (nothing else is needed from him for the submission)
+1. R1: the 2-minute reviewer sign-in check above.
+2. Two screenshots (B2) and the Store listing / App content check (B, B2). The reviewer password goes only into App access.
+3. The 15 testers' Google e-mails, from 99tests (C2).
+4. **`GO PROMOTE closedtest c6`**: steps C1–C7. Nothing is uploaded; versionCode 2 is taken from the library.
+5. After Google approves: the opt-in link and the form link to 99tests with the handout, inviting T01 and T02 first (WS3a).
 
 ## WS3. Tester handout (final text; send one copy per tester)
 
@@ -154,6 +171,15 @@ admin accounts are never given to testers.
 
 ---
 
+## WS3a. First-tester sign-in check (external Google accounts)
+The consent screen is In production. That makes outside sign-in expected, not proven. So:
+1. After the opt-in link exists, the 99tests coordinator invites **T01 and T02 only**, with the handout.
+2. Each installs, opens MatchSlot twice (update), and signs in with **Continue with Google**. They report through the form, area "Sign-in", title `First sign-in OK` or the message they saw.
+3. **Both reach the home screen → invite T03–T15.**
+   **Either fails →** stop inviting. The two testers can use **Email me a code** meanwhile (limit 30 an hour, already set). Main and Aux look at the failure before anyone else is invited.
+
+No real-person data is involved: the check uses the testers' own accounts, and nothing else is collected.
+
 ## WS4. Bug-report form (Google Form)
 
 ### Setup (Paul, forms.google.com, about 10 minutes)
@@ -198,6 +224,8 @@ Introduction (paste into the form description):
 | 13 | Club, game or coach involved | Short answer | no | test names only |
 | 14 | Connection | Multiple choice | no | Wi-Fi; Mobile data; Changed during the steps; Don't know |
 | 15 | Screenshot or screen recording | File upload (max 3 files, 10 MB, images and video) | no | hint: "No personal data, codes or notifications" |
+
+**Note on question 15:** a Google Forms file-upload question makes every respondent sign in to Google, and Google adds the respondent's Google name to each uploaded file's name in your Drive. If you'd rather not receive testers' names, delete question 15 and add to question 9: "Send screenshots to the 99tests coordinator, not here." Either choice works; nothing else changes.
 | 16 | Did you also report it in the app (Help & Feedback)? | Multiple choice | no | Yes; No |
 | 17 | I confirm my report contains no password, sign-in code or personal data | Checkbox | **yes** | |
 
