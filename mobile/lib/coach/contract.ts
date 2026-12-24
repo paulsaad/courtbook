@@ -54,6 +54,8 @@ export type HourRule = { weekday: number; start: string; end: string };   // wee
 
 /** Refusals in the coach's words (the website's, src/lib/types.ts on #516); never the database's text. */
 export const WORDS: Record<string, string> = {
+  // Main 0173 (dev/101-lesson-place-active 4787af0f): a hidden or retired club refuses lessons and requests
+  place_unavailable: "This club isn't taking lessons right now. Choose another place.",
   coach_sports_required: "Choose at least one sport.",
   coach_sport_unknown: "That sport is not in the list.",
   coach_levels_required: "Choose the levels you coach.",

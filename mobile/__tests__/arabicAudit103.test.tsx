@@ -121,3 +121,14 @@ describe("A8 count lines (reports day rows, Overview no-shows, customer search)"
     expect(trParts(["21 Dec", "3 played", null, "2 cancelled"])).toBe("21 Dec · 3 played · 2 cancelled");
   });
 });
+
+describe("Main 0173: place_unavailable has words (lesson requests and lessons)", () => {
+  it("both word maps, and Arabic", () => {
+    const { REQUEST_WORDS } = require("../lib/coach/requests");
+    const { WORDS } = require("../lib/coach/contract");
+    expect(REQUEST_WORDS.place_unavailable).toBe("This club isn't taking lessons right now. Choose another place.");
+    expect(WORDS.place_unavailable).toBe(REQUEST_WORDS.place_unavailable);
+    const { tr } = inLanguage("ar", () => require("../lib/i18n"));
+    expect(tr(REQUEST_WORDS.place_unavailable)).not.toMatch(LATIN_WORD);
+  });
+});
