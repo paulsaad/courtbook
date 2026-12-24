@@ -27,5 +27,6 @@ describe("CR-3 refusals on the website (coach workspace, client linking, simulta
     expect(friendlyError("client_time_taken")).toBe(word("client_time_taken"));
     expect(friendlyError("link_time_taken")).toBe(word("link_time_taken"));
     expect(friendlyError("deadlock detected")).toBe(word("try_again"));
+    expect(friendlyError("place_unavailable")).toBe(word("place_unavailable"));   // 0173
   });
 });

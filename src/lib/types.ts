@@ -267,6 +267,8 @@ export const ERRORS: Record<string, string> = {
   coach_blocked: "Your coach profile is blocked. Contact MatchSlot.",
   not_a_coach: "Only an approved coach can do this.",
   lesson_overlap: "This time overlaps another of your lessons.",
+  // 0173: a new or moved lesson at a hidden or retired club (the same words as the app, coachingWords.test)
+  place_unavailable: "This club isn't taking lessons right now. Choose another place.",
   lesson_full: "This lesson is full.",
   lesson_in_past: "A lesson can't start in the past.",
   lesson_past: "This lesson is over: only attendance and payments can change.",

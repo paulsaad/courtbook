@@ -13,7 +13,7 @@ const H = 3_600_000;
 describe("lesson requests (0163, development): words", () => {
   it("every server refusal code has words, and the longest code wins (request_limit_coach is not request_limit)", () => {
     for (const code of ["request_limit_coach", "request_limit", "availability_changed", "lesson_overlap", "request_expired", "slow_down", "not_a_coach", "coach_time_taken",
-      "request_duplicate", "request_not_pending", "stale_request", "group_not_requestable", "request_in_past", "own_coach", "coach_not_listed", "blocked"]) {
+      "request_duplicate", "request_not_pending", "stale_request", "group_not_requestable", "request_in_past", "own_coach", "coach_not_listed", "blocked", "place_unavailable"]) {
       const r = requestRefusal({ message: code });
       expect(r.code).toBe(code);
       expect(r.text).not.toMatch(/didn't work/);

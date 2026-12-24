@@ -42,6 +42,8 @@ export const REQUEST_WORDS: Record<string, string> = {
   request_not_pending: "This request was already answered or closed. Pull down to reload.",
   stale_request: "This request changed in the meantime. Pull down to reload.",
   coach_not_listed: "This coach is not taking requests right now.",
+  // 0173 (Main, dev/101-lesson-place-active): a hidden or retired club refuses requests; the same words as the app
+  place_unavailable: "This club isn't taking lessons right now. Choose another place.",
   own_coach: "You can't request a lesson from yourself.",
   request_in_past: "Choose a time at least 30 minutes from now and within the next 4 weeks.",
   bad_note: `Keep the note under ${NOTE_MAX} characters.`,
