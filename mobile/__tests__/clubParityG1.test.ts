@@ -18,7 +18,10 @@ describe("who is offered it", () => {
   it("checked in and not ended: manager and owner get the reasoned cancellation; a receptionist is asked to call one", () => {
     for (const r of ["manager", "owner"]) expect(cancelOffer(false, AT, r)).toEqual({ kind: "after_arrival" });
     expect(cancelOffer(false, AT, "receptionist")).toMatchObject({ kind: "checked_in", note: expect.stringMatching(/Ask a manager or the owner/) });
-    expect(cancelOffer(true, AT, "owner")).toEqual({ kind: "none" });
+    // parity with the website (24 Dec): after the end, a checked-in booking is still offered the reasoned cancellation
+    expect(cancelOffer(true, AT, "owner")).toEqual({ kind: "after_arrival" });
+    expect(cancelOffer(true, AT, "receptionist")).toMatchObject({ kind: "checked_in" });
+    expect(cancelOffer(true, null, "owner")).toEqual({ kind: "none" });
     expect(cancelOffer(false, null, "manager")).toEqual({ kind: "ordinary" });
   });
   it("the reasons are the database's codes, in the website's order and words", () => {
@@ -109,11 +112,13 @@ describe("the screen", () => {
     expect(src).toMatch(/confirm\("Cancel after check-in\?",[\s\S]{0,200}owes nothing, and anything they paid is owed back[\s\S]{0,80}This can't be undone\./);
     expect(src).toMatch(/label="Confirm cancellation" disabled=\{!arrivedReason\}/);
   });
-  it("offered only for kind 'after_arrival', inside the booking-actions block, and only to a confirmed (live) booking", () => {
+  it("offered only for kind 'after_arrival', inside the booking-actions block, only to a confirmed (live) booking, with no end condition of its own", () => {
     const src = screenSrc();
     for (const m of src.matchAll(/\{([^{}]*?)\? <Button variant="danger" label=\{arrivedCancel/g)) expect(m[1]).toMatch(/cancelRule\.kind === "after_arrival"/);
     const block = src.split('{live && offers(club.rank, "booking_actions") ? (')[1].split(") : null}\n      {ci.undoNoShow")[0];
     expect(block).toContain('testID="desk-cancel-arrived"');
+    const line = block.split("\n").find((l) => l.includes('testID="desk-cancel-arrived"'))!;
+    expect(line).not.toMatch(/ended/);
   });
 });
 

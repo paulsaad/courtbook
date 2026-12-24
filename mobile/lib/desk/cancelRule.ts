@@ -9,8 +9,10 @@
 export type CancelOffer = { kind: "ordinary" } | { kind: "after_arrival" } | { kind: "checked_in"; note: string } | { kind: "none" };
 
 export function cancelOffer(ended: boolean, arrivedAt: string | null | undefined, rank: string): CancelOffer {
-  if (ended) return { kind: "none" };
-  if (!arrivedAt) return { kind: "ordinary" };
+  // Checked in: offered also after the end, as on the website (DayCalendar: `checkedIn` has no end condition) and as the
+  // server allows (0142 checks status and check-in only) — "Checked in by mistake" is often found after the session.
+  // Not checked in and ended: nothing, as before (the app's own rule for the ordinary cancellation; no-show applies).
+  if (!arrivedAt) return ended ? { kind: "none" } : { kind: "ordinary" };
   if (rank === "owner" || rank === "manager") return { kind: "after_arrival" };
   return { kind: "checked_in", note: "Checked in, so it can't be cancelled here. Ask a manager or the owner: they can cancel it with a reason." };
 }
