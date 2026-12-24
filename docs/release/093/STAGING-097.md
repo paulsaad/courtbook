@@ -296,10 +296,10 @@ Supersedes §9's ref. Nothing built; every paid or hosted step waits for Paul's 
 Candidate **frozen at `a9737e4b`**. The builds come from Main's stage-record commit on top of it: the record line only, revdiff = record.
 
 **Procedure. Every step waits for the one before it.**
-1. **Main's independent acceptance** of `a9737e4b`: Database checks plus a review of the merges. Requested on #517 (8047331255).
+1. **Main's independent acceptance** of `a9737e4b`: **ACCEPTED** (Main, 25 Dec handover; Database checks 51679023376, all 5 green).
 2. **Paul `GO int a9737e4b`.** Main fast-forwards int (ancestor `a7cc723e` → `a9737e4b`, no force).
 3. **Fresh attestation.** All six staging operations are done (newest run 51676538425). Main starts `stage_attest` from int at `a9737e4b`; Paul approves the gate. It must stay the newest staging-db run until the builds.
-4. **Paul's GO for the stage-record commit.** Main sets `staging_attested_run_id` and moves int to that commit, called **B** below.
+4. **Paul `GO stage-record`.** Main commits `staging_attested_run_id` and moves int to that commit in one step. That commit is called **B** below.
 5. **Free checks.** Aux posts the two run IDs on #517 first, then dispatches `mobile-build.yml --ref int/pilot-26nov-staging -f app=staging -f checks_only=true`, once with `platform=android` and once with `platform=ios`. Paul approves each `eas` gate. Expect:
    - stage PROVEN, naming the step 3 run;
    - the credentials check passes with the staging keystore (the live upload key is refused for staging);
