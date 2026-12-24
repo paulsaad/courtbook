@@ -18,9 +18,12 @@ import {
  * Single flight: while a close or a resend is running, both buttons are disabled; a second tap does nothing.
  * Left (unmounted) mid-request: answers are ignored, except a close's own outcome, which the parent always receives.
  */
-export function DeletionCodeStep({ userId, email, deps, onOutcome, onCancel, now = () => Date.now() }: {
+export function DeletionCodeStep({ userId, email, deps, onOutcome, onCancel, now = () => Date.now(), expiresAt = null, retryAfterS = null }: {
   userId: string;
   email: string | null;
+  /** From the server's answer when it gives them (lib/deletionCode.ts timing); else the app's defaults. */
+  expiresAt?: number | null;
+  retryAfterS?: number | null;
   deps: CodeDeps;
   /** Every close outcome, including "unknown" (the parent re-reads the account's state) and "closed". */
   onOutcome: (o: CloseOutcome) => void;
@@ -30,6 +33,8 @@ export function DeletionCodeStep({ userId, email, deps, onOutcome, onCancel, now
 }) {
   const [code, setCode] = useState("");
   const [sentAt, setSentAt] = useState(() => now());
+  const [lifeS, setLifeS] = useState(() => (expiresAt ? Math.round((expiresAt - now()) / 1000) : CODE_LIFETIME_S));
+  const [waitS, setWaitS] = useState(() => retryAfterS ?? RESEND_AFTER_S);
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState<"close" | "resend" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -42,9 +47,9 @@ export function DeletionCodeStep({ userId, email, deps, onOutcome, onCancel, now
   void tick;
 
   const age = Math.floor((now() - sentAt) / 1000);
-  const left = CODE_LIFETIME_S - age;
+  const left = lifeS - age;
   const expired = left <= 0;
-  const waitResend = Math.max(0, RESEND_AFTER_S - age);
+  const waitResend = Math.max(0, waitS - age);
 
   const confirm = async () => {
     if (running.current || expired || needNew) return;
@@ -64,7 +69,11 @@ export function DeletionCodeStep({ userId, email, deps, onOutcome, onCancel, now
     try {
       const r = await requestDeletionCode(deps, userId, () => alive.current);
       if (!alive.current || r.kind === "aborted") return;
-      if (r.kind === "sent") { setSentAt(now()); setNeedNew(false); setCode(""); setInfo(T.resent); }
+      if (r.kind === "sent") {
+        const t = now();
+        setSentAt(t); setLifeS(r.expiresAt ? Math.round((r.expiresAt - t) / 1000) : CODE_LIFETIME_S); setWaitS(r.retryAfterS ?? RESEND_AFTER_S);
+        setNeedNew(false); setCode(""); setInfo(T.resent);
+      }
       else if (r.kind === "refused") setProblem(r.message);
       else setProblem(T.unavailable);
     } finally { running.current = false; if (alive.current) setBusy(null); }
