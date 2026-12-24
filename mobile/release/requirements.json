@@ -376,6 +376,8 @@
       "decline_reschedule",
       "delete_match_message",
       "desk_bookings",
+      "desk_cancelled_bookings",
+      "club_setup_preview",
       "desk_day_version",
       "desk_marks",
       "desk_payment_states",

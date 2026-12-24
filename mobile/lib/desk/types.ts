@@ -47,6 +47,12 @@ export type DeskBooking = {
   cancelled_at: string | null;
 };
 
+/** A cancelled booking as desk_cancelled_bookings (0125) returns it: any staff of the club; no phone, no money. */
+export type CancelledRow = { id: string; court_id: string; guest_name: string | null; start_at: string; end_at: string; cancelled_at: string | null };
+
+/** club_setup_preview (0138, manager and owner): per day and active court, what players would be offered next. */
+export type PreviewRow = { day: string | null; court_id: string | null; court: string | null; free_starts: number; first_start: string | null; first_price: number | null; problem: string | null };
+
 /** A court closure (staff_block, 0076) as the calendar reads it. */
 export type DeskBlock = { id: string; court_id: string; start_at: string; end_at: string; reason: string | null };
 

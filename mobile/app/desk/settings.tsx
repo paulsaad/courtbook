@@ -17,6 +17,7 @@ import { publishClub, type Done } from "../../lib/desk/manage";
 import type { RpcClient } from "../../lib/desk/source";
 import { supabase } from "../../lib/supabase";
 import { ownerNotice, onboardingLines, setupStatus, setupSummary, websiteFor } from "../../lib/desk/setup";
+import { PlayerPreview } from "../../components/desk/PlayerPreview";
 import { useSportName } from "../../lib/sportNames";
 import { space } from "../../lib/theme";
 
@@ -35,6 +36,8 @@ function Settings() {
   const [showRec, setShowRec] = useState(false);
   // WS11: the club's onboarding as the server derives it (draft 0153); approval and publication are MatchSlot's
   const onb = useQuery({ queryKey: deskKey(d, "onboarding"), enabled: manager, queryFn: () => d.source.onboarding(club.club_id) });
+  // WS11: what players will be offered (club_setup_preview, manager and owner, as the website), before and after publication
+  const pv = useQuery({ queryKey: deskKey(d, "setup-preview"), enabled: manager, queryFn: () => d.source.setupPreview(club.club_id) });
   if (info.isLoading) return <Loading />;
   if (info.data?.kind !== "ok") return <ClubReadFailed read={info.data} onRetry={() => info.refetch()} />;
   const { club: c, courts } = info.data.value;
@@ -84,6 +87,7 @@ function Settings() {
                   {web ? <Button variant="quiet" label="Open club setup on the website" onPress={() => void Linking.openURL(web)} testID="setup-website" /> : null}
                 </Card>
                 {(() => { const n = ownerNotice(onb.data.value); return n ? <NotYet title={n.title} body={n.body} /> : null; })()}
+                <PlayerPreview read={pv.data} loading={pv.isLoading} tz={c.timezone} />
                 {sm.missing.length ? <Card style={{ padding: 0 }}>{sm.missing.map(row)}</Card> : null}
                 {sm.recommended.length ? (showRec ? <><Text variant="label">Recommended</Text><Card style={{ padding: 0 }}>{sm.recommended.map(row)}</Card></>
                   : <Button variant="quiet" label={`Show ${sm.recommended.length} recommended item${sm.recommended.length > 1 ? "s" : ""}`} onPress={() => setShowRec(true)} />) : null}
@@ -151,3 +155,4 @@ function Publish({ state, missing, onDone }: { state: string; missing: number; o
 }
 
 export default requireClub(Settings);
+

@@ -94,7 +94,7 @@ export const API_SEGMENTS = new Set([
   // 18 Dec: coaching tables read through RLS (Main's s12, 0159)
   "coaches", "coach_offerings", "coach_qualifications", "coach_clients", "coach_clubs", "lessons", "lesson_participants", "availability_rules", "availability_exceptions",
   // 0.9.0 club workspace: the desk table read and the website's desk functions (lib/desk/source.ts), and Main's new ones
-  "blocks", "block_series", "club_staff", "desk_bookings", "club_booking_contacts", "club_courts_free_now", "staff_book_req",
+  "blocks", "block_series", "club_staff", "desk_bookings", "desk_cancelled_bookings", "club_setup_preview", "club_booking_contacts", "club_courts_free_now", "staff_book_req",
   "desk_request_outcome", "desk_withdraw_request", "club_cancel_booking", "mark_no_show", "quote_move", "move_booking_priced",
   "desk_payment_states", "staff_block", "club_recent_guests",
   // Main's 0.9.0 club contract (drafts 0140–0142, docs/club/090/CONTRACTS.md)

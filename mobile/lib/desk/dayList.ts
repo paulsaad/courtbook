@@ -1,5 +1,5 @@
 import { bookingState, stateText } from "./states";
-import type { DeskBooking, DeskMark, MoneyRow } from "./types";
+import type { CancelledRow, DeskBooking, DeskMark, MoneyRow } from "./types";
 
 /**
  * Pilot review item 5 (11 Dec): the day list grouped by what reception does next. Pure, so it is tested without
@@ -37,4 +37,13 @@ export function dayLines(bookings: DeskBooking[], marks: Map<string, DeskMark>, 
     out[section].push({ b, section, arrival: notArrived ? "… not arrived yet" : stateText(st), arrivalUrgent: notArrived, pay: b.status === "cancelled" ? "" : payWords(m, moneyState), who, app: !!b.player_id });
   }
   return out;
+}
+
+/** The List's rows: the active bookings, plus the cancelled ones not already among them (status "cancelled"; no money, no phone). */
+export function mergeCancelled(active: DeskBooking[], cancelled: CancelledRow[]): DeskBooking[] {
+  const seen = new Set(active.map((b) => b.id));
+  return [...active, ...cancelled.filter((r) => !seen.has(r.id)).map((r): DeskBooking => ({
+    id: r.id, court_id: r.court_id, player_id: null, guest_name: r.guest_name, guest_phone: null, start_at: r.start_at, end_at: r.end_at,
+    status: "cancelled", source: "", price_usd: null, fee_usd: null, hold_expires_at: null, cancelled_at: r.cancelled_at,
+  } as DeskBooking))];
 }

@@ -282,6 +282,18 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
     reset() { s = build(now()); marks.clear(); },
     async memberships() { return ok(memberships); },
     async club(id) { return member(id) && s.clubs[id] ? ok(s.clubs[id]) : fail("not_found"); },
+    async setupPreview(id) {
+      if (!member(id) || !s.clubs[id]) return fail("forbidden");
+      const day = new Date(Date.now() + DAY_MS).toISOString().slice(0, 10);
+      return ok(s.clubs[id].courts.slice(0, 3).map((k, i) => ({ day, court_id: k.id, court: k.name, free_starts: 6 - i, first_start: new Date(Date.now() + DAY_MS + 3_600_000).toISOString(), first_price: 20 + i * 5, problem: null })));
+    },
+    async cancelledDay(id, from, to) {
+      if (!member(id) || !s.clubs[id]) return fail("forbidden");
+      const courts = new Set(s.clubs[id].courts.map((c) => c.id));
+      const a = Date.parse(from), b = Date.parse(to);
+      return ok(s.bookings.filter((x) => x.status === "cancelled" && courts.has(x.court_id) && Date.parse(x.start_at) < b && Date.parse(x.end_at) > a)
+        .map((x) => ({ id: x.id, court_id: x.court_id, guest_name: x.guest_name, start_at: x.start_at, end_at: x.end_at, cancelled_at: x.cancelled_at })));
+    },
     async day(id, from, to) {
       if (!member(id) || !s.clubs[id]) return fail("forbidden");
       const courts = new Set(s.clubs[id].courts.map((c) => c.id));

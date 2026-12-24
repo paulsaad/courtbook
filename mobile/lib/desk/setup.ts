@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import * as Application from "expo-application";
 import { API_ORIGIN } from "../apiOrigins";
 import { variantFromAppId } from "../variant";
@@ -102,4 +103,29 @@ export function setupStatus(state: string, missing: number, done: number): Setup
     ? `Players can see this club, but ${missing === 1 ? "a required item is" : `${missing} required items are`} missing. Fix ${missing === 1 ? "it" : "them"} below: until then the club cannot be published again if it is hidden.`
     : null;
   return { visible, approval, setup, warning };
+}
+
+/**
+ * WS11 (24 Dec): "What players will be offered", as the website's setup page (club_setup_preview, 0138): the server's
+ * own reading of the next 3 days, so the staff see exactly what a player would be offered once the club is visible.
+ * Unpublished data never reaches players: the function is manager and owner only, and nothing here is public.
+ */
+export const PREVIEW_PROBLEM: Record<string, string> = {
+  no_price_rule: "a start time has no price",
+  too_long: "the booking length is longer than the opening hours allow",
+  bad_range: "the opening hours are not valid",
+  court_not_found: "a court is missing",
+  club_not_found: "the club is missing",
+};
+export type PreviewSummary =
+  | { kind: "problem"; text: string }
+  | { kind: "none" }
+  | { kind: "ok"; total: number; rows: { day: string; court: string; free: number; first: string | null; price: number | null }[] };
+export function previewSummary(rows: import("./types").PreviewRow[]): PreviewSummary {
+  const p = rows.find((r) => r.problem);
+  // the reason is translated on its own first: as a gap, a six-word English phrase is (rightly) never filled
+  if (p) return { kind: "problem", text: `Not bookable yet: ${tr(PREVIEW_PROBLEM[p.problem!] ?? "a setting needs attention")}.` };
+  const ok = rows.filter((r) => r.free_starts > 0 && r.first_price != null && r.day && r.court);
+  if (!ok.length) return { kind: "none" };
+  return { kind: "ok", total: ok.reduce((a, r) => a + r.free_starts, 0), rows: ok.slice(0, 9).map((r) => ({ day: r.day!, court: r.court!, free: r.free_starts, first: r.first_start, price: r.first_price })) };
 }
