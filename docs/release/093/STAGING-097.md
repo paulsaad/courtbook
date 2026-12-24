@@ -214,3 +214,52 @@ These fingerprints differ from builds 4/5 (`858f6a5a` / `36abc53a`) and from c6 
   - **Profile tab avatar (new):** no photo → person icon; add a photo → after approval it appears in the tab (selected: emerald ring). Remove it → icon at once. Sign out → icon. Sign in as another account → never the previous face.
   - **Photos:** P1–P7 of C61-OTA.md, on the staging app.
   - **Club management and coaching:** the §6 coaching rows, and the club workspace (calendar, walk-in, cancellation, money).
+
+## 9. Combined candidate and the OTA question (Aux, 24 Dec): **new builds are required**
+**Candidate:** `prep/102-combined` = **`52daed1c`**. It contains:
+- Aux `e5136f35`: Arabic audit A1–A8, the Profile-tab avatar, the photo fix and suite, `place_unavailable` words;
+- Main's W16 website line `2499f3a9`: published legal text, Arabic tablet and desktop, notices live region;
+- int `ad7b8b25` (R15 staging=0165).
+
+`mobile/` = `e5136f35`.
+
+**CI on `52daed1c`:** Mobile 51546897795 ✓, Website 51546897717 ✓; Database checks requested from Main. Locally: jest 4552/0, tsc 0, check:shared ok, LOCAL_DB 87/87.
+(The earlier failure on `32cc9484`, Website 51470167436, was `lessonRequests.test` "the website's words are the app's": `place_unavailable` existed in the app only. Fixed on both sides in `870bd09e`; the parity tests were made stricter, not weaker. Main ACCEPTED it.)
+
+### Can a staging update reach the installed staging apps instead of new builds? No.
+| | Installed staging builds 4/5 | Candidate `52daed1c` (staging) |
+|---|---|---|
+| Android fingerprint | `858f6a5a` | **`d8e9b5fe`** |
+| iOS fingerprint | `36abc53a` | **`166227eb`** |
+| Native modules since builds 4/5 (§4a) | — | `expo-localization` (new native module), the RTL setting (`supportsRtl`), the camera permission and plugin, iOS Arabic permission texts, the privacy manifest entries |
+
+- The fingerprint is a hash of the native project (modules, plugins, permissions, app config). It differs here because real native changes were added (listed above), not only because of a hash rule.
+- An update with a different fingerprint would run JS that calls a native module (`expo-localization`) the installed binary doesn't contain. That would be a crash at start, which is exactly why `mobile-update.yml` refuses to publish unless a finished build with the same fingerprint exists on the same channel.
+- **Proof without a hash argument:** a free `mobile-update` check run (`app=staging`, `approved_builds=<builds 4/5 IDs>`) would stop at step "The update matches the approved, installed builds" with "no matching build". It can be run on request, with Paul's approval of the `eas` gate, costing no credit.
+
+### Neither a staging update nor a staging build can touch the closed test
+- **Different app:** staging is `app.matchslot.mobile.staging`; the closed test is `app.matchslot.mobile`. They are installed side by side; a build of one can't replace the other.
+- **Different channel:** `staging` vs `closedtest`. `mobile-update.yml` publishes `app=closedtest` only from `release/closedtest` (B′ rule), and that branch is unchanged at `1fd2cae6`.
+- **Different fingerprint:** the candidate under the closed-test profile is Android `461f3fbb` / iOS `1b6036d3`, not c6's `d86296ce` / `25230d0e`. So even a mistaken closed-test publish from this tree is refused by the fingerprint step.
+
+### Builds 6/7: evidence and order (each paid step on Paul's GO)
+| Item | Value |
+|---|---|
+| Ref | `prep/102-combined` `52daed1c` (or Main's next re-cut with the same `mobile/` tree) |
+| Runtime | `0.9.0` (appVersion policy) |
+| App / scheme / channel | MatchSlot Staging `app.matchslot.mobile.staging` / `matchslot-staging` / `staging` |
+| EAS profile | `staging`: internal distribution, Android APK, env `development`, `autoIncrement`, remote version source |
+| Expected numbers | Android **versionCode 6**, iOS **buildNumber 7** |
+| Signing | Android: the existing EAS staging keystore (not the live upload key; Main's safeguard refuses the live key on staging). iOS: the existing ad hoc profile with the registered iPhone 11 |
+| Database stage | staging 0165 recorded (R15); **after Main's ct-094 refresh, one fresh `stage_attest` within 24 h before the builds** |
+| Credits | 2 builds (+1 spare) |
+
+1. Main: refresh → audits → **`stage_attest`** (Paul's GOs).
+2. Aux posts the run IDs, then the two **free** checks-only runs: `gh workflow run mobile-build.yml --ref prep/102-combined -f app=staging -f platform=android -f checks_only=true`, and the same with `-f platform=ios`. Paul approves the gates. Expect identity `app.matchslot.mobile.staging` and a database gate PASS.
+3. Paul: **`GO build staging android+ios 52daed1c`**. The same two commands with `checks_only=false`.
+4. Aux verifies the APK and IPA (identity, numbers, signer, channel, runtime, permissions).
+5. **Install:**
+   - **A17:** open the EAS build link on the phone → Download → Install. It installs next to the store MatchSlot.
+   - **iPhone 11:** open the EAS internal link in Safari → Install.
+
+   Then the §6/§8 checks.
