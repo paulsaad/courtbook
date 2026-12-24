@@ -48,7 +48,7 @@ No new AAB. Nothing in this page is sent, submitted or promoted without Paul's G
 1. **Fully close MatchSlot** (recent apps → swipe it away). Open it. **Wait one minute.** You should see **no** notification question. *(S2)*
 2. **Profile** → scroll down → **About this app**: **Code: Update**, Update `01a2a4ff-c3ff…`. Close MatchSlot fully again and reopen: you are **still signed in**, and your photo is still there. *(S10)*
 3. **Profile** → bottom links → **Privacy policy**: the page opens at matchslot.app, dated 22 December 2026. Back. **Deleting your account**: the same. *(S9)*
-5. **Reviewer check:** **Sign in** → the reviewer password link → reviewer e-mail and the password you keep. You should see the **Cedars Sports Club (demo)** club entry. Then **Profile → Sign out**. *(R1)*
+4. **Reviewer check:** **Sign in** → the reviewer password link → reviewer e-mail and the password you keep. You should see the **Cedars Sports Club (demo)** club entry. Then **Profile → Sign out**. *(R1)*
 
 If any step fails, write down the step number and what you saw; nothing else is needed.
 
@@ -77,9 +77,7 @@ If any step fails, write down the step number and what you saw; nothing else is 
 
 ### Exact sequence (Play Console, on a computer)
 
-**A. Before anything else (Google Cloud, 2 minutes)**
-1. Open console.cloud.google.com → choose the MatchSlot project → **Google Auth Platform** → **Audience**.
-2. If it says **Testing**, click **Publish app** → **Confirm**. It should now say **In production**.
+**A. Google Cloud consent screen: DONE (In production, Paul, 24 Dec).**
 
 **B. Check App content (Play Console → MatchSlot → Policy and programs → App content)**
 1. Every row should say **Completed** (green). Open any row that does not.
