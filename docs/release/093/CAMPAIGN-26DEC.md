@@ -4,6 +4,12 @@ Release under test: **versionCode 2 (c6, EAS d4be291c)** on Google Play, running
 `01a2a4ff-c3ff-7a03-822f-2decd8a86dc5`, published 23 Dec 22:22Z; photo upload fixed, confirmed by Paul on both phones).
 No new AAB. Nothing in this page is sent, submitted or promoted without Paul's GO.
 
+**Status 24 Dec evening: FINAL.** Checked against Main's consolidated report of 24 Dec:
+- the handout recommends Google sign-in and says what "Too many requests" means (Main's E-MAIL recommendation: 30 an hour from 26 to 29 Dec, then back to 4);
+- no privileged account, password or other person's data is in the package.
+
+The staging candidate for builds 6/7 (`a9737e4b`) does not change the closed test. The testers' app stays c6 + c6.1. Only the four placeholders are left to fill: `<OPT-IN LINK>`, `<FORM LINK>`, `<CODE>`, `<NN>`.
+
 ---
 
 ## WS1. Acceptance items, classified
