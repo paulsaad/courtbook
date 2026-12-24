@@ -384,7 +384,7 @@ function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extrac
       {!mine && r.first ? (
         <View style={styles.nameRow}>
           {/* WS15: a deleted message of someone else shows no picture of its author (the name is already withheld, 0171) */}
-          <Avatar id={anonymous(m) ? `deleted:${m.id}` : m.profile_id} name={anonymous(m) ? null : m.name} version={m.blocked || anonymous(m) ? null : photo} size={24} />
+          <Avatar id={anonymous(m) ? `#${m.id}` : m.profile_id} name={anonymous(m) ? null : m.name} version={m.blocked || anonymous(m) ? null : photo} size={24} />
           <Text variant="caption" style={styles.name}>{who}</Text>
         </View>
       ) : null}

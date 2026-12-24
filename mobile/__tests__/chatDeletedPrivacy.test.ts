@@ -42,7 +42,7 @@ describe("deleted by someone else (name withheld by the server)", () => {
 describe("the bubble (source checks: the screen file is a route)", () => {
   const src = readFileSync(join(__dirname, "../app/chat/[id].tsx"), "utf8");
   it("no author photo and no author name for an anonymous deleted message", () => {
-    expect(src).toContain("id={anonymous(m) ? `deleted:${m.id}` : m.profile_id} name={anonymous(m) ? null : m.name} version={m.blocked || anonymous(m) ? null : photo}");
+    expect(src).toContain("id={anonymous(m) ? `#${m.id}` : m.profile_id} name={anonymous(m) ? null : m.name} version={m.blocked || anonymous(m) ? null : photo}");
   });
   it("deleted text is never drawn: 'Message deleted' whatever the body", () => {
     expect(src).toContain('const shown = m.deleted ? "Message deleted"');

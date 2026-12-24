@@ -273,7 +273,7 @@ export type ChatRow = { kind: "day"; key: string; label: string } | { kind: "msg
  * sender of its own. The author's own deleted messages still come with their name and stay in their run.
  */
 export function senderKey(m: ChatMessage): string {
-  return m.deleted && m.name == null ? `deleted:${m.id}` : m.profile_id;
+  return m.deleted && m.name == null ? `#${m.id}` : m.profile_id;
 }
 /** True for a deleted message whose author the server no longer names to this reader. */
 export const anonymous = (m: ChatMessage) => m.deleted && m.name == null;
