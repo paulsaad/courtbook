@@ -19,6 +19,10 @@ import { AlertText, PlainText as Text } from "./Text";
 import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
+import { accountStatus } from "../lib/accountClosing";
+import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, type CloseOutcome } from "../lib/deletionCode";
+import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
+import { DeletionCodeStep } from "./DeletionCodeStep";
 
 /**
  * Profile → Delete account (M2, 0086; Apple and Google require deletion inside the app). One confirmation; the account
@@ -49,6 +53,8 @@ export function DeleteAccount() {
   const [codeSent, setCodeSent] = useState(false);          // E7: false when the email code could not be sent
   const [usePassword, setUsePassword] = useState(false);   // E7: the reviewer account confirms with its password
   const [password, setPassword] = useState("");
+  // WS9: the dedicated deletion code (on with EXPO_PUBLIC_DELETION_CODE=1; a server without its routes → the flow above)
+  const [codeStep, setCodeStep] = useState<{ email: string | null } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -103,7 +109,33 @@ export function DeleteAccount() {
     setBusy(true); setProblem(null);
     try { await action(); } catch { setProblem(REAUTH_UNREACHABLE); } finally { setBusy(false); }
   };
+  const codeDeps = () => liveDeletionCodeDeps(async () => { if (who) await markClosing(who); });
+  const codeOutcome = async (o: CloseOutcome) => {
+    if (o.kind === "closed") {
+      setCodeStep(null);
+      if (who && await forgetAccountOnPhone(who)) await clearClosing(who);
+      try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the server already banned and revoked */ }
+      Alert.alert(CLOSED_TITLE, o.handovers ? `${CLOSED_TEXT}\n\n${HANDOVER_TEXT}` : CLOSED_TEXT);
+      return;
+    }
+    if (o.kind === "refused") { if (who) await clearClosing(who); return; }   // nothing changed; the step shows why
+    if (o.kind === "unknown") {
+      setProblem(DELETION_CODE_TEXT.unknown);
+      // interrupted: the account's own state decides (the closing marker stays until it is known)
+      const st = await accountStatus(rpc).catch(() => "unknown" as const);
+      if (st === "closed") await codeOutcome({ kind: "closed", already: true, handovers: 0, appleRevoked: false });
+      else if (st === "open") { if (who) await clearClosing(who); setProblem(CLOSE_FAILED); }
+    }
+  };
   const close = () => step(async () => {
+    if (deletionCodeOn() && !appleOn && who) {
+      const deps = codeDeps();
+      const r = deps ? await requestDeletionCode(deps, who) : ({ kind: "not_supported" } as const);
+      if (r.kind === "sent") { setCodeStep({ email: session.status === "signed-in" ? session.session.user.email ?? null : null }); return; }
+      if (r.kind === "refused") { setProblem(r.message); return; }
+      if (r.kind === "aborted") return;
+      // not_supported: the server has no deletion-code routes yet → the existing flow, unchanged
+    }
     if (who) await markClosing(who);   // gate 5: written before the close is sent; settled at the next start if the app dies
     const deps = appleOn ? nativeAppleDeletionDeps() : null;
     if (deps) await appleDone(await deleteWithApple(deps));
@@ -140,7 +172,10 @@ export function DeleteAccount() {
 
   return (
     <View style={styles.card} testID="delete-account">
-      {codeFor ? (
+      {codeStep && who && codeDeps() ? (
+        <DeletionCodeStep userId={who} email={codeStep.email} deps={codeDeps()!} onOutcome={(o) => { void codeOutcome(o); }}
+          onCancel={() => { setCodeStep(null); setProblem(null); }} />
+      ) : codeFor ? (
         <>
           {codeSent ? (
             <>
