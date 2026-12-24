@@ -49,10 +49,12 @@ if (body.errors) {
 }
 const app = body.data.app.byFullName;
 
-const android = (app.androidAppCredentials ?? [])
+// 24 Dec (Aux's review): every set, INCLUDING one with no keystore yet, decides which set EAS would use; a set with no
+// keystore is never silently skipped (EAS could then create a new key for it).
+const androidAll = (app.androidAppCredentials ?? [])
   .filter((c) => c.applicationIdentifier === bundleId)
-  .flatMap((c) => c.androidAppBuildCredentialsList)
-  .filter((b) => b.androidKeystore);
+  .flatMap((c) => c.androidAppBuildCredentialsList ?? []);
+const android = androidAll.filter((b) => b.androidKeystore);
 // 11 Dec review: every credential set for the bundle, INCLUDING incomplete ones. eas-cli picks
 // iosAppCredentials[0].iosAppBuildCredentialsList[0] for the distribution type (IosAppBuildCredentialsQuery,
 // eas-cli 28.2.0); dropping incomplete sets first could hide the very set EAS would take.
@@ -82,13 +84,17 @@ if ((platform === "android" ? android : iosAll).length === 0) {
 const LIVE_UPLOAD_SHA256 = "B6207E4832B5279284C41B7FF410CFA01ADDAF49D048A1DBE0B48A66963BDAED";
 const fp = (s) => (typeof s === "string" ? s.replace(/[^0-9a-f]/gi, "").toUpperCase() : "");
 if (platform === "android" && appName) {
-  const defaults = android.filter((b) => b.isDefault);
-  const used = defaults.length === 1 ? defaults[0] : defaults.length === 0 && android.length === 1 ? android[0] : null;
+  const defaults = androidAll.filter((b) => b.isDefault);
+  const used = defaults.length === 1 ? defaults[0] : defaults.length === 0 && androidAll.length === 1 ? androidAll[0] : null;
   if (!used) {
-    console.log(`::error::${android.length} Android credential sets for ${bundleId} and ${defaults.length} marked default: which key EAS would sign with is ambiguous. Keep one default (expo.dev → the app → Credentials). Nothing was built.`);
+    console.log(`::error::${androidAll.length} Android credential sets for ${bundleId} and ${defaults.length} marked default: which key EAS would sign with is ambiguous. Keep one default (expo.dev → the app → Credentials). Nothing was built.`);
     process.exit(1);
   }
-  const got = fp(used.androidKeystore.sha256CertificateFingerprint);
+  if (!used.androidKeystore) {
+    console.log(`::error::The Android credential set EAS would use for ${bundleId}${used.name ? ` ("${used.name}")` : ""} has no keystore. EAS could create a new key, which Play would refuse. Nothing was built.`);
+    process.exit(1);
+  }
+  const got = fp(used.androidKeystore?.sha256CertificateFingerprint);
   if (["live", "pilot", "closedtest"].includes(appName) && got !== LIVE_UPLOAD_SHA256) {
     console.log(`::error::The Android key EAS would sign ${bundleId} with has certificate SHA-256 ${got || "unknown"}, not the Play upload key B6:20:…:DA:ED. Play would refuse this build. Nothing was built.`);
     process.exit(1);

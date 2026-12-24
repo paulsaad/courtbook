@@ -11,7 +11,7 @@ MOCK
 FUTURE=2099-01-01T00:00:00.000Z; PAST=2020-01-01T00:00:00.000Z
 fixture() {   # iOS build credentials JSON list → fixture file
   cat > "$work/f.json" <<JSON
-{"data":{"app":{"byFullName":{"androidAppCredentials":[{"applicationIdentifier":"${BUNDLE:-app.matchslot.mobile}","androidAppBuildCredentialsList":[{"name":"k","isDefault":true,"androidKeystore":{"type":"JKS","keyAlias":"a","createdAt":"2026-11-01","sha256CertificateFingerprint":"${AFP-B6:20:7E:48:32:B5:27:92:84:C4:1B:7F:F4:10:CF:A0:1A:DD:AF:49:D0:48:A1:DB:E0:B4:8A:66:96:3B:DA:ED}"}}${EXTRA_ANDROID:-}]}],
+{"data":{"app":{"byFullName":{"androidAppCredentials":[{"applicationIdentifier":"${BUNDLE:-app.matchslot.mobile}","androidAppBuildCredentialsList":[{"name":"k","isDefault":${ADEF:-true},"androidKeystore":{"type":"JKS","keyAlias":"a","createdAt":"2026-11-01","sha256CertificateFingerprint":"${AFP-B6:20:7E:48:32:B5:27:92:84:C4:1B:7F:F4:10:CF:A0:1A:DD:AF:49:D0:48:A1:DB:E0:B4:8A:66:96:3B:DA:ED}"}}${EXTRA_ANDROID:-}]}],
  "iosAppCredentials":[{"appleAppIdentifier":{"bundleIdentifier":"${BUNDLE:-app.matchslot.mobile}"},"iosAppBuildCredentialsList":$1}]}}}}
 JSON
 }
@@ -147,6 +147,17 @@ AFP= fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
 check "Android closedtest: no fingerprint reported refused" "$(run android closedtest)" 1
 EXTRA_ANDROID=',{"name":"k2","isDefault":true,"androidKeystore":{"type":"JKS","keyAlias":"b","createdAt":"2026-12-01","sha256CertificateFingerprint":"AA"}}' fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
 check "Android closedtest: two default keys (ambiguous) refused" "$(run android closedtest)" 1
+# 24 Dec (Aux's review of b7ea0a1a): a set with no keystore is never silently skipped
+EXTRA_ANDROID=',{"name":"k0","isDefault":true,"androidKeystore":null}' fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
+check "Android closedtest: a second default set with no keystore makes the choice ambiguous: refused" "$(run android closedtest)" 1
+check "  ...as ambiguous (before: the empty set was dropped and the other accepted)" "$(grep -c 'is ambiguous' "$work/out")" 1
+ADEF=false EXTRA_ANDROID=',{"name":"k0","isDefault":true,"androidKeystore":null}' fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
+check "Android closedtest: the default set has no keystore: refused, no TypeError" "$(run android closedtest)" 1
+check "  ...with the clear message" "$(grep -c 'has no keystore' "$work/out")" 1
+check "  ...and no stack trace" "$(grep -c 'TypeError' "$work/out")" 0
+ADEF=false EXTRA_ANDROID=',{"name":"k0","isDefault":false,"androidKeystore":null}' fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE)]"
+check "Android closedtest: two sets, none default (one empty): refused as ambiguous" "$(run android closedtest)" 1
+unset ADEF EXTRA_ANDROID
 BUNDLE=app.matchslot.mobile.staging fixture "[]"
 check "Android staging: signed with the LIVE key refused" "$(BUNDLE=app.matchslot.mobile.staging run android staging)" 1
 BUNDLE=app.matchslot.mobile.staging AFP=11:22:33 fixture "[]"
