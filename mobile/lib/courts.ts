@@ -1,3 +1,4 @@
+import { isArabic } from "./i18n";
 /**
  * Court discovery and availability, derived from club_day_slots — the same function the website
  * uses. Pure functions over its rows; no rule here decides anything the database decides.
@@ -57,7 +58,10 @@ export function durationOptions(club: Pick<ClubDay, "slotMinutes" | "minMinutes"
 export function durationLabel(m: number): string {
   const h = Math.floor(m / 60), r = m % 60;
   if (h === 0) return `${r} min`;
-  return r === 0 ? `${h} h` : `${h} h ${r}`;
+  // A10 (24 Dec): "h" is one letter and these labels are often joined with no-break spaces or a court name, where the
+  // translator's hour rule (lib/i18n units()) can't reach them: the Arabic unit is written here, as the website shows it
+  const u = isArabic ? "س" : "h";
+  return r === 0 ? `${h} ${u}` : `${h} ${u} ${r}`;
 }
 
 export type Tile = { start: string; freeCourts: { id: string; name: string }[] };

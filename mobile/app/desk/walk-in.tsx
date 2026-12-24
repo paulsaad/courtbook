@@ -1,4 +1,6 @@
-import { tr } from "../../lib/i18n";
+import { isArabic, tr } from "../../lib/i18n";
+/** A10: the hour unit, as lib/courts durationLabel writes it */
+const HOUR = isArabic ? "س" : "h";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
 import { useFollowingDay } from "../../lib/days";
@@ -181,7 +183,7 @@ function WalkInScreen() {
         {startMin !== null && !starts.includes(startMin) && dayQ.data?.kind === "ok" ? <Text variant="secondary" style={{ color: color.danger }}>{hm(startMin)} is no longer free on this court. Choose another start.</Text> : null}
         <SectionTitle>Length</SectionTitle>
         <View style={st.wrap}>
-          {durations.map((m) => <Chip key={m} label={m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`} selected={mins === m} onPress={() => setMins(m)} role="radio" />)}
+          {durations.map((m) => <Chip key={m} label={m % 60 ? `${Math.floor(m / 60)} ${HOUR} ${m % 60}` : `${m / 60} ${HOUR}`} selected={mins === m} onPress={() => setMins(m)} role="radio" />)}
         </View>
         <SectionTitle>Guest</SectionTitle>
         <TextInput value={name} onChangeText={setName} placeholder={tr("Name (required)")} accessibilityLabel={tr("Guest name, required")} autoCapitalize="words" style={st.input} placeholderTextColor={color.muted} testID="guest-name" />

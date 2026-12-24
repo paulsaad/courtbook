@@ -132,3 +132,35 @@ describe("Main 0173: place_unavailable has words (lesson requests and lessons)",
     expect(tr(REQUEST_WORDS.place_unavailable)).not.toMatch(LATIN_WORD);
   });
 });
+
+describe("A9 Profile → About this app in Arabic (24 Dec, second pass)", () => {
+  it("the Code row and its values are Arabic; the update ID itself stays as it is", () => {
+    const { tr } = inLanguage("ar", () => require("../lib/i18n"));
+    const { describeBuild } = require("../lib/buildInfo");
+    for (const rows of [describeBuild({ appVersion: "0.9.0", buildNumber: "2", runtimeVersion: "0.9.0", channel: "staging", updatesEnabled: true, isEmbeddedLaunch: true, updateId: null }),
+      describeBuild({ appVersion: "0.9.0", buildNumber: "2", runtimeVersion: "0.9.0", channel: "staging", updatesEnabled: true, isEmbeddedLaunch: false, updateId: "01a2a4ff-c3ff-7a03-822f-2decd8a86dc5", createdAt: new Date("2026-12-23T22:22:35Z"), sourceCommit: "1fd2cae6" }),
+      describeBuild({ appVersion: "0.9.0", buildNumber: "2", runtimeVersion: "0.9.0", channel: "staging", updatesEnabled: true, isEmergencyLaunch: true, updateId: null })]) {
+      for (const r of rows) {
+        expect(tr(r.label)).not.toMatch(LATIN_WORD);
+        if (["Code"].includes(r.label)) expect(tr(r.value)).not.toMatch(LATIN_WORD);
+      }
+      const id = rows.find((r: { label: string }) => r.label === "Update");
+      if (id) expect(tr(id.value)).toBe(id.value);
+    }
+  });
+});
+
+describe("A10 the hour unit in Arabic (Main's website finding, 24 Dec)", () => {
+  it("durations and prices: 'h' becomes س, as on the website; English unchanged", () => {
+    const ar = inLanguage("ar", () => ({ i18n: require("../lib/i18n"), courts: require("../lib/courts") }));
+    expect([60, 90, 120].map(ar.courts.durationLabel)).toEqual(["1 س", "1 س 30", "2 س"]);
+    for (const s of ["1 h to 3 h", "Book 1 h 30", "$15/h", "1 h · $20"]) expect(ar.i18n.tr(s).replace(/\u2066[^\u2069]*\u2069/g, "")).not.toMatch(/(^|[^A-Za-z])h(?![A-Za-z])|[A-Za-z]{2}/);
+    expect(ar.i18n.tr("for 1 h 30")).toBe("for 1 h 30");   // nothing else translated: left as it is, as the website does
+    const en = inLanguage("en", () => require("../lib/courts"));
+    expect([30, 60, 90].map(en.durationLabel)).toEqual(["30 min", "1 h", "1 h 30"]);
+  });
+  it("the walk-in chips use the same unit (source)", () => {
+    const src = readFileSync(join(__dirname, "../app/desk/walk-in.tsx"), "utf8");
+    expect(src).toContain('const HOUR = isArabic ? "س" : "h";');
+  });
+});
