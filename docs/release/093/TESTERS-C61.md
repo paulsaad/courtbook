@@ -1,5 +1,7 @@
 # MatchSlot closed test (Android): 99tests tester package for c6.1 (Aux, 24 Dec 2026)
 
+> **Superseded by CAMPAIGN-26DEC.md** (final handout, form, campaign plan). Kept for history.
+
 This page supersedes the tester message in TESTER-PACKAGE-094 §1 and ONBOARDING-99TESTS-094 Part B §B2–B7, for the
 binary now on Play internal testing (versionCode 2) running the **c6.1 update**. The coordinator part (Part A of
 ONBOARDING-99TESTS-094) is unchanged. Nothing here is sent until Paul's GO and Google's approval of the closed track.
