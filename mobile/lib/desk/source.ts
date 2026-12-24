@@ -95,6 +95,9 @@ export interface DeskSource {
   checkRequest(clubId: string, requestId: string): Promise<Read<"landed" | "not_received">>;
   withdraw(clubId: string, requestId: string): Promise<Read<"withdrawn" | "landed">>;
   cancel(bookingId: string, clubCaused: boolean): Promise<Read<true>>;
+  /** club_cancel_after_arrival (0142, rank ≥ 2): a checked-in booking, with a reason code and a request id (a repeat with the
+   *  same id and reason replays). The database decides the money; refund_due_cents is what it says is owed back. */
+  cancelAfterArrival(bookingId: string, reason: string, requestId: string): Promise<Read<{ replayed: boolean; refund_due_cents: number | null }>>;
   noShow(bookingId: string): Promise<Read<true>>;
   /** quote_move (0091): the price before and after a move, decided by the server. */
   quoteMove(bookingId: string, courtId: string, startIso: string, endIso: string): Promise<Read<{ current: number; next: number }>>;
@@ -239,6 +242,12 @@ export function serverSource(db: RpcClient): DeskSource {
     withdraw: (clubId, id) => call("desk_withdraw_request", () => db.rpc("desk_withdraw_request", { p_club: clubId, p_request: id }),
       (d) => (Array.isArray(d) && d.length > 0 && (d[0] as { booking_id?: string }).booking_id ? "landed" : "withdrawn")),
     cancel: (id, clubCaused) => call("club_cancel_booking", () => db.rpc("club_cancel_booking", { p_booking: id, p_club_caused: clubCaused }), () => true as const),
+    cancelAfterArrival: (id, reason, req) => call("club_cancel_after_arrival", () => db.rpc("club_cancel_after_arrival", { p_booking: id, p_reason: reason, p_request: req }), (d) => {
+      const o = (d ?? {}) as Record<string, unknown>;
+      if (o.booking !== id) throw new Error("unexpected answer");   // never show a cancellation the answer doesn't name
+      const due = o.refund_due_cents;
+      return { replayed: o.replayed === true, refund_due_cents: typeof due === "number" && Number.isFinite(due) ? due : null };
+    }),
     noShow: (id) => call("mark_no_show", () => db.rpc("mark_no_show", { p_booking: id }), () => true as const),
     hoursOn: (clubId, from, to) => call("club_hours_on", () => db.rpc("club_hours_on", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<HoursRow>(d)),
     marks: (clubId, from, to) => call("desk_marks", () => db.rpc("desk_marks", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<DeskMark>(d)),

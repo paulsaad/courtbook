@@ -335,6 +335,7 @@
       "club_booking_contacts",
       "club_booking_ledger",
       "club_bookings_outside_hours_list",
+      "club_cancel_after_arrival",
       "club_cancel_booking",
       "club_courts_free_now",
       "club_customer_bookings",

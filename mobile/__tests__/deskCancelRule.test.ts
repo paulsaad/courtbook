@@ -9,11 +9,11 @@ describe("E3 (Paul, 12 Dec; #441): a checked-in booking has no ordinary cancella
     expect(cancelOffer(true, null, "owner")).toEqual({ kind: "none" });
     expect(cancelOffer(true, "2026-12-12T10:00:00Z", "owner")).toEqual({ kind: "none" });
   });
-  it("checked in: no cancel button; receptionist asked to call a manager or the owner; manager/owner pointed to the website", () => {
+  it("checked in: no ordinary cancel button; receptionist asked to call a manager or the owner; manager/owner get the reasoned cancellation (G1, 24 Dec)", () => {
     const r = cancelOffer(false, "2026-12-12T10:00:00Z", "reception");
     expect(r).toMatchObject({ kind: "checked_in" });
     expect((r as { note: string }).note).toMatch(/Ask a manager or the owner/);
-    for (const rank of ["manager", "owner"]) expect((cancelOffer(false, "2026-12-12T10:00:00Z", rank) as { note: string }).note).toMatch(/on the website/);
+    for (const rank of ["manager", "owner"]) expect(cancelOffer(false, "2026-12-12T10:00:00Z", rank)).toEqual({ kind: "after_arrival" });
   });
   it("the screen shows the ordinary cancel buttons only for kind 'ordinary', and the server's refusal has the shared sentence", () => {
     const src = fs.readFileSync(path.join(__dirname, "../app/desk/booking/[id].tsx"), "utf8");

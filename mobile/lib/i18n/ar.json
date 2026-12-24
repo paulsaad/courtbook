@@ -3225,5 +3225,19 @@
  "Still owed {0} · 1 payment": "المتبقي للتحصيل {0} · دفعة واحدة",
  "Still owed {0} · {1} payments": "المتبقي للتحصيل {0} · عدد الدفعات: {1}",
  "Signed in as your account": "تم تسجيل الدخول بحسابك",
- "or": "أو"
+ "or": "أو",
+ "Cancel after check-in…": "إلغاء بعد تسجيل الحضور…",
+ "Close: keep the booking": "إغلاق: إبقاء الحجز",
+ "Confirm cancellation": "تأكيد الإلغاء",
+ "Cancel after check-in?": "الإلغاء بعد تسجيل الحضور؟",
+ "The customer has checked in. Cancel only for a reason the club is responsible for: the customer then owes nothing, and anything they paid is owed back (the owner hands it back).": "سجّل العميل حضوره. لا تُلغِ إلا لسبب يتحمّل النادي مسؤوليته: عندها لا يدين العميل بشيء، وكل ما دفعه مستحق الاسترداد (يردّه المالك).",
+ "The court became unusable": "أصبح الملعب غير صالح للاستخدام",
+ "Injury or emergency": "إصابة أو حالة طارئة",
+ "The club closed unexpectedly": "أُغلق النادي بشكل غير متوقع",
+ "Checked in by mistake": "سُجّل الحضور عن طريق الخطأ",
+ "{0} · {1}–{2}. Reason: {3}. The customer then owes nothing, and anything they paid is owed back (the owner hands it back). This can't be undone.": "{0} · {1}–{2}. السبب: {3}. عندها لا يدين العميل بشيء، وكل ما دفعه مستحق الاسترداد (يردّه المالك). لا يمكن التراجع عن هذا.",
+ "Cancelled after check-in. The time is free again.": "أُلغي بعد تسجيل الحضور. الوقت متاح مجدداً.",
+ "Cancelled after check-in. The time is free again. Owed back to the customer: {0} (the owner hands it back).": "أُلغي بعد تسجيل الحضور. الوقت متاح مجدداً. مستحق الاسترداد للعميل: {0} (يردّه المالك).",
+ "Only a manager or the owner can cancel a booking after check-in.": "لا يمكن إلغاء الحجز بعد تسجيل الحضور إلا للمدير أو المالك.",
+ "This booking isn't at a club you work at any more.": "لم يعد هذا الحجز في نادٍ تعمل فيه."
 }
