@@ -20,6 +20,7 @@ import { cellLabel, courtDay, dayEnvelope, filterCourts, hm, hoursFor, summarise
 import { useLiveDay } from "../../../lib/desk/live";
 import { bookingState, stateText, type BookingStateKey } from "../../../lib/desk/states";
 import type { DeskMark } from "../../../lib/desk/types";
+import { mergeCancelled } from "../../../lib/desk/dayList";
 import { addDays, atMinute, dayKey, dayLabel, midnightIn, minuteOf, weekdayShort } from "../../../lib/desk/format";
 import { useSportName } from "../../../lib/sportNames";
 import { color, radius, space, elevation, font } from "../../../lib/theme";
@@ -79,6 +80,10 @@ export default function Calendar() {
   // the list's payment words and customer names: club_money_day of this club day (receptionist and up; the server decides)
   const moneyQ = useQuery({ queryKey: deskKey(d, "money", day), enabled: !!c && view === "list" && offers(club.rank, "money_record"), queryFn: () => d.source.moneyDay(club.club_id, day), refetchInterval: 60_000 });
   const moneyMap = useMemo(() => moneyQ.data?.kind === "ok" ? new Map(moneyQ.data.value.map((r) => [r.booking_id, r] as const)) : null, [moneyQ.data]);
+  // WS11 (24 Dec): the day's cancelled bookings, as the website's List (desk_cancelled_bookings; any staff of the club).
+  // desk_bookings returns active bookings only, so without this read the List's "Show cancelled" never had live rows.
+  // A failed read says so; the active bookings are unaffected.
+  const cancelledQ = useQuery({ queryKey: deskKey(d, "cancelled", day), enabled: !!c && view === "list", queryFn: () => d.source.cancelledDay(club.club_id, from, to), refetchInterval: 60_000 });
   const propIds = useMemo(() => propQ.data?.kind === "ok" ? new Set(propQ.data.value.filter((p) => p.status === "open" && Date.parse(p.expires_at) > Date.now()).map((p) => p.booking_id)) : null, [propQ.data]);
 
   if (!c) return info.isLoading || !info.data ? <Loading label="Opening the calendar" />
@@ -87,6 +92,8 @@ export default function Calendar() {
   const courts = filterCourts(c.courts, sport, courtId);
   const nowMin = day === today ? minuteOf(Date.now(), day, tz) : day < today ? 1440 : -1;
   const bookings = q.data?.kind === "ok" ? q.data.value.bookings : [];
+  const cancelledRows = cancelledQ.data?.kind === "ok" ? cancelledQ.data.value : [];
+  const listBookings = mergeCancelled(bookings, cancelledRows);
   const blocks = q.data?.kind === "ok" ? q.data.value.blocks : [];
   const [open, close] = dayEnvelope(c.club, hours);
   const colW = Math.max(MIN_COL, Math.floor((width - GUTTER - space.sm) / Math.min(Math.max(courts.length, 1), 2.6)));
@@ -116,10 +123,13 @@ export default function Calendar() {
       ) : q.isLoading ? <Loading label="Reading the day" /> : q.data?.kind !== "ok" ? (
         <View style={{ padding: space.lg, gap: space.sm }}><Text variant="strong">Couldn't read this day</Text><Text variant="secondary">Pull down to try again. Nothing on this screen is invented while offline.</Text></View>
       ) : view === "list" ? (
-        <DayList bookings={bookings.filter((b) => courts.some((k) => k.id === b.court_id))} courts={c.courts} marks={marks} tz={tz} outside={outsideIds} proposals={propIds}
+        <>
+        {cancelledQ.data && cancelledQ.data.kind !== "ok" ? <View style={st.notice} accessibilityRole="text" testID="day-list-cancelled-unread"><Text variant="caption">Couldn't read this day's cancelled bookings. Pull down to try again.</Text></View> : null}
+        <DayList bookings={listBookings.filter((b) => courts.some((k) => k.id === b.court_id))} courts={c.courts} marks={marks} tz={tz} outside={outsideIds} proposals={propIds}
           money={moneyMap} moneyState={!offers(club.rank, "money_record") ? "hidden" : moneyMap ? "ok" : "unread"} isToday={day === today}
-          refreshing={pull.refreshing} onRefresh={() => { pull.onRefresh(); void moneyQ.refetch(); }} readAt={q.dataUpdatedAt || null}
+          refreshing={pull.refreshing} onRefresh={() => { pull.onRefresh(); void moneyQ.refetch(); void cancelledQ.refetch(); }} readAt={q.dataUpdatedAt || null}
           onOpen={(b) => router.push({ pathname: "/desk/booking/[id]", params: { id: b.id, start: b.start_at } })} />
+        </>
       ) : view === "courts" ? (
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
           {courts.map((k) => {
@@ -284,3 +294,4 @@ const st = StyleSheet.create({
   past: { opacity: 0.5 },
   courtRow: { flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, padding: space.md, minHeight: 64, ...elevation.card },
 });
+

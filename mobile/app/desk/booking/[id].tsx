@@ -1,5 +1,5 @@
 import { ltr } from "../../../lib/i18n";
-import { cancelOffer } from "../../../lib/desk/cancelRule";
+import { ARRIVED_CANCEL_NOTE, ARRIVED_CANCEL_REASONS, arrivedCancelRefusal, cancelOffer } from "../../../lib/desk/cancelRule";
 import { ClubReadFailed } from "../../../components/desk/ClubReadFailed";
 import { useEffect, useRef, useState } from "react";
 import { requireClub } from "../../../components/desk/RequireClub";
@@ -73,6 +73,11 @@ function DeskBooking() {
   const [moving, setMoving] = useState(false);
   const [shortening, setShortening] = useState(false);
   const proposeReq = useRef<string>(Crypto.randomUUID());
+  // G1 (24 Dec): one request id per reason on this screen, so a retry after a lost answer replays the same cancellation;
+  // another reason gets its own id (the server refuses one id with two reasons: request_conflict)
+  const arrivedReq = useRef(new Map<string, string>());
+  const [arrivedCancel, setArrivedCancel] = useState(false);
+  const [arrivedReason, setArrivedReason] = useState<string | null>(null);
   const proposalsQ = useQuery({ queryKey: deskKey(d, "proposals"), enabled: !!d.club, queryFn: () => d.source.deskProposals(d.club!.club_id) });
   const [moveTo, setMoveTo] = useState<number | null>(null);
   useEffect(() => { if (q.data?.kind === "error") d.onRefusal(q.data.message); }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -110,6 +115,28 @@ function DeskBooking() {
   const lastProposal = openProposal ?? myProposals.sort((x, y) => (y.proposed_at ?? "").localeCompare(x.proposed_at ?? ""))[0] ?? null;
   const ci = checkInActions(b, mark, dayKey(new Date(), tz) === day, Date.now());
   const cancelRule = cancelOffer(ended, ci.arrivedAt, club.rank);
+  const cancelArrived = (reason: string) => {
+    const label = ARRIVED_CANCEL_REASONS.find((r) => r.code === reason)?.label ?? reason;
+    confirm("Cancel after check-in?",
+      `${court?.name} · ${timeIn(b.start_at, tz)}–${timeIn(b.end_at, tz)}. Reason: ${label}. The customer then owes nothing, and anything they paid is owed back (the owner hands it back). This can't be undone.`,
+      "Confirm cancellation", async () => {
+        setBusy(true);
+        let req = arrivedReq.current.get(reason);
+        if (!req) { req = Crypto.randomUUID(); arrivedReq.current.set(reason, req); }
+        const r = await d.source.cancelAfterArrival(b.id, reason, req);
+        if (r.kind === "ok") {
+          setArrivedCancel(false);
+          const due = r.value.refund_due_cents;
+          await after({ kind: "ok" }, due && due > 0
+            ? `Cancelled after check-in. The time is free again. Owed back to the customer: ${usd(due)} (the owner hands it back).`
+            : "Cancelled after check-in. The time is free again.");
+          return;
+        }
+        const words = r.kind === "error" ? arrivedCancelRefusal(r.message) : null;
+        if (words) { setBusy(false); own.current = false; setMsg(words); d.onRefusal(r.kind === "error" ? r.message : undefined); void qc.invalidateQueries({ queryKey: deskKey(d, "day") }); void qc.invalidateQueries({ queryKey: deskKey(d, "marks") }); }
+        else await after(r, "");
+      });
+  };
   const doArrive = async () => {
     setBusy(true);
     if (!ci.late) { await after(await d.source.arrive(b.id), "Marked as arrived."); return; }
@@ -220,6 +247,17 @@ function DeskBooking() {
           {cancelRule.kind === "ordinary" ? <Button variant="danger" label="Cancel: the guest cancelled" busy={busy} onPress={() => cancel(false)} /> : null}
           {cancelRule.kind === "ordinary" ? <Button variant="danger" label="Cancel: the club cancelled" busy={busy} onPress={() => cancel(true)} /> : null}
           {cancelRule.kind === "checked_in" ? <Text variant="secondary" testID="desk-cancel-checked-in">{cancelRule.note}</Text> : null}
+          {cancelRule.kind === "after_arrival" ? <Button variant="danger" label={arrivedCancel ? "Close: keep the booking" : "Cancel after check-in…"} busy={busy} onPress={() => { setArrivedCancel(!arrivedCancel); setArrivedReason(null); }} testID="desk-cancel-arrived" /> : null}
+          {cancelRule.kind === "after_arrival" && arrivedCancel ? (
+            <Card>
+              <Text variant="secondary">{ARRIVED_CANCEL_NOTE}</Text>
+              <Text variant="strong">Reason</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }} accessibilityRole="radiogroup">
+                {ARRIVED_CANCEL_REASONS.map((r) => <Chip key={r.code} label={r.label} selected={arrivedReason === r.code} onPress={() => setArrivedReason(r.code)} role="radio" testID={`arrived-reason-${r.code}`} />)}
+              </View>
+              <Button variant="danger" label="Confirm cancellation" disabled={!arrivedReason} busy={busy} onPress={() => arrivedReason && cancelArrived(arrivedReason)} testID="desk-cancel-arrived-confirm" />
+            </Card>
+          ) : null}
         </>
       ) : null}
       {ci.undoNoShow && offers(club.rank, "booking_actions") ? <Button variant="secondary" label="Undo no-show" busy={busy} onPress={undoNoShow} /> : null}
