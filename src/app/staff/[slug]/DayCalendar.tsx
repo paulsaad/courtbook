@@ -1911,7 +1911,7 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
                   <div className="text-lg font-bold">The club is closed now</div>
                   <p className="mt-0.5 text-sm text-muted">{`Opens ${localNow < club.open_time.slice(0, 5) ? "today" : "tomorrow"} at ${club.open_time.slice(0, 5)} · open ${club.open_time.slice(0, 5)}–${club.close_time.slice(0, 5)} · ${mine.length} court${mine.length === 1 ? "" : "s"}`}</p>
                 </>
-              : <div className="text-lg font-bold">{free.length} of {mine.length} court{mine.length === 1 ? "" : "s"} free right now</div>}
+              : <div className="text-lg font-bold">{`${free.length} of ${mine.length} court${mine.length === 1 ? "" : "s"} free right now`}</div>}
             {!closedNow && <p className="mt-0.5 text-xs text-muted">Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>}
             {!closedNow && <div className="mt-2 flex flex-wrap gap-1.5">
               {mine.map((f) => (

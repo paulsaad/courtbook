@@ -338,3 +338,16 @@ describe("hours and per-hour prices (24 Dec, WS10: seen at 320 px on the booking
     expect(t.translate("hh")).toBe("hh");
   });
 });
+
+describe("desk 'free right now' panel (24 Dec, scan at 1280 px while the club is open)", () => {
+  const app = APP as Record<string, string>, web = WEB as Record<string, string>;
+  const t = makeTranslator(web, app);
+  it("the count, the explanation and each court's state are Arabic", () => {
+    expect(t.translate("2 of 3 courts free right now")).toBe("الملاعب المتاحة الآن: 2 من 3");
+    expect(t.translate("1 of 1 court free right now")).toBe("الملاعب المتاحة الآن: 1 من 1");
+    expect(t.translate(" · free")).toBe(" · متاح");
+    expect(t.translate(" · free 14:30")).toBe(" · متاح من 14:30");
+    expect(t.translate(" · free later")).toBe(" · متاح لاحقاً");
+    expect(t.translate("Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.")).not.toMatch(/[A-Za-z]/);
+  });
+});
