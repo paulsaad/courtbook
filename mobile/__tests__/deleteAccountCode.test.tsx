@@ -1,0 +1,126 @@
+/**
+ * WS9 integration: Profile → Delete account with the dedicated deletion code (EXPO_PUBLIC_DELETION_CODE=1).
+ *  - on, server has the routes: confirm → one code request → the code step (no sign-in code, no close yet);
+ *    the code closes the account: marker before the close, records forgotten, local sign-out, the closed message;
+ *  - on, server without the routes (404): the existing flow, unchanged (close_my_account);
+ *  - interrupted close (no answer): the account's state is read; closed → the closed path; open → nothing deleted;
+ *  - off: the existing flow, and the code routes are never called.
+ */
+const order: string[] = [];
+const mockPost = jest.fn<Promise<{ status: number; body: unknown } | null>, [string, string, unknown?]>();
+const mockFlag = { on: true };
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), auth: { signOut: jest.fn(), getSession: jest.fn(), getUser: jest.fn(), admin: { signOut: jest.fn() } } } }));
+jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "A", email: "rana@example.test" } } }) }));
+jest.mock("../lib/forgetOnPhone", () => ({
+  markClosing: jest.fn(async (id: string) => { order.push(`mark ${id}`); }),
+  clearClosing: jest.fn(async (id: string) => { order.push(`clear ${id}`); }),
+  forgetAccountOnPhone: jest.fn(async (id: string) => { order.push(`forget ${id}`); return true; }),
+}));
+jest.mock("../lib/deletionCode", () => ({ ...jest.requireActual("../lib/deletionCode"), deletionCodeOn: () => mockFlag.on }));
+jest.mock("../lib/deletionCodeNative", () => ({
+  liveDeletionCodeDeps: (before?: () => Promise<void>) => ({
+    session: async () => ({ userId: "A", token: "tok-A" }),
+    post: async (path: string, token: string, body?: unknown) => { if (body !== undefined && before) await before(); order.push(`post ${path}`); return mockPost(path, token, body); },
+  }),
+}));
+import { Alert } from "react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { supabase } from "../lib/supabase";
+import { CLOSED_TEXT, CLOSED_TITLE, CLOSE_FAILED } from "../lib/accountClosing";
+import { DELETION_CODE_ROUTES, DELETION_CODE_TEXT as T } from "../lib/deletionCode";
+import { DeleteAccount } from "../components/DeleteAccount";
+
+const rpc = supabase.rpc as jest.Mock;
+const ok = (data: unknown = null) => ({ data, error: null });
+let alert: jest.SpyInstance;
+beforeEach(() => {
+  order.length = 0; rpc.mockReset(); mockPost.mockReset(); mockFlag.on = true;
+  (supabase.auth.signOut as jest.Mock).mockReset().mockResolvedValue({ error: null });
+  (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { access_token: "this-phone" } }, error: null });
+  (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: "A", app_metadata: {} } } });
+  (supabase.auth.admin.signOut as jest.Mock).mockResolvedValue({ error: null });
+  rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); return fn === "my_account_deletion" ? ok(null) : ok({ status: "closing" }); });
+  alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+});
+afterEach(() => alert.mockRestore());
+const confirm = async () => {
+  await render(<DeleteAccount />);
+  await fireEvent.press(await screen.findByTestId("delete-account-request"));
+  await alert.mock.calls[0][2][1].onPress();
+};
+const enter = async (code: string) => {
+  await fireEvent.changeText(await screen.findByTestId("deletion-code-input"), code);
+  await fireEvent.press(screen.getByTestId("deletion-code-confirm"));
+};
+
+it("on: one code request, then the code step; nothing closed yet, no sign-in code", async () => {
+  mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } });
+  await confirm();
+  expect(await screen.findByTestId("deletion-code-step")).toBeTruthy();
+  expect(order).toEqual(["rpc my_account_deletion", `post ${DELETION_CODE_ROUTES.request}`]);
+  expect(order).not.toContain("mark A");
+  expect(screen.queryByTestId("delete-account-code")).toBeNull();   // the old sign-in-code field
+});
+
+it("the code closes the account: marker before the close, then forgotten, local sign-out, closed message", async () => {
+  mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce({ status: 200, body: { closed: true, handovers: 0, appleRevoked: false } });
+  await confirm();
+  await enter("123456");
+  await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
+  const sent = order.indexOf(`post ${DELETION_CODE_ROUTES.close}`);
+  expect(order.indexOf("mark A")).toBeLessThan(sent);
+  expect(order.slice(sent)).toEqual(expect.arrayContaining(["forget A", "clear A"]));
+  expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+  expect(order).not.toContain("rpc close_my_account");
+});
+
+it("refused by the server (admin): nothing deleted, the marker cleared, the reason shown", async () => {
+  mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce({ status: 409, body: { reason: "admin_role" } });
+  await confirm();
+  await enter("123456");
+  expect(await screen.findByText(/Admin accounts can't be deleted here/)).toBeTruthy();
+  expect(order).toContain("clear A");
+  expect(order).not.toContain("forget A");
+});
+
+it("interrupted close (no answer), the account is closed: the closed path", async () => {
+  mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce(null);
+  rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); const n = order.filter((o) => o === "rpc my_account_deletion").length; return fn === "my_account_deletion" ? ok(n > 1 ? { closed: true } : null) : ok(null); });
+  await confirm();
+  await enter("123456");
+  await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
+  expect(order).toContain("forget A");
+});
+
+it("interrupted close, the account is still open: nothing was deleted, said so, marker cleared", async () => {
+  mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce(null);
+  await confirm();
+  await enter("123456");
+  expect(await screen.findByText(CLOSE_FAILED)).toBeTruthy();
+  expect(order).toContain("clear A");
+  expect(order).not.toContain("forget A");
+});
+
+it("on, but the server has no code routes (404): the existing flow, unchanged", async () => {
+  mockPost.mockResolvedValueOnce({ status: 404, body: null });
+  await confirm();
+  await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
+  expect(order).toContain("rpc close_my_account");
+  expect(screen.queryByTestId("deletion-code-step")).toBeNull();
+});
+
+it("on, the code could not be sent: the reason, nothing closed", async () => {
+  mockPost.mockResolvedValueOnce({ status: 502, body: { reason: "send_failed" } });
+  await confirm();
+  expect(await screen.findByText(T.sendFailed)).toBeTruthy();
+  expect(order).not.toContain("rpc close_my_account");
+  expect(order).not.toContain("mark A");
+});
+
+it("off: the existing flow; the code routes are never called", async () => {
+  mockFlag.on = false;
+  await confirm();
+  await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
+  expect(mockPost).not.toHaveBeenCalled();
+  expect(order).toContain("rpc close_my_account");
+});
