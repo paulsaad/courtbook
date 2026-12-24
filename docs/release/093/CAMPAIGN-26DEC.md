@@ -4,11 +4,20 @@ Release under test: **versionCode 2 (c6, EAS d4be291c)** on Google Play, running
 `01a2a4ff-c3ff-7a03-822f-2decd8a86dc5`, published 23 Dec 22:22Z; photo upload fixed, confirmed by Paul on both phones).
 No new AAB. Nothing in this page is sent, submitted or promoted without Paul's GO.
 
-**Status 24 Dec evening: FINAL.** Checked against Main's consolidated report of 24 Dec:
-- the handout recommends Google sign-in and says what "Too many requests" means (Main's E-MAIL recommendation: 30 an hour from 26 to 29 Dec, then back to 4);
-- no privileged account, password or other person's data is in the package.
+**Status 24 Dec evening: FINAL.** The package contains no privileged account, password or other person's data. The staging candidate for builds 6/7 (`a9737e4b`, frozen) does not change the closed test: testers get c6 + c6.1. Only the four placeholders remain to fill: `<OPT-IN LINK>`, `<FORM LINK>`, `<CODE>`, `<NN>`.
 
-The staging candidate for builds 6/7 (`a9737e4b`) does not change the closed test. The testers' app stays c6 + c6.1. Only the four placeholders are left to fill: `<OPT-IN LINK>`, `<FORM LINK>`, `<CODE>`, `<NN>`.
+### Release checklist (updated 24 Dec late, Paul's confirmations)
+| Item | State |
+|---|---|
+| Google OAuth consent screen: In production | **DONE** (Paul). So A5 is no longer a gate: with basic scopes, any Google account signs in |
+| Resend usage checked | **DONE** (Paul) |
+| Staging e-mail limit | **DONE: 30 an hour already set. Do not change it** (Paul) |
+| Photo upload on c6.1 (A17 and iPhone 11) | **DONE** (S8, T8a) |
+| Staging data operations (E3a, E2, E3b, E4, E5, E6) | **in progress with Main.** E4 is being repeated after Paul's cleanup of both test games |
+| Phone checks S2, S9, S10, R1 (steps 1–3 and 5 below) | outstanding |
+| Play Console: App content, Store listing (2 screenshots), App access, tester list, `GO PROMOTE closedtest c6` | outstanding (WS2) |
+| 99tests: opt-in link, form link, handout | outstanding, after the promotion |
+| c6.1 / `release/closedtest` `1fd2cae6` | frozen |
 
 ---
 
@@ -27,7 +36,7 @@ The staging candidate for builds 6/7 (`a9737e4b`) does not change the closed tes
 | S9 | Profile → Privacy policy, Deleting your account open the 22 Dec pages | partial | **mandatory before Android testing** (Play policy links) |
 | S10 | Close from recent apps, reopen: still signed in, photo still there | not run | **mandatory before Android testing** (testers reopen daily) |
 | R1 | Reviewer password sign-in in the closed-test app, then sign out | not run | **mandatory before Google's review** (App access must work) |
-| A5 | Continue with Google with a Google account that is **not** a test user, after the consent screen is set to In production | not possible yet | **mandatory before Android testing** |
+| A5 | Continue with Google with an account that is not a test user | consent screen In production (Paul, 24 Dec) | **done as a gate**; the first testers' sign-ins confirm it |
 | S8b | "Take a photo" (camera) once | not run | optional (testers can use the library) |
 | P2–P5, P7 | camera, replace/remove, large photo on mobile data, Wi-Fi off mid-upload, second account sees the photo | not run | optional quality checks |
 | T1 | TestFlight install | PASS | **done** |
@@ -35,11 +44,10 @@ The staging candidate for builds 6/7 (`a9737e4b`) does not change the closed tes
 | T2–T7, T9 | iPhone: no prompt, test clubs, Apple and Google sign-in, reserve and cancel, chat, reopen | not run | **mandatory before wider iOS testing** |
 | T8b, P1, P6 | iPhone HEIC and camera; app sent to the background mid-upload | not run | **mandatory before wider iOS testing** |
 
-### Paul's next phone session (Galaxy A17, about 10 minutes)
+### Paul's next phone session (Galaxy A17, about 8 minutes; step 4 removed: the consent screen is In production)
 1. **Fully close MatchSlot** (recent apps → swipe it away). Open it. **Wait one minute.** You should see **no** notification question. *(S2)*
 2. **Profile** → scroll down → **About this app**: **Code: Update**, Update `01a2a4ff-c3ff…`. Close MatchSlot fully again and reopen: you are **still signed in**, and your photo is still there. *(S10)*
 3. **Profile** → bottom links → **Privacy policy**: the page opens at matchslot.app, dated 22 December 2026. Back. **Deleting your account**: the same. *(S9)*
-4. After you set the Google consent screen to **In production** (WS2 step A): **Sign out** → **Continue with Google** → choose a Google account that is **not** listed as a test user (for example a second Gmail of yours). You should land back in MatchSlot, signed in. Then **Sign out**. *(A5)*
 5. **Reviewer check:** **Sign in** → the reviewer password link → reviewer e-mail and the password you keep. You should see the **Cedars Sports Club (demo)** club entry. Then **Profile → Sign out**. *(R1)*
 
 If any step fails, write down the step number and what you saw; nothing else is needed.
