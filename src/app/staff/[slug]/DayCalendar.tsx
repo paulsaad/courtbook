@@ -1909,7 +1909,7 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
             {closedNow
               ? <>
                   <div className="text-lg font-bold">The club is closed now</div>
-                  <p className="mt-0.5 text-sm text-muted">Opens {localNow < club.open_time.slice(0, 5) ? "today" : "tomorrow"} at {club.open_time.slice(0, 5)} · open {club.open_time.slice(0, 5)}–{club.close_time.slice(0, 5)} · {mine.length} court{mine.length === 1 ? "" : "s"}</p>
+                  <p className="mt-0.5 text-sm text-muted">{`Opens ${localNow < club.open_time.slice(0, 5) ? "today" : "tomorrow"} at ${club.open_time.slice(0, 5)} · open ${club.open_time.slice(0, 5)}–${club.close_time.slice(0, 5)} · ${mine.length} court${mine.length === 1 ? "" : "s"}`}</p>
                 </>
               : <div className="text-lg font-bold">{free.length} of {mine.length} court{mine.length === 1 ? "" : "s"} free right now</div>}
             {!closedNow && <p className="mt-0.5 text-xs text-muted">Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>}
@@ -1943,7 +1943,7 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
       {later.length > 0 && (
         <section>
           <button onClick={onToggleLater} className="w-full px-1 py-2 text-start text-sm font-semibold uppercase tracking-wide text-muted">
-            Later today ({later.length}) {showLater ? "▴" : "▾"}
+            {`Later today (${later.length})`} {showLater ? "▴" : "▾"}
           </button>
           {showLater && (
             <ul className="divide-y divide-grid rounded-xl border border-grid bg-white">

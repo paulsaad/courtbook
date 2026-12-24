@@ -51,7 +51,7 @@ export default function ClubEssentials({ slug, clubName, timezone, courts, sport
                   </div>
                 )}
               </div>
-              {photos.length > 3 && <Link href={`/club/${slug}/info`} className="mt-1.5 hidden text-sm font-medium text-turf underline-offset-2 hover:underline lg:inline-block">All {photos.length} photos</Link>}
+              {photos.length > 3 && <Link href={`/club/${slug}/info`} className="mt-1.5 hidden text-sm font-medium text-turf underline-offset-2 hover:underline lg:inline-block">{`All ${photos.length} photos`}</Link>}
             </div>
           )}
           <div className="mt-3 space-y-3 px-4 lg:mt-0 lg:px-0">

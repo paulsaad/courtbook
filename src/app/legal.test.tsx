@@ -47,7 +47,7 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
       const marks = container.querySelectorAll("mark[data-pending]");
       if (LEGAL_STATUS === "draft") {
         expect(container.querySelector('aside[aria-label="Draft notice"]')?.textContent).toMatch(/Draft for review, not yet in force/);
-        expect(marks.length).toBeGreaterThan(0);
+        // D2-b (20 Dec): a draft may have nothing left to mark; the notice and noindex still apply until it is final
         for (const m of marks) expect(["decision", "legal", "proposed"]).toContain(m.getAttribute("data-pending"));
         expect(p.meta.robots).toEqual({ index: false, follow: false });
       } else {
@@ -122,11 +122,16 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     const { container: privacy } = render(<PrivacyPage />);
     const { container: terms } = render(<TermsPage />);
     for (const c of [privacy, terms]) expect(c.textContent).toMatch(/MatchSlot is run by Paul Saad personally/);
-    if (LEGAL_STATUS === "draft") {
-      expect(privacy.querySelector('mark[data-pending="decision"]')?.textContent).toMatch(/postal address/);
-      expect(terms.querySelector('mark[data-pending="decision"]')?.textContent).toMatch(/postal address/);
-      expect([...terms.querySelectorAll('mark[data-pending="legal"]')].map((m) => m.textContent).join(" ")).toMatch(/governed by the law of \[to be confirmed with counsel\]/);
+    // DI-1 (Paul, 20 Dec): the phone is asked before the first court booking (the app requires it), never "only if you add one"
+    expect(privacy.textContent).toMatch(/Phone number: the app asks for it before your first court booking, so the club can reach you about it\./);
+    expect(privacy.textContent).not.toMatch(/only if you add one\. The club you book with/);
+    // D2-b (Paul's option, 20 Dec): name and email only, no postal address until it is decided; never a blank or a guess
+    for (const c of [privacy, terms]) {
+      expect(c.textContent).not.toMatch(/postal address|, of\s*\./);
+      expect(c.querySelector('mark[data-pending="decision"]')).toBeNull();
     }
+    // 19 Dec interim (Paul's L0): no governing-law clause until counsel names one; never a placeholder in the text
+    expect(terms.textContent).not.toMatch(/\[to be confirmed/);
   });
 
   it("retention periods on the page are the ones the 15-minute worker enforces (push_maintenance 0135, booking notes 0141)", () => {
@@ -162,11 +167,24 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
   it("the deletion page: its provisional processing time and retention wording are marked, nothing else is promised", () => {
     const { container } = render(<DeleteAccountInfo />);
     const marked = [...container.querySelectorAll("mark[data-pending]")].map((m) => m.textContent);
-    if (LEGAL_STATUS === "draft") {
-      expect(marked.some((t) => /within 30 days/.test(t ?? ""))).toBe(true);
-      expect(marked.some((t) => /the period the law requires/.test(t ?? ""))).toBe(true);
-    }
-    expect(unmarkedText(container).match(/\b\d+\s*(?:hours?|days?|weeks?|months?|years?)\b/gi) ?? []).toEqual([]);
+    void marked;
+    // the one duration is the 30-day outer aim, met by a deletion worker that runs four times an hour (vercel.json
+    // schedule + .github/workflows/deletion-retry.yml); nothing is said about refunds, since nothing is paid through MatchSlot
+    expect(unmarkedText(container).match(/\b\d+\s*(?:hours?|days?|weeks?|months?|years?)\b/gi) ?? []).toEqual(["30 days"]);
+    // the worker runs in the application's project (int's vercel.json); the legal-web deployment branch declares none
+    const sched = JSON.parse(readFileSync("vercel.json", "utf8")).schedules;
+    if (sched === undefined) expect(readFileSync("docs/release/094/LEGAL-WEB-BRANCH.md", "utf8")).toMatch(/no schedule/);
+    else expect(sched["deletion-retry"]?.path).toBe("/api/internal/deletions/retry");
+    expect(container.textContent).not.toMatch(/refund/i);
+  });
+
+  it("the deletion page tells lessons apart from game chat (0160): game messages deleted, lesson messages kept as \"Former member\"", () => {
+    const { container } = render(<DeleteAccountInfo />);
+    const t = container.textContent ?? "";
+    expect(t).toMatch(/game chat messages/);
+    expect(t).not.toMatch(/(?<!game )chat messages,/);   // the old blanket "chat messages" claim
+    expect(t).toMatch(/upcoming lessons are cancelled/);
+    expect(t).toMatch(/Former member/);
   });
 
   it("the deletion page shares the contact address and links to the privacy policy and terms", () => {
