@@ -3,12 +3,10 @@
 # Each race holds one side's transaction open for 2 s while the other side starts; the database's answer decides.
 # Booking races (same slot, staff vs player, repeats, cancel vs reserve, refunds) are covered by supabase/tests/races/*
 # and are not repeated here. LOCAL ONLY.
-#   R1 the same acceptance sent twice (a lost answer, a double tap): one lesson; the repeat is refused, no duplicate
-#   R2 the player withdraws while the coach accepts: exactly one outcome; a lesson exists only if accepted
-#   R3 two players' requests for the same coach time, accepted at once: one lesson; the other refused (lesson_overlap)
-#   R4 an acceptance and the coach's own lesson at the same time, at once: one lesson
-#   R5 one player, two coaches, the same time, both accept at once: one lesson for the player (client_time_taken)
-#   R6 the coach's hours removed before an accept: refused (availability_changed), no lesson
+# Already covered, NOT repeated here: supabase/tests/coaching/lesson_requests.sh R9 (two accepts, same time), R10
+# (withdraw vs accept), R18 (availability changed), R24 (repeated acceptance), R25 (two coaches, one player), each with a
+# CONTROL that removes the protection. The one case those leave out:
+#   X1 an acceptance and the coach's OWN new lesson at the same time, at once (both orders): one lesson
 #   PSQL="sudo -u postgres psql" bash supabase/tests/coaching/lesson_races101.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -43,45 +41,16 @@ CU=$(mk coach_a); C=$(coach "$CU"); O=$(offer "$C")
 DU=$(mk coach_b); D=$(coach "$DU"); OD=$(offer "$D")
 for i in 1 2 3 4 5 6 7; do eval "P$i=\$(mk p$i)"; done
 
-# R1: the same acceptance twice, the second while the first is still open
-R=$(req "$P1" "$C" "$O" "$(at 3 '10:00')"); Q=$(accq "$R")
-slow "$CU" "$Q" > /tmp/lr_a & sleep 0.5; B=$(as "$CU" "$Q"); wait; A=$(cat /tmp/lr_a)
-N=$(lessons_at "$C" "$(at 3 '10:00')")
-ok "R1 the same acceptance twice at once: one lesson, the repeat refused" "$(isid "$A" && { has "$B" request_not_pending || has "$B" stale_request; } && [ "$N" = 1 ] && echo yes)" "$A | $B | $N"
-
-# R2: withdraw while the coach accepts (accept first), and accept while the player withdraws (withdraw first)
-R=$(req "$P2" "$C" "$O" "$(at 3 '12:00')"); Q=$(accq "$R")
-slow "$CU" "$Q" > /tmp/lr_a & sleep 0.5; B=$(as "$P2" "select withdraw_lesson_request('$R')"); wait; A=$(cat /tmp/lr_a)
-S=$(db "select status from lesson_requests where id = '$R'"); N=$(lessons_at "$C" "$(at 3 '12:00')")
-R2=$(req "$P3" "$C" "$O" "$(at 3 '14:00')"); Q2=$(accq "$R2")
-slow "$P3" "select withdraw_lesson_request('$R2')" > /tmp/lr_a & sleep 0.5; B2=$(as "$CU" "$Q2"); wait
-S2=$(db "select status from lesson_requests where id = '$R2'"); N2=$(lessons_at "$C" "$(at 3 '14:00')")
-ok "R2 withdraw vs accept, both orders: exactly one outcome; a lesson only when accepted" \
-   "$(isid "$A" && has "$B" request_not_pending && [ "$S" = accepted ] && [ "$N" = 1 ] && has "$B2" request_not_pending && [ "$S2" = withdrawn ] && [ "$N2" = 0 ] && echo yes)" \
-   "$A | $B | $S | $N || $B2 | $S2 | $N2"
-
-# R3: two players, the same coach time, both accepted at once
-Ra=$(req "$P4" "$C" "$O" "$(at 4 '10:00')"); Rb=$(req "$P5" "$C" "$O" "$(at 4 '10:00')"); Qa=$(accq "$Ra"); Qb=$(accq "$Rb")
-slow "$CU" "$Qa" > /tmp/lr_a & sleep 0.5; B=$(as "$CU" "$Qb"); wait; A=$(cat /tmp/lr_a)
-N=$(lessons_at "$C" "$(at 4 '10:00')"); Sb=$(db "select status from lesson_requests where id = '$Rb'")
-ok "R3 two requests for one coach time accepted at once: one lesson; the other refused and still waiting" "$(isid "$A" && has "$B" lesson_overlap && [ "$N" = 1 ] && [ "$Sb" = pending ] && echo yes)" "$A | $B | $N | $Sb"
-
-# R4: an acceptance and the coach's own lesson at the same time, at once
+# X1a: an acceptance and the coach's own lesson at the same time, at once
 R=$(req "$P6" "$C" "$O" "$(at 5 '10:00')"); Q=$(accq "$R")
 slow "$CU" "select create_lesson('individual', 'padel', $(at 5 '10:00'), 60, 1, null, null, null, '{}'::uuid[], 20, null)" > /tmp/lr_a & sleep 0.5; B=$(as "$CU" "$Q"); wait; A=$(cat /tmp/lr_a)
 N=$(db "select count(*) from lessons where coach_id = '$C' and status = 'scheduled' and during && tstzrange($(at 5 '10:00'), $(at 5 '11:00'))")
-ok "R4 an acceptance during the coach's own new lesson at that time: one lesson" "$(isid "$A" && has "$B" lesson_overlap && [ "$N" = 1 ] && echo yes)" "$A | $B | $N"
+ok "X1a the coach's own lesson first, the acceptance during it: one lesson (lesson_overlap)" "$(isid "$A" && has "$B" lesson_overlap && [ "$N" = 1 ] && echo yes)" "$A | $B | $N"
 
-# R5: one player, two coaches, the same time, both accept at once
-Ra=$(req "$P7" "$C" "$O" "$(at 6 '10:00')"); Rb=$(req "$P7" "$D" "$OD" "$(at 6 '10:00')"); Qa=$(accq "$Ra"); Qb=$(accq "$Rb")
-slow "$CU" "$Qa" > /tmp/lr_a & sleep 0.5; B=$(as "$DU" "$Qb"); wait; A=$(cat /tmp/lr_a)
-N=$(db "select count(*) from lesson_participants where player_id = '$P7' and player_during && tstzrange($(at 6 '10:00'), $(at 6 '11:00'))")
-ok "R5 one player accepted by two coaches at once: one lesson for the player (client_time_taken)" "$(isid "$A" && has "$B" client_time_taken && [ "$N" = 1 ] && echo yes)" "$A | $B | $N"
-
-# R6: the coach removes the hours, then accepts a request for that time
-R=$(req "$P1" "$D" "$OD" "$(at 7 '18:00')")
-as "$DU" "select set_coach_hours('$(echo "$HOURS" | sed 's/"22:00"/"12:00"/g')'::jsonb)" >/dev/null
-B=$(as "$DU" "$(accq "$R")"); N=$(lessons_at "$D" "$(at 7 '18:00')")
-ok "R6 hours changed before the accept: refused (availability_changed), no lesson" "$(has "$B" availability_changed && [ "$N" = 0 ] && echo yes)" "$B | $N"
-echo "lesson races (WS14): $pass passed, $fail failed"
+# X1b: the acceptance first, the coach's own lesson during it
+R=$(req "$P1" "$C" "$O" "$(at 5 '14:00')"); Q=$(accq "$R")
+slow "$CU" "$Q" > /tmp/lr_a & sleep 0.5; B=$(as "$CU" "select create_lesson('individual', 'padel', $(at 5 '14:00'), 60, 1, null, null, null, '{}'::uuid[], 20, null)"); wait; A=$(cat /tmp/lr_a)
+N=$(db "select count(*) from lessons where coach_id = '$C' and status = 'scheduled' and during && tstzrange($(at 5 '14:00'), $(at 5 '15:00'))")
+ok "X1b the acceptance first, the coach's own lesson during it: one lesson (lesson_overlap)" "$(isid "$A" && has "$B" lesson_overlap && [ "$N" = 1 ] && echo yes)" "$A | $B | $N"
+echo "lesson races, accept vs own lesson (WS14): $pass passed, $fail failed"
 [ $fail = 0 ]
