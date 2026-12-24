@@ -55,10 +55,21 @@ beforeEach(() => {
   rpc = { deletion_code_begin: () => ({ data: "ok" }) };
 });
 
+describe("the code's life is the database's", () => {
+  it("expires_in_s (600) is exactly the interval 0172 deletion_code_begin stores", async () => {
+    const { readFileSync } = await import("node:fs");
+    const sql = readFileSync("supabase/drafts/101-deletion-code/0172_account_deletion_code.sql", "utf8");
+    const begin = sql.slice(sql.indexOf("function deletion_code_begin"), sql.indexOf("$$;", sql.indexOf("function deletion_code_begin")));
+    expect(begin).toMatch(/now\(\) \+ interval '10 minutes'/);
+    expect(readFileSync("src/app/api/account/deletion-code/route.ts", "utf8")).toMatch(/const CODE_LIFE_S = 600;/);
+  });
+});
+
 describe("POST /api/account/deletion-code", () => {
   it("sends the code to the account's OWN address and stores only the MAC of that code for this session and nonce", async () => {
     const r = await send.POST(req({ email: "attacker@example.test" }));
-    expect(r.status).toBe(200);
+    const body = await r.json();
+    expect(r.status).toBe(200); expect(body).toEqual({ sent: true, expires_in_s: 600 });
     expect(sent.map((m) => m.to)).toEqual([USER.email]);
     const code = /Your code: (\d{6})/.exec(sent[0].text)![1];
     const a = calls.find((c) => c.fn === "deletion_code_begin")!.args;
@@ -66,7 +77,7 @@ describe("POST /api/account/deletion-code", () => {
     expect(nonce.length).toBe(16); expect(a.p_key).toBe(1);
     expect(fromBytea(a.p_mac)!.equals(codeMac(KEY, USER.id, SESSION, nonce, code))).toBe(true);
     expect(JSON.stringify(calls)).not.toContain(code);
-    expect(JSON.stringify(await r.json())).not.toContain(code);
+    expect(JSON.stringify(body)).not.toContain(code);
   });
   it("a failed e-mail voids that very code (502); the database limits map to 429 and 409", async () => {
     sendFails = true;

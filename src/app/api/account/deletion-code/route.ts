@@ -8,11 +8,13 @@ import { report } from "@/lib/report";
  * POST /api/account/deletion-code (draft 0172): send a dedicated code to confirm closing the caller's own account.
  * Website (cookie, same-site JSON) or app (Bearer). No body is read: the account, its address and its session come
  * from the verified session only.
- *   200 {sent: true} | 401 signed_out/no_session | 403 cross_site | 409 already_closing | 429 too_many |
+ *   200 {sent: true, expires_in_s: 600} | 401 signed_out/no_session | 403 cross_site | 409 already_closing | 429 too_many |
  *   422 no_email | 502 send_failed (the code is voided) | 503 unavailable (no key or no sender: fail closed)
  * The code is never logged or returned; only its MAC reaches the database.
  */
 export const dynamic = "force-dynamic";
+/** The code's life, as 0172 deletion_code_begin sets it (now() + 10 minutes); the app counts down from this. */
+const CODE_LIFE_S = 600;
 
 export async function POST(request: Request) {
   const who = await deletionCaller(request);
@@ -39,5 +41,5 @@ export async function POST(request: Request) {
     await report("deletionCodeFailed", "account", { code: "send" });
     return NextResponse.json({ reason: "send_failed" }, { status: 502 });
   }
-  return NextResponse.json({ sent: true });
+  return NextResponse.json({ sent: true, expires_in_s: CODE_LIFE_S });
 }
