@@ -132,3 +132,20 @@ describe("Main 0173: place_unavailable has words (lesson requests and lessons)",
     expect(tr(REQUEST_WORDS.place_unavailable)).not.toMatch(LATIN_WORD);
   });
 });
+
+describe("A9 Profile → About this app in Arabic (24 Dec, second pass)", () => {
+  it("the Code row and its values are Arabic; the update ID itself stays as it is", () => {
+    const { tr } = inLanguage("ar", () => require("../lib/i18n"));
+    const { describeBuild } = require("../lib/buildInfo");
+    for (const rows of [describeBuild({ appVersion: "0.9.0", buildNumber: "2", runtimeVersion: "0.9.0", channel: "staging", updatesEnabled: true, isEmbeddedLaunch: true, updateId: null }),
+      describeBuild({ appVersion: "0.9.0", buildNumber: "2", runtimeVersion: "0.9.0", channel: "staging", updatesEnabled: true, isEmbeddedLaunch: false, updateId: "01a2a4ff-c3ff-7a03-822f-2decd8a86dc5", createdAt: new Date("2026-12-23T22:22:35Z"), sourceCommit: "1fd2cae6" }),
+      describeBuild({ appVersion: "0.9.0", buildNumber: "2", runtimeVersion: "0.9.0", channel: "staging", updatesEnabled: true, isEmergencyLaunch: true, updateId: null })]) {
+      for (const r of rows) {
+        expect(tr(r.label)).not.toMatch(LATIN_WORD);
+        if (["Code"].includes(r.label)) expect(tr(r.value)).not.toMatch(LATIN_WORD);
+      }
+      const id = rows.find((r: { label: string }) => r.label === "Update");
+      if (id) expect(tr(id.value)).toBe(id.value);
+    }
+  });
+});
