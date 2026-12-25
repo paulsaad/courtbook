@@ -323,6 +323,21 @@ Candidate **frozen at `a9737e4b`**. The builds come from Main's stage-record com
 | B7 | Desk → a confirmed booking → **Arrived**, then **Cancel after check-in…** → pick a reason → confirm | the warning, then "Cancelled after check-in. The time is free again." | G1 |
 | B8 | Desk → Settings → what players will be offered | the player preview for the next days | G5 |
 
+| B9 | In Arabic: open a club, then go back (Android back button; iPhone swipe from the **right** edge) | back works; arrows and lists mirror (chevrons point left) | RTL navigation |
+| B10 | Desk → a booking that **ended without check-in** | no Cancel and no Move; **No-show** is offered (unchanged rule) | preservation check |
+| B11 | Desk → Walk-in → pick a time → tap **Book** twice quickly | exactly one walk-in appears in the calendar | duplicate walk-in protection, preservation check |
+
+**Readiness behind the steps (existing evidence, nothing re-run):**
+- **Profiles:** `eas.json` `staging` = internal distribution, APK, channel `staging`, `APP_VARIANT=staging`, autoIncrement (so Android 5→6 and iOS 6→7 are expected, or the next free numbers EAS reports; the artifact check reads the actual numbers).
+- **Credentials:**
+  - Android: the staging keystore that signed builds 4/5.
+  - iOS: the staging ad hoc profile with the iPhone 11 (builds 4/5).
+  - Main's safeguards (in `a9737e4b`) refuse a credential set without a keystore, refuse the live upload key for staging, and allow one build per signing identity at a time.
+  - The free checks-only runs (step 5) prove both before any credit is spent.
+- **Targeting:** the staging variant reads the EAS `development` environment (staging Supabase URL and anon key; the website links go to the staging site through `lib/legal.ts` only for legal pages, which are the published ones). The update guard checks push, payments and E2E stay off.
+- **Fingerprints:** `d8e9b5fe` / `166227eb` at `a9737e4b`. The record commit changes no app file.
+- **Attestation:** the gate needs the named run and the newest staging-db runs at the build commit except the record, read within 24 h.
+
 **Not repeated** (already proven on these phones or by tests):
 - sign-in methods, booking and cancelling, chat, the legal links;
 - push stays off;
