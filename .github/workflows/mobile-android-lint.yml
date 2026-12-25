@@ -1,0 +1,63 @@
+name: Mobile Android release lint
+
+# 25 Dec: staging build 6 (EAS 0515e546) failed after 16 minutes in :app:lintVitalRelease, a check the free
+# checks-only run never reaches (it runs no Gradle). This runs the same release lint on a GitHub runner, for free, on
+# every change that can alter the generated Android project. No secrets, no Expo account, nothing uploaded.
+on:
+  push:
+    paths: ["mobile/app.json", "mobile/app.config.ts", "mobile/eas.json", "mobile/locales/**", "mobile/plugins/**",
+            "mobile/assets/**", "mobile/package.json", "mobile/package-lock.json", ".github/workflows/mobile-android-lint.yml"]
+  pull_request:
+    paths: ["mobile/app.json", "mobile/app.config.ts", "mobile/eas.json", "mobile/locales/**", "mobile/plugins/**",
+            "mobile/assets/**", "mobile/package.json", "mobile/package-lock.json", ".github/workflows/mobile-android-lint.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # the two Android apps EAS builds from this tree: the staging app, and the closed-test app (staging variant,
+        # closedtest profile, as eas.json gives it)
+        include:
+          - name: staging
+            app_variant: staging
+            profile: staging
+          - name: closedtest
+            app_variant: staging
+            profile: closedtest
+    name: "lintVitalRelease (${{ matrix.name }})"
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      APP_VARIANT: ${{ matrix.app_variant }}
+      EAS_BUILD_PROFILE: ${{ matrix.profile }}
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci --no-audit --no-fund
+      - name: Generate the Android project (as EAS prebuild does)
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Generated Arabic resources (for the log)
+        run: |
+          for f in android/app/src/main/res/values-b+ar/strings.xml; do [ -f "$f" ] && { echo "== $f"; cat "$f"; echo; }; done; true
+      - name: Release lint, the task that failed build 6
+        working-directory: mobile/android
+        run: ./gradlew :app:lintVitalRelease -PreactNativeArchitectures=x86_64 --no-daemon
