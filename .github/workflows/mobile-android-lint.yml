@@ -39,6 +39,8 @@ jobs:
       APP_VARIANT: ${{ matrix.app_variant }}
       EAS_BUILD_PROFILE: ${{ matrix.profile }}
       CI: "1"
+      # as in EAS development and the e2e job: no source-map upload (no Sentry token here, none needed)
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
     steps:
       - uses: actions/checkout@v4
         with:
