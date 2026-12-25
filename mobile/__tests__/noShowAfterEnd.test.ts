@@ -23,7 +23,7 @@ it("the website and the server agree (no end condition)", () => {
   const { readdirSync } = require("node:fs") as typeof import("node:fs");
   const dir = join(__dirname, "../../supabase/migrations");
   const defs = readdirSync(dir).filter((f) => readFileSync(join(dir, f), "utf8").includes("create or replace function mark_no_show("));
-  expect(defs).toEqual(["0139_club_desk.sql"]);   // no later migration redefines it
+  expect(defs.sort().at(-1)).toBe("0139_club_desk.sql");   // 0139 is the latest definition (0002 and 0014 are older)
   const sql = readFileSync(join(dir, "0139_club_desk.sql"), "utf8");
   const fn = sql.slice(sql.indexOf("create or replace function mark_no_show("), sql.indexOf("$$;", sql.indexOf("create or replace function mark_no_show(")));
   expect(fn).toContain("if b.start_at > now() then raise exception 'not_started'");
