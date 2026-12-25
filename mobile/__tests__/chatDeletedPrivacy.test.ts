@@ -51,3 +51,18 @@ describe("the bubble (source checks: the screen file is a route)", () => {
     expect(src).toContain('const who = mine ? "You" : m.name ?? "Player";');
   });
 });
+
+describe("report or block never on a deleted message (Main's review of aux/107, 25 Dec)", () => {
+  const { canReportOrBlock } = require("../lib/chat") as typeof import("../lib/chat");
+  it("another person's live message: yes; deleted (null author with 0171, or still named before it): no; mine: no; local: no", () => {
+    expect(canReportOrBlock({ profile_id: "other", deleted: false }, "me")).toBe(true);
+    expect(canReportOrBlock({ profile_id: null, deleted: true }, "me")).toBe(false);
+    expect(canReportOrBlock({ profile_id: "other", deleted: true }, "me")).toBe(false);
+    expect(canReportOrBlock({ profile_id: "me", deleted: false }, "me")).toBe(false);
+    expect(canReportOrBlock({ profile_id: "other", deleted: false, local: true }, "me")).toBe(false);
+  });
+  it("the screen uses it for both the menu label and the long press", () => {
+    const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../app/chat/[id].tsx"), "utf8");
+    expect(src.match(/canReportOrBlock\(m, me\)/g)).toHaveLength(2);
+  });
+});

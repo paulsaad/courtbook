@@ -276,6 +276,11 @@ export function senderKey(m: ChatMessage): string {
   return m.deleted && m.name == null ? `#${m.id}` : m.profile_id;
 }
 /** True for a deleted message whose author the server no longer names to this reader. */
+/** Report or block is offered only on another person's live message. A deleted one has no text to report and, with 0171,
+ *  no author to block (`block_player(null)` would fail): the website's rule too (`canReport = m.profile_id !== meId && !m.deleted`). */
+export function canReportOrBlock(m: { profile_id: string | null; deleted?: boolean; local?: unknown }, me: string | null | undefined): boolean {
+  return !m.local && !m.deleted && m.profile_id != null && m.profile_id !== me;
+}
 export const anonymous = (m: ChatMessage) => m.deleted && m.name == null;
 
 /** Day separators and runs (same sender, same day): name above the first bubble, time under the last. */

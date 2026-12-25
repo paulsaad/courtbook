@@ -19,11 +19,7 @@ import { gameWhen } from "../../lib/gameFormat";
 
 import { activityKey, conversationsKey, NoAccess, refreshActivityList, refreshCounts, useMarkGameRead, useScreenVisible } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
-import {
-  ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
-  highestSeq, readThrough,
-  anonymous,
-} from "../../lib/chat";
+import { ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow, highestSeq, readThrough, anonymous, canReportOrBlock } from "../../lib/chat";
 import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety, reportArgs } from "../../lib/safety";
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
 import { Avatar } from "../../components/Avatar";
@@ -244,14 +240,14 @@ export default function Chat() {
    *  the system long-click. Custom actions are listed under their label by both TalkBack and VoiceOver (review of #161, 2 Dec). */
   const longAction = (m: ChatMessage): { name: string; label: string } | null => {
     if (m.local) return null;
-    if (m.profile_id !== me) return safety.available && !m.blocked ? { name: "reportOrBlock", label: "Report or block" } : null;
+    if (m.profile_id !== me) return canReportOrBlock(m, me) && safety.available && !m.blocked ? { name: "reportOrBlock", label: "Report or block" } : null;
     return m.deleted ? null : { name: "delete", label: "Delete message" };
   };
   const onLong = (m: ChatMessage) => {
     if (m.local) return;
     if (m.profile_id !== me) {
-      // report and block: migration M3-S (off until it is applied)
-      if (!safety.available || m.blocked) return;
+      // report and block: migration M3-S (off until it is applied); never on a deleted message (Main's review, 25 Dec)
+      if (!canReportOrBlock(m, me) || !safety.available || m.blocked) return;
       Alert.alert(m.name ?? "Player", undefined, [
         { text: "Report message", onPress: () => setReporting(m) },
         { text: `Block ${m.name ?? "player"}`, style: "destructive", onPress: () => block(m) },
