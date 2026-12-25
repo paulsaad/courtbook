@@ -81,6 +81,10 @@ Then: a fix on `release/closedtest`, Main's acceptance, Paul's `GO build closedt
    - Aux runs the free check;
    - Paul: `GO OTA closedtest <sha>`.
    - Possible only when the fingerprint still equals c6's (JS-only).
+   - **Since int = `5c04bff9` (25 Dec):** every later staging-db run attests a commit that is not in `release/closedtest`. Before a closed-test update, B′ needs two fast-forward commits on `release/closedtest`, each under Paul's GO:
+     1. `git merge -s ours` of int at the attested commit, so the history contains it and the c6.1 tree stays byte-identical;
+     2. a record-only commit naming that run.
+     Then the fix, the free check, and the GO. Main agreed with the `-s ours` approach on #517.
 4. **Server fix (S):** a migration with Paul's GO; the app is untouched.
 5. **Native defect:** a new build (A1 last rule).
 

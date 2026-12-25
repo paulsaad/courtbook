@@ -293,11 +293,11 @@ Supersedes §9's ref. Nothing built; every paid or hosted step waits for Paul's 
 6. Aux verifies APK and IPA (identity `app.matchslot.mobile.staging`, channel `staging`, runtime 0.9.0, signer = staging key, permissions incl. Arabic iOS texts), then install as §9 step 5.
 
 ## 11. Builds 6/7: complete procedure and focused phone acceptance (Aux, 25 Dec night)
-Candidate **frozen at `5c04bff9`** (= `a9737e4b` + A7-1 `fb01444d`, Paul's GO 25 Dec; Main's review of that one commit requested). CI: Mobile 51794294511 ✓, Website 51794294482 ✓; Workflow unchanged (no `.github` diff; 51671783105); Database checks: Main. The builds come from Main's stage-record commit on top of it: the record line only, revdiff = record.
+Candidate **frozen at `5c04bff9`** (= `a9737e4b` + A7-1 `fb01444d`, Paul's GO 25 Dec; **ACCEPTED by Main**, #517 8069088381). CI: Database 51797959782 ✓ (5/5), Mobile 51794294511 ✓, Website 51794294482 ✓; Workflow unchanged (no `.github` diff; 51671783105). The builds come from Main's stage-record commit on top of it: the record line only, revdiff = record.
 
 **Procedure. Every step waits for the one before it.**
 1. **Main's independent acceptance** of `a9737e4b`: **ACCEPTED** (Main, 25 Dec handover; Database checks 51679023376, all 5 green).
-2. **Paul `GO int 5c04bff9`.** Main fast-forwards int (ancestor `a7cc723e` → `5c04bff9`, no force).
+2. **Paul `GO int 5c04bff9`: DONE** (Main, 25 Dec 14:54Z; int `a7cc723e` → `5c04bff9`, fast-forward).
 3. **Fresh attestation.** All six staging operations are done (newest run 51676538425). Main starts `stage_attest` from int at `a9737e4b`; Paul approves the gate. It must stay the newest staging-db run until the builds.
 4. **Paul `GO stage-record`.** Main commits `staging_attested_run_id` and moves int to that commit in one step. That commit is called **B** below.
 5. **Free checks.** Aux posts the two run IDs on #517 first, then dispatches `mobile-build.yml --ref int/pilot-26nov-staging -f app=staging -f checks_only=true`, once with `platform=android` and once with `platform=ios`. Paul approves each `eas` gate. Expect:
