@@ -18,9 +18,10 @@ No new AAB. Nothing in this page is sent, submitted or promoted without Paul's G
 | S2 no notification question | **verified in code** (c6.1 `1fd2cae6`): the closed-test channel turns push off (`lib/push/switch.ts`), and the only prompt paths (`lib/push/prompt.ts`, `app/notifications.tsx`) return before asking. Target API 36: Android never asks by itself |
 | S9 legal links | **verified in code**: `lib/legal.ts` opens `https://matchslot.app/privacy` and `/delete-account`, live since 22 Dec 13:44Z |
 | S10 still signed in after reopening | **verified in use**: the c6.1 update only starts after a full close and reopen, and Paul then uploaded photos while signed in |
-| R1 reviewer sign-in in the closed-test app | **outstanding: the one phone check left (about 2 minutes, below)** |
+| R1 reviewer sign-in in the closed-test app | **DONE** (Paul, 25 Dec) |
 | External Google sign-in (an account outside the project) | **first-tester check** (WS3a): the consent screen being In production doesn't prove it; the first two testers prove it before the other 13 are invited |
-| Play Console: App content, Store listing (2 screenshots), App access, tester list, `GO PROMOTE closedtest c6` | outstanding (WS2) |
+| Play Console setup | **DONE** (Paul, 25 Dec): 11/11 complete; India and Lebanon; tester list saved with Paul's account. The 15 tester e-mails are added when 99tests sends them, and need no new review |
+| `GO PROMOTE closedtest c6` | **GIVEN** (Paul, 25 Dec): existing versionCode 2, no rebuild. Paul does steps C4–C7, including the submission to Google |
 | 99tests: opt-in link, form link, handout | outstanding, after the promotion |
 | c6.1 / `release/closedtest` `1fd2cae6` | frozen |
 
