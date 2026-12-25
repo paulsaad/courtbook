@@ -21,8 +21,10 @@ export function checkInActions(b: Pick<DeskBooking, "status" | "start_at" | "end
     arrive: (confirmed || b.status === "no_show") && isToday && !arrivedAt,
     late: isToday && !arrivedAt && (b.status === "no_show" || (confirmed && ended)),
     undoArrive: confirmed && !!arrivedAt,
-    // a guest who arrived is never a no-show (the server refuses `arrived` too)
-    noShow: confirmed && started && !ended && !arrivedAt,
+    // a guest who arrived is never a no-show (the server refuses `arrived` too). Also after the end, as on the website
+    // (DayCalendar: `started && !arrived`) and as mark_no_show allows (0139: status, arrival, start only): Paul's rule, an
+    // ended booking without check-in keeps the no-show procedure (25 Dec parity finding A7-1)
+    noShow: confirmed && started && !arrivedAt,
     undoNoShow: b.status === "no_show" && Number.isFinite(undoUntil) && undoUntil > now,
   };
 }
