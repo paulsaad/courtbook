@@ -343,3 +343,39 @@ Candidate **frozen at `5c04bff9`** (= `a9737e4b` + A7-1 `fb01444d`, Paul's GO 25
 - push stays off;
 - duplicate walk-in protection (request-id replay; jest and database tests);
 - the no-show procedure (unchanged).
+
+## 12. Build 6 failure and Option 1 (Paul, 25 Dec): Android rebuilt alone; iOS build 7 kept
+**What happened:**
+- **Android:** run 51813794917 → EAS `0515e546` (versionCode 6, commit `2ffa0c8c`) failed after 16 min in `:app:lintVitalRelease`. Error: `values-b+ar/strings.xml`: `NSCameraUsageDescription` / `NSLocationWhenInUseUsageDescription` "translated here but not found in default locale [ExtraTranslation]". The flat `mobile/locales/ar.json` (iOS permission texts) was also applied to Android.
+  - **Credit:** most likely consumed (Expo waives only failures under 3 minutes).
+- **iOS:** run 51813810918 → EAS **`4babbc95-7820-4014-ac07-9ec795c5a3db`**, buildNumber **7**, from `2ffa0c8c`. Successful; **kept** (Paul).
+
+**Fix:** `aux/112-android-locales` `898bd07c`.
+- `locales/ar.json` nests the two texts under `"ios"`, the per-platform form in Expo's localization guide.
+- Prebuild: Android `values-b+ar/strings.xml` = `<resources/>`; iOS `ar.lproj/InfoPlist.strings` keeps both approved texts.
+
+**Prevention:** `82a39f8b` adds `.github/workflows/mobile-android-lint.yml`, which runs `:app:lintVitalRelease` (staging and closedtest) on a free GitHub runner on every change to the generated Android project.
+- Control branch `aux/112-lint-control` `187e91cc` (= `5c04bff9` + the workflow) is expected to **fail** with ExtraTranslation.
+- A paid build is requested only after the lint is **green on the fix** and has **failed on the control**.
+
+**Native fingerprints after Option 1 (recorded):**
+| App | Built from | Fingerprint | OTA from the new tree |
+|---|---|---|---|
+| iOS staging build 7 (`4babbc95`) | `2ffa0c8c` (flat `ar.json`) | `166227eb` | **no**: the new tree's iOS fingerprint is `b198a09e` |
+| Android staging build 6 (rebuild, pending GO) | the candidate with `898bd07c` | `30802013` | yes |
+
+**OTA limitation, until the next iOS native build:**
+- A staging update published from the new tree reaches Android only. `mobile-update`'s fingerprint gate finds no matching iOS build and refuses `platform=ios`.
+- An iOS-only update would have to come from a tree whose iOS fingerprint is still `166227eb`, which means without `898bd07c`. Avoid this; prefer a new iOS build when one is next needed.
+- Both apps carry the same JS features. The only file difference is the Arabic locale JSON, which iOS reads identically in both forms.
+
+**Sequence to the Android rebuild (each on Paul's GO):**
+1. Main reviews `898bd07c` and `82a39f8b`, and runs Database checks on the new candidate.
+2. The lint is green on the fix and failed on the control.
+3. `GO int <new candidate>`.
+4. The `stage_attest` gate.
+5. `GO stage-record`.
+6. The free checks-only run, Android.
+7. `GO build staging android <record commit>`, within 24 h of step 4.
+8. Artifact check.
+9. Install the A17 and iPhone 11, then B1–B11.
