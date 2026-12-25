@@ -156,7 +156,11 @@ Replace `<OPT-IN LINK>`, `<FORM LINK>`, `<CODE>` (T01–T15) and `<NN>` (the two
 >
 > **4. Your test plan**
 > 99tests gives you your own list of tasks for each day (it differs between testers, so the whole app gets tested).
-> Use only "(test)" clubs, their games and the listed test coaches.
+> Use only these test clubs, their games and the test coaches:
+> North Coast Padel (test), Batroun · Mina Racquet Club (test), Tripoli · Koura Tennis Courts (test), Amioun ·
+> Zgharta Five-a-side (test), Zgharta · Chekka Sports Hub (test), Chekka · Kousba Padel Garden (test), Kousba.
+> Coaches (view only; they can't be messaged): Rami, Lina, Karim, Maya, Georges, Nour.
+> Any club, game or person **without** "(test)" is outside the test: don't book, join or message it.
 >
 > **5. Rules**
 > - Test data only. Never use your real phone number, other people's details, or a photo of another person.
@@ -171,6 +175,27 @@ The package contains no privileged account, password, secret, or other person's 
 admin accounts are never given to testers.
 
 ---
+
+## WS3b. Tester identity, accounts and the opt-in count
+**Codes:** 99tests assigns T01–T15, one per person. The code appears in every form report and in the daily report. Aux and Main never use names or e-mails on #517.
+
+**Test accounts:** each tester creates their own MatchSlot account in the app, with the Google account they gave 99tests (or an e-mail code):
+- first name only;
+- phone `+91 00000 000NN`, where NN = their code's number (T07 → 07).
+
+No shared or pre-made account is handed out. The 14 fixture sign-ins, the reviewer, owner and admin accounts are never given to testers.
+
+**Invited ≠ opted in ≠ active.** Three different numbers:
+| Count | Source | Who reads it |
+|---|---|---|
+| Invited | the e-mail list on the closed track (15) | Paul, Play Console → Closed testing → Testers |
+| **Opted in** (the one Google's production rule counts: 12 for 14 continuous days) | Play Console → **Dashboard → "Apply for production"** progress, which shows opted-in testers and days; plus each tester's own screenshot of the opt-in page saying "You are a tester" (form area "Install / update", day 1) | Paul reads the Dashboard; Aux tracks the screenshots per code |
+| Active | the daily report: who opened the app and did the day's tasks | 99tests → Aux |
+
+**Daily roster (Aux, in the daily report):** per code: invited date, opt-in screenshot (yes/no), installed, last active day.
+- A tester who leaves the test or uninstalls is flagged the same day.
+- 99tests replaces them early, because a replacement's 14 days start on its own opt-in day.
+- The Dashboard's number is the authority. If it shows fewer than 12 opted in, Aux tells Paul and 99tests that day.
 
 ## WS3a. First-tester sign-in check (external Google accounts)
 The consent screen is In production. That makes outside sign-in expected, not proven. So:
