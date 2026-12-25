@@ -354,9 +354,9 @@ Candidate **frozen at `5c04bff9`** (= `a9737e4b` + A7-1 `fb01444d`, Paul's GO 25
 - `locales/ar.json` nests the two texts under `"ios"`, the per-platform form in Expo's localization guide.
 - Prebuild: Android `values-b+ar/strings.xml` = `<resources/>`; iOS `ar.lproj/InfoPlist.strings` keeps both approved texts.
 
-**Prevention:** `82a39f8b` adds `.github/workflows/mobile-android-lint.yml`, which runs `:app:lintVitalRelease` (staging and closedtest) on a free GitHub runner on every change to the generated Android project.
+**Prevention:** `82a39f8b` (+ `f4a0b6ba`: no Sentry upload in the lint job) adds `.github/workflows/mobile-android-lint.yml`, which runs `:app:lintVitalRelease` (staging and closedtest) on a free GitHub runner on every change to the generated Android project.
 - Control branch `aux/112-lint-control` `187e91cc` (= `5c04bff9` + the workflow) is expected to **fail** with ExtraTranslation.
-- A paid build is requested only after the lint is **green on the fix** and has **failed on the control**.
+- **Result:** fix `f4a0b6ba`: run 51822367255, green for staging and closedtest. Control `5604d02e`: run 51822370627, failed with the exact ExtraTranslation error. Other CI on `f4a0b6ba`: Mobile 51822367262, Website 51822367254, Workflow 51822367206, all ✓.
 
 **Native fingerprints after Option 1 (recorded):**
 | App | Built from | Fingerprint | OTA from the new tree |
