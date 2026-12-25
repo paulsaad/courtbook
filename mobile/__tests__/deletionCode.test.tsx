@@ -234,6 +234,11 @@ describe("server timings (Main #517 8026545771: expires_at, retry_after_s), with
   it("used when present and sane; otherwise null (the app's 10 min / 60 s)", () => {
     expect(timing({ expires_at: "2026-12-24T10:10:00Z", retry_after_s: 60 }, now)).toEqual({ expiresAt: Date.parse("2026-12-24T10:10:00Z"), retryAfterS: 60 });
     expect(timing({}, now)).toEqual({ expiresAt: null, retryAfterS: null });
+    // Main's route today (bb8b2a62): {sent: true, expires_in_s: 600}
+    expect(timing({ sent: true, expires_in_s: 600 }, now)).toEqual({ expiresAt: now + 600_000, retryAfterS: null });
+    expect(timing({ expires_in_s: 30 }, now).expiresAt).toBeNull();      // under a minute
+    expect(timing({ expires_in_s: 86400 }, now).expiresAt).toBeNull();   // a day
+    expect(timing({ expires_in_s: "600" }, now).expiresAt).toBeNull();   // not a number
     expect(timing({ expires_at: "2026-12-24T10:00:30Z" }, now).expiresAt).toBeNull();   // under a minute: a wrong clock
     expect(timing({ expires_at: "2026-12-25T10:00:00Z" }, now).expiresAt).toBeNull();   // a day ahead
     expect(timing({ expires_at: "soon", retry_after_s: -5 }, now)).toEqual({ expiresAt: null, retryAfterS: null });

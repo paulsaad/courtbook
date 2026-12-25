@@ -76,8 +76,12 @@ export type CodeDeps = {
  * or a day-long wait): expiry 1–30 minutes ahead, wait 0–3600 s.
  */
 export function timing(body: unknown, now: number): { expiresAt: number | null; retryAfterS: number | null } {
-  const b = (body && typeof body === "object" ? body : {}) as { expires_at?: unknown; retry_after_s?: unknown };
-  const at = typeof b.expires_at === "string" ? Date.parse(b.expires_at) : NaN;
+  const b = (body && typeof body === "object" ? body : {}) as { expires_at?: unknown; expires_in_s?: unknown; retry_after_s?: unknown };
+  // Main's route (dev/101-deletion-code bb8b2a62) answers `expires_in_s` (relative, so the phone's clock can't skew it);
+  // `expires_at` is still read if a later contract sends it. The same 1–30 minute bounds apply to both.
+  const rel = b.expires_in_s;
+  const at = typeof b.expires_at === "string" ? Date.parse(b.expires_at)
+    : typeof rel === "number" && Number.isFinite(rel) ? now + rel * 1000 : NaN;
   const expiresAt = Number.isFinite(at) && at - now >= 60_000 && at - now <= 30 * 60_000 ? at : null;
   const w = b.retry_after_s;
   const retryAfterS = typeof w === "number" && Number.isFinite(w) && w >= 0 && w <= 3600 ? Math.ceil(w) : null;
