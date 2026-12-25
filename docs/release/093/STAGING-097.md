@@ -334,7 +334,7 @@ Candidate **frozen at `a9737e4b`**. The builds come from Main's stage-record com
   - iOS: the staging ad hoc profile with the iPhone 11 (builds 4/5).
   - Main's safeguards (in `a9737e4b`) refuse a credential set without a keystore, refuse the live upload key for staging, and allow one build per signing identity at a time.
   - The free checks-only runs (step 5) prove both before any credit is spent.
-- **Targeting:** the staging variant reads the EAS `development` environment (staging Supabase URL and anon key; the website links go to the staging site through `lib/legal.ts` only for legal pages, which are the published ones). The update guard checks push, payments and E2E stay off.
+- **Targeting:** the staging variant reads the EAS `development` environment (staging Supabase URL and anon key); the legal links open the published `matchslot.app` pages. The update guard checks push, payments and E2E stay off.
 - **Fingerprints:** `d8e9b5fe` / `166227eb` at `a9737e4b`. The record commit changes no app file.
 - **Attestation:** the gate needs the named run and the newest staging-db runs at the build commit except the record, read within 24 h.
 
