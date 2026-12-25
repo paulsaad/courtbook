@@ -324,7 +324,7 @@ Candidate **frozen at `a9737e4b`**. The builds come from Main's stage-record com
 | B8 | Desk → Settings → what players will be offered | the player preview for the next days | G5 |
 
 | B9 | In Arabic: open a club, then go back (Android back button; iPhone swipe from the **right** edge) | back works; arrows and lists mirror (chevrons point left) | RTL navigation |
-| B10 | Desk → a booking that **ended without check-in** | no Cancel and no Move; **No-show** is offered (unchanged rule) | preservation check |
+| B10 | Desk → a booking that **ended without check-in** | no Cancel and no Move. **On `a9737e4b` no Mark no-show either:** that is defect A7-1 (the app hides it after the end; the website and the server allow it). Fixed on `aux/110-noshow-after-end` `fb01444d`, not in the frozen candidate. If Paul amends the candidate, expected: **Mark as no-show** offered | preservation check |
 | B11 | Desk → Walk-in → pick a time → tap **Book** twice quickly | exactly one walk-in appears in the calendar | duplicate walk-in protection, preservation check |
 
 **Readiness behind the steps (existing evidence, nothing re-run):**

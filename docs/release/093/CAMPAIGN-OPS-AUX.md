@@ -96,3 +96,19 @@ Then: a fix on `release/closedtest`, Main's acceptance, Paul's `GO build closedt
 - a production build pair with an artifact check;
 - a production phone pass;
 - Paul's approval of production data handling (privacy register, counsel questions in the PRIVACY OPS PLAN).
+
+## A7. Website ↔ app parity (club management), reviewed 25 Dec
+| Behaviour | Website | App (`a9737e4b`) | Server | Verdict |
+|---|---|---|---|---|
+| Cancel after check-in: who | manager, owner | manager, owner; receptionist told to ask | `club_member_can(club, 2)` | same |
+| Cancellation reasons | 5 codes | the same 5, order and words (test reads both) | `cancel_after_arrival_reason_codes()` | same |
+| Cancel after check-in, after the end | offered | offered | allowed | same |
+| Refund shown | from the answer | `refund_due_cents` from the answer only | refund in the same transaction | same |
+| Ended, not checked in: cancel or move | offered | **not offered** (Paul, 24 Dec: keep the no-show procedure) | allowed | intentional difference; Paul's rule |
+| Ended, not checked in: **Mark no-show** | offered (`started && !arrived`) | **not offered** (`!ended` in `checkIn.ts`) | `mark_no_show` allows (start only) | **defect A7-1**: the app leaves no action at all. Fixed on `aux/110-noshow-after-end` `fb01444d` (jest 4591/0); not in the frozen candidate |
+| Duplicate walk-in protection | court + time check (`desk_walk_in_landed`) | request id + `desk_request_outcome` (stronger; Paul) | exclusion constraint | intentional difference |
+| Cancelled bookings in the list | yes | yes (G3) | `desk_cancelled_bookings` | same |
+| Player preview in settings | yes | yes (G5) | `club_setup_preview` | same |
+| Coaching | — | unchanged (0 coach or lesson files differ from `fb849d26`) | — | same |
+| Owner money corrections (G2) | yes | not in the app | — | **website-only by decision** (after the campaign) |
+| Permanent club closure (G6) | yes | not in the app | — | **website-only by decision** (Paul) |
