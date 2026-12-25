@@ -8,7 +8,10 @@ import { join } from "node:path";
 
 const root = join(__dirname, "..");
 const app = JSON.parse(readFileSync(join(root, "app.json"), "utf8")).expo;
-const ar = JSON.parse(readFileSync(join(root, "locales", "ar.json"), "utf8")) as Record<string, string>;
+// iOS-only (25 Dec): a flat file also generated Android values-b+ar/strings.xml with the iOS keys, which release lint refuses
+// (ExtraTranslation, build 0515e546). Under "ios" the Android side gets nothing.
+const file = JSON.parse(readFileSync(join(root, "locales", "ar.json"), "utf8")) as { ios: Record<string, string> } & Record<string, unknown>;
+const ar = file.ios;
 
 describe("iOS permission texts in Arabic", () => {
   it("the Arabic locale file is declared", () => {
@@ -30,6 +33,9 @@ describe("iOS permission texts in Arabic", () => {
   it("the texts are exactly the ones Paul approved (22 Dec)", () => {
     expect(ar.NSCameraUsageDescription).toBe("يستخدم MatchSlot الكاميرا فقط عندما تختار التقاط صورة لملفك الشخصي.");
     expect(ar.NSLocationWhenInUseUsageDescription).toBe("يستخدم MatchSlot موقعك التقريبي للعثور على الأندية القريبة. لا يخزّن MatchSlot إحداثياتك ولا يرسلها إلى خوادمه. عند استخدام الخريطة، يتلقى مزوّد الخرائط معلومات عن المنطقة المعروضة.");
+  });
+  it("iOS only: nothing at the top level or under android (Android has no matching default string, so lint would fail)", () => {
+    expect(Object.keys(file)).toEqual(["ios"]);
   });
   it("no photo-library text: the picker needs none (photosPermission false), so none is declared in Arabic either", () => {
     expect(ar.NSPhotoLibraryUsageDescription).toBeUndefined();
