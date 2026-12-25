@@ -369,6 +369,13 @@ Candidate **frozen at `5c04bff9`** (= `a9737e4b` + A7-1 `fb01444d`, Paul's GO 25
 - An iOS-only update would have to come from a tree whose iOS fingerprint is still `166227eb`, which means without `898bd07c`. Avoid this; prefer a new iOS build when one is next needed.
 - Both apps carry the same JS features. The only file difference is the Arabic locale JSON, which iOS reads identically in both forms.
 
+**Candidate for the Android rebuild: `prep/113-android-locales-int` = `c63ee0ae`.**
+- **ACCEPTED by Main**, #517 8072714077 and 8073339573.
+- Parents: int `2ffa0c8c` + fix `f4a0b6ba`. Vs `f4a0b6ba` only the stage record differs; vs int only the 3 files. Aux verified both.
+- **CI:** Database 51824518923 (5/5), Mobile 51824519708, Website 51824519669, Workflow 51824519748, Android release lint 51824519711 (staging and closedtest), all ✅.
+- **Fingerprints:** Android `30802013`. iOS build 7 stays `166227eb`.
+- Adding the lint to `mobile-build.yml`'s checks-only job is agreed with Main as a follow-up after this rebuild.
+
 **Sequence to the Android rebuild (each on Paul's GO):**
 1. Main reviews `898bd07c` and `82a39f8b`, and runs Database checks on the new candidate.
 2. The lint is green on the fix and failed on the control.
