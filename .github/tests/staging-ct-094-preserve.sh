@@ -264,9 +264,15 @@ ok "C6 the tester's (expired) hold from P4 is still theirs after every later ref
 F0=$(q "select zz.fp()"); q "update bookings set price_usd = price_usd + 0.01 where id = '$B1'" >/dev/null
 ok "K1 control: a one-cent change to one tester booking changes the footprint" $([ "$(q "select zz.fp()")" != "$F0" ] && echo 0 || echo 1)
 q "update bookings set price_usd = price_usd - 0.01 where id = '$B1'" >/dev/null
-# K2: the days already have walk-ins (nothing to wait on there); Kousba's upcoming test games are cancelled, so both
-# runs want to post the same games. Without the lock both do; with it (C4) the second finds them and posts nothing.
-cancel_kp() { q "update matches set status = 'cancelled' where club_id = '$KP' and organizer_id::text like 'c0940000%' and start_at > now() and status <> 'cancelled'" >/dev/null; }
+# K2: the days already have walk-ins (nothing to wait on there); every upcoming test game at the six clubs is
+# cancelled, so both runs want to post the same games and no test player is near post_match's ten-game limit. Without
+# the lock both post; with it (C4) the second finds them and posts nothing.
+# (25 Dec, CI 51834716895: cancelling Kousba's games only was not enough. Later in the day other clubs also had game days
+# to fill, with test players near their limit; the second run then met the first one's per-player lock inside
+# post_match at another club, waited for its commit, saw its games and posted none, so the control found no duplicate
+# although nothing was wrong. With every club's games to post and every player well under the limit, the second run's
+# first game always collides with the first run's, and is posted after the wait: a duplicate, as the control needs.)
+cancel_kp() { q "update matches m set status = 'cancelled' from clubs c where c.id = m.club_id and c.fixture_generation = '$FX' and m.organizer_id::text like 'c0940000%' and m.start_at > now() and m.status <> 'cancelled'" >/dev/null; }
 dups() { q "select count(*) from (select m.club_id, (m.start_at at time zone '$TZ')::date from matches m join clubs c on c.id = m.club_id where c.fixture_generation = '$FX' and m.organizer_id::text like 'c0940000%' and m.status <> 'cancelled' group by 1, 2 having count(*) > 1) d"; }
 grep -v "pg_advisory_xact_lock(hashtextextended('matchslot:ct-094:refresh'" "$TMP/refresh-slow.sql" > "$TMP/refresh-nolock.sql"
 cancel_kp
