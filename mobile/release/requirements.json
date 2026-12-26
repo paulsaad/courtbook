@@ -28,7 +28,7 @@
     "minMigration": "0135",
     "_minMigration": "The last NUMBERED migration this release sits on (staging is recorded at 0135). It is not sufficient on its own: club mode also needs every draft in 'stage' below.",
     "stage": {
-      "name": "s16",
+      "name": "s17",
       "plan": "supabase/tests/club090/stage_plan.txt",
       "drafts": [
         "supabase/migrations/0136_club_roles.sql",
@@ -66,7 +66,10 @@
         "supabase/migrations/0168_chat_deleted_notices.sql",
         "supabase/migrations/0169_s15_internal_helper_grants.sql",
         "supabase/migrations/0170_closing_cleanup_writes.sql",
-        "supabase/migrations/0171_s16_internal_helper_grants.sql"
+        "supabase/migrations/0171_s16_internal_helper_grants.sql",
+        "supabase/migrations/0172_lesson_place_active.sql",
+        "supabase/migrations/0173_lesson_place_coach_approved.sql",
+        "supabase/migrations/0174_s17_internal_helper_grants.sql"
       ],
       "numbered": true,
       "_numbered": "false while the 0.9.0 changes are drafts in supabase/drafts. Their numbers and final order are Main's. While false, release-manifest verify and the release doctor REFUSE: a build or update cannot be qualified against a database that cannot be named by a migration number. Set to true (with the final file names) by PR when Main promotes them.",
@@ -255,9 +258,25 @@
             "draft": "supabase/drafts/0171_s16_internal_helper_grants.sql",
             "migration": "supabase/migrations/0171_s16_internal_helper_grants.sql",
             "sha256": "b158889f583a3fad06593471ede6817b394229d2f4ed43f1872e0394ca32b93e"
+          },
+          {
+            "draft": "supabase/drafts/0172_lesson_place_active.sql",
+            "migration": "supabase/migrations/0172_lesson_place_active.sql",
+            "sha256": "81038697062e45850167d8bc953e4eaff48c7f5e6204d90e8a606ba4db0d4c1c"
+          },
+          {
+            "draft": "supabase/drafts/0173_lesson_place_coach_approved.sql",
+            "migration": "supabase/migrations/0173_lesson_place_coach_approved.sql",
+            "sha256": "185e7408c512559fd15c1135b2c347eaec77a43fc2dcb183a03b4c4005c816a8"
+          },
+          {
+            "draft": "supabase/drafts/0174_s17_internal_helper_grants.sql",
+            "migration": "supabase/migrations/0174_s17_internal_helper_grants.sql",
+            "sha256": "6b255b575afc1b1a47a963561d9cd98d841e4b22d1401bf1ac30e898e53ccb4b"
           }
         ],
-        "schema": "d8ada0b00db86b8eaa1cb5716b55e52a",
+        "schema": "d783ddb89a12af5d34342152525498ad",
+        "_schema_s16": "d8ada0b00db86b8eaa1cb5716b55e52a",
         "_schema_s15": "6a47b3cae1fe08caafe24e3e51d1d018",
         "_schema_s14": "31b13cd56e6efdff22d4b14048e08498",
         "_schema_s13": "a48138f1247313a96b15eedefb9f1076",
@@ -268,12 +287,18 @@
       },
       "_reviewed": "12 Dec (item 7): the exact reviewed inventory. When Main promotes the drafts, 'drafts' becomes exactly the 'migration' names in this order and numbered becomes true; each file's sha256 must still equal this table (config/backendStage.js). Any change after review needs a new reviewed table by PR.",
       "hardening": {
-        "migration": "supabase/migrations/0171_s16_internal_helper_grants.sql",
+        "migration": "supabase/migrations/0174_s17_internal_helper_grants.sql",
         "internal": [
+          "lesson_place_must_be_open()",
+          "lesson_place_coach_approved()",
+          "lesson_participant_coach_approved()"
+        ],
+        "_s16_internal": [
           "refuse_writes_by_closed_account()",
           "coaching_on_closing()",
           "lesson_requests_on_account_event()"
         ],
+        "_s16_migration": "supabase/migrations/0171_s16_internal_helper_grants.sql",
         "_s15_internal": [
           "match_message_deleted_notices()"
         ],
@@ -351,6 +376,7 @@
       "_why_s11": "18 Dec (Paul's overnight brief WS2-WS5; Main's #515 next/090-push 91102682, docs/club/090/backend-manifest-0156.json): 0156 push token possession hardening (P8f), 0157 push events and section saves (club application alerts to administrators, account category, set_club_location / set_club_hours, sender schedule), 0158 the stage's final hardening in 0155's form (exactly 2 helpers). The push update needs s11: the app saves club hours and location through 0157's own calls. Data only: the frozen stage rule (mobile/config/backendStage.js) is unchanged.",
       "_why_s12": "18 Dec (Main #516 next/090-coaching 3bb2a770, revised after Paul's WS1–WS3): 0159 coaching platform, 0160 lesson chat, Lessons preference, block/suspend/close lifecycle, search and public profile, lesson photos; 0161 final hardening (15 helpers). Schema cd28453e. Data only: mobile/config unchanged.",
       "_why_s13": "19 Dec (security, Main's next/094-coach-guard 9da21cea, docs/club/090/backend-manifest-0162.json sha256 a23472ac…, schema a48138f1): 0162 in 0161's form: coaches_block_guard refuses a non-admin setting or changing coaches.independent_at (a new account could make itself an approved, listed coach by a direct API call), and revokes EXECUTE on exactly coaches_block_guard() from public, anon, authenticated; the strict closing check keeps s12's 326 client functions. No app change: the app never writes independent_at (coach/contract.ts saveCoachProfile, setListed).",
+      "_why_s17": "26 Dec (Main's stage/121-s17-lesson-place cce97b03, docs/club/090/backend-manifest-0172.json; D-M7, Paul's accepted rules): 0172 a lesson's or lesson request's club must be open when the place is set or the time changes (place_unavailable); 0173 the coach must be currently approved at that club to create, accept, move, reschedule, extend or add participants (coach_not_approved), existing lessons, cancellation, withdrawal and attendance unchanged; 0174 the stage's final hardening in 0169/0171's form: exactly the functions it revokes; strict list unchanged at 332. Triggers only: no app call, grant or result shape changes. Schema d783ddb8 is Main's after_local_build.",
       "_why_s16": "26 Dec (Main's stage/120-s16-closing-cleanup f570bd2a, docs/club/090/backend-manifest-0170.json): 0170 the closed-account lockout (0086) lets through writes made by the account's own closing clean-up only (a transaction-local mark set and cleared around coaching_withdraw / lesson_requests_close), so close_my_account and request_account_deletion work for anyone in or coaching an upcoming lesson (defect since 0160); every other write by a locked account is refused as before. 0171 the stage's final hardening in 0169's form: exactly the three functions it revokes; strict list unchanged at 332. No app call, grant or result shape changes. Schema d8ada0b0 is Main's after_local_build.",
       "_why_s15": "26 Dec (Main's stage/118-s15-chat-privacy 3e932245, docs/club/090/backend-manifest-0166.json; Paul 26 Dec: no exposure of deleted-message authors during the external campaign): 0166 conversation_messages and 0167 match_messages_list return a deleted message's author only to the author (same signatures, result shapes and grants); 0168 that game's chat notices lose a deleted author's name. 0169 the stage's final hardening in 0165's form, required by the frozen stage rule (mobile/config/backendStage.js is in the installed builds' native fingerprint): exactly match_message_deleted_notices() loses EXECUTE for client roles (0168 already revokes it); strict list unchanged at s14's 332. No app call added or changed. Schema 6a47b3ca is Main's after_local_build for 0166-0168; Main confirms it with 0169. 0169 PROPOSED by Aux for Main's review (migrations are Main's).",
       "_why_s14": "21-22 Dec (Main's s14 manifest docs/club/090/backend-manifest-0163.json, schema 31b13cd5): 0163 lesson requests (coach booking by request, CR-1, CR-3 one player never has two confirmed lessons at once, ordered locks); 0164 admin access to players' phone numbers (Paul 21 Dec: own-row profiles policies, masked deletion board, admin_player_contact for a real case with a reason, every read recorded, no self-made club membership for an admin; no app call); 0165 the stage's final hardening in 0162's form (the same 9 internal helpers lose EXECUTE for client roles; strict list 332 = s13's 326 + the 5 request calls + admin_player_contact). Data only: mobile/config unchanged. PROPOSED by Main for Aux's review (Aux owns this file)."
