@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { APPLE_STOP_USING, CONFIRM_TEXT, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
+import { APPLE_STOP_USING, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
 
 let state: unknown = null;
 let stateError: unknown = null;
@@ -220,7 +220,7 @@ describe("26 Dec: Apple Hide My Email address without a recent sign-in", () => {
     expect(await screen.findByText(/Hide My Email address/)).toBeTruthy();
     expect(signInWithOtp).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Send a sign-in code" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Delete my account in 24 hours" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete my account after 24 hours…" })).toBeTruthy();
   });
   it("the 24-hour request: request_account_deletion('web'), then the wait text with Keep my account; nothing closed now", async () => {
     relay();
@@ -229,12 +229,33 @@ describe("26 Dec: Apple Hide My Email address without a recent sign-in", () => {
       : fn === "request_account_deletion" ? { data: { status: "requested", requested_at: "2026-12-26T10:00:00Z" }, error: null } : { data: null, error: null });
     await openConfirm();
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Delete my account in 24 hours" }));
-    expect(await screen.findByText(/You asked to delete your account\. It will be deleted after 27 December/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete my account after 24 hours…" }));
+    // its own confirmation first (Paul, 26 Dec): locked at once, scheduled after 24 hours (may take longer), cancellable
+    // until processed, and the same warnings as the immediate deletion; nothing requested yet
+    const ask = await screen.findByRole("alertdialog");
+    expect(ask.textContent).toMatch(/locked straight away/);
+    expect(ask.textContent).toMatch(/scheduled for 24 hours from now and can take longer/);
+    expect(ask.textContent).toMatch(/Until it is processed, you can cancel the request/);
+    expect(ask.textContent).toContain(CONFIRM_EFFECTS);
+    expect(ask.textContent).not.toMatch(/within 24 hours|in 24 hours/);
+    expect(rpc).not.toHaveBeenCalledWith("request_account_deletion", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Lock my account and request deletion" }));
+    expect(await screen.findByText(/You asked to delete your account\. Its deletion is scheduled for after 27 December/)).toBeTruthy();
+    expect(document.body.textContent).toMatch(/can take longer to complete/);
     expect(rpc).toHaveBeenCalledWith("request_account_deletion", { p_via: "web" });
     expect(screen.getByRole("button", { name: "Keep my account" })).toBeTruthy();
     expect(assign).not.toHaveBeenCalled();
     expect(document.body.textContent).not.toMatch(/in the app/);
+  });
+  it("Keep my account on the 24-hour confirmation requests nothing", async () => {
+    relay();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete my account after 24 hours…" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Keep my account" }));
+    expect(rpc).not.toHaveBeenCalledWith("request_account_deletion", expect.anything());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
   it("choosing the code instead sends it to the relay address, as before", async () => {
     relay();

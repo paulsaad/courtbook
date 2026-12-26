@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
+import { CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
 import { isAppleRelay } from "@/lib/deletion/appleRelay";
 
 /**
@@ -62,6 +62,7 @@ export default function DeleteAccount() {
   const [code, setCode] = useState("");
   const [relayFor, setRelayFor] = useState<string | null>(null);   // a Hide My Email address: code or 24-hour request
   const [requestedHere, setRequestedHere] = useState(false);
+  const [graceAsk, setGraceAsk] = useState(false);   // the 24-hour request's own confirmation (Paul, 26 Dec)
 
   useEffect(() => {
     supabase.rpc("my_account_deletion").then(({ data, error }) => {
@@ -125,7 +126,7 @@ export default function DeleteAccount() {
     setBusy(false);
     if (error) { setError(MESSAGES[error.message ?? ""] ?? GENERIC); return; }
     const d = (data ?? {}) as { status?: string; requested_at?: string };
-    setRelayFor(null); setConfirming(false); setRequestedHere(true);
+    setRelayFor(null); setGraceAsk(false); setConfirming(false); setRequestedHere(true);
     if (d.status && d.status !== "requested") { await leave(supabase); return; }   // already closed in one step
     setState({ status: "requested", requested_at: d.requested_at });
   }
@@ -142,11 +143,18 @@ export default function DeleteAccount() {
     <section className="flex scroll-mt-28 flex-col gap-3 rounded-[16px] border border-[#f3c9c5] bg-[#fdf2f2] p-4 lg:rounded-[20px] lg:p-5" aria-labelledby="delete-account">
       {/* destructive (standards v1.2): error red on its tint, always with an icon and words */}
       <div className="flex items-center gap-2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b42318" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg><h3 id="delete-account" className="text-[15px] font-semibold text-danger">Delete account</h3><span className="ms-auto rounded-full bg-white px-2 py-0.5 text-[12px] font-semibold text-danger">Permanent</span></div>
-      {relayFor && !codeFor ? (
+      {relayFor && !codeFor && graceAsk ? (
+        <div role="alertdialog" aria-labelledby="grace-title" aria-describedby="grace-text" className="flex flex-col gap-3">
+          <h4 id="grace-title" className="font-bold">{GRACE_CONFIRM_TITLE}</h4>
+          <p id="grace-text" className="text-sm">{GRACE_CONFIRM_TEXT}</p>
+          <button type="button" disabled={busy} onClick={() => void requestGrace()} className="btn bg-danger text-white disabled:opacity-50">{busy ? "Sending your request…" : GRACE_CONFIRM_BUTTON}</button>
+          <button type="button" disabled={busy} onClick={() => { setGraceAsk(false); setRelayFor(null); setConfirming(false); setError(null); }} className="btn btn-secondary">Keep my account</button>
+        </div>
+      ) : relayFor && !codeFor ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm">{RELAY_TEXT}</p>
           <button type="button" disabled={busy} onClick={() => { setRelayFor(null); void sendCode(); }} className="btn btn-secondary">Send a sign-in code</button>
-          <button type="button" disabled={busy} onClick={() => void requestGrace()} className="btn btn-danger">{GRACE_BUTTON}</button>
+          <button type="button" disabled={busy} onClick={() => setGraceAsk(true)} className="btn btn-danger">{GRACE_BUTTON}</button>
           <button type="button" disabled={busy} onClick={() => { setRelayFor(null); setConfirming(false); setError(null); }} className="btn btn-secondary">Keep my account</button>
         </div>
       ) : codeFor ? (

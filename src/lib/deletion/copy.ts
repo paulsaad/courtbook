@@ -4,12 +4,14 @@
  * keep the two in step.
  */
 export const CONFIRM_TITLE = "Delete your MatchSlot account?";
-export const CONFIRM_TEXT =
-  "You'll be signed out straight away and can't undo this. Your upcoming bookings and the games you organise are " +
+/** What deleting does (shared by the immediate deletion and the 24-hour request, so both warn the same way). */
+export const CONFIRM_EFFECTS =
+  "Your upcoming bookings and the games you organise are " +
   "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
   "levels, favourite clubs, saved playing areas and chat messages are deleted. Records a club or the law needs, such as " +
   "past bookings and payments, are kept " +
   "without your name.";
+export const CONFIRM_TEXT = "You'll be signed out straight away and can't undo this. " + CONFIRM_EFFECTS;
 export const CLOSED_TITLE = "Your account is closed.";
 export const CLOSED_TEXT =
   "We're processing the deletion of your data. You've been signed out. Records a club or the law needs us to keep, " +
@@ -37,14 +39,25 @@ export const REAUTH_TEXT = "For your security, enter the sign-in code we've just
  */
 export const RELAY_TEXT =
   "Your account uses Apple's Hide My Email address, so a sign-in code may not reach you. You can try a code, or ask " +
-  "us to delete your account in 24 hours instead.";
-export const GRACE_BUTTON = "Delete my account in 24 hours";
+  "us to delete your account after 24 hours instead.";
+export const GRACE_BUTTON = "Delete my account after 24 hours…";
+/**
+ * Paul, 26 Dec (approved in principle): before the request is confirmed, say plainly that the account is locked at once,
+ * that deletion is scheduled after 24 hours (never "within 24 hours": the deletion worker may run later), and that the
+ * request can be cancelled until it is processed; keep every warning of the immediate deletion (CONFIRM_EFFECTS).
+ */
+export const GRACE_CONFIRM_TITLE = "Delete your account after 24 hours?";
+export const GRACE_CONFIRM_TEXT =
+  "Your account is locked straight away: you can't make bookings, join games or send messages. Its deletion is " +
+  "scheduled for 24 hours from now and can take longer to complete. Until it is processed, you can cancel the request " +
+  "with \"Keep my account\". Once it is processed, it can't be undone. " + CONFIRM_EFFECTS;
+export const GRACE_CONFIRM_BUTTON = "Lock my account and request deletion";
 export function graceRequestText(requestedAt: string | null | undefined): string {
   const t = requestedAt ? new Date(requestedAt) : null;
   const when = t && !Number.isNaN(t.getTime())
     ? new Date(t.getTime() + 24 * 3_600_000).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })
     : null;
-  return `You asked to delete your account. ${when ? `It will be deleted after ${when} (Beirut time)` : "It will be deleted within a day"} unless you keep it. Until then you can't make bookings, join games or send messages.`;
+  return `You asked to delete your account. Its deletion is scheduled for ${when ? `after ${when} (Beirut time)` : "24 hours after your request"} and can take longer to complete. Until then your account is locked: you can't make bookings, join games or send messages. You can keep your account until the deletion is processed.`;
 }
 
 /**
@@ -56,5 +69,5 @@ export function legacyRequestText(requestedAt: string | null | undefined): strin
   const when = t && !Number.isNaN(t.getTime())
     ? new Date(t.getTime() + 24 * 3_600_000).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })
     : null;
-  return `You asked to delete your account in the app. ${when ? `It will be deleted after ${when} (Beirut time)` : "It will be deleted within a day"} unless you keep it. Until then you can't make bookings, join games or send messages.`;
+  return `You asked to delete your account in the app. ${when ? `It will be deleted after ${when} (Beirut time)` : "It will be deleted after 24 hours"} unless you keep it. Until then you can't make bookings, join games or send messages.`;
 }
