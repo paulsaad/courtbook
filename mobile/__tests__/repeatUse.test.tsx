@@ -22,6 +22,13 @@ import Areas from "../app/areas";
 import Courts from "../app/(tabs)/courts";
 import { mapsUrl } from "../lib/clubInfo";
 import { __setSummaryFn } from "../lib/courtsList";
+
+/** UX 26 Dec: sport, area and search choices sit in the Filters panel; open it (once) before using them. */
+const openFilters = async () => {
+  const { fireEvent: fe, screen: sc } = jest.requireActual("@testing-library/react-native") as typeof import("@testing-library/react-native");
+  if (!sc.queryByTestId("map-filters-panel")) await fe.press(await sc.findByTestId("map-filters-toggle"));
+};
+
 // an older server (before 0129): the Courts list reads club_day_slots; the summary path is courtsSummary.test.tsx
 beforeEach(() => __setSummaryFn(false));
 
@@ -220,9 +227,11 @@ describe("Courts tab: last area and saved areas", () => {
       last: { governorate: "north", district: "batroun", town: null, label: "Batroun" } };
     await render(wrap(<Courts />));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("club_day_slots", expect.objectContaining({ p_district: "batroun", p_governorate: null })));
+    await openFilters();
     fireEvent.press(await screen.findByText("Beirut"));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("club_day_slots", expect.objectContaining({ p_governorate: "beirut", p_district: null })));
     expect(rpc).toHaveBeenCalledWith("set_last_area", { p_governorate: "beirut", p_district: null, p_town: null });
+    await openFilters();
     fireEvent.press(screen.getByText("All Lebanon"));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("set_last_area", { p_governorate: null, p_district: null, p_town: null }));
   });

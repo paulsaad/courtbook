@@ -23,9 +23,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import Courts from "../app/(tabs)/courts";
 import {
+
+
   __resetSummaryFn, __setSummaryFn, clubFromSummary, readOrdered, readSummary, SUMMARY_MAX_PAGES, SUMMARY_PAGE, SUMMARY_RESTARTS, SummaryContractError,
   sortClubs, type SummaryRow,
 } from "../lib/courtsList";
+
+/** UX 26 Dec: sport, area and search choices sit in the Filters panel; open it (once) before using them. */
+const openFilters = async () => {
+  const { fireEvent: fe, screen: sc } = jest.requireActual("@testing-library/react-native") as typeof import("@testing-library/react-native");
+  if (!sc.queryByTestId("map-filters-panel")) await fe.press(await sc.findByTestId("map-filters-toggle"));
+};
 
 const rpc = supabase.rpc as jest.Mock;
 const from = supabase.from as jest.Mock;
@@ -176,6 +184,7 @@ describe("Courts list on club_day_summary (keyset pages)", () => {
     server((a) => keyset(many(120), a));
     await render(wrap(<Courts />));
     await screen.findByText("120 clubs with free times");
+    await openFilters();
     await fireEvent.changeText(screen.getByTestId("courts-search-input"), "Bat");
     await fireEvent(screen.getByTestId("courts-search-input"), "submitEditing");
     await waitFor(() => expect(summaryCalls().filter((a) => a.p_query === "Bat")).toHaveLength(2));
@@ -191,6 +200,7 @@ describe("Courts list on club_day_summary (keyset pages)", () => {
     });
     await render(wrap(<Courts />));
     await waitFor(() => expect(summaryCalls().length).toBe(2));
+    await openFilters();
     await fireEvent.changeText(screen.getByTestId("courts-search-input"), "Bat");
     await fireEvent(screen.getByTestId("courts-search-input"), "submitEditing");
     expect(await screen.findByText("3 clubs with free times")).toBeTruthy();

@@ -31,6 +31,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import Courts from "../app/(tabs)/courts";
 import { __setSummaryFn } from "../lib/courtsList";
+
+/** UX 26 Dec: sport, area and search choices sit in the Filters panel; open it (once) before using them. */
+const openFilters = async () => {
+  const { fireEvent: fe, screen: sc } = jest.requireActual("@testing-library/react-native") as typeof import("@testing-library/react-native");
+  if (!sc.queryByTestId("map-filters-panel")) await fe.press(await sc.findByTestId("map-filters-toggle"));
+};
+
 // an older server (before 0129): the Courts list reads club_day_slots; the summary path is courtsSummary.test.tsx
 beforeEach(() => __setSummaryFn(false));
 
@@ -118,6 +125,7 @@ describe("Near me (app)", () => {
     await screen.findByText("Tripoli Club");
     fireEvent.press(screen.getByTestId("near-me"));
     await waitFor(() => expect(screen.getByText("Nearest first · straight-line distances")).toBeTruthy());
+    await openFilters();
     fireEvent.press(await screen.findByText("North"));
     await waitFor(() => expect(screen.queryByText("Nearest first · straight-line distances")).toBeNull());
     expect(JSON.parse([...mockStore.values()][0]).useLocation).toBe(false);
@@ -159,6 +167,7 @@ describe("Near me versus the remembered area (M14 review B)", () => {
     await waitFor(() => expect(order()[0]).toMatch(/^Batroun Club, under 1 kilometre away/));
     expect(slotsCalls().at(-1)).toMatchObject({ p_governorate: null, p_district: null });
     expect(order().map((l) => l.split(",")[0])).toEqual(["Batroun Club", "Tripoli Club", "Beirut Club"]);
+    await openFilters();
     expect(screen.getByText("Beirut").parent?.parent?.props.accessibilityState?.selected ?? false).toBe(false);
     // the account's last area is not overwritten by Near me
     expect(sent.some((c) => Array.isArray(c) && c[0] === "set_last_area")).toBe(false);
@@ -187,6 +196,7 @@ describe("Near me versus the remembered area (M14 review B)", () => {
     await screen.findByText("Beirut Club");
     fireEvent.press(screen.getByTestId("near-me"));
     await waitFor(() => expect(order()[0]).toMatch(/^Batroun Club/));
+    await openFilters();
     fireEvent.press(screen.getByText("North"));
     await waitFor(() => expect(screen.queryByText("Nearest first · straight-line distances")).toBeNull());
     await waitFor(() => expect(slotsCalls().at(-1)).toMatchObject({ p_governorate: "north" }));
@@ -201,6 +211,7 @@ describe("Near me versus the remembered area (M14 review B)", () => {
     await screen.findByText("Beirut Club");
     fireEvent.press(screen.getByTestId("near-me"));
     await waitFor(() => expect(mockLoc.requestForegroundPermissionsAsync).toHaveBeenCalled());
+    await openFilters();
     fireEvent.press(screen.getByText("North"));
     await act(async () => { answer(); await new Promise((r) => setTimeout(r, 0)); });
     await act(async () => {});

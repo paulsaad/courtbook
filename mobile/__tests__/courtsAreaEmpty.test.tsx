@@ -18,6 +18,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import Courts from "../app/(tabs)/courts";
 import { __setSummaryFn } from "../lib/courtsList";
+
+/** UX 26 Dec: sport, area and search choices sit in the Filters panel; open it (once) before using them. */
+const openFilters = async () => {
+  const { fireEvent: fe, screen: sc } = jest.requireActual("@testing-library/react-native") as typeof import("@testing-library/react-native");
+  if (!sc.queryByTestId("map-filters-panel")) await fe.press(await sc.findByTestId("map-filters-toggle"));
+};
+
 // an older server (before 0129): the Courts list reads club_day_slots; the summary path is courtsSummary.test.tsx
 beforeEach(() => __setSummaryFn(false));
 
@@ -72,6 +79,7 @@ describe("Courts: an area that finds nothing is not 'no free courts'", () => {
     const qc = client();
     await render(wrap(qc, <Courts key="first" />));
     expect(await screen.findByText("No free courts in North")).toBeTruthy();
+    await openFilters();
     fireEvent.press(screen.getByText("All Lebanon"));
     expect(await screen.findByText("Batroun Padel & Tennis Club")).toBeTruthy();
     // the prefs on this device are still fresh (5 minutes), so they are not re-read: the device copy must be current

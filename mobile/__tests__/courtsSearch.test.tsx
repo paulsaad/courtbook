@@ -25,6 +25,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import Courts from "../app/(tabs)/courts";
 import { __setSummaryFn } from "../lib/courtsList";
+
+/** UX 26 Dec: sport, area and search choices sit in the Filters panel; open it (once) before using them. */
+const openFilters = async () => {
+  const { fireEvent: fe, screen: sc } = jest.requireActual("@testing-library/react-native") as typeof import("@testing-library/react-native");
+  if (!sc.queryByTestId("map-filters-panel")) await fe.press(await sc.findByTestId("map-filters-toggle"));
+};
+
 // an older server (before 0129): the Courts list reads club_day_slots; the summary path is courtsSummary.test.tsx
 beforeEach(() => __setSummaryFn(false));
 
@@ -72,6 +79,7 @@ describe("Courts search", () => {
     await render(wrap(<Courts />));
     expect(await screen.findByText("Tripoli Club")).toBeTruthy();
     expect(queries()).toEqual([null]);
+    await openFilters();
     await fireEvent.changeText(screen.getByTestId("courts-search-input"), "  beirut ");
     expect(queries()).toEqual([null]);                     // typing alone does not search
     await fireEvent(screen.getByTestId("courts-search-input"), "submitEditing");
@@ -85,7 +93,9 @@ describe("Courts search", () => {
   it("the search keeps the sport filter (one request carries both)", async () => {
     await render(wrap(<Courts />));
     await screen.findByText("Tripoli Club");
+    await openFilters();
     await fireEvent.press(screen.getByText("Padel"));
+    await openFilters();
     await fireEvent.changeText(screen.getByTestId("courts-search-input"), "tri");
     await fireEvent(screen.getByTestId("courts-search-input"), "submitEditing");
     await waitFor(() => expect(calls.some(([fn, a]) => fn === "club_day_slots" && (a as { p_sport: string }).p_sport === "padel" && (a as { p_query: string }).p_query === "tri")).toBe(true));
@@ -94,6 +104,7 @@ describe("Courts search", () => {
   it("no match: says so with Clear search, which brings every club back", async () => {
     await render(wrap(<Courts />));
     await screen.findByText("Tripoli Club");
+    await openFilters();
     await fireEvent.changeText(screen.getByTestId("courts-search-input"), "zahle");
     await fireEvent(screen.getByTestId("courts-search-input"), "submitEditing");
     expect(await screen.findByText("No free courts matching “zahle”")).toBeTruthy();
@@ -105,11 +116,32 @@ describe("Courts search", () => {
   it("the ✕ clears the box and the search", async () => {
     await render(wrap(<Courts />));
     await screen.findByText("Tripoli Club");
+    await openFilters();
     await fireEvent.changeText(screen.getByTestId("courts-search-input"), "beirut");
     await fireEvent(screen.getByTestId("courts-search-input"), "submitEditing");
     await waitFor(() => expect(screen.queryByText("Tripoli Club")).toBeNull());
     await fireEvent.press(screen.getByTestId("courts-search-clear"));
     expect(await screen.findByText("Tripoli Club")).toBeTruthy();
     expect(screen.getByTestId("courts-search-input").props.value).toBe("");
+  });
+
+  // UX 26 Dec: one compact bar (summary + Filters); the panel's choices wrap; Clear goes back to the start
+  it("the sports in the panel wrap (none off the edge); Clear resets sport and search, and then hides", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Tripoli Club");
+    expect(screen.queryByTestId("courts-filters-reset")).toBeNull();          // nothing chosen yet
+    await openFilters();
+    const { StyleSheet } = jest.requireActual("react-native") as typeof import("react-native");
+    expect(StyleSheet.flatten(screen.getByTestId("sport-chips").props.style).flexWrap).toBe("wrap");
+    await fireEvent.press(screen.getByText("Padel"));
+    await fireEvent.changeText(screen.getByTestId("courts-search-input"), "tri");
+    await fireEvent.press(screen.getByTestId("map-filters-done"));            // Show courts: applies the typed search too
+    await waitFor(() => expect(queries().at(-1)).toBe("tri"));
+    expect(screen.getByTestId("map-filter-summary").props.children).toMatch(/ · Padel · All Lebanon · “tri”$/);
+    await fireEvent.press(screen.getByTestId("courts-filters-reset"));
+    await waitFor(() => expect(queries().at(-1)).toBe(null));
+    expect(screen.getByTestId("map-filter-summary").props.children).toMatch(/ · All sports · All Lebanon$/);
+    expect(screen.queryByTestId("courts-search-note")).toBeNull();
+    expect(screen.queryByTestId("courts-filters-reset")).toBeNull();
   });
 });

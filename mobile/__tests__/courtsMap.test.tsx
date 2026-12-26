@@ -431,7 +431,9 @@ describe("13 Dec (Paul): Map mode folds the filters into one bar; the map is the
   it("in Map mode only the List/Map switch, a one-line summary and Near me sit above the map; the full controls are folded", async () => {
     await render(wrap(<Courts />));
     await screen.findByText("Beirut Club");
-    expect(screen.getByText("All sports")).toBeTruthy();                                // List mode: the full controls
+    // UX 26 Dec: List mode now has the same compact bar (summary + Filters); the controls open from it
+    expect(screen.getByTestId("map-filter-bar")).toBeTruthy();
+    expect(screen.queryByText("All sports")).toBeNull();
     await toMap();
     expect(screen.getByTestId("map-filter-bar")).toBeTruthy();
     expect(screen.queryByText("All sports")).toBeNull();
@@ -460,10 +462,11 @@ describe("13 Dec (Paul): Map mode folds the filters into one bar; the map is the
     await layout();
     expect(await screen.findByLabelText("Tripoli Club, free times from 18:00")).toBeTruthy();
     expect(screen.queryByLabelText("Beirut Club, free times from 18:00")).toBeNull();
-    // back to the list: the same choices, all controls back
+    // back to the list: the same choices (UX 26 Dec: the list has the same compact bar, so the summary names them too)
     await fireEvent.press(screen.getByText("List"));
     expect(screen.getByTestId("courts-search-note").props.children).toEqual(["Showing clubs matching “", "Trip", "”"]);
-    expect(screen.getByText("All sports")).toBeTruthy();
+    expect(screen.getByTestId("map-filter-summary").props.children).toMatch(/ · Tennis · All Lebanon · “Trip”$/);
+    expect(screen.getByTestId("courts-filters-reset")).toBeTruthy();
   });
   it("Near me from the folded bar: the summary says Near me and the open map recentres", async () => {
     await render(wrap(<Courts />));
@@ -779,7 +782,8 @@ describe("WS1 the map is always drawn, on Lebanon by default", () => {
     };
     walk(screen.toJSON() as unknown as N);
     expect(ids).toContain("courts-view");
-    expect(ids.indexOf("courts-view")).toBeLessThan(ids.indexOf("courts-search"));
+    // UX 26 Dec: the search is in the Filters panel; the switch comes before the filters button in both modes
+    expect(ids.indexOf("courts-view")).toBeLessThan(ids.indexOf("map-filters-toggle"));
   });
 });
 
