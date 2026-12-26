@@ -1,35 +1,45 @@
--- DRAFT 0175 (Main, 26 Dec 2026; not numbered, not staged). Applies after 0173.
--- A lesson at a club must be one where the coach is APPROVED. Found 26 Dec night (lesson_place_lifecycle.sh):
---   L1 a player's request sent while the coach was approved at the club, the approval removed before the coach answers:
---      the accept still created the lesson there (request_lesson checks coach_clubs; decide_lesson_request does not)
---   L2 create_lesson took ANY existing club as the place, also one where the coach was never approved
---   L3 update_lesson moved a lesson to such a club
--- D-M7, decided by Paul 26 Dec: "coaches must have active club approval to create lessons at that club. Ordinary court
--- bookings must not bypass this requirement. Preserve existing lessons, cancellation and participant withdrawal, and
--- test concurrent approval removal."
--- Rule: when a lesson's club place is set (insert, or a change of place_club_id), the coach's coach_clubs row for that
--- club must be 'approved'; otherwise 'place_unavailable'. No exception, the coach's own court booking included.
--- Unchanged: lessons and requests with no club place (place_text); everything already stored. A lesson created while the
--- coach was approved stays when the approval is removed later: it can still be cancelled, its participants can leave,
--- attendance and payments work as before, and its other fields (time, capacity, price) can still be edited, because the
--- place is not being set again (lesson_place_lifecycle L4, L5, L9, L10).
--- Concurrency: the approval row is read FOR SHARE. decide_coach_club takes it FOR UPDATE, so
---   * a removal in flight makes a lesson insert wait, and the insert is then refused (L8a, proven waiting);
---   * an insert in flight makes the removal wait; the removal then succeeds and the lesson counts as created before the
---     removal, kept like any existing lesson (L8b, proven waiting).
+-- DRAFT 0175 v3 (Main, 26 Dec 2026; not numbered, not staged). Applies after 0173.
+-- Paul's final D-M7 rules (26 Dec brief):
+--   * a coach must have CURRENT approval from the club before creating a lesson there;
+--   * a normal court booking does not bypass that;
+--   * lessons scheduled before the approval was revoked stay valid;
+--   * a coach who lost the approval cannot RESCHEDULE an existing lesson at that club (a new time, or a longer or
+--     shorter duration: any change of `during`);
+--   * cancellation, participant withdrawal, attendance and existing payment records keep working;
+--   * correcting unrelated information (note, capacity, price, participants) neither cancels nor rewrites the lesson;
+--   * moving a lesson to another club needs current approval at the DESTINATION, plus the usual scheduling and booking
+--     checks (update_lesson's own: lesson_booking_ok, the coach's no-overlap exclusion, 0173's open club).
+-- Found 26 Dec night: decide_lesson_request, create_lesson and update_lesson set a club place without checking the
+-- coach's approval there (request_lesson alone did).
+-- Rule, at the table (every path: the RPCs above; clients cannot write `lessons` directly, no INSERT/UPDATE grant; the
+-- other writers (cancel_lesson, coaching_withdraw, lesson_booking_cancelled, add/remove participant, leave_lesson)
+-- change neither the place nor the time, so they never reach the check):
+--   when a lesson's club place is set (insert, or place_club_id changes) or its time changes (`during`) while it has a
+--   club place, the coach's coach_clubs row for that club must be 'approved'      -> 'coach_not_approved'
+-- Error code: 'coach_not_approved' (new; distinct from 0173's 'place_unavailable' = the club is not open), so the app
+-- can say which: proposed texts in the D-M7 doc (Aux to adopt, EN + AR). Trigger name sorts after 0173's
+-- (lessons_place_open < lessons_place_valid_coach), so a closed club is reported as such first.
+-- Concurrency: the approval row is read FOR SHARE; decide_coach_club takes it FOR UPDATE. Removal first: the lesson
+-- call waits, then is refused. Lesson first: the removal waits, then succeeds, and the lesson made first is kept
+-- (lesson_place_lifecycle.sh L8, both orders, all three lesson calls plus rescheduling; CONTROL=nolock shows the lock
+-- is what orders them).
 create or replace function lesson_place_coach_approved() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if new.place_club_id is not null
-     and (tg_op = 'INSERT' or new.place_club_id is distinct from old.place_club_id)
-     and not exists (select 1 from coach_clubs cc where cc.coach_id = new.coach_id and cc.club_id = new.place_club_id
-                        and cc.status = 'approved' for share) then
-    raise exception 'place_unavailable';
+  if new.place_club_id is null then return new; end if;
+  if tg_op = 'UPDATE' and new.place_club_id is not distinct from old.place_club_id
+     and new.during is not distinct from old.during then
+    return new;
+  end if;
+  if not exists (select 1 from coach_clubs cc where cc.coach_id = new.coach_id and cc.club_id = new.place_club_id
+                    and cc.status = 'approved' for share) then
+    raise exception 'coach_not_approved';
   end if;
   return new;
 end $$;
 revoke all on function lesson_place_coach_approved() from public, anon, authenticated;
 
 drop trigger if exists lessons_place_coach_approved on lessons;
-create trigger lessons_place_coach_approved before insert or update of place_club_id on lessons
+drop trigger if exists lessons_place_valid_coach on lessons;
+create trigger lessons_place_valid_coach before insert or update of place_club_id, during on lessons
   for each row execute function lesson_place_coach_approved();

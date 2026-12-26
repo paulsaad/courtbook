@@ -13,11 +13,15 @@
 -- Clubs have no other state: a retired fixture club is always inactive (clubs_fixture_retired_needs_generation), and
 -- suspension applies to accounts (account_suspensions), not to clubs; both are covered by 'active' and by 0163's checks.
 -- The app and website show their generic refusal until both add the words for 'place_unavailable' (Aux; website).
+-- 26 Dec (Paul's D-M7 brief, applied here for the same reason): a lesson at a club that is no longer open cannot be
+-- RESCHEDULED there either (a change of `during`): new times at a closed club are refused like a new lesson. Anything
+-- else on an existing lesson (cancelling, participants, notes, capacity, attendance, payments) is untouched.
 create or replace function lesson_place_must_be_open() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if new.place_club_id is not null
-     and (tg_op = 'INSERT' or new.place_club_id is distinct from old.place_club_id)
+     and (tg_op = 'INSERT' or new.place_club_id is distinct from old.place_club_id
+          or (tg_table_name = 'lessons' and new.during is distinct from old.during))
      and not exists (select 1 from clubs c where c.id = new.place_club_id and c.active for share) then
     raise exception 'place_unavailable';
   end if;
@@ -29,5 +33,5 @@ drop trigger if exists lesson_requests_place_open on lesson_requests;
 create trigger lesson_requests_place_open before insert on lesson_requests
   for each row execute function lesson_place_must_be_open();
 drop trigger if exists lessons_place_open on lessons;
-create trigger lessons_place_open before insert or update of place_club_id on lessons
+create trigger lessons_place_open before insert or update of place_club_id, during on lessons
   for each row execute function lesson_place_must_be_open();
