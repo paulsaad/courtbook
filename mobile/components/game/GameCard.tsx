@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   eyebrow: { flexShrink: 1, color: color.cedar },   // sport headings in emerald, never red (review, 4 Dec)
   time: { fontFamily: font.score, fontSize: 19, lineHeight: 24, color: color.ink },   // Inter is ~25% wider than the former narrow face (3 Dec)
   mode: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: color.rule, borderWidth: 1, borderColor: color.line },
-  modeOpen: { backgroundColor: color.cedarSoft, borderColor: "#BFDFCB" },
+  modeOpen: { backgroundColor: color.cedarSoft, borderColor: color.cedarSoft2 },
   modeText: { fontFamily: font.semibold, fontSize: 13, lineHeight: 17, color: color.muted },
   modeTextOpen: { color: color.cedarDeep },
   club: { fontFamily: font.semibold, fontSize: 16, lineHeight: 21, color: color.ink },

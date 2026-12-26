@@ -328,7 +328,7 @@ const styles = StyleSheet.create({
   reportLink: { alignSelf: "center", minHeight: TOUCH, justifyContent: "center", paddingHorizontal: space.md },
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxxl },
-  organiserStrip: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.cedarSoft, borderWidth: 1, borderColor: "#BFDFCB" },
+  organiserStrip: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.cedarSoft, borderWidth: 1, borderColor: color.cedarSoft2 },
   organiserDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.cedar },
   organiserStripText: { flex: 1, minWidth: 160, fontFamily: font.semibold, fontSize: 14, letterSpacing: 0.6, textTransform: "uppercase", color: color.cedarDeep },
   request: { gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: color.rule },
