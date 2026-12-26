@@ -81,7 +81,7 @@ export function DeletionCodeStep({ userId, email, deps, onOutcome, onCancel, now
 
   return (
     <View style={{ gap: space.md }} testID="deletion-code-step">
-      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body} testID="deletion-code-sent">{email ? T.sentTo.replace("{0}", ltr(email)) : T.sentToYou}</Text>
+      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body} testID="deletion-code-sent" noTranslate={!!email}>{email ? tr(T.sentTo).replace("{0}", ltr(email)) : T.sentToYou}</Text>
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>{T.sentHint}</Text>
       <TextInput value={code} onChangeText={(v) => setCode(cleanCode(v))} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code"
         maxLength={CODE_LENGTH + 2} editable={!busy && !expired && !needNew} accessibilityLabel={tr(T.label)} placeholder="••••••" placeholderTextColor={color.muted}
