@@ -271,13 +271,16 @@ export default function Booking() {
         )}
         {/* one primary action per area (Direction A): when the fee can be paid, that is it */}
         {isNew && <Button label="See it in Bookings" variant={feeOnly && b.status === "pending" && payOffered ? "secondary" : "primary"} onPress={() => router.dismissTo("/bookings")} />}
-        {upcoming && directions && (
-          <Button label="Directions" variant="secondary" onPress={() => void Linking.openURL(directions)} />
-        )}
-        {GAME_WRITES_AVAILABLE && b.status === "confirmed" && Date.parse(b.start_at) > Date.now() && (
-          // J6 path A: open this booking to other players (the game screen handles an already-posted booking)
-          <Button label="Find players" variant="secondary" onPress={() => router.push({ pathname: "/games/post", params: { booking: b.id } })} testID="find-players" />
-        )}
+        {/* Paul 26 Dec (A5): the two secondary actions share one row (they wrap at large text), so the primary stands out */}
+        <View style={styles.pairRow}>
+          {upcoming && directions && (
+            <View style={styles.pairItem}><Button label="Directions" variant="secondary" onPress={() => void Linking.openURL(directions)} /></View>
+          )}
+          {GAME_WRITES_AVAILABLE && b.status === "confirmed" && Date.parse(b.start_at) > Date.now() && (
+            // J6 path A: open this booking to other players (the game screen handles an already-posted booking)
+            <View style={styles.pairItem}><Button label="Find players" variant="secondary" onPress={() => router.push({ pathname: "/games/post", params: { booking: b.id } })} testID="find-players" /></View>
+          )}
+        </View>
         {isNew && <Button label="Done" variant="quiet" onPress={() => router.dismissTo("/courts")} />}
       </View>
 
@@ -299,6 +302,8 @@ export default function Booking() {
 }
 
 const styles = StyleSheet.create({
+  pairRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  pairItem: { flexGrow: 1, flexBasis: 150 },
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.lg, paddingBottom: 48 },
   hero: { alignItems: "center", gap: 6, marginBottom: 4 },   // A+: centred confirmation

@@ -2751,8 +2751,8 @@
  "You'll be signed out here, and no other phone or browser where you use MatchSlot will be able to renew its": "سيتم تسجيل خروجك هنا، ولن يتمكن أي هاتف أو متصفح آخر تستخدم فيه MatchSlot من تجديد",
  "You'll be signed out straight away and can't undo this. Your upcoming bookings and the games you organise are": "سيتم تسجيل خروجك فوراً ولا يمكنك التراجع. حجوزاتك القادمة والمباريات التي تنظّمها",
  "You'll see their messages and games again, and they can ask to join yours. They aren't told.": "سترى رسائلهم ومبارياتهم مجدداً، ويمكنهم طلب الانضمام إلى مبارياتك. لن يتم إبلاغهم.",
- "You're Level {0} · above range": "مستواك {0} · فوق النطاق",
- "You're Level {0} · below range": "مستواك {0} · تحت النطاق",
+ "You're Level {0} · above the suggested levels": "مستواك {0} · أعلى من المستويات المقترحة",
+ "You're Level {0} · below the suggested levels": "مستواك {0} · أدنى من المستويات المقترحة",
  "You're Level {0} · fits": "مستواك {0} · مناسب",
  "You're a MatchSlot coach. Your coach workspace is ready.": "أنت مدرّب على MatchSlot. مساحة عملك كمدرّب جاهزة.",
  "You're already linked to this coach.": "أنت مرتبط بهذا المدرّب أصلاً.",
@@ -3363,5 +3363,6 @@
  "All coaches": "كل المدرّبين",
  "{0} of {1}": "{0} من {1}",
  "My bookings": "حجوزاتي",
- "Show all sports ({0})": "عرض كل الرياضات ({0})"
+ "Show all sports ({0})": "عرض كل الرياضات ({0})",
+ "Lessons, opens My lessons": "الدروس، تفتح دروسي"
 }

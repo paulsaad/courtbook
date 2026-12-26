@@ -18,7 +18,7 @@ import { Segmented } from "../../components/Segmented";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { Icon } from "../../components/Icon";
-import { color, elevation, font, radius, space } from "../../lib/theme";
+import { color, elevation, font, radius, space, TOUCH } from "../../lib/theme";
 
 type View_ = "upcoming" | "past";
 type Filter = "all" | "booking" | "match";
@@ -93,7 +93,13 @@ export default function Bookings() {
         </View>
         {/* UX 26 Dec: Lessons beside the filters. Lessons keep their own screen (/my-lessons, with their history): this
             opens it, so they are found with the rest of the player's activity without new server work */}
-        <Chip label="Lessons" icon={<Icon name="coach" size={16} color={color.cedarDeep} />} onPress={() => router.push("/my-lessons")} testID="bookings-lessons" style={oneRow ? styles.rowChip : undefined} />
+        {/* Paul 26 Dec (A9): Lessons opens its own screen, so it is a link (arrow, never a selected state), not a filter */}
+        <Pressable accessibilityRole="link" accessibilityLabel={tr("Lessons, opens My lessons")} onPress={() => router.push("/my-lessons")} testID="bookings-lessons"
+          style={({ pressed }) => [styles.lessonsLink, oneRow && styles.rowChip, pressed && { backgroundColor: color.pressed }]}>
+          <Icon name="coach" size={16} color={color.cedarDeep} />
+          <Text style={styles.lessonsText}>Lessons</Text>
+          <Icon name="chevronRight" size={14} color={color.cedarDeep} />
+        </Pressable>
       </View>
       {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {shown.length === 0 ? (
@@ -183,6 +189,8 @@ const styles = StyleSheet.create({
   oneRow: { flexWrap: "nowrap" },
   oneRowGroup: { flexWrap: "nowrap", flexGrow: 3, flexShrink: 1 },
   rowChip: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 10 },
+  lessonsLink: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: TOUCH, paddingHorizontal: 14, borderRadius: radius.chip, borderWidth: 1, borderColor: color.line2, backgroundColor: color.card },
+  lessonsText: { fontFamily: font.semibold, fontSize: 15, color: color.cedarDeep },
   group: { gap: space.md },
   row: {
     flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, minHeight: 76,
