@@ -117,6 +117,8 @@ jobs:
       - name: Club booking safety at s9 and at s14 (cancellation, refunds, check-in, no-show, desk, money, reads)
         env: { PSQL: "sudo -u postgres psql" }
         run: |
+          # the race checks (X5, X6b) drive two sessions with lib/lockstep.mjs, which needs the pg driver (as in database-regression)
+          [ -d /tmp/pgdeps/node_modules/pg ] || (mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
           P="sudo -u postgres psql -X -q"
           $P -d postgres -c "drop database if exists club090s14 with (force)" -c "create database club090s14 template club090"
           for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql; do
