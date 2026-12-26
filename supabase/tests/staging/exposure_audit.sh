@@ -19,7 +19,7 @@ $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T t
 [ -n "${KEEP:-}" ] || trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 db "create schema if not exists extensions; alter extension pgcrypto set schema extensions" >/dev/null
-for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql; do
+for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql supabase/migrations/017[0-9]_*.sql; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/ex.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/ex.err; exit 2; }
 done
 pass=0; fail=0; ok() { echo "PASS $1"; pass=$((pass+1)); }; no() { echo "FAIL $1"; fail=$((fail+1)); }
