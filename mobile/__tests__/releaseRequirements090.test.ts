@@ -48,15 +48,16 @@ describe("release/requirements.json is the 0.9.0 description", () => {
       "supabase/migrations/0162_s13_internal_helper_grants.sql", "supabase/migrations/0163_lesson_requests.sql",
       "supabase/migrations/0164_admin_phone_access.sql", "supabase/migrations/0165_s14_internal_helper_grants.sql",
       "supabase/migrations/0166_chat_deleted_author.sql", "supabase/migrations/0167_chat_deleted_direct_reads.sql",
-      "supabase/migrations/0168_chat_deleted_notices.sql", "supabase/migrations/0169_s15_internal_helper_grants.sql"];
-    expect(req.backend.stage.name).toBe("s15");   // 26 Dec: s14 + 0166–0168 (deleted-message privacy, Main's 3e932245) + 0169 (its hardening)
+      "supabase/migrations/0168_chat_deleted_notices.sql", "supabase/migrations/0169_s15_internal_helper_grants.sql", "supabase/migrations/0170_closing_cleanup_writes.sql", "supabase/migrations/0171_s16_internal_helper_grants.sql"];
+    expect(req.backend.stage.name).toBe("s16");   // 26 Dec: s16 (Main) after s15;   // 26 Dec: s14 + 0166–0168 (deleted-message privacy, Main's 3e932245) + 0169 (its hardening)
       // 21 Dec: s13 + 0163 (lesson requests, CR-3) + 0164 (its hardening, Main's 9e534228)   // 19 Dec: s12 + 0162 (coach independence guard, Main's 9da21cea); s12 = s11 + 0159–0161 (#516)
     // s11 (push candidate) = s10 + 0156 + 0157 + 0158 (Main's #515)
     expect(req.backend.stage.drafts).toEqual([...s8.map(rs.path), ...after]);
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
     expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");
     for (const f of [...s8.map(rs.path), ...after]) expect(fs.existsSync(path.join(root, "..", f))).toBe(true);
-    expect(req.backend.stage.reviewed.schema).toBe("6a47b3cae1fe08caafe24e3e51d1d018");   // s15 (Main, backend-manifest-0166)
+    expect(req.backend.stage.reviewed.schema).toBe("d8ada0b00db86b8eaa1cb5716b55e52a");   // s16 (Main)
+    expect(req.backend.stage.reviewed._schema_s15).toBe("6a47b3cae1fe08caafe24e3e51d1d018");   // s15 (Main, backend-manifest-0166)
     expect(req.backend.stage.reviewed._schema_s14).toBe("31b13cd56e6efdff22d4b14048e08498");   // s14 (Main, backend-manifest-0163); s13 a48138f1 (backend-manifest-0162); s12 abcb258d, s11 26da266c, s10 2e41ca4c
     expect(req.backend.stage.reviewed._schema_s13).toBe("a48138f1247313a96b15eedefb9f1076");
     expect(req.backend.stage.reviewed._schema_s12).toBe("abcb258d2813450fd3e46e0cb181fd93");
