@@ -25,6 +25,7 @@ set -euo pipefail
 NATIVE_INPUTS=(
   "mobile/app.json" "mobile/app.config.ts" "mobile/eas.json" "mobile/config/**" "mobile/locales/**" "mobile/plugins/**"
   "mobile/assets/**" "mobile/package.json" "mobile/package-lock.json" ".github/workflows/mobile-android-lint.yml"
+  ".github/scripts/manifest-permissions.py"
 )
 if [ "${1:-}" = "--list" ]; then printf '%s\n' "${NATIVE_INPUTS[@]}"; exit 0; fi
 

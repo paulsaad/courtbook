@@ -6,10 +6,12 @@ name: Mobile Android release lint
 on:
   push:
     paths: ["mobile/app.json", "mobile/app.config.ts", "mobile/eas.json", "mobile/config/**", "mobile/locales/**", "mobile/plugins/**",
-            "mobile/assets/**", "mobile/package.json", "mobile/package-lock.json", ".github/workflows/mobile-android-lint.yml"]
+            "mobile/assets/**", "mobile/package.json", "mobile/package-lock.json", ".github/workflows/mobile-android-lint.yml",
+            ".github/scripts/manifest-permissions.py"]
   pull_request:
     paths: ["mobile/app.json", "mobile/app.config.ts", "mobile/eas.json", "mobile/config/**", "mobile/locales/**", "mobile/plugins/**",
-            "mobile/assets/**", "mobile/package.json", "mobile/package-lock.json", ".github/workflows/mobile-android-lint.yml"]
+            "mobile/assets/**", "mobile/package.json", "mobile/package-lock.json", ".github/workflows/mobile-android-lint.yml",
+            ".github/scripts/manifest-permissions.py"]
   workflow_dispatch:
 
 permissions:
@@ -71,3 +73,13 @@ jobs:
       - name: Release lint, the task that failed build 6
         working-directory: mobile/android
         run: ./gradlew :app:lintVitalRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      # M3 (26 Dec): the merged release manifest must not ask for a permission the app blocks (app.json
+      # android.blockedPermissions) or the advertising ID. Read from the manifest Gradle merges for the release build
+      # (every library's permissions included), before any paid build. The full permission list is printed as evidence.
+      - name: Merged release manifest has no blocked permission and no advertising ID
+        working-directory: mobile/android
+        run: |
+          ./gradlew :app:processReleaseMainManifest -PreactNativeArchitectures=x86_64 --no-daemon -q
+          m=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml | grep -E 'merged_manifest' | head -1)
+          [ -n "$m" ] || { echo "::error::merged release manifest not found"; exit 1; }
+          python3 -I ../../.github/scripts/manifest-permissions.py "$m" ../app.json
