@@ -3429,5 +3429,10 @@
  "There is now a booking fee of {0}.": "أصبح هناك رسم حجز قدره {0}.",
  "There is no longer a booking fee (it was {0}).": "لم يعد هناك رسم حجز (كان {0}).",
  "The booking fee is now {0} (it was {1}).": "أصبح رسم الحجز {0} (كان {1}).",
- "The price was checked again.": "أُعيد التحقق من السعر."
+ "The price was checked again.": "أُعيد التحقق من السعر.",
+ "No {0} fee": "بلا رسم {0}",
+ "{0} booking fee {1}, paid in the app": "رسم حجز {0} {1}، يُدفع في التطبيق",
+ "How you pay has changed: now everything is paid at the club.": "تغيّرت طريقة الدفع: الآن كل شيء يُدفع في النادي.",
+ "How you pay has changed: now the court is paid at the club and a booking fee in the app.": "تغيّرت طريقة الدفع: الآن الملعب يُدفع في النادي ورسم الحجز في التطبيق.",
+ "How you pay has changed: now everything is paid in the app.": "تغيّرت طريقة الدفع: الآن كل شيء يُدفع في التطبيق."
 }
