@@ -46,6 +46,11 @@ const PATTERN = new RegExp(
   "g",
 );
 
+/** The nominative dual: ـين → ـان (also ـَين), ـتين → ـتان. */
+function dualNominative(w: string): string {
+  return w.replace(/تين$/, "تان").replace(/َين$/, "ان").replace(/ين$/, "ان");
+}
+
 function adjective(base: string, n: number, f: boolean): string {
   const tail = n % 100;
   if (n === 2) return f ? `${base}تين` : `${base}ين`;
@@ -56,14 +61,17 @@ function adjective(base: string, n: number, f: boolean): string {
 
 export function agreeNumbers(s: string): string {
   if (!/\d/.test(s)) return s;
-  return s.replace(PATTERN, (_m, digits: string, form: string, adj: string | undefined) => {
+  return s.replace(PATTERN, (_m, digits: string, form: string, adj: string | undefined, at: number) => {
     const noun = byForm.get(form)!;
     const n = Number(digits);
     if (n >= 1000) return _m; // a year ("2026"), not a count
     const tail = n % 100;
     let out: string;
+    // Paul, 26 Dec ("مكانان متاحان", not "بقي مكانين"): a count opening the text with its adjective is the subject, so
+    // the dual is nominative (ـان / ـتان); elsewhere it stays as written (ـين / ـتين).
+    const nominative = n === 2 && !!adj && /^[\s\u2066-\u2069\u200f\u200e]*$/.test(s.slice(0, at));
     if (n === 1) out = `${noun.s === "نادٍ" ? "نادٍ" : noun.s} ${noun.f ? "واحدة" : "واحد"}`;
-    else if (n === 2) out = noun.du;
+    else if (n === 2) out = nominative ? dualNominative(noun.du) : noun.du;
     else if (n === 0 || (n >= 3 && n <= 10)) out = `${digits} ${noun.pl}`;
     else if (tail >= 11 && tail <= 99) out = `${digits} ${noun.acc}`;
     else if (tail >= 3 && tail <= 10) out = `${digits} ${noun.pl}`;
@@ -71,7 +79,8 @@ export function agreeNumbers(s: string): string {
     if (adj) {
       const m = /^(\s+)(غير\s+)?(.+)$/.exec(adj)!;
       const base = ADJ.find((a) => m[3].startsWith(a))!;
-      out += `${m[1]}${m[2] ?? ""}${adjective(base, n, !!noun.f)}`;
+      const a = adjective(base, n, !!noun.f);
+      out += `${m[1]}${m[2] ?? ""}${nominative ? dualNominative(a) : a}`;
     }
     return out;
   });

@@ -1,5 +1,6 @@
 // 26 Dec UX (slice 6, club details): the club's place line names the town once.
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn() } }));
 import { placeParts } from "../components/ClubInfoView";
 
 describe("placeParts", () => {
