@@ -110,6 +110,26 @@ jobs:
         run: PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-ct-094.sh
       - name: ct-094 refresh preserves what testers create (footprint across refreshes at T, T+7, T+14 and a killed run; races with booking, cancelling, desk, games, a second refresh)
         run: PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-ct-094-preserve.sh
+      # M13 (26 Dec): the club layer's booking-safety suites had run only locally (the evidence the campaign's booking
+      # investigations rely on). Run them on every change, at s9 (club090 as built) and at s14 (0154-0165 on top, as
+      # staging is): cancellation and refund adversarial X1-X7, the 12 Dec decisions (E3 cancellation after check-in),
+      # the desk, late arrival / no-show, money examples and the club reads. About a minute in all.
+      - name: Club booking safety at s9 and at s14 (cancellation, refunds, check-in, no-show, desk, money, reads)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          # the race checks (X5, X6b) drive two sessions with lib/lockstep.mjs, which needs the pg driver (as in database-regression)
+          [ -d /tmp/pgdeps/node_modules/pg ] || (mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          P="sudo -u postgres psql -X -q"
+          $P -d postgres -c "drop database if exists club090s14 with (force)" -c "create database club090s14 template club090"
+          for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql; do
+            $P -d club090s14 -v ON_ERROR_STOP=1 -1 -f "$f" > /dev/null || { echo "::error::$f did not apply on club090s14"; exit 1; }
+          done
+          for src in club090 club090s14; do
+            for s in aux_cancel_adversarial decisions desk late_arrival money_examples test; do
+              SRC=$src bash supabase/tests/club090/$s.sh > /tmp/c-$src-$s.log 2>&1 || { tail -30 /tmp/c-$src-$s.log; echo "::error::$s failed on $src"; exit 1; }
+              echo "$src $s: $(tail -1 /tmp/c-$src-$s.log)"
+            done
+          done
       - name: Draft 0163 retention rules (after 0162) (NULL = not enforced; 365-day run purges only old, unreported, decided items; clients locked out)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash supabase/tests/retention/retention.sh
