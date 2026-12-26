@@ -55,7 +55,7 @@ export default function DeleteAccountInfo() {
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
           <li>We aim to finish deleting your data within 30 days of your request. Once your account is deleted, signing in with your email starts a new, empty account.</li>
           <li><b>Deleted:</b> your name, phone number, email sign-in, profile photo, playing levels and sports, favourite clubs and
-            saved playing areas, coach profile and client list, game chat messages, notifications and blocked-player list. You
+            saved playing areas, coach profile and client list, lesson requests you sent or received, game chat messages, notifications and blocked-player list. You
             are taken out of the games you joined.</li>
           <li><b>Cancelled:</b> your upcoming bookings and the games you organise (their players are told). If you are a coach,
             your upcoming lessons are cancelled and the players are told; if you take part in lessons, you are taken out of the

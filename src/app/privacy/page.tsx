@@ -95,6 +95,10 @@ export default function PrivacyPage() {
             it, who takes part, the price agreed, what the coach records as paid (the amount, and cash, transfer or
             other), and attendance. Lessons are paid between player and coach, not through MatchSlot; MatchSlot only
             keeps what the coach records.</li>
+          <li><b>Lesson requests</b>: when you ask a coach for a lesson, the coach, the lesson you chose, the day, time and
+            place, the price shown, your note if you write one, when you sent it, and what happened to it (waiting,
+            accepted, declined with the reason the coach chose, withdrawn, or no answer in time). We count the requests you
+            send to slow down repeated requests. Nothing is paid through MatchSlot.</li>
           <li>Messages sent in a lesson’s chat.</li>
           <li>If you work at a club: your staff role, the bookings, blocks and changes you make, and the photos you upload
             for the club.</li>
@@ -173,7 +177,7 @@ export default function PrivacyPage() {
       <Section id="legal-bases" title="Why we may use your information">
         <ul className="list-disc space-y-1 pl-5">
           <li><b>To provide MatchSlot to you</b> (our agreement with you, the terms of use): your account and sign-in,
-            your answer to the 18+ question, bookings, games and chat, lessons, club and coach applications, your profile and photo, the notices about
+            your answer to the 18+ question, bookings, games and chat, lessons and lesson requests, club and coach applications, your profile and photo, the notices about
             your own bookings, games and lessons, and deleting your account when you ask.</li>
           <li><b>Our legitimate interests</b> in keeping MatchSlot safe, working and fair for everyone who uses it:
             error reports and server records, the automatic check of new profile photos, reports, moderation, blocks and
@@ -225,15 +229,20 @@ export default function PrivacyPage() {
             they show it) is seen by signed-in players. A coach application is seen only by you and by MatchSlot’s
             administrators. A coach sees their own client list and lessons. A player who has linked their account sees
             their own lessons, with the coach’s name, the price and what was recorded as paid. A lesson’s chat, with the
-            name of each sender, is seen by its coach and the players taking part.</li>
+            name of each sender, is seen by its coach and the players taking part. A lesson request is seen by the player
+            who sent it and the coach it was sent to: the coach sees the player’s name, the lesson, the time, the place and
+            the note. Other players and club staff do not see it. When the coach accepts, the player becomes one of the
+            coach’s clients (with their name) and the lesson appears for both. MatchSlot’s administrators can access a
+            lesson request only when this is needed to answer a support request, keep the service secure, handle a report,
+            or process a deletion request.</li>
           <li><b>A club’s staff</b> see your name and phone number (if you gave one) for your bookings at that club
             only.</li>
           <li><b>Anyone</b> can see whether a court is available or booked, but not who booked it.</li>
           <li><b>A club application</b> is seen only by you and by MatchSlot’s administrators. Once a club is approved and
             its owner publishes it, the club’s own details (name, address, phone, hours and courts) are public. Your
             verification details are never shown on the club’s page.</li>
-          <li><b>MatchSlot’s administrators</b> can see what is needed to run the service, handle reports, and process
-            deletion requests.</li>
+          <li><b>MatchSlot’s administrators</b> can see what is needed to run the service, answer support requests, keep it
+            secure, handle reports, and process deletion requests.</li>
           <li><b>Our service providers</b> process data for us, some of them under their own terms (see “Where your
             information is processed”): Supabase (database and sign-in, hosted in Frankfurt,
             Germany), Vercel (website, Frankfurt), Resend (sending our emails, such as sign-in codes), Google (Gmail, which carries our emails about club and coach applications, to our administrator and to the person who applied), Google (Google sign-in if you use it), Google Cloud Vision (the automatic check of new profile photos: it receives the reduced copy of the photo, not your name or account), Apple
@@ -301,9 +310,13 @@ export default function PrivacyPage() {
             is told. Past lessons and their payment records are kept. If a coach’s account is deleted, their client list
             is deleted and their lessons and amounts are kept without names. If a client’s account is deleted, the coach
             keeps the lessons and amounts, with the client shown as “Former client” and no phone number or notes. Lesson
-            chat messages are kept with the lesson; a message whose sender’s account is deleted shows “Former member”. We
-            have not yet set a period after which past lessons, their payment records, lesson chats and decided coach
-            applications are deleted; until we do, they are kept as described here.</li>
+            chat messages are kept with the lesson; a message whose sender’s account is deleted shows “Former member”. A
+            lesson request still waiting is withdrawn when the player’s account is closed or suspended, and declined
+            (“Coach unavailable”) when the coach’s account is closed or suspended or MatchSlot stops listing the coach. A
+            request with no answer ends after 24 hours, or when its lesson time starts if that is sooner. Lesson requests
+            are deleted when the account of the player or of the coach is deleted. We have not yet set a period after which
+            past lessons, their payment records, lesson chats, decided coach applications and past lesson requests are
+            deleted; until we do, they are kept as described here.</li>
           <li>A club application is kept while your account exists. If you delete your account, an application still
             open is withdrawn, and the personal and verification details in every application you made are erased. The
             record that a decision was taken, when and why, is kept, so the club’s ownership can still be explained.</li>
