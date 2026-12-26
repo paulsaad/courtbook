@@ -186,9 +186,9 @@ export function ClubInfoView({ query, onBook }: {
           </View>
         </Section>
       )}
-      {/* Paul 26 Dec (A2): the address is shown once, in the header beside Directions; here only how to get there */}
+      {/* Paul 26 Dec (A2): the address is shown once, in the header beside Directions; here only how to get there, under the agreed 'Location' heading (layout check) */}
       {club.arrival_notes && (
-        <Section title="Getting there">
+        <Section title="Location">
           <View style={styles.card}><Text style={styles.body}>{club.arrival_notes}</Text></View>
         </Section>
       )}
