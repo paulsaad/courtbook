@@ -3032,7 +3032,7 @@
  "{0} free start times in the next 3 days": "{0} وقت بدء متاح خلال الأيام الثلاثة القادمة",
  "{0} game": "مباراة {0}",
  "{0} h ago": "منذ {0} ساعة",
- "{0} h before": "قبل {0} ساعة",
+ "{0} h before": "حتى {0} ساعة قبل البداية",
  "{0} h of {1} h open": "{0} ساعة من {1} ساعة مفتوحة",
  "{0} h {1} min": "{0} ساعة {1} دقيقة",
  "{0} hours before you play": "{0} ساعات قبل اللعب",
@@ -3379,5 +3379,10 @@
  "This screen is a preview in test builds.": "هذه الشاشة معاينة في نسخ الاختبار.",
  "Onboarding prototype (test builds only)": "نموذج البدء (نسخ الاختبار فقط)",
  "Play": "العب",
- "Club staff": "موظفو النادي"
+ "Club staff": "موظفو النادي",
+ "Read more": "اقرأ المزيد",
+ "Open Activity": "افتح النشاط",
+ "Getting there": "الوصول",
+ "/ hr": "/ ساعة",
+ "Show less": "عرض أقل"
 }
