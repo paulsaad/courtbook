@@ -3365,5 +3365,19 @@
  "My bookings": "حجوزاتي",
  "Show all sports ({0})": "عرض كل الرياضات ({0})",
  "Lessons, opens My lessons": "الدروس، تفتح دروسي",
- "Court and time": "الملعب والوقت"
+ "Court and time": "الملعب والوقت",
+ "Get started": "ابدأ",
+ "Welcome to MatchSlot": "أهلاً بك في MatchSlot",
+ "Everyone starts as a player. Add more whenever you like.": "الجميع يبدأ لاعباً. أضف المزيد متى شئت.",
+ "Add your sports and levels so games fit you.": "أضف رياضاتك ومستوياتك لتناسبك المباريات.",
+ "Where you play": "أين تلعب",
+ "Pick your areas to see nearby courts first.": "اختر مناطقك لترى الملاعب القريبة أولاً.",
+ "Apply for a coach page. We review it before it is listed.": "قدّم طلب صفحة مدرّب. نراجعها قبل نشرها.",
+ "Run a club": "أدِر نادياً",
+ "Register your club. We review it before bookings open.": "سجّل ناديك. نراجعه قبل فتح الحجوزات.",
+ "Joining a club's team? Open the invitation the club sent you.": "تنضم إلى فريق نادٍ؟ افتح الدعوة التي أرسلها لك النادي.",
+ "This screen is a preview in test builds.": "هذه الشاشة معاينة في نسخ الاختبار.",
+ "Onboarding prototype (test builds only)": "نموذج البدء (نسخ الاختبار فقط)",
+ "Play": "العب",
+ "Club staff": "موظفو النادي"
 }

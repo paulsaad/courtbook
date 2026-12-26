@@ -195,6 +195,12 @@ export default function Settings() {
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.previewText}>Component preview (test builds only)</Text>
         </Pressable>
       )}
+      {TEST_BUILD && (
+        // A13 prototype (Paul 26 Dec): reachable only here in test builds until the onboarding flow is approved
+        <Pressable accessibilityRole="button" testID="get-started-link" onPress={() => router.push("/get-started")} style={styles.previewLink}>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.previewText}>Onboarding prototype (test builds only)</Text>
+        </Pressable>
+      )}
     </ScrollView>
     </KeyboardAware>
   );
