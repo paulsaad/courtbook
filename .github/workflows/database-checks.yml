@@ -165,6 +165,15 @@ jobs:
             { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
             echo "control $c: fails as it must"
           done
+      - name: Deleted-message privacy at s15 (0166-0168; C1-C6, K, D0-D4, E0-E9), control no0168, and each file's undo
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          bash supabase/tests/chat101/chat_deleted_author.sh
+          bash supabase/tests/chat101/chat_deleted_direct.sh
+          bash supabase/tests/chat101/chat_deleted_closure.sh
+          # without 0168 at the start: the notice names the author (E7 inverted), then 0168's one-time update clears it (E9)
+          CONTROL=no0168 bash supabase/tests/chat101/chat_deleted_closure.sh
+          bash supabase/tests/chat101/rollback_s15.sh
       - name: Admin access to players' phone numbers A1-A13 (0164, incl. bypass checks), with controls nolog, nocase, policy and selfstaff
         env: { PSQL: "sudo -u postgres psql" }
         run: |
@@ -237,6 +246,10 @@ jobs:
           # stage s14 (0163 lesson requests + CR-3, 0164 admin phone access, 0165 hardening; 21 Dec, development): its own manifest
           if [ -e supabase/migrations/0165_s14_internal_helper_grants.sql ]; then
             EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0163.json'))['schema']['after_local_build'])")
+          fi
+          # stage s15 (0166-0168 deleted-message privacy; 26 Dec, development): its own manifest
+          if [ -e supabase/migrations/0168_chat_deleted_notices.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0166.json'))['schema']['after_local_build'])")
           fi
           EXPECT_FINGERPRINT="$EXPECT_FINGERPRINT" EXTRA_MIGRATIONS="$EXTRA_MIGRATIONS" bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
           grep '^core stage:' /tmp/run.log
