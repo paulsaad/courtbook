@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
+import { CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
 import { isAppleRelay } from "@/lib/deletion/appleRelay";
 
 /**
@@ -55,6 +55,26 @@ async function usedApple(supabase: ReturnType<typeof createClient>): Promise<boo
   } catch { return false; }
 }
 
+/**
+ * M5 (overnight 26-27 Dec): after a lost or failed answer, what actually happened. Three outcomes, never a guess:
+ *   closed      the account's own state reads closed ('held' = a sole owner's club waits for a hand-over);
+ *   not_closed  the state was read AS THIS ACCOUNT and shows no close (the close is one transaction: nothing changed);
+ *   unknown     the state could not be read, or not as this account. my_account_deletion answers null both for "no
+ *               request" and for a signed-out caller, and a close that committed revokes the sessions, so a null is
+ *               trusted only when Auth still confirms this session's user.
+ */
+type Outcome = { kind: "closed"; handover: boolean } | { kind: "not_closed" } | { kind: "unknown" };
+async function closeOutcome(supabase: ReturnType<typeof createClient>): Promise<Outcome> {
+  try {
+    const s = await supabase.rpc("my_account_deletion");
+    if (s.error) return { kind: "unknown" };
+    const d = (s.data ?? null) as State;
+    if (d?.closed) return { kind: "closed", handover: d.status === "held" };
+    const u = await supabase.auth.getUser();
+    return !u.error && u.data.user ? { kind: "not_closed" } : { kind: "unknown" };
+  } catch { return { kind: "unknown" }; }
+}
+
 async function leave(supabase: ReturnType<typeof createClient>, appleRevoked = false, handovers = 0) {
   const apple = !appleRevoked && (await usedApple(supabase));
   const q = [apple ? "apple=1" : "", handovers > 0 ? "handover=1" : ""].filter(Boolean).join("&");
@@ -103,8 +123,11 @@ export default function DeleteAccount() {
       res = await fetch("/api/account/close", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
     } catch { /* offline: unknown whether it reached us; the check below decides */ }
     if (res?.ok) {
-      const body = (await res.json().catch(() => ({}))) as { appleRevoked?: unknown; handovers?: unknown };
-      await leave(supabase, body.appleRevoked === true, Number(body.handovers) || 0);
+      const body = (await res.json().catch(() => ({}))) as { closed?: unknown; appleRevoked?: unknown; handovers?: unknown };
+      // a 200 is only sent after the close committed; an unreadable body must not hide a pending club hand-over
+      let handovers = Number(body.handovers) || 0;
+      if (body.closed !== true) { const o = await closeOutcome(supabase); if (o.kind === "closed" && o.handover) handovers = 1; }
+      await leave(supabase, body.appleRevoked === true, handovers);
       return;
     }
     const errCode = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
@@ -114,12 +137,13 @@ export default function DeleteAccount() {
       await sendCode(); setBusy(false); return;
     }
     if (!res || res.status >= 500) {
-      // the close may have committed before the error: if the account is closed, leave anyway
-      const { data } = await supabase.rpc("my_account_deletion");
-      if ((data as State)?.closed) { await leave(supabase); return; }
+      // the close may have committed before the error: read what happened, as this account
+      const o = await closeOutcome(supabase);
+      if (o.kind === "closed") { await leave(supabase, false, o.handover ? 1 : 0); return; }
+      if (o.kind === "unknown") { setBusy(false); setError(CLOSE_UNKNOWN); return; }
     }
     setBusy(false);
-    setError(MESSAGES[errCode ?? ""] ?? GENERIC);
+    setError(MESSAGES[errCode ?? ""] ?? GENERIC);   // refused, or read back as not closed: nothing was changed
   }
 
   async function verifyAndConfirm() {

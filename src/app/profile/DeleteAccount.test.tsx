@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { APPLE_STOP_USING, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
+import { APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
 
 let state: unknown = null;
 let stateError: unknown = null;
@@ -92,6 +92,44 @@ describe("website Delete my account (0086)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/nothing was changed/);
     expect(assign).not.toHaveBeenCalled();
+  });
+  it("M5: a lost answer and an unreadable state: says it couldn't confirm, never 'nothing was changed', stays", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await openConfirm();
+    stateError = { message: "network" };
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(CLOSE_UNKNOWN);
+    expect(document.body.textContent).not.toMatch(/nothing was changed/);
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("M5: a 5xx and a state read with no confirmed session (revoked or signed out): unknown, not 'nothing changed'", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 504 }));
+    await openConfirm();
+    getUser.mockResolvedValueOnce({ data: { user: null }, error: { message: "session_not_found" } } as never);
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(CLOSE_UNKNOWN);
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("M5: a lost answer after a sole owner's close (held): leaves with the hand-over notice", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await openConfirm();
+    state = { status: "held", closed: true };
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/account-closed?handover=1"));
+  });
+  it("M5: a 200 with an unreadable body still shows a pending hand-over", async () => {
+    fetchMock.mockResolvedValue(new Response("not json", { status: 200 }));
+    await openConfirm();
+    state = { status: "held", closed: true };
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/account-closed?handover=1"));
+  });
+  it("M5: a refusal (staff_role, 409) is a confirmed 'nothing changed' and reads nothing back", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "admin_role" }), { status: 409 }));
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Admin accounts/);
+    expect(rpc.mock.calls.map((c) => c[0])).toEqual(["my_account_deletion"]);   // only the page's own first read
   });
   it("still signed in to an already-closed account: signs out and goes to the closed page, shows no button", async () => {
     state = { status: "closed", requested_at: "2026-11-23T00:00:00Z", closed: true };

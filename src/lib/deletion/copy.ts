@@ -29,6 +29,13 @@ export const APPLE_STOP_USING =
 export const HANDOVER_TEXT =
   "You were the only owner of a club on MatchSlot. The club is hidden and takes no new bookings until MatchSlot hands it over to another owner; existing bookings stay. MatchSlot will contact you, then your account is deleted.";
 export const REAUTH_TEXT = "For your security, enter the sign-in code we've just emailed to";
+/**
+ * Overnight 26-27 Dec (Paul's M5: never claim success or failure when the outcome is unknown): the immediate close may
+ * have committed before its answer was lost, and the account's state could not be read back as this account. Shared
+ * word for word with the app (mobile/lib/accountClosing.ts).
+ */
+export const CLOSE_UNKNOWN =
+  "We couldn't confirm whether your account was closed. Check your connection, then open this page again. If it was closed, you'll be signed out and told so.";
 
 /**
  * 26 Dec (Paul: deletion must stay possible when an e-mail code cannot be confirmed; the private-relay safeguard must
