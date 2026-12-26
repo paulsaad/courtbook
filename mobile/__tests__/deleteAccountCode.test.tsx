@@ -176,10 +176,48 @@ describe("Main dev/117 contract (26 Dec): server appleLinked, relay_not_ready", 
     expect(order).not.toContain("rpc close_my_account");          // nothing closed until the person chooses
     rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); return fn === "request_account_deletion" ? ok({ status: "requested", requested_at: "2026-12-26T10:00:00Z" }) : ok(null); });
     await fireEvent.press(screen.getByTestId("delete-account-relay-24h"));
+    // 26 Dec (Paul, Main 0ece1718): its own confirmation first; nothing is requested before confirming
+    expect(await screen.findByTestId("delete-account-grace")).toBeTruthy();
+    expect(order).not.toContain("rpc request_account_deletion");
+    await fireEvent.press(screen.getByTestId("delete-account-grace-confirm"));
     await waitFor(() => expect(order).toContain("rpc request_account_deletion"));
     expect(rpc).toHaveBeenCalledWith("request_account_deletion", { p_via: "app" });
     expect(await screen.findByTestId("delete-account-keep")).toBeTruthy();   // the existing 'requested' state, Keep my account
+    const { graceRequestText } = jest.requireActual("../lib/accountClosing") as typeof import("../lib/accountClosing");
+    expect(screen.getByText(graceRequestText("2026-12-26T10:00:00Z"))).toBeTruthy();   // the 24-hour wording, not the older app's
     expect(order).not.toContain("rpc close_my_account");
+  });
+  it("the 24-hour confirmation (Main 0ece1718, word for word): locked at once, scheduled, can take longer, cancellable, every warning", async () => {
+    const dc = jest.requireActual("../lib/deletionCode") as typeof import("../lib/deletionCode");
+    const ac = jest.requireActual("../lib/accountClosing") as typeof import("../lib/accountClosing");
+    expect(dc.GRACE_CONFIRM_TITLE).toBe("Delete your account after 24 hours?");
+    expect(dc.GRACE_CONFIRM_TEXT).toBe("Your account is locked straight away: you can't make bookings, join games or send messages. Its deletion is " +
+      "scheduled for 24 hours from now and can take longer to complete. Until it is processed, you can cancel the request " +
+      "with \"Keep my account\". Once it is processed, it can't be undone. " + ac.CONFIRM_EFFECTS);
+    expect(dc.GRACE_CONFIRM_BUTTON).toBe("Lock my account and request deletion");
+    expect(dc.GRACE_BUTTON).toBe("Delete my account after 24 hours…");
+    expect(ac.CONFIRM_TEXT).toBe("You'll be signed out straight away and can't undo this. " + ac.CONFIRM_EFFECTS);
+    for (const t of [dc.RELAY_TEXT, dc.GRACE_BUTTON, dc.GRACE_CONFIRM_TEXT, ac.graceRequestText("2026-12-26T10:00:00Z"), ac.graceRequestText(null), ac.legacyRequestText(null)])
+      expect(t).not.toMatch(/within (24 hours|a day)|in 24 hours/i);
+    expect(ac.graceRequestText("2026-12-26T10:00:00Z")).toMatch(/scheduled for after 27 December at 12:00 \(Beirut time\) and can take longer to complete/);
+    mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
+    await confirm();
+    await fireEvent.press(await screen.findByTestId("delete-account-relay-24h"));
+    expect(await screen.findByText(dc.GRACE_CONFIRM_TITLE)).toBeTruthy();
+    expect(screen.getByText(dc.GRACE_CONFIRM_LEAD)).toBeTruthy();
+    expect(screen.getByText(ac.CONFIRM_EFFECTS)).toBeTruthy();
+    expect(screen.getByText(dc.GRACE_CONFIRM_BUTTON)).toBeTruthy();
+  });
+  it("'Keep my account' on the 24-hour confirmation requests nothing and closes nothing", async () => {
+    mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
+    await confirm();
+    await fireEvent.press(await screen.findByTestId("delete-account-relay-24h"));
+    await fireEvent.press(await screen.findByTestId("delete-account-grace-keep"));
+    await waitFor(() => expect(screen.queryByTestId("delete-account-grace")).toBeNull());
+    expect(screen.queryByTestId("delete-account-relay")).toBeNull();
+    expect(order).not.toContain("rpc request_account_deletion");
+    expect(order).not.toContain("rpc close_my_account");
+    expect(screen.getByTestId("delete-account-request")).toBeTruthy();
   });
   it("relay_not_ready, then 'Send a sign-in code': the existing flow (close_my_account, which asks for a code when needed)", async () => {
     mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });

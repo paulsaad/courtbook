@@ -1,5 +1,5 @@
 import { APP_NAME } from "./brand";
-import { CLOSE_FAILED, CLOSE_MESSAGES, PROCESSING_PAUSED, REAUTH_UNREACHABLE } from "./accountClosing";
+import { CLOSE_FAILED, CLOSE_MESSAGES, CONFIRM_EFFECTS, PROCESSING_PAUSED, REAUTH_UNREACHABLE } from "./accountClosing";
 
 /**
  * WS9 (Paul 23 Dec; Main's contract, dev/101-deletion-code 7ea0109c, #517 8012510297): account deletion confirmed with a
@@ -202,6 +202,15 @@ export function deletionCodeOn(flag: string | undefined = process.env.EXPO_PUBLI
 }
 
 /** = src/lib/deletion/copy.ts (Main dev/117 5bad5d77; for Paul's approval, D4). */
-export const RELAY_TEXT = "Your account uses Apple's Hide My Email address, so a sign-in code may not reach you. You can try a code, or ask us to delete your account in 24 hours instead.";
-export const GRACE_BUTTON = "Delete my account in 24 hours";
+export const RELAY_TEXT = "Your account uses Apple's Hide My Email address, so a sign-in code may not reach you. You can try a code, or ask us to delete your account after 24 hours instead.";
+export const GRACE_BUTTON = "Delete my account after 24 hours…";
+/**
+ * Paul, 26 Dec (Main's dev/117 0ece1718, word for word): before the 24-hour request is sent, say that the account is
+ * locked at once, that deletion is scheduled after 24 hours and can take longer (never "within" or "in 24 hours"), that
+ * the request can be cancelled until processed, and every warning of the immediate deletion (CONFIRM_EFFECTS).
+ */
+export const GRACE_CONFIRM_TITLE = "Delete your account after 24 hours?";
+export const GRACE_CONFIRM_LEAD = "Your account is locked straight away: you can't make bookings, join games or send messages. Its deletion is scheduled for 24 hours from now and can take longer to complete. Until it is processed, you can cancel the request with \"Keep my account\". Once it is processed, it can't be undone.";
+export const GRACE_CONFIRM_TEXT = GRACE_CONFIRM_LEAD + " " + CONFIRM_EFFECTS;   // the website's GRACE_CONFIRM_TEXT, whole
+export const GRACE_CONFIRM_BUTTON = "Lock my account and request deletion";
 export const TRY_CODE_BUTTON = "Send a sign-in code";

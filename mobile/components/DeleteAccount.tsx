@@ -6,7 +6,7 @@ import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import {
   CLOSE_FAILED, closeMyAccount, legacyRequestText, passwordAndClose, REAUTH_TEXT, REAUTH_UNREACHABLE, sendReauthCode, verifyAndClose,
-  CLOSED_TEXT, HANDOVER_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE, type CloseResult,
+  CLOSED_TEXT, HANDOVER_TEXT, CLOSED_TITLE, CONFIRM_EFFECTS, CONFIRM_TEXT, CONFIRM_TITLE, graceRequestText, type CloseResult,
 } from "../lib/accountClosing";
 import { color, font, radius, space, text, MAX_FONT_SCALE, elevation } from "../lib/theme";
 import {
@@ -20,7 +20,7 @@ import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
 import { accountStatus, CLOSE_MESSAGES } from "../lib/accountClosing";
-import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
+import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
 import { DeletionCodeStep } from "./DeletionCodeStep";
 
@@ -58,6 +58,8 @@ export function DeleteAccount() {
   const [password, setPassword] = useState("");
   // WS9: the dedicated deletion code (on with EXPO_PUBLIC_DELETION_CODE=1; a server without its routes → the flow above)
   const [relay, setRelay] = useState(false);   // 409 relay_not_ready: try a code, or the 24-hour request
+  const [graceAsk, setGraceAsk] = useState(false);   // 26 Dec (Paul, Main 0ece1718): the 24-hour request has its own confirmation
+  const [requestedHere, setRequestedHere] = useState(false);   // a 24-hour request made on this screen: its own wording
   const [codeStep, setCodeStep] = useState<{ email: string | null; expiresAt: number | null; retryAfterS: number | null } | null>(null);
 
   useEffect(() => {
@@ -178,13 +180,13 @@ export function DeleteAccount() {
   const graceRequest = () => step(async () => {
     const { data, error } = await supabase.rpc("request_account_deletion", { p_via: "app" });
     if (error) { setProblem(CLOSE_MESSAGES[error.message] ?? CLOSE_FAILED); return; }
-    setRelay(false);
+    setRelay(false); setGraceAsk(false); setRequestedHere(true);
     const d = (data ?? {}) as { status?: string; requested_at?: string };
     setMine({ status: d.status ?? "requested", requested_at: d.requested_at });
   });
   const keep = () => step(async () => {
     const { error } = await supabase.rpc("cancel_account_deletion");
-    if (error) setProblem("That didn't work. Please try again."); else setMine(null);
+    if (error) setProblem("That didn't work. Please try again."); else { setMine(null); setRequestedHere(false); }
   });
   const ask = () => Alert.alert(CONFIRM_TITLE, CONFIRM_TEXT, [
     { text: "Keep my account", style: "cancel" },
@@ -222,16 +224,24 @@ export function DeleteAccount() {
           )}
           <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setCodeFor(null); setCodeSent(false); setFallbackIntent(null); setProblem(null); setUsePassword(false); setPassword(""); }} />
         </>
+      ) : relay && graceAsk ? (
+        <View testID="delete-account-grace" accessibilityRole="alert" style={{ gap: space.md }}>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title} accessibilityRole="header">{GRACE_CONFIRM_TITLE}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{GRACE_CONFIRM_LEAD}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{CONFIRM_EFFECTS}</Text>
+          <Button label={GRACE_CONFIRM_BUTTON} variant="dangerSolid" busy={busy} onPress={graceRequest} testID="delete-account-grace-confirm" />
+          <Button label="Keep my account" variant="secondary" disabled={busy} onPress={() => { setGraceAsk(false); setRelay(false); setProblem(null); }} testID="delete-account-grace-keep" />
+        </View>
       ) : relay ? (
         <View testID="delete-account-relay" style={{ gap: space.md }}>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{RELAY_TEXT}</Text>
           <Button label={TRY_CODE_BUTTON} variant="secondary" disabled={busy} onPress={tryCode} testID="delete-account-relay-code" />
-          <Button label={GRACE_BUTTON} variant="danger" busy={busy} onPress={graceRequest} testID="delete-account-relay-24h" />
+          <Button label={GRACE_BUTTON} variant="danger" disabled={busy} onPress={() => { setProblem(null); setGraceAsk(true); }} testID="delete-account-relay-24h" />
           <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setRelay(false); setProblem(null); }} />
         </View>
       ) : mine?.status === "requested" ? (
         <>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{legacyRequestText(mine.requested_at)}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{requestedHere ? graceRequestText(mine.requested_at) : legacyRequestText(mine.requested_at)}</Text>
           <Button label="Keep my account" variant="secondary" busy={busy} onPress={keep} testID="delete-account-keep" />
           <Button label="Delete my account now…" variant="danger" disabled={busy} onPress={ask} testID="delete-account-request" />
         </>
@@ -248,6 +258,7 @@ export function DeleteAccount() {
 
 const styles = StyleSheet.create({
   card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
+  title: { ...text.body, fontFamily: font.bold, color: color.ink },
   body: { ...text.body, color: color.ink },
   muted: { ...text.caption, color: color.muted },
   problem: { ...text.caption, color: color.danger },

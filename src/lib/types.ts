@@ -271,7 +271,7 @@ export const ERRORS: Record<string, string> = {
   // Main 0173 (dev/101-lesson-place-active 4787af0f): a hidden or retired club refuses lessons and requests
   place_unavailable: "This club isn't taking lessons right now. Choose another place.",
   // D-M7 (Paul, 26 Dec; Main 0175 v3): the club has not approved this coach (create, accept, move, reschedule)
-  coach_not_approved: "This club hasn't approved you as a coach, so you can't schedule or move lessons there. You can still cancel lessons you already have.",
+  coach_not_approved: "This club hasn't approved you as a coach, so you can't schedule lessons there, move lessons to it or add players to them. You can still cancel lessons you already have.",
   lesson_full: "This lesson is full.",
   lesson_in_past: "A lesson can't start in the past.",
   lesson_past: "This lesson is over: only attendance and payments can change.",
