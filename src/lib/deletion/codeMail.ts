@@ -59,6 +59,11 @@ export function deletionCodeEmail(email: string, code: string): { subject: strin
 
 export type CodeMailer = (to: string, mail: { subject: string; text: string }) => Promise<void>;
 
+/** The address the deletion e-mail is sent from (the relay check compares it with APPLE_RELAY_SENDERS). */
+export function codeMailSender(env: Record<string, string | undefined> = process.env): string | null {
+  return env.GMAIL_USER ? env.GMAIL_USER.trim() : null;
+}
+
 /** The same SMTP sender the notice e-mails use (GMAIL_USER, GMAIL_APP_PASSWORD). Null when not configured. */
 export function codeMailerFromEnv(env: Record<string, string | undefined> = process.env): CodeMailer | null {
   if (!env.GMAIL_USER || !env.GMAIL_APP_PASSWORD) return null;

@@ -37,6 +37,7 @@ export const SAFE_MESSAGES = {
   paymentConflict: "payment: provider records conflict with a recorded charge",
   accountCloseFailed: "account: closing failed",
   deletionCodeFailed: "account: deletion code failed",
+  deletionRelayNotReady: "account: deletion code not sent to an Apple relay address (sender not registered yet)",
   deletionStepFailed: "account: deletion step failed",
   deletionNeedsAttention: "account: deletion needs attention",
   appleRevokeFailed: "account: Apple token revocation failed",

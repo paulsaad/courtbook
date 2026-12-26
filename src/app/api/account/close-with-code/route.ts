@@ -11,7 +11,9 @@ import { report } from "@/lib/report";
  * the deletion e-mail. The database checks the code (account, session, purpose, expiry, use, attempts) and closes the
  * account in ONE transaction (close_my_account_with_code), as the caller: auth.uid() and the session come from the
  * verified token. The rest of the deletion then runs as after the existing closing (src/app/api/account/close).
- *   200 {closed: true, ...} | 200 {closed: true, already: true} (a retry after a lost answer, same session)
+ *   200 {closed: true, appleLinked, appleRevoked, handovers} | 200 {closed: true, already: true} (a retry after a lost
+ *   answer, same session). appleLinked && !appleRevoked: the page or app shows the approved "Stop Using" text (26 Dec;
+ *   0112 revokes a stored token in processDeletion, so a token captured on iOS is revoked whatever the platform)
  *   422 {reason: code_wrong (+left) | code_expired | code_locked | code_used | no_code | bad_code}
  *   409 {reason: staff_role | admin_role | processing_unavailable} | 401 | 403 | 503 unavailable (no key)
  */
@@ -62,5 +64,5 @@ export async function POST(request: Request) {
     await report("deletionStepFailed", "account", { code: "exception" });
   }
   const handovers = Math.max(0, Number(res.handovers ?? 0) || 0);
-  return NextResponse.json({ closed: true, appleRevoked, handovers });
+  return NextResponse.json({ closed: true, appleLinked: caller.appleLinked, appleRevoked, handovers });
 }

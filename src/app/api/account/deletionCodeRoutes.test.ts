@@ -8,7 +8,7 @@ import { codeMac, fromBytea } from "@/lib/deletion/code";
  * the app path shares the same code after deletionCaller.
  */
 vi.mock("server-only", () => ({}));
-const USER = { id: "11111111-2222-4333-8444-555555555555", email: "own@example.test" };
+const USER: { id: string; email: string; identities?: Array<{ provider: string; identity_data?: Record<string, unknown>; id?: string }> } = { id: "11111111-2222-4333-8444-555555555555", email: "own@example.test" };
 const SESSION = "66666666-7777-4888-9999-000000000000";
 const token = `h.${Buffer.from(JSON.stringify({ sub: USER.id, session_id: SESSION })).toString("base64url")}.s`;
 let signedIn = true;
@@ -49,6 +49,7 @@ const req = (body: unknown = {}, headers: Record<string, string> = {}) => new Re
 });
 
 beforeEach(() => {
+  USER.email = "own@example.test"; delete USER.identities; delete process.env.APPLE_RELAY_SENDERS;
   signedIn = true; sendFails = false; calls.length = 0; sent.length = 0; reported.length = 0; processed.length = 0;
   process.env.DELETION_CODE_KEY = KEY.toString("base64"); delete process.env.DELETION_CODE_KEY_ID;
   process.env.GMAIL_USER = "sender@example.test"; process.env.GMAIL_APP_PASSWORD = "x";
@@ -128,5 +129,50 @@ describe("POST /api/account/close-with-code", () => {
     rpc.close_my_account_with_code = () => ({ data: { result: "code_wrong", left: 4 } });
     await close.POST(req({ code: "042517" }));
     expect(fromBytea(calls.find((c) => c.fn === "close_my_account_with_code")!.args.p_mac)!.equals(Buffer.alloc(32))).toBe(true);
+  });
+});
+
+describe("Apple private relay (26 Dec)", () => {
+  const relay = () => { USER.email = "x7k2@privaterelay.appleid.com"; USER.identities = [{ provider: "apple", id: "001234.abc", identity_data: { sub: "001234.abc" } }]; };
+  it("a relay address with no confirmed sender: 409 relay_not_ready, nothing stored, nothing sent, reported", async () => {
+    relay();
+    const r = await send.POST(req());
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ reason: "relay_not_ready", apple: true });
+    expect(calls.map((c) => c.fn)).not.toContain("deletion_code_begin");
+    expect(sent).toHaveLength(0);
+    expect(JSON.stringify(reported)).toContain("deletionRelayNotReady");
+    expect(JSON.stringify(reported)).not.toContain("x7k2");
+  });
+  it("the new relay domain is treated the same", async () => {
+    relay(); USER.email = "q9@private.icloud.com";
+    expect((await send.POST(req())).status).toBe(409);
+  });
+  it("control: once the sender is a confirmed relay source, the code is sent to the relay address", async () => {
+    relay(); process.env.APPLE_RELAY_SENDERS = "sender@example.test";
+    const r = await send.POST(req());
+    expect(r.status).toBe(200);
+    expect(sent.map((m) => m.to)).toEqual(["x7k2@privaterelay.appleid.com"]);
+  });
+  it("a registered address other than the one sending does not unlock it", async () => {
+    relay(); process.env.APPLE_RELAY_SENDERS = "someone@example.test";
+    expect((await send.POST(req())).status).toBe(409);
+  });
+  it("an ordinary address is never affected", async () => {
+    const r = await send.POST(req());
+    expect(r.status).toBe(200);
+    expect(sent).toHaveLength(1);
+  });
+  it("closing answers appleLinked, so an unconfirmed revocation shows the Stop Using text", async () => {
+    relay(); process.env.APPLE_RELAY_SENDERS = "sender@example.test";
+    rpc.deletion_code_nonce = () => ({ data: [{ nonce: null, key_id: "k1" }] });
+    rpc.close_my_account_with_code = () => ({ data: { result: "closed", handovers: 0 } });
+    const r = await close.POST(req({ code: "123456" }));
+    expect(await r.json()).toMatchObject({ closed: true, appleLinked: true, appleRevoked: false });
+  });
+  it("an account without Apple: appleLinked false", async () => {
+    rpc.deletion_code_nonce = () => ({ data: [{ nonce: null, key_id: "k1" }] });
+    rpc.close_my_account_with_code = () => ({ data: { result: "closed", handovers: 0 } });
+    expect(await (await close.POST(req({ code: "123456" }))).json()).toMatchObject({ closed: true, appleLinked: false });
   });
 });

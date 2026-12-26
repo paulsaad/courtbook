@@ -270,3 +270,53 @@ key leaves nothing), `DeleteAccount.test.tsx` (the fallback shown exactly when u
 `{ authorizationCode }` to `/api/account/apple-token` with the session's bearer token; ignore any failure (never affects
 sign-in; never log the code). After closing: if the account had an Apple identity and the close answer did not confirm
 revocation (`revocation: "revoked"` from apple-delete), show `APPLE_STOP_USING`.
+
+## 26 Dec: the deletion code and Apple's private relay (Paul: "Apple-compliant account deletion, including token revocation and private-relay email delivery")
+
+**What already covers Apple (unchanged):**
+- 0112 keeps an Apple refresh token, encrypted, captured on iOS after an Apple sign-in. `processDeletion` revokes it at
+  deletion from any platform (website, Android, iPhone, and the deletion-code path), with retries for 72 hours (TN3194).
+- `apple-delete` confirms with a fresh Apple authorization on iOS (E1).
+- The approved "Stop Using" text appears whenever revocation is not confirmed.
+- Everything stays OFF until "Production activation" steps 1–5 above.
+
+**Added on `dev/117-apple-deletion` (from the deletion-code branch, not wired to any environment):**
+1. `src/lib/deletion/relay.ts`: an Apple relay address is `@privaterelay.appleid.com` or `@private.icloud.com`.
+   `APPLE_RELAY_SENDERS` lists the sender addresses (or `@domain`) the owner registered with Apple **and** confirmed by
+   one real delivery.
+2. `POST /api/account/deletion-code`: for a relay address while the sending address is not a confirmed source, the
+   answer is **409 `relay_not_ready` `{apple: true}`**. This comes before anything is stored or sent, and no attempt is
+   counted. It reports `deletionRelayNotReady`, with no address in the report. A code that would bounce is never issued.
+3. `POST /api/account/close-with-code` answers `appleLinked` (from the session's own identities). The app or page shows
+   the Stop Using text when `appleLinked && !appleRevoked`.
+4. Tests:
+   - `relay.test.ts` (11 addresses, look-alike domains refused; exact sender or `@domain` only);
+   - the route tests: relay refused, new domain, control once confirmed, the wrong registered address, ordinary
+     addresses untouched, `appleLinked` both ways.
+
+**For Aux (app, off by default with the deletion code):**
+- On `relay_not_ready` for an Apple-linked account on iOS: offer the Apple confirmation (`apple-delete`).
+- Elsewhere: show the support text (wording for Paul's approval): "We can't e-mail a code to your Apple private address
+  yet. Delete your account in the MatchSlot app on your iPhone with Apple, or write to matchslot.contact@gmail.com."
+
+**Owner steps (relay), before `APPLE_RELAY_SENDERS` is set anywhere:**
+- **R1. Apple Developer** (Account Holder or Admin): Certificates, IDs & Profiles → Services → Sign in with Apple for
+  Email Communication → Configure → Email Sources (+). Register:
+  - (a) the exact address the server sends from (the `GMAIL_USER` value; deletion codes and notice e-mails);
+  - (b) the domain Supabase's sign-in e-mails are sent from (Resend), and Resend's return-path subdomain shown in its
+    domain DNS records (Resend's guidance: register both).
+  - The table must show the SPF check passing for each.
+- **R2. Staging confirmation (Paul's GO; one staging setting):**
+  1. Set `APPLE_RELAY_SENDERS` on staging to the address in (a).
+  2. With a disposable Apple ID using Hide My Email, ask for the deletion code in the staging app. It must arrive in the
+     Apple ID's real inbox within minutes.
+  3. If it bounces or never arrives, remove the setting and check R1.
+- **R3. Production:** the same setting only after R2 passes, and with the production activation of the Apple steps.
+
+**Apple revocation:** the remaining work is the existing "Production activation" list above:
+- credentials;
+- the server settings for `APPLE_*`, `APPLE_TOKEN_KEY` and `DELETION_INTENT_SECRET`;
+- the configured check;
+- staging RV-E1 (a)–(d), then production.
+
+The App Store submission stays blocked until those pass.

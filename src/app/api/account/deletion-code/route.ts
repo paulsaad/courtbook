@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { deletionCaller } from "@/lib/deletion/codeCaller";
 import { codeKeyFromEnv, codeMac, newCode, newNonce, toBytea } from "@/lib/deletion/code";
-import { codeMailerFromEnv, deletionCodeEmail } from "@/lib/deletion/codeMail";
+import { codeMailerFromEnv, codeMailSender, deletionCodeEmail } from "@/lib/deletion/codeMail";
+import { isAppleRelay, relaySenderReady } from "@/lib/deletion/relay";
 import { report } from "@/lib/report";
 
 /**
@@ -10,6 +11,9 @@ import { report } from "@/lib/report";
  * from the verified session only.
  *   200 {sent: true, expires_in_s: 600} | 401 signed_out/no_session | 403 cross_site | 409 already_closing | 429 too_many |
  *   422 no_email | 502 send_failed (the code is voided) | 503 unavailable (no key or no sender: fail closed)
+ *   409 relay_not_ready {apple: true}: the account's address is at Apple's private relay and the sender is not yet a
+ *       confirmed Apple relay source (relay.ts); nothing is stored or sent, and no attempt is counted. The app offers
+ *       the Apple confirmation (iOS, /api/account/apple-delete) or explains how to reach support (26 Dec)
  * The code is never logged or returned; only its MAC reaches the database.
  */
 export const dynamic = "force-dynamic";
@@ -23,6 +27,10 @@ export async function POST(request: Request) {
   const key = codeKeyFromEnv(); const send = codeMailerFromEnv();
   if (!key || !send) return NextResponse.json({ reason: "unavailable" }, { status: 503 });
   if (!caller.email) return NextResponse.json({ reason: "no_email" }, { status: 422 });
+  if (isAppleRelay(caller.email) && !relaySenderReady(codeMailSender())) {
+    await report("deletionRelayNotReady", "account", { code: "relay" });
+    return NextResponse.json({ reason: "relay_not_ready", apple: true }, { status: 409 });
+  }
 
   const code = newCode(), nonce = newNonce();
   const begun = await caller.db.rpc("deletion_code_begin", {
