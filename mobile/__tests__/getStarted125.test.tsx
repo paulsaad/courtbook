@@ -1,7 +1,9 @@
 // A13 onboarding prototype (Paul 26 Dec): test builds only, opens existing screens, grants nothing.
+jest.mock("../lib/supabase", () => ({ supabase: {} }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() }, Stack: { Screen: () => null } }));
 jest.mock("../lib/testBuild", () => ({ TEST_BUILD: true }));
-jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
+jest.mock("../lib/session", () => ({ useSession: () => (mockOut ? { status: "signed-out" } : { status: "signed-in", session: { user: { id: "me" } } }) }));
+let mockOut = false;
 jest.mock("../lib/coach/contract", () => ({ ...jest.requireActual("../lib/coach/contract"), readMyApplication: async () => ({ ok: true, value: mockApp }) }));
 jest.mock("../components/ClubOwnerEntry", () => ({ ClubOwnerEntry: () => null }));
 jest.mock("../components/desk/ClubEntry", () => ({ ClubEntry: () => null }));
@@ -42,5 +44,15 @@ describe("onboarding prototype", () => {
     expect(settings).toMatch(/\{TEST_BUILD && \(\s*\/\/ A13 prototype[\s\S]*?router\.push\("\/get-started"\)/);
     for (const f of ["../app/sign-in.tsx", "../app/(tabs)/index.tsx", "../app/(tabs)/_layout.tsx", "../app/_layout.tsx"])
       expect(readFileSync(join(__dirname, f), "utf8")).not.toMatch(/get-started/);
+  });
+  it("layout B, signed out: every card goes through sign-in first (Main M12 c)", async () => {
+    mockOut = true;
+    (router.push as jest.Mock).mockClear();
+    await render(wrap(<GetStarted />));
+    for (const id of ["get-started-b-sports", "get-started-b-areas", "get-started-b-coach", "get-started-b-staff"]) await fireEvent.press(screen.getByTestId(id));
+    expect((router.push as jest.Mock).mock.calls.map((c) => c[0])).toEqual(["/sign-in", "/sign-in", "/sign-in", "/sign-in"]);
+    expect(screen.getByText("Your game")).toBeTruthy();
+    expect(screen.getByText("Roles we review")).toBeTruthy();
+    mockOut = false;
   });
 });

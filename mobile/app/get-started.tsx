@@ -81,32 +81,35 @@ function LayoutB() {
   const app = useQuery({ queryKey: ["coach-application", uid ?? ""], enabled: !!uid, retry: false, queryFn: async () => { const r = await readMyApplication(); if (!r.ok) throw new Error(r.text); return r.value; } });
   const a = app.data && app.data.status !== "withdrawn" ? app.data : null;
   const coachSub = a ? tr(STATUS_TEXT[a.status].label) : tr("Apply for a coach page. We review it before it is listed.");
+  // Main M12 (c): signed out, every card goes through sign-in first
+  const go = (to: string) => (uid ? router.push(to as never) : router.push("/sign-in"));
   return (
     <>
+      <Text variant="heading" accessibilityRole="header">Your game</Text>
       <View style={styles.playCard} testID="get-started-b-play">
         <Text variant="title" style={{ color: color.onDark }} accessibilityRole="header">Play sports</Text>
         <Text style={{ color: color.onDarkMuted }}>Book courts, join games and find coaches. Add your sports and levels so games fit you.</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push("/my-details")} style={({ pressed }) => [styles.playBtn, pressed && { opacity: 0.9 }]} testID="get-started-b-sports">
+        <Pressable accessibilityRole="button" onPress={() => go("/my-details")} style={({ pressed }) => [styles.playBtn, pressed && { opacity: 0.9 }]} testID="get-started-b-sports">
           <Text style={styles.playBtnText}>Add my sports</Text>
         </Pressable>
-        <Pressable accessibilityRole="link" onPress={() => router.push("/areas")} hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }} testID="get-started-b-areas">
+        <Pressable accessibilityRole="link" onPress={() => go("/areas")} hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }} testID="get-started-b-areas">
           <Text style={{ color: color.onDark, fontFamily: font.semibold }}>Choose where you play</Text>
         </Pressable>
       </View>
       <View style={{ gap: space.xs }}>
-        <Text variant="heading" accessibilityRole="header">More on MatchSlot</Text>
-        <Text variant="secondary">Same account. Each one is reviewed before it starts.</Text>
+        <Text variant="heading" accessibilityRole="header">Roles we review</Text>
+        <Text variant="secondary">Same account. Each starts only after an application or a club's invitation.</Text>
       </View>
       <View style={{ gap: space.sm }}>
         <ClubEntry />
-        <Pressable accessibilityRole="button" accessibilityLabel={`${tr("Coach")}. ${coachSub}`} onPress={() => router.push("/register-coach")}
+        <Pressable accessibilityRole="button" accessibilityLabel={`${tr("Coach")}. ${coachSub}`} onPress={() => go("/register-coach")}
           style={({ pressed }) => [styles.cardRow, pressed && { backgroundColor: color.pressed }]} testID="get-started-b-coach">
           <View style={styles.icon}><Icon name="coach" size={20} color={color.cedar} /></View>
           <View style={{ flex: 1, gap: 2 }}><Text style={styles.title}>Coach</Text><Text variant="secondary">{coachSub}</Text></View>
           <Icon name="chevronRight" size={18} color={color.muted} />
         </Pressable>
         <ClubOwnerEntry />
-        <Pressable accessibilityRole="button" accessibilityLabel={`${tr("Join a club's team")}. ${tr("Only with the invitation the club sent you.")}`} onPress={() => router.push("/desk/join")}
+        <Pressable accessibilityRole="button" accessibilityLabel={`${tr("Join a club's team")}. ${tr("Only with the invitation the club sent you.")}`} onPress={() => go("/desk/join")}
           style={({ pressed }) => [styles.cardRow, pressed && { backgroundColor: color.pressed }]} testID="get-started-b-staff">
           <View style={styles.icon}><Icon name="share" size={20} color={color.cedar} /></View>
           <View style={{ flex: 1, gap: 2 }}><Text style={styles.title}>Join a club's team</Text><Text variant="secondary">Only with the invitation the club sent you.</Text></View>
