@@ -1,0 +1,34 @@
+{
+  "_what": "Stage s17 after stage s16 (0171, backend-manifest-0170.json) (Main, 26 Dec; DEVELOPMENT, prepared, nothing applied). D-M7, Paul's rules (26 Dec, accepted): 0172 (draft 0173) a lesson's or a lesson request's club must be open (active, published, not retired) when the place is set or the time changes; 0173 (draft 0175 v4) the coach must be currently approved at that club to create, accept, move, reschedule, extend, or add/put back participants (coach_not_approved); existing lessons and participants stay; cancellation, withdrawal, removal, attendance and payments keep working; the approval row is share-locked against concurrent removal. 0174 the stage's final hardening in 0165/0169's form (the 3 trigger functions revoked, the 4 triggers checked, the same 332 client functions). Triggers only: no client function or grant changes, no result shape changes: c6.1, build 7, the UX update and the staging website need no change (they already show place_unavailable; coach_not_approved texts are in aux/121). Applied on staging one file at a time, each with its own phrase, byte for byte this manifest at the reviewed commit, after a verified backup at 0171, read-only preflight before and postcheck after. Undo per file in supabase/rollback/0172-0174_down.sql (tested by rollback_s17.sh; 0174's is empty).",
+  "base": "0171",
+  "files": [
+    {
+      "migration": "supabase/migrations/0172_lesson_place_active.sql",
+      "sha256": "81038697062e45850167d8bc953e4eaff48c7f5e6204d90e8a606ba4db0d4c1c",
+      "preflight": "supabase/live/c090_0172_preflight.sql",
+      "postcheck": "supabase/live/c090_0172_postcheck.sql",
+      "authorize": "apply 0172 lesson place open on staging",
+      "rollback": "supabase/rollback/0172_down.sql"
+    },
+    {
+      "migration": "supabase/migrations/0173_lesson_place_coach_approved.sql",
+      "sha256": "185e7408c512559fd15c1135b2c347eaec77a43fc2dcb183a03b4c4005c816a8",
+      "preflight": "supabase/live/c090_0173_preflight.sql",
+      "postcheck": "supabase/live/c090_0173_postcheck.sql",
+      "authorize": "apply 0173 lesson coach approved on staging",
+      "rollback": "supabase/rollback/0173_down.sql"
+    },
+    {
+      "migration": "supabase/migrations/0174_s17_internal_helper_grants.sql",
+      "sha256": "6b255b575afc1b1a47a963561d9cd98d841e4b22d1401bf1ac30e898e53ccb4b",
+      "preflight": "supabase/live/c090_0174_preflight.sql",
+      "postcheck": "supabase/live/c090_0174_postcheck.sql",
+      "authorize": "apply 0174 s17 final hardening on staging",
+      "rollback": "supabase/rollback/0174_down.sql"
+    }
+  ],
+  "schema": {
+    "before": "d8ada0b00db86b8eaa1cb5716b55e52a",
+    "after_local_build": "d783ddb89a12af5d34342152525498ad"
+  }
+}
