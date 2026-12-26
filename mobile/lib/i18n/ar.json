@@ -8,7 +8,7 @@
  "(price changes)": "(يتغيّر السعر)",
  "(you)": "(أنت)",
  "({0} min after the start)": "({0} دقيقة بعد البداية)",
- "+{0} more": "+{0} أخرى",
+ "+{0} more": "⁦+{0}⁩ أخرى",
  ", {0} already passed": "، {0} مضى أصلاً",
  "03 123 456 or +961 3 123 456": "03 123 456 أو ‎+961 3 123 456",
  "1 coach": "مدرّب واحد",
@@ -3353,5 +3353,6 @@
  "Settings. Account, privacy, sign out, delete account": "الإعدادات. الحساب، الخصوصية، تسجيل الخروج، حذف الحساب",
  "Sign in to register a club or apply to coach.": "سجّل الدخول لتسجيل نادٍ أو للتقدّم للتدريب.",
  "Signed in as": "مسجّل الدخول باسم",
- "your account": "حسابك"
+ "your account": "حسابك",
+ "No open games right now.": "لا مباريات مفتوحة الآن."
 }

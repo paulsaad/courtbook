@@ -1,4 +1,5 @@
-import { tr, caps } from "../../lib/i18n";
+import { tr, caps, trList, trParts } from "../../lib/i18n";
+import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { router } from "expo-router";
@@ -37,6 +38,9 @@ import { useSportName } from "../../lib/sportNames";
  * are the ones with free courts today, the next booking comes from my_agenda, the games from open_matches().
  * Activity lives in Profile (the unread badge is on the Profile tab).
  */
+/** Home shows the first five sports with free courts today and a "+N" chip for the rest (all in place, wrapping). */
+const SPORTS_FIRST = 5;
+
 function QuickTile({ icon, title, sub, label, onPress, testID }: { icon: React.ReactNode; title: string; sub?: string; label: string; onPress: () => void; testID: string }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID}
@@ -72,11 +76,15 @@ function AreasTile({ userId }: { userId: string }) {
   const govs = useAreas({ signedIn: true });
   if (prefs.data === null) return null;   // the server has no saved areas (before 0088): nothing to show
   const names = (prefs.data?.areas ?? []).map((a) => a.label ?? areaLabel(govs.data, a.governorate, a.district));
-  const value = names.length ? names.join(", ") : "Choose";
+  // UX 26 Dec: one compact line (pin, the areas, Change) that opens the same area flow; it was a large tile
   return (
-    <QuickTile testID="home-areas" icon={<Icon name="pin" size={20} color={color.cedar} />} sub="Your areas" title={value}
-               label={names.length ? `Your areas: ${names.join(", ")}. Change` : "Choose your playing areas"}
-               onPress={() => router.push("/areas")} />
+    <Pressable testID="home-areas" accessibilityRole="button" onPress={() => router.push("/areas")}
+               accessibilityLabel={names.length ? `${tr("Your areas")}: ${names.map(tr).join("، ")}. ${tr("Change")}` : tr("Choose your playing areas")}
+               style={({ pressed }) => [styles.areaLine, pressed && { opacity: 0.7 }]}>
+      <Icon name="pin" size={18} color={color.cedar} />
+      <Text style={styles.areaText} numberOfLines={1}>{names.length ? names.join(", ") : "Choose your playing areas"}</Text>
+      <Text style={styles.link}>{names.length ? "Change" : "Choose"}</Text>
+    </Pressable>
   );
 }
 
@@ -100,7 +108,9 @@ function UpNext({ row }: { row: { id: string; start_at: string; end_at: string |
 function GamesStrip() {
   const sportLabel = useSportName();
   const games = useOpenGames(DEFAULT_FILTERS, { signedIn: true });
-  const rows = (games.data ?? []).slice(0, 6);
+  // UX 26 Dec: three compact rows (sport, day and time, place, places left) instead of a sideways strip whose second
+  // card was cut off; the full list is one tap away
+  const rows = (games.data ?? []).slice(0, 3);
   return (
     <View style={styles.section} testID="home-games">
       <View style={styles.sectionHead}>
@@ -111,23 +121,32 @@ function GamesStrip() {
       </View>
       {games.isPending ? <Text variant="secondary">Loading…</Text>
         : games.isError && !games.data ? <ErrorState error={games.error} onRetry={() => void games.refetch()} />
-        : rows.length === 0 ? <Text variant="secondary">No open games right now. Open Games to post one.</Text>
+        : rows.length === 0 ? (
+          <View style={styles.gamesEmpty}>
+            <Text variant="secondary">No open games right now.</Text>
+            <Pressable accessibilityRole="link" onPress={() => router.navigate("/games")} style={{ minHeight: 44, justifyContent: "center" }} testID="home-post-game">
+              <Text style={styles.link}>Post a game</Text>
+            </Pressable>
+          </View>
+        )
         : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md }}>
-            {rows.map((r) => {
+          <View style={styles.gameList}>
+            {rows.map((r, i) => {
               const c = boardCard(r, undefined, undefined, sportLabel);
               return (
-                <Pressable key={r.match_id} accessibilityRole="button" accessibilityLabel={tr(c.a11y)} testID="home-game"
+                <Pressable key={r.match_id} accessibilityRole="button" accessibilityLabel={trList(c.a11yParts, ", ")} testID="home-game"
                            onPress={() => router.push({ pathname: "/game/[id]", params: { id: r.match_id } })}
-                           style={({ pressed }) => [styles.card, styles.gameMini, pressed && { opacity: 0.9 }]}>
-                  <Text style={styles.overline} noTranslate>{caps(`${sportLabel(r.sport)} · ${c.when.day}`)}</Text>
-                  <Text style={styles.gameTime}>{hhmm(r.start_at, BEIRUT)}</Text>
-                  <Text variant="secondary" numberOfLines={2}>{c.place}</Text>
+                           style={({ pressed }) => [styles.gameRow, i > 0 && styles.gameDivider, pressed && { backgroundColor: color.pressed }]}>
+                  <View style={styles.gameMark}><SportMark sport={r.sport} size={22} /></View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.gameWhen} noTranslate>{trParts([c.when.day, hhmm(r.start_at, BEIRUT)])}</Text>
+                    <Text variant="secondary" numberOfLines={1} noTranslate>{trParts([sportLabel(r.sport), c.place])}</Text>
+                  </View>
                   <Text style={styles.spots}>{c.spots.text}</Text>
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </View>
         )}
     </View>
   );
@@ -148,6 +167,7 @@ export default function Home() {
   useOnNewDay(today, () => { void slots.refetch(); if (userId) void games.refetch(); });
   const prefs = usePlayingPrefs(userId);
 
+  const [allSports, setAllSports] = useState(false);
   const summary = freeToday(slots.data, today, BEIRUT);
   const sports = summary.sports;
   const clubsToday = summary.clubs;
@@ -167,16 +187,23 @@ export default function Home() {
       <HomeBrand actions={userId ? <HomeHeaderIcons /> : undefined} />
       <PendingReservationBanner />
 
-      {/* Direction A+ (Paul, 13 Dec): the date and a greeting, then three actions; the brand block no longer fills the screen */}
-      <View style={{ gap: 2 }} testID="home-greeting">
-        <Text variant="caption">{formatInTimeZone(new Date(), BEIRUT, "EEEE d MMMM")}</Text>
-        <Text variant="title" accessibilityRole="header">{greeting(new Date())}</Text>
+      {/* UX 26 Dec: a short greeting (the date line went: it did not help a decision), then Book a court as the main action
+          and Find a game / Find a coach beside each other */}
+      <View testID="home-greeting">
+        <Text variant="heading" style={styles.greeting} accessibilityRole="header">{greeting(new Date())}</Text>
       </View>
 
       <View style={styles.actions}>
-        <ActionTile testID="home-find-court" icon="court" title="Book a court" label="Find a court" onPress={() => router.navigate("/courts")} />
-        <ActionTile testID="home-find-game" icon="players" title="Find a game" label="Find a game" onPress={() => router.navigate("/games")} />
-        <ActionTile testID="home-coaches" icon="coach" title="Find a coach" label="Find a coach. Search coaches by sport, level, town and price" onPress={() => router.push("/coaches")} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Find a court")} testID="home-find-court" onPress={() => router.navigate("/courts")}
+                   style={({ pressed }) => [styles.primaryAction, pressed && { opacity: 0.9 }]}>
+          <View style={styles.primaryIcon}><Icon name="court" size={26} color={color.onDark} /></View>
+          <Text style={styles.primaryTitle}>Book a court</Text>
+          <Icon name="chevronRight" size={22} color={color.onDark} />
+        </Pressable>
+        <View style={styles.secondaryRow}>
+          <ActionTile testID="home-find-game" icon="players" title="Find a game" label="Find a game" onPress={() => router.navigate("/games")} />
+          <ActionTile testID="home-coaches" icon="coach" title="Find a coach" label="Find a coach. Search coaches by sport, level, town and price" onPress={() => router.push("/coaches")} />
+        </View>
       </View>
 
       <View style={styles.freeToday} testID="home-free-today">
@@ -185,18 +212,23 @@ export default function Home() {
             ? clubsToday > 0 ? `Free times today at ${summary.capped ? `${clubsToday}+` : clubsToday} ${clubsToday === 1 && !summary.capped ? "club" : "clubs"}` : "Nothing free today. See the coming days."
             : "Free times, today and the coming days"}
         </Text>
+        {/* UX 26 Dec: the sports wrap onto more lines, so none is hidden off the edge of the screen */}
         {sports.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportRow}>
-            {sports.map((s) => (
+          <View style={styles.sportRow} testID="home-sports">
+            {(allSports || sports.length <= SPORTS_FIRST + 1 ? sports : sports.slice(0, SPORTS_FIRST)).map((s) => (
               <Chip key={s} label={sportLabel(s)} tone="sport"
                     icon={<SportMark sport={s} size={16} />}
                     onPress={() => router.navigate({ pathname: "/courts", params: { sport: s } })} />
             ))}
-          </ScrollView>
+            {/* more than six: the rest one tap away, in place, never off the edge of the screen */}
+            {!allSports && sports.length > SPORTS_FIRST + 1 ? (
+              <Chip label={`+${sports.length - SPORTS_FIRST} more`} onPress={() => setAllSports(true)} testID="home-sports-more" />
+            ) : null}
+          </View>
         )}
       </View>
 
-      {userId ? <View style={styles.tiles}><AreasTile userId={userId} /></View> : null}
+      {userId ? <AreasTile userId={userId} /> : null}
 
       {/* 15 Dec (WS14): with an upcoming booking, the booking comes first and the areas question after it (it stays, as
           approved, but no longer pushes the next booking below the fold); without one, the question keeps its place */}
@@ -221,10 +253,8 @@ export default function Home() {
             // a failed read is not "no bookings": say it failed and offer a retry (player QA, 26 Nov)
             <ErrorState error={agenda.error} onRetry={() => void agenda.refetch()} />
           ) : (
-            <View style={styles.empty}>
-              <Text variant="secondary">No upcoming bookings.</Text>
-              <Button label="Find a court" variant="secondary" onPress={() => router.navigate("/courts")} />
-            </View>
+            // UX 26 Dec: one line; no second "Find a court" button repeating Book a court above
+            <Text variant="secondary" testID="home-no-booking">No upcoming bookings.</Text>
           )}
         </View>
       ) : null}
@@ -247,14 +277,27 @@ export default function Home() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.xl, paddingBottom: 40 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
-  action: { flexGrow: 1, flexBasis: 96, alignItems: "center", gap: space.sm, paddingVertical: space.lg, paddingHorizontal: space.sm, backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
-  actionIcon: { width: 48, height: 48, borderRadius: radius.tile, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
-  actionTitle: { fontFamily: font.medium, fontSize: 14, lineHeight: 18, color: color.ink, textAlign: "center" },
+  actions: { gap: space.md },
+  greeting: { fontSize: 22, lineHeight: 28 },
+  primaryAction: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: color.cedar, borderRadius: radius.card, ...elevation.card },
+  primaryIcon: { width: 44, height: 44, borderRadius: radius.tile, backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center" },
+  primaryTitle: { flex: 1, fontFamily: font.semibold, fontSize: 18, lineHeight: 24, color: color.onDark },
+  secondaryRow: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
+  areaLine: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
+  areaText: { flex: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.ink },
+  gameList: { backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, overflow: "hidden", ...elevation.card },
+  gameRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, paddingHorizontal: space.lg, paddingVertical: space.sm },
+  gameDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
+  gameMark: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  gameWhen: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.ink },
+  gamesEmpty: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
+  action: { flexGrow: 1, flexBasis: 140, flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.md, paddingHorizontal: space.md, backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  actionIcon: { width: 40, height: 40, borderRadius: radius.tile, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  actionTitle: { flexShrink: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.ink },
   freeToday: { gap: space.sm },
   bookTitle: { fontFamily: font.semibold, fontSize: 24, lineHeight: 29, color: color.onDark },
   bookSub: { fontFamily: font.regular, fontSize: 15, color: color.onDarkMuted, marginTop: -space.sm },
-  sportRow: { gap: 8 },
+  sportRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   heroButton: { minHeight: 52, borderRadius: radius.md, backgroundColor: color.card, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
   heroButtonText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
@@ -273,7 +316,7 @@ const styles = StyleSheet.create({
   gameMini: { width: 230, padding: space.lg, gap: 4 },
   overline: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.9, color: color.cedar },
   gameTime: { fontFamily: font.semibold, fontSize: 24, lineHeight: 29, color: color.ink },
-  spots: { fontFamily: font.semibold, fontSize: 14, color: color.ink, marginTop: 4 },
+  spots: { fontFamily: font.semibold, fontSize: 14, color: color.cedarDeep, flexShrink: 0 },
   section: { gap: space.md },
   // Wraps at large text sizes so the link drops below the heading instead of off the screen.
   sectionHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 12 },
