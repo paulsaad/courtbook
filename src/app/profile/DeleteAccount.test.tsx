@@ -257,6 +257,20 @@ describe("26 Dec: Apple Hide My Email address without a recent sign-in", () => {
     expect(rpc).not.toHaveBeenCalledWith("request_account_deletion", expect.anything());
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
+  it("a club team member refused by the 24-hour route is told plainly that nothing was requested", async () => {
+    relay();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));
+    const original = rpc.getMockImplementation();
+    rpc.mockImplementation(async (fn: string) => fn === "request_account_deletion" ? { data: null, error: { message: "staff_role" } } as never
+      : fn === "my_account_deletion" ? { data: state, error: stateError } as never : { data: null, error: null });
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete my account after 24 hours…" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Lock my account and request deletion" }));
+    expect(await screen.findByText(/Club team members can't use the 24-hour request, so nothing was requested/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/You asked to delete your account/);
+    if (original) rpc.mockImplementation(original);
+  });
   it("choosing the code instead sends it to the relay address, as before", async () => {
     relay();
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));

@@ -32,6 +32,16 @@ const MESSAGES: Record<string, string> = {
   not_authenticated: "Your session has ended. Sign in again, then try again.",
 };
 const GENERIC = "That did not work, and nothing was changed. Please try again.";
+/**
+ * 26 Dec (Main, M5 review): the 24-hour route (request_account_deletion, 0079/0086) still refuses any club staff member
+ * (staff_role) and admins; only the immediate route was opened to staff in 0151. The close-path text above would be
+ * wrong here, so this route has its own: nothing was requested; the sign-in code (or support) is the way.
+ */
+const GRACE_MESSAGES: Record<string, string> = {
+  staff_role: "Club team members can't use the 24-hour request, so nothing was requested. Send yourself a sign-in code instead, or contact MatchSlot support.",
+  admin_role: MESSAGES.admin_role,
+  not_authenticated: MESSAGES.not_authenticated,
+};
 
 /**
  * 0112: an account that used Sign in with Apple is shown how to remove MatchSlot from the Apple ID unless the server
@@ -124,7 +134,7 @@ export default function DeleteAccount() {
     setBusy(true); setError(null);
     const { data, error } = await supabase.rpc("request_account_deletion", { p_via: "web" });
     setBusy(false);
-    if (error) { setError(MESSAGES[error.message ?? ""] ?? GENERIC); return; }
+    if (error) { setError(GRACE_MESSAGES[error.message ?? ""] ?? GENERIC); return; }
     const d = (data ?? {}) as { status?: string; requested_at?: string };
     setRelayFor(null); setGraceAsk(false); setConfirming(false); setRequestedHere(true);
     if (d.status && d.status !== "requested") { await leave(supabase); return; }   // already closed in one step
