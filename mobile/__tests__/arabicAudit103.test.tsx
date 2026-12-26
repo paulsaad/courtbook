@@ -133,7 +133,7 @@ describe("Main 0173: place_unavailable has words (lesson requests and lessons)",
     expect(REQUEST_WORDS.place_unavailable).toBe("This club isn't taking lessons right now. Choose another place.");
     expect(WORDS.place_unavailable).toBe(REQUEST_WORDS.place_unavailable);
     // D-M7 (Paul 26 Dec; Main 0175 v3): "not approved" is its own code with its own words, never merged with a closed club
-    expect(WORDS.coach_not_approved).toBe("This club hasn't approved you as a coach, so you can't schedule or move lessons there. You can still cancel lessons you already have.");
+    expect(WORDS.coach_not_approved).toBe("This club hasn't approved you as a coach, so you can't schedule lessons there, move lessons to it or add players to them. You can still cancel lessons you already have.");
     expect(inLanguage("ar", () => require("../lib/i18n")).tr(WORDS.coach_not_approved)).not.toMatch(LATIN_WORD);
     const { tr } = inLanguage("ar", () => require("../lib/i18n"));
     expect(tr(REQUEST_WORDS.place_unavailable)).not.toMatch(LATIN_WORD);

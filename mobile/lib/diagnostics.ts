@@ -12,7 +12,15 @@ export type Diagnostic = "google_return_no_code" | "google_return_wrong_place"
   | "map_render_failed"
   /** c6 S8 (23 Dec): a photo upload got no HTTP answer, or a 200 that is not the route's JSON. Fixed text only: no URL,
    *  token, file or error text. The one field signal for "We're not sure your photo was saved". */
-  | "photo_upload_no_answer" | "photo_upload_unreadable";
+  | "photo_upload_no_answer" | "photo_upload_unreadable"
+  /** D6 (Paul, 26 Dec, approved): the map did not show streets and the list was shown. One event per failure with only
+   *  the category (lib/mapHealth.ts MapFailure) and the app version: never coordinates, area, tile or style addresses,
+   *  a search, user or device identifiers, or the error text. lib/crash.ts sends these with nothing else attached. */
+  | "map_failed_style" | "map_failed_timeout" | "map_failed_stopped";
+/** The map failure category → its diagnostic (the category is the only thing that leaves the phone). */
+export function mapFailureDiagnostic(why: "style" | "timeout" | "stopped"): Diagnostic {
+  return why === "style" ? "map_failed_style" : why === "timeout" ? "map_failed_timeout" : "map_failed_stopped";
+}
 let reporter: ((d: Diagnostic) => void) | null = null;
 export function setDiagnosticReporter(fn: ((d: Diagnostic) => void) | null) { reporter = fn; }
 export function diagnose(d: Diagnostic) { try { reporter?.(d); } catch { /* never let reporting break the screen */ } }

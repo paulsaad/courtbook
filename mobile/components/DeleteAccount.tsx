@@ -6,7 +6,7 @@ import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import {
   CLOSE_FAILED, closeMyAccount, legacyRequestText, passwordAndClose, REAUTH_TEXT, REAUTH_UNREACHABLE, sendReauthCode, verifyAndClose,
-  CLOSED_TEXT, HANDOVER_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE, type CloseResult,
+  CLOSED_TEXT, HANDOVER_TEXT, CLOSED_TITLE, CONFIRM_EFFECTS, CONFIRM_TEXT, CONFIRM_TITLE, graceRequestText, type CloseResult,
 } from "../lib/accountClosing";
 import { color, font, radius, space, text, MAX_FONT_SCALE, elevation } from "../lib/theme";
 import {
@@ -19,6 +19,11 @@ import { AlertText, PlainText as Text } from "./Text";
 import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
+import { accountStatus, CLOSE_MESSAGES } from "../lib/accountClosing";
+import { GRACE_UNKNOWN } from "../lib/deletionCode";
+import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
+import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
+import { DeletionCodeStep } from "./DeletionCodeStep";
 
 /**
  * Profile → Delete account (M2, 0086; Apple and Google require deletion inside the app). One confirmation; the account
@@ -45,14 +50,25 @@ export function DeleteAccount() {
   // E1 (on by default since 16 Dec; EXPO_PUBLIC_APPLE_DELETION=0 turns it off): Apple-linked accounts confirm with Apple; the email code is
   // the fallback, and then the same server call. Off: everything below works exactly as before.
   const [appleOn, setAppleOn] = useState(false);
+  // Apple 5.1.1(v): an Apple-linked account closed WITHOUT a confirmed revocation (the deletion code on Android, or on
+  // iOS when Apple's sheet could not be used, and no stored token revoked) is told how to remove the app from its Apple ID
+  const [appleLinked, setAppleLinked] = useState(false);
   const [fallbackIntent, setFallbackIntent] = useState<string | null>(null);
   const [codeSent, setCodeSent] = useState(false);          // E7: false when the email code could not be sent
   const [usePassword, setUsePassword] = useState(false);   // E7: the reviewer account confirms with its password
   const [password, setPassword] = useState("");
+  // WS9: the dedicated deletion code (on with EXPO_PUBLIC_DELETION_CODE=1; a server without its routes → the flow above)
+  const [relay, setRelay] = useState(false);   // 409 relay_not_ready: try a code, or the 24-hour request
+  const [graceAsk, setGraceAsk] = useState(false);   // 26 Dec (Paul, Main 0ece1718): the 24-hour request has its own confirmation
+  const [requestedHere, setRequestedHere] = useState(false);   // a 24-hour request made on this screen: its own wording
+  const [codeStep, setCodeStep] = useState<{ email: string | null; expiresAt: number | null; retryAfterS: number | null } | null>(null);
 
   useEffect(() => {
     let live = true;
     supabase.rpc("my_account_deletion").then(({ data, error }) => { if (live) setMine(error ? undefined : ((data as Mine) ?? null)); });
+    Promise.resolve().then(() => supabase.auth.getUser()).then(({ data }) => {
+      if (live) setAppleLinked(!!data?.user?.identities?.some((i: { provider?: string }) => i.provider === "apple"));
+    }).catch(() => undefined);
     // on iOS unless the kill switch is set ("0"): then this screen makes exactly the calls it made before E1
     if (process.env.EXPO_PUBLIC_APPLE_DELETION !== "0" && Platform.OS === "ios") {
       Promise.resolve().then(() => supabase.auth.getUser()).then(({ data }) => {   // never throws into the render
@@ -103,7 +119,34 @@ export function DeleteAccount() {
     setBusy(true); setProblem(null);
     try { await action(); } catch { setProblem(REAUTH_UNREACHABLE); } finally { setBusy(false); }
   };
+  const codeDeps = () => liveDeletionCodeDeps(async () => { if (who) await markClosing(who); });
+  const codeOutcome = async (o: CloseOutcome) => {
+    if (o.kind === "closed") {
+      setCodeStep(null);
+      if (who && await forgetAccountOnPhone(who)) await clearClosing(who);
+      try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the server already banned and revoked */ }
+      Alert.alert(CLOSED_TITLE, [CLOSED_TEXT, o.handovers ? HANDOVER_TEXT : null, (o.appleLinked ?? appleLinked) && !o.appleRevoked ? REVOCATION_NOTE : null].filter(Boolean).join("\n\n"));
+      return;
+    }
+    if (o.kind === "refused") { if (who) await clearClosing(who); return; }   // nothing changed; the step shows why
+    if (o.kind === "unknown") {
+      setProblem(DELETION_CODE_TEXT.unknown);
+      // interrupted: the account's own state decides (the closing marker stays until it is known)
+      const st = await accountStatus(rpc).catch(() => "unknown" as const);
+      if (st === "closed") await codeOutcome({ kind: "closed", already: true, handovers: 0, appleRevoked: false });
+      else if (st === "open") { if (who) await clearClosing(who); setProblem(CLOSE_FAILED); }
+    }
+  };
   const close = () => step(async () => {
+    if (deletionCodeOn() && !appleOn && who) {
+      const deps = codeDeps();
+      const r = deps ? await requestDeletionCode(deps, who) : ({ kind: "not_supported" } as const);
+      if (r.kind === "sent") { setCodeStep({ email: session.status === "signed-in" ? session.session.user.email ?? null : null, expiresAt: r.expiresAt, retryAfterS: r.retryAfterS }); return; }
+      if (r.kind === "refused") { setProblem(r.message); return; }
+      if (r.kind === "aborted") return;
+      if (r.kind === "relay") { setRelay(true); return; }
+      // not_supported: the server has no deletion-code routes yet → the existing flow, unchanged
+    }
     if (who) await markClosing(who);   // gate 5: written before the close is sent; settled at the next start if the app dies
     const deps = appleOn ? nativeAppleDeletionDeps() : null;
     if (deps) await appleDone(await deleteWithApple(deps));
@@ -129,9 +172,35 @@ export function DeleteAccount() {
     if (!codeFor || !password) return;
     await step(async () => { if (who) await markClosing(who); await done(await passwordAndClose(supabase.auth, rpc, supabase.auth, codeFor, password)); });
   };
+  // the relay panel's choices: a sign-in code (the existing flow, which asks for one when needed), or the 24-hour request
+  const tryCode = () => step(async () => {
+    setRelay(false);
+    if (who) await markClosing(who);
+    await done(await closeMyAccount(rpc, supabase.auth));
+  });
+  const graceRequest = () => step(async () => {
+    let data: unknown = null, error: { message?: string } | null = null;
+    try { ({ data, error } = await supabase.rpc("request_account_deletion", { p_via: "app" })); } catch { error = { message: "network" }; }
+    if (error) {
+      const refused = CLOSE_MESSAGES[error.message ?? ""];
+      if (refused) { setProblem(refused); return; }
+      // Main's review (26 Dec): never suggest a request that wasn't made, nor deny one that was. The answer may have been
+      // lost after the request committed: read the account's state; only a recorded request shows as requested.
+      try {
+        const s = await supabase.rpc("my_account_deletion");
+        const st = (s.data ?? null) as { status?: string; requested_at?: string } | null;
+        if (!s.error && st?.status === "requested") { setRelay(false); setGraceAsk(false); setRequestedHere(true); setMine(st); return; }
+        if (!s.error) { setProblem(CLOSE_FAILED); return; }   // read and no request: nothing was changed
+      } catch { /* offline */ }
+      setProblem(GRACE_UNKNOWN); return;   // can't tell: say so, and how to check
+    }
+    setRelay(false); setGraceAsk(false); setRequestedHere(true);
+    const d = (data ?? {}) as { status?: string; requested_at?: string };
+    setMine({ status: d.status ?? "requested", requested_at: d.requested_at });
+  });
   const keep = () => step(async () => {
     const { error } = await supabase.rpc("cancel_account_deletion");
-    if (error) setProblem("That didn't work. Please try again."); else setMine(null);
+    if (error) setProblem("That didn't work. Please try again."); else { setMine(null); setRequestedHere(false); }
   });
   const ask = () => Alert.alert(CONFIRM_TITLE, CONFIRM_TEXT, [
     { text: "Keep my account", style: "cancel" },
@@ -140,7 +209,10 @@ export function DeleteAccount() {
 
   return (
     <View style={styles.card} testID="delete-account">
-      {codeFor ? (
+      {codeStep && who && codeDeps() ? (
+        <DeletionCodeStep userId={who} email={codeStep.email} expiresAt={codeStep.expiresAt} retryAfterS={codeStep.retryAfterS} deps={codeDeps()!} onOutcome={(o) => { void codeOutcome(o); }}
+          onCancel={() => { setCodeStep(null); setProblem(null); }} />
+      ) : codeFor ? (
         <>
           {codeSent ? (
             <>
@@ -166,9 +238,24 @@ export function DeleteAccount() {
           )}
           <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setCodeFor(null); setCodeSent(false); setFallbackIntent(null); setProblem(null); setUsePassword(false); setPassword(""); }} />
         </>
+      ) : relay && graceAsk ? (
+        <View testID="delete-account-grace" accessibilityRole="alert" style={{ gap: space.md }}>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title} accessibilityRole="header">{GRACE_CONFIRM_TITLE}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{GRACE_CONFIRM_LEAD}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{CONFIRM_EFFECTS}</Text>
+          <Button label={GRACE_CONFIRM_BUTTON} variant="dangerSolid" busy={busy} onPress={graceRequest} testID="delete-account-grace-confirm" />
+          <Button label="Keep my account" variant="secondary" disabled={busy} onPress={() => { setGraceAsk(false); setRelay(false); setProblem(null); }} testID="delete-account-grace-keep" />
+        </View>
+      ) : relay ? (
+        <View testID="delete-account-relay" style={{ gap: space.md }}>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{RELAY_TEXT}</Text>
+          <Button label={TRY_CODE_BUTTON} variant="secondary" disabled={busy} onPress={tryCode} testID="delete-account-relay-code" />
+          <Button label={GRACE_BUTTON} variant="danger" disabled={busy} onPress={() => { setProblem(null); setGraceAsk(true); }} testID="delete-account-relay-24h" />
+          <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setRelay(false); setProblem(null); }} />
+        </View>
       ) : mine?.status === "requested" ? (
         <>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{legacyRequestText(mine.requested_at)}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{requestedHere ? graceRequestText(mine.requested_at) : legacyRequestText(mine.requested_at)}</Text>
           <Button label="Keep my account" variant="secondary" busy={busy} onPress={keep} testID="delete-account-keep" />
           <Button label="Delete my account now…" variant="danger" disabled={busy} onPress={ask} testID="delete-account-request" />
         </>
@@ -185,6 +272,7 @@ export function DeleteAccount() {
 
 const styles = StyleSheet.create({
   card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
+  title: { ...text.body, fontFamily: font.bold, color: color.ink },
   body: { ...text.body, color: color.ink },
   muted: { ...text.caption, color: color.muted },
   problem: { ...text.caption, color: color.danger },
