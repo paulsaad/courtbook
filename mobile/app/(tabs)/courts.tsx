@@ -247,7 +247,7 @@ export default function Courts() {
             {filterControls}
             <View style={{ paddingHorizontal: 20 }}>
               <Pressable accessibilityRole="button" onPress={() => { setSearch(typed.trim()); setFiltersOpen(false); }} style={styles.done} testID="map-filters-done">
-                <Text style={{ color: color.onDark, fontWeight: "600" }}>{showMap ? "Show the map" : "Show courts"}</Text>
+                <Text style={{ color: color.onDark, fontWeight: "600" }}>{showMap ? "Show the map" : "Show results"}</Text>
               </Pressable>
             </View>
           </View>
