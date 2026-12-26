@@ -1,18 +1,37 @@
 // A13 onboarding prototype (Paul 26 Dec): test builds only, opens existing screens, grants nothing.
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() }, Stack: { Screen: () => null } }));
 jest.mock("../lib/testBuild", () => ({ TEST_BUILD: true }));
+jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
+jest.mock("../lib/coach/contract", () => ({ ...jest.requireActual("../lib/coach/contract"), readMyApplication: async () => ({ ok: true, value: mockApp }) }));
+jest.mock("../components/ClubOwnerEntry", () => ({ ClubOwnerEntry: () => null }));
+jest.mock("../components/desk/ClubEntry", () => ({ ClubEntry: () => null }));
+let mockApp: { status: string } | null = null;
 import { render, screen, fireEvent } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+const wrap = (el: React.ReactElement) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{el}</QueryClientProvider>;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { router } from "expo-router";
 import GetStarted, { GET_STARTED_PATHS } from "../app/get-started";
 
 describe("onboarding prototype", () => {
-  it("each path opens the screen that already exists for it", async () => {
-    await render(<GetStarted />);
+  it("each path opens the screen that already exists for it (layout A)", async () => {
+    await render(wrap(<GetStarted />));
+    await fireEvent.press(screen.getByText("Layout A"));
     expect(GET_STARTED_PATHS.map((p) => p.to)).toEqual(["/my-details", "/areas", "/register-coach", "/register-club", "/desk/join"]);
     await fireEvent.press(screen.getByTestId("get-started-coach"));
     expect(router.push).toHaveBeenCalledWith("/register-coach");
+  });
+  it("layout B: Play sports first (areas as a preference inside it); coach row shows the existing application's state", async () => {
+    mockApp = { status: "rejected" };
+    await render(wrap(<GetStarted />));
+    expect(screen.getByTestId("get-started-b-play")).toBeTruthy();
+    expect(await screen.findByText("Not approved")).toBeTruthy();   // apply again from the same row
+    await fireEvent.press(screen.getByTestId("get-started-b-coach"));
+    expect(router.push).toHaveBeenCalledWith("/register-coach");
+    await fireEvent.press(screen.getByTestId("get-started-b-staff"));
+    expect(router.push).toHaveBeenCalledWith("/desk/join");
+    mockApp = null;
   });
   it("grants nothing and stores nothing: no database, storage or role call in the screen", () => {
     const src = readFileSync(join(__dirname, "../app/get-started.tsx"), "utf8");

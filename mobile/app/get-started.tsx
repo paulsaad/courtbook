@@ -1,4 +1,11 @@
 import { router, Stack } from "expo-router";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useSession } from "../lib/session";
+import { readMyApplication, STATUS_TEXT } from "../lib/coach/contract";
+import { ClubOwnerEntry } from "../components/ClubOwnerEntry";
+import { ClubEntry } from "../components/desk/ClubEntry";
+import { Segmented } from "../components/Segmented";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../components/Text";
 import { Icon, type IconName } from "../components/Icon";
@@ -22,10 +29,25 @@ export const GET_STARTED_PATHS: { key: string; icon: IconName; title: string; li
 ];
 
 export default function GetStarted() {
+  const [layout, setLayout] = useState<"a" | "b">("b");
   if (!TEST_BUILD) return <><Stack.Screen options={{ title: "Get started" }} /><Empty title="Not available" body="This screen is a preview in test builds." /></>;
   return (
     <ScrollView contentContainerStyle={styles.content} testID="get-started">
       <Stack.Screen options={{ title: "Get started" }} />
+      {/* prototype only: Paul compares the two layouts here */}
+      <Segmented<"a" | "b"> options={[{ key: "a", label: "Layout A" }, { key: "b", label: "Layout B" }]} value={layout} onChange={setLayout} />
+      {layout === "a" ? <LayoutA /> : <LayoutB />}
+      <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.later} testID="get-started-later">
+        <Text style={styles.laterText}>Not now</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+/** Layout A (first version): five equal paths, roles and preferences side by side. */
+function LayoutA() {
+  return (
+    <>
       <View style={styles.lead}>
         <Text variant="title" accessibilityRole="header">Welcome to MatchSlot</Text>
         <Text variant="secondary">Everyone starts as a player. Add more whenever you like.</Text>
@@ -43,14 +65,63 @@ export default function GetStarted() {
           </Pressable>
         ))}
       </View>
-      <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.later} testID="get-started-later">
-        <Text style={styles.laterText}>Not now</Text>
-      </Pressable>
-    </ScrollView>
+    </>
+  );
+}
+
+/**
+ * Layout B (Paul 26 Dec, A13): playing is the main path; where you play is a preference inside it, not a role. Coaching,
+ * running a club and joining a club's team are capabilities added to the same account: the coach and club rows show the
+ * existing application's state (in review, changes requested, not approved — with apply again), the club workspace
+ * appears only when the server already lists the person as staff, and staff join only through a club's invitation.
+ */
+function LayoutB() {
+  const session = useSession();
+  const uid = session.status === "signed-in" ? session.session.user.id : null;
+  const app = useQuery({ queryKey: ["coach-application", uid ?? ""], enabled: !!uid, retry: false, queryFn: async () => { const r = await readMyApplication(); if (!r.ok) throw new Error(r.text); return r.value; } });
+  const a = app.data && app.data.status !== "withdrawn" ? app.data : null;
+  const coachSub = a ? tr(STATUS_TEXT[a.status].label) : tr("Apply for a coach page. We review it before it is listed.");
+  return (
+    <>
+      <View style={styles.playCard} testID="get-started-b-play">
+        <Text variant="title" style={{ color: color.onDark }} accessibilityRole="header">Play sports</Text>
+        <Text style={{ color: color.onDarkMuted }}>Book courts, join games and find coaches. Add your sports and levels so games fit you.</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push("/my-details")} style={({ pressed }) => [styles.playBtn, pressed && { opacity: 0.9 }]} testID="get-started-b-sports">
+          <Text style={styles.playBtnText}>Add my sports</Text>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => router.push("/areas")} hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }} testID="get-started-b-areas">
+          <Text style={{ color: color.onDark, fontFamily: font.semibold }}>Choose where you play</Text>
+        </Pressable>
+      </View>
+      <View style={{ gap: space.xs }}>
+        <Text variant="heading" accessibilityRole="header">More on MatchSlot</Text>
+        <Text variant="secondary">Same account. Each one is reviewed before it starts.</Text>
+      </View>
+      <View style={{ gap: space.sm }}>
+        <ClubEntry />
+        <Pressable accessibilityRole="button" accessibilityLabel={`${tr("Coach")}. ${coachSub}`} onPress={() => router.push("/register-coach")}
+          style={({ pressed }) => [styles.cardRow, pressed && { backgroundColor: color.pressed }]} testID="get-started-b-coach">
+          <View style={styles.icon}><Icon name="coach" size={20} color={color.cedar} /></View>
+          <View style={{ flex: 1, gap: 2 }}><Text style={styles.title}>Coach</Text><Text variant="secondary">{coachSub}</Text></View>
+          <Icon name="chevronRight" size={18} color={color.muted} />
+        </Pressable>
+        <ClubOwnerEntry />
+        <Pressable accessibilityRole="button" accessibilityLabel={`${tr("Join a club's team")}. ${tr("Only with the invitation the club sent you.")}`} onPress={() => router.push("/desk/join")}
+          style={({ pressed }) => [styles.cardRow, pressed && { backgroundColor: color.pressed }]} testID="get-started-b-staff">
+          <View style={styles.icon}><Icon name="share" size={20} color={color.cedar} /></View>
+          <View style={{ flex: 1, gap: 2 }}><Text style={styles.title}>Join a club's team</Text><Text variant="secondary">Only with the invitation the club sent you.</Text></View>
+          <Icon name="chevronRight" size={18} color={color.muted} />
+        </Pressable>
+      </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  playCard: { gap: space.md, padding: space.xl, borderRadius: radius.card, backgroundColor: color.cedarDeep },
+  playBtn: { minHeight: TOUCH + 4, borderRadius: radius.md, backgroundColor: color.card, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
+  playBtnText: { fontFamily: font.semibold, fontSize: 16, color: color.cedarDeep },
+  cardRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 20, padding: space.lg, borderRadius: radius.md, backgroundColor: color.card, borderWidth: 1, borderColor: color.line2 },
   content: { padding: space.xl, gap: space.xl, backgroundColor: color.ground, flexGrow: 1 },
   lead: { gap: space.xs },
   list: { backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, overflow: "hidden", ...elevation.card },
