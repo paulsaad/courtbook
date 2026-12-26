@@ -12,7 +12,7 @@ import { Alert } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { supabase } from "../lib/supabase";
 import {
-  closeMyAccount, signOutIfClosed, CLOSE_FAILED, CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE,
+  closeMyAccount, signOutIfClosed, CLOSE_FAILED, CLOSE_UNKNOWN, CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE,
   PROCESSING_PAUSED, REAUTH_TEXT, REAUTH_UNREACHABLE, legacyRequestText, sendReauthCode, verifyAndClose,
   NO_OWN_SESSION, OTHER_ACCOUNT_RESTORED, OTHER_ACCOUNT_SIGNED_OUT, OTHER_ACCOUNT_UNCONFIRMED,
 } from "../lib/accountClosing";
@@ -111,9 +111,27 @@ describe("closeMyAccount", () => {
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(auth.admin.signOut).not.toHaveBeenCalled();
   });
-  it("a thrown network error is handled the same way", async () => {
+  // A7 (Paul / Main review 26 Dec): "nothing was changed" only when a read shows it; otherwise the outcome is unknown
+  it("offline: the close and the follow-up read both throw → unknown (never 'nothing was changed'), still signed in", async () => {
     const rpc = jest.fn(async () => { throw new TypeError("Network request failed"); });
-    await expect(closeMyAccount(rpc, phoneAuth())).resolves.toEqual({ ok: false, message: CLOSE_FAILED });
+    const auth = phoneAuth();
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("lost answer and a failed status read (error object) → unknown", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : err("Network request failed")));
+    await expect(closeMyAccount(rpc, phoneAuth())).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+  });
+  it("eventual confirmation: the close's answer throws, the read then shows it closed → signed out as deleted", async () => {
+    const rpc = jest.fn(async (fn: string) => { if (fn === "close_my_account") throw new TypeError("Network request failed"); return ok({ status: "closing", closed: true }); });
+    const auth = phoneAuth();
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: true });
+    expect(auth.admin.signOut).toHaveBeenCalledWith("this-phone", "global");
+  });
+  it("CLOSE_UNKNOWN never claims deleted or unchanged, and says how to find out", () => {
+    expect(CLOSE_UNKNOWN).toMatch(/couldn't confirm whether your account was deleted/);
+    expect(CLOSE_UNKNOWN).not.toMatch(/nothing was changed|has been deleted|^Your account was deleted/);
+    expect(CLOSE_UNKNOWN).toMatch(/open this page again/);
   });
 });
 

@@ -20,7 +20,7 @@ import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
 import { accountStatus, CLOSE_MESSAGES } from "../lib/accountClosing";
-import { GRACE_UNKNOWN } from "../lib/deletionCode";
+import { GRACE_MESSAGES, GRACE_UNKNOWN } from "../lib/deletionCode";
 import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
 import { DeletionCodeStep } from "./DeletionCodeStep";
@@ -92,7 +92,9 @@ export function DeleteAccount() {
     // a failed removal keeps the account's marker, retried at the next start (review 8 Dec, finding 2)
     if (r.ok) { if (who && await forgetAccountOnPhone(who)) await clearClosing(who); setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, r.handovers ? `${CLOSED_TEXT}\n\n${HANDOVER_TEXT}` : CLOSED_TEXT); return; }
     // gate 5: nothing was written (refused, a fresh sign-in needed) → the marker goes; an unknown outcome keeps it
-    if (who && ("reauth" in r || r.message !== CLOSE_FAILED)) await clearClosing(who);
+    // A7 (26 Dec): only an unknown outcome (answer and follow-up read both failed) keeps it; a read that showed the
+    // account open, or a refusal, means nothing was written
+    if (who && ("reauth" in r || !r.unknown)) await clearClosing(who);
     if ("reauth" in r) { await askReauth(); return; }
     setProblem(r.message);
   };
@@ -182,7 +184,8 @@ export function DeleteAccount() {
     let data: unknown = null, error: { message?: string } | null = null;
     try { ({ data, error } = await supabase.rpc("request_account_deletion", { p_via: "app" })); } catch { error = { message: "network" }; }
     if (error) {
-      const refused = CLOSE_MESSAGES[error.message ?? ""];
+      // Main's b9668a9f (A8): this route still refuses club team members; say plainly nothing was requested
+      const refused = GRACE_MESSAGES[error.message ?? ""];
       if (refused) { setProblem(refused); return; }
       // Main's review (26 Dec): never suggest a request that wasn't made, nor deny one that was. The answer may have been
       // lost after the request committed: read the account's state; only a recorded request shows as requested.

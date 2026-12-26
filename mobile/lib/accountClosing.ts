@@ -82,7 +82,9 @@ async function signOutEverywhere(auth: CloseAuth) {
   }
 }
 
-export type CloseResult = { ok: true; handovers?: number } | { ok: false; message: string } | { ok: false; reauth: true };
+export type CloseResult = { ok: true; handovers?: number } | { ok: false; message: string; unknown?: true } | { ok: false; reauth: true };
+/** A7 (26 Dec): the close's answer and the follow-up read both failed, so the outcome is unknown. */
+export const CLOSE_UNKNOWN = "We couldn't confirm whether your account was deleted. Check your connection, then open this page again: if it was deleted, you'll be signed out and can't sign back in.";
 /** 16 Dec (decision 5, draft 0152): shown after the account of a club's only owner is closed and handed over. 16 Dec night
  * (Main's 0151, Paul's deletion boundary check): the club is hidden at once while the hand-over is pending. */
 export const HANDOVER_TEXT = "You were the only owner of a club on MatchSlot. The club is hidden and takes no new bookings until MatchSlot hands it over to another owner; existing bookings stay. MatchSlot will contact you, then your account is deleted.";   // = src/lib/deletion/copy.ts (#511 2be2abb1)
@@ -99,12 +101,15 @@ export async function closeMyAccount(rpc: Rpc, auth: CloseAuth): Promise<CloseRe
     if (error.message === "processing_unavailable") return { ok: false, message: PROCESSING_PAUSED };
     const refused = CLOSE_MESSAGES[error.message ?? ""];
     if (refused) return { ok: false, message: refused };
-    // the close may have committed before the answer was lost: if the account is closed, carry on
+    // the close may have committed before the answer was lost: read the account's state. Paul / Main review 26 Dec (A7):
+    // closed → carry on; read and not closed → it really didn't happen; unreadable → say we can't tell (never "nothing
+    // was changed" without a read that shows it)
     try {
       const s = await rpc("my_account_deletion", {});
       if (!s.error && isClosed(s.data)) { await signOutEverywhere(auth); return { ok: true }; }
+      if (!s.error) return { ok: false, message: CLOSE_FAILED };
     } catch { /* offline */ }
-    return { ok: false, message: CLOSE_FAILED };
+    return { ok: false, message: CLOSE_UNKNOWN, unknown: true };
   }
   await signOutEverywhere(auth);
   return handovers > 0 ? { ok: true, handovers } : { ok: true };

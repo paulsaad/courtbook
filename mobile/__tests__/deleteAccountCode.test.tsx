@@ -244,6 +244,18 @@ describe("Main dev/117 contract (26 Dec): server appleLinked, relay_not_ready", 
       expect(screen.queryByTestId("delete-account-keep")).toBeNull();
     });
   });
+  it("A8 (Main b9668a9f): a club team member refused by the 24-hour route is told plainly that nothing was requested", async () => {
+    rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); return fn === "request_account_deletion" ? { data: null, error: { message: "staff_role" } } : ok(null); });
+    mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
+    await confirm();
+    await fireEvent.press(await screen.findByTestId("delete-account-relay-24h"));
+    await fireEvent.press(await screen.findByTestId("delete-account-grace-confirm"));
+    const { GRACE_STAFF } = jest.requireActual("../lib/deletionCode");
+    expect(await screen.findByText(GRACE_STAFF)).toBeTruthy();
+    expect(GRACE_STAFF).toBe("Club team members can't use the 24-hour request, so nothing was requested. Send yourself a sign-in code instead, or contact MatchSlot support.");
+    expect(screen.queryByTestId("delete-account-keep")).toBeNull();
+    expect(screen.queryByText(/club role changed while we were closing/)).toBeNull();
+  });
   it("'Keep my account' on the 24-hour confirmation requests nothing and closes nothing", async () => {
     mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
     await confirm();

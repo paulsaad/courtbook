@@ -214,5 +214,8 @@ export const GRACE_CONFIRM_LEAD = "Your account is locked straight away: you can
 export const GRACE_CONFIRM_TEXT = GRACE_CONFIRM_LEAD + " " + CONFIRM_EFFECTS;   // the website's GRACE_CONFIRM_TEXT, whole
 /** The 24-hour request's answer was lost and the state can't be read: neither "requested" nor "nothing changed". */
 export const GRACE_UNKNOWN = "We couldn't confirm your request. Check your connection, then open this page again to see whether your account is locked.";
+/** = the website's GRACE_MESSAGES (Main b9668a9f): request_account_deletion still refuses club staff and admins. */
+export const GRACE_STAFF = "Club team members can't use the 24-hour request, so nothing was requested. Send yourself a sign-in code instead, or contact MatchSlot support.";
+export const GRACE_MESSAGES: Record<string, string> = { staff_role: GRACE_STAFF, admin_role: CLOSE_MESSAGES.admin_role };
 export const GRACE_CONFIRM_BUTTON = "Lock my account and request deletion";
 export const TRY_CODE_BUTTON = "Send a sign-in code";
