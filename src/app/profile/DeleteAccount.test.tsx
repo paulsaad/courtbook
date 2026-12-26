@@ -257,6 +257,27 @@ describe("26 Dec: Apple Hide My Email address without a recent sign-in", () => {
     expect(rpc).not.toHaveBeenCalledWith("request_account_deletion", expect.anything());
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
+  it("24-hour request: an unknown error re-reads the account — recorded shows requested, none says nothing changed, unreadable says so", async () => {
+    const original = rpc.getMockImplementation();
+    for (const [after, expectText] of [
+      [{ data: { status: "requested", requested_at: "2026-12-26T10:00:00Z" }, error: null }, /You asked to delete your account\. Its deletion is scheduled/],
+      [{ data: null, error: null }, /That did not work, and nothing was changed/],
+      [{ data: null, error: { message: "network" } }, /We couldn't confirm your request/],
+    ] as const) {
+      cleanup(); rpc.mockClear(); fetchMock.mockReset();
+      relay();
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));
+      let reads = 0;
+      rpc.mockImplementation(async (fn: string) => fn === "request_account_deletion" ? { data: null, error: { message: "lesson_notify" } } as never
+        : fn === "my_account_deletion" ? ((reads++ === 0 ? { data: state, error: stateError } : after) as never) : { data: null, error: null });
+      await openConfirm();
+      fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Delete my account after 24 hours…" }));
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Lock my account and request deletion" }));
+      expect(await screen.findByText(expectText)).toBeTruthy();
+    }
+    if (original) rpc.mockImplementation(original);
+  });
   it("a club team member refused by the 24-hour route is told plainly that nothing was requested", async () => {
     relay();
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));

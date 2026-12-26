@@ -37,6 +37,7 @@ const GENERIC = "That did not work, and nothing was changed. Please try again.";
  * (staff_role) and admins; only the immediate route was opened to staff in 0151. The close-path text above would be
  * wrong here, so this route has its own: nothing was requested; the sign-in code (or support) is the way.
  */
+const GRACE_UNKNOWN = "We couldn't confirm your request. Check your connection, then open this page again to see whether your account is locked.";
 const GRACE_MESSAGES: Record<string, string> = {
   staff_role: "Club team members can't use the 24-hour request, so nothing was requested. Send yourself a sign-in code instead, or contact MatchSlot support.",
   admin_role: MESSAGES.admin_role,
@@ -132,9 +133,26 @@ export default function DeleteAccount() {
 
   async function requestGrace() {
     setBusy(true); setError(null);
-    const { data, error } = await supabase.rpc("request_account_deletion", { p_via: "web" });
+    let data: unknown = null, error: { message?: string } | null = null;
+    try { ({ data, error } = await supabase.rpc("request_account_deletion", { p_via: "web" })); } catch { error = { message: "network" }; }
+    if (error) {
+      const refused = GRACE_MESSAGES[error.message ?? ""];
+      if (refused) { setBusy(false); setError(refused); return; }
+      // Same rule as the app (Aux 46588f26, 26 Dec): never suggest a request that wasn't made, nor deny one that was. The
+      // answer may have been lost after the request committed: read the account's state; only a recorded request counts.
+      try {
+        const s = await supabase.rpc("my_account_deletion");
+        const st = (s.data ?? null) as { status?: string; requested_at?: string } | null;
+        setBusy(false);
+        if (!s.error && st?.status === "requested") {
+          setRelayFor(null); setGraceAsk(false); setConfirming(false); setRequestedHere(true);
+          setState({ status: "requested", requested_at: st.requested_at }); return;
+        }
+        if (!s.error) { setError(GENERIC); return; }   // read, and no request: nothing was changed
+      } catch { /* offline */ }
+      setBusy(false); setError(GRACE_UNKNOWN); return;   // can't tell: say so, and how to check
+    }
     setBusy(false);
-    if (error) { setError(GRACE_MESSAGES[error.message ?? ""] ?? GENERIC); return; }
     const d = (data ?? {}) as { status?: string; requested_at?: string };
     setRelayFor(null); setGraceAsk(false); setConfirming(false); setRequestedHere(true);
     if (d.status && d.status !== "requested") { await leave(supabase); return; }   // already closed in one step
