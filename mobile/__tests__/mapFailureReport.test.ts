@@ -69,10 +69,36 @@ describe("map failure reporting (D6)", () => {
     expect(JSON.stringify(out)).not.toMatch(/user-123|p@example\.com|34\.43|SECRET|Batroun/);
   });
 
-  it("ClubMap reports once, at the moment the map turns failed, with the category only", () => {
+  it("ClubMap reports once, at the moment the map turns failed, with the category only (through the per-run cap)", () => {
     const src = readFileSync(join(__dirname, "../components/ClubMap.tsx"), "utf8");
-    expect(src.match(/diagnose\(/g)).toHaveLength(1);
-    expect(src).toMatch(/if \(after\.phase === "failed" && before\.phase !== "failed"\) \{[^}]*diagnose\(mapFailureDiagnostic\(after\.why\)\); onLoadError\(after\.why\); return; \}/);
+    expect(src).not.toMatch(/diagnose\(/);
+    expect(src.match(/reportMapFailure\(/g)).toHaveLength(1);
+    expect(src).toMatch(/if \(after\.phase === "failed" && before\.phase !== "failed"\) \{[^}]*reportMapFailure\(after\.why\); onLoadError\(after\.why\); return; \}/);
+  });
+
+  describe("A9: at most three map events per app run, counted in memory", () => {
+    const { reportMapFailure, resetMapReportsForTest, MAP_REPORTS_PER_RUN } = require("../lib/diagnostics");
+    afterEach(() => { setDiagnosticReporter(null); resetMapReportsForTest(); });
+    it("repeated failures and retries: three sent, the rest dropped", () => {
+      const sent: string[] = [];
+      setDiagnosticReporter((d) => sent.push(d));
+      const results = ["style", "timeout", "stopped", "style", "timeout", "stopped", "style"].map((w) => reportMapFailure(w));
+      expect(MAP_REPORTS_PER_RUN).toBe(3);
+      expect(results).toEqual([true, true, true, false, false, false, false]);
+      expect(sent).toEqual(["map_failed_style", "map_failed_timeout", "map_failed_stopped"]);
+    });
+    it("crash reporting off: nothing sent and nothing counted (turning it on later still allows three)", () => {
+      setDiagnosticReporter(null);
+      expect([1, 2, 3, 4].map(() => reportMapFailure("style"))).toEqual([false, false, false, false]);
+      const sent: string[] = [];
+      setDiagnosticReporter((d) => sent.push(d));
+      [1, 2, 3, 4].forEach(() => reportMapFailure("stopped"));
+      expect(sent).toHaveLength(3);
+    });
+    it("the count is in memory only (no storage call in the diagnostics module)", () => {
+      const src = readFileSync(join(__dirname, "../lib/diagnostics.ts"), "utf8");
+      expect(src).not.toMatch(/SecureStore|AsyncStorage|localStorage|setItem/);
+    });
   });
 
   it("without crash reporting (no reporter registered) nothing is sent", () => {

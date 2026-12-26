@@ -24,3 +24,16 @@ export function mapFailureDiagnostic(why: "style" | "timeout" | "stopped"): Diag
 let reporter: ((d: Diagnostic) => void) | null = null;
 export function setDiagnosticReporter(fn: ((d: Diagnostic) => void) | null) { reporter = fn; }
 export function diagnose(d: Diagnostic) { try { reporter?.(d); } catch { /* never let reporting break the screen */ } }
+
+/** Main's review (26 Dec, A9): at most this many map failure events per app run; the count lives in memory only. */
+export const MAP_REPORTS_PER_RUN = 3;
+let mapReports = 0;
+/** One map failure: sent while fewer than three were sent in this run and crash reporting is on (otherwise nothing). */
+export function reportMapFailure(why: "style" | "timeout" | "stopped"): boolean {
+  if (!reporter || mapReports >= MAP_REPORTS_PER_RUN) return false;
+  mapReports += 1;
+  diagnose(mapFailureDiagnostic(why));
+  return true;
+}
+/** Tests only: a new app run. */
+export function resetMapReportsForTest() { mapReports = 0; }

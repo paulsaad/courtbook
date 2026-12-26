@@ -10,7 +10,7 @@ import {
   regionToBounds, samePoint, zoom, type Bounds, type Cluster, type MapClub, type MapRegion,
 } from "../lib/clubMap";
 import type { MapAvailability } from "../lib/mapAvailability";
-import { diagnose, mapFailureDiagnostic } from "../lib/diagnostics";
+import { reportMapFailure } from "../lib/diagnostics";
 import { MAP_BACKSTOP_MS, MAP_LOAD_TIMEOUT_MS, MAP_REPROBE_MS, initialHealth, probeBoxes, stepHealth, usefulCount, type MapFailure, type MapHealth, type MapHealthEvent } from "../lib/mapHealth";
 import { loadPinnedStyle } from "../lib/mapStylePinned";
 import { color } from "../lib/theme";
@@ -90,7 +90,7 @@ export function ClubMap({ clubs, origin, date, sport, onLoadError, height, onRev
     if (!live.current) return;
     const before = health.current, after = stepHealth(before, e);
     health.current = after;
-    if (after.phase === "failed" && before.phase !== "failed") { if (reprobe.current) clearTimeout(reprobe.current); diagnose(mapFailureDiagnostic(after.why)); onLoadError(after.why); return; }
+    if (after.phase === "failed" && before.phase !== "failed") { if (reprobe.current) clearTimeout(reprobe.current); reportMapFailure(after.why); onLoadError(after.why); return; }
     const again = after.phase === "loading" || (after.phase === "ready" && after.strikes > 0);
     if (again && !reprobe.current) reprobe.current = setTimeout(() => { reprobe.current = null; void probe(); }, MAP_REPROBE_MS);
   };
