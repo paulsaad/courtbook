@@ -91,6 +91,7 @@ export function timing(body: unknown, now: number): { expiresAt: number | null; 
 export type RequestOutcome =
   | { kind: "sent"; expiresAt: number | null; retryAfterS: number | null }
   | { kind: "not_supported" }                      // 404/405: a server without the routes → the existing flow
+  | { kind: "relay" }                              // 409 relay_not_ready: Hide My Email address, sender not registered yet
   | { kind: "aborted" }                            // another account, or the step was left
   | { kind: "refused"; message: string; retry: boolean };
 
@@ -127,9 +128,10 @@ export async function requestDeletionCode(d: CodeDeps, forUser: string, live: ()
   if (r.status === 200) return { kind: "sent", ...timing(r.body, d.now?.() ?? Date.now()) };
   if (r.status === 404 || r.status === 405) return { kind: "not_supported" };
   if (r.status === 401) return { kind: "refused", message: DELETION_CODE_TEXT.signedOut, retry: false };
-  // Main dev/117 (26 Dec): an address at Apple's private relay while our sender is not yet registered with Apple gets no
-  // code (it would never arrive): the server says relay_not_ready, and the app takes the existing request flow instead
-  if (r.status === 409 && reason === "relay_not_ready") return { kind: "not_supported" };
+  // Main dev/117 5bad5d77 (26 Dec): an address at Apple's private relay while our sender is not yet registered with Apple
+  // gets no code (it would never arrive). The person chooses: try a sign-in code, or the 24-hour request
+  // (request_account_deletion, 0086), which never needs a recent sign-in, so the safeguard never blocks deletion
+  if (r.status === 409 && reason === "relay_not_ready") return { kind: "relay" };
   if (r.status === 409) return { kind: "refused", message: DELETION_CODE_TEXT.alreadyClosing, retry: false };
   if (r.status === 422) return { kind: "refused", message: DELETION_CODE_TEXT.noEmail, retry: false };
   if (r.status === 429) {
@@ -198,3 +200,8 @@ export function mmss(totalSeconds: number): string {
 export function deletionCodeOn(flag: string | undefined = process.env.EXPO_PUBLIC_DELETION_CODE): boolean {
   return flag === "1";
 }
+
+/** = src/lib/deletion/copy.ts (Main dev/117 5bad5d77; for Paul's approval, D4). */
+export const RELAY_TEXT = "Your account uses Apple's Hide My Email address, so a sign-in code may not reach you. You can try a code, or ask us to delete your account in 24 hours instead.";
+export const GRACE_BUTTON = "Delete my account in 24 hours";
+export const TRY_CODE_BUTTON = "Send a sign-in code";

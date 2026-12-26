@@ -167,10 +167,24 @@ describe("Main dev/117 contract (26 Dec): server appleLinked, relay_not_ready", 
     await enter("123456");
     await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
   });
-  it("relay_not_ready: no code step; the existing request flow (close_my_account) instead", async () => {
+  it("relay_not_ready (Main 5bad5d77): no code step; a choice: a sign-in code, or delete in 24 hours", async () => {
+    const { RELAY_TEXT } = jest.requireActual("../lib/deletionCode") as typeof import("../lib/deletionCode");
     mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
     await confirm();
-    await waitFor(() => expect(order).toContain("rpc close_my_account"));
+    expect(await screen.findByText(RELAY_TEXT)).toBeTruthy();
     expect(screen.queryByTestId("deletion-code-step")).toBeNull();
+    expect(order).not.toContain("rpc close_my_account");          // nothing closed until the person chooses
+    rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); return fn === "request_account_deletion" ? ok({ status: "requested", requested_at: "2026-12-26T10:00:00Z" }) : ok(null); });
+    await fireEvent.press(screen.getByTestId("delete-account-relay-24h"));
+    await waitFor(() => expect(order).toContain("rpc request_account_deletion"));
+    expect(rpc).toHaveBeenCalledWith("request_account_deletion", { p_via: "app" });
+    expect(await screen.findByTestId("delete-account-keep")).toBeTruthy();   // the existing 'requested' state, Keep my account
+    expect(order).not.toContain("rpc close_my_account");
+  });
+  it("relay_not_ready, then 'Send a sign-in code': the existing flow (close_my_account, which asks for a code when needed)", async () => {
+    mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
+    await confirm();
+    await fireEvent.press(await screen.findByTestId("delete-account-relay-code"));
+    await waitFor(() => expect(order).toContain("rpc close_my_account"));
   });
 });

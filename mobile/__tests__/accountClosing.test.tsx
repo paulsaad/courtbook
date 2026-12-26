@@ -44,7 +44,11 @@ describe("wording and contract", () => {
     expect(MIGRATION).toContain("grant execute on function cancel_account_deletion() to authenticated");
     const screenSrc = fs.readFileSync(path.join(__dirname, "../components/DeleteAccount.tsx"), "utf8");
     const libSrc = fs.readFileSync(path.join(__dirname, "../lib/accountClosing.ts"), "utf8");
-    expect(screenSrc + libSrc).not.toMatch(/request_account_deletion/);   // cancel stays, for an older app's request
+    // cancel stays, for an older app's request. 26 Dec (Main dev/117 5bad5d77): the one exception is the relay panel's
+    // "Delete my account in 24 hours" (Hide My Email address, sender not registered): the only call, in graceRequest
+    expect(libSrc).not.toMatch(/request_account_deletion/);
+    expect(screenSrc.match(/request_account_deletion/g)).toHaveLength(1);
+    expect(screenSrc).toMatch(/const graceRequest = \(\) => step\(async \(\) => \{\n\s+const \{ data, error \} = await supabase\.rpc\("request_account_deletion", \{ p_via: "app" \}\);/);
   });
 });
 

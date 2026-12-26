@@ -3233,5 +3233,8 @@
  "Still owed {0} · 1 payment": "المتبقي للتحصيل {0} · دفعة واحدة",
  "Still owed {0} · {1} payments": "المتبقي للتحصيل {0} · عدد الدفعات: {1}",
  "Signed in as your account": "تم تسجيل الدخول بحسابك",
- "or": "أو"
+ "or": "أو",
+ "Your account uses Apple's Hide My Email address, so a sign-in code may not reach you. You can try a code, or ask us to delete your account in 24 hours instead.": "يستخدم حسابك عنوان «إخفاء بريدي الإلكتروني» من Apple، لذلك قد لا يصلك رمز تسجيل الدخول. يمكنك تجربة رمز، أو أن تطلب منّا حذف حسابك خلال 24 ساعة بدلاً من ذلك.",
+ "Delete my account in 24 hours": "احذف حسابي خلال 24 ساعة",
+ "Send a sign-in code": "أرسل رمز تسجيل الدخول"
 }
