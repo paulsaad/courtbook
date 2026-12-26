@@ -1,4 +1,4 @@
-import { tr } from "../../lib/i18n";
+import { tr, trParts } from "../../lib/i18n";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
@@ -34,7 +34,7 @@ export function GameCard({ row, onPress, now, label: forced }: { row: OpenGameRo
       <View style={styles.top}>
         <View style={styles.when}>
           <View style={styles.eyebrowRow}>
-            <Text variant="eyebrow" style={styles.eyebrow}>{`${sportLabel(row.sport)} · ${c.when.day}`}</Text>
+            <Text variant="eyebrow" style={styles.eyebrow} noTranslate>{trParts([sportLabel(row.sport), c.when.day])}</Text>
           </View>
           <Text style={styles.time}>{c.when.time}</Text>
         </View>
@@ -44,8 +44,10 @@ export function GameCard({ row, onPress, now, label: forced }: { row: OpenGameRo
       </View>
 
       <View style={{ gap: 2 }}>
-        <Text style={styles.club}>{row.town ? `${row.club_name} · ${row.town}` : row.club_name}</Text>
-        <Text variant="secondary">{noCourt ? c.level : `${c.court} · ${c.level}`}</Text>
+        {/* M4 (26 Dec): the club's and court's names are the club's own words (never looked up); the town, the sport,
+            the day and the level are translated each on its own, as one joined line matched no catalogue sentence */}
+        <Text style={styles.club} noTranslate>{row.town ? `${row.club_name} · ${tr(row.town)}` : row.club_name}</Text>
+        <Text variant="secondary" noTranslate>{noCourt ? tr(c.level) : `${c.court} · ${tr(c.level)}`}</Text>
         {noCourt ? <Text variant="secondary" testID="no-court">{NO_COURT}</Text> : null}
       </View>
 
