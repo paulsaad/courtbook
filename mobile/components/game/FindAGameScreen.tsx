@@ -33,9 +33,6 @@ const WHEN: { key: When; label: string }[] = [
 ];
 
 /** "18:42" in the phone's clock, for "Updated 18:42". */
-/** The board shows "All sports", the first four sports and "+N more" for the rest (UX 26 Dec). */
-const SPORTS_FIRST = 4;
-
 function clock(ms: number): string {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -53,7 +50,7 @@ export default function FindAGame() {
   const [filters, setFilters] = useState<GameFilters>(DEFAULT_FILTERS);
   const boardSports = useSports();   // active sports, alphabetical (admin-managed catalogue)
   const [areaOpen, setAreaOpen] = useState(false);
-  const [allSports, setAllSports] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const board = useFindGames(filters, { signedIn });
   // Date rollover (12 Dec): "Today" means the Beirut day; at midnight (or on return to the foreground) the board is read
   // again and its day labels are redrawn, so yesterday's "Today" is never left on screen.
@@ -69,42 +66,51 @@ export default function FindAGame() {
   const myLevel = filters.sport && levels.data?.[filters.sport] != null ? levels.data[filters.sport] : null;
   const levelNote = myLevelNote(filters, levels.data ?? {});
   const cap = capNote(board.rows.length);
+  const sportName = filters.sport ? (boardSports.find((b) => b.code === filters.sport)?.name ?? filters.sport) : "All sports";
+  const summary = [tr(sportName), tr(areaLabel(areas.data, filters.governorate, filters.district)), filters.myLevel ? tr(myLevel != null ? `My level (${myLevel})` : "My level") : null].filter(Boolean).join(" · ");
 
   const header = useMemo(() => (
     <View style={styles.header}>
       <View style={styles.pad}><ScreenTitle title="Games" action={GAME_WRITES_AVAILABLE ? <PostAction onPress={openPost} /> : undefined} /></View>
       {suspended ? <View style={styles.pad}><GameBanner tone="warn" title={SUSPENDED_TITLE} text={SUSPENDED_TEXT} testID="account-suspended" /></View> : null}
-      {/* UX 26 Dec: the sports wrap instead of scrolling sideways; past five, "+N more" shows the rest in place (a chosen
-          sport is always shown), so no sport is hidden off the edge of the screen */}
-      <View style={styles.sports} accessibilityLabel={tr("Sport")} testID="games-sports">
-        <Chip label="All sports" tone="sport" selected={!filters.sport} onPress={() => set({ sport: null })} />
-        {(allSports || boardSports.length <= SPORTS_FIRST + 1 ? boardSports : boardSports.filter((b, i) => i < SPORTS_FIRST || b.code === filters.sport)).map(({ code: s, name }) => (
-          <Chip key={s} label={name} tone="sport" selected={filters.sport === s} icon={<SportMark sport={s} size={16} />}
-                onPress={() => set({ sport: filters.sport === s ? null : s })} />
-        ))}
-        {!allSports && boardSports.length > SPORTS_FIRST + 1 ? (
-          <Chip label={`+${boardSports.filter((b, i) => i >= SPORTS_FIRST && b.code !== filters.sport).length} more`} onPress={() => setAllSports(true)} testID="games-sports-more" />
+      {/* Paul 26 Dec: like Courts, one compact Filters button names what is chosen (sport, area, my level) and opens the
+          choices; When stays on screen (the main choice); Clear when anything differs from the start */}
+      <View style={[styles.pad, styles.barRow]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
+          accessibilityLabel={`${tr("Filters")}: ${summary}. ${tr(filtersOpen ? "Double tap to hide them" : "Double tap to change them")}`}
+          onPress={() => setFiltersOpen((v) => !v)} style={[styles.filterBtn, filtersOpen && styles.filterBtnOpen]} testID="games-filters-toggle">
+          <Icon name="filter" size={18} color={color.cedar} />
+          <Text noTranslate numberOfLines={2} style={{ flex: 1 }} testID="games-filter-summary">{summary}</Text>
+          <Text style={styles.clearText}>{filtersOpen ? "Done" : "Filters"}</Text>
+        </Pressable>
+        {active > 0 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Clear filters")} onPress={() => setFilters(DEFAULT_FILTERS)} style={styles.clear} testID="games-filters-clear">
+            <Text style={styles.clearText}>Clear</Text>
+          </Pressable>
         ) : null}
       </View>
+      {filtersOpen ? (
+        <View style={{ gap: space.sm }} testID="games-filters-panel">
+          <Text variant="eyebrow" style={styles.pad}>Sport</Text>
+          <View style={styles.sports} accessibilityLabel={tr("Sport")} testID="games-sports">
+            <Chip label="All sports" tone="sport" selected={!filters.sport} onPress={() => set({ sport: null })} />
+            {boardSports.map(({ code: s, name }) => (
+              <Chip key={s} label={name} tone="sport" selected={filters.sport === s} icon={<SportMark sport={s} size={16} />}
+                    onPress={() => set({ sport: filters.sport === s ? null : s })} />
+            ))}
+          </View>
+          <Text variant="eyebrow" style={styles.pad}>Where and level</Text>
+          <View style={[styles.pad, styles.filterChips]}>
+            <Chip label={areaLabel(areas.data, filters.governorate, filters.district)} onPress={() => setAreaOpen(true)}
+                  icon={<Icon name="pin" size={16} color={color.muted} />} />
+            <Chip label={myLevel != null ? `My level (${myLevel})` : "My level"} selected={filters.myLevel}
+                  icon={<Icon name="check" size={16} color={filters.myLevel ? color.emInk : color.muted} />}
+                  onPress={() => set({ myLevel: !filters.myLevel })} />
+          </View>
+        </View>
+      ) : null}
       <View style={styles.pad}>
         <Segmented options={WHEN} value={filters.when} onChange={(when) => set({ when })} />
-      </View>
-      <View style={[styles.pad, styles.filterRow]}>
-        <View style={styles.filterChips}>
-          <Chip label={areaLabel(areas.data, filters.governorate, filters.district)} onPress={() => setAreaOpen(true)}
-                icon={<Icon name="pin" size={16} color={color.muted} />} />
-          <Chip label={myLevel != null ? `My level (${myLevel})` : "My level"} selected={filters.myLevel}
-                icon={<Icon name="check" size={16} color={filters.myLevel ? color.emInk : color.muted} />}
-                onPress={() => set({ myLevel: !filters.myLevel })} />
-        </View>
-        {active > 0 ? (
-          <View style={styles.clearRow}>
-            <Text variant="caption">{`Filters · ${active}`}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={tr("Clear filters")} onPress={() => setFilters(DEFAULT_FILTERS)} style={styles.clear}>
-              <Text style={styles.clearText}>Clear</Text>
-            </Pressable>
-          </View>
-        ) : null}
       </View>
       {levelNote ? <Text variant="caption" style={styles.pad}>{levelNote}</Text> : null}
       {board.load.kind === "ready" ? (
@@ -118,7 +124,7 @@ export default function FindAGame() {
       ) : null}
     </View>
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [filters, areas.data, levels.data, board.load, board.rows.length, board.updatedAt, online, active, myLevel, levelNote, suspended, allSports, boardSports]);
+  ), [filters, areas.data, levels.data, board.load, board.rows.length, board.updatedAt, online, active, myLevel, levelNote, suspended, filtersOpen, boardSports, summary]);
 
   if (session.status === "signed-out") {
     return (
@@ -226,6 +232,9 @@ const styles = StyleSheet.create({
   sports: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, paddingHorizontal: space.xl, paddingVertical: 2 },
   filterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm, rowGap: space.sm },
   filterChips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, flexShrink: 1 },
+  barRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  filterBtn: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: TOUCH, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.md, borderWidth: 1, borderColor: color.line2, backgroundColor: color.card },
+  filterBtnOpen: { borderColor: color.cedar },
   clearRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
   clear: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: "center", alignItems: "center", paddingHorizontal: space.sm },
   clearText: { fontFamily: font.semibold, fontSize: 15, color: color.cedar },

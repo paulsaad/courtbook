@@ -90,10 +90,22 @@ describe("Home (UX 26 Dec)", () => {
   });
 });
 
-describe("Games board sports (UX 26 Dec)", () => {
-  it("wrap instead of a sideways row; a chosen sport past the first four stays shown", () => {
+describe("Games board filters (Paul 26 Dec)", () => {
+  it("one compact Filters button opens sport, area and level; no sideways row; When stays on screen", () => {
     const src = require("fs").readFileSync(require("path").join(__dirname, "../components/game/FindAGameScreen.tsx"), "utf8") as string;
     expect(src).not.toMatch(/<ScrollView horizontal[^>]*accessibilityLabel=\{tr\("Sport"\)\}/);
-    expect(src).toMatch(/i < SPORTS_FIRST \|\| b\.code === filters\.sport/);
+    expect(src).toMatch(/testID="games-filters-toggle"/);
+    expect(src).toMatch(/\{filtersOpen \? \(\s*<View style=\{\{ gap: space\.sm \}\} testID="games-filters-panel">/);
+  });
+});
+
+describe("Arabic header (Paul 26 Dec, item 2): verified in code, no change needed", () => {
+  it("the slogan row is forced left to right, FIND • BOOK • PLAY in that order; the icons' corner and the text's room use right/paddingRight, which React Native mirrors in right-to-left (no overlap)", async () => {
+    await show();
+    const slogan = screen.getByTestId("home-slogan");
+    expect(StyleSheet.flatten(slogan.props.style).direction).toBe("ltr");
+    expect(within(slogan).getAllByText(/^(FIND|BOOK|PLAY)$/).map((t) => t.props.children)).toEqual(["FIND", "BOOK", "PLAY"]);
+    expect(StyleSheet.flatten(screen.getByTestId("home-header-actions-corner").props.style)).toMatchObject({ position: "absolute", right: 0 });
+    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingRight).toBeGreaterThanOrEqual(2 * 44 + 8);
   });
 });

@@ -3358,5 +3358,6 @@
  "Sign in to see your courts and games.": "سجّل الدخول لترى ملاعبك ومبارياتك.",
  "Where": "أين",
  "Show results": "اعرض النتائج",
- "You can't give lessons at this club right now: it isn't taking lessons, or it hasn't approved you as a coach. Choose another place.": "لا يمكنك إعطاء دروس في هذا النادي حالياً: إمّا أنه لا يستقبل دروساً، أو لم يعتمدك مدرّباً. اختر مكاناً آخر."
+ "This club hasn't approved you as a coach, so you can't schedule or move lessons there. You can still cancel lessons you already have.": "لم يعتمدك هذا النادي مدرّباً، لذلك لا يمكنك جدولة دروس فيه أو نقلها إليه. يمكنك إلغاء دروسك الحالية.",
+ "Where and level": "المكان والمستوى"
 }

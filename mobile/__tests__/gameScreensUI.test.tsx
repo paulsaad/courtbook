@@ -213,15 +213,17 @@ describe("Find a game board: filters ask the database, cards navigate", () => {
   });
   it("sport, time and My level change what is asked for", async () => {
     await board();
+    // Paul 26 Dec: sport, area and My level are in the Filters panel (When stays on screen)
+    await fireEvent.press(screen.getByTestId("games-filters-toggle"));
     await fireEvent.press(screen.getByRole("button", { name: "Padel" }));
     await waitFor(() => expect(lastBoardCall().p_sport).toBe("padel"));
     await fireEvent.press(screen.getByRole("tab", { name: "Today" }));
     await fireEvent.press(screen.getByRole("button", { name: "My level (5)" }));
     await waitFor(() => expect(lastBoardCall()).toMatchObject({ p_sport: "padel", p_fit: "mine" }));
-    expect(screen.getByText("Filters · 3")).toBeTruthy();
+    expect(screen.getByTestId("games-filter-summary").props.children).toBe("Padel · All of Lebanon · My level (5)");
     await fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
     // back to the defaults: the first (cached) answer is shown again, nothing filtered
-    await waitFor(() => expect(screen.queryByText(/^Filters ·/)).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("games-filters-clear")).toBeNull());
     expect(screen.getByRole("button", { name: "All sports" }).props.accessibilityState).toMatchObject({ selected: true });
   });
   it("tapping a card opens that game", async () => {

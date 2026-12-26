@@ -114,7 +114,7 @@ function GamesStrip() {
   return (
     <View style={styles.section} testID="home-games">
       <View style={styles.sectionHead}>
-        <Text variant="heading" accessibilityRole="header">Games that need players</Text>
+        <View style={styles.headWithMark}><View style={styles.redMark} /><Text variant="heading" accessibilityRole="header">Games that need players</Text></View>
         <Pressable accessibilityRole="link" onPress={() => router.navigate("/games")} hitSlop={{ left: 12, right: 12 }} style={{ minHeight: 44, justifyContent: "center" }}>
           <Text style={styles.link}>See all</Text>
         </Pressable>
@@ -138,11 +138,15 @@ function GamesStrip() {
                            onPress={() => router.push({ pathname: "/game/[id]", params: { id: r.match_id } })}
                            style={({ pressed }) => [styles.gameRow, i > 0 && styles.gameDivider, pressed && { backgroundColor: color.pressed }]}>
                   <View style={styles.gameMark}><SportMark sport={r.sport} size={22} /></View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.gameWhen} noTranslate>{trParts([c.when.day, hhmm(r.start_at, BEIRUT)])}</Text>
-                    <Text variant="secondary" numberOfLines={1} noTranslate>{trParts([sportLabel(r.sport), c.place])}</Text>
+                  {/* Paul 26 Dec: the places left share the first line with the time, so the club and town get the full
+                      width below (two lines at most) instead of being cut short */}
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <View style={styles.gameTop}>
+                      <Text style={[styles.gameWhen, { flexShrink: 1 }]} noTranslate>{trParts([c.when.day, hhmm(r.start_at, BEIRUT)])}</Text>
+                      <Text style={styles.spots}>{c.spots.text}</Text>
+                    </View>
+                    <Text variant="secondary" numberOfLines={2} noTranslate>{trParts([sportLabel(r.sport), c.place])}</Text>
                   </View>
-                  <Text style={styles.spots}>{c.spots.text}</Text>
                 </Pressable>
               );
             })}
@@ -237,7 +241,7 @@ export default function Home() {
       {userId ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <Text variant="heading" accessibilityRole="header">Your next booking</Text>
+            <View style={styles.headWithMark}><View style={styles.redMark} /><Text variant="heading" accessibilityRole="header">Your next booking</Text></View>
             <Pressable accessibilityRole="link" onPress={() => router.navigate("/bookings")} hitSlop={{ left: 12, right: 12 }} style={{ minHeight: 44, justifyContent: "center" }}>
               <Text style={styles.link}>See all</Text>
             </Pressable>
@@ -289,6 +293,10 @@ const styles = StyleSheet.create({
   gameRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, paddingHorizontal: space.lg, paddingVertical: space.sm },
   gameDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
   gameMark: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  // Paul 26 Dec: a small red mark before Home's section headings (brand red as a mark only, never text or status)
+  headWithMark: { flexDirection: "row", alignItems: "center", gap: space.sm, flexShrink: 1 },
+  redMark: { width: 4, height: 18, borderRadius: 2, backgroundColor: color.red },
+  gameTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm },
   gameWhen: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.ink },
   gamesEmpty: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
   action: { flexGrow: 1, flexBasis: 140, flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.md, paddingHorizontal: space.md, backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },

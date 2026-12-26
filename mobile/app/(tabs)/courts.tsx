@@ -169,19 +169,6 @@ export default function Courts() {
             })}
           </View>
         )}
-        <View style={styles.search} testID="courts-search">
-          <Icon name="search" size={18} color={color.muted} />
-          <TextInput
-            value={typed} onChangeText={setTyped} onSubmitEditing={() => setSearch(typed.trim())} returnKeyType="search" enterKeyHint="search"
-            placeholder={tr("Club or town")} placeholderTextColor={color.booked} accessibilityLabel={tr("Search clubs or towns")} autoCorrect={false}
-            maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.searchInput} testID="courts-search-input"
-          />
-          {typed ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={tr("Clear search")} onPress={() => { setTyped(""); setSearch(""); }} style={styles.clear} testID="courts-search-clear">
-              <Icon name="close" size={18} color={color.muted} />
-            </Pressable>
-          ) : null}
-        </View>
         {showMap ? <DateStrip days={days} selected={date} onSelect={setDate} more windowNote="Book up to 14 days ahead" /> : null}
     </>
   );
@@ -226,16 +213,35 @@ export default function Courts() {
           <Chip label={near.busy ? "Finding you…" : "Near me"} selected={nearOn} disabled={near.busy} testID="near-me"
             onPress={() => void near.toggle()} icon={<Icon name="compass" size={16} color={nearOn ? color.emInk : color.cedar} />} />
         </View>
+        {/* Paul 26 Dec: the club or town search is on screen at once, beside a compact Filters button (no taller bar) */}
         <View style={styles.compactRow}>
+          <View style={{ flex: 1 }}>
+          <View style={[styles.search, { marginHorizontal: 0 }]} testID="courts-search">
+            <Icon name="search" size={18} color={color.muted} />
+            <TextInput
+              value={typed} onChangeText={setTyped} onSubmitEditing={() => setSearch(typed.trim())} returnKeyType="search" enterKeyHint="search"
+              placeholder={tr("Club or town")} placeholderTextColor={color.booked} accessibilityLabel={tr("Search clubs or towns")} autoCorrect={false}
+              maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.searchInput} testID="courts-search-input"
+            />
+            {typed ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Clear search")} onPress={() => { setTyped(""); setSearch(""); }} style={styles.clear} testID="courts-search-clear">
+                <Icon name="close" size={18} color={color.muted} />
+              </Pressable>
+            ) : null}
+          </View>
+          </View>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
             accessibilityLabel={`${tr("Filters")}: ${filterSummary}. ${tr(filtersOpen ? "Double tap to hide them" : "Double tap to change them")}`}
-            onPress={() => setFiltersOpen((v) => !v)} style={[styles.compactBtn, filtersOpen && styles.compactBtnOpen]} testID="map-filters-toggle">
+            onPress={() => { if (filtersOpen) setSearch(typed.trim()); setFiltersOpen((v) => !v); }} style={[styles.filterBtn, filtersOpen && styles.compactBtnOpen]} testID="map-filters-toggle">
             <Icon name="filter" size={18} color={color.cedar} />
-            <Text noTranslate numberOfLines={2} style={{ flex: 1 }} testID="map-filter-summary">{filterSummary}</Text>
             <Text style={{ color: color.cedar, fontWeight: "600" }}>{filtersOpen ? "Done" : "Filters"}</Text>
           </Pressable>
+        </View>
+        {/* what is chosen, in one line, with Clear when it differs from the start */}
+        <View style={styles.summaryRow}>
+          <Text noTranslate numberOfLines={1} variant="caption" style={{ flex: 1 }} testID="map-filter-summary">{filterSummary}</Text>
           {changed ? (
-            <Pressable accessibilityRole="button" onPress={resetFilters} style={styles.reset} testID="courts-filters-reset" hitSlop={4}>
+            <Pressable accessibilityRole="button" onPress={resetFilters} style={styles.reset} testID="courts-filters-reset" hitSlop={8}>
               <Text style={{ color: color.cedar, fontWeight: "600" }}>Clear</Text>
             </Pressable>
           ) : null}
@@ -437,8 +443,10 @@ const styles = StyleSheet.create({
   chips: { gap: 8, paddingHorizontal: 20 },
   wrapChips: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 20 },
   panelLabel: { paddingHorizontal: 20, marginTop: space.xs },
-  reset: { minHeight: TOUCH, justifyContent: "center", paddingHorizontal: space.sm },
-  search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 20, paddingLeft: 14, borderWidth: 1, borderColor: color.line2, borderRadius: radius.pill, backgroundColor: color.card, minHeight: TOUCH },
+  reset: { minHeight: 32, justifyContent: "center", paddingHorizontal: space.sm },
+  summaryRow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: 20, minHeight: 24, marginTop: -space.xs },
+  filterBtn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: TOUCH, paddingHorizontal: 12, borderRadius: radius.md, borderWidth: 1, borderColor: color.line2, backgroundColor: color.card },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 20, paddingStart: 14, borderWidth: 1, borderColor: color.line2, borderRadius: radius.pill, backgroundColor: color.card, minHeight: TOUCH },
   searchInput: { flex: 1, minWidth: 0, fontFamily: font.regular, fontSize: 16, color: color.ink, paddingVertical: 8 },
   clear: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
   summary: { paddingHorizontal: 20, paddingTop: space.lg, gap: 4 },

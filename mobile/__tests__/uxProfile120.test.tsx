@@ -14,10 +14,11 @@ jest.mock("expo-updates", () => ({ channel: "production" }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me", email: "rana@example.test" } } }) }));
 jest.mock("../lib/buildInfo", () => ({ currentBuild: () => [] }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "live", serverVariant: "live" }));
-jest.mock("../lib/safety", () => ({ useSafety: () => ({ available: false }) }));
+const mockSafety = { available: false };
+jest.mock("../lib/safety", () => ({ useSafety: () => mockSafety }));
 jest.mock("../lib/testFaults", () => ({ FAULT_LABEL: {}, currentFault: () => "off", faultRefusal: () => null, faultsAvailable: () => false, setFault: jest.fn(), subscribeFault: () => () => {} }));
 jest.mock("../lib/crash", () => ({ E2E_PROBES: false, crashNatively: jest.fn(), sendPrivacyProbe: jest.fn(), sendTestReport: jest.fn() }));
-jest.mock("../components/BlockedPlayers", () => ({ BlockedPlayers: () => null }));
+jest.mock("../components/BlockedPlayers", () => { const { Text } = jest.requireActual("react-native"); return { BlockedPlayers: () => <Text testID="blocked-list">Blocked players list</Text> }; });
 jest.mock("../lib/activity", () => ({ useActivity: () => ({ data: [] }), unreadCount: () => 0, badgeText: () => null }));
 jest.mock("../lib/sportNames", () => ({ useSportName: () => (c: string) => c[0].toUpperCase() + c.slice(1) }));
 jest.mock("../lib/push/switch", () => ({ pushOn: () => mockPushOn.on }));
@@ -39,7 +40,7 @@ const show = (el: ReactElement) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   return render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 384, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><QueryClientProvider client={qc}>{el}</QueryClientProvider></SafeAreaProvider>);
 };
-beforeEach(() => { mockPush.mockClear(); mockRole.coach = null; mockRole.clubs = []; mockRole.apps = []; mockPushOn.on = false; });
+beforeEach(() => { mockSafety.available = false; mockPush.mockClear(); mockRole.coach = null; mockRole.clubs = []; mockRole.apps = []; mockPushOn.on = false; });
 
 describe("Profile, ordinary player", () => {
   it("no club or coaching panels on Profile; one Club & coaching row; the list in order", async () => {
@@ -99,5 +100,23 @@ describe("Settings", () => {
     for (const id of ["profile-signout", "profile-signout-all", "profile-legal-privacy", "settings-delete", "settings-about"]) expect(screen.getByTestId(id)).toBeTruthy();
     expect(within(screen.getByTestId("settings-delete")).getByText("Delete account")).toBeTruthy();
     expect(within(screen.getByTestId("settings-delete")).getByText("Delete my account")).toBeTruthy();
+  });
+});
+
+describe("Settings keeps every earlier account item (Paul 26 Dec, item 9)", () => {
+  it("blocked players are in Settings where the server has them (same condition as on the old Profile)", async () => {
+    mockSafety.available = true;
+    await show(<Settings />);
+    expect(await screen.findByTestId("blocked-list")).toBeTruthy();
+    expect(screen.getByText("Blocked players")).toBeTruthy();
+  });
+  it("without the server's safety feature: no blocked-players section (unchanged rule)", async () => {
+    await show(<Settings />);
+    await screen.findByTestId("settings-account");
+    expect(screen.queryByTestId("blocked-list")).toBeNull();
+  });
+  it("sign out, sign out everywhere, legal pages, Delete account and About are all there (the language choice follows its own release control: not offered on this test's production channel)", async () => {
+    await show(<Settings />);
+    for (const id of ["profile-signout", "profile-signout-all", "profile-legal-privacy", "profile-legal-terms", "settings-delete", "settings-about"]) expect(await screen.findByTestId(id)).toBeTruthy();
   });
 });

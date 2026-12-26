@@ -437,7 +437,8 @@ describe("13 Dec (Paul): Map mode folds the filters into one bar; the map is the
     await toMap();
     expect(screen.getByTestId("map-filter-bar")).toBeTruthy();
     expect(screen.queryByText("All sports")).toBeNull();
-    expect(screen.queryByTestId("courts-search")).toBeNull();
+    // Paul 26 Dec: the club or town search stays on screen in both views (beside Filters); the chips stay folded
+    expect(screen.getByTestId("courts-search")).toBeTruthy();
     expect(screen.queryByTestId("area-chips")).toBeNull();
     expect(screen.getByTestId("near-me")).toBeTruthy();
     const summary = screen.getByTestId("map-filter-summary").props.children as string;

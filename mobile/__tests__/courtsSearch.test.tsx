@@ -144,4 +144,15 @@ describe("Courts search", () => {
     expect(screen.queryByTestId("courts-search-note")).toBeNull();
     expect(screen.queryByTestId("courts-filters-reset")).toBeNull();
   });
+
+  it("Paul 26 Dec: the search box is on screen without opening Filters; Done applies a typed search too", async () => {
+    await render(wrap(<Courts />));
+    await screen.findByText("Tripoli Club");
+    expect(screen.queryByTestId("map-filters-panel")).toBeNull();
+    expect(screen.getByTestId("courts-search-input")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("map-filters-toggle"));       // open
+    await fireEvent.changeText(screen.getByTestId("courts-search-input"), "beirut");
+    await fireEvent.press(screen.getByTestId("map-filters-toggle"));       // Done
+    await waitFor(() => expect(queries().at(-1)).toBe("beirut"));
+  });
 });
