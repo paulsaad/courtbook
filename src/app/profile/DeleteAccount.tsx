@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, legacyRequestText } from "@/lib/deletion/copy";
+import { CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
+import { isAppleRelay } from "@/lib/deletion/appleRelay";
 
 /**
  * M2 (0086): "Delete my account" on the profile page. One confirmation, no undo (D1). Confirming calls
@@ -17,6 +18,9 @@ import { CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, legacyRequestText } from "@/l
  *  - someone who asked to delete in an older app version (request-and-wait) sees that request with "Keep my
  *    account", as that app promised, and can also delete now.
  * If this browser is somehow still signed in to an account that is already closed, it signs out and shows the same page.
+ * 26 Dec: an Apple Hide My Email address may not receive the code. Such an account is offered the choice of a code or
+ * the 24-hour request (request_account_deletion: locked at once, deleted after 24 hours, can be kept until then), so
+ * deletion never depends on an e-mail reaching Apple's relay, and never on owning an iPhone.
  * Before 0086 exists the section shows nothing.
  */
 type State = { status: string; requested_at?: string; closed?: boolean } | null;
@@ -56,6 +60,8 @@ export default function DeleteAccount() {
   const [error, setError] = useState<string | null>(null);
   const [codeFor, setCodeFor] = useState<string | null>(null);   // the address a sign-in code was sent to
   const [code, setCode] = useState("");
+  const [relayFor, setRelayFor] = useState<string | null>(null);   // a Hide My Email address: code or 24-hour request
+  const [requestedHere, setRequestedHere] = useState(false);
 
   useEffect(() => {
     supabase.rpc("my_account_deletion").then(({ data, error }) => {
@@ -90,7 +96,11 @@ export default function DeleteAccount() {
       return;
     }
     const errCode = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
-    if (errCode === "reauth_required") { await sendCode(); setBusy(false); return; }
+    if (errCode === "reauth_required") {
+      const { data } = await supabase.auth.getUser();
+      if (isAppleRelay(data.user?.email)) { setRelayFor(data.user?.email ?? null); setBusy(false); return; }
+      await sendCode(); setBusy(false); return;
+    }
     if (!res || res.status >= 500) {
       // the close may have committed before the error: if the account is closed, leave anyway
       const { data } = await supabase.rpc("my_account_deletion");
@@ -109,6 +119,17 @@ export default function DeleteAccount() {
     await confirm();   // a fresh sign-in: the same confirmation now goes through
   }
 
+  async function requestGrace() {
+    setBusy(true); setError(null);
+    const { data, error } = await supabase.rpc("request_account_deletion", { p_via: "web" });
+    setBusy(false);
+    if (error) { setError(MESSAGES[error.message ?? ""] ?? GENERIC); return; }
+    const d = (data ?? {}) as { status?: string; requested_at?: string };
+    setRelayFor(null); setConfirming(false); setRequestedHere(true);
+    if (d.status && d.status !== "requested") { await leave(supabase); return; }   // already closed in one step
+    setState({ status: "requested", requested_at: d.requested_at });
+  }
+
   async function keep() {
     setBusy(true); setError(null);
     const { error } = await supabase.rpc("cancel_account_deletion");
@@ -121,7 +142,14 @@ export default function DeleteAccount() {
     <section className="flex scroll-mt-28 flex-col gap-3 rounded-[16px] border border-[#f3c9c5] bg-[#fdf2f2] p-4 lg:rounded-[20px] lg:p-5" aria-labelledby="delete-account">
       {/* destructive (standards v1.2): error red on its tint, always with an icon and words */}
       <div className="flex items-center gap-2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b42318" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg><h3 id="delete-account" className="text-[15px] font-semibold text-danger">Delete account</h3><span className="ms-auto rounded-full bg-white px-2 py-0.5 text-[12px] font-semibold text-danger">Permanent</span></div>
-      {codeFor ? (
+      {relayFor && !codeFor ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm">{RELAY_TEXT}</p>
+          <button type="button" disabled={busy} onClick={() => { setRelayFor(null); void sendCode(); }} className="btn btn-secondary">Send a sign-in code</button>
+          <button type="button" disabled={busy} onClick={() => void requestGrace()} className="btn btn-danger">{GRACE_BUTTON}</button>
+          <button type="button" disabled={busy} onClick={() => { setRelayFor(null); setConfirming(false); setError(null); }} className="btn btn-secondary">Keep my account</button>
+        </div>
+      ) : codeFor ? (
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void verifyAndConfirm(); }}>
           <p className="text-sm">{REAUTH_TEXT} <b>{codeFor}</b></p>
           <label className="flex flex-col gap-1 text-sm">Sign-in code
@@ -134,7 +162,7 @@ export default function DeleteAccount() {
         </form>
       ) : state?.status === "requested" && !confirming ? (
         <>
-          <p className="text-sm">{legacyRequestText(state.requested_at)}</p>
+          <p className="text-sm">{requestedHere ? graceRequestText(state.requested_at) : legacyRequestText(state.requested_at)}</p>
           <button type="button" onClick={keep} disabled={busy} className="btn btn-secondary">Keep my account</button>
           <button type="button" onClick={() => setConfirming(true)} disabled={busy} className="btn btn-danger">Delete my account now…</button>
         </>

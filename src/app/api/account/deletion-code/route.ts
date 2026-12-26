@@ -29,7 +29,8 @@ export async function POST(request: Request) {
   if (!caller.email) return NextResponse.json({ reason: "no_email" }, { status: 422 });
   if (isAppleRelay(caller.email) && !relaySenderReady(codeMailSender())) {
     await report("deletionRelayNotReady", "account", { code: "relay" });
-    return NextResponse.json({ reason: "relay_not_ready", apple: true }, { status: 409 });
+    // the fallback that never needs this e-mail: the 24-hour request (request_account_deletion), or Apple on iOS
+    return NextResponse.json({ reason: "relay_not_ready", apple: true, fallback: "request_24h" }, { status: 409 });
   }
 
   const code = newCode(), nonce = newNonce();

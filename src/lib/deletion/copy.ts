@@ -29,6 +29,25 @@ export const HANDOVER_TEXT =
 export const REAUTH_TEXT = "For your security, enter the sign-in code we've just emailed to";
 
 /**
+ * 26 Dec (Paul: deletion must stay possible when an e-mail code cannot be confirmed; the private-relay safeguard must
+ * not become a barrier). An account whose address is an Apple Hide My Email address may not receive a code. Without a
+ * recent sign-in it can still be deleted after a 24-hour wait: the account is locked at once (no bookings, games or
+ * messages), deleted automatically after 24 hours (the existing request-and-wait path, 0079/0086, processed by the
+ * deletion worker), and can be kept until then from any signed-in device. Wording for Paul's approval.
+ */
+export const RELAY_TEXT =
+  "Your account uses Apple's Hide My Email address, so a sign-in code may not reach you. You can try a code, or ask " +
+  "us to delete your account in 24 hours instead.";
+export const GRACE_BUTTON = "Delete my account in 24 hours";
+export function graceRequestText(requestedAt: string | null | undefined): string {
+  const t = requestedAt ? new Date(requestedAt) : null;
+  const when = t && !Number.isNaN(t.getTime())
+    ? new Date(t.getTime() + 24 * 3_600_000).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })
+    : null;
+  return `You asked to delete your account. ${when ? `It will be deleted after ${when} (Beirut time)` : "It will be deleted within a day"} unless you keep it. Until then you can't make bookings, join games or send messages.`;
+}
+
+/**
  * A request made in an older app version (request-and-wait). That app promised it could be cancelled until processed;
  * it is processed automatically 24 hours after it was made.
  */

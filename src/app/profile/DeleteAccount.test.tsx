@@ -205,3 +205,50 @@ describe("the closed page (D5)", () => {
     }
   });
 });
+
+describe("26 Dec: Apple Hide My Email address without a recent sign-in", () => {
+  const relay = () => { getUser.mockImplementation(async () => ({ data: { user: { email: "x7k2@privaterelay.appleid.com", identities: [{ provider: "apple" }] } } })); };
+  afterEach(() => {
+    getUser.mockImplementation(async () => ({ data: { user: { email: "player@example.com", identities } } }));
+    rpc.mockImplementation(async (fn: string) => (fn === "my_account_deletion" ? { data: state, error: stateError } : { data: null, error: null }));
+  });
+  it("offers a code OR the 24-hour request; no code is sent until the person chooses", async () => {
+    relay();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect(await screen.findByText(/Hide My Email address/)).toBeTruthy();
+    expect(signInWithOtp).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Send a sign-in code" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete my account in 24 hours" })).toBeTruthy();
+  });
+  it("the 24-hour request: request_account_deletion('web'), then the wait text with Keep my account; nothing closed now", async () => {
+    relay();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));
+    rpc.mockImplementation(async (fn: string) => fn === "my_account_deletion" ? { data: state, error: null }
+      : fn === "request_account_deletion" ? { data: { status: "requested", requested_at: "2026-12-26T10:00:00Z" }, error: null } : { data: null, error: null });
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete my account in 24 hours" }));
+    expect(await screen.findByText(/You asked to delete your account\. It will be deleted after 27 December/)).toBeTruthy();
+    expect(rpc).toHaveBeenCalledWith("request_account_deletion", { p_via: "web" });
+    expect(screen.getByRole("button", { name: "Keep my account" })).toBeTruthy();
+    expect(assign).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toMatch(/in the app/);
+  });
+  it("choosing the code instead sends it to the relay address, as before", async () => {
+    relay();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send a sign-in code" }));
+    await waitFor(() => expect(signInWithOtp).toHaveBeenCalledWith({ email: "x7k2@privaterelay.appleid.com", options: { shouldCreateUser: false } }));
+  });
+  it("control: an ordinary address goes straight to the code (unchanged)", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(signInWithOtp).toHaveBeenCalled());
+    expect(screen.queryByText(/Hide My Email/)).toBeNull();
+  });
+});

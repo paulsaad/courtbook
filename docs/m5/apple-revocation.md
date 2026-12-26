@@ -294,6 +294,17 @@ revocation (`revocation: "revoked"` from apple-delete), show `APPLE_STOP_USING`.
    - the route tests: relay refused, new domain, control once confirmed, the wrong registered address, ordinary
      addresses untouched, `appleLinked` both ways.
 
+**The fallback that never depends on e-mail or an iPhone (26 Dec, Paul: the relay safeguard must not become a barrier).**
+- It is the existing request-and-wait path (0079/0086 `request_account_deletion`):
+  - the account is locked at once;
+  - it is deleted automatically after 24 hours by the deletion worker (every 15 minutes on staging);
+  - it can be kept until then from any signed-in device (`cancel_account_deletion`).
+- No database change is needed.
+- Website (`src/app/profile/DeleteAccount.tsx`): a Hide My Email account without a recent sign-in is offered **"Send a sign-in code"** or **"Delete my account in 24 hours"**. Wording is in `copy.ts` (`RELAY_TEXT`, `GRACE_BUTTON`, `graceRequestText`), for Paul's approval.
+- The code route's `relay_not_ready` answer names the fallback (`fallback: "request_24h"`).
+- Revocation still runs when the request is processed (0112 stored token). The "Stop Using" text covers the unconfirmed case.
+- Trade-off, stated: the 24-hour path does not prove a recent sign-in. It is offered only to Hide My Email accounts on the website. The 24-hour lock with "Keep my account" on every device is the protection against a stolen session. Old apps already call the same function.
+
 **For Aux (app, off by default with the deletion code):**
 - On `relay_not_ready` for an Apple-linked account on iOS: offer the Apple confirmation (`apple-delete`).
 - Elsewhere: show the support text (wording for Paul's approval): "We can't e-mail a code to your Apple private address

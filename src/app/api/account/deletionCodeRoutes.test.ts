@@ -138,7 +138,7 @@ describe("Apple private relay (26 Dec)", () => {
     relay();
     const r = await send.POST(req());
     expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({ reason: "relay_not_ready", apple: true });
+    expect(await r.json()).toEqual({ reason: "relay_not_ready", apple: true, fallback: "request_24h" });
     expect(calls.map((c) => c.fn)).not.toContain("deletion_code_begin");
     expect(sent).toHaveLength(0);
     expect(JSON.stringify(reported)).toContain("deletionRelayNotReady");

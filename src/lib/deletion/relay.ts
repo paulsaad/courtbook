@@ -16,14 +16,7 @@ import "server-only";
  * deletion e-mail is sent from counts; a domain entry ("@matchslot.app") covers that domain's addresses. Nothing else
  * turns this on.
  */
-const RELAY_DOMAINS = ["privaterelay.appleid.com", "private.icloud.com"];
-
-export function isAppleRelay(email: string | null | undefined): boolean {
-  const at = (email ?? "").trim().toLowerCase().lastIndexOf("@");
-  if (at < 1) return false;
-  const domain = (email as string).trim().toLowerCase().slice(at + 1);
-  return RELAY_DOMAINS.includes(domain);
-}
+export { isAppleRelay } from "./appleRelay";
 
 /** True when `from` (the address the deletion e-mail is sent from) is a confirmed Apple relay source. */
 export function relaySenderReady(from: string | null | undefined, env: Record<string, string | undefined> = process.env): boolean {
