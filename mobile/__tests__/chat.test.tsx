@@ -254,6 +254,13 @@ describe("chat screen", () => {
     expect(screen.getByLabelText("Message the group").props.value).toBe("Hello");
   });
 
+  it("Paul 26 Dec (A12, S15): someone else's deleted message shows no name or photo, even if a live update still carries them", async () => {
+    await show(game, [msg("a", "2026-11-20T10:00:00Z", { body: "", deleted: true, name: "Rita Khoury", profile_id: "p-rita" })]);
+    expect(await screen.findByText("Message deleted")).toBeTruthy();
+    expect(screen.queryByText("Rita Khoury")).toBeNull();
+    expect(screen.queryByTestId("avatar-p-rita")).toBeNull();
+    expect(screen.getByTestId("msg-a").props.accessibilityLabel).not.toMatch(/Rita/);
+  });
   it("a deleted message reads “Message deleted”", async () => {
     await show(game, [msg("a", "2026-11-20T10:00:00Z", { body: "", deleted: true })]);
     expect(await screen.findByText("Message deleted")).toBeTruthy();

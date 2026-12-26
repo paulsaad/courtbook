@@ -371,7 +371,7 @@ const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
 
 function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; photo?: number; tz: string; onLong: (m: ChatMessage) => void; longAction: { name: string; label: string } | null; onRetry: (id: string) => void }) {
   const { m } = r;
-  const who = mine ? "You" : m.name ?? "Player";
+  const who = mine ? "You" : m.deleted ? "Player" : m.name ?? "Player";   // never a deleted message's author (S15)
   const time = hhmm(m.created_at, tz);
   // "failed" is only ever a send with no answer (a refused send is discarded): it may have arrived, and tapping resends
   // the same id, which the database counts as sent (lib/chat.ts). So not "Not sent" (review of #159, 2 Dec).
@@ -380,7 +380,9 @@ function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extrac
   const spoken = `${who}, ${time}: ${shown}${status ? `. ${status}` : ""}`;
   return (
     <View style={[styles.msgWrap, mine ? styles.right : styles.left, r.first && { marginTop: space.sm }]}>
-      {!mine && r.first ? (
+      {/* Paul 26 Dec (A12, with S15): someone else's deleted message shows no name or photo, even before the next read
+          withholds them (0166): "Message deleted" alone */}
+      {!mine && r.first && !m.deleted ? (
         <View style={styles.nameRow}>
           <Avatar id={m.profile_id} name={m.name} version={m.blocked ? null : photo} size={24} />
           <Text variant="caption" style={styles.name}>{who}</Text>
