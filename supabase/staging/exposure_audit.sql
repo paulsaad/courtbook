@@ -113,6 +113,11 @@ from (select g.id, m.start_at,
 union all
 -- 23 Dec: a deleted message keeps its author's NAME in the thread ("Message deleted" under the name: conversation_messages
 -- returns profiles.name for every message), so deleting the text alone does not hide who wrote it. Information only.
+-- 26 Dec (stage s15): from 0166 on, conversation_messages returns a deleted message's author to nobody but the author
+-- (0167 does the same for the old list and the table, 0168 for chat notices), so X6b is 0 once 0166 is applied.
 select 'X6b deleted messages by REAL accounts that still show the author''s name to a new player after joining (information)', true,
-       format('%s messages in %s games', count(*), count(distinct m.match_id))
+       case when position('x.deleted_at is not null and x.profile_id <> me then null else p.name'
+                          in (select prosrc from pg_proc where oid = 'public.conversation_messages(uuid,bigint,bigint,integer)'::regprocedure)) > 0
+            then format('0 messages: deleted messages carry no author (0166); %s deleted by REAL accounts in %s games', count(*), count(distinct m.match_id))
+            else format('%s messages in %s games', count(*), count(distinct m.match_id)) end
 from match_messages m where m.match_id in (select id from g) and m.deleted_at is not null and m.profile_id in (select id from real_);
