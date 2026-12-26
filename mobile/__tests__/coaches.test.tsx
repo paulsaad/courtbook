@@ -134,6 +134,29 @@ describe("the directory", () => {
     fireEvent.press(screen.getByTestId("coach-k3"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/coaches/[id]", params: { id: "k3" } });
   });
+  it("26 Dec UX: one Filters button names the choices; they wrap in a panel (no sideways scroll); Clear and a count", async () => {
+    directoryOnly([row({ price_usd: 40, levels: ["beginner"] }),
+      row({ coach_id: "k3", name: "Nour", club_id: null, club_name: null, club_slug: null, town: "Koura", price_usd: 20, sports: ["tennis"], levels: ["advanced"] })]);
+    await render(wrap(<Coaches />));
+    await screen.findByText("Nour");
+    expect(screen.getByTestId("coach-filter-summary").props.children).toBe("All coaches");
+    expect(screen.queryByTestId("coach-filters-panel")).toBeNull();
+    expect(screen.queryByTestId("coach-f-clear")).toBeNull();
+    expect(require("node:fs").readFileSync(require("node:path").join(__dirname, "../app/coaches/index.tsx"), "utf8")).not.toMatch(/horizontal/);
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-filters-toggle")); });
+    expect(screen.getByTestId("coach-filters-panel")).toBeTruthy();
+    expect(screen.getByTestId("coach-f-sport-tennis")).toBeTruthy();
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-sport-tennis")); });
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-price-30")); });
+    expect(screen.getByTestId("coach-filter-summary").props.children).toBe("Tennis · Up to $30");
+    expect(screen.getByTestId("coach-f-count").props.children.join("")).toBe("1 of 2");
+    expect(screen.queryByText("Rami Khoury")).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-filters-toggle")); });   // Done
+    expect(screen.queryByTestId("coach-filters-panel")).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-f-clear")); });
+    expect(screen.getByTestId("coach-filter-summary").props.children).toBe("All coaches");
+    expect(screen.getByText("Rami Khoury")).toBeTruthy();
+  });
   it("18 Dec: search by town, then filters (independent, level, price); Clear shows all again", async () => {
     directoryOnly([row({ price_usd: 40, levels: ["beginner"] }),
       row({ coach_id: "k3", name: "Nour", club_id: null, club_name: null, club_slug: null, town: "Koura", price_usd: 20, sports: ["tennis"], levels: ["advanced"] })]);
@@ -143,6 +166,7 @@ describe("the directory", () => {
     expect(screen.queryByText("Rami Khoury")).toBeNull();
     expect(screen.getByText("Nour")).toBeTruthy();
     await act(async () => { fireEvent.press(screen.getByTestId("coach-f-clear")); });
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-filters-toggle")); });   // 26 Dec UX: choices behind Filters
     await act(async () => { fireEvent.press(screen.getByTestId("coach-f-kind-club")); });
     expect(screen.queryByText("Nour")).toBeNull();
     await act(async () => { fireEvent.press(screen.getByTestId("coach-f-kind-club")); });
@@ -162,6 +186,7 @@ describe("the directory", () => {
     expect(screen.getByText("From $25")).toBeTruthy();
     expect(screen.getByText("$30/h")).toBeTruthy();
     expect(rpc).toHaveBeenCalledWith("coach_search", { p_sport: null, p_level: null, p_governorate: null, p_district: null, p_max_price: null, p_query: null });
+    await act(async () => { fireEvent.press(screen.getByTestId("coach-filters-toggle")); });   // 26 Dec UX: choices behind Filters
     await act(async () => { fireEvent.press(screen.getByTestId("coach-f-group")); });
     expect(screen.queryByText("Lea")).toBeNull();
     await act(async () => { fireEvent.press(screen.getByTestId("coach-f-group")); });

@@ -59,7 +59,7 @@ export function ClubInfoView({ query, onBook }: {
   const fees = feeSummary(club.payment_mode, club.service_fee_usd);
   const cancelText = cancellationText(club.payment_mode, club.service_fee_usd, club.cancel_cutoff_hours);
   const cards = rateCards(rules, courts);
-  const place = [club.address, club.town?.name_en].filter(Boolean);
+  const place = placeParts(club.address, club.town?.name_en);   // 26 Dec UX: the town once, not "Main road, Batroun · Batroun"
 
   const openMaps = () => { if (maps) { haptic.select(); void Linking.openURL(maps); } };
 
@@ -378,3 +378,12 @@ const styles = StyleSheet.create({
   ruleValueSide: { flex: 1, textAlign: "right" },
   ruleValueStrong: { fontFamily: font.semibold },
 });
+
+/** The club's address and town, without repeating the town when the address already names it (any case, whole word). */
+export function placeParts(address: string | null | undefined, town: string | null | undefined): string[] {
+  const a = address?.trim() || null, t = town?.trim() || null;
+  if (!a) return t ? [t] : [];
+  if (!t) return [a];
+  const esc = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}])${esc}($|[^\\p{L}])`, "iu").test(a) ? [a] : [a, t];
+}

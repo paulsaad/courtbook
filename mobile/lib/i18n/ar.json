@@ -3359,5 +3359,7 @@
  "Where": "أين",
  "Show results": "اعرض النتائج",
  "This club hasn't approved you as a coach, so you can't schedule or move lessons there. You can still cancel lessons you already have.": "لم يعتمدك هذا النادي مدرّباً، لذلك لا يمكنك جدولة دروس فيه أو نقلها إليه. يمكنك إلغاء دروسك الحالية.",
- "Where and level": "المكان والمستوى"
+ "Where and level": "المكان والمستوى",
+ "All coaches": "كل المدرّبين",
+ "{0} of {1}": "{0} من {1}"
 }
