@@ -30,6 +30,8 @@ describe("wording and contract", () => {
     const brand = (x: string) => x.replace(/\b(?:MatchSlot|CourtBook)\b/g, "<product>");
     const flat = brand(WEB_COPY.replace(/"\s*\+\s*"/g, ""));
     for (const t of [CONFIRM_TITLE, CONFIRM_TEXT, CLOSED_TITLE, CLOSED_TEXT]) expect(flat).toContain(brand(t));
+    // Main M5a: CLOSE_UNKNOWN is the website's word for word once dev/117 is in the tree (int needs both together)
+    if (WEB_COPY.includes("CLOSE_UNKNOWN")) expect(flat).toContain(CLOSE_UNKNOWN);
   });
   it("never claims the data has been deleted", () => {
     for (const t of [CONFIRM_TEXT, CLOSED_TITLE, CLOSED_TEXT]) expect(t).not.toMatch(/has been deleted|have been deleted|was deleted|erased/i);
@@ -53,8 +55,10 @@ describe("wording and contract", () => {
 });
 
 /** this phone's auth: a session, the confirmed revocation (admin.signOut(jwt, "global")), and the local sign-out */
-function phoneAuth(logoutError: { name?: string; code?: string; status?: number } | null = null) {
+function phoneAuth(logoutError: { name?: string; code?: string; status?: number } | null = null,
+  user: () => Promise<{ data: { user: { id: string } | null }; error: unknown }> = async () => ({ data: { user: { id: "me" } }, error: null })) {
   return {
+    getUser: jest.fn(user),
     getSession: jest.fn(async () => ({ data: { session: { access_token: "this-phone" } }, error: null })),
     admin: { signOut: jest.fn(async () => ({ error: logoutError })) },
     signOut: jest.fn(async () => ({ error: null })),
@@ -128,10 +132,46 @@ describe("closeMyAccount", () => {
     await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: true });
     expect(auth.admin.signOut).toHaveBeenCalledWith("this-phone", "global");
   });
-  it("CLOSE_UNKNOWN never claims deleted or unchanged, and says how to find out", () => {
-    expect(CLOSE_UNKNOWN).toMatch(/couldn't confirm whether your account was deleted/);
-    expect(CLOSE_UNKNOWN).not.toMatch(/nothing was changed|has been deleted|^Your account was deleted/);
-    expect(CLOSE_UNKNOWN).toMatch(/open this page again/);
+  it("CLOSE_UNKNOWN is the website's text (dev/117 01925b5c), never claims deleted or unchanged, says how to find out", () => {
+    expect(CLOSE_UNKNOWN).toBe("We couldn't confirm whether your account was closed. Check your connection, then open this page again. If it was closed, you'll be signed out and told so.");
+    expect(CLOSE_UNKNOWN).not.toMatch(/nothing was changed|deleted|erased/i);   // D5 guard
+  });
+  // Main M5b: a sole owner's close after a lost answer reads 'held': the hand-over must still be shown
+  it("lost answer, the read shows 'held' → closed with the hand-over (handovers 1), signed out", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok({ status: "held", closed: true })));
+    const auth = phoneAuth();
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: true, handovers: 1 });
+    expect(auth.admin.signOut).toHaveBeenCalledWith("this-phone", "global");
+  });
+  // Main M5c: my_account_deletion answers null for a signed-out caller too; trust it only while Auth confirms this account
+  it("lost answer, null read, Auth no longer knows this account → unknown, not 'nothing was changed'", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok(null)));
+    const auth = phoneAuth(null, async () => ({ data: { user: null }, error: { name: "AuthSessionMissingError" } }));
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+  });
+  it("lost answer, null read, Auth check offline → unknown", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok(null)));
+    const auth = phoneAuth(null, async () => { throw new TypeError("Network request failed"); });
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("lost answer, null read, no Auth check available → unknown", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok(null)));
+    const { getUser: _drop, ...auth } = phoneAuth();
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+  });
+  it("lost answer, null read as this account (Auth confirms) → 'nothing was changed'", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok(null)));
+    const auth = phoneAuth();
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: false, message: CLOSE_FAILED });
+    expect(auth.getUser).toHaveBeenCalled();
+  });
+  it("a refusal reads nothing back", async () => {
+    const rpc = jest.fn(async (_fn: string, _a: Record<string, unknown>) => err("admin_role"));
+    const auth = phoneAuth();
+    await closeMyAccount(rpc, auth);
+    expect(rpc.mock.calls.map((c) => c[0])).toEqual(["close_my_account"]);
+    expect(auth.getUser).not.toHaveBeenCalled();
   });
 });
 

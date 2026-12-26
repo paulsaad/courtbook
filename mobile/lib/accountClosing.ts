@@ -69,7 +69,8 @@ export function graceRequestText(requestedAt: string | null | undefined): string
 
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }>;
 type SignOut = (opts: { scope: "global" | "local" }) => PromiseLike<{ error: unknown } | unknown>;
-type CloseAuth = SignOutAllAuth;
+/** getUser: the follow-up read after a lost answer trusts a null state only while Auth still confirms this account (Main M5c). */
+type CloseAuth = SignOutAllAuth & { getUser?: () => PromiseLike<{ data: { user: { id: string } | null }; error: unknown }> };
 
 const isClosed = (data: unknown) => !!(data && typeof data === "object" && (data as { closed?: unknown }).closed === true);
 
@@ -84,7 +85,8 @@ async function signOutEverywhere(auth: CloseAuth) {
 
 export type CloseResult = { ok: true; handovers?: number } | { ok: false; message: string; unknown?: true } | { ok: false; reauth: true };
 /** A7 (26 Dec): the close's answer and the follow-up read both failed, so the outcome is unknown. */
-export const CLOSE_UNKNOWN = "We couldn't confirm whether your account was deleted. Check your connection, then open this page again: if it was deleted, you'll be signed out and can't sign back in.";
+export const CLOSE_UNKNOWN =
+  "We couldn't confirm whether your account was closed. Check your connection, then open this page again. If it was closed, you'll be signed out and told so.";   // = src/lib/deletion/copy.ts (dev/117 01925b5c)
 /** 16 Dec (decision 5, draft 0152): shown after the account of a club's only owner is closed and handed over. 16 Dec night
  * (Main's 0151, Paul's deletion boundary check): the club is hidden at once while the hand-over is pending. */
 export const HANDOVER_TEXT = "You were the only owner of a club on MatchSlot. The club is hidden and takes no new bookings until MatchSlot hands it over to another owner; existing bookings stay. MatchSlot will contact you, then your account is deleted.";   // = src/lib/deletion/copy.ts (#511 2be2abb1)
@@ -101,13 +103,22 @@ export async function closeMyAccount(rpc: Rpc, auth: CloseAuth): Promise<CloseRe
     if (error.message === "processing_unavailable") return { ok: false, message: PROCESSING_PAUSED };
     const refused = CLOSE_MESSAGES[error.message ?? ""];
     if (refused) return { ok: false, message: refused };
-    // the close may have committed before the answer was lost: read the account's state. Paul / Main review 26 Dec (A7):
-    // closed → carry on; read and not closed → it really didn't happen; unreadable → say we can't tell (never "nothing
-    // was changed" without a read that shows it)
+    // the close may have committed before the answer was lost: read the account's state. Same three outcomes as the
+    // website (dev/117 01925b5c closeOutcome, Main M5 26-27 Dec):
+    //   closed      → carry on; 'held' = a sole owner's club waits for MatchSlot's hand-over, so say so (M5b);
+    //   not closed  → only when Auth still confirms this account: my_account_deletion answers null both for "no request"
+    //                 and for a signed-out caller, and a committed close revokes the sessions (M5c);
+    //   otherwise   → we can't tell (never "nothing was changed" without a read that shows it).
     try {
       const s = await rpc("my_account_deletion", {});
-      if (!s.error && isClosed(s.data)) { await signOutEverywhere(auth); return { ok: true }; }
-      if (!s.error) return { ok: false, message: CLOSE_FAILED };
+      if (!s.error) {
+        if (isClosed(s.data)) {
+          await signOutEverywhere(auth);
+          return (s.data as { status?: unknown }).status === "held" ? { ok: true, handovers: 1 } : { ok: true };
+        }
+        const u = auth.getUser ? await auth.getUser() : null;
+        if (u && !u.error && u.data.user) return { ok: false, message: CLOSE_FAILED };
+      }
     } catch { /* offline */ }
     return { ok: false, message: CLOSE_UNKNOWN, unknown: true };
   }
