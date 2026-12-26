@@ -59,14 +59,35 @@ export function deletionCodeEmail(email: string, code: string): { subject: strin
 
 export type CodeMailer = (to: string, mail: { subject: string; text: string }) => Promise<void>;
 
-/** The address the deletion e-mail is sent from (the relay check compares it with APPLE_RELAY_SENDERS). */
-export function codeMailSender(env: Record<string, string | undefined> = process.env): string | null {
-  return env.GMAIL_USER ? env.GMAIL_USER.trim() : null;
+
+/**
+ * Which SMTP sends the code (26 Dec, Apple relay): a MatchSlot-domain sender when MAIL_SMTP_HOST, MAIL_SMTP_USER,
+ * MAIL_SMTP_PASS and MAIL_FROM are all set (e.g. Resend's SMTP with an address on the verified matchslot.app domain,
+ * SPF + DKIM aligned with the From domain, which Apple's relay can accept once registered); otherwise the existing
+ * Gmail sender (GMAIL_USER, GMAIL_APP_PASSWORD). A half-configured domain sender is refused (null), never mixed.
+ * Null when nothing usable is configured. Values are never logged.
+ */
+type MailConfig = { host: string; port: number; secure: boolean; user: string; pass: string; from: string };
+export function codeMailConfig(env: Record<string, string | undefined> = process.env): MailConfig | null {
+  const domain = [env.MAIL_SMTP_HOST, env.MAIL_SMTP_USER, env.MAIL_SMTP_PASS, env.MAIL_FROM];
+  if (domain.some(Boolean)) {
+    if (!domain.every(Boolean) || !/^[^@\s<>]+@[^@\s<>]+$/.test(env.MAIL_FROM as string)) return null;
+    const port = Number(env.MAIL_SMTP_PORT ?? 465);
+    if (!Number.isInteger(port) || port <= 0) return null;
+    return { host: env.MAIL_SMTP_HOST as string, port, secure: port === 465, user: env.MAIL_SMTP_USER as string, pass: env.MAIL_SMTP_PASS as string, from: (env.MAIL_FROM as string).trim() };
+  }
+  if (!env.GMAIL_USER || !env.GMAIL_APP_PASSWORD) return null;
+  return { host: "smtp.gmail.com", port: 465, secure: true, user: env.GMAIL_USER, pass: env.GMAIL_APP_PASSWORD, from: env.GMAIL_USER.trim() };
 }
 
-/** The same SMTP sender the notice e-mails use (GMAIL_USER, GMAIL_APP_PASSWORD). Null when not configured. */
+/** The address the deletion e-mail is sent from (the relay check compares it with APPLE_RELAY_SENDERS). */
+export function codeMailSender(env: Record<string, string | undefined> = process.env): string | null {
+  return codeMailConfig(env)?.from ?? null;
+}
+
 export function codeMailerFromEnv(env: Record<string, string | undefined> = process.env): CodeMailer | null {
-  if (!env.GMAIL_USER || !env.GMAIL_APP_PASSWORD) return null;
-  const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: env.GMAIL_USER, pass: env.GMAIL_APP_PASSWORD } });
-  return async (to, m) => { await transport.sendMail({ from: `MatchSlot <${env.GMAIL_USER}>`, to, subject: m.subject, text: m.text }); };
+  const c = codeMailConfig(env);
+  if (!c) return null;
+  const transport = nodemailer.createTransport({ host: c.host, port: c.port, secure: c.secure, auth: { user: c.user, pass: c.pass } });
+  return async (to, m) => { await transport.sendMail({ from: `MatchSlot <${c.from}>`, to, subject: m.subject, text: m.text }); };
 }

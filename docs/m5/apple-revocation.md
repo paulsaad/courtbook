@@ -299,15 +299,27 @@ revocation (`revocation: "revoked"` from apple-delete), show `APPLE_STOP_USING`.
 - Elsewhere: show the support text (wording for Paul's approval): "We can't e-mail a code to your Apple private address
   yet. Delete your account in the MatchSlot app on your iPhone with Apple, or write to matchslot.contact@gmail.com."
 
+**The sender (Aux's finding, adopted).** Apple accepts a relayed message when SPF or DKIM passes for a registered
+source. A DKIM pass needs `d=` equal to the From domain, and gmail.com is not ours to register as a domain. So the
+code now supports a MatchSlot-domain sender:
+- `MAIL_SMTP_HOST`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASS`, `MAIL_FROM` (and optionally `MAIL_SMTP_PORT`, default 465). An
+  example is Resend's SMTP with `MAIL_FROM` on the verified `matchslot.app` domain (SPF + DKIM).
+- When all four are set, it is used instead of Gmail. Half-set: refused, never mixed.
+- Without them, the existing Gmail sender stays.
+- The relay check always follows the sender actually used.
+
+**Owner decision:** use the domain sender for deletion codes. It shares Resend's daily quota with sign-in e-mails,
+which is the open capacity decision.
+
 **Owner steps (relay), before `APPLE_RELAY_SENDERS` is set anywhere:**
 - **R1. Apple Developer** (Account Holder or Admin): Certificates, IDs & Profiles → Services → Sign in with Apple for
   Email Communication → Configure → Email Sources (+). Register:
-  - (a) the exact address the server sends from (the `GMAIL_USER` value; deletion codes and notice e-mails);
+  - (a) the domain `matchslot.app` and the exact `MAIL_FROM` address the deletion code is sent from;
   - (b) the domain Supabase's sign-in e-mails are sent from (Resend), and Resend's return-path subdomain shown in its
     domain DNS records (Resend's guidance: register both).
   - The table must show the SPF check passing for each.
 - **R2. Staging confirmation (Paul's GO; one staging setting):**
-  1. Set `APPLE_RELAY_SENDERS` on staging to the address in (a).
+  1. Set the four `MAIL_*` settings and `APPLE_RELAY_SENDERS` (the `MAIL_FROM` address) on staging.
   2. With a disposable Apple ID using Hide My Email, ask for the deletion code in the staging app. It must arrive in the
      Apple ID's real inbox within minutes.
   3. If it bounces or never arrives, remove the setting and check R1.
