@@ -268,7 +268,9 @@ export const ERRORS: Record<string, string> = {
   not_a_coach: "Only an approved coach can do this.",
   lesson_overlap: "This time overlaps another of your lessons.",
   // 0173: a new or moved lesson at a hidden or retired club (the same words as the app, coachingWords.test)
-  place_unavailable: "This club isn't taking lessons right now. Choose another place.",
+  // D-M7 (Paul, 26 Dec; Main 0175 v2): the coach's own refusal names both causes (club hidden or retired, 0173; coach not
+  // approved there, 0175). Players keep their own words (lib/coach/requests.ts, src/lib/lessonRequests.ts)
+  place_unavailable: "You can't give lessons at this club right now: it isn't taking lessons, or it hasn't approved you as a coach. Choose another place.",
   lesson_full: "This lesson is full.",
   lesson_in_past: "A lesson can't start in the past.",
   lesson_past: "This lesson is over: only attendance and payments can change.",

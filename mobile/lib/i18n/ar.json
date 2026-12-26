@@ -3352,10 +3352,11 @@
  "Settings": "الإعدادات",
  "Settings. Account, privacy, sign out, delete account": "الإعدادات. الحساب، الخصوصية، تسجيل الخروج، حذف الحساب",
  "Sign in to register a club or apply to coach.": "سجّل الدخول لتسجيل نادٍ أو للتقدّم للتدريب.",
- "Signed in as": "مسجّل الدخول باسم",
+ "Signed in as": "مسجَّل الدخول باسم",
  "your account": "حسابك",
  "No open games right now.": "لا مباريات مفتوحة الآن.",
  "Sign in to see your courts and games.": "سجّل الدخول لترى ملاعبك ومبارياتك.",
  "Where": "أين",
- "Show results": "اعرض النتائج"
+ "Show results": "اعرض النتائج",
+ "You can't give lessons at this club right now: it isn't taking lessons, or it hasn't approved you as a coach. Choose another place.": "لا يمكنك إعطاء دروس في هذا النادي حالياً: إمّا أنه لا يستقبل دروساً، أو لم يعتمدك مدرّباً. اختر مكاناً آخر."
 }
