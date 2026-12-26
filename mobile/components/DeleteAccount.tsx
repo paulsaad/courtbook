@@ -19,8 +19,8 @@ import { AlertText, PlainText as Text } from "./Text";
 import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
-import { accountStatus } from "../lib/accountClosing";
-import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, type CloseOutcome } from "../lib/deletionCode";
+import { accountStatus, CLOSE_MESSAGES } from "../lib/accountClosing";
+import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
 import { DeletionCodeStep } from "./DeletionCodeStep";
 
@@ -57,6 +57,7 @@ export function DeleteAccount() {
   const [usePassword, setUsePassword] = useState(false);   // E7: the reviewer account confirms with its password
   const [password, setPassword] = useState("");
   // WS9: the dedicated deletion code (on with EXPO_PUBLIC_DELETION_CODE=1; a server without its routes → the flow above)
+  const [relay, setRelay] = useState(false);   // 409 relay_not_ready: try a code, or the 24-hour request
   const [codeStep, setCodeStep] = useState<{ email: string | null; expiresAt: number | null; retryAfterS: number | null } | null>(null);
 
   useEffect(() => {
@@ -140,6 +141,7 @@ export function DeleteAccount() {
       if (r.kind === "sent") { setCodeStep({ email: session.status === "signed-in" ? session.session.user.email ?? null : null, expiresAt: r.expiresAt, retryAfterS: r.retryAfterS }); return; }
       if (r.kind === "refused") { setProblem(r.message); return; }
       if (r.kind === "aborted") return;
+      if (r.kind === "relay") { setRelay(true); return; }
       // not_supported: the server has no deletion-code routes yet → the existing flow, unchanged
     }
     if (who) await markClosing(who);   // gate 5: written before the close is sent; settled at the next start if the app dies
@@ -167,6 +169,19 @@ export function DeleteAccount() {
     if (!codeFor || !password) return;
     await step(async () => { if (who) await markClosing(who); await done(await passwordAndClose(supabase.auth, rpc, supabase.auth, codeFor, password)); });
   };
+  // the relay panel's choices: a sign-in code (the existing flow, which asks for one when needed), or the 24-hour request
+  const tryCode = () => step(async () => {
+    setRelay(false);
+    if (who) await markClosing(who);
+    await done(await closeMyAccount(rpc, supabase.auth));
+  });
+  const graceRequest = () => step(async () => {
+    const { data, error } = await supabase.rpc("request_account_deletion", { p_via: "app" });
+    if (error) { setProblem(CLOSE_MESSAGES[error.message] ?? CLOSE_FAILED); return; }
+    setRelay(false);
+    const d = (data ?? {}) as { status?: string; requested_at?: string };
+    setMine({ status: d.status ?? "requested", requested_at: d.requested_at });
+  });
   const keep = () => step(async () => {
     const { error } = await supabase.rpc("cancel_account_deletion");
     if (error) setProblem("That didn't work. Please try again."); else setMine(null);
@@ -207,6 +222,13 @@ export function DeleteAccount() {
           )}
           <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setCodeFor(null); setCodeSent(false); setFallbackIntent(null); setProblem(null); setUsePassword(false); setPassword(""); }} />
         </>
+      ) : relay ? (
+        <View testID="delete-account-relay" style={{ gap: space.md }}>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{RELAY_TEXT}</Text>
+          <Button label={TRY_CODE_BUTTON} variant="secondary" disabled={busy} onPress={tryCode} testID="delete-account-relay-code" />
+          <Button label={GRACE_BUTTON} variant="danger" busy={busy} onPress={graceRequest} testID="delete-account-relay-24h" />
+          <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setRelay(false); setProblem(null); }} />
+        </View>
       ) : mine?.status === "requested" ? (
         <>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{legacyRequestText(mine.requested_at)}</Text>
