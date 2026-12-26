@@ -14,6 +14,8 @@
 #      author (direct read of notifications; claim_notifications_to_email); CONTROL=no0176 shows they did
 #   E9 (0168's one-time update, CONTROL=no0176 only) the message was deleted BEFORE 0168: applying 0168 then
 #      anonymises the notice already written (and leaves another author's notice alone)
+#   E10 (same run) nothing else changes: chat messages, every other notice, and the targeted notices' read state,
+#      revision and e-mail state are byte-identical before and after
 #   E8 moderation intact: the row keeps its author for server-side processes; a member can still report the deleted
 #      message and the report records the author for admins (snapshot empty: the text was erased at deletion)
 # LOCAL ONLY:  PSQL="sudo -u postgres psql" bash supabase/tests/chat101/chat_deleted_closure.sh
@@ -101,12 +103,27 @@ if [ "${CONTROL:-}" = no0176 ]; then
   # E9: another author's live message to N, so a notice that must stay named exists in the same game
   db "insert into match_messages (match_id, profile_id, body) values ('$G', '$O', 'organiser live')" >/dev/null
   E9o=$(db "select count(*) from notifications where profile_id = '$N' and match_id = '$G' and kind = 'match_message' and actor_id = '$O'")
+  # E10 snapshot: every chat message, every notice 0168 must not touch, and the read/rev/e-mail state of those it does
+  TGT="n.kind = 'match_message' and n.actor_id is not null and exists (select 1 from match_messages m where m.match_id = n.match_id and m.profile_id = n.actor_id and m.deleted_at is not null)"
+  MSGS0=$(db "select md5(coalesce(string_agg(m::text, '|' order by m.id), '')) from match_messages m")
+  OTHER0=$(db "select md5(coalesce(string_agg(n::text, '|' order by n.id), '')) from notifications n where not ($TGT)")
+  STATE0=$(db "select md5(coalesce(string_agg(n.id || ':' || coalesce(n.read_at::text, '-') || ':' || n.rev || ':' || coalesce(n.emailed_at::text, '-') || ':' || n.text_free, '|' order by n.id), '')) from notifications n where $TGT")
+  NT0=$(db "select count(*) from notifications n where $TGT")
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0168_chat_deleted_notices.sql >/dev/null 2>/tmp/chat101e.err || { echo "0168 did not apply"; grep -m3 ERROR /tmp/chat101e.err; exit 2; }
+  MSGS1=$(db "select md5(coalesce(string_agg(m::text, '|' order by m.id), '')) from match_messages m")
+  OTHER1=$(db "select md5(coalesce(string_agg(n::text, '|' order by n.id), '')) from notifications n where not (n.kind = 'match_message' and n.actor_id is null and n.body = 'New message in your game')")
+  OTHER0b=$OTHER0
   E9a=$(as "$N" "select coalesce(actor_id::text, '-') || '|' || body from notifications where profile_id = '$N' and match_id = '$G' and kind = 'match_message' and actor_id is null" | tail -1)
   E9b=$(db "select count(*) from notifications where match_id = '$G' and kind = 'match_message' and actor_id = '$A'")
   E9c=$(db "select count(*) from notifications where profile_id = '$N' and match_id = '$G' and kind = 'match_message' and actor_id = '$O'")
   ok "E9 0168 applied after the deletion: the notice already written stops naming the author; another author's notice keeps its name" \
     "$( [ "$E9a" = "-|New message in your game" ] && [ "$E9b" = 0 ] && [ "$E9c" = "$E9o" ] && [ "$E9o" -ge 1 ] && echo yes)" "$E9a | Alice notices left $E9b | organiser $E9o -> $E9c"
+  # E10: the one-time update changes only the author and wording of the targeted notices: no chat message changes, no
+  # other notice changes, and the targeted ones keep their read state, revision (no new push alert) and e-mail state
+  STATE1=$(db "select md5(coalesce(string_agg(n.id || ':' || coalesce(n.read_at::text, '-') || ':' || n.rev || ':' || coalesce(n.emailed_at::text, '-') || ':' || n.text_free, '|' order by n.id), '')) from notifications n where n.id in (select id from notifications where kind = 'match_message' and actor_id is null and body = 'New message in your game')")
+  NT1=$(db "select count(*) from notifications where kind = 'match_message' and actor_id is null and body = 'New message in your game'")
+  ok "E10 0168's one-time update: chat messages unchanged, other notices unchanged, targeted notices keep read/rev/e-mail state" \
+    "$( [ "$MSGS0" = "$MSGS1" ] && [ "$OTHER0b" = "$OTHER1" ] && [ "$STATE0" = "$STATE1" ] && [ "$NT0" = "$NT1" ] && [ "$NT0" -ge 1 ] && echo yes)" "msgs $MSGS0/$MSGS1 other $OTHER0b/$OTHER1 state $STATE0/$STATE1 n $NT0/$NT1"
 fi
 E8a=$(db "select profile_id = '$A' and deleted_at is not null from match_messages where id = '$MD'")
 E8b=$(as "$N" "select report_content('message', '$MD', 'abuse', null)" | tail -1)
