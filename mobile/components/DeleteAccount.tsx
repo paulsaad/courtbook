@@ -1,4 +1,4 @@
-import { tr } from "../lib/i18n";
+import { tr, ltr } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { Alert, Platform, StyleSheet, View } from "react-native";
 import { TextInput } from "./TextInput";
@@ -144,7 +144,7 @@ export function DeleteAccount() {
         <>
           {codeSent ? (
             <>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{REAUTH_TEXT} {codeFor}</Text>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{`${REAUTH_TEXT} ${ltr(codeFor)}`}</Text>
               <TextInput value={code} onChangeText={setCode} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code"
                 maxLength={10} accessibilityLabel={tr("Sign-in code")} style={styles.input} testID="delete-account-code" maxFontSizeMultiplier={MAX_FONT_SCALE} />
               <Button label="Confirm and delete my account" variant="dangerSolid" busy={busy} disabled={code.replace(/\D/g, "").length < 6} onPress={confirmCode} testID="delete-account-code-confirm" />

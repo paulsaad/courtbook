@@ -1,4 +1,4 @@
-import { tr } from "../../lib/i18n";
+import { tr, caps } from "../../lib/i18n";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { router } from "expo-router";
@@ -89,7 +89,7 @@ function UpNext({ row }: { row: { id: string; start_at: string; end_at: string |
                onPress={() => router.push({ pathname: "/booking/[id]", params: { id: row.id } })}
                style={({ pressed }) => [pressed && { opacity: 0.9 }]}>
       <Ticket date={formatInTimeZone(at, tz, "EEEE d MMMM")} start={hhmm(row.start_at, tz)} end={row.end_at ? hhmm(row.end_at, tz) : undefined}
-              stub={{ weekday: formatInTimeZone(at, tz, "EEE").toUpperCase(), day: formatInTimeZone(at, tz, "d"), month: formatInTimeZone(at, tz, "MMM").toUpperCase() }}
+              stub={{ weekday: caps(formatInTimeZone(at, tz, "EEE")), day: formatInTimeZone(at, tz, "d"), month: caps(formatInTimeZone(at, tz, "MMM")) }}
               place={[row.title ?? "Court", row.club_name].join(" · ")}
               logo={<ClubLogo name={row.club_name} uri={null} size={32} testID="home-next-logo" />}
               pills={<TicketPill label="Confirmed" tone="ok" icon={<Icon name="checkCircle" size={14} color={color.ok} />} />} />
@@ -117,10 +117,10 @@ function GamesStrip() {
             {rows.map((r) => {
               const c = boardCard(r, undefined, undefined, sportLabel);
               return (
-                <Pressable key={r.match_id} accessibilityRole="button" accessibilityLabel={c.a11y} testID="home-game"
+                <Pressable key={r.match_id} accessibilityRole="button" accessibilityLabel={tr(c.a11y)} testID="home-game"
                            onPress={() => router.push({ pathname: "/game/[id]", params: { id: r.match_id } })}
                            style={({ pressed }) => [styles.card, styles.gameMini, pressed && { opacity: 0.9 }]}>
-                  <Text style={styles.overline}>{`${sportLabel(r.sport)} · ${c.when.day}`.toUpperCase()}</Text>
+                  <Text style={styles.overline} noTranslate>{caps(`${sportLabel(r.sport)} · ${c.when.day}`)}</Text>
                   <Text style={styles.gameTime}>{hhmm(r.start_at, BEIRUT)}</Text>
                   <Text variant="secondary" numberOfLines={2}>{c.place}</Text>
                   <Text style={styles.spots}>{c.spots.text}</Text>
