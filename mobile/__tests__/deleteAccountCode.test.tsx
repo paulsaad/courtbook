@@ -124,3 +124,30 @@ it("off: the existing flow; the code routes are never called", async () => {
   expect(mockPost).not.toHaveBeenCalled();
   expect(order).toContain("rpc close_my_account");
 });
+
+describe("Apple 5.1.1(v): an Apple-linked account closed with the code", () => {
+  const { REVOCATION_NOTE } = jest.requireActual("../lib/appleDeletion") as typeof import("../lib/appleDeletion");
+  const appleUser = () => (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: "A", app_metadata: {}, identities: [{ provider: "email" }, { provider: "apple" }] } } });
+  it("revocation not confirmed (appleRevoked false): the closed message says how to remove the app from the Apple ID", async () => {
+    appleUser();
+    mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce({ status: 200, body: { closed: true, handovers: 0, appleRevoked: false } });
+    await confirm();
+    await enter("123456");
+    await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, `${CLOSED_TEXT}\n\n${REVOCATION_NOTE}`));
+  });
+  it("revocation confirmed by the server (stored token revoked): no note", async () => {
+    appleUser();
+    mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce({ status: 200, body: { closed: true, handovers: 0, appleRevoked: true } });
+    await confirm();
+    await enter("123456");
+    await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
+  });
+  it("an interrupted close found closed afterwards counts as unconfirmed: the note is shown", async () => {
+    appleUser();
+    rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); const n = order.filter((o) => o === "rpc my_account_deletion").length; return fn === "my_account_deletion" ? ok(n > 1 ? { closed: true } : null) : ok(null); });
+    mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce(null);
+    await confirm();
+    await enter("123456");
+    await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, `${CLOSED_TEXT}\n\n${REVOCATION_NOTE}`));
+  });
+});
