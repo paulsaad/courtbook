@@ -1,0 +1,5 @@
+-- 0169 stage s15 final hardening preflight: read only (Main, 26 Dec; DEVELOPMENT, prepared, never run). Every row must be OK.
+
+select '0168_chat_deleted_notices.sql recorded', coalesce((select count(*) from staging_meta.applied where name = '0168_chat_deleted_notices.sql')::text, 'none'), case when coalesce((exists (select 1 from staging_meta.applied where name = '0168_chat_deleted_notices.sql')), false) then 'OK' else 'STOP' end
+union all select '0169 not recorded yet', coalesce((select string_agg(name, ', ') from staging_meta.applied where name > '0168_chat_deleted_notices.sql')::text, 'none'), case when coalesce((not exists (select 1 from staging_meta.applied where name > '0168_chat_deleted_notices.sql')), false) then 'OK' else 'STOP' end
+union all select 'functions a client role can execute now (0169 checks exactly 332)', coalesce((select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f', 'p') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')))::text, 'none'), 'OK';

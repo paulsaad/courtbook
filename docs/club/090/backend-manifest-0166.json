@@ -1,5 +1,5 @@
 {
-  "_what": "Stage s15 after stage s14 (0165, backend-manifest-0163.json) (Main, 26 Dec; DEVELOPMENT, prepared, nothing applied). Paul, 26 Dec: no unnecessary exposure of deleted-message authors during the external campaign. 0166 (draft 0171) conversation_messages returns a deleted message's author (id and name) only to the author; 0167 (draft 0174) the same for the older match_messages_list, and the table's read policy hides a deleted row from everyone but its author; 0168 (draft 0176) when a message is deleted, that game's chat notices naming its author lose the name (actor_id null, 'New message in your game'), and once, at apply, the notices already written for messages deleted before. No new function, no grant change (332 client functions), same result shapes: c6.1 (1fd2cae6) and the staging website need no change. Applied on staging one file at a time, each with its own phrase, byte for byte this manifest at the reviewed commit, after a verified backup at 0165, read-only preflight before and postcheck after. Undo per file in supabase/rollback/0166-0168_down.sql (reviewed, tested by rollback_s15.sh; staging-db runs no undo by itself).",
+  "_what": "Stage s15 after stage s14 (0165, backend-manifest-0163.json) (Main, 26 Dec; DEVELOPMENT, prepared, nothing applied). Paul, 26 Dec: no unnecessary exposure of deleted-message authors during the external campaign. 0166 (draft 0171) conversation_messages returns a deleted message's author (id and name) only to the author; 0167 (draft 0174) the same for the older match_messages_list, and the table's read policy hides a deleted row from everyone but its author; 0168 (draft 0176) when a message is deleted, that game's chat notices naming its author lose the name (actor_id null, 'New message in your game'), and once, at apply, the notices already written for messages deleted before. 0169 the stage's own final hardening in 0165's form (Aux's proposal, adopted by Main): match_message_deleted_notices() revoked from client roles (restated), 0168's trigger checked, strict closing check of the same 332 client functions. No new client function, no grant change, same result shapes: c6.1 (1fd2cae6) and the staging website need no change. Applied on staging one file at a time, each with its own phrase, byte for byte this manifest at the reviewed commit, after a verified backup at 0165, read-only preflight before and postcheck after. Undo per file in supabase/rollback/0166-0169_down.sql (0169's is empty: it only restates a revoke and checks) (reviewed, tested by rollback_s15.sh; staging-db runs no undo by itself).",
   "base": "0165",
   "files": [
     {
@@ -25,6 +25,14 @@
       "postcheck": "supabase/live/c090_0168_postcheck.sql",
       "authorize": "apply 0168 deleted message notices on staging",
       "rollback": "supabase/rollback/0168_down.sql"
+    },
+    {
+      "migration": "supabase/migrations/0169_s15_internal_helper_grants.sql",
+      "sha256": "74bffc2e5c57e45a82b2a1c59b8f7df3d3b22af3eb0b9a21d76d21a8eae87116",
+      "preflight": "supabase/live/c090_0169_preflight.sql",
+      "postcheck": "supabase/live/c090_0169_postcheck.sql",
+      "authorize": "apply 0169 s15 final hardening on staging",
+      "rollback": "supabase/rollback/0169_down.sql"
     }
   ],
   "schema": {
