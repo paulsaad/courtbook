@@ -49,7 +49,13 @@ describe("lookup", () => {
     expect(t.translate("Sat with friends")).toBe("Sat with friends");   // a day name inside an English sentence
   });
   it("a template with no words of its own is never used (it would capture anything)", () => {
-    expect(t.translate("Rana · Padel")).toBe("Rana · Padel");
+    expect(t.translate("Rana · Padel")).not.toContain("should never be used");
+    expect(t.translate("Rana Haddad")).toBe("Rana Haddad");
+  });
+  it("a line joined with ' · ' is translated part by part; a name stays as written (26 Dec, the Home game cards)", () => {
+    expect(t.translate("Rana · Padel")).toBe("Rana · بادل");
+    expect(t.translate("Padel · Padel")).toBe("بادل · بادل");
+    expect(t.translate("Rana · tennis courts")).toBe("Rana · tennis courts");   // an English word would be left: refused
   });
   it("a pattern that matched English it was not written for is refused (Main's case: 'Independent, and free')", () => {
     expect(t.translate("Independent, and free")).toBe("Independent, and free");

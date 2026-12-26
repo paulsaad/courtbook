@@ -1,4 +1,4 @@
-import { tr } from "../lib/i18n";
+import { tr, ltr } from "../lib/i18n";
 import { GoogleMark } from "../components/GoogleMark";
 import { BrandLogo } from "../components/Brand";
 import { useEffect, useState } from "react";
@@ -206,7 +206,7 @@ export default function SignIn() {
         </>
       ) : (
         <>
-          <Text style={styles.muted}>We sent a code to {email.trim()}. Type it here to sign in.</Text>
+          <Text style={styles.muted}>{`We sent a code to ${ltr(email.trim())}. Type it here to sign in.`}</Text>
           <TextInput
             testID="code"
             accessibilityLabel={tr("Code from the email")}

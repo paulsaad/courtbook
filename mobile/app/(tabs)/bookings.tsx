@@ -1,4 +1,4 @@
-import { tr } from "../../lib/i18n";
+import { tr, caps } from "../../lib/i18n";
 import { ProposalsBanner } from "../../components/ProposalsBanner";
 import { useMinuteTick } from "../../lib/days";
 import { useState } from "react";
@@ -135,12 +135,12 @@ export function Row({ r, past = false, now, line = null }: { r: AgendaRow; past?
       style={({ pressed }) => [styles.row, past && styles.rowPast, pressed && { opacity: 0.85 }]}
     >
       <View testID="row-edge" style={[styles.block, { backgroundColor: tone.edge }]}>
-        <Text style={[styles.blockDay, { color: tone.date }]}>{formatInTimeZone(start, tz, "EEE").toUpperCase()}</Text>
+        <Text style={[styles.blockDay, { color: tone.date }]}>{caps(formatInTimeZone(start, tz, "EEE"))}</Text>
         <Text style={[styles.blockNum, { color: tone.date }]}>{formatInTimeZone(start, tz, "d")}</Text>
-        <Text style={[styles.blockMon, { color: tone.date }]}>{formatInTimeZone(start, tz, "MMM").toUpperCase()}</Text>
+        <Text style={[styles.blockMon, { color: tone.date }]}>{caps(formatInTimeZone(start, tz, "MMM"))}</Text>
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.overline}>{what.toUpperCase()}</Text>
+        <Text style={styles.overline} noTranslate>{caps(what)}</Text>
         {/* No line limits: times and club names wrap in full at the largest text sizes (F2). */}
         <Text style={styles.time}>{time}</Text>
         <Text variant="secondary">{place}</Text>

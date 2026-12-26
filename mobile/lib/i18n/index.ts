@@ -104,7 +104,11 @@ export function makeTranslator(cat: Catalogue) {
   const fixed = (p: Pattern) => p.re.source.replace(/\(\[\\s\\S\]\+\?\)/g, "").length;
   patterns.sort((a, b) => fixed(b) - fixed(a) || a.order.length - b.order.length);
   const cache = new Map<string, string>();
-  function word(s: string): string | undefined { return exact.get(s); }
+  // a single word in lower case ("padel", a raw sport code) is found by its capitalised entry
+  function word(s: string): string | undefined { return exact.get(s) ?? (/^[a-z]+$/.test(s) ? exact.get(s[0].toUpperCase() + s.slice(1)) : undefined); }
+  // English left in a result? Isolated runs (U+2066…U+2069) and text in curly quotes (a person's search or note, quoted:
+  // 26 Dec, "matching “tri”") are values, not English. An e-mail address counts only when isolated (the website's rule).
+  const englishLeft = (x: string) => /(^|[^A-Za-z])[a-z]{3,}(?![A-Za-z])/.test(x.replace(/\u2066[^\u2069]*\u2069/g, "").replace(/“[^”]*”|«[^»]*»/g, ""));   // quoted text is the person's own words, in either quotation style
   function calendar(s: string): string | undefined {
     let hit = false;
     const out = s.replace(/[A-Za-z]+/g, (w) => { const a = CALENDAR.has(w) ? exact.get(w) : undefined; if (a) { hit = true; return a; } return w; });
@@ -147,15 +151,25 @@ export function makeTranslator(cat: Catalogue) {
         p.order.forEach((n, k) => { g[n] = m[k + 1] ?? ""; });
         // a short pattern ("Pay {0}", "{0} day", "(rev. {0})") is used on its own only when its gaps hold no letters
         // (an amount, a number); otherwise only inside another sentence's gap
-        if (p.short && !inGap && Object.values(g).some((v) => /[A-Za-z]/.test(units(v) ?? v))) continue;
+        // (26 Dec) …or a capitalised name the catalogue has: "All of {0}" with "North"; never a plain word ("Show courts")
+        if (p.short && !inGap && Object.values(g).some((v) => /[A-Za-z]/.test(units(v) ?? v) && !(/^[A-Z]/.test(v.trim()) && word(v.trim()) !== undefined))) continue;
+        // a gap at either end never reaches across a " · " separator: "Town · 2 courts free" is two parts ("Town",
+        // "2 courts free"), translated part by part below, not "{0} courts free" with "Town · 2" (26 Dec)
+        if (!inGap && (p.re.source.startsWith("^([") || p.re.source.endsWith("+?)$")) &&
+          [g[p.order[0]], g[p.order[p.order.length - 1]]].some((v) => (v ?? "").includes(" · "))) continue;
         // a gap holds a value (a name, a time, a price), never a sentence: four or more English words mean this pattern
         // only happened to fit, and a half-translated sentence is worse than the English one
-        if (Object.values(g).some((v) => (v.match(/(^|[^A-Za-z])[a-z]{2,}(?![A-Za-z])/g) ?? []).length >= 4)) continue;   // lower-case words: a long club name is a value
+        // …unless the gap is a list (" · " or "; "), which is translated item by item below and judged on its result
+        if (Object.values(g).some((v) => !/( · |; )/.test(v) && (v.match(/(^|[^A-Za-z])[a-z]{2,}(?![A-Za-z])/g) ?? []).length >= 4)) continue;   // lower-case words: a long club name is a value
         const filled: Record<string, string> = {};
         // a gap's own words: a whole entry, the same entry capitalised (a sport written "padel"), or, when shorter than
         // the sentence, translated in turn as a fragment (app rule, Aux a5f4c1be)
         for (const [k, v] of Object.entries(g)) {
           const w = v.trim();
+          // a one-word gap the sentence puts in quotation marks is what the person typed (a search, "zahle"): kept as
+          // typed, never matched to a place or word. A quoted interface text ("No court booked through MatchSlot") is
+          // a sentence and is translated as usual
+          if (core.includes(`“${v}”`) && !/\s/.test(w)) { filled[k] = v; continue; }
           filled[k] = word(w) ?? word(w.charAt(0).toUpperCase() + w.slice(1)) ?? calendar(v) ?? dated(v) ?? units(v) ?? (v.length < core.length ? translate(v, true) : v);
         }
         // a pattern with one fixed word ("{0} game", "{0} paid", "{0} {1} left": noun phrases such as "Padel game",
@@ -170,14 +184,44 @@ export function makeTranslator(cat: Catalogue) {
         // the same for a gap that opens the pattern ("{0} spots left"): it has no fixed word before it, so it can take
         // the start of any sentence; a gap inside fixed words ("Your booking at {0} is confirmed") may hold a list
         if (!inGap && p.re.source.startsWith("^([") && !plain(filled[p.order[0]] ?? "")) continue;
+        // a count ("{0} courts", "{0} clubs": a gap then one plural word) takes a number, never a word ("Show courts")
+        if (!inGap && /^\^\(\[\\s\\S\]\+\?\) [a-z]+s\$$/.test(p.re.source) && !/\d/.test(g[p.order[0]] ?? "")) continue;
         const candidate = p.ar.replace(/\{(\d+)\}/g, (_, i: string) => filled[i] ?? "");
         // an untranslated ordinary word in a gap ("Back to home") would leave the sentence half English: names are
         // written with capitals, so a lower-case English word of three letters or more means "not a value";
         // isolated phone, e-mail and address runs (U+2066…U+2069) are values, not English
-        if (/(^|[^A-Za-z])[a-z]{3,}(?![A-Za-z])/.test(candidate.replace(/\u2066[^\u2069]*\u2069/g, ""))) continue;   // judged on the whole result, not gap by gap
+        if (englishLeft(candidate)) continue;   // judged on the whole result, not gap by gap
         out = candidate;
         break;
       }
+    }
+    // 26 Dec (Paul's iPhone screenshots: "PADEL · TODAY", "Padel · Beginner", "Court 2 · 1 h"): a line joined with " · " is
+    // translated part by part when no entry covers the whole. Each part goes through the same rules (entries, patterns,
+    // dates, units); a part that is a value (a club or player name) stays as written. Accepted only if no English word
+    // in lower case is left, the same test as a pattern's result.
+    if (out === undefined && /( · |; )/.test(core)) {
+      // a part left as written counts as a value when it starts with a capital or a digit (a club, court or town name:
+      // "North Coast Padel (test)"); a part in lower case left English would be half a sentence, so the whole is refused
+      const bits = core.split(/( · |; )/);
+      let half = false;
+      const joined = bits.map((p, i) => {
+        if (i % 2) return p === "; " ? "؛ " : p;
+        const t = translate(p, false).trim();
+        if (t === p.trim() ? !/^[A-Z0-9$€£(]/.test(p.trim()) && englishLeft(t) : englishLeft(t)) half = true;
+        return t;
+      }).join("");
+      if (joined !== core && !half) out = joined;
+    }
+    // a short list of known words ("Padel, Tennis", "Beginner, Intermediate"): each word, joined with the Arabic comma
+    if (out === undefined && /, /.test(core) && core.split(", ").every((w) => word(w) !== undefined)) out = core.split(", ").map((w) => word(w)!).join("، ");
+    // a leading status mark ("✓ Arrived", "● Confirmed") or a trailing ellipsis ("Checking your clubs…") around a known text
+    if (out === undefined) {
+      const m = /^([■□●○◇◆✓✔✕✖•★] )(.+)$/u.exec(core);   // status marks only; ‹ › + are buttons, kept as the website keeps them
+      if (m) { const t = translate(m[2], false); if (t !== m[2] && !englishLeft(t)) out = m[1] + t; }
+    }
+    if (out === undefined && core.endsWith("…") && !core.endsWith("……")) {
+      const t = translate(core.slice(0, -1), false);
+      if (t !== core.slice(0, -1) && !englishLeft(t)) out = t.endsWith("…") ? t : t + "…";
     }
     if (out === undefined) out = calendar(core) ?? dated(core) ?? units(core) ?? core;
     if (!inGap) { if (cache.size > 4000) cache.clear(); cache.set(core, out); }
@@ -194,6 +238,21 @@ const active = isArabic ? makeTranslator({ ...(PLACES as Catalogue), ...(AR as C
 /** The Arabic for this interface text, or the text itself (English, or no entry yet). */
 export function tr(s: string): string {
   return active ? isolateRuns(agreeNumbers(active.translate(s))) : s;
+}
+
+/** A list of interface texts inside a sentence ("Still needed: A; B; C."): each item translated, joined with the Arabic
+ *  comma in Arabic, so the sentence's own entry can take it as a value (26 Dec). English keeps its separator. */
+export function trList(items: readonly string[], sep = "; "): string {
+  return active ? items.map(tr).join("، ") : items.join(sep);
+}
+
+/**
+ * A short label drawn in capitals ("SAT", "DEC", "PADEL · TODAY"). Arabic has no capitals, and an upper-cased English
+ * string has no catalogue entry, so in Arabic the label is translated instead of upper-cased (26 Dec, the Home game
+ * cards and the booking date stubs showed English capitals).
+ */
+export function caps(s: string): string {
+  return active ? tr(s) : s.toUpperCase();
 }
 
 /**

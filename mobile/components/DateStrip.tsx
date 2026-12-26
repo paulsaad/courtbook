@@ -28,7 +28,7 @@ export function DateStrip({ days, selected, onSelect, disabled = false, more = f
     <>
       <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityRole="tablist">
         {more && (
-          <Pressable accessibilityRole="button" accessibilityLabel={`More dates${windowNote ? `. ${windowNote}` : ""}`} testID="more-dates"
+          <Pressable accessibilityRole="button" accessibilityLabel={tr(`More dates${windowNote ? `. ${windowNote}` : ""}`)} testID="more-dates"
                      disabled={disabled} onPress={() => setOpen(true)} style={[styles.day, styles.more, disabled && { opacity: 0.5 }]}>
             <Icon name="calendar" size={20} color={color.cedar} />
             <Text numberOfLines={1} style={styles.moreText}>More</Text>
@@ -40,7 +40,7 @@ export function DateStrip({ days, selected, onSelect, disabled = false, more = f
             <Pressable
               key={d.key}
               accessibilityRole="tab"
-              accessibilityLabel={d.a11y}
+              accessibilityLabel={tr(d.a11y)}
               testID={`day-${d.key}`}
               accessibilityState={{ selected: on, disabled }}
               disabled={disabled}
@@ -82,7 +82,7 @@ function DateSheet({ open, days, selected, note, onClose, onSelect }: { open: bo
                 {m.days.map((d) => {
                   const on = d.key === selected;
                   return (
-                    <Pressable key={d.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={d.a11y} testID={`sheet-day-${d.key}`}
+                    <Pressable key={d.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={tr(d.a11y)} testID={`sheet-day-${d.key}`}
                                onPress={() => onSelect(d.key)} style={[styles.cell, on ? styles.dayOn : styles.dayOff]}>
                       <Text numberOfLines={1} style={[styles.weekday, on && styles.onText]}>{d.weekday}</Text>
                       <Text style={[styles.num, on && styles.onText]}>{d.day}</Text>

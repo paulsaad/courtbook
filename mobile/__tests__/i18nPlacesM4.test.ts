@@ -19,10 +19,10 @@ test.each([
   ["Free times today at 1 club", "الأوقات المتاحة اليوم في نادٍ واحد"],
   ["Free times today at 12 clubs", "الأوقات المتاحة اليوم في 12 نادياً"],
   ["Free times today at 8+ clubs", "الأوقات المتاحة اليوم في 8 أندية أو أكثر"],
-  ["3 clubs aren't on the map yet: listed under the map.", "3 أندية ليست على الخريطة بعد: مدرجة تحت الخريطة."],
+  ["3 clubs aren't on the map yet: listed under the map.", "عدد الأندية خارج الخريطة بعد: 3. القائمة تحت الخريطة."],
   ["1 club isn't on the map yet: listed under the map.", "نادٍ واحد ليس على الخريطة بعد: مدرج تحت الخريطة."],
   ["The 4 clubs that match aren't on the map yet: listed under the map.", "الأندية المطابقة (4) ليست على الخريطة بعد: مدرجة تحت الخريطة."],
-  ["5 clubs aren't on the map yet (no map point):", "5 أندية ليست على الخريطة بعد (بلا نقطة على الخريطة):"],
+  ["5 clubs aren't on the map yet (no map point):", "عدد الأندية خارج الخريطة بعد (بلا نقطة على الخريطة): 5"],
   ["Levels 2–4", "المستويات 2–4"],
   ["Levels 2–10", "المستويات 2–10"],
   ["Levels 3–5 (approx.)", "المستويات 3–5 (تقريباً)"],
@@ -33,7 +33,9 @@ test.each([
 test("control: without the new entries these stay English", () => {
   const old = makeTranslator(AR as Record<string, string>);
   const added = ["Free times today at {0} club", "Free times today at {0} clubs", "Free times today at {0}+ clubs", "Levels {0}–{1}", "Levels {0}–{1} (approx.)",
-    "{0} clubs aren't on the map yet: listed under the map."];
+    "{0} clubs aren't on the map yet: listed under the map.",
+    // Aux 113 (26 Dec) adds a second route for a level range ("Levels {0}"); the control removes both
+    "Levels {0}"];
   const before = makeTranslator(Object.fromEntries(Object.entries(AR as Record<string, string>).filter(([k]) => !added.includes(k))));
   expect(before.translate("Free times today at 8 clubs")).toBe("Free times today at 8 clubs");
   expect(before.translate("Levels 2–4")).toBe("Levels 2–4");

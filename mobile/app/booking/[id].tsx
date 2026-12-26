@@ -1,3 +1,4 @@
+import { caps, tr } from "../../lib/i18n";
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { useMinuteTick } from "../../lib/days";
 import { BeforeStart } from "../../components/BeforeStart";
@@ -168,7 +169,7 @@ export default function Booking() {
         {deskLike
           ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`
           : feeOnly
-            ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
+            ? `${tr(freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`)} ${tr(feeCancelNote(pay.data?.status, fee))}`
           : payUnknown ? `Free cancellation ends ${cutoffLabel}. We couldn't check this booking's payment.`
           : freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start: no refund.`}
       </Text>
@@ -209,7 +210,7 @@ export default function Booking() {
       <SeenRegion names={["summary"]}>
       <Ticket
         date={formatInTimeZone(new Date(b.start_at), tz, "EEEE d MMMM")}
-        stub={{ weekday: formatInTimeZone(new Date(b.start_at), tz, "EEE").toUpperCase(), day: formatInTimeZone(new Date(b.start_at), tz, "d"), month: formatInTimeZone(new Date(b.start_at), tz, "MMM").toUpperCase() }}
+        stub={{ weekday: caps(formatInTimeZone(new Date(b.start_at), tz, "EEE")), day: formatInTimeZone(new Date(b.start_at), tz, "d"), month: caps(formatInTimeZone(new Date(b.start_at), tz, "MMM")) }}
         start={hhmm(b.start_at, tz)}
         end={hhmm(b.end_at, tz)}
         place={b.club.name}

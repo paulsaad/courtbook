@@ -11,7 +11,7 @@
  *
  * The wording is the website's (src/lib/deletion/copy.ts); a test keeps the two identical.
  */
-import { DISPLAY_LOCALE } from "./i18n";
+import { DISPLAY_LOCALE, tr } from "./i18n";
 import { revokeAllSessions, type SignOutAllAuth } from "../shared/signOutAll";
 import {
   NO_OWN_SESSION, ownSession, verifyCodeSameAccount, wrongAccountText, type CodeStore, type SessionStore,
@@ -50,7 +50,7 @@ export function legacyRequestText(requestedAt: string | null | undefined): strin
   const when = t && !Number.isNaN(t.getTime())
     ? new Date(t.getTime() + 24 * 3_600_000).toLocaleString(DISPLAY_LOCALE, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })
     : null;
-  return `You asked to delete your account in the app. ${when ? `It will be deleted after ${when} (Beirut time)` : "It will be deleted within a day"} unless you keep it. Until then you can't make bookings, join games or send messages.`;
+  return `You asked to delete your account in the app. ${tr(when ? `It will be deleted after ${when} (Beirut time)` : "It will be deleted within a day")} unless you keep it. Until then you can't make bookings, join games or send messages.`;
 }
 
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }>;

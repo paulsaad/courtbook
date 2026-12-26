@@ -1,4 +1,4 @@
-import { ltr } from "../../lib/i18n";
+import { ltr, trList } from "../../lib/i18n";
 import { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -83,7 +83,7 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
 
       {canSubmit && a.missing.length ? (
         <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} testID="app-missing">
-          Still needed: {a.missing.map((x) => MISSING_TEXT[x]).join(", ")}.
+          Still needed: {trList(a.missing.map((x) => MISSING_TEXT[x]), ", ")}.
         </AlertText>
       ) : null}
       {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} accessibilityRole="alert">{problem}</AlertText> : null}

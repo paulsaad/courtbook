@@ -1,3 +1,4 @@
+import { trList } from "../lib/i18n";
 import { KeyboardAware } from "../components/KeyboardAware";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -76,7 +77,7 @@ function Editor({ uid, start, coach }: { uid: string; start: CoachApplication | 
   const done = async () => { await qc.invalidateQueries({ queryKey: appKey(uid) }); };
 
   const onSend = async () => {
-    if (gaps.length) { setMsg({ ok: false, text: `Still needed: ${gaps.map((g) => MISSING_TEXT[g]).join("; ")}.` }); return; }
+    if (gaps.length) { setMsg({ ok: false, text: `Still needed: ${trList(gaps.map((g) => MISSING_TEXT[g]))}.` }); return; }
     setBusy("send");
     try {
       const r = await submitApplication(resend && a ? { id: a.id, revision: a.revision } : { id: null, revision: null }, f);
@@ -157,7 +158,7 @@ function Editor({ uid, start, coach }: { uid: string; start: CoachApplication | 
           <Chip label={f.declaration ? "✓ I confirm" : "I confirm"} selected={f.declaration} onPress={() => setF((x) => ({ ...x, declaration: !x.declaration }))} testID="coach-declaration" />
           <Text variant="caption">{DECLARATION_TEXT}</Text>
         </Group>
-        {gaps.length ? <Text variant="caption" testID="coach-missing">Still needed to send: {gaps.map((g) => MISSING_TEXT[g]).join("; ")}.</Text> : null}
+        {gaps.length ? <Text variant="caption" testID="coach-missing">Still needed to send: {trList(gaps.map((g) => MISSING_TEXT[g]))}.</Text> : null}
       </> : null}
 
       {msg ? <Text accessibilityRole={msg.ok ? undefined : "alert"} style={{ color: msg.ok ? color.cedarDeep : color.danger }} testID="coach-msg">{msg.text}</Text> : null}
