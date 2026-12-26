@@ -46,23 +46,23 @@ describe("Home (UX 26 Dec)", () => {
     expect(StyleSheet.flatten(primary.props.style).backgroundColor).toBe("#063D30");
     for (const id of ["home-find-game", "home-coaches"]) expect(screen.getByTestId(id)).toBeTruthy();
   });
-  it("every sport with free courts today is reachable on the screen: chips wrap (no sideways scroll); past six, +N more shows the rest in place", async () => {
+  it("every sport with free courts today is reachable on the screen: chips wrap (no sideways scroll); past five, +N more shows the rest in place", async () => {
     const soon = new Date(Date.now() + 3600_000).toISOString();
     mockDir = [{ next_free_at: soon, sports: ["padel", "tennis", "football", "basketball", "squash", "volleyball", "badminton"] }];
     await show();
     const row = screen.getByTestId("home-sports");
     expect(row.props.horizontal).toBeUndefined();
     expect(StyleSheet.flatten(row.props.style).flexWrap).toBe("wrap");
-    for (const s of ["Padel", "Tennis", "Football", "Basketball", "Squash"]) expect(within(row).getByText(s)).toBeTruthy();
-    expect(within(row).getByText("+2 more")).toBeTruthy();
+    for (const s of ["Padel", "Tennis", "Football", "Basketball"]) expect(within(row).getByText(s)).toBeTruthy();
+    expect(within(row).getByText("+3 more")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("home-sports-more"));
-    for (const s of ["Volleyball", "Badminton"]) expect(within(screen.getByTestId("home-sports")).getByText(s)).toBeTruthy();
+    for (const s of ["Squash", "Volleyball", "Badminton"]) expect(within(screen.getByTestId("home-sports")).getByText(s)).toBeTruthy();
     expect(screen.queryByTestId("home-sports-more")).toBeNull();
   });
-  it("six sports or fewer: all shown, no +N chip", async () => {
-    mockDir = [{ next_free_at: new Date(Date.now() + 3600_000).toISOString(), sports: ["padel", "tennis", "football", "basketball", "squash", "volleyball"] }];
+  it("five sports or fewer: all shown, no +N chip", async () => {
+    mockDir = [{ next_free_at: new Date(Date.now() + 3600_000).toISOString(), sports: ["padel", "tennis", "football", "basketball", "squash"] }];
     await show();
-    expect(within(screen.getByTestId("home-sports")).getByText("Volleyball")).toBeTruthy();
+    expect(within(screen.getByTestId("home-sports")).getByText("Squash")).toBeTruthy();
     expect(screen.queryByTestId("home-sports-more")).toBeNull();
   });
   it("the areas are one compact line that opens the area flow", async () => {
@@ -87,5 +87,13 @@ describe("Home (UX 26 Dec)", () => {
     await show();
     expect(screen.getByTestId("home-no-booking")).toBeTruthy();
     expect(screen.queryByText("Find a court")).toBeNull();
+  });
+});
+
+describe("Games board sports (UX 26 Dec)", () => {
+  it("wrap instead of a sideways row; a chosen sport past the first four stays shown", () => {
+    const src = require("fs").readFileSync(require("path").join(__dirname, "../components/game/FindAGameScreen.tsx"), "utf8") as string;
+    expect(src).not.toMatch(/<ScrollView horizontal[^>]*accessibilityLabel=\{tr\("Sport"\)\}/);
+    expect(src).toMatch(/i < SPORTS_FIRST \|\| b\.code === filters\.sport/);
   });
 });

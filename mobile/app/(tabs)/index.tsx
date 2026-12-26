@@ -38,8 +38,8 @@ import { useSportName } from "../../lib/sportNames";
  * are the ones with free courts today, the next booking comes from my_agenda, the games from open_matches().
  * Activity lives in Profile (the unread badge is on the Profile tab).
  */
-/** Home shows the first five sports with free courts today and a "+N" chip for the rest (all in place, wrapping). */
-const SPORTS_FIRST = 5;
+/** Home shows the first four sports with free courts today and a "+N" chip for the rest (all in place, wrapping). */
+const SPORTS_FIRST = 4;
 
 function QuickTile({ icon, title, sub, label, onPress, testID }: { icon: React.ReactNode; title: string; sub?: string; label: string; onPress: () => void; testID: string }) {
   return (

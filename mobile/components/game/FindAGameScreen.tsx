@@ -33,6 +33,9 @@ const WHEN: { key: When; label: string }[] = [
 ];
 
 /** "18:42" in the phone's clock, for "Updated 18:42". */
+/** The board shows "All sports", the first four sports and "+N more" for the rest (UX 26 Dec). */
+const SPORTS_FIRST = 4;
+
 function clock(ms: number): string {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -50,6 +53,7 @@ export default function FindAGame() {
   const [filters, setFilters] = useState<GameFilters>(DEFAULT_FILTERS);
   const boardSports = useSports();   // active sports, alphabetical (admin-managed catalogue)
   const [areaOpen, setAreaOpen] = useState(false);
+  const [allSports, setAllSports] = useState(false);
   const board = useFindGames(filters, { signedIn });
   // Date rollover (12 Dec): "Today" means the Beirut day; at midnight (or on return to the foreground) the board is read
   // again and its day labels are redrawn, so yesterday's "Today" is never left on screen.
@@ -70,13 +74,18 @@ export default function FindAGame() {
     <View style={styles.header}>
       <View style={styles.pad}><ScreenTitle title="Games" action={GAME_WRITES_AVAILABLE ? <PostAction onPress={openPost} /> : undefined} /></View>
       {suspended ? <View style={styles.pad}><GameBanner tone="warn" title={SUSPENDED_TITLE} text={SUSPENDED_TEXT} testID="account-suspended" /></View> : null}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sports} accessibilityLabel={tr("Sport")}>
+      {/* UX 26 Dec: the sports wrap instead of scrolling sideways; past five, "+N more" shows the rest in place (a chosen
+          sport is always shown), so no sport is hidden off the edge of the screen */}
+      <View style={styles.sports} accessibilityLabel={tr("Sport")} testID="games-sports">
         <Chip label="All sports" tone="sport" selected={!filters.sport} onPress={() => set({ sport: null })} />
-        {boardSports.map(({ code: s, name }) => (
+        {(allSports || boardSports.length <= SPORTS_FIRST + 1 ? boardSports : boardSports.filter((b, i) => i < SPORTS_FIRST || b.code === filters.sport)).map(({ code: s, name }) => (
           <Chip key={s} label={name} tone="sport" selected={filters.sport === s} icon={<SportMark sport={s} size={16} />}
                 onPress={() => set({ sport: filters.sport === s ? null : s })} />
         ))}
-      </ScrollView>
+        {!allSports && boardSports.length > SPORTS_FIRST + 1 ? (
+          <Chip label={`+${boardSports.filter((b, i) => i >= SPORTS_FIRST && b.code !== filters.sport).length} more`} onPress={() => setAllSports(true)} testID="games-sports-more" />
+        ) : null}
+      </View>
       <View style={styles.pad}>
         <Segmented options={WHEN} value={filters.when} onChange={(when) => set({ when })} />
       </View>
@@ -109,7 +118,7 @@ export default function FindAGame() {
       ) : null}
     </View>
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [filters, areas.data, levels.data, board.load, board.rows.length, board.updatedAt, online, active, myLevel, levelNote, suspended]);
+  ), [filters, areas.data, levels.data, board.load, board.rows.length, board.updatedAt, online, active, myLevel, levelNote, suspended, allSports, boardSports]);
 
   if (session.status === "signed-out") {
     return (
@@ -214,7 +223,7 @@ const styles = StyleSheet.create({
   header: { gap: space.md, paddingTop: space.sm, paddingBottom: space.md },
   title: { paddingHorizontal: space.xl, textTransform: "uppercase" },
   pad: { paddingHorizontal: space.xl },
-  sports: { gap: space.sm, paddingHorizontal: space.xl, paddingVertical: 2 },
+  sports: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, paddingHorizontal: space.xl, paddingVertical: 2 },
   filterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm, rowGap: space.sm },
   filterChips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, flexShrink: 1 },
   clearRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
