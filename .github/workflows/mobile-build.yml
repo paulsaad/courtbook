@@ -110,7 +110,7 @@ jobs:
   target:
     name: Target check (no secret)
     runs-on: ubuntu-latest
-    needs: database-stage
+    needs: [database-stage, android-lint]   # M3: no target (and so no build) without the release-lint evidence
     permissions:
       contents: read
     steps:
@@ -129,7 +129,7 @@ jobs:
   build:
     name: EAS build
     runs-on: ubuntu-latest
-    needs: [target, android-lint]
+    needs: target
     environment: ${{ (inputs.app == 'staging' || inputs.app == 'closedtest') && 'eas' || 'eas-live' }}
     defaults:
       run:

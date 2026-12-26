@@ -86,9 +86,16 @@ else:
     if any("continue-on-error" in s for s in j["steps"]) or "continue-on-error" in j: errs.append("continue-on-error")
     env = next((s.get("env") or {}) for s in j["steps"] if "android-lint-evidence.sh" in s.get("run", ""))
     if env.get("BUILD_SHA") != "${{ github.sha }}": errs.append("BUILD_SHA is not the build commit")
-needs = B["jobs"]["build"].get("needs"); needs = [needs] if isinstance(needs, str) else needs
-if "android-lint" not in needs: errs.append("the build does not need android-lint")
-if B["jobs"]["build"].get("if"): errs.append("the build job has its own if (could run past a failed need)")
+def needs(j):
+    n = B["jobs"][j].get("needs") or []; return [n] if isinstance(n, str) else n
+def upstream(j, seen=()):
+    out = set()
+    for n in needs(j):
+        if n not in seen: out |= {n} | upstream(n, seen + (j,))
+    return out
+if "android-lint" not in upstream("build"): errs.append("the build does not (transitively) need android-lint")
+for j in {"build"} | upstream("build"):
+    if B["jobs"][j].get("if"): errs.append(f"job {j} has its own if (could run past a failed need)")
 print("; ".join(errs) or "wired"); sys.exit(1 if errs else 0)
 EOF
 }
@@ -97,7 +104,7 @@ wiring $W/mobile-build.yml $W/mobile-android-lint.yml > "$work/out" 2>&1; ok "B1
 neg() { local name=$1 file=$2 from=$3 to=$4; cp $W/mobile-build.yml "$work/b.yml"; cp $W/mobile-android-lint.yml "$work/l.yml"
   python3 -I -c 'import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s, a; open(p,"w").write(s.replace(a,b,1))' "$work/$file" "$from" "$to"
   wiring "$work/b.yml" "$work/l.yml" > "$work/out" 2>&1; ok "$name" 1 $?; }
-neg "B2 control: build no longer needs android-lint"     b.yml 'needs: [target, android-lint]' 'needs: target'
+neg "B2 control: target (so the build) no longer needs android-lint" b.yml 'needs: [database-stage, android-lint]' 'needs: database-stage'
 neg "B3 control: lint path list drops mobile/config"     l.yml '"mobile/config/**", ' ''
 neg "B4 control: lint matrix drops pilot"                l.yml '          - name: pilot' '          - name: pilotx'
 neg "B5 control: evidence step made non-blocking"        b.yml '        run: bash .github/scripts/android-lint-evidence.sh' '        continue-on-error: true
