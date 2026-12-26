@@ -315,12 +315,14 @@ source. A DKIM pass needs `d=` equal to the From domain, and gmail.com is not ou
 code now supports a MatchSlot-domain sender:
 - `MAIL_SMTP_HOST`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASS`, `MAIL_FROM` (and optionally `MAIL_SMTP_PORT`, default 465). The
   intended values are Resend's SMTP (`smtp.resend.com`, 465, user `resend`, a sending-only key for the domain) with
-  `MAIL_FROM=no-reply@mail.matchslot.app`.
-- The verified Resend sending domain is **`mail.matchslot.app`** (Paul, 26 Dec), not the root `matchslot.app`. So:
-  - the From address is `@mail.matchslot.app`;
-  - DKIM is `resend._domainkey.mail.matchslot.app`;
-  - the return path is `send.mail.matchslot.app`.
-  - These are to be read back from Resend's domain page, not assumed.
+  `MAIL_FROM="MatchSlot <noreply@mail.matchslot.app>"` (**noreply**, no hyphen: the address the staging sign-in codes
+  already come from).
+- Already configured and verified (configuration record 3 Dec; not to be redone): Resend domain **`mail.matchslot.app`**
+  (SPF, DKIM, DMARC pass), sender `noreply@mail.matchslot.app` ("MatchSlot Staging"), used by Supabase staging's SMTP.
+  Apple Email Sources registered 3 Dec: `mail.matchslot.app`, `send.mail.matchslot.app` (the return path) and
+  `support@matchslot.app`. AP3 (3 Dec) **passed**: a staging sign-in code to a Hide My Email address reached Paul's
+  real inbox at once, from `noreply@mail.matchslot.app` (envelope `send.mail.matchslot.app` passes SPF; DKIM `d=mail.matchslot.app`).
+  Apple's portal shows an SPF warning for `mail.matchslot.app` itself; delivery works (optional DNS tidy-up, Paul's call).
 - When all four are set, it is used instead of Gmail. Half-set: refused, never mixed.
 - Without them, the existing Gmail sender stays.
 - The relay check always follows the sender actually used.
@@ -328,20 +330,17 @@ code now supports a MatchSlot-domain sender:
 **Owner decision:** use the domain sender for deletion codes. It shares Resend's daily quota with sign-in e-mails,
 which is the open capacity decision.
 
-**Owner steps (relay), before `APPLE_RELAY_SENDERS` is set anywhere:**
-- **R1. Apple Developer** (Account Holder or Admin): Certificates, IDs & Profiles → Services → Sign in with Apple for
-  Email Communication → Configure → Email Sources (+). Register:
-  - (a) the domain `mail.matchslot.app` and the exact `MAIL_FROM` address (`no-reply@mail.matchslot.app`);
-  - (b) Resend's return-path subdomain for that domain (normally `send.mail.matchslot.app`; read it from Resend), and
-    Supabase's sign-in sender address if it differs from (a). Resend's guidance is to register both domains.
-  - `APPLE_RELAY_SENDERS` then lists `no-reply@mail.matchslot.app` (or `@mail.matchslot.app`). A `@matchslot.app` entry does
-    NOT cover the subdomain (tested).
-  - The table must show the SPF check passing for each.
-- **R2. Staging confirmation (Paul's GO; one staging setting):**
-  1. Set the four `MAIL_*` settings and `APPLE_RELAY_SENDERS` (the `MAIL_FROM` address) on staging.
-  2. With a disposable Apple ID using Hide My Email, ask for the deletion code in the staging app. It must arrive in the
-     Apple ID's real inbox within minutes.
-  3. If it bounces or never arrives, remove the setting and check R1.
+**Owner steps (relay).** The Apple registration is already done (3 Dec, above), so R1 is a look, not a change:
+- **R1. Look only:** Apple Developer → Services → Sign in with Apple for Email Communication → the three sources are
+  still listed. `APPLE_RELAY_SENDERS=noreply@mail.matchslot.app` (or `@mail.matchslot.app`). A `@matchslot.app` entry
+  does NOT cover the subdomain (tested). `no-reply@…` would not match either: use the exact address.
+- **R2. Staging (Paul's GO; staging settings, then a website deployment with its own GO):**
+  1. Resend → API keys → a new **sending-only** key for `mail.matchslot.app` (the Supabase one can't be read back),
+     pasted by Paul into Vercel staging as `MAIL_SMTP_PASS`; `MAIL_SMTP_HOST=smtp.resend.com`, `MAIL_SMTP_USER=resend`,
+     `MAIL_FROM` as above, `APPLE_RELAY_SENDERS=noreply@mail.matchslot.app`.
+  2. With a disposable account using Hide My Email, ask for the deletion code. It must arrive in the real inbox within
+     minutes, from `noreply@mail.matchslot.app`.
+  3. If it bounces or never arrives, remove `APPLE_RELAY_SENDERS` (the 24-hour request stays available either way).
 - **R3. Production:** the same setting only after R2 passes, and with the production activation of the Apple steps.
 
 **Apple revocation:** the remaining work is the existing "Production activation" list above:
