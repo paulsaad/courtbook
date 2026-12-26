@@ -61,7 +61,7 @@ describe("boardCard", () => {
   it("uses the shared level helpers for range and fit", () => {
     const c = boardCard({ ...row, my_level: 8 }, now);
     expect(c.level).toBe("Levels 4–6");
-    expect(c.fit).toEqual({ text: "You're Level 8 · above range", tone: "warn" });
+    expect(c.fit).toEqual({ text: "You're Level 8 · above the suggested levels", tone: "warn" });
     expect(boardCard({ ...row, level_min: null, level_max: null }, now).level).toBe("All levels welcome");
   });
 
