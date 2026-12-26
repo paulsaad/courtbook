@@ -13,13 +13,15 @@ import { color, radius, space, TOUCH } from "../lib/theme";
  * state while it is open, otherwise "Become a coach". Hidden while the server has no coaching yet (the read fails).
  * And "My lessons" for any player who has lessons with a coach.
  */
-export function CoachEntry() {
+export function CoachEntry({ workspaceOnly = false }: { workspaceOnly?: boolean } = {}) {
   const session = useSession();
   const uid = session.status === "signed-in" ? session.session.user.id : null;
   const coach = useQuery({ queryKey: ["my-coach", uid ?? ""], enabled: !!uid, retry: false, queryFn: async () => { const r = await readMyCoach(); if (!r.ok) throw new Error(r.text); return r.value; } });
   const app = useQuery({ queryKey: ["coach-application", uid ?? ""], enabled: !!uid, retry: false, queryFn: async () => { const r = await readMyApplication(); if (!r.ok) throw new Error(r.text); return r.value; } });
   if (!uid || coach.isError || app.isError || coach.isPending || app.isPending) return null;
   const approved = !!coach.data && coach.data.status !== "blocked";
+  // UX simplification (26 Dec): Profile itself shows only an approved coach's workspace; the rest is in Club & coaching
+  if (workspaceOnly && !approved) return null;
   const a = app.data;
   const label = approved ? "Coach workspace" : a && a.status !== "withdrawn" ? "Coach application" : "Become a coach";
   const sub = approved ? (coach.data!.listed ? "Today, calendar, clients, money" : "Your listing is paused")
@@ -32,12 +34,14 @@ export function CoachEntry() {
         <View style={{ flex: 1 }}><Text variant="strong">{label}</Text><Text variant="caption">{sub}</Text></View>
         <Icon name="chevronRight" color={color.muted} />
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={tr("My lessons. Lessons a coach added for you")} testID="profile-my-lessons"
-        onPress={() => router.push("/my-lessons")} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>
-        <Icon name="calendar" color={color.cedar} />
-        <View style={{ flex: 1 }}><Text variant="strong">My lessons</Text><Text variant="caption">Lessons a coach added for you</Text></View>
-        <Icon name="chevronRight" color={color.muted} />
-      </Pressable>
+      {workspaceOnly ? null : (
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("My lessons. Lessons a coach added for you")} testID="profile-my-lessons"
+          onPress={() => router.push("/my-lessons")} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>
+          <Icon name="calendar" color={color.cedar} />
+          <View style={{ flex: 1 }}><Text variant="strong">My lessons</Text></View>
+          <Icon name="chevronRight" color={color.muted} />
+        </Pressable>
+      )}
     </View>
   );
 }

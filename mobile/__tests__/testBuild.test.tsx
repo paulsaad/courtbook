@@ -54,9 +54,9 @@ describe("the component preview in each build", () => {
   });
 });
 
-describe("Profile screen source", () => {
+describe("Settings screen source (the test tools moved from Profile, 26 Dec)", () => {
   it("gates the preview link on TEST_BUILD, never on a single channel name", () => {
-    const src: string = require("fs").readFileSync(require("path").join(__dirname, "../app/(tabs)/profile.tsx"), "utf8");
+    const src: string = require("fs").readFileSync(require("path").join(__dirname, "../app/settings.tsx"), "utf8");
     expect(src).toMatch(/\{TEST_BUILD && \(\s*<Pressable[^>]*design-preview-link/);
     expect(src).not.toMatch(/Updates\.channel\s*!==?\s*"production"/);
   });
@@ -101,6 +101,6 @@ describe("fixture-only fault: fail closed, off by default, the old mechanism unr
     const users = ["app", "components", "lib"].flatMap((d) => walk(path.join(__dirname, "..", d)))
       .filter((f) => /answer-lost|request-lost|withReserveFault|withLookupFault/.test(fs.readFileSync(f, "utf8")))
       .map((f) => path.relative(path.join(__dirname, ".."), f)).sort();
-    expect(users).toEqual(["app/(tabs)/profile.tsx", "lib/pendingReservation.ts", "lib/testFaults.ts"]);
+    expect(users).toEqual(["app/settings.tsx", "lib/pendingReservation.ts", "lib/testFaults.ts"]);
   });
 });

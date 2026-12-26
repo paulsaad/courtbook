@@ -84,6 +84,8 @@ export const ROUTE_SEGMENTS = new Set([
   "register-club", "club-applications", "club-info", "prices",
   // 18 Dec: independent coaching (the coach workspace, lessons, clients, a player's lessons)
   "register-coach", "coach-ws", "today", "clients", "coach-lesson", "coach-client", "my-lessons", "lesson-chat",
+  // 26 Dec UX simplification: Profile → Club & coaching ("settings" is already listed, from the club workspace)
+  "club-coaching",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",

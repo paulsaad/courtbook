@@ -100,10 +100,14 @@ describe("A4–A6 club workspace", () => {
 
 describe("A7 Profile account buttons (Edit profile wraps to two lines in Arabic at 384 pt)", () => {
   it("labels centred, button grows with vertical padding (source check)", () => {
+    // 26 Dec UX simplification: Edit profile is the shared Button (centred label, no fixed height: tested above) and
+    // Sign out moved to Settings, also a shared Button
     const src = readFileSync(join(__dirname, "../app/(tabs)/profile.tsx"), "utf8");
-    expect(src).toMatch(/accountButton: \{[^}]*paddingVertical: 6 \}/);
-    expect(src).toMatch(/accountPrimaryText: \{[^}]*textAlign: "center"/);
-    expect(src).toMatch(/accountQuietText: \{[^}]*textAlign: "center"/);
+    expect(src).toMatch(/<Button label=\{missing\.length \? "Add your details" : "Edit profile"\}/);
+    const settings = readFileSync(join(__dirname, "../app/settings.tsx"), "utf8");
+    expect(settings).toMatch(/<Button label=\{busy \? "Signing out…" : "Sign out"\}/);
+    const button = readFileSync(join(__dirname, "../components/Button.tsx"), "utf8");
+    expect(button).not.toMatch(/\bheight: \d/);
   });
 });
 

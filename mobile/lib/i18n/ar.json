@@ -3344,5 +3344,14 @@
  "You're in.": "انضممت.",
  "See you at {0}": "نراك الساعة {0}",
  "Not bookable yet: a start time has no price.": "غير قابل للحجز بعد: أحد أوقات البدء بلا سعر.",
- "selected": "محدد"
+ "selected": "محدد",
+ "Add the sports you play. Optional.": "أضف الرياضات التي تمارسها. اختياري.",
+ "Club & coaching": "الأندية والتدريب",
+ "Club & coaching. Register a club, coach, my lessons": "الأندية والتدريب. سجّل نادياً، درّب، دروسي",
+ "Legal": "الشروط والخصوصية",
+ "Settings": "الإعدادات",
+ "Settings. Account, privacy, sign out, delete account": "الإعدادات. الحساب، الخصوصية، تسجيل الخروج، حذف الحساب",
+ "Sign in to register a club or apply to coach.": "سجّل الدخول لتسجيل نادٍ أو للتقدّم للتدريب.",
+ "Signed in as": "مسجّل الدخول باسم",
+ "your account": "حسابك"
 }

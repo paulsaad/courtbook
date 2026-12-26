@@ -34,6 +34,10 @@ import { CoinsIcon } from "phosphor-react-native/src/icons/Coins";
 import { ShareNetworkIcon } from "phosphor-react-native/src/icons/ShareNetwork";
 import { ListBulletsIcon } from "phosphor-react-native/src/icons/ListBullets";
 import { MapTrifoldIcon } from "phosphor-react-native/src/icons/MapTrifold";
+import { GearSixIcon } from "phosphor-react-native/src/icons/GearSix";
+import { QuestionIcon } from "phosphor-react-native/src/icons/Question";
+import { SlidersHorizontalIcon } from "phosphor-react-native/src/icons/SlidersHorizontal";
+import { ShieldCheckIcon } from "phosphor-react-native/src/icons/ShieldCheck";
 import { color as palette } from "../lib/theme";
 import { isArabic } from "../lib/i18n";
 
@@ -81,6 +85,10 @@ const MAP = {
   share: [ShareNetworkIcon, "regular"],
   list: [ListBulletsIcon, "regular"],
   map: [MapTrifoldIcon, "regular"],
+  settings: [GearSixIcon, "regular"],                   // Profile → Settings (UX 26 Dec)
+  help: [QuestionIcon, "regular"],                      // Help & Feedback
+  filter: [SlidersHorizontalIcon, "regular"],           // filter sheet
+  shield: [ShieldCheckIcon, "regular"],                 // privacy
   // selected tab states: the same icon, fill weight
   homeFill: [HouseIcon, "fill"],
   courtFill: [CourtBasketballIcon, "fill"],

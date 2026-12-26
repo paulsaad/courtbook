@@ -89,6 +89,8 @@ export function Shell() {
               <Stack.Screen name="pay/[id]" options={{ title: "Booking fee" }} />
               <Stack.Screen name="payment-return" options={{ title: "", headerShown: false }} />
               <Stack.Screen name="design-preview" options={{ title: "Component preview" }} />
+              <Stack.Screen name="settings" options={{ title: "Settings" }} />
+              <Stack.Screen name="club-coaching" options={{ title: "Club & coaching" }} />
               <Stack.Screen name="club/[id]" options={{ title: "" }} />
               <Stack.Screen name="games/post" options={{ title: "Post a game" }} />
               <Stack.Screen name="games/edit" options={{ title: "Edit game" }} />
