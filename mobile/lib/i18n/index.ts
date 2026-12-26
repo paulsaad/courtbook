@@ -4,6 +4,7 @@ import { getLocales } from "expo-localization";
 import * as Updates from "expo-updates";
 import { agreeNumbers } from "./numbers";
 import AR from "./ar.json";
+import PLACES from "./ar-places.json";
 
 /**
  * Interface language (Paul, 21 Dec: an Arabic interface is required for the public launch).
@@ -185,7 +186,10 @@ export function makeTranslator(cat: Catalogue) {
   return { translate, word, size: exact.size + patterns.length };
 }
 
-const active = isArabic ? makeTranslator(AR as Catalogue) : null;
+// M4 (26 Dec): place names (governorates, districts, seeded towns; generated from the database seed, shared with the
+// website, which loads this same file) read in Arabic wherever they are drawn on their own or fill a sentence's gap. No
+// key is also an interface key (the website's test checks it); the interface catalogue would win if one were.
+const active = isArabic ? makeTranslator({ ...(PLACES as Catalogue), ...(AR as Catalogue) }) : null;
 
 /** The Arabic for this interface text, or the text itself (English, or no entry yet). */
 export function tr(s: string): string {

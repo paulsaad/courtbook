@@ -156,7 +156,7 @@ describe("gaps translated in turn (app parity, Aux a5f4c1be)", () => {
 
 describe("place names (ar-places.json, from the database seed: governorates, districts, seeded towns)", () => {
   it("whole names only, never a key of the app or website catalogue, every value Arabic", async () => {
-    const places = (await import("./ar-places.json")).default as Record<string, string>;
+    const places = (await import("../../../mobile/lib/i18n/ar-places.json")).default as Record<string, string>;
     const app = (await import("../../../mobile/lib/i18n/ar.json")).default as Record<string, string>;
     const web = (await import("./ar-web.json")).default as Record<string, string>;
     expect(Object.keys(places).length).toBeGreaterThan(2700);

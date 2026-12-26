@@ -200,7 +200,9 @@ export default function Courts() {
   const dayName = days.find((d) => d.key === date);
   const sportLabel = sport ? (catalogue.find((c) => c.code === sport)?.name ?? sport) : "All sports";
   const placeLabel = nearOn ? "Near me" : area ? (area.label ?? area.governorate) : "All Lebanon";
-  const filterSummary = [dayName ? `${dayName.weekday} ${dayName.day}` : date, sportLabel, placeLabel, search ? `“${search}”` : null].filter(Boolean).join(" · ");
+  // M4 (26 Dec): each part translated on its own (the joined line matched no catalogue sentence, so it stayed English in
+  // Arabic: "Today 26 · All sports · All Lebanon"); the search text is what the person typed and is never looked up
+  const filterSummary = [...[dayName ? `${dayName.weekday} ${dayName.day}` : date, sportLabel, placeLabel].map((p) => tr(p)), search ? `“${search}”` : null].filter(Boolean).join(" · ");
 
   return (
     <ScrollView
@@ -236,10 +238,10 @@ export default function Courts() {
           </View>
           <View style={styles.compactRow}>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
-              accessibilityLabel={`Filters: ${filterSummary}. ${filtersOpen ? "Double tap to hide them" : "Double tap to change them"}`}
+              accessibilityLabel={`${tr("Filters")}: ${filterSummary}. ${tr(filtersOpen ? "Double tap to hide them" : "Double tap to change them")}`}
               onPress={() => setFiltersOpen((v) => !v)} style={[styles.compactBtn, filtersOpen && styles.compactBtnOpen]} testID="map-filters-toggle">
               <Icon name="search" size={16} color={color.cedar} />
-              <Text numberOfLines={2} style={{ flex: 1 }} testID="map-filter-summary">{filterSummary}</Text>
+              <Text noTranslate numberOfLines={2} style={{ flex: 1 }} testID="map-filter-summary">{filterSummary}</Text>
               <Text style={{ color: color.cedar, fontWeight: "600" }}>{filtersOpen ? "Done" : "Filters"}</Text>
             </Pressable>
           </View>
