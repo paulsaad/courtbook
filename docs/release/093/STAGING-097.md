@@ -398,11 +398,15 @@ Candidate **frozen at `5c04bff9`** (= `a9737e4b` + A7-1 `fb01444d`, Paul's GO 25
 | Runtime, channel | 0.9.0, staging | 0.9.0, staging |
 | Fingerprint | `308020135a93…` (= local) | `166227eb78b3…` (= local at `2ffa0c8c`) |
 
-- **Checked so far:** this table, read from the EAS API (signed in as Paul), plus each run's green checks:
-  - stage PROVEN;
-  - app calls at 0165;
-  - credentials check: the staging keystore, the ad hoc profile with the iPhone 11.
-- **Not checked yet: the files themselves** (the APK and IPA contents, the APK's signer certificate). This session's network settings refuse `expo.dev` downloads, and the browser can't read the cross-origin file.
-- **Ways to close that gap:**
-  1. Paul allows `expo.dev` for this session (claude.ai Settings → Capabilities), then Aux checks the files.
-  2. Rely on the metadata above plus B1 on the phones (About: version, build, channel, Code: Built-in).
+**File-level check: PASS** (26 Dec, after Paul allowed `expo.dev`, `api.expo.dev` and `wf-artifacts.eascdn.net`).
+
+| Check | Android APK (sha256 `921ab9de…93d3`, 160 MB) | iOS IPA (sha256 `a76ce543…2a8f`, 21.8 MB) |
+|---|---|---|
+| Identity | `app.matchslot.mobile.staging`, versionCode 7, 0.9.0, minSdk 24, target 36 | `app.matchslot.mobile.staging`, build 7, 0.9.0, "MatchSlot Staging", iOS 16.4+ |
+| Signer | APK v2 signature; certificate SHA-256 `1960AE50…FA1C17C7` = the staging keystore (**not** the live `B6:20…DA:ED`) | ad hoc profile, team 28GH75WDR6, 1 device (iPhone 11), expires 2027-11-13, `get-task-allow` false |
+| Updates | runtime 0.9.0, `u.expo.dev/e55084d2…`, header `expo-channel-name: staging`, check on launch ALWAYS | `Expo.plist`: runtime 0.9.0, same URL, channel staging |
+| Database | bundle refers only to `pwznauyioqykdwodwpvx` (staging); no `sk_live_`, no `service_role`, no harness URL | the same |
+| Arabic locale | `resources.arsc` holds no `NSCameraUsageDescription` (the fix in effect) | `ar.lproj/InfoPlist.strings`: both Arabic texts |
+| Permissions / privacy | CAMERA, coarse location, notifications; no `AD_ID`; no media-read permission | camera and location texts; no photo-library text; entitlements: push (production), Sign in with Apple, no associated domains; privacy manifest: no tracking, 14 types as `app.json` (incl. Payment Info, deliberate and tested) |
+
+**Result:** both files are the builds the procedure expects, and they can be installed.
