@@ -17,7 +17,7 @@ jest.mock("expo-router", () => ({ router: { push() {}, replace() {}, back() {}, 
 jest.mock("../../../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me", email: "p@example.com" } } }) }));
 jest.mock("../../../lib/sportNames", () => ({ useSportName: () => (c: string) => c[0].toUpperCase() + c.slice(1) }));
 jest.mock("../../../lib/clubInfo", () => ({ ...jest.requireActual("../../../lib/clubInfo"), useClubInfo: () => mockOk(mockInfo), useClubCovers: () => mockOk(new Map()), useClubLogos: () => mockOk(new Map()) }));
-jest.mock("../../../lib/queries", () => ({ ...jest.requireActual("../../../lib/queries"), useClubDaySlots: () => mockOk(mockSlots), useActiveHold: () => mockOk(null), useClubPayment: () => mockOk({ mode: "pay_at_club" }), useQuote: () => mockOk(30), useTilePrices: () => mockOk(new Map()) }));
+jest.mock("../../../lib/queries", () => ({ ...jest.requireActual("../../../lib/queries"), useClubDaySlots: () => mockOk(mockSlots), useActiveHold: () => mockOk(null), useClubPayment: () => mockOk({ mode: process.env.UX_MODE ?? "at_desk", fee: 1, holdMinutes: 10 }), useQuote: () => mockOk(30), useTilePrices: () => mockOk(new Map()) }));
 jest.mock("../../../lib/myProfile", () => ({ ...jest.requireActual("../../../lib/myProfile"), useMyProfile: () => mockOk({ full_name: "Paul", phone: "+96170000000" }) }));
 jest.mock("../../../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../../../components/game/ClubGames", () => ({ ClubGames: () => null }));
@@ -29,5 +29,5 @@ const tag = process.env.UX_TAG ?? "now", lang = process.env.UX_LANG ?? "en";
 beforeAll(() => { jest.useFakeTimers({ now: NOW, advanceTimers: true }); });
 it("club", async () => {
   const C = require("../../../app/club/[id]").default;
-  await snapshot(`club${mockSEL ? "sel" : ""}${process.env.UX_TAB ?? ""}-${tag}-${lang}`, <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } })}><SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 384, height: 854 }, insets: { top: 24, left: 0, right: 0, bottom: 0 } }}><C /></SafeAreaProvider></QueryClientProvider>, 200);
+  await snapshot(`club${mockSEL ? "sel" : ""}${process.env.UX_TAB ?? ""}${process.env.UX_MODE ?? ""}-${tag}-${lang}`, <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } })}><SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 384, height: 854 }, insets: { top: 24, left: 0, right: 0, bottom: 0 } }}><C /></SafeAreaProvider></QueryClientProvider>, 200);
 });
