@@ -1,6 +1,7 @@
 /** 27 Dec (Main M7 renders): a system dialog's message of several lines is translated line by line in Arabic. */
 import type { Alert } from "react-native";
 jest.mock("expo-secure-store", () => ({ getItem: (k: string) => (k === "matchslot.language.v1" ? "ar" : null), setItem: jest.fn(), getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(async () => {}), deleteItemAsync: jest.fn(async () => {}) }));
+jest.mock("../lib/supabase", () => ({ supabase: {} }));
 jest.mock("expo-updates", () => ({ channel: "staging", reloadAsync: jest.fn() }));
 import { installAlertTranslation } from "../lib/i18n/alert";
 import { priceChangeText, type Quote } from "../lib/quote";
