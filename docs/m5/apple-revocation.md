@@ -313,8 +313,14 @@ revocation (`revocation: "revoked"` from apple-delete), show `APPLE_STOP_USING`.
 **The sender (Aux's finding, adopted).** Apple accepts a relayed message when SPF or DKIM passes for a registered
 source. A DKIM pass needs `d=` equal to the From domain, and gmail.com is not ours to register as a domain. So the
 code now supports a MatchSlot-domain sender:
-- `MAIL_SMTP_HOST`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASS`, `MAIL_FROM` (and optionally `MAIL_SMTP_PORT`, default 465). An
-  example is Resend's SMTP with `MAIL_FROM` on the verified `matchslot.app` domain (SPF + DKIM).
+- `MAIL_SMTP_HOST`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASS`, `MAIL_FROM` (and optionally `MAIL_SMTP_PORT`, default 465). The
+  intended values are Resend's SMTP (`smtp.resend.com`, 465, user `resend`, a sending-only key for the domain) with
+  `MAIL_FROM=no-reply@mail.matchslot.app`.
+- The verified Resend sending domain is **`mail.matchslot.app`** (Paul, 26 Dec), not the root `matchslot.app`. So:
+  - the From address is `@mail.matchslot.app`;
+  - DKIM is `resend._domainkey.mail.matchslot.app`;
+  - the return path is `send.mail.matchslot.app`.
+  - These are to be read back from Resend's domain page, not assumed.
 - When all four are set, it is used instead of Gmail. Half-set: refused, never mixed.
 - Without them, the existing Gmail sender stays.
 - The relay check always follows the sender actually used.
@@ -325,9 +331,11 @@ which is the open capacity decision.
 **Owner steps (relay), before `APPLE_RELAY_SENDERS` is set anywhere:**
 - **R1. Apple Developer** (Account Holder or Admin): Certificates, IDs & Profiles → Services → Sign in with Apple for
   Email Communication → Configure → Email Sources (+). Register:
-  - (a) the domain `matchslot.app` and the exact `MAIL_FROM` address the deletion code is sent from;
-  - (b) the domain Supabase's sign-in e-mails are sent from (Resend), and Resend's return-path subdomain shown in its
-    domain DNS records (Resend's guidance: register both).
+  - (a) the domain `mail.matchslot.app` and the exact `MAIL_FROM` address (`no-reply@mail.matchslot.app`);
+  - (b) Resend's return-path subdomain for that domain (normally `send.mail.matchslot.app`; read it from Resend), and
+    Supabase's sign-in sender address if it differs from (a). Resend's guidance is to register both domains.
+  - `APPLE_RELAY_SENDERS` then lists `no-reply@mail.matchslot.app` (or `@mail.matchslot.app`). A `@matchslot.app` entry does
+    NOT cover the subdomain (tested).
   - The table must show the SPF check passing for each.
 - **R2. Staging confirmation (Paul's GO; one staging setting):**
   1. Set the four `MAIL_*` settings and `APPLE_RELAY_SENDERS` (the `MAIL_FROM` address) on staging.
