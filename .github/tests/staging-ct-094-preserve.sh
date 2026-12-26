@@ -36,7 +36,7 @@ FX=dfx-094-ct.1-g1; TZ=Asia/Beirut
 
 psql -q -d postgres -c "drop database if exists $S with (force)" -c "create database $S template club090" >/dev/null || exit 2
 q "create schema if not exists extensions; alter extension pgcrypto set schema extensions" >/dev/null
-for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql; do
+for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql supabase/migrations/017[0-9]_*.sql; do
   psql -X -q -d $S -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>"$TMP/m.err" || { echo "$f did not apply"; head -3 "$TMP/m.err"; exit 2; }
 done
 q "create schema staging_meta; create table staging_meta.applied (name text primary key, sha text, applied_at timestamptz default now());
