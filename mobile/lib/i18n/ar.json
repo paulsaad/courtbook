@@ -3245,5 +3245,18 @@
  "Cancelled after check-in. The time is free again.": "أُلغي بعد تسجيل الحضور. الوقت متاح مجدداً.",
  "Cancelled after check-in. The time is free again. Owed back to the customer: {0} (the owner hands it back).": "أُلغي بعد تسجيل الحضور. الوقت متاح مجدداً. مستحق الاسترداد للعميل: {0} (يردّه المالك).",
  "Only a manager or the owner can cancel a booking after check-in.": "لا يمكن إلغاء الحجز بعد تسجيل الحضور إلا للمدير أو المالك.",
- "This booking isn't at a club you work at any more.": "لم يعد هذا الحجز في نادٍ تعمل فيه."
+ "This booking isn't at a club you work at any more.": "لم يعد هذا الحجز في نادٍ تعمل فيه.",
+ "Free times today at {0} club": "الأوقات المتاحة اليوم في {0} نادٍ",
+ "Free times today at {0} clubs": "الأوقات المتاحة اليوم في {0} نادٍ",
+ "Free times today at {0}+ clubs": "الأوقات المتاحة اليوم في {0} نادٍ أو أكثر",
+ "Levels {0}–{1}": "المستويات {0}–{1}",
+ "Levels {0}–{1} (approx.)": "المستويات {0}–{1} (تقريباً)",
+ "{0} club isn't on the map yet: listed under the map.": "{0} نادٍ ليس على الخريطة بعد: مدرج تحت الخريطة.",
+ "{0} clubs aren't on the map yet: listed under the map.": "{0} نادٍ ليست على الخريطة بعد: مدرجة تحت الخريطة.",
+ "{0} club isn't on the map yet (no map point):": "{0} نادٍ ليس على الخريطة بعد (بلا نقطة على الخريطة):",
+ "{0} clubs aren't on the map yet (no map point):": "{0} نادٍ ليست على الخريطة بعد (بلا نقطة على الخريطة):",
+ "The club that matches isn't on the map yet: listed under the map.": "النادي المطابق ليس على الخريطة بعد: مدرج تحت الخريطة.",
+ "The {0} clubs that match aren't on the map yet: listed under the map.": "الأندية المطابقة ({0}) ليست على الخريطة بعد: مدرجة تحت الخريطة.",
+ "Double tap to hide them": "انقر مرتين لإخفائها",
+ "Double tap to change them": "انقر مرتين لتغييرها"
 }

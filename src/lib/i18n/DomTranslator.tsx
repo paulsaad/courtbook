@@ -126,7 +126,7 @@ export default function DomTranslator() {
     let observer: MutationObserver | null = null;
     // places: Lebanon's governorates, districts and seeded towns as the database names them in Arabic (name_ar), so a
     // town or area shown on its own reads in Arabic (generated from the seed; see ar-places.json's test)
-    Promise.all([import("../../../mobile/lib/i18n/ar.json"), import("./ar-web.json"), import("./ar-places.json")]).then(([app, web, places]) => {
+    Promise.all([import("../../../mobile/lib/i18n/ar.json"), import("./ar-web.json"), import("../../../mobile/lib/i18n/ar-places.json")]).then(([app, web, places]) => {
       if (!alive) return;
       const t = makeTranslator((web.default ?? web) as Record<string, string>, (app.default ?? app) as Record<string, string>,
         (places.default ?? places) as Record<string, string>);
