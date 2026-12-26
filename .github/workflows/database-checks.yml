@@ -174,11 +174,12 @@ jobs:
           # without 0168 at the start: the notice names the author (E7 inverted), then 0168's one-time update clears it (E9)
           CONTROL=no0168 bash supabase/tests/chat101/chat_deleted_closure.sh
           bash supabase/tests/chat101/rollback_s15.sh
-      - name: Account deletion with lessons at s16 (0170; C0-C5), control no0170, and each file's undo
-        env: { PSQL: "sudo -u postgres psql" }
+      - name: Account deletion with lessons at s16 (0170; D0-D13, R races), control no0170, and each file's undo
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules, REQUIRE_RACE: "1" }
         run: |
+          [ -d /tmp/pgdeps/node_modules/pg ] || (mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
           bash supabase/tests/coaching/closing_cleanup.sh
-          # without 0170: a participant's and a coach's deletion are refused (the defect, inverted inside the suite)
+          # without 0170: participant and coach deletions with upcoming lessons are refused (the defect, inverted inside the suite)
           CONTROL=no0170 bash supabase/tests/coaching/closing_cleanup.sh
           bash supabase/tests/coaching/rollback_s16.sh
       - name: Admin access to players' phone numbers A1-A13 (0164, incl. bypass checks), with controls nolog, nocase, policy and selfstaff
