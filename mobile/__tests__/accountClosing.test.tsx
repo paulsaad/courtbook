@@ -12,7 +12,7 @@ import { Alert } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { supabase } from "../lib/supabase";
 import {
-  closeMyAccount, signOutIfClosed, CLOSE_FAILED, CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE,
+  closeMyAccount, signOutIfClosed, CLOSE_FAILED, CLOSE_UNKNOWN, CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE,
   PROCESSING_PAUSED, REAUTH_TEXT, REAUTH_UNREACHABLE, legacyRequestText, sendReauthCode, verifyAndClose,
   NO_OWN_SESSION, OTHER_ACCOUNT_RESTORED, OTHER_ACCOUNT_SIGNED_OUT, OTHER_ACCOUNT_UNCONFIRMED,
 } from "../lib/accountClosing";
@@ -30,6 +30,8 @@ describe("wording and contract", () => {
     const brand = (x: string) => x.replace(/\b(?:MatchSlot|CourtBook)\b/g, "<product>");
     const flat = brand(WEB_COPY.replace(/"\s*\+\s*"/g, ""));
     for (const t of [CONFIRM_TITLE, CONFIRM_TEXT, CLOSED_TITLE, CLOSED_TEXT]) expect(flat).toContain(brand(t));
+    // Main M5a: CLOSE_UNKNOWN is the website's word for word once dev/117 is in the tree (int needs both together)
+    if (WEB_COPY.includes("CLOSE_UNKNOWN")) expect(flat).toContain(CLOSE_UNKNOWN);
   });
   it("never claims the data has been deleted", () => {
     for (const t of [CONFIRM_TEXT, CLOSED_TITLE, CLOSED_TEXT]) expect(t).not.toMatch(/has been deleted|have been deleted|was deleted|erased/i);
@@ -44,13 +46,19 @@ describe("wording and contract", () => {
     expect(MIGRATION).toContain("grant execute on function cancel_account_deletion() to authenticated");
     const screenSrc = fs.readFileSync(path.join(__dirname, "../components/DeleteAccount.tsx"), "utf8");
     const libSrc = fs.readFileSync(path.join(__dirname, "../lib/accountClosing.ts"), "utf8");
-    expect(screenSrc + libSrc).not.toMatch(/request_account_deletion/);   // cancel stays, for an older app's request
+    // cancel stays, for an older app's request. 26 Dec (Main dev/117 5bad5d77): the one exception is the relay panel's
+    // "Delete my account in 24 hours" (Hide My Email address, sender not registered): the only call, in graceRequest
+    expect(libSrc).not.toMatch(/request_account_deletion/);
+    expect(screenSrc.match(/request_account_deletion/g)).toHaveLength(1);
+    expect(screenSrc).toMatch(/const graceRequest = \(\) => step\(async \(\) => \{\n\s+let data: unknown = null, error: \{ message\?: string \} \| null = null;\n\s+try \{ \(\{ data, error \} = await supabase\.rpc\("request_account_deletion", \{ p_via: "app" \}\)\); \}/);
   });
 });
 
 /** this phone's auth: a session, the confirmed revocation (admin.signOut(jwt, "global")), and the local sign-out */
-function phoneAuth(logoutError: { name?: string; code?: string; status?: number } | null = null) {
+function phoneAuth(logoutError: { name?: string; code?: string; status?: number } | null = null,
+  user: () => Promise<{ data: { user: { id: string } | null }; error: unknown }> = async () => ({ data: { user: { id: "me" } }, error: null })) {
   return {
+    getUser: jest.fn(user),
     getSession: jest.fn(async () => ({ data: { session: { access_token: "this-phone" } }, error: null })),
     admin: { signOut: jest.fn(async () => ({ error: logoutError })) },
     signOut: jest.fn(async () => ({ error: null })),
@@ -107,9 +115,63 @@ describe("closeMyAccount", () => {
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(auth.admin.signOut).not.toHaveBeenCalled();
   });
-  it("a thrown network error is handled the same way", async () => {
+  // A7 (Paul / Main review 26 Dec): "nothing was changed" only when a read shows it; otherwise the outcome is unknown
+  it("offline: the close and the follow-up read both throw → unknown (never 'nothing was changed'), still signed in", async () => {
     const rpc = jest.fn(async () => { throw new TypeError("Network request failed"); });
-    await expect(closeMyAccount(rpc, phoneAuth())).resolves.toEqual({ ok: false, message: CLOSE_FAILED });
+    const auth = phoneAuth();
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("lost answer and a failed status read (error object) → unknown", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : err("Network request failed")));
+    await expect(closeMyAccount(rpc, phoneAuth())).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+  });
+  it("eventual confirmation: the close's answer throws, the read then shows it closed → signed out as deleted", async () => {
+    const rpc = jest.fn(async (fn: string) => { if (fn === "close_my_account") throw new TypeError("Network request failed"); return ok({ status: "closing", closed: true }); });
+    const auth = phoneAuth();
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: true });
+    expect(auth.admin.signOut).toHaveBeenCalledWith("this-phone", "global");
+  });
+  it("CLOSE_UNKNOWN is the website's text (dev/117 01925b5c), never claims deleted or unchanged, says how to find out", () => {
+    expect(CLOSE_UNKNOWN).toBe("We couldn't confirm whether your account was closed. Check your connection, then open this page again. If it was closed, you'll be signed out and told so.");
+    expect(CLOSE_UNKNOWN).not.toMatch(/nothing was changed|deleted|erased/i);   // D5 guard
+  });
+  // Main M5b: a sole owner's close after a lost answer reads 'held': the hand-over must still be shown
+  it("lost answer, the read shows 'held' → closed with the hand-over (handovers 1), signed out", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok({ status: "held", closed: true })));
+    const auth = phoneAuth();
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: true, handovers: 1 });
+    expect(auth.admin.signOut).toHaveBeenCalledWith("this-phone", "global");
+  });
+  // Main M5c: my_account_deletion answers null for a signed-out caller too; trust it only while Auth confirms this account
+  it("lost answer, null read, Auth no longer knows this account → unknown, not 'nothing was changed'", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok(null)));
+    const auth = phoneAuth(null, async () => ({ data: { user: null }, error: { name: "AuthSessionMissingError" } }));
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+  });
+  it("lost answer, null read, Auth check offline → unknown", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok(null)));
+    const auth = phoneAuth(null, async () => { throw new TypeError("Network request failed"); });
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("lost answer, null read, no Auth check available → unknown", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok(null)));
+    const { getUser: _drop, ...auth } = phoneAuth();
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+  });
+  it("lost answer, null read as this account (Auth confirms) → 'nothing was changed'", async () => {
+    const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok(null)));
+    const auth = phoneAuth();
+    await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: false, message: CLOSE_FAILED });
+    expect(auth.getUser).toHaveBeenCalled();
+  });
+  it("a refusal reads nothing back", async () => {
+    const rpc = jest.fn(async (_fn: string, _a: Record<string, unknown>) => err("admin_role"));
+    const auth = phoneAuth();
+    await closeMyAccount(rpc, auth);
+    expect(rpc.mock.calls.map((c) => c[0])).toEqual(["close_my_account"]);
+    expect(auth.getUser).not.toHaveBeenCalled();
   });
 });
 

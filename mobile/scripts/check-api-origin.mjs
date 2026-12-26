@@ -48,6 +48,9 @@ export const ALL_ROUTES = [
     notReady: { 503: "deployed, but payments are off on this deployment (payments_not_configured)" } },
   { feature: "payments", method: "POST", path: "/api/native/pay/status", what: "booking-fee payment status",
     notReady: { 503: "deployed, but payments are off on this deployment (payments_not_configured)" } },
+  // WS9 (24 Dec): the dedicated deletion code (lib/deletionCode.ts), only in a build with EXPO_PUBLIC_DELETION_CODE=1
+  { feature: "deletionCode", method: "POST", path: "/api/account/deletion-code", what: "account deletion code request", notReady: { 503: "deployed but not configured (no key or sender)" } },
+  { feature: "deletionCode", method: "POST", path: "/api/account/close-with-code", what: "account deletion with the deletion code", notReady: { 503: "deployed but not configured" } },
   { feature: "capture", method: "POST", path: "/api/account/apple-token", what: "Sign in with Apple token capture",
     notReady: { 503: "deployed, but capture is off on this deployment (not_configured)" } },
 ];
@@ -62,6 +65,7 @@ export const FEATURES = {
   appleDeletion: { flag: "EXPO_PUBLIC_APPLE_DELETION", platforms: ["ios"] },
   payments: { flag: "EXPO_PUBLIC_FEE_PAYMENTS" },
   capture: { flag: "EXPO_PUBLIC_APPLE_TOKEN_CAPTURE", platforms: ["ios"] },
+  deletionCode: { flag: "EXPO_PUBLIC_DELETION_CODE" },
 };
 
 /** The features on for a build: its environment (EAS environment merged with the profile's env) and platform. */
@@ -163,7 +167,7 @@ async function main() {
   if (platform && platform !== "ios" && platform !== "android") { console.error(`--platform must be ios or android`); process.exit(1); }
   if ((envFile || profile) && !platform) { console.error("--platform is required with --env-file or --profile"); process.exit(1); }
   const on = enabledFeatures(env, platform);
-  for (const [flagArg, name] of [["--payments", "payments"], ["--capture", "capture"], ["--apple-deletion", "appleDeletion"]]) {
+  for (const [flagArg, name] of [["--payments", "payments"], ["--capture", "capture"], ["--apple-deletion", "appleDeletion"], ["--deletion-code", "deletionCode"]]) {
     if (arg(flagArg) === "on") on.add(name);
   }
   console.log(`Features on in this build: ${[...on].sort().join(", ") || "none"} (${platform ?? "any platform"})`);
