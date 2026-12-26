@@ -314,7 +314,7 @@ Candidate **frozen at `5c04bff9`** (= `a9737e4b` + A7-1 `fb01444d`, Paul's GO 25
 **Focused phone acceptance: only what builds 4/5 lack.** About 15 minutes per phone, on the staging app (green "STAGING" mark), signed in with your own staging account.
 | # | Check | Expected | Why this build |
 |---|---|---|---|
-| B1 | Profile → About this app, after opening twice | version 0.9.0, build 6 (Android) / 7 (iOS), **Code: Built-in** | new binary. The staging channel still holds older 0.9.0 updates published for builds 4/5. expo-updates loads a downloaded update only if it is newer than the embedded code, so they must not start. **If About shows Code: Update, stop and report it**: the phone would be running old code on the new binary |
+| B1 | Profile → About this app, after opening twice | version 0.9.0, build **7** (Android: the failed 0515e546 used 6) / **7** (iOS), **Code: Built-in** | new binary. The staging channel still holds older 0.9.0 updates published for builds 4/5. expo-updates loads a downloaded update only if it is newer than the embedded code, so they must not start. **If About shows Code: Update, stop and report it**: the phone would be running old code on the new binary |
 | B2 | Profile → Language → العربية | the whole app turns right-to-left, in Arabic, in the IBM Plex Arabic font; switching back to English works | expo-localization and RTL are new native parts |
 | B3 | In Arabic: Courts → a "(test)" club → a day | dates, times, durations ("1 س 30") and prices ("$15/س") are in Arabic | A10 and date translation |
 | B4 | In Arabic, iPhone: Profile → photo → Take a photo | the camera permission question is in Arabic; the camera opens | iOS Arabic permission texts, camera plugin |
@@ -386,3 +386,23 @@ Candidate **frozen at `5c04bff9`** (= `a9737e4b` + A7-1 `fb01444d`, Paul's GO 25
 7. `GO build staging android <record commit>`, within 24 h of step 4.
 8. Artifact check.
 9. Install the A17 and iPhone 11, then B1–B11.
+
+## 13. Builds done (25 Dec), artifact check
+| | Android | iOS |
+|---|---|---|
+| EAS build | `e69c55fe-6af3-4cbc-a159-ac28de2ad719` (run 51847153076) | `4babbc95-7820-4014-ac07-9ec795c5a3db` (run 51813810918) |
+| Commit | `346b673f` | `2ffa0c8c` |
+| Profile, distribution | staging, INTERNAL | staging, INTERNAL |
+| Identifier | `app.matchslot.mobile.staging` | `app.matchslot.mobile.staging` |
+| Version / build | 0.9.0 / **7** | 0.9.0 / **7** |
+| Runtime, channel | 0.9.0, staging | 0.9.0, staging |
+| Fingerprint | `308020135a93…` (= local) | `166227eb78b3…` (= local at `2ffa0c8c`) |
+
+- **Checked so far:** this table, read from the EAS API (signed in as Paul), plus each run's green checks:
+  - stage PROVEN;
+  - app calls at 0165;
+  - credentials check: the staging keystore, the ad hoc profile with the iPhone 11.
+- **Not checked yet: the files themselves** (the APK and IPA contents, the APK's signer certificate). This session's network settings refuse `expo.dev` downloads, and the browser can't read the cross-origin file.
+- **Ways to close that gap:**
+  1. Paul allows `expo.dev` for this session (claude.ai Settings → Capabilities), then Aux checks the files.
+  2. Rely on the metadata above plus B1 on the phones (About: version, build, channel, Code: Built-in).
