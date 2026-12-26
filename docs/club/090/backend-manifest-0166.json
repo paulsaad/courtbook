@@ -1,0 +1,34 @@
+{
+  "_what": "Stage s15 after stage s14 (0165, backend-manifest-0163.json) (Main, 26 Dec; DEVELOPMENT, prepared, nothing applied). Paul, 26 Dec: no unnecessary exposure of deleted-message authors during the external campaign. 0166 (draft 0171) conversation_messages returns a deleted message's author (id and name) only to the author; 0167 (draft 0174) the same for the older match_messages_list, and the table's read policy hides a deleted row from everyone but its author; 0168 (draft 0176) when a message is deleted, that game's chat notices naming its author lose the name (actor_id null, 'New message in your game'), and once, at apply, the notices already written for messages deleted before. No new function, no grant change (332 client functions), same result shapes: c6.1 (1fd2cae6) and the staging website need no change. Applied on staging one file at a time, each with its own phrase, byte for byte this manifest at the reviewed commit, after a verified backup at 0165, read-only preflight before and postcheck after. Undo per file in supabase/rollback/0166-0168_down.sql (reviewed, tested by rollback_s15.sh; staging-db runs no undo by itself).",
+  "base": "0165",
+  "files": [
+    {
+      "migration": "supabase/migrations/0166_chat_deleted_author.sql",
+      "sha256": "a12cba7d985b4cf1e04300543a1148e67f8f8b8acd55165081500cb3ed5d6708",
+      "preflight": "supabase/live/c090_0166_preflight.sql",
+      "postcheck": "supabase/live/c090_0166_postcheck.sql",
+      "authorize": "apply 0166 deleted message author on staging",
+      "rollback": "supabase/rollback/0166_down.sql"
+    },
+    {
+      "migration": "supabase/migrations/0167_chat_deleted_direct_reads.sql",
+      "sha256": "e4a9d6cd00fe35e17ca3823bb42f6dc19605c108e1edf2458c17b70e4d2a0b54",
+      "preflight": "supabase/live/c090_0167_preflight.sql",
+      "postcheck": "supabase/live/c090_0167_postcheck.sql",
+      "authorize": "apply 0167 deleted message direct reads on staging",
+      "rollback": "supabase/rollback/0167_down.sql"
+    },
+    {
+      "migration": "supabase/migrations/0168_chat_deleted_notices.sql",
+      "sha256": "5ae08d6f2f0d71ecf95023cff9329a67c1cb288cfc0309601bcd33ac25655c29",
+      "preflight": "supabase/live/c090_0168_preflight.sql",
+      "postcheck": "supabase/live/c090_0168_postcheck.sql",
+      "authorize": "apply 0168 deleted message notices on staging",
+      "rollback": "supabase/rollback/0168_down.sql"
+    }
+  ],
+  "schema": {
+    "before": "31b13cd56e6efdff22d4b14048e08498",
+    "after_local_build": "6a47b3cae1fe08caafe24e3e51d1d018"
+  }
+}

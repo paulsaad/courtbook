@@ -15,7 +15,7 @@ q -d $DB -c "alter table auth.users add column if not exists email text" >/dev/n
 # this loop applied every migration (0136-0153 included) and then looked for the removed drafts, so the build failed.
 # Every file in the folder except the reviewed stage files (backend-manifest-090.json: 0136-0149; backend-manifest-0150:
 # 0150-0153), which come below in their stage's order: an unexpected extra file is still applied (and changes the schema).
-STAGE_FILES=$(python3 -c 'import json; print(" ".join(f["migration"] for m in ("docs/club/090/backend-manifest-090.json", "docs/club/090/backend-manifest-0150.json", "docs/club/090/backend-manifest-0154.json", "docs/club/090/backend-manifest-0156.json", "docs/club/090/backend-manifest-0159.json", "docs/club/090/backend-manifest-0162.json", "docs/club/090/backend-manifest-0163.json") for f in json.load(open(m))["files"]))')
+STAGE_FILES=$(python3 -c 'import json; print(" ".join(f["migration"] for m in ("docs/club/090/backend-manifest-090.json", "docs/club/090/backend-manifest-0150.json", "docs/club/090/backend-manifest-0154.json", "docs/club/090/backend-manifest-0156.json", "docs/club/090/backend-manifest-0159.json", "docs/club/090/backend-manifest-0162.json", "docs/club/090/backend-manifest-0163.json", "docs/club/090/backend-manifest-0166.json") for f in json.load(open(m))["files"]))')
 for f in supabase/migrations/*.sql; do case " $STAGE_FILES " in *" $f "*) continue;; esac
   q -d $DB -1 -f "$f" >/dev/null 2>&1 || { echo "migration failed: $f"; exit 1; }; done
 . supabase/tests/club090/draft_map.sh
