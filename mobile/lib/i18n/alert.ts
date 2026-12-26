@@ -14,8 +14,11 @@ export function installAlertTranslation(alert: { alert: typeof Alert.alert } = A
   installed = true;
   const original = alert.alert.bind(alert);
   if (alert === Alert) untouched = original;
+  // a message of several lines (the price-change question: what changed, the breakdown, "Nothing has been booked yet.")
+  // is translated line by line; as one text it matched no entry and stayed English (27 Dec, Main M7 renders)
+  const lines = (m: string) => (m.includes("\n") && tr(m) === m ? m.split("\n").map((l) => (l ? tr(l) : l)).join("\n") : tr(m));
   alert.alert = (title, message, buttons, options) =>
-    original(tr(title ?? ""), message == null ? message : tr(message),
+    original(tr(title ?? ""), message == null ? message : lines(message),
       buttons?.map((b: AlertButton) => (b.text ? { ...b, text: tr(b.text) } : b)), options);
   return true;
 }
