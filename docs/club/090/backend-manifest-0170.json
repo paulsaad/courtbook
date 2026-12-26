@@ -1,0 +1,26 @@
+{
+  "_what": "Stage s16 after stage s15 (0169, backend-manifest-0166.json) (Main, 26 Dec; DEVELOPMENT, prepared, nothing applied). DEFECT FIX found in Paul's M5 review: since 0160 an account that is in an upcoming lesson, coaches one, could not be deleted at all (close_my_account and request_account_deletion, the Apple Hide My Email fallback, both rolled back: the coaching clean-up's notices were refused by the account's own closed-account lockout). 0170: the lockout lets through writes made by the account's own closing clean-up only (transaction-local mark set and cleared around coaching_withdraw and lesson_requests_close); every other write by a locked account is refused as before; the same clean-up runs at the same moment with the same notices. 0171: the stage's final hardening in 0165/0169's form (3 trigger functions revoked, the mark checked, the same 332 client functions). No client function, grant or result shape changes: c6.1, build 7, the UX update and the website need no change. Applied on staging one file at a time, each with its own phrase, byte for byte this manifest at the reviewed commit, after a verified backup at 0169, read-only preflight before and postcheck after. Undo per file in supabase/rollback/0170-0171_down.sql (tested by rollback_s16.sh; 0170's brings the defect back).",
+  "base": "0169",
+  "files": [
+    {
+      "migration": "supabase/migrations/0170_closing_cleanup_writes.sql",
+      "sha256": "20843846ecdee4ebfc592d931981f10a3ae53f83d6ade4820c5d67f34838523e",
+      "preflight": "supabase/live/c090_0170_preflight.sql",
+      "postcheck": "supabase/live/c090_0170_postcheck.sql",
+      "authorize": "apply 0170 closing clean-up writes on staging",
+      "rollback": "supabase/rollback/0170_down.sql"
+    },
+    {
+      "migration": "supabase/migrations/0171_s16_internal_helper_grants.sql",
+      "sha256": "b158889f583a3fad06593471ede6817b394229d2f4ed43f1872e0394ca32b93e",
+      "preflight": "supabase/live/c090_0171_preflight.sql",
+      "postcheck": "supabase/live/c090_0171_postcheck.sql",
+      "authorize": "apply 0171 s16 final hardening on staging",
+      "rollback": "supabase/rollback/0171_down.sql"
+    }
+  ],
+  "schema": {
+    "before": "6a47b3cae1fe08caafe24e3e51d1d018",
+    "after_local_build": "d8ada0b00db86b8eaa1cb5716b55e52a"
+  }
+}
