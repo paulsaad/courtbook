@@ -17,6 +17,7 @@ import { ScreenTitle } from "../../components/ScreenTitle";
 import { Segmented } from "../../components/Segmented";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
+import { Icon } from "../../components/Icon";
 import { color, elevation, font, radius, space } from "../../lib/theme";
 
 type View_ = "upcoming" | "past";
@@ -55,7 +56,7 @@ export default function Bookings() {
   const [filter, setFilter] = useState<Filter>("all");
 
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
-  if (!signedIn) return <SignInPrompt title="Your bookings live here" body="Sign in to see your courts and the games you've joined." />;
+  if (!signedIn) return <SignInPrompt title="Bookings" body="Sign in to see your courts and games." />;
   // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
   if (q.isPending && q.fetchStatus === "paused") return <Empty title="You're offline" body="Connect to the internet to see your bookings." />;
   if (q.isPending) return <Loading label="Loading your bookings" />;
@@ -79,19 +80,25 @@ export default function Bookings() {
       <PendingReservationBanner />
       <ProposalsBanner />
       <Segmented options={[{ key: "upcoming", label: "Upcoming" }, { key: "past", label: "Past and cancelled" }]} value={view} onChange={setView} />
-      <View style={styles.filters} accessibilityRole="radiogroup" accessibilityLabel={tr("Show")}>
-        {([["all", "All"], ["booking", "Courts"], ["match", "Games"]] as const).map(([k, label]) => (
-          <Chip key={k} label={label} role="radio" selected={filter === k} onPress={() => setFilter(k)} testID={`filter-${k}`} />
-        ))}
+      <View style={styles.filters}>
+        <View style={styles.filters} accessibilityRole="radiogroup" accessibilityLabel={tr("Show")}>
+          {([["all", "All"], ["booking", "Courts"], ["match", "Games"]] as const).map(([k, label]) => (
+            <Chip key={k} label={label} role="radio" selected={filter === k} onPress={() => setFilter(k)} testID={`filter-${k}`} />
+          ))}
+        </View>
+        {/* UX 26 Dec: Lessons beside the filters. Lessons keep their own screen (/my-lessons, with their history): this
+            opens it, so they are found with the rest of the player's activity without new server work */}
+        <Chip label="Lessons" icon={<Icon name="coach" size={16} color={color.cedarDeep} />} onPress={() => router.push("/my-lessons")} testID="bookings-lessons" />
       </View>
       {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {shown.length === 0 ? (
         view === "upcoming" ? (
+          // UX 26 Dec: an icon, one heading, one action; no paragraph repeating the title
           filter === "match"
-            ? <Empty title="No games coming up" body="Games you organise or join show up here." action="Find a game" onAction={() => router.navigate("/games")} />
-            : <Empty title={`No upcoming ${what}`} body="Courts you reserve and games you join show up here." action="Find a court" onAction={() => router.navigate("/courts")} />
+            ? <Empty icon="players" title="No games coming up" action="Find a game" onAction={() => router.navigate("/games")} />
+            : <Empty icon="calendar" title={`No upcoming ${what}`} action="Find a court" onAction={() => router.navigate("/courts")} />
         ) : (
-          <Empty title={`No past ${what}`} body="Finished and cancelled ones show up here." />
+          <Empty icon="calendar" title={`No past ${what}`} />
         )
       ) : view === "upcoming" ? (
         <>
@@ -105,7 +112,6 @@ export default function Bookings() {
         </>
       ) : (
         <View style={styles.group}>
-          <Text variant="eyebrow">Most recent first</Text>
           {shown.map((r) => <Row key={`${r.kind}-${r.id}`} r={r} past />)}
         </View>
       )}

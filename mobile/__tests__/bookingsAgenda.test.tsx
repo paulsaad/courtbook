@@ -61,7 +61,7 @@ it("Past and cancelled: the cancelled booking, most recent first", async () => {
   await show();
   await act(async () => { fireEvent.press(screen.getByText("Past and cancelled")); });
   expect(screen.getByText("Cancelled")).toBeTruthy();
-  expect(screen.getByText("Most recent first")).toBeTruthy();
+  // UX 26 Dec: the "Most recent first" label went (the order is unchanged: newest first)
   expect(screen.queryByText("Confirmed")).toBeNull();
 });
 
@@ -93,4 +93,21 @@ it("courtLine: payment words come from the booking's own record (never the club'
   expect(courtLine(r, t({ cutoffHours: 48 }), now)).toBe("Pay $30 at the club · inside the cancellation cutoff");
   expect(courtLine(r, t({ cutoffHours: 48, pay: "fee_only" }), now)).toBe("Pay $30 at the club · inside the court's cancellation cutoff · booking fee not refunded if you cancel");
   expect(courtLine(r, undefined, now)).toBeNull();
+});
+
+describe("UX 26 Dec: lessons and empty states", () => {
+  it("My lessons is one row on Bookings, opening the existing lessons screen", async () => {
+    const { router } = jest.requireMock("expo-router") as { router: { push: jest.Mock } };
+    router.push.mockClear();
+    await show();
+    await act(async () => { fireEvent.press(screen.getByTestId("bookings-lessons")); });
+    expect(router.push).toHaveBeenCalledWith("/my-lessons");
+  });
+  it("nothing upcoming: one heading and one action, no paragraph repeating it", async () => {
+    mockRows.length = 0;
+    await show();
+    expect(screen.getByText("No upcoming bookings or games")).toBeTruthy();
+    expect(screen.getByText("Find a court")).toBeTruthy();
+    expect(screen.queryByText(/show up here/)).toBeNull();
+  });
 });
