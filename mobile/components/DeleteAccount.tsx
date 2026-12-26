@@ -49,6 +49,9 @@ export function DeleteAccount() {
   // E1 (on by default since 16 Dec; EXPO_PUBLIC_APPLE_DELETION=0 turns it off): Apple-linked accounts confirm with Apple; the email code is
   // the fallback, and then the same server call. Off: everything below works exactly as before.
   const [appleOn, setAppleOn] = useState(false);
+  // Apple 5.1.1(v): an Apple-linked account closed WITHOUT a confirmed revocation (the deletion code on Android, or on
+  // iOS when Apple's sheet could not be used, and no stored token revoked) is told how to remove the app from its Apple ID
+  const [appleLinked, setAppleLinked] = useState(false);
   const [fallbackIntent, setFallbackIntent] = useState<string | null>(null);
   const [codeSent, setCodeSent] = useState(false);          // E7: false when the email code could not be sent
   const [usePassword, setUsePassword] = useState(false);   // E7: the reviewer account confirms with its password
@@ -59,6 +62,9 @@ export function DeleteAccount() {
   useEffect(() => {
     let live = true;
     supabase.rpc("my_account_deletion").then(({ data, error }) => { if (live) setMine(error ? undefined : ((data as Mine) ?? null)); });
+    Promise.resolve().then(() => supabase.auth.getUser()).then(({ data }) => {
+      if (live) setAppleLinked(!!data?.user?.identities?.some((i: { provider?: string }) => i.provider === "apple"));
+    }).catch(() => undefined);
     // on iOS unless the kill switch is set ("0"): then this screen makes exactly the calls it made before E1
     if (process.env.EXPO_PUBLIC_APPLE_DELETION !== "0" && Platform.OS === "ios") {
       Promise.resolve().then(() => supabase.auth.getUser()).then(({ data }) => {   // never throws into the render
@@ -115,7 +121,7 @@ export function DeleteAccount() {
       setCodeStep(null);
       if (who && await forgetAccountOnPhone(who)) await clearClosing(who);
       try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the server already banned and revoked */ }
-      Alert.alert(CLOSED_TITLE, o.handovers ? `${CLOSED_TEXT}\n\n${HANDOVER_TEXT}` : CLOSED_TEXT);
+      Alert.alert(CLOSED_TITLE, [CLOSED_TEXT, o.handovers ? HANDOVER_TEXT : null, appleLinked && !o.appleRevoked ? REVOCATION_NOTE : null].filter(Boolean).join("\n\n"));
       return;
     }
     if (o.kind === "refused") { if (who) await clearClosing(who); return; }   // nothing changed; the step shows why
