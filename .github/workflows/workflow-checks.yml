@@ -75,6 +75,8 @@ jobs:
         run: node --test .github/tests/stage-attestation-check.test.mjs
       - name: Build safeguards (WS9) - one build per signing identity and platform; the Play upload key pinned (controls)
         run: python3 .github/tests/build-safeguards.py
+      - name: A paid Android build needs release-lint evidence for its commit (M3, 26 Dec)
+        run: bash .github/tests/android-lint-evidence.sh
       - name: checks_only never writes to EAS (static check of mobile-build.yml and the scripts it calls)
         run: python3 .github/tests/checks-only.py
       - name: Numbered database changes are enforced on the build and update paths (5 negative controls)
