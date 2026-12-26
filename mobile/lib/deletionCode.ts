@@ -95,7 +95,7 @@ export type RequestOutcome =
   | { kind: "refused"; message: string; retry: boolean };
 
 export type CloseOutcome =
-  | { kind: "closed"; already: boolean; handovers: number; appleRevoked: boolean }
+  | { kind: "closed"; already: boolean; handovers: number; appleRevoked: boolean; appleLinked?: boolean }
   | { kind: "wrong"; message: string; left: number | null }
   | { kind: "need_new_code"; message: string }     // expired, locked, used, no code: only a new code helps
   | { kind: "refused"; message: string }            // nothing changed
@@ -127,6 +127,9 @@ export async function requestDeletionCode(d: CodeDeps, forUser: string, live: ()
   if (r.status === 200) return { kind: "sent", ...timing(r.body, d.now?.() ?? Date.now()) };
   if (r.status === 404 || r.status === 405) return { kind: "not_supported" };
   if (r.status === 401) return { kind: "refused", message: DELETION_CODE_TEXT.signedOut, retry: false };
+  // Main dev/117 (26 Dec): an address at Apple's private relay while our sender is not yet registered with Apple gets no
+  // code (it would never arrive): the server says relay_not_ready, and the app takes the existing request flow instead
+  if (r.status === 409 && reason === "relay_not_ready") return { kind: "not_supported" };
   if (r.status === 409) return { kind: "refused", message: DELETION_CODE_TEXT.alreadyClosing, retry: false };
   if (r.status === 422) return { kind: "refused", message: DELETION_CODE_TEXT.noEmail, retry: false };
   if (r.status === 429) {
@@ -152,10 +155,11 @@ export async function closeWithCode(d: CodeDeps, forUser: string, typed: string,
   if (!s) return live() ? { kind: "refused", message: DELETION_CODE_TEXT.signedOut } : { kind: "aborted" };
   const r = await d.post(DELETION_CODE_ROUTES.close, s.token, { code }).catch(() => null);
   if (!r) return { kind: "unknown", message: DELETION_CODE_TEXT.unknown };   // even if the step was left: the outcome matters
-  const b = (r.body ?? {}) as { closed?: unknown; already?: unknown; handovers?: unknown; appleRevoked?: unknown; left?: unknown };
+  const b = (r.body ?? {}) as { closed?: unknown; already?: unknown; handovers?: unknown; appleRevoked?: unknown; appleLinked?: unknown; left?: unknown };
   const reason = reasonOf(r.body);
   if (r.status === 200) {
-    if (b.closed === true) return { kind: "closed", already: b.already === true, handovers: typeof b.handovers === "number" ? b.handovers : 0, appleRevoked: b.appleRevoked === true };
+    if (b.closed === true) return { kind: "closed", already: b.already === true, handovers: typeof b.handovers === "number" ? b.handovers : 0, appleRevoked: b.appleRevoked === true,
+      ...(typeof b.appleLinked === "boolean" ? { appleLinked: b.appleLinked } : {}) };
     return { kind: "unknown", message: DELETION_CODE_TEXT.unknown };
   }
   if (r.status === 422) {
