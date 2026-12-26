@@ -20,6 +20,7 @@ import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
 import { accountStatus, CLOSE_MESSAGES } from "../lib/accountClosing";
+import { GRACE_UNKNOWN } from "../lib/deletionCode";
 import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
 import { DeletionCodeStep } from "./DeletionCodeStep";
@@ -178,8 +179,21 @@ export function DeleteAccount() {
     await done(await closeMyAccount(rpc, supabase.auth));
   });
   const graceRequest = () => step(async () => {
-    const { data, error } = await supabase.rpc("request_account_deletion", { p_via: "app" });
-    if (error) { setProblem(CLOSE_MESSAGES[error.message] ?? CLOSE_FAILED); return; }
+    let data: unknown = null, error: { message?: string } | null = null;
+    try { ({ data, error } = await supabase.rpc("request_account_deletion", { p_via: "app" })); } catch { error = { message: "network" }; }
+    if (error) {
+      const refused = CLOSE_MESSAGES[error.message ?? ""];
+      if (refused) { setProblem(refused); return; }
+      // Main's review (26 Dec): never suggest a request that wasn't made, nor deny one that was. The answer may have been
+      // lost after the request committed: read the account's state; only a recorded request shows as requested.
+      try {
+        const s = await supabase.rpc("my_account_deletion");
+        const st = (s.data ?? null) as { status?: string; requested_at?: string } | null;
+        if (!s.error && st?.status === "requested") { setRelay(false); setGraceAsk(false); setRequestedHere(true); setMine(st); return; }
+        if (!s.error) { setProblem(CLOSE_FAILED); return; }   // read and no request: nothing was changed
+      } catch { /* offline */ }
+      setProblem(GRACE_UNKNOWN); return;   // can't tell: say so, and how to check
+    }
     setRelay(false); setGraceAsk(false); setRequestedHere(true);
     const d = (data ?? {}) as { status?: string; requested_at?: string };
     setMine({ status: d.status ?? "requested", requested_at: d.requested_at });

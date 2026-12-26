@@ -212,5 +212,7 @@ export const GRACE_BUTTON = "Delete my account after 24 hours…";
 export const GRACE_CONFIRM_TITLE = "Delete your account after 24 hours?";
 export const GRACE_CONFIRM_LEAD = "Your account is locked straight away: you can't make bookings, join games or send messages. Its deletion is scheduled for 24 hours from now and can take longer to complete. Until it is processed, you can cancel the request with \"Keep my account\". Once it is processed, it can't be undone.";
 export const GRACE_CONFIRM_TEXT = GRACE_CONFIRM_LEAD + " " + CONFIRM_EFFECTS;   // the website's GRACE_CONFIRM_TEXT, whole
+/** The 24-hour request's answer was lost and the state can't be read: neither "requested" nor "nothing changed". */
+export const GRACE_UNKNOWN = "We couldn't confirm your request. Check your connection, then open this page again to see whether your account is locked.";
 export const GRACE_CONFIRM_BUTTON = "Lock my account and request deletion";
 export const TRY_CODE_BUTTON = "Send a sign-in code";

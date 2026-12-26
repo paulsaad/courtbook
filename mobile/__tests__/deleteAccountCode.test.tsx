@@ -208,6 +208,42 @@ describe("Main dev/117 contract (26 Dec): server appleLinked, relay_not_ready", 
     expect(screen.getByText(ac.CONFIRM_EFFECTS)).toBeTruthy();
     expect(screen.getByText(dc.GRACE_CONFIRM_BUTTON)).toBeTruthy();
   });
+  describe("Main's review 26 Dec: a failed 24-hour request never claims more than the database recorded", () => {
+    const fail = (stateAfter: "requested" | "none" | "unreadable") => rpc.mockImplementation(async (fn: string) => {
+      order.push(`rpc ${fn}`);
+      if (fn === "request_account_deletion") return { data: null, error: { message: "account_closed" } };
+      if (fn === "my_account_deletion") {
+        const n = order.filter((o) => o === "rpc my_account_deletion").length;
+        if (n === 1) return ok(null);   // the screen's first read
+        return stateAfter === "requested" ? ok({ status: "requested", requested_at: "2026-12-26T10:00:00Z" })
+          : stateAfter === "none" ? ok(null) : { data: null, error: { message: "network" } };
+      }
+      return ok(null);
+    });
+    const open24 = async () => {
+      mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
+      await confirm();
+      await fireEvent.press(await screen.findByTestId("delete-account-relay-24h"));
+      await fireEvent.press(await screen.findByTestId("delete-account-grace-confirm"));
+    };
+    it("nothing recorded: 'nothing was changed', still on the confirmation", async () => {
+      fail("none"); await open24();
+      const { CLOSE_FAILED } = jest.requireActual("../lib/accountClosing");
+      expect(await screen.findByText(CLOSE_FAILED)).toBeTruthy();
+      expect(screen.getByTestId("delete-account-grace")).toBeTruthy();
+      expect(screen.queryByTestId("delete-account-keep")).toBeNull();
+    });
+    it("the request was recorded although its answer failed: the requested state, as the database says", async () => {
+      fail("requested"); await open24();
+      expect(await screen.findByTestId("delete-account-keep")).toBeTruthy();
+    });
+    it("can't read the state: neither 'requested' nor 'nothing changed'", async () => {
+      fail("unreadable"); await open24();
+      const { GRACE_UNKNOWN } = jest.requireActual("../lib/deletionCode");
+      expect(await screen.findByText(GRACE_UNKNOWN)).toBeTruthy();
+      expect(screen.queryByTestId("delete-account-keep")).toBeNull();
+    });
+  });
   it("'Keep my account' on the 24-hour confirmation requests nothing and closes nothing", async () => {
     mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
     await confirm();

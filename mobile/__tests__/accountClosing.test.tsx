@@ -48,7 +48,7 @@ describe("wording and contract", () => {
     // "Delete my account in 24 hours" (Hide My Email address, sender not registered): the only call, in graceRequest
     expect(libSrc).not.toMatch(/request_account_deletion/);
     expect(screenSrc.match(/request_account_deletion/g)).toHaveLength(1);
-    expect(screenSrc).toMatch(/const graceRequest = \(\) => step\(async \(\) => \{\n\s+const \{ data, error \} = await supabase\.rpc\("request_account_deletion", \{ p_via: "app" \}\);/);
+    expect(screenSrc).toMatch(/const graceRequest = \(\) => step\(async \(\) => \{\n\s+let data: unknown = null, error: \{ message\?: string \} \| null = null;\n\s+try \{ \(\{ data, error \} = await supabase\.rpc\("request_account_deletion", \{ p_via: "app" \}\)\); \}/);
   });
 });
 
