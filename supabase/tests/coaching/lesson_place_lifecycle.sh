@@ -9,13 +9,14 @@
 #   L5  the same: a participant can still leave it (in -> left, row kept)
 #   L9  approval removed AFTER a lesson was created: the lesson is kept; a participant can leave; the coach can change
 #       its time (the place is not set again) and can cancel it; history kept
-#   L8a race, proven by lib/lockstep.mjs: the removal is in flight (decide_coach_club holds the approval row) when the
-#       coach accepts a request there: the accept WAITS, then is refused
-#   L8b race: the coach's create_lesson is in flight when the removal arrives: the removal WAITS, then succeeds, and the
-#       lesson created first is kept (an existing lesson)
-# Without DRAFT0175=1, the cases 0175 closes (L1, L2, L3, L7, L8a) print FINDING lines (today's behaviour) and only
-# the preservation cases (L4, L5, L6, L9, L8b) are judged. With DRAFT0175=1, every case is judged.
-#   PSQL="sudo -u postgres psql" [DRAFT0175=1] bash supabase/tests/coaching/lesson_place_lifecycle.sh
+#   L8  races, proven by lib/lockstep.mjs, for create_lesson, the accept of a request and update_lesson moving a lesson,
+#       each in both orders: removal first -> the lesson call waits, then is refused; lesson first -> the removal waits,
+#       then succeeds, the lesson is kept. CONTROL=nolock (with DRAFT0175=1): 0175 without FOR SHARE -> a lesson-first
+#       removal no longer waits, so the lock is what orders them
+# Without DRAFT0175=1, the cases 0175 closes (L1, L2, L3, L7, removal-first races) print FINDING lines (today's
+# behaviour) and only the preservation cases (L4, L5, L6, L9, lesson-first races) are judged. With DRAFT0175=1, every
+# case is judged.
+#   PSQL="sudo -u postgres psql" [DRAFT0175=1 [CONTROL=nolock]] bash supabase/tests/coaching/lesson_place_lifecycle.sh
 # Lessons have no court (place_club_id only); a court is reached only through an optional booking with its own rules.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -24,6 +25,9 @@ $PSQL -X -q -d postgres -c "drop database if exists $T with (force)" -c "create 
 [ -n "${KEEP:-}" ] || trap '$PSQL -X -q -d postgres -c "drop database if exists $T with (force)" >/dev/null 2>&1' EXIT
 $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -c "create schema if not exists extensions; alter extension pgcrypto set schema extensions" >/dev/null || exit 2
 EXTRA=""; [ -n "${DRAFT0175:-}" ] && EXTRA=supabase/drafts/101-coaching-place/0175_lesson_place_coach_approved.sql
+if [ "${CONTROL:-}" = nolock ]; then   # the same draft without its FOR SHARE (control only)
+  sed 's/ for share)/)/' "$EXTRA" > /tmp/lplife_nolock.sql; grep -q 'for share' /tmp/lplife_nolock.sql && { echo "control edit failed"; exit 2; }; EXTRA=/tmp/lplife_nolock.sql
+fi
 for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-5]_*.sql supabase/drafts/101-coaching-place/0173_lesson_place_active.sql $EXTRA; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/lplife.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/lplife.err; exit 2; }
 done
@@ -102,23 +106,43 @@ ok "L9 approval removed after creation: lesson kept, participant leaves, time ch
   "$( isid "$G9" && [ "$ST9" = removed ] && [ "$KEPT" = "scheduled|true" ] && [ "$LS9" = left ] && [ "$T9" = t ] && [ "$S9" = "cancelled|true" ] && echo yes)" \
   "$G9 | $ST9 | $KEPT | leave $LS9 | time $T9 ($U9) | $S9 ($C9)"
 
-# L8a: removal in flight, accept waits, then refused
-reapprove "$K2"
-R8=$(req "$P2" "$(at 10 '09:00')" "$K2"); isid "$R8" || echo "info L8a request fixture: $R8"
-J=$(LS "$OWN" "select decide_coach_club('$C', '$K2', false)::text" "$CU" "$(accsql "$R8")")
-W8=$(echo "$J" | jq -r .waited); A8=$(echo "$J" | jq -r '.a.ok'); B8=$(echo "$J" | jq -r '.b.error // .b.value')
-if [ -n "${DRAFT0175:-}" ]; then
-  ok "L8a race: the accept waits for the removal in flight, then is refused" "$( [ "$W8" = true ] && [ "$A8" = true ] && unav "$B8")" "$J"
-else echo "FINDING L8a (no 0175: nothing for the accept to wait on) — waited=$W8 accept=$B8"; fi
-# L8b: lesson insert in flight, removal waits, succeeds, lesson kept
-reapprove "$K2"
-J=$(LS "$CU" "select create_lesson('individual', 'padel', $(at 11 '09:00'), 60, 1, '$K2', null, null, '{}'::uuid[], 20, null)::text" "$OWN" "select decide_coach_club('$C', '$K2', false)::text")
-W8b=$(echo "$J" | jq -r .waited); L8=$(echo "$J" | jq -r '.a.value'); B8b=$(echo "$J" | jq -r '.b.ok')
-ST8=$(db "select status from coach_clubs where coach_id = '$C' and club_id = '$K2'"); K8=$(db "select count(*) from lessons where id = '${L8:-00000000-0000-0000-0000-000000000000}'")
-if [ -n "${DRAFT0175:-}" ]; then
-  ok "L8b race: the removal waits for the lesson in flight, then succeeds; the lesson is kept" "$( [ "$W8b" = true ] && [ "$B8b" = true ] && [ "$ST8" = removed ] && [ "$K8" = 1 ] && echo yes)" "$J | $ST8 | kept=$K8"
-else
-  ok "L8b (no 0175): the removal succeeds and the lesson created first is kept" "$( [ "$B8b" = true ] && [ "$ST8" = removed ] && [ "$K8" = 1 ] && echo yes)" "$J | $ST8 | kept=$K8"
-fi
+# L8: approval removal racing each way a lesson's place is set, both orders, proven by lib/lockstep.mjs (session B is
+# seen waiting on a lock before session A commits). Removal first: B (the lesson call) waits, then is refused. Lesson
+# first: B (the removal) waits, then succeeds, and the lesson made first is kept. CONTROL=nolock applies 0175 WITHOUT
+# its FOR SHARE: then a lesson-first removal does not wait (the lock is what orders them).
+P4=$(mk p4); P5=$(mk p5)
+RMSQL="select decide_coach_club('$C', '$K2', false)::text"
+race() {  # name, order (removal|lesson), lesson sql, how to check the lesson afterwards (sql returning t when kept)
+  local name=$1 order=$2 lsql=$3 kept=$4 J W A B
+  reapprove "$K2"
+  if [ "$order" = removal ]; then J=$(LS "$OWN" "$RMSQL" "$CU" "$lsql"); else J=$(LS "$CU" "$lsql" "$OWN" "$RMSQL"); fi
+  W=$(echo "$J" | jq -r .waited); A=$(echo "$J" | jq -r '.a.ok'); B=$(echo "$J" | jq -r '.b.error // .b.value')
+  local ST; ST=$(db "select status from coach_clubs where coach_id = '$C' and club_id = '$K2'")
+  if [ -z "${DRAFT0175:-}" ]; then
+    if [ "$order" = removal ]; then echo "FINDING $name (no 0175: the lesson call does not wait and is not refused) — waited=$W lesson=$B"
+    else local K; K=$(db "$kept"); ok "$name (no 0175): the removal succeeds and the lesson made first is kept" "$( [ "$ST" = removed ] && [ "$K" = t ] && echo yes)" "$J | $ST | kept=$K"; fi
+  elif [ "${CONTROL:-}" = nolock ]; then
+    if [ "$order" = lesson ]; then ok "$name CONTROL nolock: without FOR SHARE the removal does NOT wait" "$( [ "$W" = false ] && echo yes)" "$J"
+    else echo "info $name (nolock): waited=$W lesson=$B"; fi
+  elif [ "$order" = removal ]; then
+    ok "$name: removal first -> the lesson call waits, then is refused" "$( [ "$W" = true ] && [ "$A" = true ] && unav "$B")" "$J"
+  else
+    local K; K=$(db "$kept")
+    ok "$name: lesson first -> the removal waits, then succeeds; the lesson is kept" "$( [ "$W" = true ] && [ "$A" = true ] && [ "$(echo "$J" | jq -r .b.ok)" = true ] && [ "$ST" = removed ] && [ "$K" = t ] && echo yes)" "$J | $ST | kept=$K"
+  fi
+}
+cl() { echo "select create_lesson('individual', 'padel', $(at "$1" '09:00'), 60, 1, '$K2', null, null, '{}'::uuid[], 20, null)::text"; }
+race "L8-create" removal "$(cl 10)" "select true"
+race "L8-create" lesson "$(cl 11)" "select exists (select 1 from lessons where coach_id = '$C' and place_club_id = '$K2' and lower(during) = $(at 11 '09:00') and status = 'scheduled')"
+reapprove "$K2"; RQa=$(req "$P2" "$(at 12 '09:00')" "$K2"); isid "$RQa" || echo "info request fixture: $RQa"
+race "L8-accept" removal "$(accsql "$RQa")" "select true"
+reapprove "$K2"; RQb=$(req "$P4" "$(at 13 '09:00')" "$K2"); isid "$RQb" || echo "info request fixture: $RQb"
+race "L8-accept" lesson "$(accsql "$RQb")" "select exists (select 1 from lessons l join lesson_requests q on q.lesson_id = l.id where q.id = '$RQb' and l.place_club_id = '$K2')"
+db "update clubs set active = true where id = '$K1'" >/dev/null   # K1 open again (it was hidden for L4/L5)
+MV1=$(mkl individual "$(at 14 '09:00')" 1 "$K1"); MV2=$(mkl individual "$(at 15 '09:00')" 1 "$K1")
+mv() { echo "select update_lesson('$1', (select rev from lessons where id = '$1'), $(at "$2" '09:00'), 60, 1, '$K2', null, null, null)::text"; }
+race "L8-move" removal "$(mv "$MV1" 14)" "select true"
+[ -n "${DRAFT0175:-}" ] && [ -z "${CONTROL:-}" ] && ok "L8-move removal first: the lesson stayed where it was" "$( [ "$(db "select place_club_id = '$K1' from lessons where id = '$MV1'")" = t ] && echo yes)" "$(db "select place_club_id from lessons where id = '$MV1'")"
+race "L8-move" lesson "$(mv "$MV2" 15)" "select place_club_id = '$K2' and status = 'scheduled' from lessons where id = '$MV2'"
 echo "lesson place lifecycle${DRAFT0175:+ with 0175}: $pass passed, $fail failed"
 [ $fail = 0 ]
