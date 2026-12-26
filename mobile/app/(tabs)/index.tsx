@@ -1,6 +1,6 @@
-import { tr, caps, trList, trParts } from "../../lib/i18n";
+import { tr, caps, trList, trParts, isArabic } from "../../lib/i18n";
 import { useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -56,11 +56,13 @@ function QuickTile({ icon, title, sub, label, onPress, testID }: { icon: React.R
 
 /** A+ Home action (shared spec §5): a tinted icon tile above the words; the three sit in one row and wrap at large text. */
 function ActionTile({ icon, title, label, onPress, testID }: { icon: IconName; title: string; label: string; onPress: () => void; testID: string }) {
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID}
-               style={({ pressed }) => [styles.action, pressed && { backgroundColor: color.pressed }]}>
-      <View style={styles.actionIcon}><Icon name={icon} size={24} color={color.cedar} /></View>
-      <Text style={styles.actionTitle}>{title}</Text>
+               style={({ pressed }) => [styles.action, pressed && { backgroundColor: color.pressed }, pressed && styles.pressedScale]}>
+      <View style={styles.actionIcon}><Icon name={icon} size={20} color={color.cedar} /></View>
+      {/* Paul 26 Dec: each on one line beside its icon; at large text the words may wrap (never cut) */}
+      <Text style={styles.actionTitle} numberOfLines={fontScale > 1.3 ? undefined : 1}>{title}</Text>
     </Pressable>
   );
 }
@@ -105,6 +107,11 @@ function UpNext({ row }: { row: { id: string; start_at: string; end_at: string |
   );
 }
 
+/** "Club, Town": the club's name as registered, the town translated when the catalogue knows it. */
+export function gamePlace(club: string, town: string | null | undefined): string {
+  return town ? `${club}${isArabic ? "، " : ", "}${tr(town)}` : club;
+}
+
 function GamesStrip() {
   const sportLabel = useSportName();
   const games = useOpenGames(DEFAULT_FILTERS, { signedIn: true });
@@ -145,7 +152,8 @@ function GamesStrip() {
                       <Text style={[styles.gameWhen, { flexShrink: 1 }]} noTranslate>{trParts([c.when.day, hhmm(r.start_at, BEIRUT)])}</Text>
                       <Text style={styles.spots}>{c.spots.text}</Text>
                     </View>
-                    <Text variant="secondary" numberOfLines={2} noTranslate>{trParts([sportLabel(r.sport), c.place])}</Text>
+                    {/* Paul 26 Dec: a known town in Arabic; the club's registered name as written */}
+                    <Text variant="secondary" numberOfLines={2} noTranslate>{[tr(sportLabel(r.sport)), gamePlace(r.club_name, r.town)].join(" · ")}</Text>
                   </View>
                 </Pressable>
               );
@@ -184,7 +192,7 @@ export default function Home() {
     <ScrollView
       testID="home-scroll"
       style={styles.page}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + space.md }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + space.sm }]}
       refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
     >
       {/* Bell and Messages in the brand's top-right corner (device test 5 Dec): no row of their own */}
@@ -199,7 +207,7 @@ export default function Home() {
 
       <View style={styles.actions}>
         <Pressable accessibilityRole="button" accessibilityLabel={tr("Find a court")} testID="home-find-court" onPress={() => router.navigate("/courts")}
-                   style={({ pressed }) => [styles.primaryAction, pressed && { opacity: 0.9 }]}>
+                   style={({ pressed }) => [styles.primaryAction, pressed && styles.pressedScale]}>
           <View style={styles.primaryIcon}><Icon name="court" size={26} color={color.onDark} /></View>
           <Text style={styles.primaryTitle}>Book a court</Text>
           <Icon name="chevronRight" size={22} color={color.onDark} />
@@ -238,7 +246,15 @@ export default function Home() {
           approved, but no longer pushes the next booking below the fold); without one, the question keeps its place */}
       {userId && !next ? <AreasQuestionCard userId={userId} /> : null}
 
-      {userId ? (
+      {userId && !next && agenda.data !== undefined ? (
+        // Paul 26 Dec: no upcoming booking is one compact line (mark, words, My bookings), not a section
+        <View style={styles.emptyLine} testID="home-no-booking-row">
+          <View style={styles.headWithMark}><View style={styles.redMark} /><Text variant="secondary" testID="home-no-booking">No upcoming bookings.</Text></View>
+          <Pressable accessibilityRole="link" onPress={() => router.navigate("/bookings")} hitSlop={{ left: 12, right: 12 }} style={{ minHeight: 44, justifyContent: "center" }}>
+            <Text style={styles.link}>My bookings</Text>
+          </Pressable>
+        </View>
+      ) : userId ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View style={styles.headWithMark}><View style={styles.redMark} /><Text variant="heading" accessibilityRole="header">Your next booking</Text></View>
@@ -253,20 +269,19 @@ export default function Home() {
             <Text variant="secondary" testID="home-agenda-offline">You're offline. Your next booking shows when you're back online.</Text>
           ) : agenda.isPending ? (
             <Text variant="secondary">Loading…</Text>
-          ) : agenda.isError && !agenda.data ? (
+          ) : (
             // a failed read is not "no bookings": say it failed and offer a retry (player QA, 26 Nov)
             <ErrorState error={agenda.error} onRetry={() => void agenda.refetch()} />
-          ) : (
-            // UX 26 Dec: one line; no second "Find a court" button repeating Book a court above
-            <Text variant="secondary" testID="home-no-booking">No upcoming bookings.</Text>
           )}
         </View>
       ) : null}
 
+      {/* Paul 26 Dec: favourite clubs, when there are any, right after the booking (they were last, in a sideways row) */}
+      {userId ? <YourClubsRow userId={userId} /> : null}
+
       {userId && next ? <AreasQuestionCard userId={userId} /> : null}
 
       {userId ? <GamesStrip /> : null}
-      {userId ? <YourClubsRow userId={userId} /> : null}
 
       {session.status === "signed-out" ? (
         <View style={styles.empty}>
@@ -280,8 +295,10 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
-  content: { padding: space.xl, gap: space.xl, paddingBottom: 40 },
+  content: { padding: space.xl, gap: space.lg, paddingBottom: 40 },   // Paul 26 Dec: less space between sections
+  emptyLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: space.md },
   actions: { gap: space.md },
+  pressedScale: { opacity: 0.94, transform: [{ scale: 0.98 }] },   // Paul 26 Dec: a subtle press response on Home's actions
   greeting: { fontSize: 22, lineHeight: 28 },
   primaryAction: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: color.cedar, borderRadius: radius.card, ...elevation.card },
   primaryIcon: { width: 44, height: 44, borderRadius: radius.tile, backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center" },
@@ -299,8 +316,8 @@ const styles = StyleSheet.create({
   gameTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm },
   gameWhen: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.ink },
   gamesEmpty: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
-  action: { flexGrow: 1, flexBasis: 140, flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.md, paddingHorizontal: space.md, backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
-  actionIcon: { width: 40, height: 40, borderRadius: radius.tile, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  action: { flexGrow: 1, flexBasis: 136, flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 52, paddingVertical: space.sm, paddingHorizontal: space.md, backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  actionIcon: { width: 34, height: 34, borderRadius: radius.tile, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
   actionTitle: { flexShrink: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.ink },
   freeToday: { gap: space.sm },
   bookTitle: { fontFamily: font.semibold, fontSize: 24, lineHeight: 29, color: color.onDark },

@@ -24,6 +24,6 @@ it("the OFF page: the line, no switches, no 'Turn on', no push_preferences read,
 it("Profile shows no Notifications entry while push is OFF (the source, read directly)", () => {
   const src = require("fs").readFileSync(require("path").join(__dirname, "../app/(tabs)/profile.tsx"), "utf8") as string;
   // 26 Dec UX simplification: the entry is a MenuRow in Profile's list, still behind pushOn()
-  expect(src).toMatch(/userId && pushOn\(\) \? <MenuRow icon="bell" label="Notifications"/);
+  expect(src).toMatch(/userId && pushOn\(\) \? <MenuRow icon="phoneAlerts" label="Notifications"/);   // Paul 26 Dec: not the Activity bell
   expect(src.match(/label="Notifications"/g)).toHaveLength(1);
 });

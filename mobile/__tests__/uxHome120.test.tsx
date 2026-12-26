@@ -99,13 +99,15 @@ describe("Games board filters (Paul 26 Dec)", () => {
   });
 });
 
-describe("Arabic header (Paul 26 Dec, item 2): verified in code, no change needed", () => {
-  it("the slogan row is forced left to right, FIND • BOOK • PLAY in that order; the icons' corner and the text's room use right/paddingRight, which React Native mirrors in right-to-left (no overlap)", async () => {
+describe("Arabic header (Paul 26 Dec): the slogan stays FIND • BOOK • PLAY; brand and icons share one plain row", () => {
+  it("the slogan row is forced left to right, FIND • BOOK • PLAY in that order; the icons are the row's last item (no absolute offset), so right to left mirrors the row without overlap", async () => {
     await show();
     const slogan = screen.getByTestId("home-slogan");
     expect(StyleSheet.flatten(slogan.props.style).direction).toBe("ltr");
     expect(within(slogan).getAllByText(/^(FIND|BOOK|PLAY)$/).map((t) => t.props.children)).toEqual(["FIND", "BOOK", "PLAY"]);
-    expect(StyleSheet.flatten(screen.getByTestId("home-header-actions-corner").props.style)).toMatchObject({ position: "absolute", right: 0 });
-    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingRight).toBeGreaterThanOrEqual(2 * 44 + 8);
+    const corner = StyleSheet.flatten(screen.getByTestId("home-header-actions-corner").props.style);
+    expect(corner.position).toBeUndefined();
+    expect(corner.right).toBeUndefined();
+    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingRight).toBeUndefined();
   });
 });

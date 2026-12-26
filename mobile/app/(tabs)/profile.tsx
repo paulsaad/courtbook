@@ -17,6 +17,7 @@ import { SignInPrompt } from "../../components/SignInPrompt";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { ProfilePhotoHeader } from "../../components/ProfilePhoto";
 import { MenuGroup, MenuRow } from "../../components/MenuRow";
+import { Icon } from "../../components/Icon";
 import { color, font, radius, space, text, MAX_FONT_SCALE, elevation } from "../../lib/theme";
 import { PlainText as Text } from "../../components/Text";
 import { useSportName } from "../../lib/sportNames";
@@ -33,6 +34,9 @@ export { OFFLINE_SIGN_OUT } from "../settings";
  * club registration and coaching applications to Club & coaching (app/club-coaching.tsx). Nothing was removed.
  */
 
+/** Profile shows three sports, then "Show all sports" when there are five or more (four show in full). */
+const PROFILE_SPORTS_FIRST = 3;
+
 export default function Profile() {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const session = useSession();
@@ -43,6 +47,7 @@ export default function Profile() {
   const details = useMyProfile(userId);
   const levels = useMyLevels({ signedIn: !!userId });
   const [levelFor, setLevelFor] = useState<string | null>(null);
+  const [allSports, setAllSports] = useState(false);
   const missing = details.data ? missingForBooking(details.data) : [];
 
   return (
@@ -81,7 +86,9 @@ export default function Profile() {
               <View style={styles.levelRows}>
                 {/* P3: alphabetical by the catalogue's display name, like every other sport list. UX 26 Dec: one row per
                     sport (mark, name, level), tap to set the level; the label read aloud is the same sentence as before */}
-                {[...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), "en", { sensitivity: "base" })).map((sp, i) => {
+                {/* Paul 26 Dec: a long list shows three, then "Show all sports" (in place) */}
+                {(() => { const all = [...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), "en", { sensitivity: "base" }));
+                  return allSports || all.length <= PROFILE_SPORTS_FIRST + 1 ? all : all.slice(0, PROFILE_SPORTS_FIRST); })().map((sp, i) => {
                   const lvl = levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : null;
                   return (
                     <Pressable key={sp} accessibilityRole="button" accessibilityLabel={`${tr(sportLabel(sp))} · ${tr(lvl ?? "Set your level")}`}
@@ -93,6 +100,13 @@ export default function Profile() {
                     </Pressable>
                   );
                 })}
+                {!allSports && details.data.sports.length > PROFILE_SPORTS_FIRST + 1 ? (
+                  <Pressable accessibilityRole="button" onPress={() => setAllSports(true)} testID="profile-sports-all"
+                    style={({ pressed }) => [styles.levelRow, styles.levelDivider, pressed && { backgroundColor: color.pressed }]}>
+                    <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.levelSport, { color: color.cedar }]}>{`Show all sports (${details.data.sports.length})`}</Text>
+                    <Icon name="chevronDown" size={18} color={color.cedar} />
+                  </Pressable>
+                ) : null}
               </View>
             ) : !details.data && (details.isError || details.fetchStatus === "paused") ? (
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} testID="profile-levels-unread">Couldn't load your sports just now. Check your connection.</Text>
@@ -112,7 +126,7 @@ export default function Profile() {
           {userId ? <MenuRow icon="pin" label="Where I play" onPress={() => router.push("/areas")} testID="profile-areas" /> : null}
           {/* Activity without a count (5 Dec decision: the Home bell is the only unread indicator) */}
           {userId ? <MenuRow icon="bell" label="Activity" onPress={() => router.push("/activity")} testID="profile-activity" /> : null}
-          {userId && pushOn() ? <MenuRow icon="bell" label="Notifications" onPress={() => router.push("/notifications")} testID="profile-notifications" /> : null}
+          {userId && pushOn() ? <MenuRow icon="phoneAlerts" label="Notifications" onPress={() => router.push("/notifications")} testID="profile-notifications" /> : null}
           {userId ? <MenuRow icon="court" label="Club & coaching" a11yLabel={tr("Club & coaching. Register a club, coach, my lessons")} onPress={() => router.push("/club-coaching")} testID="profile-club-coaching" /> : null}
           <MenuRow icon="help" label="Help & Feedback" onPress={() => router.push("/help")} testID="profile-help" />
           <MenuRow icon="settings" label="Settings" a11yLabel={tr("Settings. Account, privacy, sign out, delete account")} onPress={() => router.push("/settings")} testID="profile-settings" />

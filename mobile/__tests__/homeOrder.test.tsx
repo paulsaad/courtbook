@@ -54,10 +54,11 @@ describe("Home order (WS14)", () => {
     expect(o.next).toBeGreaterThan(-1);
     expect(o.next).toBeLessThan(o.question);
   });
-  it("H2 without a booking, the areas question keeps its place before 'Your next booking'", async () => {
+  it("H2 without a booking, the areas question keeps its place before the (now one-line) 'No upcoming bookings.'", async () => {
     mockAgenda = [];
     await show();
-    const o = order();
+    const seq = flat(screen.toJSON() as N);
+    const o = { question: seq.indexOf("#areas-question"), next: seq.indexOf("No upcoming bookings.") };   // Paul 26 Dec: compact line
     expect(o.question).toBeGreaterThan(-1);
     expect(o.question).toBeLessThan(o.next);
   });
