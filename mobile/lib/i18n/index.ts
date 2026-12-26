@@ -157,6 +157,9 @@ export function makeTranslator(cat: Catalogue) {
         // "2 courts free"), translated part by part below, not "{0} courts free" with "Town · 2" (26 Dec)
         if (!inGap && (p.re.source.startsWith("^([") || p.re.source.endsWith("+?)$")) &&
           [g[p.order[0]], g[p.order[p.order.length - 1]]].some((v) => (v ?? "").includes(" · "))) continue;
+        // …nor does a gap that cuts a separator in two, at any position: "{0} {1} courts free" took "Koura · 2" as
+        // "Koura ·" and "2" and gave «الكورة ملاعب · 2 متاحة» (Main's review of bbe5a446, 26 Dec)
+        if (!inGap && /( · |; )/.test(core) && Object.values(g).some((v) => /^[·;]|[·;]$/.test(v.trim()))) continue;
         // a gap holds a value (a name, a time, a price), never a sentence: four or more English words mean this pattern
         // only happened to fit, and a half-translated sentence is worse than the English one
         // …unless the gap is a list (" · " or "; "), which is translated item by item below and judged on its result
