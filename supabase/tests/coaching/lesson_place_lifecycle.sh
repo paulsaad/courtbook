@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # D-M7 (Paul's final rules, 26 Dec brief): a lesson's club place and its time need the coach's CURRENT approval at
-# that club (draft 0175 v3) and an open club (draft 0173). Local only; both drafts applied. Cases by the brief's list:
+# that club (draft 0175 v4) and an open club (draft 0173). Local only; both drafts applied. Cases by the brief's list:
 #   T0  control: approved + open club -> create, accept, move to another approved club, own booking at an approved club
 #   T1  approval removed before creation (create; accept of a request sent earlier); never approved; refused
 #   T2  approval removed WHILE accepting a request: both orders (lockstep)
@@ -16,7 +16,9 @@
 #       cannot write an 'approved' row directly (the table path)
 #   T11 club hidden after a lesson is created: kept, visible, cancellable; rescheduling there refused
 #   T12 0173 + 0175 together: closed club reported first; open + unapproved -> coach_not_approved
-#   R   approval removal vs create_lesson, both orders
+#   T13 (v4) after removal: adding a new participant, or putting a removed one back, is refused; existing
+#       participants remain; removing a participant still works
+#   R   approval removal vs create_lesson, both orders; R-add: removal vs add_lesson_participant, both orders
 # Codes: 0175 'coach_not_approved', 0173 'place_unavailable'.
 # Negative controls (each must FAIL to protect, and the suite checks that it does):
 #   CONTROL=no0175  -> without 0175 the approval cases are NOT refused (T1, T4, T5, T7, removal-first races)
@@ -120,6 +122,15 @@ U5=$(as "$CU" "$(upd "$G" 8 '09:00' 90 4 "$K2")"); A5=$(during "$G")
 approval "T5a extend the duration after losing approval" "$( [ "$A5" = "$B4" ] && nap "$U5")" "$U5 | $B4 -> $A5"
 U5b=$(as "$CU" "$(upd "$G" 8 '09:00' 45 4 "$K2")"); A5b=$(during "$G")
 approval "T5b shorten the duration after losing approval (any change of time is a reschedule)" "$( [ "$A5b" = "$B4" ] && nap "$U5b")" "$U5b | $B4 -> $A5b"
+# T13 (v4): participants after removal (G: P2 and P3 in it)
+P7=$(mk p7); CL7=$(db "insert into coach_clients (coach_id, profile_id, name) values ('$C', '$P7', 'p7') returning id")
+AD=$(as "$CU" "select add_lesson_participant('$G', '$CL7', 20)::text"); N7=$(db "select count(*) from lesson_participants where lesson_id = '$G' and client_id = '$CL7'")
+approval "T13a add a new participant after losing approval (no row written)" "$( [ "$N7" = 0 ] && nap "$AD")" "$AD | rows=$N7"
+RMP=$(as "$CU" "select remove_lesson_participant('$G', '$CL3')"); RS3=$(db "select status from lesson_participants where lesson_id = '$G' and client_id = '$CL3'")
+BK=$(as "$CU" "select add_lesson_participant('$G', '$CL3', 20)::text"); RS3b=$(db "select status from lesson_participants where lesson_id = '$G' and client_id = '$CL3'")
+approval "T13b put a removed participant back after losing approval (stays removed)" "$( [ "$RS3b" = removed ] && nap "$BK")" "$BK | $RS3b"
+IN2=$(db "select status from lesson_participants where lesson_id = '$G' and client_id = '$CL2'")
+judge "T13c after removal: the existing participant remains in; removing a participant still works" "$( [ "$IN2" = in ] && [ "$RS3" = removed ] && echo yes)" "p2=$IN2 | remove: $RMP $RS3"
 # T9: unrelated correction (note, capacity), same time and place
 RV=$(db "select rev from lessons where id = '$G'"); U9=$(as "$CU" "$(upd "$G" 8 '09:00' 60 6 "$K2" 'bring balls')")
 S9=$(db "select status || '|' || capacity || '|' || coalesce(note, '') || '|' || (rev > $RV) || '|' || (place_club_id = '$K2') from lessons where id = '$G'")
@@ -199,5 +210,14 @@ reapprove "$K2"; RS1=$(mkl individual "$(at 26 '09:00')" 1 "$K2"); RS2=$(mkl ind
 race "T6 reschedule" removal "$(upd "$RS1" 26 '10:00' 60 1 "$K2")" "select true"
 [ -z "$CONTROL" ] && ok "T6 removal first: the lesson kept its old time" "$( [ "$(db "select to_char(lower(during) at time zone 'Asia/Beirut', 'HH24:MI') from lessons where id = '$RS1'")" = "09:00" ] && echo yes)" "$(during "$RS1")"
 race "T6 reschedule" lesson "$(upd "$RS2" 27 '10:00' 60 1 "$K2")" "select to_char(lower(during) at time zone 'Asia/Beirut', 'HH24:MI') = '10:00' from lessons where id = '$RS2'"
+reapprove "$K2"; P8=$(mk p8); P9=$(mk p9)
+CL8=$(db "insert into coach_clients (coach_id, profile_id, name) values ('$C', '$P8', 'p8') returning id")
+CL9=$(db "insert into coach_clients (coach_id, profile_id, name) values ('$C', '$P9', 'p9') returning id")
+AL1=$(as "$CU" "select create_lesson('group', 'padel', $(at 28 '09:00'), 60, 4, '$K2', null, null, '{}'::uuid[], 20, null)")
+AL2=$(as "$CU" "select create_lesson('group', 'padel', $(at 29 '09:00'), 60, 4, '$K2', null, null, '{}'::uuid[], 20, null)")
+isid "$AL1" && isid "$AL2" || echo "info add fixtures: $AL1 | $AL2"
+race "R-add participant" removal "select add_lesson_participant('$AL1', '$CL8', 20)::text" "select true"
+[ -z "$CONTROL" ] && ok "R-add removal first: no participant row written" "$( [ "$(db "select count(*) from lesson_participants where lesson_id = '$AL1'")" = 0 ] && echo yes)" "$(db "select count(*) from lesson_participants where lesson_id = '$AL1'")"
+race "R-add participant" lesson "select add_lesson_participant('$AL2', '$CL9', 20)::text" "select exists (select 1 from lesson_participants where lesson_id = '$AL2' and client_id = '$CL9' and status = 'in')"
 echo "lesson place lifecycle${CONTROL:+ CONTROL=$CONTROL}: $pass passed, $fail failed"
 [ $fail = 0 ]
