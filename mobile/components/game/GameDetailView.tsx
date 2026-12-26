@@ -164,7 +164,8 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
         )}
 
         <View style={styles.detailsCard} testID="details">
-          <DetailRow label="Levels" value={details.level.replace(/^Levels /, "")} />
+          {/* Paul 26 Dec (A7): the hero already shows the levels; this row stays only when the hero has none ("All levels welcome") */}
+          {hero.levels ? null : <DetailRow label="Levels" value={details.level.replace(/^Levels /, "")} />}
           {/* a cancelled game takes no one: "How to join" would read like an offer (5 Dec) */}
           {hero.phase !== "cancelled" ? <DetailRow label="How to join" value={details.joinMode} /> : null}
           <View style={[styles.detailRow, !handlers.onOpenClub && styles.lastRow]}>

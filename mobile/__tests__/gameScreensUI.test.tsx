@@ -55,9 +55,11 @@ describe("player privacy (names only where the database returns them)", () => {
     expect(screen.getByTestId("privacy-note")).toBeTruthy();
     expect(visibleNames()).toEqual(["Rami"]); // the organiser card only
   });
-  it("the details row gives the range once (not “Levels: Levels 4–6”)", async () => {
+  it("the range is given once (Paul 26 Dec: in the hero; no second 'Levels' row in the details)", async () => {
     await show(g({}), []);
-    expect(screen.getByText("4–6")).toBeTruthy();
+    expect(screen.getAllByText("Levels 4–6")).toHaveLength(1);
+    expect(screen.queryByText("4–6")).toBeNull();
+    expect(require("@testing-library/react-native").within(screen.getByTestId("details")).queryByText("Levels")).toBeNull();
   });
   it("B — a pending requester sees no names either, and the request banner", async () => {
     await show(g({ my_status: "pending" }), []);
