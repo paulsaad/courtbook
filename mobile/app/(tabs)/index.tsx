@@ -60,9 +60,9 @@ function ActionTile({ icon, title, label, onPress, testID }: { icon: IconName; t
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID}
                style={({ pressed }) => [styles.action, pressed && { backgroundColor: color.pressed }, pressed && styles.pressedScale]}>
-      <View style={styles.actionIcon}><Icon name={icon} size={20} color={color.cedar} /></View>
+      <View style={styles.actionIcon}><Icon name={icon} size={18} color={color.cedar} /></View>
       {/* Paul 26 Dec: each on one line beside its icon; at large text the words may wrap (never cut) */}
-      <Text style={styles.actionTitle} numberOfLines={fontScale > 1.3 ? undefined : 1}>{title}</Text>
+      <Text style={styles.actionTitle} numberOfLines={fontScale > 1.3 ? undefined : 1} adjustsFontSizeToFit={fontScale <= 1.3} minimumFontScale={0.85}>{title}</Text>
     </Pressable>
   );
 }
@@ -316,8 +316,8 @@ const styles = StyleSheet.create({
   gameTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm },
   gameWhen: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.ink },
   gamesEmpty: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
-  action: { flexGrow: 1, flexBasis: 136, flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 52, paddingVertical: space.sm, paddingHorizontal: space.md, backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
-  actionIcon: { width: 34, height: 34, borderRadius: radius.tile, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  action: { flexGrow: 1, flexBasis: 136, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 52, paddingVertical: space.sm, paddingHorizontal: 10, backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  actionIcon: { width: 30, height: 30, borderRadius: radius.tile, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
   actionTitle: { flexShrink: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.ink },
   freeToday: { gap: space.sm },
   bookTitle: { fontFamily: font.semibold, fontSize: 24, lineHeight: 29, color: color.onDark },
