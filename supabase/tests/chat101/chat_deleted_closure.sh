@@ -10,6 +10,10 @@
 #      conversation's unread flag, the push count), though the deleted one is newer
 #   E5 inbox: my_conversations' last activity skips the deleted message, and the inbox returns no author or text
 #   E6 the stored row: text emptied on delete, so not even the author's own row keeps the words
+#   E7 (draft 0176) the recipient's chat notice and a notice e-mail not yet sent no longer name the deleted message's
+#      author (direct read of notifications; claim_notifications_to_email); CONTROL=no0176 shows they did
+#   E8 moderation intact: the row keeps its author for server-side processes; a member can still report the deleted
+#      message and the report records the author for admins (snapshot empty: the text was erased at deletion)
 # LOCAL ONLY:  PSQL="sudo -u postgres psql" bash supabase/tests/chat101/chat_deleted_closure.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -19,7 +23,8 @@ $PSQL -X -q -d postgres -c "drop database if exists $T with (force)" -c "create 
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(CONTEXT|PL/pgSQL|LINE|HINT|DETAIL|\s*\^)'; }
 anon() { $PSQL -X -At -q -d $T -c "set role anon" -c "$1" 2>&1 | sed 's/^ERROR: *//' | grep -vE '^(CONTEXT|PL/pgSQL|LINE|HINT|DETAIL|\s*\^)'; }
-for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-5]_*.sql supabase/drafts/101-chat/0171_chat_deleted_author.sql supabase/drafts/101-chat/0174_chat_deleted_direct_reads.sql; do
+D176=supabase/drafts/101-chat/0176_chat_deleted_notices.sql; [ "${CONTROL:-}" = no0176 ] && D176=""
+for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-5]_*.sql supabase/drafts/101-chat/0171_chat_deleted_author.sql supabase/drafts/101-chat/0174_chat_deleted_direct_reads.sql $D176; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/chat101e.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/chat101e.err; exit 2; }
 done
 pass=0; fail=0; ok() { if [ "$2" = yes ]; then echo "PASS $1"; pass=$((pass+1)); else echo "FAIL $1 — got: $3"; fail=$((fail+1)); fi; }
@@ -80,5 +85,20 @@ ok "E5 inbox: last activity is the live message, not the deleted one; the inbox 
 
 E6="$(db "select body = '' and deleted_at is not null from match_messages where id = '$MD'")/$(as "$A" "select count(*) from match_messages where id = '$MD' and body <> ''" | tail -1)"
 ok "E6 the stored row's text is emptied on delete; the author's own row keeps no words" "$( [ "$E6" = "t/0" ] && echo yes)" "$E6"
-echo "chat deleted closure (0171+0174 drafts): $pass passed, $fail failed"
+db "update profiles set email_notifications = true where id = '$N'" >/dev/null
+db "update notifications set emailed_at = now() where emailed_at is null and match_id is distinct from '$G'" >/dev/null   # only this game's notices left to claim
+E7a=$(as "$N" "select coalesce(actor_id::text, '-') || '|' || body from notifications where profile_id = '$N' and match_id = '$G' and kind = 'match_message'" | tail -1)
+E7b=$(db "select string_agg(body, ' / ') from claim_notifications_to_email(50) where match_id = '$G' and kind = 'match_message'")
+if [ "${CONTROL:-}" = no0176 ]; then
+  ok "E7 CONTROL no0176: the notice and the pending e-mail still name the author" "$(echo "$E7a $E7b" | grep -q Alice && echo yes)" "$E7a / $E7b"
+else
+  ok "E7 the recipient's chat notice and a pending notice e-mail no longer name the deleted message's author" \
+    "$( [ "$E7a" = "-|New message in your game" ] && ! echo "$E7b" | grep -q Alice && [ -n "$E7b" ] && echo yes)" "$E7a / $E7b"
+fi
+E8a=$(db "select profile_id = '$A' and deleted_at is not null from match_messages where id = '$MD'")
+E8b=$(as "$N" "select report_content('message', '$MD', 'abuse', null)" | tail -1)
+E8c=$(db "select (profile_id = '$A') || '|' || coalesce(snapshot, '') from reports where message_id = '$MD'")
+ok "E8 moderation intact: the row keeps its author server-side; a report on the deleted message records the author for admins" \
+  "$( [ "$E8a" = t ] && [ "$E8c" = "true|" ] && echo yes)" "$E8a | $E8b | $E8c"
+echo "chat deleted closure (0171+0174+0176 drafts${CONTROL:+, CONTROL=$CONTROL}): $pass passed, $fail failed"
 [ $fail = 0 ]
