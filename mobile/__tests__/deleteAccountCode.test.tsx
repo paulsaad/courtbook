@@ -151,3 +151,26 @@ describe("Apple 5.1.1(v): an Apple-linked account closed with the code", () => {
     await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, `${CLOSED_TEXT}\n\n${REVOCATION_NOTE}`));
   });
 });
+
+describe("Main dev/117 contract (26 Dec): server appleLinked, relay_not_ready", () => {
+  const { REVOCATION_NOTE } = jest.requireActual("../lib/appleDeletion") as typeof import("../lib/appleDeletion");
+  it("the server says appleLinked (the phone's user record has no Apple identity): the note still shows when not revoked", async () => {
+    mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce({ status: 200, body: { closed: true, handovers: 0, appleLinked: true, appleRevoked: false } });
+    await confirm();
+    await enter("123456");
+    await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, `${CLOSED_TEXT}\n\n${REVOCATION_NOTE}`));
+  });
+  it("the server says appleLinked false: no note, even if the phone thought otherwise", async () => {
+    (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: "A", app_metadata: {}, identities: [{ provider: "apple" }] } } });
+    mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce({ status: 200, body: { closed: true, handovers: 0, appleLinked: false, appleRevoked: false } });
+    await confirm();
+    await enter("123456");
+    await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
+  });
+  it("relay_not_ready: no code step; the existing request flow (close_my_account) instead", async () => {
+    mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
+    await confirm();
+    await waitFor(() => expect(order).toContain("rpc close_my_account"));
+    expect(screen.queryByTestId("deletion-code-step")).toBeNull();
+  });
+});

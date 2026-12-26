@@ -121,7 +121,7 @@ export function DeleteAccount() {
       setCodeStep(null);
       if (who && await forgetAccountOnPhone(who)) await clearClosing(who);
       try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the server already banned and revoked */ }
-      Alert.alert(CLOSED_TITLE, [CLOSED_TEXT, o.handovers ? HANDOVER_TEXT : null, appleLinked && !o.appleRevoked ? REVOCATION_NOTE : null].filter(Boolean).join("\n\n"));
+      Alert.alert(CLOSED_TITLE, [CLOSED_TEXT, o.handovers ? HANDOVER_TEXT : null, (o.appleLinked ?? appleLinked) && !o.appleRevoked ? REVOCATION_NOTE : null].filter(Boolean).join("\n\n"));
       return;
     }
     if (o.kind === "refused") { if (who) await clearClosing(who); return; }   // nothing changed; the step shows why
