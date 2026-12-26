@@ -83,6 +83,30 @@ jobs:
           REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:$s:$latest" \
             || { echo "::error::This app makes calls the $db database (at $s) does not have. Apply the migrations it needs first."; exit 1; }
 
+  # M3 (26 Dec): staging build 6 (EAS 0515e546) spent a credit and failed in :app:lintVitalRelease, which no free check
+  # ran. A paid Android build now needs a green 'Mobile Android release lint' run (the job for this app) on this commit,
+  # or on an ancestor whose native inputs are unchanged. No secret; runs before anyone is asked to approve the build.
+  android-lint:
+    name: Android release-lint evidence (no secret)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # read the lint workflow's runs and jobs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # ancestry and the native-input diff need the history
+      - name: A green release lint covers the native inputs of this commit
+        env:
+          BUILD_SHA: ${{ github.sha }}
+          APP: ${{ inputs.app }}
+          PLATFORM: ${{ inputs.platform }}
+          CHECKS_ONLY: ${{ inputs.checks_only && 'true' || 'false' }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/android-lint-evidence.sh
+
   target:
     name: Target check (no secret)
     runs-on: ubuntu-latest
@@ -105,7 +129,7 @@ jobs:
   build:
     name: EAS build
     runs-on: ubuntu-latest
-    needs: target
+    needs: [target, android-lint]
     environment: ${{ (inputs.app == 'staging' || inputs.app == 'closedtest') && 'eas' || 'eas-live' }}
     defaults:
       run:

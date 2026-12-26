@@ -5,10 +5,10 @@ name: Mobile Android release lint
 # every change that can alter the generated Android project. No secrets, no Expo account, nothing uploaded.
 on:
   push:
-    paths: ["mobile/app.json", "mobile/app.config.ts", "mobile/eas.json", "mobile/locales/**", "mobile/plugins/**",
+    paths: ["mobile/app.json", "mobile/app.config.ts", "mobile/eas.json", "mobile/config/**", "mobile/locales/**", "mobile/plugins/**",
             "mobile/assets/**", "mobile/package.json", "mobile/package-lock.json", ".github/workflows/mobile-android-lint.yml"]
   pull_request:
-    paths: ["mobile/app.json", "mobile/app.config.ts", "mobile/eas.json", "mobile/locales/**", "mobile/plugins/**",
+    paths: ["mobile/app.json", "mobile/app.config.ts", "mobile/eas.json", "mobile/config/**", "mobile/locales/**", "mobile/plugins/**",
             "mobile/assets/**", "mobile/package.json", "mobile/package-lock.json", ".github/workflows/mobile-android-lint.yml"]
   workflow_dispatch:
 
@@ -31,6 +31,14 @@ jobs:
           - name: closedtest
             app_variant: staging
             profile: closedtest
+          # 26 Dec (M3): the live package's own profiles, so a paid pilot or live Android build has evidence too
+          # (android-lint-evidence.sh requires the job for the app it builds)
+          - name: pilot
+            app_variant: ""
+            profile: pilot
+          - name: live
+            app_variant: ""
+            profile: preview
     name: "lintVitalRelease (${{ matrix.name }})"
     defaults:
       run:
