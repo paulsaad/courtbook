@@ -181,6 +181,16 @@ jobs:
           # without 0170: a participant's and a coach's deletion are refused (the defect, inverted inside the suite)
           CONTROL=no0170 bash supabase/tests/coaching/closing_cleanup.sh
           bash supabase/tests/coaching/rollback_s16.sh
+      - name: D-M7 at s17 (0172-0174; T0-T13, races incl. participant add, controls no0175 and nolock), lesson place 0172, and each file's undo
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          [ -d /tmp/pgdeps/node_modules/pg ] || (mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          bash supabase/tests/coaching/lesson_place_lifecycle.sh
+          # the controls are inverted inside the suite (each asserts the gap it shows), so they must pass
+          CONTROL=no0175 bash supabase/tests/coaching/lesson_place_lifecycle.sh
+          CONTROL=nolock bash supabase/tests/coaching/lesson_place_lifecycle.sh
+          bash supabase/tests/coaching/lesson_place101.sh
+          bash supabase/tests/coaching/rollback_s17.sh
       - name: Admin access to players' phone numbers A1-A13 (0164, incl. bypass checks), with controls nolog, nocase, policy and selfstaff
         env: { PSQL: "sudo -u postgres psql" }
         run: |
@@ -261,6 +271,10 @@ jobs:
           # stage s16 (0170 closing clean-up writes, 0171 hardening; 26 Dec, development): its own manifest
           if [ -e supabase/migrations/0171_s16_internal_helper_grants.sql ]; then
             EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0170.json'))['schema']['after_local_build'])")
+          fi
+          # stage s17 (0172-0173 D-M7 lesson place, 0174 hardening; 26 Dec, development): its own manifest
+          if [ -e supabase/migrations/0174_s17_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0172.json'))['schema']['after_local_build'])")
           fi
           EXPECT_FINGERPRINT="$EXPECT_FINGERPRINT" EXTRA_MIGRATIONS="$EXTRA_MIGRATIONS" bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
           grep '^core stage:' /tmp/run.log
