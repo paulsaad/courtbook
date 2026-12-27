@@ -1,3 +1,5 @@
+import { sendPushLanguage } from "./language";
+import { isArabic } from "../i18n";
 import { useEffect, useRef } from "react";
 import { AppState, Platform } from "react-native";
 import { router } from "expo-router";
@@ -82,7 +84,11 @@ export async function registerNow(): Promise<void> {
   const token = await nativePush.token(projectId());
   if (!token || !isCurrentOwner(owner)) return;
   const r = await device.register(token, platform, build(), owner);
-  if ((r.kind === "bound" || r.kind === "heartbeat") && isCurrentOwner(owner)) await applyBadge(r.badge, r.g, owner.userId);
+  if ((r.kind === "bound" || r.kind === "heartbeat") && isCurrentOwner(owner)) {
+    await applyBadge(r.badge, r.g, owner.userId);
+    // A7: the lock-screen texts in this phone's interface language (best effort; never blocks the badge or the binding)
+    void sendPushLanguage((a) => supabase.rpc("set_push_language", a), owner.userId, await device.installation(), isArabic ? "ar" : "en", () => isCurrentOwner(owner));
+  }
 }
 
 /**

@@ -479,6 +479,7 @@
       "set_last_area",
       "set_player_level",
       "set_playing_areas",
+      "set_push_language",
       "set_push_preferences",
       "shorten_booking",
       "staff_block",

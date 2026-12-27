@@ -75,7 +75,7 @@ it("permission off in the phone's settings: said plainly, with a way there; the 
 
 describe("non-interference (§3.9): push code calls only its own functions", () => {
   const dir = join(__dirname, "..", "lib", "push");
-  const ALLOWED = new Set(["register_push_device", "forget_push_device", "confirm_push_token", "push_preferences", "push_preferences_all", "set_push_preferences"]);
+  const ALLOWED = new Set(["register_push_device", "forget_push_device", "confirm_push_token", "push_preferences", "push_preferences_all", "set_push_preferences", "set_push_language"]);   // A7: the phone's language (Main dev/125)
   it("no booking, cancellation, payment or mark function anywhere in lib/push", () => {
     for (const f of readdirSync(dir)) {
       const s = readFileSync(join(dir, f), "utf8");
