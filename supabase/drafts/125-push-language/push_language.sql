@@ -5,7 +5,8 @@
 --   * push_devices.lang ('en' | 'ar', default 'en'): the language the app on THAT phone shows; set by the app with
 --     set_push_language(installation, lang) after it registers, and again whenever the person changes language. Only the
 --     device's own account can set it; an unknown value is refused.
---   * push_text(kind, grouped, lang): the same six sentences, in Arabic for 'ar' (texts for Paul's approval below).
+--   * push_text(kind, grouped, lang): the same six sentences, in Arabic for 'ar' (Paul's wording, 28 Dec: «لديك رسالة جديدة»,
+--     «لديك تحديث بشأن حجزك», «لديك تحديث بشأن مباراتك», «لديك تحديث بشأن درسك»; grouped chat and account in the same voice).
 --   * claim_push_work passes the device's language; nothing else in the payload changes (no new data, no content).
 -- Older apps never call set_push_language: their phones stay 'en' (today's behaviour).
 alter table push_devices add column if not exists lang text not null default 'en';
@@ -22,10 +23,10 @@ language sql immutable set search_path = public as $$
       when p_kind = 'chat' and p_grouped then 'لديك رسائل جديدة.'
       when p_kind = 'chat' then 'لديك رسالة جديدة.'
       when push_category(p_kind) = 'messages' then 'لديك رسالة جديدة.'
-      when push_category(p_kind) = 'games' then 'لديك تحديث بشأن مباراة.'
-      when push_category(p_kind) = 'bookings' then 'لديك تحديث بشأن حجز.'
+      when push_category(p_kind) = 'games' then 'لديك تحديث بشأن مباراتك.'
+      when push_category(p_kind) = 'bookings' then 'لديك تحديث بشأن حجزك.'
       when push_category(p_kind) = 'account' then 'لديك تحديث بشأن حسابك.'
-      when push_category(p_kind) = 'lessons' then 'لديك تحديث بشأن درس.'
+      when push_category(p_kind) = 'lessons' then 'لديك تحديث بشأن درسك.'
     end
   else push_text(p_kind, p_grouped) end;
 $$;

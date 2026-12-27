@@ -38,6 +38,19 @@ SRCF=$(db "select prosrc from pg_proc where oid = 'claim_push_work(integer)'::re
 ok "P3 claim_push_work passes the device's language for alerts and chat (and nothing new in the payload)" \
   "$(echo "$SRCF" | grep -q "push_text(n.kind, false, d.lang)" && echo "$SRCF" | grep -q "push_text('chat', coalesce(u.n, 1) > 1, d.lang)" && [ "$(echo "$SRCF" | grep -c "jsonb_build_object")" = "$(db "select 1" >/dev/null; $PSQL -X -At -q -d $SRC -c "select prosrc from pg_proc where oid = 'claim_push_work(integer)'::regprocedure" | grep -c "jsonb_build_object")" ] && echo yes)" "-"
 
+# P5 end to end, local only (the switch is set here in a scratch copy; never on staging): two phones of the SAME account,
+# one in Arabic, one in English; one notice → each phone's text is in its own language; another account's phone gets
+# nothing; the payload carries no names or content
+db "insert into app_settings (key, value) values ('push_delivery', 'on') on conflict (key) do update set value = 'on'" >/dev/null
+OTHER=$(mk other); IA=$(db "insert into push_devices (installation, profile_id, secret_hash, binding_id, token, platform, owner_since, token_proven, lang) values (gen_random_uuid(), '$A', '\x00', gen_random_uuid(), 'ExponentPushToken[arphoneabcdef]', 'android', now() - interval '1 hour', true, 'ar') returning installation")
+IE=$(db "insert into push_devices (installation, profile_id, secret_hash, binding_id, token, platform, owner_since, token_proven, lang) values (gen_random_uuid(), '$A', '\x00', gen_random_uuid(), 'ExponentPushToken[enphoneabcdef]', 'ios', now() - interval '1 hour', true, 'en') returning installation")
+IO=$(db "insert into push_devices (installation, profile_id, secret_hash, binding_id, token, platform, owner_since, token_proven) values (gen_random_uuid(), '$OTHER', '\x00', gen_random_uuid(), 'ExponentPushToken[otherphoneab]', 'android', now() - interval '1 hour', true) returning installation")
+db "insert into notifications (profile_id, kind, actor_id, body) values ('$A', 'lesson_update', '$B', 'Your lesson with player19 moved')" >/dev/null
+db "select push_prepare(100)" >/dev/null
+OUT=$(db "select token || '=' || body || '|' || title || '|' || coalesce(data::text, '') from claim_push_work(50) order by token")
+ok "P5 one notice, two phones of one account: Arabic on the Arabic phone, English on the other; nothing to another account; no names" \
+  "$(echo "$OUT" | grep -q 'arphoneabcdef\]=لديك تحديث بشأن درسك\.' && echo "$OUT" | grep -q 'enphoneabcdef\]=You have a lesson update\.' && ! echo "$OUT" | grep -q otherphone && ! echo "$OUT" | grep -qi 'player19\|moved' && echo yes)" "$OUT"
+
 G=$(db "select has_function_privilege('authenticated', 'push_text(text,boolean,text)', 'execute')::text || has_function_privilege('anon', 'set_push_language(uuid,text)', 'execute')::text || has_function_privilege('authenticated', 'set_push_language(uuid,text)', 'execute')::text")
 ok "P4 grants: push_text internal; set_push_language signed-in only" "$( [ "$G" = falsefalsetrue ] && echo yes)" "$G"
 echo "push language (draft): $pass passed, $fail failed"
