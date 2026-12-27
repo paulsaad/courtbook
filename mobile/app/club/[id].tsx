@@ -574,7 +574,7 @@ export default function Club() {
               // Main M7: what is paid where, the deadline as a date, and the refund rule, in every mode this build books in
               <View style={{ gap: 4 }} testID="booking-terms">
                 {shown.price !== null && <Text variant="caption" testID="terms-price">{trParts(terms.parts)}</Text>}
-                {terms.deadline && <Text variant="caption" testID="terms-deadline">{terms.deadline}</Text>}
+                {terms.deadline && <Text variant="caption" testID="terms-deadline">{[terms.deadline, terms.late].filter(Boolean).map((x) => tr(x!)).join(". ")}</Text>}
                 <Text variant="caption" testID={atDesk || fee === 0 ? "pay-at-club-note" : "terms-refund"}>{terms.refund.map((x) => tr(x)).join(" ")}</Text>
               </View>
             ) : mode.isSuccess ? (

@@ -3394,5 +3394,7 @@
  "How you pay has changed: now the court is paid at the club and a booking fee in the app.": "تغيّرت طريقة الدفع: الآن الملعب يُدفع في النادي ورسم الحجز في التطبيق.",
  "How you pay has changed: now everything is paid in the app.": "تغيّرت طريقة الدفع: الآن كل شيء يُدفع في التطبيق.",
  "The court is held for {0} minutes while you pay.": "يُحجز الملعب لمدة {0} دقيقة أثناء الدفع.",
- "The court is held for 1 minute while you pay.": "يُحجز الملعب لمدة دقيقة واحدة أثناء الدفع."
+ "The court is held for 1 minute while you pay.": "يُحجز الملعب لمدة دقيقة واحدة أثناء الدفع.",
+ "After that, a cancellation or no-show is recorded as owed to the club.": "بعد ذلك، يُسجَّل الإلغاء أو عدم الحضور كمبلغ مستحق للنادي.",
+ "A cancellation or no-show is recorded as owed to the club.": "يُسجَّل الإلغاء أو عدم الحضور كمبلغ مستحق للنادي."
 }
