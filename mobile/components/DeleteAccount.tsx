@@ -19,7 +19,7 @@ import { AlertText, PlainText as Text } from "./Text";
 import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
-import { ACCOUNT_CHANGED, accountStatus, authConfirms, CLOSE_MESSAGES, CLOSED_ELSEWHERE, ownDeletion, sessionUser } from "../lib/accountClosing";
+import { ACCOUNT_CHANGED, authConfirms, bearerRpc, CLOSE_MESSAGES, CLOSED_ELSEWHERE, ownDeletion, sessionSnapshot, sessionUser } from "../lib/accountClosing";
 import { GRACE_MESSAGES, GRACE_UNKNOWN } from "../lib/deletionCode";
 import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
@@ -36,12 +36,20 @@ import { DeletionCodeStep } from "./DeletionCodeStep";
 /** E7: shown when a recent sign-in is needed but the email code could not be sent. */
 const REAUTH_UNSENT_TEXT = "For your security, confirm it's you before deleting your account. We couldn't send the code to your email just now: send it again, or confirm with your password if you sign in with one.";
 type Mine = { status?: string; requested_at?: string; closed?: boolean } | null;
-const rpc = (fn: string, a: Record<string, unknown>) => supabase.rpc(fn, a);
+// Main correction 1 (27 Dec night): every deletion call carries the token of the account it is for (bearerRpc)
+const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a));
 
 export function DeleteAccount() {
   const session = useSession();
   // the account being closed, captured while it is signed in (the close signs it out)
   const closing = session.status === "signed-in" ? session.session.user.id : null;
+  /** The call for `closing`, with its own token from the same session read; another account signed in → not sent (null). */
+  // (each use writes its call out in full, so the release check still sees every function name called)
+  const callAs = async <T,>(send: (token: string) => PromiseLike<T>): Promise<T | null> => {
+    const snap = await sessionSnapshot(supabase.auth);
+    if (!closing || !snap || snap.userId !== closing) return null;
+    return send(snap.token);   // a throw (network) reaches the caller, as before
+  };
   const [mine, setMine] = useState<Mine | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -65,7 +73,8 @@ export function DeleteAccount() {
 
   useEffect(() => {
     let live = true;
-    supabase.rpc("my_account_deletion").then(({ data, error }) => { if (live) setMine(error ? undefined : ((data as Mine) ?? null)); });
+    // bound to the account this screen is for (Main correction 1); another account signed in → nothing read (unknown)
+    void callAs((t) => rpc("my_account_deletion", {}, t)).then((r) => { if (live) setMine(!r || r.error ? undefined : ((r.data as Mine) ?? null)); });
     Promise.resolve().then(() => supabase.auth.getUser()).then(({ data }) => {
       if (live) setAppleLinked(!!data?.user?.identities?.some((i: { provider?: string }) => i.provider === "apple"));
     }).catch(() => undefined);
@@ -140,7 +149,8 @@ export function DeleteAccount() {
     if (o.kind === "unknown") {
       setProblem(DELETION_CODE_TEXT.unknown);
       // interrupted: the account's own state decides (the closing marker stays until it is known)
-      const st = await accountStatus(rpc).catch(() => "unknown" as const);
+      const own = await ownDeletion(rpc, supabase.auth, who);   // bound read (Main correction 1)
+      const st = own.ok ? (own.data?.closed === true ? "closed" : "open") : "unknown";
       if (st === "closed") await codeOutcome({ kind: "closed", already: true, handovers: 0, appleRevoked: false });
       else if (st === "open") { if (who) await clearClosing(who); setProblem(CLOSE_FAILED); }
     }
@@ -192,9 +202,10 @@ export function DeleteAccount() {
     await done(await closeMyAccount(rpc, supabase.auth, closing));
   });
   const graceRequest = () => step(async () => {
-    if (!(await sameAccount())) { setProblem(ACCOUNT_CHANGED); return; }
-    let data: unknown = null, error: { message?: string } | null = null;
-    try { ({ data, error } = await supabase.rpc("request_account_deletion", { p_via: "app" })); } catch { error = { message: "network" }; }
+    let answer: { data: unknown; error: { message?: string } | null } | null;
+    try { answer = await callAs((t) => rpc("request_account_deletion", { p_via: "app" }, t)); } catch { answer = { data: null, error: { message: "network" } }; }
+    if (!answer) { setProblem(ACCOUNT_CHANGED); return; }   // nothing was sent
+    const { data, error } = answer;
     // Paul A2: switched while the request was out → show nothing of either account (this screen re-reads the new one)
     if (!(await sameAccount())) return;
     if (error) {
@@ -215,8 +226,9 @@ export function DeleteAccount() {
     setMine({ status: d.status ?? "requested", requested_at: d.requested_at });
   });
   const keep = () => step(async () => {
-    if (!(await sameAccount())) { setProblem(ACCOUNT_CHANGED); return; }
-    const { error } = await supabase.rpc("cancel_account_deletion");
+    const answer = await callAs((t) => rpc("cancel_account_deletion", {}, t));
+    if (!answer) { setProblem(ACCOUNT_CHANGED); return; }   // nothing was sent
+    const { error } = answer;
     if (!(await sameAccount())) return;   // Paul A2: as above
     if (error) setProblem("That didn't work. Please try again."); else { setMine(null); setRequestedHere(false); }
   });

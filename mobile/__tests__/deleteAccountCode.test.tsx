@@ -9,7 +9,7 @@
 const order: string[] = [];
 const mockPost = jest.fn<Promise<{ status: number; body: unknown } | null>, [string, string, unknown?]>();
 const mockFlag = { on: true };
-jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), auth: { signOut: jest.fn(), getSession: jest.fn(), getUser: jest.fn(), admin: { signOut: jest.fn() } } } }));
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.requireActual("./fixtures/builderRpc").builderRpc(), auth: { signOut: jest.fn(), getSession: jest.fn(), getUser: jest.fn(), admin: { signOut: jest.fn() } } } }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "A", email: "rana@example.test" } } }) }));
 jest.mock("../lib/forgetOnPhone", () => ({
   markClosing: jest.fn(async (id: string) => { order.push(`mark ${id}`); }),
@@ -85,7 +85,7 @@ it("refused by the server (admin): nothing deleted, the marker cleared, the reas
 
 it("interrupted close (no answer), the account is closed: the closed path", async () => {
   mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce(null);
-  rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); const n = order.filter((o) => o === "rpc my_account_deletion").length; return fn === "my_account_deletion" ? ok(n > 1 ? { closed: true } : null) : ok(null); });
+  rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); const n = order.filter((o) => o === "rpc my_account_deletion").length; return fn === "my_account_deletion" ? ok(n > 1 ? { status: "closed", closed: true } : null) : ok(null); });   // the server always names the status
   await confirm();
   await enter("123456");
   await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
@@ -144,7 +144,7 @@ describe("Apple 5.1.1(v): an Apple-linked account closed with the code", () => {
   });
   it("an interrupted close found closed afterwards counts as unconfirmed: the note is shown", async () => {
     appleUser();
-    rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); const n = order.filter((o) => o === "rpc my_account_deletion").length; return fn === "my_account_deletion" ? ok(n > 1 ? { closed: true } : null) : ok(null); });
+    rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); const n = order.filter((o) => o === "rpc my_account_deletion").length; return fn === "my_account_deletion" ? ok(n > 1 ? { status: "closed", closed: true } : null) : ok(null); });   // the server always names the status
     mockPost.mockResolvedValueOnce({ status: 200, body: { sent: true } }).mockResolvedValueOnce(null);
     await confirm();
     await enter("123456");
@@ -263,6 +263,10 @@ describe("Main dev/117 contract (26 Dec): server appleLinked, relay_not_ready", 
         : { data: { session: { access_token: "b", user: { id: "B" } } }, error: null }));
       await fireEvent.press(await screen.findByTestId("delete-account-grace-confirm"));
       await waitFor(() => expect((supabase.rpc as jest.Mock).mock.calls.map((c) => c[0])).toContain("request_account_deletion"));
+      // Main correction 1: the request went out with A's own token, though B was signed in by then
+      const { bearers } = jest.requireActual("./fixtures/builderRpc") as { bearers: string[] };
+      expect(bearers[bearers.length - 1]).toBe("this-phone");
+      expect(bearers).not.toContain("b");
       const { CLOSE_FAILED } = jest.requireActual("../lib/accountClosing");
       const { GRACE_UNKNOWN } = jest.requireActual("../lib/deletionCode");
       expect(screen.queryByTestId("delete-account-keep")).toBeNull();

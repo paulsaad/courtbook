@@ -2,7 +2,7 @@
  * M2 (0086): one-step account closing in the app. The logic (lib/accountClosing.ts), the screen
  * (components/DeleteAccount.tsx), the wording kept identical to the website's, and the contract with the migration.
  */
-jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), auth: { signOut: jest.fn(), getSession: jest.fn(), admin: { signOut: jest.fn() } } } }));
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.requireActual("./fixtures/builderRpc").builderRpc(), auth: { signOut: jest.fn(), getSession: jest.fn(), admin: { signOut: jest.fn() } } } }));
 jest.mock("../lib/session", () => ({ ...jest.requireActual("../lib/session"), useSession: () => ({ status: "signed-in", session: { user: { id: "me", email: "me@example.com" } } }) }));
 
 declare const require: (m: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -13,7 +13,7 @@ import { Alert } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { supabase } from "../lib/supabase";
 import {
-  ACCOUNT_CHANGED, CLOSED_ELSEWHERE, signOutAccount,
+  ACCOUNT_CHANGED, CLOSED_ELSEWHERE, signOutAccount, bearerRpc,
   closeMyAccount, signOutIfClosed, CLOSE_FAILED, CLOSE_UNKNOWN, CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE,
   PROCESSING_PAUSED, REAUTH_TEXT, REAUTH_UNREACHABLE, legacyRequestText, sendReauthCode, verifyAndClose,
   NO_OWN_SESSION, OTHER_ACCOUNT_RESTORED, OTHER_ACCOUNT_SIGNED_OUT, OTHER_ACCOUNT_UNCONFIRMED,
@@ -52,8 +52,8 @@ describe("wording and contract", () => {
     // "Delete my account in 24 hours" (Hide My Email address, sender not registered): the only call, in graceRequest
     expect(libSrc).not.toMatch(/request_account_deletion/);
     expect(screenSrc.match(/request_account_deletion/g)).toHaveLength(1);
-    // Paul A2: the same-account check comes first, then the one request
-    expect(screenSrc).toMatch(/const graceRequest = \(\) => step\(async \(\) => \{\n\s+if \(!\(await sameAccount\(\)\)\) \{ setProblem\(ACCOUNT_CHANGED\); return; \}\n\s+let data: unknown = null, error: \{ message\?: string \} \| null = null;\n\s+try \{ \(\{ data, error \} = await supabase\.rpc\("request_account_deletion", \{ p_via: "app" \}\)\); \}/);
+    // Paul A2 + Main correction 1: the one request goes out bound to the account (callAs: its own token)
+    expect(screenSrc).toMatch(/const graceRequest = \(\) => step\(async \(\) => \{\n\s+let answer: \{ data: unknown; error: \{ message\?: string \} \| null \} \| null;\n\s+try \{ answer = await callAs\(\(t\) => rpc\("request_account_deletion", \{ p_via: "app" \}, t\)\); \}/);
   });
 });
 
@@ -73,7 +73,7 @@ describe("closeMyAccount", () => {
     const rpc = jest.fn(async () => ok({ status: "closing" }));
     const auth = phoneAuth();
     await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: true });
-    expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" });
+    expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" }, "this-phone");
     expect(auth.admin.signOut).toHaveBeenCalledWith("this-phone", "global");
     expect(auth.signOut.mock.calls).toEqual([[{ scope: "local" }]]);
     expect(rpc.mock.invocationCallOrder[0]).toBeLessThan(auth.admin.signOut.mock.invocationCallOrder[0]);
@@ -251,7 +251,7 @@ describe("review 23 Nov", () => {
     const rpc = jest.fn(async () => ({ data: { status: "closing" }, error: null }));
     await expect(verifyAndClose(otp, rpc, phoneAuth(), "p@example.com", "12 34 56")).resolves.toEqual({ ok: true });
     expect(otp.verifyOtp).toHaveBeenCalledWith({ email: "p@example.com", token: "123456", type: "email" });
-    expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" });
+    expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" }, "this-phone");
   });
   it("a wrong code closes nothing", async () => {
     const otp = codeAuth(async () => ({ data: { user: null }, error: { message: "invalid" } }));
@@ -334,6 +334,7 @@ describe("the Delete account card", () => {
     void alert.mock.calls[0][2][1].onPress();
     await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
     expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" });
+    expect(jest.requireActual("./fixtures/builderRpc").bearers).toContain("this-phone");   // sent with this account's own token
     expect(logout).toHaveBeenCalledWith("this-phone", "global");
     expect(signOut).toHaveBeenCalledWith({ scope: "local" });
   });
@@ -349,7 +350,7 @@ describe("the Delete account card", () => {
   it("before 0079 (function missing): nothing is drawn", async () => {
     rpc.mockImplementation(async () => err("Could not find the function"));
     await render(<DeleteAccount />);
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("my_account_deletion"));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("my_account_deletion", {}));   // now sent with the account's own token (bound)
     await act(async () => {});
     expect(screen.queryByTestId("delete-account")).toBeNull();
   });
@@ -402,10 +403,11 @@ describe("closeMyAccount recovery is bound to the asking account", () => {
     expect(auth.admin.signOut).not.toHaveBeenCalled();
     expect(auth.signOut).not.toHaveBeenCalled();
   });
-  it("switch to B during the read (A before, B after) → unknown, no sign-out", async () => {
-    const auth = authAs(["me", "me", "B"], "B");   // sent as A, read started as A, B after the read
-    await expect(closeMyAccount(lost(() => ok({ status: "closed", closed: true })), auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+  it("switch to B after the read was sent: the read is A's (A's token), so A is closed; B is never signed out", async () => {
+    const auth = authAs(["me", "me", "B"], "B");   // sent as A, read sent with A's token, B by the sign-out
+    await expect(closeMyAccount(lost(() => ok({ status: "closed", closed: true })), auth, "me")).resolves.toEqual({ ok: true, elsewhere: true });
     expect(auth.signOut).not.toHaveBeenCalled();
+    expect(auth.admin.signOut).not.toHaveBeenCalled();
   });
   it("null read as A but Auth confirms B → unknown, never 'nothing was changed'", async () => {
     const auth = authAs(["me"], "B");
@@ -487,7 +489,7 @@ describe("closeMyAccount dispatch and sign-out are bound to the asking account",
   });
   it("B signed in between recovery (closed as A) and sign-out → B untouched", async () => {
     const rpc = jest.fn(async (fn: string, _a: Record<string, unknown>) => (fn === "close_my_account" ? err("Network request failed") : ok({ status: "closed", closed: true })));
-    const auth = authSeq(["me", "me", "me", "B"]);   // dispatch, read before, read after, then B at sign-out
+    const auth = authSeq(["me", "me", "B"]);   // dispatch, bound read, then B at sign-out
     await expect(closeMyAccount(rpc, auth, "me")).resolves.toEqual({ ok: true, elsewhere: true });
     expect(auth.admin.signOut).not.toHaveBeenCalled();
     expect(auth.signOut).not.toHaveBeenCalled();
@@ -504,7 +506,39 @@ describe("closeMyAccount dispatch and sign-out are bound to the asking account",
   });
   it("wording (EN) for the two new outcomes; nothing claims a deletion that didn't happen", () => {
     expect(ACCOUNT_CHANGED).toMatch(/nothing was changed/);
-    expect(CLOSED_ELSEWHERE).toMatch(/has been closed/);
-    expect(CLOSED_ELSEWHERE).toMatch(/wasn't changed/);
+    // Main correction 2: nothing of the earlier account's outcome is shown to the account now signed in
+    expect(CLOSED_ELSEWHERE).toBe("You're now signed in to a different account on this phone. That account was not changed.");
+    expect(CLOSED_ELSEWHERE).not.toMatch(/closed|deleted/i);
+  });
+});
+
+// Main correction 1 (27 Dec night): the dispatch is BOUND, not just checked
+describe("deletion calls carry the asking account's own token", () => {
+  it("a switch between the session read and the call: the close still goes out with A's token, never B's", async () => {
+    const a = phoneAuth();
+    let n = 0;
+    a.getSession = jest.fn(async () => (n++ === 0
+      ? { data: { session: { access_token: "t-A", user: { id: "me" } } }, error: null }
+      : { data: { session: { access_token: "t-B", user: { id: "B" } } }, error: null })) as typeof a.getSession;
+    const rpc = jest.fn(async (_fn: string, _a: Record<string, unknown>, _t?: string) => ok({ closed: true, handovers: 0 }));
+    await expect(closeMyAccount(rpc, a, "me")).resolves.toEqual({ ok: true, elsewhere: true });
+    expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" }, "t-A");
+    expect(rpc.mock.calls.every((c) => c[2] === "t-A")).toBe(true);
+    expect(a.admin.signOut).not.toHaveBeenCalled();   // B's session is never revoked
+  });
+  it("the bound read uses the same snapshot's token", async () => {
+    const a = phoneAuth();
+    const rpc = jest.fn(async (fn: string, _a: Record<string, unknown>, _t?: string) => (fn === "close_my_account" ? err("Network request failed") : ok({ status: "closed", closed: true })));
+    await closeMyAccount(rpc, a, "me");
+    expect(rpc.mock.calls.map((c) => [c[0], c[2]])).toEqual([["close_my_account", "this-phone"], ["my_account_deletion", "this-phone"]]);
+  });
+  it("bearerRpc: no token or a client without setHeader → nothing is sent", async () => {
+    const raw = jest.fn(() => Promise.resolve({ data: true, error: null }));   // no setHeader
+    await expect(bearerRpc(raw)("close_my_account", {}, "t")).resolves.toEqual({ data: null, error: { message: "account_token_unbound" } });
+    await expect(bearerRpc(raw)("close_my_account", {}, undefined)).resolves.toEqual({ data: null, error: { message: "account_token_unavailable" } });
+    const headers: string[] = [];
+    const builder = { setHeader: (_k: string, v: string) => { headers.push(v); return Promise.resolve({ data: 1, error: null }); }, then: () => { throw new Error("never awaited unbound"); } };
+    await expect(bearerRpc(() => builder)("close_my_account", {}, "t-A")).resolves.toEqual({ data: 1, error: null });
+    expect(headers).toEqual(["Bearer t-A"]);
   });
 });
