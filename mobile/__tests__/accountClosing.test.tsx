@@ -3,6 +3,7 @@
  * (components/DeleteAccount.tsx), the wording kept identical to the website's, and the contract with the migration.
  */
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), auth: { signOut: jest.fn(), getSession: jest.fn(), admin: { signOut: jest.fn() } } } }));
+jest.mock("../lib/session", () => ({ ...jest.requireActual("../lib/session"), useSession: () => ({ status: "signed-in", session: { user: { id: "me", email: "me@example.com" } } }) }));
 
 declare const require: (m: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
 declare const __dirname: string;
@@ -12,6 +13,7 @@ import { Alert } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { supabase } from "../lib/supabase";
 import {
+  ACCOUNT_CHANGED, CLOSED_ELSEWHERE, signOutAccount,
   closeMyAccount, signOutIfClosed, CLOSE_FAILED, CLOSE_UNKNOWN, CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE,
   PROCESSING_PAUSED, REAUTH_TEXT, REAUTH_UNREACHABLE, legacyRequestText, sendReauthCode, verifyAndClose,
   NO_OWN_SESSION, OTHER_ACCOUNT_RESTORED, OTHER_ACCOUNT_SIGNED_OUT, OTHER_ACCOUNT_UNCONFIRMED,
@@ -50,7 +52,8 @@ describe("wording and contract", () => {
     // "Delete my account in 24 hours" (Hide My Email address, sender not registered): the only call, in graceRequest
     expect(libSrc).not.toMatch(/request_account_deletion/);
     expect(screenSrc.match(/request_account_deletion/g)).toHaveLength(1);
-    expect(screenSrc).toMatch(/const graceRequest = \(\) => step\(async \(\) => \{\n\s+let data: unknown = null, error: \{ message\?: string \} \| null = null;\n\s+try \{ \(\{ data, error \} = await supabase\.rpc\("request_account_deletion", \{ p_via: "app" \}\)\); \}/);
+    // Paul A2: the same-account check comes first, then the one request
+    expect(screenSrc).toMatch(/const graceRequest = \(\) => step\(async \(\) => \{\n\s+if \(!\(await sameAccount\(\)\)\) \{ setProblem\(ACCOUNT_CHANGED\); return; \}\n\s+let data: unknown = null, error: \{ message\?: string \} \| null = null;\n\s+try \{ \(\{ data, error \} = await supabase\.rpc\("request_account_deletion", \{ p_via: "app" \}\)\); \}/);
   });
 });
 
@@ -308,7 +311,7 @@ describe("the Delete account card", () => {
   beforeEach(() => {
     rpc.mockReset(); signOut.mockReset(); getSession.mockReset(); logout.mockReset();
     signOut.mockResolvedValue({ error: null });
-    getSession.mockResolvedValue({ data: { session: { access_token: "this-phone" } }, error: null });
+    getSession.mockResolvedValue({ data: { session: { access_token: "this-phone", user: { id: "me" } } }, error: null });
     logout.mockResolvedValue({ error: null });
     rpc.mockImplementation(async (fn: string) => (fn === "my_account_deletion" ? ok(null) : ok({ status: "closing" })));
     alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
@@ -387,20 +390,20 @@ describe("closeMyAccount recovery is bound to the asking account", () => {
     await expect(closeMyAccount(lost(() => err("network")), auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
     expect(auth.signOut).not.toHaveBeenCalled();
   });
-  it("expired session (none) → unknown, the read is not even made", async () => {
-    const auth = authAs([null], null);
+  it("session expired after the request was sent → unknown, the read is not even made", async () => {
+    const auth = authAs(["me", null], null);
     const rpc = lost(() => ok(null));
     await expect(closeMyAccount(rpc, auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
     expect(rpc.mock.calls.map((c) => c[0])).toEqual(["close_my_account"]);
   });
   it("account B signed in before the read → unknown; B's closed state never signs B out", async () => {
-    const auth = authAs(["B"], "B");
+    const auth = authAs(["me", "B"], "B");   // A when the request is sent, B by the read
     await expect(closeMyAccount(lost(() => ok({ status: "closed", closed: true })), auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
     expect(auth.admin.signOut).not.toHaveBeenCalled();
     expect(auth.signOut).not.toHaveBeenCalled();
   });
   it("switch to B during the read (A before, B after) → unknown, no sign-out", async () => {
-    const auth = authAs(["me", "B"], "B");
+    const auth = authAs(["me", "me", "B"], "B");   // sent as A, read started as A, B after the read
     await expect(closeMyAccount(lost(() => ok({ status: "closed", closed: true })), auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
     expect(auth.signOut).not.toHaveBeenCalled();
   });
@@ -430,11 +433,78 @@ describe("closeMyAccount recovery is bound to the asking account", () => {
     const mk = (read: unknown) => jest.fn(async (fn: string, _a: Record<string, unknown>) => (fn === "close_my_account" ? ok("weird") : (read as { data: unknown; error: { message?: string } | null })));
     await expect(closeMyAccount(mk(ok({ status: "held", closed: true })), authAs(["me"]), "me")).resolves.toEqual({ ok: true, handovers: 1 });
     await expect(closeMyAccount(mk(err("network")), authAs(["me"]), "me")).resolves.toEqual({ ok: true });
-    const b = authAs(["B"]);
-    await expect(closeMyAccount(mk(ok({ status: "held", closed: true })), b, "me")).resolves.toEqual({ ok: true });   // B's state never counts
+    const b = authAs(["me", "B"], "B");
+    // B signed in right after the success: B's state never counts and B is never signed out
+    await expect(closeMyAccount(mk(ok({ status: "held", closed: true })), b, "me")).resolves.toEqual({ ok: true, elsewhere: true });
+    expect(b.admin.signOut).not.toHaveBeenCalled();
+    expect(b.signOut).not.toHaveBeenCalled();
   });
   it("no subject given: the session's account is taken BEFORE the request", async () => {
-    const auth = authAs(["me", "B", "B"], "B");   // A at the start, B by the time of the read
+    const auth = authAs(["me", "me", "B"], "B");   // A at the start and at dispatch, B by the time of the read
     await expect(closeMyAccount(lost(() => ok(null)), auth)).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+  });
+});
+
+// Paul A2 (27 Dec night): the whole operation acts only on the account that asked: dispatch and sign-out included
+describe("closeMyAccount dispatch and sign-out are bound to the asking account", () => {
+  const as = (id: string | null) => ({ data: { session: id ? { access_token: `t-${id}`, user: { id } } : null }, error: null });
+  const authSeq = (sessions: Array<string | null>) => {
+    const a = phoneAuth();
+    let i = 0;
+    a.getSession = jest.fn(async () => as(sessions[Math.min(i++, sessions.length - 1)])) as typeof a.getSession;
+    return a;
+  };
+  const okClose = () => jest.fn(async (fn: string, _a: Record<string, unknown>) => (fn === "close_my_account" ? ok({ closed: true, handovers: 0 }) : ok(null)));
+  it("B signed in before dispatch → nothing sent, ACCOUNT_CHANGED", async () => {
+    const auth = authSeq(["B"]);
+    const rpc = okClose();
+    await expect(closeMyAccount(rpc, auth, "me")).resolves.toEqual({ ok: false, message: ACCOUNT_CHANGED, changed: true });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(auth.admin.signOut).not.toHaveBeenCalled();
+  });
+  it("no session at all → nothing sent, 'sign in again'", async () => {
+    const rpc = okClose();
+    await expect(closeMyAccount(rpc, authSeq([null]), "me")).resolves.toEqual({ ok: false, message: NO_OWN_SESSION, changed: true });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it("success, still A → A's own token revoked and this phone cleared", async () => {
+    const auth = authSeq(["me"]);
+    await expect(closeMyAccount(okClose(), auth, "me")).resolves.toEqual({ ok: true });
+    expect(auth.admin.signOut).toHaveBeenCalledWith("t-me", "global");
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+  });
+  it("B signed in after the success answer → B untouched, 'elsewhere'", async () => {
+    const auth = authSeq(["me", "B"]);
+    await expect(closeMyAccount(okClose(), auth, "me")).resolves.toEqual({ ok: true, elsewhere: true });
+    expect(auth.admin.signOut).not.toHaveBeenCalled();
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("B signed in between A's revocation and the local clear → B's stored session is not cleared", async () => {
+    const auth = authSeq(["me", "me", "B"]);
+    await expect(closeMyAccount(okClose(), auth, "me")).resolves.toEqual({ ok: true, elsewhere: true });
+    expect(auth.admin.signOut).toHaveBeenCalledWith("t-me", "global");   // A's token only
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("B signed in between recovery (closed as A) and sign-out → B untouched", async () => {
+    const rpc = jest.fn(async (fn: string, _a: Record<string, unknown>) => (fn === "close_my_account" ? err("Network request failed") : ok({ status: "closed", closed: true })));
+    const auth = authSeq(["me", "me", "me", "B"]);   // dispatch, read before, read after, then B at sign-out
+    await expect(closeMyAccount(rpc, auth, "me")).resolves.toEqual({ ok: true, elsewhere: true });
+    expect(auth.admin.signOut).not.toHaveBeenCalled();
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("a sole owner's hand-over is kept when B signed in meanwhile", async () => {
+    const rpc = jest.fn(async (fn: string, _a: Record<string, unknown>) => (fn === "close_my_account" ? ok({ closed: true, handovers: 1 }) : ok(null)));
+    await expect(closeMyAccount(rpc, authSeq(["me", "B"]), "me")).resolves.toEqual({ ok: true, handovers: 1, elsewhere: true });
+  });
+  it("signOutAccount never touches another account; no subject → nothing", async () => {
+    const auth = authSeq(["B"]);
+    await expect(signOutAccount(auth, "me")).resolves.toBe("elsewhere");
+    await expect(signOutAccount(authSeq(["me"]), null)).resolves.toBe("elsewhere");
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("wording (EN) for the two new outcomes; nothing claims a deletion that didn't happen", () => {
+    expect(ACCOUNT_CHANGED).toMatch(/nothing was changed/);
+    expect(CLOSED_ELSEWHERE).toMatch(/has been closed/);
+    expect(CLOSED_ELSEWHERE).toMatch(/wasn't changed/);
   });
 });
