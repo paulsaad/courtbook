@@ -62,3 +62,15 @@ describe("Main M7 corrections (27 Dec)", () => {
     for (const n of [1, 2, 5, 10, 15]) expect(tr(hold(n))).not.toMatch(/الدقائق|[A-Za-z]{2,}/);
   });
 });
+
+describe("Paul A3 (27 Dec night): what happens after the deadline", () => {
+  it("before the deadline: 'After that, … owed to the club'; after it: the present tense; no cutoff: nothing", () => {
+    expect(panelTerms({ ...base, price: 20 })!.late).toBe("After that, a cancellation or no-show is recorded as owed to the club.");
+    expect(panelTerms({ ...base, price: 20, now: Date.parse("2027-01-03T13:00:00Z") })!.late).toBe("A cancellation or no-show is recorded as owed to the club.");
+    expect(panelTerms({ ...base, price: 20, cutoffHours: null })!.late).toBeNull();
+  });
+  it("Arabic for both sentences", () => {
+    const { translate } = makeTranslator(ar as Record<string, string>) as unknown as { translate: (s: string) => string };
+    for (const n of [Date.parse("2027-01-01T10:00:00Z"), Date.parse("2027-01-03T13:00:00Z")]) expect(translate(panelTerms({ ...base, price: 20, now: n })!.late!)).not.toMatch(/[A-Za-z]{2,}/);
+  });
+});

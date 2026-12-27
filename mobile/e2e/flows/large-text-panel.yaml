@@ -29,6 +29,7 @@ appId: app.matchslot.mobile.staging
       - swipe: { from: { id: "booking-details" }, direction: UP, duration: 600 }
 # Main M7 (27 Dec): the deadline as a date and time, and the refund rule
 - assertVisible: "Free cancellation until \\w{3} \\d{1,2} \\w{3}, \\d\\d:\\d\\d"
+- assertVisible: "After that, a cancellation or no-show is recorded as owed to the club\\."
 - assertVisible: "Confirmed straight away\\. Nothing is paid in the app, so there is nothing to refund\\."
 - assertVisible: { id: "reserve-button", text: "Reserve: you pay at the club", enabled: true }
 - takeScreenshot: shots/sizes/panel-end-${SUFFIX}

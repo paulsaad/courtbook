@@ -18,6 +18,8 @@ export type PanelTerms = {
   /** the parts of the price line, each its own catalogue entry */
   parts: string[];
   deadline: string | null;
+  /** Paul A3 / Main M2 (27 Dec): what happens after the deadline (RM6: the court is recorded as owed to the club). */
+  late: string | null;
   /** the refund rule, sentence by sentence (each its own catalogue entry: the one-sentence fee note has a whole sentence
    *  in a gap, which the translator refuses, so it stayed English in Arabic) */
   refund: string[];
@@ -34,7 +36,7 @@ export function panelTerms(o: {
   const known = o.price !== null && o.price > 0;   // paid at the club, a quoted 0 is a price the club has not set (#235)
   const court = known ? `Court ${money(o.price!)}, paid at the club` : "Court price set by the club, paid at the club";
   const feePart = fee > 0 ? `${APP_NAME} booking fee ${money(fee)}, paid in the app` : `No ${APP_NAME} fee`;
-  let deadline: string | null = null;
+  let deadline: string | null = null, late: string | null = null;
   if (o.cutoffHours !== null) {
     const at = new Date(Date.parse(o.start) - o.cutoffHours * 3_600_000);
     const open = at.getTime() > o.now;
@@ -42,11 +44,13 @@ export function panelTerms(o: {
     deadline = fee > 0
       ? (open ? `Court free to cancel until ${until}` : "Inside the court's cancellation cutoff")
       : (open ? `Free cancellation until ${until}` : "Inside the cancellation cutoff");
+    late = open ? "After that, a cancellation or no-show is recorded as owed to the club." : "A cancellation or no-show is recorded as owed to the club.";
   }
   return {
     total: known ? o.price! + fee : null,
     parts: [court, feePart],
     deadline,
+    late,
     refund: fee > 0
       ? [
         // Main M7b: the number goes in one gap with the unit written out, so Arabic number agreement applies (10 دقائق, 11 دقيقة)
