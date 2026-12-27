@@ -4,13 +4,17 @@
 #   T1 receptionist, stale session: the 24-hour request is recorded; locked (writes refused, club powers barred); role
 #      kept until processing; "Keep my account" cancels and the role is untouched
 #   T2 after 24 hours the receptionist's request closes through the staff rules: role ended (access log), 'closing'
-#   T3 sole owner: the club is hidden at the request; after 24 hours 'held' for hand-over, one pending hand-over, the
-#      owner row stays; MatchSlot's hand-over to a new owner then lets the deletion continue
+#   T3 sole owner: NOTHING changes at the request (club stays published, roles stay); after 24 hours the club is hidden
+#      and the account 'held' for hand-over (one pending hand-over, owner row stays); MatchSlot's hand-over to a new owner
+#      then lets the deletion continue
+#   T3c a sole owner cancels within 24 hours: club still published, roles intact, powers back (no clean-up needed)
 #   T4 co-owner with another operational owner: club stays published; after 24 hours role ended, 'closing'
 #   T5 a team member with an open request who then closes immediately (fresh sign-in): closed now, not left 'requested'
 #   T6 the same for a sole owner: 'held', the answer says 1 hand-over
-#   T7 admin: request recorded and locked, answer needs_support; never promoted while admin; listed for a person after
-#      25 hours; once the role is removed, promoted
+#   T7 admin (and an owner who is also an admin): refused on the 24-hour route (admin_role), nothing recorded; once
+#      another admin removes the role, the request is accepted like anyone's
+#   T9 the worker: a promotion that fails (injected) is undone whole and stays 'requested'; the other due request is
+#      still promoted in the same run
 #   T8 nothing new is callable: the new helpers and promotion are not executable by signed-in users or anon
 #   T0 CONTROL=nodraft: the team member's request is refused with staff_role (today's gap)
 #   PSQL="sudo -u postgres psql" bash supabase/tests/staff122/staff_grace_deletion.sh       (CONTROL=nodraft)
@@ -64,16 +68,23 @@ ok "T2 after 24 hours: 'closing'; the receptionist's role ended and is in the ac
 # T3 sole owner
 KB=$(club kb); OB=$(mk owner_b); staff "$KB" "$OB" owner; MB=$(mk manager_b); staff "$KB" "$MB" manager
 A=$(as "$OB" "select request_account_deletion('web')")
-ok "T3 sole owner: requested; the club is hidden at once (no new bookings); answer says 1 club" \
-  "$( [ "$(st "$OB")" = requested ] && [ "$(shown "$KB")" = f ] && [ "$(echo "$A" | jq -r .handovers)" = 1 ] && echo yes)" "$A | $(shown "$KB")"
+ok "T3 sole owner: requested; nothing changes at the club (still published, both roles stay)" \
+  "$( [ "$(st "$OB")" = requested ] && [ "$(shown "$KB")" = t ] && [ "$(role "$KB" "$OB")" = owner ] && [ "$(role "$KB" "$MB")" = manager ] && echo yes)" "$A | $(shown "$KB")"
 due "$OB"
-ok "T3 after 24 hours: held for hand-over, one pending hand-over; the owner row and the manager stay" \
-  "$( [ "$(st "$OB")" = held/ownership_handover ] && [ "$(db "select count(*) from club_ownership_handovers where from_profile = '$OB' and status = 'pending'")" = 1 ] && [ "$(role "$KB" "$OB")" = owner ] && [ "$(role "$KB" "$MB")" = manager ] && echo yes)" "$(st "$OB") | $(role "$KB" "$OB")/$(role "$KB" "$MB")"
+ok "T3 after 24 hours: club hidden now; held for hand-over, one pending hand-over; the owner row and the manager stay" \
+  "$( [ "$(st "$OB")" = held/ownership_handover ] && [ "$(shown "$KB")" = f ] && [ "$(db "select count(*) from club_ownership_handovers where from_profile = '$OB' and status = 'pending'")" = 1 ] && [ "$(role "$KB" "$OB")" = owner ] && [ "$(role "$KB" "$MB")" = manager ] && echo yes)" "$(st "$OB") | $(shown "$KB") | $(role "$KB" "$OB")/$(role "$KB" "$MB")"
 ADM=$(mk admin1); db "update profiles set roles = array_append(roles, 'admin') where id = '$ADM'" >/dev/null
 H=$(db "select id from club_ownership_handovers where from_profile = '$OB'")
 RS=$(as "$ADM" "select admin_resolve_ownership_handover('$H', 'new_owner', '$MB', 'test hand-over')::text" fresh)
 ok "T3 MatchSlot's hand-over to the manager resolves it; the deletion is no longer waiting on it" \
-  "$( [ "$(db "select status from club_ownership_handovers where id = '$H'")" = new_owner ] && [ "$(role "$KB" "$MB")" = owner ] && [ "$(st "$OB")" = closing ] && echo yes)" "$RS | $(db "select status from club_ownership_handovers where id = '$H'") | $(st "$OB") | $(role "$KB" "$MB")"
+  "$( [ "$(db "select status from club_ownership_handovers where id = '$H'")" = new_owner ] && [ "$(role "$KB" "$MB")" = owner ] && [ "$(st "$OB")" = closing ] && echo yes)" "$RS | $(st "$OB")"
+
+# T3c sole owner cancels
+KE=$(club ke); OE=$(mk owner_e); staff "$KE" "$OE" owner
+as "$OE" "select request_account_deletion('web')" >/dev/null; B1=$(db "select club_powers_barred('$OE')")
+C=$(as "$OE" "select cancel_account_deletion()::text")
+ok "T3c a sole owner cancels: club still published, role intact, powers back" \
+  "$( [ "$B1" = t ] && [ "$(st "$OE")" = none ] && [ "$(shown "$KE")" = t ] && [ "$(role "$KE" "$OE")" = owner ] && [ "$(db "select club_powers_barred('$OE')")" = f ] && echo yes)" "$B1 | $C | $(shown "$KE")"
 
 # T4 co-owner
 KC=$(club kc); OC1=$(mk owner_c1); OC2=$(mk owner_c2); staff "$KC" "$OC1" owner; staff "$KC" "$OC2" owner
@@ -92,17 +103,30 @@ ok "T5 open request, then an immediate close: closed now ('closing'), role ended
 KD=$(club kd); OD=$(mk owner_d); staff "$KD" "$OD" owner
 as "$OD" "select request_account_deletion('web')" >/dev/null
 A=$(as "$OD" "select close_my_account('web')::text" fresh)
-ok "T6 sole owner, open request, then an immediate close: held for hand-over, answer says 1 hand-over" \
+ok "T6 sole owner, open request, then an immediate close: held for hand-over now, club hidden now, answer says 1 hand-over" \
   "$( [ "$(st "$OD")" = held/ownership_handover ] && [ "$(echo "$A" | jq -r .handovers)" = 1 ] && [ "$(shown "$KD")" = f ] && echo yes)" "$A | $(st "$OD")"
 
-# T7 admin
+# T7 admin; owner who is also an admin
 AD2=$(mk admin2); db "update profiles set roles = array_append(roles, 'admin') where id = '$AD2'" >/dev/null
-A=$(as "$AD2" "select request_account_deletion('web')")
-due "$AD2"; S=$(st "$AD2")
-N=$(db "select count(*) from deletions_needing_attention() where subject_id = '$AD2'")
-db "update profiles set roles = array_remove(roles, 'admin') where id = '$AD2'" >/dev/null; due "$AD2"
-ok "T7 admin: recorded, needs_support; not promoted while admin; listed for a person; promoted once the role is removed" \
-  "$( [ "$(echo "$A" | jq -r .needs_support)" = true ] && [ "$S" = requested ] && [ "$N" = 1 ] && [ "$(st "$AD2")" = closing ] && echo yes)" "$A | $S | $N | $(st "$AD2")"
+A1=$(as "$AD2" "select request_account_deletion('web')")
+KF=$(club kf); OF=$(mk owner_admin); staff "$KF" "$OF" owner; db "update profiles set roles = array_append(roles, 'admin') where id = '$OF'" >/dev/null
+A2=$(as "$OF" "select request_account_deletion('web')")
+S0="$(st "$AD2")/$(st "$OF")"
+db "update profiles set roles = array_remove(roles, 'admin') where id = '$AD2'" >/dev/null   # another admin's action
+A3=$(as "$AD2" "select request_account_deletion('web')")
+ok "T7 admins (and an owner who is an admin) are refused (admin_role), nothing recorded; after the role is removed, accepted" \
+  "$(echo "$A1" | grep -q admin_role && echo "$A2" | grep -q admin_role && [ "$S0" = none/none ] && [ "$(st "$AD2")" = requested ] && [ "$(shown "$KF")" = t ] && echo yes)" "$A1 | $A2 | $S0 | $A3"
+
+# T9 worker isolation
+R9a=$(mk recep9a); R9b=$(mk recep9b); staff "$KA" "$R9a" receptionist; staff "$KA" "$R9b" receptionist
+as "$R9a" "select request_account_deletion('web')" >/dev/null; as "$R9b" "select request_account_deletion('web')" >/dev/null
+db "create function t9_fail() returns trigger language plpgsql as \$\$ begin if new.subject = '$R9a' then raise exception 'injected_failure'; end if; return new; end \$\$" >/dev/null
+db "create trigger t9_fail before insert on club_access_log for each row execute function t9_fail()" >/dev/null
+db "update account_deletions set requested_at = now() - interval '25 hours' where subject_id in ('$R9a', '$R9b')" >/dev/null
+N=$(db "select promote_due_requests()")
+ok "T9 a failing promotion is undone whole and stays requested (role kept); the other due request is still promoted" \
+  "$( [ "$(st "$R9a")" = requested ] && [ "$(role "$KA" "$R9a")" = receptionist ] && [ "$(st "$R9b")" = closing ] && [ "$(role "$KA" "$R9b")" = none ] && echo yes)" "n=$N | $(st "$R9a")/$(role "$KA" "$R9a") | $(st "$R9b")/$(role "$KA" "$R9b")"
+db "drop trigger t9_fail on club_access_log; drop function t9_fail()" >/dev/null
 
 # T8
 X=$(db "select string_agg(f || ':' || has_function_privilege(r, f, 'execute'), ' ') from unnest(array['staff_lock_clubs_sole(uuid)', 'staff_promote_internal(uuid)', 'promote_request(uuid)', 'promote_due_requests(interval)', 'staff_close_internal(uuid,text)']) f, unnest(array['anon', 'authenticated']) r")
