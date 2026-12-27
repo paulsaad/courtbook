@@ -3422,7 +3422,6 @@
  "Confirmed straight away. Nothing is paid in the app, so there is nothing to refund.": "يُؤكَّد فوراً. لا يُدفع شيء عبر التطبيق، لذا لا شيء لاسترداده.",
  "Court price {0} dollars": "سعر الملعب {0} دولار",
  "The court is held for a few minutes while you pay.": "يُحجز الملعب لدقائق قليلة أثناء الدفع.",
- "The court is held for {0} {1} while you pay.": "يُحجز الملعب لمدة {0} {1} أثناء الدفع.",
  "The court now costs {0} for {1} min (it was {2}).": "أصبح سعر الملعب {0} لمدة {1} دقيقة (كان {2}).",
  "The court now costs {0} for {1} min.": "أصبح سعر الملعب {0} لمدة {1} دقيقة.",
  "How you pay has changed: now {0}.": "تغيّرت طريقة الدفع: الآن {0}.",
@@ -3434,5 +3433,7 @@
  "{0} booking fee {1}, paid in the app": "رسم حجز {0} {1}، يُدفع في التطبيق",
  "How you pay has changed: now everything is paid at the club.": "تغيّرت طريقة الدفع: الآن كل شيء يُدفع في النادي.",
  "How you pay has changed: now the court is paid at the club and a booking fee in the app.": "تغيّرت طريقة الدفع: الآن الملعب يُدفع في النادي ورسم الحجز في التطبيق.",
- "How you pay has changed: now everything is paid in the app.": "تغيّرت طريقة الدفع: الآن كل شيء يُدفع في التطبيق."
+ "How you pay has changed: now everything is paid in the app.": "تغيّرت طريقة الدفع: الآن كل شيء يُدفع في التطبيق.",
+ "The court is held for {0} minutes while you pay.": "يُحجز الملعب لمدة {0} دقيقة أثناء الدفع.",
+ "The court is held for 1 minute while you pay.": "يُحجز الملعب لمدة دقيقة واحدة أثناء الدفع."
 }

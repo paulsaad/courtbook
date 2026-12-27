@@ -64,7 +64,7 @@ export function durationLabel(m: number): string {
   return r === 0 ? `${h} ${u}` : `${h} ${u} ${r}`;
 }
 
-export type Tile = { start: string; freeCourts: { id: string; name: string }[] };
+export type Tile = { start: string; freeCourts: { id: string; name: string; sport: string }[] };
 
 /** Same instant? Times arrive in more than one ISO spelling, so never compare them as text. */
 export function sameInstant(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -85,7 +85,7 @@ export function tilesFor(rows: DaySlot[], clubId: string, minutes: number): Tile
   for (let t = first; t <= last; t += step) {
     const free = mine
       .filter((r) => Date.parse(r.start_at) === t && r.free_minutes >= minutes)
-      .map((r) => ({ id: r.court_id, name: r.court_name }))
+      .map((r) => ({ id: r.court_id, name: r.court_name, sport: r.court_sport }))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     tiles.push({ start: new Date(t).toISOString(), freeCourts: free });
   }
