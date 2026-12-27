@@ -11,7 +11,10 @@
    "rpc"
   ],
   "via": "lib/accountClosing.ts",
-  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)): every deletion call carries the asking account's own token (Paul A2 / Main correction 1, 27 Dec); passed to closeMyAccount / verifyAndClose / passwordAndClose / ownDeletion (lib/accountClosing.ts) and used as rpc(\"fn\", args, token) in this file",
+  "also": [
+   "components/DeleteAccount.tsx"
+  ],
+  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)): every deletion call carries the asking account's own token (Paul A2 / Main correction 1, 27 Dec); passed to closeMyAccount / verifyAndClose / passwordAndClose / ownDeletion (lib/accountClosing.ts) and used as rpc(\"fn\", args, token) in this file; the 24-hour request and its cancellation (graceRequest, keep) are rpc(\"fn\", args, token) calls in this file itself ('also')",
   "calls": [
    {
     "kind": "rpc",
