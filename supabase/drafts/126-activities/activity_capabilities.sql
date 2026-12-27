@@ -1,0 +1,120 @@
+-- DRAFT (not staged; Paul's M10–M14, 28 Dec): activities with their own capabilities, managed by admins, enforced here.
+-- Would be a stage of its own after S17 (independent of S18 and of the push-language draft); its number is given when
+-- it is staged.
+--
+--   sports.has_courts  — clubs may list courts (or pool lanes) for it, so court booking exists for it
+--   sports.has_lessons — coaches may offer it and give lessons in it (at a club with approval, or at another place)
+--   sports.has_games   — players may post games (matchmaking) for it
+--   sports.icon        — the app's pictogram key chosen by the admin (null: the sport's own drawing or the plain mark)
+-- Each is independent. The eight existing sports keep everything they have today (all three on). What is checked
+-- here, on every path (direct writes and every function), never only in the screens:
+--   * a new court, or a court changed to this sport, needs has_courts (sport_no_courts)
+--   * a new game, or a game changed to this sport, needs has_games (sport_no_games)
+--   * a coach adding this sport, a new offering, a new lesson or a new lesson request needs has_lessons
+--     (sport_no_lessons)
+--   * a club application listing it needs has_courts (club_app_sport); existing applications are not re-judged
+-- A capability switched OFF later blocks only NEW courts, games, offerings, lessons and requests; what exists stays
+-- readable and usable (the same rule as deactivation, 0100): bookings, lessons, payments, games and profiles are never
+-- touched by a catalogue change. The checks read the sports row FOR SHARE, so an admin change and a new row are
+-- serialised: an admin switch-off that commits first is seen by the new row; one that comes later waits for it.
+-- The four new activities are added INACTIVE (nothing changes for anyone until an admin activates them):
+--   personal_training, skiing, yoga: lessons only;  swimming: lanes (courts) and lessons, no games (configurable).
+
+alter table sports add column if not exists has_courts  boolean not null default true;
+alter table sports add column if not exists has_lessons boolean not null default true;
+alter table sports add column if not exists has_games   boolean not null default true;
+alter table sports add column if not exists icon text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'sports_icon_format') then
+    alter table sports add constraint sports_icon_format check (icon is null or icon ~ '^[a-z][a-z0-9_]{0,31}$');
+  end if;
+end $$;
+
+-- the one rule, read under a share lock (serialised with an admin's change of that row)
+create or replace function sport_capable(p_sport text, p_cap text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare s sports%rowtype;
+begin
+  select * into s from sports where code = p_sport for share;
+  if not found then raise exception 'unknown_sport'; end if;
+  if not s.active then raise exception 'sport_inactive'; end if;
+  return case p_cap when 'courts' then s.has_courts when 'lessons' then s.has_lessons when 'games' then s.has_games end;
+end $$;
+revoke all on function sport_capable(text, text) from public, anon, authenticated;
+
+create or replace function sport_capability_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_new text[]; v_old text[]; c text;
+begin
+  if tg_table_name = 'coaches' then
+    v_new := coalesce(new.sports::text[], '{}');
+    v_old := case when tg_op = 'UPDATE' then coalesce(old.sports::text[], '{}') else '{}' end;
+    foreach c in array v_new loop
+      if (c = any(v_old)) is not true and not sport_capable(c, 'lessons') then raise exception 'sport_no_lessons'; end if;
+    end loop;
+    return new;
+  end if;
+  if tg_table_name = 'club_applications' then
+    v_new := coalesce(new.sports, '{}');
+    v_old := case when tg_op = 'UPDATE' then coalesce(old.sports, '{}') else '{}' end;
+    foreach c in array v_new loop
+      if (c = any(v_old)) is not true then
+        if not exists (select 1 from sports where code = c) then raise exception 'club_app_sport'; end if;
+        if not sport_capable(c, 'courts') then raise exception 'club_app_sport'; end if;
+      end if;
+    end loop;
+    return new;
+  end if;
+  if tg_op = 'INSERT' or new.sport is distinct from old.sport then
+    if tg_table_name = 'courts' and not sport_capable(new.sport, 'courts') then raise exception 'sport_no_courts'; end if;
+    if tg_table_name = 'matches' and not sport_capable(new.sport, 'games') then raise exception 'sport_no_games'; end if;
+    if tg_table_name in ('coach_offerings', 'lessons', 'lesson_requests') and not sport_capable(new.sport::text, 'lessons') then
+      raise exception 'sport_no_lessons';
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function sport_capability_guard() from public, anon, authenticated;
+
+drop trigger if exists sport_capability_courts on courts;
+create trigger sport_capability_courts before insert or update of sport on courts for each row execute function sport_capability_guard();
+drop trigger if exists sport_capability_matches on matches;
+create trigger sport_capability_matches before insert or update of sport on matches for each row execute function sport_capability_guard();
+drop trigger if exists sport_capability_coaches on coaches;
+create trigger sport_capability_coaches before insert or update of sports on coaches for each row execute function sport_capability_guard();
+drop trigger if exists sport_capability_offerings on coach_offerings;
+create trigger sport_capability_offerings before insert or update of sport on coach_offerings for each row execute function sport_capability_guard();
+drop trigger if exists sport_capability_lessons on lessons;
+create trigger sport_capability_lessons before insert or update of sport on lessons for each row execute function sport_capability_guard();
+drop trigger if exists sport_capability_lesson_requests on lesson_requests;
+create trigger sport_capability_lesson_requests before insert or update of sport on lesson_requests for each row execute function sport_capability_guard();
+drop trigger if exists sport_capability_club_apps on club_applications;
+create trigger sport_capability_club_apps before insert or update of sports on club_applications for each row execute function sport_capability_guard();
+
+-- the admin dashboard: how much each activity is used (counts only; no names, no ids), for admins only
+create or replace function admin_sport_usage() returns table (code text, players bigint, coaches bigint, courts bigint,
+  games bigint, offerings bigint, lessons bigint, bookings bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'forbidden'; end if;
+  return query
+  select s.code::text,
+    (select count(*) from profiles p where s.code = any(p.sports)),
+    (select count(*) from coaches c where s.code = any(c.sports)),
+    (select count(*) from courts k where k.sport = s.code),
+    (select count(*) from matches m where m.sport = s.code),
+    (select count(*) from coach_offerings o where o.sport = s.code),
+    (select count(*) from lessons l where l.sport = s.code),
+    (select count(*) from bookings b join courts k on k.id = b.court_id where k.sport = s.code)
+  from sports s order by s.sort_order, s.code;
+end $$;
+revoke all on function admin_sport_usage() from public, anon;
+grant execute on function admin_sport_usage() to authenticated;   -- refuses anyone but an admin
+
+-- the four activities: inactive until an admin activates them
+insert into sports (code, name_en, name_ar, sort_order, active, aliases, has_courts, has_lessons, has_games, icon) values
+  ('personal_training', 'Personal training', 'التدريب الشخصي', 90, false, '{"fitness","gym"}', false, true, false, 'personal_training'),
+  ('skiing',            'Skiing',            'التزلج',          91, false, '{"ski"}',           false, true, false, 'skiing'),
+  ('swimming',          'Swimming',          'السباحة',         92, false, '{"swim","pool"}',   true,  true, false, 'swimming'),
+  ('yoga',              'Yoga',              'اليوغا',          93, false, '{}',                false, true, false, 'yoga')
+on conflict (code) do nothing;
