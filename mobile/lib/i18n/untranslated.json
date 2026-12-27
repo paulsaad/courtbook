@@ -60,6 +60,7 @@
   "EEE d MMM",
   "EEE d MMM HH:mm",
   "EEE d MMM, HH:mm",
+  "code, name_en, name_ar, active",
   "EEE d MMM · HH:mm",
   "EEEE d MMMM",
   "EXPO_PUBLIC_SUPABASE_URL is not a URL: \"{0}\"",
