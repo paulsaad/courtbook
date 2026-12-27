@@ -67,7 +67,7 @@ export function bookingPanelText(i: {
       priceLine: "Pay at the club",
       total: court,
       button: action("Reserve: you pay at the club"),
-      footnote: `Confirmed straight away · nothing is paid through the app · free cancellation until ${i.cutoffHours} h before · ${LATE_LINE}`,
+      footnote: [`Confirmed straight away · nothing is paid through the app · free cancellation until ${i.cutoffHours} h before`, LATE_LINE].join(" · "),
     };
   }
   if (i.mode === "fee_online") {
@@ -75,7 +75,8 @@ export function bookingPanelText(i: {
       priceLine: `Court ${court} at the club + booking fee now`,
       total: money(fee),
       button: action(`Reserve and pay the ${money(fee)} booking fee`),
-      footnote: `Slot held ${i.holdMinutes} minutes while you pay the booking fee · it is not refunded if you cancel · the court is free to cancel until ${i.cutoffHours} h before · ${LATE_LINE}`,
+      footnote: [`Slot held ${i.holdMinutes} minutes while you pay the booking fee · it is not refunded if you cancel`,
+        `Court free to cancel up to ${i.cutoffHours} h before`, LATE_LINE].join(" · "),
     };
   }
   const total = i.courtUsd === null ? null : i.courtUsd + fee;
@@ -90,8 +91,9 @@ export function bookingPanelText(i: {
 
 /** Paul M3 (27 Dec): what a late cancellation or a no-show means where the court is paid at the club (RM6/RM7: bookings
  *  .cancel_owes after the cutoff; a no-show stays owed). The same rule as the app's booking panel (Aux 2204c5cf). No
- *  rule changes; paid-online-in-full clubs keep their footnote. */
-export const LATE_LINE = "after that, a cancellation or no-show is recorded as owed to the club";
+ *  rule changes; paid-online-in-full clubs keep their footnote. Each part is a sentence the app's Arabic catalogue already
+ *  has (this file is shared with the app), so no new translation is needed. */
+export const LATE_LINE = "After that, a cancellation or no-show is recorded as owed to the club.";
 
 /** Shown wherever a simulated (demo) payment could be read as a real charge. Payment behaviour is unchanged. */
 export const DEMO_NOTE = "Demo club: no real money is charged";

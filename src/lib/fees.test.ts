@@ -56,7 +56,7 @@ describe("reserveText: the reserve sheet's words", () => {
   it("fee_online: the amount now is only the fee; the court is shown as paid at the club", () => {
     const t = reserveText("fee_online", 1, 25, 10, 6);
     expect(t).toEqual({ label: "Court $25.00 at the club + booking fee now", amount: "$1.00", button: "Reserve and pay the $1.00 booking fee",
-      note: "Slot held 10 minutes while you pay the booking fee · it is not refunded if you cancel · the court is free to cancel until 6 h before · after that, a cancellation or no-show is recorded as owed to the club" });
+      note: "Slot held 10 minutes while you pay the booking fee · it is not refunded if you cancel · Court free to cancel up to 6 h before · After that, a cancellation or no-show is recorded as owed to the club." });
   });
   it("fee_online at $0 and at_desk read the same", () => {
     expect(reserveText("fee_online", 0, 25, 10, 6)).toEqual(reserveText("at_desk", 1, 25, 10, 6));
