@@ -3435,5 +3435,11 @@
  "How you pay has changed: now the court is paid at the club and a booking fee in the app.": "تغيّرت طريقة الدفع: الآن الملعب يُدفع في النادي ورسم الحجز في التطبيق.",
  "How you pay has changed: now everything is paid in the app.": "تغيّرت طريقة الدفع: الآن كل شيء يُدفع في التطبيق.",
  "The court is held for {0} minutes while you pay.": "يُحجز الملعب لمدة {0} دقيقة أثناء الدفع.",
- "The court is held for 1 minute while you pay.": "يُحجز الملعب لمدة دقيقة واحدة أثناء الدفع."
+ "The court is held for 1 minute while you pay.": "يُحجز الملعب لمدة دقيقة واحدة أثناء الدفع.",
+ "A club, a studio or an address": "نادٍ أو استوديو أو عنوان",
+ "Personal training": "التدريب الشخصي",
+ "Skiing": "التزلج",
+ "Swimming": "السباحة",
+ "Yoga": "اليوغا",
+ "Times are the club's local time. Nothing is paid in the app: you pay the coach directly.": "الأوقات بالتوقيت المحلي للنادي. لا يُدفع شيء في التطبيق: تدفع للمدرّب مباشرة."
 }

@@ -13,7 +13,7 @@ import { Loading } from "../../components/StateView";
 import { deskKey, useDesk } from "../../lib/desk/context";
 import { addCourt, readCourts, setCourtActive, updateCourt, type Court, type Done } from "../../lib/desk/manage";
 import type { RpcClient } from "../../lib/desk/source";
-import { useSportName, useSports } from "../../lib/sports";
+import { useSportName, useCourtSports } from "../../lib/sports";
 import { supabase } from "../../lib/supabase";
 import { space } from "../../lib/theme";
 
@@ -28,7 +28,7 @@ function Courts() {
   const d = useDesk();
   const club = d.club!;
   const qc = useQueryClient();
-  const sports = useSports();
+  const sports = useCourtSports();   // A13: only activities played on courts
   const sportName = useSportName();
   const courts = useQuery({ queryKey: deskKey(d, "manage-courts"), enabled: !d.useSample, queryFn: () => readCourts(client, club.club_id) });
   const [open, setOpen] = useState<string | null>(null);

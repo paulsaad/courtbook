@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { sportName } from "./days";
-import { CATALOGUE_STALE_MS, sportsKey, type Catalogue, type CatalogueSport } from "./sportNames";
+import { CATALOGUE_STALE_MS, rememberCatalogue, sportsKey, type Catalogue, type CatalogueSport } from "./sportNames";
+import { isArabic } from "./i18n";
 export { CATALOGUE_STALE_MS, sportsKey, useSportName, type Catalogue, type CatalogueSport } from "./sportNames";
 
 /**
@@ -19,14 +20,38 @@ export const KNOWN_SPORTS: CatalogueSport[] = sortByName(
   ["padel", "tennis", "football", "basketball", "volleyball", "squash", "badminton"].map((code) => ({ code, name: sportName(code) })),
 );
 
-export function sortByName(list: CatalogueSport[]): CatalogueSport[] {
-  return [...list].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+export function sortByName(list: CatalogueSport[], lang: "ar" | "en" = isArabic ? "ar" : "en"): CatalogueSport[] {
+  return [...list].sort((a, b) => a.name.localeCompare(b.name, lang, { sensitivity: "base" }));
 }
 
-/** Rows from the table → the chips: active only, "other" left out of choice lists, alphabetical by name. */
-export function choosable(rows: { code: string; name_en: string | null; active?: boolean | null }[] | null | undefined): CatalogueSport[] {
+/** A row of the `sports` table as read with select("*"): optional columns are read only when present. */
+export type SportRow = { code: string; name_en: string | null; name_ar?: string | null; active?: boolean | null; icon?: string | null; has_courts?: boolean | null };
+const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const CODE = /^[a-z][a-z0-9_]{1,30}$/;
+
+/** Rows from the table → the chips: active only, "other" left out of choice lists, alphabetical by display name. */
+export function choosable(rows: SportRow[] | null | undefined, ar: boolean = isArabic): CatalogueSport[] {
   if (!rows?.length) return KNOWN_SPORTS;
-  return sortByName(rows.filter((r) => r.active !== false && r.code !== "other").map((r) => ({ code: r.code, name: r.name_en?.trim() || sportName(r.code) })));
+  return sortByName(rows.filter((r) => r.active !== false && r.code !== "other" && CODE.test(r.code)).map((r) => {
+    const s: CatalogueSport = { code: r.code, name: (ar && clean(r.name_ar)) || clean(r.name_en) || sportName(r.code) };
+    const icon = clean(r.icon);
+    if (icon) s.icon = icon;
+    if (r.has_courts === false) s.courts = false;   // absent = played on courts, as every sport before the flag
+    return s;
+  }), ar ? "ar" : "en");
+}
+
+/** Every row → the catalogue (names in both languages for every sport, deactivated included; icons; no-court set). */
+export function buildCatalogue(rows: SportRow[], ar: boolean = isArabic): Catalogue {
+  const namesAr = new Map<string, string>(), icons = new Map<string, string>(), noCourts = new Set<string>();
+  for (const r of rows) {
+    if (!r.code) continue;
+    const a = clean(r.name_ar), i = clean(r.icon);
+    if (a) namesAr.set(r.code, a);
+    if (i) icons.set(r.code, i);
+    if (r.has_courts === false) noCourts.add(r.code);
+  }
+  return { choices: choosable(rows, ar), names: catalogueNameMap(rows), namesAr, icons, noCourts };
 }
 
 /** code → the admin's English name, for every row (active or not); blank names are left to the code fallback. */
@@ -53,10 +78,11 @@ export function useCatalogue() {
     queryFn: async (): Promise<Catalogue> => {
       // Every row, active or not (readable by anyone, 0032): the names of deactivated sports stay available for old
       // bookings and games; only active ones are offered (choosable).
-      const { data, error } = await supabase.from("sports").select("code, name_en, active").order("name_en");
+      // select("*"): every column of the public catalogue (codes, names, aliases, order, active, and the optional icon
+      // and has_courts once the database has them), so a new optional column reaches the app with no app change
+      const { data, error } = await supabase.from("sports").select("*").order("name_en");
       if (error) throw new Error("sports");
-      const rows = (data ?? []) as { code: string; name_en: string | null; active: boolean | null }[];
-      return { choices: choosable(rows), names: catalogueNameMap(rows) };
+      return rememberCatalogue(buildCatalogue((data ?? []) as SportRow[]));
     },
   });
 }
@@ -64,6 +90,10 @@ export function useCatalogue() {
 /** Active sports, alphabetical: the choices. Until the catalogue loads (or if it can't), the sports this version knows. */
 export function useSports(): CatalogueSport[] {
   return useCatalogue().data?.choices ?? KNOWN_SPORTS;
+}
+/** A13: the active sports played on courts: court search, court booking and games offer only these. */
+export function useCourtSports(): CatalogueSport[] {
+  return useSports().filter((s) => s.courts !== false);
 }
 
 /** Mounted once at the root: starts the catalogue read at launch, so names are the admin's from the first screens. */

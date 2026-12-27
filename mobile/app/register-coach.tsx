@@ -21,7 +21,7 @@ import {
   type CoachApplication, type CoachFields, type CoachRow, type Offering,
 } from "../lib/coach/contract";
 import { color, space } from "../lib/theme";
-import { sportName } from "../lib/days";
+import { displaySportName as sportName } from "../lib/sportNames";
 
 /**
  * Become a coach (WS8, Main's s12 contract 0159): one screen. Before approval it is the application MatchSlot reviews
