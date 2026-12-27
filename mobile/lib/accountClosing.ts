@@ -70,7 +70,30 @@ export function graceRequestText(requestedAt: string | null | undefined): string
   return `You asked to delete your account. Its deletion is scheduled for ${when ? `after ${when} (Beirut time)` : "24 hours after your request"} and can take longer to complete. Until then your account is locked: you can't make bookings, join games or send messages. You can keep your account until the deletion is processed.`;
 }
 
-type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }>;
+/**
+ * Main's correction 1 (27 Dec night): every deletion call is BOUND to the account it is for. `token` is that account's
+ * own access token, from the one session read that also checked the account; the caller sends the request with it
+ * (bearerRpc). A switch between the check and the call can therefore never send it as another account.
+ */
+type Rpc = (fn: string, args: Record<string, unknown>, token?: string) => PromiseLike<{ data: unknown; error: { message?: string } | null }>;
+type Builder = PromiseLike<{ data: unknown; error: { message?: string } | null }> & { setHeader?: (k: string, v: string) => PromiseLike<{ data: unknown; error: { message?: string } | null }> };
+/** The production Rpc: the request carries `token`; without a token, or a client that can't set it, nothing is sent
+ *  (fail closed, as session.tsx rpcAs: an unbound builder is never awaited). */
+export function bearerRpc(raw: (fn: string, args: Record<string, unknown>) => unknown): Rpc {
+  return (fn, args, token) => {
+    if (!token) return Promise.resolve({ data: null, error: { message: "account_token_unavailable" } });
+    const call = raw(fn, args) as Builder;
+    if (typeof call?.setHeader !== "function") return Promise.resolve({ data: null, error: { message: "account_token_unbound" } });
+    return call.setHeader("Authorization", `Bearer ${token}`);
+  };
+}
+/** One session read: whose session, and its token. */
+export async function sessionSnapshot(auth: Pick<SignOutAllAuth, "getSession">): Promise<{ userId: string; token: string } | null> {
+  try {
+    const ses = (await auth.getSession()).data.session as { access_token?: string; user?: { id?: string } } | null;
+    return ses?.user?.id && ses.access_token ? { userId: ses.user.id, token: ses.access_token } : null;
+  } catch { return null; }
+}
 type SignOut = (opts: { scope: "global" | "local" }) => PromiseLike<{ error: unknown } | unknown>;
 /** getUser: the follow-up read after a lost answer trusts a null state only while Auth confirms the asking account (Main M5c, M3). */
 export type CloseAuth = SignOutAllAuth & { getUser?: () => PromiseLike<{ data: { user: { id: string } | null }; error: unknown }> };
@@ -86,10 +109,12 @@ export const sessionUser = async (auth: Pick<SignOutAllAuth, "getSession">): Pro
   try { return ((await auth.getSession()).data.session as { user?: { id?: string } } | null)?.user?.id ?? null; } catch { return null; }
 };
 export async function ownDeletion(rpc: Rpc, auth: Pick<SignOutAllAuth, "getSession">, subject: string | null): Promise<{ ok: true; data: OwnState } | { ok: false }> {
-  if (!subject || (await sessionUser(auth)) !== subject) return { ok: false };
+  if (!subject) return { ok: false };
+  const snap = await sessionSnapshot(auth);
+  if (!snap || snap.userId !== subject) return { ok: false };
   try {
-    const s = await rpc("my_account_deletion", {});
-    if (s.error || (await sessionUser(auth)) !== subject) return { ok: false };
+    const s = await rpc("my_account_deletion", {}, snap.token);   // bound to subject's own token
+    if (s.error) return { ok: false };
     const d = s.data ?? null;
     if (d !== null && (typeof d !== "object" || typeof (d as { status?: unknown }).status !== "string")) return { ok: false };
     return { ok: true, data: d as OwnState };
@@ -126,9 +151,10 @@ async function signOutEverywhere(auth: CloseAuth, subject: string | null) { retu
 /** Paul A2: the signed-in account is no longer the one the screen was acting for; nothing was sent or changed. */
 export const ACCOUNT_CHANGED =
   "You're now signed in to a different account on this phone, so nothing was changed. Open this page again to see which account you're using.";
-/** Paul A2: the close went through, but by then another account was signed in on this phone (left untouched). */
+/** Paul A2 / Main correction 2: by the end another account was signed in on this phone. Nothing of the earlier
+ *  account's outcome is shown to it (= website ACCOUNT_CHANGED_AFTER, "browser" → "phone"). */
 export const CLOSED_ELSEWHERE =
-  "The account you asked to delete has been closed. You're signed in to a different account on this phone, which wasn't changed.";
+  "You're now signed in to a different account on this phone. That account was not changed.";
 
 export type CloseResult = { ok: true; handovers?: number; elsewhere?: true } | { ok: false; message: string; unknown?: true; changed?: true } | { ok: false; reauth: true };
 /** A7 (26 Dec): the close's answer and the follow-up read both failed, so the outcome is unknown. */
@@ -142,11 +168,12 @@ export const HANDOVER_TEXT = "You were the only owner of a club on MatchSlot. Th
 export async function closeMyAccount(rpc: Rpc, auth: CloseAuth, subject?: string | null): Promise<CloseResult> {
   const asking = subject !== undefined ? subject : await sessionUser(auth);
   // Paul A2: never dispatch for an account that is no longer the signed-in one (the RPC runs as the session's user)
-  const now = await sessionUser(auth);
-  if (!asking || now !== asking) return { ok: false, message: now === null ? NO_OWN_SESSION : ACCOUNT_CHANGED, changed: true };
+  // Paul A2 + Main correction 1: one session read decides whose request this is AND gives the token it is sent with
+  const snap = await sessionSnapshot(auth);
+  if (!asking || !snap || snap.userId !== asking) return { ok: false, message: snap === null ? NO_OWN_SESSION : ACCOUNT_CHANGED, changed: true };
   let error: { message?: string } | null = null;
   let data: unknown = null;
-  try { ({ data, error } = await rpc("close_my_account", { p_via: "app" })); } catch { error = { message: "network" }; }
+  try { ({ data, error } = await rpc("close_my_account", { p_via: "app" }, snap.token)); } catch { error = { message: "network" }; }
   if (error) {
     if (error.message === "reauth_required") return { ok: false, reauth: true };   // nothing written; ask for a code
     if (error.message === "processing_unavailable") return { ok: false, message: PROCESSING_PAUSED };

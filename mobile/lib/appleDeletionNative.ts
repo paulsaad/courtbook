@@ -7,7 +7,7 @@ import { supabase, supabaseOrigin } from "./supabase";
 import { serverVariant } from "./appIdentity";
 import type { Variant } from "./variant";
 import type { AppleDeletionDeps, Session } from "./appleDeletion";
-import { ownDeletion, signOutAccount } from "./accountClosing";
+import { bearerRpc, ownDeletion, signOutAccount } from "./accountClosing";
 import { API_ORIGIN } from "./apiOrigins";
 
 /**
@@ -74,7 +74,7 @@ export function nativeAppleDeletionDeps(): AppleDeletionDeps | null {
     },
     // Paul A2: read as the deleted account only (session checked before and after the read)
     closedNow: async (subject) => {
-      const r = await ownDeletion((fn, a) => supabase.rpc(fn, a) as never, supabase.auth, subject);
+      const r = await ownDeletion(bearerRpc((fn, a) => supabase.rpc(fn, a)), supabase.auth, subject);
       return r.ok ? r.data?.closed === true : null;
     },
     // follow-up 27 Nov (as accountClosing): signOut({ scope: "global" }) can report success without revoking anything,
