@@ -110,8 +110,21 @@ describe("POST /api/account/close", () => {
     for (const c of calls.filter((c) => c.client === "service")) expect(JSON.stringify(c.args)).toContain(ME);
   });
   it("ignores any account named in the body: the subject is only ever the session's", async () => {
-    await close.POST(post("/api/account/close", { confirm: true, subject: OTHER, p_subject: OTHER, user_id: OTHER }));
+    await close.POST(post("/api/account/close", { confirm: true, p_subject: OTHER, user_id: OTHER }));
     expect(JSON.stringify(calls)).not.toContain(OTHER);
+    expect(calls.filter((c) => c.client === "user").map((c) => c.fn)).toEqual(["close_my_account"]);
+  });
+  it("M3: the page's account differs from the session's (another tab signed in): 409 account_changed, nothing called, not signed out", async () => {
+    const res = await close.POST(post("/api/account/close", { confirm: true, subject: OTHER }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "account_changed" });
+    expect(calls).toEqual([]);
+    expect(signOut).not.toHaveBeenCalled();
+  });
+  it("M3: the page's account is the session's: closes as usual", async () => {
+    const res = await close.POST(post("/api/account/close", { confirm: true, subject: ME }));
+    expect(res.status).toBe(200);
+    expect(calls.filter((c) => c.client === "user").map((c) => c.fn)).toEqual(["close_my_account"]);
   });
   it("the person's session never calls a service-only function", async () => {
     await close.POST(post("/api/account/close", { confirm: true }));
