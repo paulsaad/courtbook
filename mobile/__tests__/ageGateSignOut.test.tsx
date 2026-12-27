@@ -5,7 +5,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 const mockSignOut = jest.fn(async (_o?: unknown) => ({ error: null }));
-jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(async () => ({ data: null, error: null })), auth: { signOut: (o?: unknown) => mockSignOut(o), getUser: jest.fn(async () => ({ data: { user: null } })) } } }));
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.requireActual("./fixtures/builderRpc").builderRpc().mockImplementation(async () => ({ data: null, error: null })), auth: { signOut: (o?: unknown) => mockSignOut(o), getUser: jest.fn(async () => ({ data: { user: null } })), getSession: jest.fn(async () => ({ data: { session: { access_token: "t", user: { id: mockUser.id } } }, error: null })) } } }));
 const mockUser = { id: "me" };
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: mockUser.id, email: `${mockUser.id}@example.com` } } }) }));
 jest.mock("../lib/age", () => ({ useAgeState: () => "needed", useConfirmAge: () => async () => null }));

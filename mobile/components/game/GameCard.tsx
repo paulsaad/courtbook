@@ -52,7 +52,7 @@ export function GameCard({ row, onPress, now, label: forced }: { row: OpenGameRo
       </View>
 
       <View style={styles.bottom}>
-        <View style={{ flexShrink: 1 }}><SlotDots compact filled={c.spots.filled} capacity={c.spots.capacity} text={c.spots.text} /></View>
+        <View style={{ flexShrink: 1 }}><SlotDots compact size={11} filled={c.spots.filled} capacity={c.spots.capacity} text={c.spots.text} /></View>
         <View style={styles.pills}>
           <FitPill text={c.fit.text} tone={c.fit.tone} />
           <View style={[styles.mode, green ? styles.modeOpen : null]}>
@@ -75,7 +75,7 @@ export function GameCard({ row, onPress, now, label: forced }: { row: OpenGameRo
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.sm, ...elevation.card },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.md + 2, gap: space.sm, ...elevation.card },   // Paul 26 Dec: slightly more compact
   pressed: { backgroundColor: color.pressed },
   top: { flexDirection: "row", alignItems: "center", gap: space.md },
   mark: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   eyebrow: { flexShrink: 1, color: color.cedar },   // sport headings in emerald, never red (review, 4 Dec)
   time: { fontFamily: font.score, fontSize: 19, lineHeight: 24, color: color.ink },   // Inter is ~25% wider than the former narrow face (3 Dec)
   mode: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: color.rule, borderWidth: 1, borderColor: color.line },
-  modeOpen: { backgroundColor: color.cedarSoft, borderColor: "#BFDFCB" },
+  modeOpen: { backgroundColor: color.cedarSoft, borderColor: color.cedarSoft2 },
   modeText: { fontFamily: font.semibold, fontSize: 13, lineHeight: 17, color: color.muted },
   modeTextOpen: { color: color.cedarDeep },
   club: { fontFamily: font.semibold, fontSize: 16, lineHeight: 21, color: color.ink },

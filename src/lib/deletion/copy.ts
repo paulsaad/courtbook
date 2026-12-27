@@ -6,7 +6,9 @@
 export const CONFIRM_TITLE = "Delete your MatchSlot account?";
 export const CONFIRM_TEXT =
   "You'll be signed out straight away and can't undo this. Your upcoming bookings and the games you organise are " +
-  "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
+  "cancelled under the club's usual rules, and players in your games are told. " +
+  "Your lessons are cancelled straight away (a coach's upcoming lessons; your places and lesson requests), and keeping " +
+  "your account doesn't restore them. Your name, phone number, email sign-in, " +
   "levels, favourite clubs, saved playing areas and chat messages are deleted. Records a club or the law needs, such as " +
   "past bookings and payments, are kept " +
   "without your name.";

@@ -11,7 +11,7 @@ import type { Tone } from "../../lib/gameState";
  */
 const LOOK: Record<Tone, { bg: string; ink: string; icon: IconName; border: string }> = {
   warn: { bg: color.warnSoft, ink: color.warnInk, icon: "info", border: "#EBD9AE" },
-  ok: { bg: color.cedarSoft, ink: color.cedarDeep, icon: "check", border: "#BFDFCB" },
+  ok: { bg: color.cedarSoft, ink: color.cedarDeep, icon: "check", border: color.cedarSoft2 },
   plain: { bg: color.card, ink: color.ink, icon: "info", border: color.line },
   danger: { bg: color.dangerSoft, ink: color.danger, icon: "close", border: "#F3C4BE" },   // a cancelled game (5 Dec)
 };

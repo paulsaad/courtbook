@@ -5,7 +5,7 @@
  */
 const order: string[] = [];
 let mockForgetOk = true;
-jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), auth: { signOut: jest.fn(), getSession: jest.fn(), getUser: jest.fn(), admin: { signOut: jest.fn() } } } }));
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.requireActual("./fixtures/builderRpc").builderRpc(), auth: { signOut: jest.fn(), getSession: jest.fn(), getUser: jest.fn(), admin: { signOut: jest.fn() } } } }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "A" } } }) }));
 jest.mock("../lib/forgetOnPhone", () => ({
   markClosing: jest.fn(async (id: string) => { order.push(`mark ${id}`); }),
@@ -25,7 +25,7 @@ let alert: jest.SpyInstance;
 beforeEach(() => {
   order.length = 0; rpc.mockReset(); mockForgetOk = true;
   (supabase.auth.signOut as jest.Mock).mockResolvedValue({ error: null });
-  (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { access_token: "this-phone" } }, error: null });
+  (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { access_token: "this-phone", user: { id: "A" } } }, error: null });
   (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: "A", app_metadata: {} } } });
   (supabase.auth.admin.signOut as jest.Mock).mockResolvedValue({ error: null });
   alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});

@@ -109,7 +109,7 @@ export function LessonChatRow({ c, sportName }: { c: LessonChat; sportName: (cod
       <View style={styles.icon}><Icon name="chat" size={20} color={color.cedarDeep} /></View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>{title}</Text>
-        <Text variant="secondary" numberOfLines={1}>{`${when} · ${tr(who)}`}</Text>
+        <Text variant="secondary" numberOfLines={2}>{`${when} · ${tr(who)}`}</Text>
         {c.last_body ? <Text noTranslate variant="caption" numberOfLines={1}>{c.last_body}</Text> : null}
       </View>
       {unread ? <View style={styles.count}><Text style={styles.countText} testID={`lesson-chat-unread-${c.lesson_id}`}>{c.unread > 99 ? "99+" : c.unread}</Text></View> : null}
@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
   sep: { height: space.sm },
   note: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.md },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
-  rowUnread: { borderColor: "#BFDFCB" },
+  rowUnread: { borderColor: color.cedarSoft2 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.redInk },   // unread: notification red (amendment 3)
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
   title: { fontFamily: font.regular, fontSize: 16, lineHeight: 21, color: color.ink },
