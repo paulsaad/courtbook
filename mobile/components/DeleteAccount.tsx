@@ -44,10 +44,11 @@ export function DeleteAccount() {
   // the account being closed, captured while it is signed in (the close signs it out)
   const closing = session.status === "signed-in" ? session.session.user.id : null;
   /** The call for `closing`, with its own token from the same session read; another account signed in → not sent (null). */
-  const callAs = async (fn: string, a: Record<string, unknown>) => {
+  // (each use writes its call out in full, so the release check still sees every function name called)
+  const callAs = async <T,>(send: (token: string) => PromiseLike<T>): Promise<T | null> => {
     const snap = await sessionSnapshot(supabase.auth);
     if (!closing || !snap || snap.userId !== closing) return null;
-    return rpc(fn, a, snap.token);   // a throw (network) reaches the caller, as before
+    return send(snap.token);   // a throw (network) reaches the caller, as before
   };
   const [mine, setMine] = useState<Mine | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -73,7 +74,7 @@ export function DeleteAccount() {
   useEffect(() => {
     let live = true;
     // bound to the account this screen is for (Main correction 1); another account signed in → nothing read (unknown)
-    void callAs("my_account_deletion", {}).then((r) => { if (live) setMine(!r || r.error ? undefined : ((r.data as Mine) ?? null)); });
+    void callAs((t) => rpc("my_account_deletion", {}, t)).then((r) => { if (live) setMine(!r || r.error ? undefined : ((r.data as Mine) ?? null)); });
     Promise.resolve().then(() => supabase.auth.getUser()).then(({ data }) => {
       if (live) setAppleLinked(!!data?.user?.identities?.some((i: { provider?: string }) => i.provider === "apple"));
     }).catch(() => undefined);
@@ -201,8 +202,8 @@ export function DeleteAccount() {
     await done(await closeMyAccount(rpc, supabase.auth, closing));
   });
   const graceRequest = () => step(async () => {
-    let answer: Awaited<ReturnType<typeof callAs>>;
-    try { answer = await callAs("request_account_deletion", { p_via: "app" }); } catch { answer = { data: null, error: { message: "network" } }; }
+    let answer: { data: unknown; error: { message?: string } | null } | null;
+    try { answer = await callAs((t) => rpc("request_account_deletion", { p_via: "app" }, t)); } catch { answer = { data: null, error: { message: "network" } }; }
     if (!answer) { setProblem(ACCOUNT_CHANGED); return; }   // nothing was sent
     const { data, error } = answer;
     // Paul A2: switched while the request was out → show nothing of either account (this screen re-reads the new one)
@@ -225,7 +226,7 @@ export function DeleteAccount() {
     setMine({ status: d.status ?? "requested", requested_at: d.requested_at });
   });
   const keep = () => step(async () => {
-    const answer = await callAs("cancel_account_deletion", {});
+    const answer = await callAs((t) => rpc("cancel_account_deletion", {}, t));
     if (!answer) { setProblem(ACCOUNT_CHANGED); return; }   // nothing was sent
     const { error } = answer;
     if (!(await sameAccount())) return;   // Paul A2: as above
