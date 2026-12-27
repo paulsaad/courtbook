@@ -19,7 +19,7 @@ import { AlertText, PlainText as Text } from "./Text";
 import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
-import { accountStatus, CLOSE_MESSAGES } from "../lib/accountClosing";
+import { accountStatus, authConfirms, CLOSE_MESSAGES, ownDeletion } from "../lib/accountClosing";
 import { GRACE_MESSAGES, GRACE_UNKNOWN } from "../lib/deletionCode";
 import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
@@ -110,7 +110,7 @@ export function DeleteAccount() {
         if ("message" in sent) setProblem(sent.message); else { setCodeFor(sent.email); setCode(""); setCodeSent(true); }   // unchanged (E1)
         return;
       }
-      case "not_configured": await done(await closeMyAccount(rpc, supabase.auth)); return;   // the existing flow
+      case "not_configured": await done(await closeMyAccount(rpc, supabase.auth, closing)); return;   // the existing flow
       case "account_mismatch": if (who) await clearClosing(who); setProblem(MISMATCH_TEXT); return;
       case "unknown": setProblem(UNKNOWN_TEXT); return;   // outcome unknown: the closing marker stays (gate 5)
       case "refused": if (who) await clearClosing(who); setProblem(o.message); return;
@@ -152,7 +152,7 @@ export function DeleteAccount() {
     if (who) await markClosing(who);   // gate 5: written before the close is sent; settled at the next start if the app dies
     const deps = appleOn ? nativeAppleDeletionDeps() : null;
     if (deps) await appleDone(await deleteWithApple(deps));
-    else await done(await closeMyAccount(rpc, supabase.auth));
+    else await done(await closeMyAccount(rpc, supabase.auth, closing));
   });
   const confirmCode = async () => {
     if (!codeFor) return;
@@ -178,7 +178,7 @@ export function DeleteAccount() {
   const tryCode = () => step(async () => {
     setRelay(false);
     if (who) await markClosing(who);
-    await done(await closeMyAccount(rpc, supabase.auth));
+    await done(await closeMyAccount(rpc, supabase.auth, closing));
   });
   const graceRequest = () => step(async () => {
     let data: unknown = null, error: { message?: string } | null = null;
@@ -189,12 +189,11 @@ export function DeleteAccount() {
       if (refused) { setProblem(refused); return; }
       // Main's review (26 Dec): never suggest a request that wasn't made, nor deny one that was. The answer may have been
       // lost after the request committed: read the account's state; only a recorded request shows as requested.
-      try {
-        const s = await supabase.rpc("my_account_deletion");
-        const st = (s.data ?? null) as { status?: string; requested_at?: string } | null;
-        if (!s.error && st?.status === "requested") { setRelay(false); setGraceAsk(false); setRequestedHere(true); setMine(st); return; }
-        if (!s.error) { setProblem(CLOSE_FAILED); return; }   // read and no request: nothing was changed
-      } catch { /* offline */ }
+      // Main M3 (27 Dec): only a read made as the asking account (before and after) counts; "nothing" also needs Auth's
+      // confirmation of that same account
+      const r = await ownDeletion(rpc, supabase.auth, closing);
+      if (r.ok && r.data?.status === "requested") { setRelay(false); setGraceAsk(false); setRequestedHere(true); setMine(r.data); return; }
+      if (r.ok && r.data === null && closing && (await authConfirms(supabase.auth, closing))) { setProblem(CLOSE_FAILED); return; }   // nothing was changed
       setProblem(GRACE_UNKNOWN); return;   // can't tell: say so, and how to check
     }
     setRelay(false); setGraceAsk(false); setRequestedHere(true);
