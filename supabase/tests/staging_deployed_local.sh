@@ -112,4 +112,32 @@ BYPASS=$BYPASS EXPECTED_SHA=$GOOD GH_FIXTURE=/tmp/courtbook-api/gh-ok.json KNOWN
 [ "$before" = "$(snap)" ] && echo "CLEANUP: database checksum identical before and after the full run" || { echo "CLEANUP: checksum CHANGED"; exit 1; }
 left=$($PSQL -X -At -d "$API_DB" -c "select (select count(*) from auth.users where email = 'dep-desk-otherrun0@courtbook.test') + (select count(*) from courts where name = 'zz-dep-otherrun0') + (select count(*) from clubs where slug = 'zz-dep-otherrun0') + (select count(*) from player_levels where profile_id = 'dec00000-0000-4000-8000-000000000001') + (select count(*) from matches where note = 'zz dep otherrun0')")
 [ "$left" = 5 ] && echo "ISOLATION: another run's account, level, match, court and club are untouched (5/5)" || { echo "ISOLATION FAILED: $left/5 left"; exit 1; }
+# Review of #434 (11 Dec): the end checks catch a planted defect. stray: a court with this run's name in an existing club
+# (a row the names reach that the run did not make) → Z0 fails and the clean-up is withheld (nothing is deleted by name);
+# touch: an existing club changed during the run → U1 fails. The rehearsal then repairs the scratch database itself.
+for plant in stray:Z0 touch:U1; do
+  name=${plant%%:*}; want=${plant#*:}; before=$(snap)
+  out=$(DEP_PLANT=$name BYPASS=$BYPASS EXPECTED_SHA=$GOOD GH_FIXTURE=/tmp/courtbook-api/gh-ok.json KNOWN_GAPS="${KNOWN_GAPS-}" node supabase/tests/staging_deployed_accept.mjs 2>&1); rc=$?
+  st=$(echo "$out" | sed -nE 's/^--- fixtures: dep-\*-([a-z0-9]+)@.*/\1/p' | head -1)
+  fl=$(echo "$out" | grep -E "^  FAIL" | awk '{print $2}' | tr '\n' ' ')
+  if [ "$name" = stray ]; then
+    kept=$($PSQL -X -At -d "$API_DB" -c "select count(*) from courts where name = 'zz-dep-$st'")
+    $PSQL -X -q -d "$API_DB" -c "begin; delete from match_messages where profile_id in (select id from auth.users where email like 'dep-%-$st@courtbook.test') or match_id in (select id from matches where note = 'zz dep $st');
+      delete from match_players where profile_id in (select id from auth.users where email like 'dep-%-$st@courtbook.test') or match_id in (select id from matches where note = 'zz dep $st');
+      delete from notifications where profile_id in (select id from auth.users where email like 'dep-%-$st@courtbook.test') or actor_id in (select id from auth.users where email like 'dep-%-$st@courtbook.test');
+      delete from matches where note = 'zz dep $st'; delete from player_levels where profile_id in (select id from auth.users where email like 'dep-%-$st@courtbook.test');
+      delete from payments where booking_id in (select id from bookings where court_id in (select id from courts where name = 'zz-dep-$st') or player_id in (select id from auth.users where email like 'dep-%-$st@courtbook.test') or created_by in (select id from auth.users where email like 'dep-%-$st@courtbook.test'));
+      delete from bookings where court_id in (select id from courts where name = 'zz-dep-$st') or player_id in (select id from auth.users where email like 'dep-%-$st@courtbook.test') or created_by in (select id from auth.users where email like 'dep-%-$st@courtbook.test');
+      delete from blocks where court_id in (select id from courts where name = 'zz-dep-$st'); delete from price_rules where club_id in (select id from clubs where slug like 'zz-dep%-$st');
+      delete from club_staff where club_id in (select id from clubs where slug like 'zz-dep%-$st') or profile_id in (select id from auth.users where email like 'dep-%-$st@courtbook.test');
+      delete from courts where name = 'zz-dep-$st'; delete from clubs where slug like 'zz-dep%-$st'; delete from auth.users where email like 'dep-%-$st@courtbook.test'; commit;" >/dev/null
+    [ $rc != 0 ] && echo " $fl" | grep -q " Z0 " && [ "$kept" -ge 2 ] && [ "$before" = "$(snap)" ] \
+      && echo "CONTROL stray: caught — Z0 failed, the clean-up was withheld (the run's court and the stray one both kept: $kept), repaired by the rehearsal" \
+      || { echo "$out" | grep -E "^  FAIL"; echo "CONTROL stray NOT caught (rc $rc, failed: $fl, kept $kept)"; exit 1; }
+  else
+    $PSQL -X -q -d "$API_DB" -c "update clubs set name = replace(name, ' (touched)', '') where slug = 'batroun'" >/dev/null
+    [ $rc != 0 ] && [ "$fl" = "U1 " ] && [ "$before" = "$(snap)" ] && echo "CONTROL touch: caught — U1 alone failed; everything else cleaned up" \
+      || { echo "$out" | grep -E "^  FAIL"; echo "CONTROL touch NOT caught (rc $rc, failed: $fl)"; exit 1; }
+  fi
+done
 echo "DEPLOYED ACCEPTANCE (local rehearsal): PASS"
