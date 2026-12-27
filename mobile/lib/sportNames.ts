@@ -15,9 +15,10 @@ export const CATALOGUE_STALE_MS = 10 * 60 * 1000;
  * A11/A12/A13 (Paul 27 Dec: 12 activities, more added from the dashboard with no app change):
  *  - `name` is the display name in the interface language: the admin's Arabic name (sports.name_ar) in Arabic, else the
  *    English one; a sport added from the dashboard needs no translation entry in the app;
- *  - `icon` is the admin's choice among the app's drawn icons (sports.icon, when the column exists), else the code;
- *  - `courts`: false when the activity is not played on a court (sports.has_courts, when the column exists; absent =
- *    true, as every sport before it). Such an activity is offered for coaches, lessons and profiles, never for court
+ *  - `icon` is the admin's choice among the app's drawn icons (sports.icon, once a stage adds it and SPORT_COLUMNS names
+ *    it), else the code;
+ *  - `courts`: false when the activity is not played on a court (sports.has_courts, likewise; absent = true, as every
+ *    sport before it). Such an activity is offered for coaches, lessons and profiles, never for court
  *    search, court booking or games.
  */
 export type CatalogueSport = { code: string; name: string; icon?: string | null; courts?: boolean };

@@ -24,7 +24,9 @@ export function sortByName(list: CatalogueSport[], lang: "ar" | "en" = isArabic 
   return [...list].sort((a, b) => a.name.localeCompare(b.name, lang, { sensitivity: "base" }));
 }
 
-/** A row of the `sports` table as read with select("*"): optional columns are read only when present. */
+/** The catalogue columns the app reads. */
+export const SPORT_COLUMNS = "code, name_en, name_ar, active";
+/** A row of the `sports` table; optional columns are used only when present. */
 export type SportRow = { code: string; name_en: string | null; name_ar?: string | null; active?: boolean | null; icon?: string | null; has_courts?: boolean | null };
 const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const CODE = /^[a-z][a-z0-9_]{1,30}$/;
@@ -78,9 +80,10 @@ export function useCatalogue() {
     queryFn: async (): Promise<Catalogue> => {
       // Every row, active or not (readable by anyone, 0032): the names of deactivated sports stay available for old
       // bookings and games; only active ones are offered (choosable).
-      // select("*"): every column of the public catalogue (codes, names, aliases, order, active, and the optional icon
-      // and has_courts once the database has them), so a new optional column reaches the app with no app change
-      const { data, error } = await supabase.from("sports").select("*").order("name_en");
+      // Named columns only (Main 27 Dec: a new admin-only column must never reach the app unexpectedly). name_ar is in
+      // the table since 0029. `icon` and `has_courts` are read by buildCatalogue when present, i.e. once a reviewed stage
+      // adds them and this list names them.
+      const { data, error } = await supabase.from("sports").select(SPORT_COLUMNS).order("name_en");
       if (error) throw new Error("sports");
       return rememberCatalogue(buildCatalogue((data ?? []) as SportRow[]));
     },
