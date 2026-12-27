@@ -35,7 +35,8 @@ export function sortByName(list: CatalogueSport[], lang: "ar" | "en" = isArabic 
  *  - has_levels:  beginner–advanced is asked and shown
  */
 export const SPORT_COLUMNS = "code, name_en, name_ar, active";
-export const CAPABILITY_COLUMNS = `${SPORT_COLUMNS}, icon, facility, has_games, has_lessons, has_levels`;
+// written out (not built from SPORT_COLUMNS) so the stage check reads the exact columns asked for
+export const CAPABILITY_COLUMNS = "code, name_en, name_ar, active, icon, facility, has_games, has_lessons, has_levels";
 export type Facility = "court" | "lane" | "pitch" | "table";
 const FACILITIES: readonly string[] = ["court", "lane", "pitch", "table"];
 /** A row of the `sports` table; capability columns are undefined on a database without them. */
