@@ -15,6 +15,7 @@ jest.mock("../lib/myProfile", () => ({
   saveProblem: () => "Couldn't save",
 }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}) }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { WelcomeStep } from "../components/WelcomeStep";
@@ -46,6 +47,7 @@ it("Skip for now finishes it and saves nothing", async () => {
   expect(mockState.flag).toBe("1");
   expect(mockState.saved).toEqual([]);
   expect(screen.queryByTestId("welcome-step")).toBeNull();
+  expect(jest.requireMock("expo-router").router.push).not.toHaveBeenCalled();   // A17: skipping opens nothing else
 });
 
 it("Save and continue saves the name and sports, then finishes", async () => {
@@ -55,5 +57,6 @@ it("Save and continue saves the name and sports, then finishes", async () => {
   await act(async () => { fireEvent.press(screen.getByTestId("welcome-save")); });
   expect(mockState.saved).toEqual([{ name: "Paul", sports: ["tennis"] }]);
   expect(mockState.flag).toBe("1");
+  expect(jest.requireMock("expo-router").router.push).toHaveBeenCalledWith("/get-started");   // A17: offered once, optional
 });
 

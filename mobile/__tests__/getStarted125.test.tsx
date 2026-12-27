@@ -63,3 +63,23 @@ describe("onboarding prototype", () => {
     mockOut = false;
   });
 });
+
+describe("Paul A17 (27 Dec night)", () => {
+  it("an approved coach reads 'Your coach page' and opens the coach workspace", async () => {
+    mockApp = { status: "approved" } as never;
+    (router.push as jest.Mock).mockClear();
+    await render(wrap(<GetStarted />));
+    expect(await screen.findByText("Your coach page")).toBeTruthy();
+    expect(screen.queryByText("Approved")).toBeNull();
+    await fireEvent.press(screen.getByTestId("get-started-b-coach"));
+    expect(router.push).toHaveBeenCalledWith("/coach-ws/today");
+    mockApp = null;
+  });
+  it("choosing a path only navigates: no call grants or stores anything", async () => {
+    (router.push as jest.Mock).mockClear();
+    await render(wrap(<GetStarted />));
+    for (const id of ["get-started-b-sports", "get-started-b-areas", "get-started-b-coach", "get-started-b-staff"]) await fireEvent.press(screen.getByTestId(id));
+    const { supabase } = jest.requireMock("../lib/supabase") as { supabase: { rpc?: jest.Mock } };
+    expect(supabase.rpc ?? jest.fn()).not.toHaveBeenCalled();
+  });
+});

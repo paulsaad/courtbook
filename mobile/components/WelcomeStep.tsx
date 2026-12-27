@@ -15,6 +15,9 @@ import { useAgeState } from "../lib/age";
 import { saveProblem, useMyProfile, useSaveDetails } from "../lib/myProfile";
 import { useSports } from "../lib/sports";
 import { useWelcomeDone } from "../lib/welcome";
+import { router } from "expo-router";
+/** On in this onboarding proposal (outside C2 until Paul approves the flow for a release, A17). */
+export const GET_STARTED_AFTER_WELCOME = true;
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme";
 
 /**
@@ -46,7 +49,9 @@ function WelcomeForm({ userId, email }: { userId: string; email: string | null }
     setProblem(null);
     const patch = { ...(name.trim() ? { name: name.trim() } : {}), ...(picked.length ? { sports: picked } : {}) };
     if (Object.keys(patch).length === 0) { void finish(); return; }
-    try { await save.mutateAsync(patch); void finish(); } catch (e) { setProblem(saveProblem(e)); }
+    // Paul A17 (27 Dec night): a new account that saved its profile is offered the Layout B choices once (optional,
+    // "Not now" closes it). "Skip for now" goes straight to the app. Existing accounts never see this step.
+    try { await save.mutateAsync(patch); void finish(); if (GET_STARTED_AFTER_WELCOME) router.push("/get-started"); } catch (e) { setProblem(saveProblem(e)); }
   };
 
   return (

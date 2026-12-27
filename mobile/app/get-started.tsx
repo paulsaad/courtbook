@@ -45,7 +45,9 @@ function LayoutB() {
   const app = useQuery({ queryKey: ["coach-application", uid ?? ""], enabled: !!uid, retry: false, queryFn: async () => { const r = await readMyApplication(); if (!r.ok) throw new Error(r.text); return r.value; } });
   const a = app.data && app.data.status !== "withdrawn" ? app.data : null;
   // Paul A16 (27 Dec): no explanation under the roles; only an application's state is shown
-  const coachSub = a ? tr(STATUS_TEXT[a.status].label) : null;
+  // Main M14: an approved coach reads "Your coach page" and opens the coach workspace, not an application state
+  const approved = a?.status === "approved";
+  const coachSub = a && !approved ? tr(STATUS_TEXT[a.status].label) : null;
   // Main M12 (c): signed out, every card goes through sign-in first
   const go = (to: string) => (uid ? router.push(to as never) : router.push("/sign-in"));
   return (
@@ -67,10 +69,10 @@ function LayoutB() {
       </View>
       <View style={{ gap: space.sm }}>
         <ClubEntry />
-        <Pressable accessibilityRole="button" accessibilityLabel={coachSub ? `${tr("Coach")}. ${coachSub}` : tr("Coach")} onPress={() => go("/register-coach")}
+        <Pressable accessibilityRole="button" accessibilityLabel={approved ? tr("Your coach page") : coachSub ? `${tr("Coach")}. ${coachSub}` : tr("Coach")} onPress={() => go(approved ? "/coach-ws/today" : "/register-coach")}
           style={({ pressed }) => [styles.cardRow, pressed && { backgroundColor: color.pressed }]} testID="get-started-b-coach">
           <View style={styles.icon}><Icon name="coach" size={20} color={color.cedar} /></View>
-          <View style={{ flex: 1, gap: 2 }}><Text style={styles.title}>Coach</Text>{coachSub ? <Text variant="secondary">{coachSub}</Text> : null}</View>
+          <View style={{ flex: 1, gap: 2 }}><Text style={styles.title}>{approved ? "Your coach page" : "Coach"}</Text>{coachSub ? <Text variant="secondary">{coachSub}</Text> : null}</View>
           <Icon name="chevronRight" size={18} color={color.muted} />
         </Pressable>
         <ClubOwnerEntry brief />
