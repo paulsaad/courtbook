@@ -81,25 +81,31 @@ for key, xs in sorted(sites.items(), key=lambda kv: str(kv[0])):
     if stale: continue
     # 2. dynamic names: re-read every wrapper call
     if e["name"] is None and e["kind"] == "rpc":
-        text = read(e.get("via") or e["file"])
-        if text is None: problems.append(f"{e['file']}: 'via' file {e.get('via')} not found"); continue
+        # 'also' (opt-in): further files where the same wrapper is called (e.g. defined and used in the entry's own file,
+        # and passed to helpers in 'via'); every wrapper call in each is re-read and must be mapped, like the 'via' file's
+        where = [e.get("via") or e["file"]] + [f for f in e.get("also", []) if f != (e.get("via") or e["file"])]
+        texts = {w_: read(w_) for w_ in where}
+        lost = [w_ for w_, t_ in texts.items() if t_ is None]
+        if lost: problems.append(f"{e['file']}: file(s) {lost} not found"); continue
         # a helper file used by several entries ("via") may make any of their calls
         mapped = {(c["fn"], tuple(sorted(c["keys"]))) for o in entries if o["kind"] == "rpc" and o["name"] is None
                   and (o.get("via") or o["file"]) == (e.get("via") or e["file"]) for c in o["calls"]}
-        for w in e.get("wrappers", []):
-            for m in re.finditer(r"(?<![\w.])" + re.escape(w) + r"\(\s*([^,)]*)", text):
-                first = m.group(1).strip()
-                if re.match(r"^fn\b", first): continue          # the wrapper's own definition or pass-through
-                lit = re.match(r'^"([a-z_0-9]+)"$', first)
-                if not lit:
-                    problems.append(f"{e.get('via') or e['file']}: {w}({first}, ...) — the function name is not a literal"); continue
-                obj = re.match(r'\s*,\s*\{([^}]*)\}', text[m.end():m.end() + 400])
-                if not obj:
-                    problems.append(f"{e.get('via') or e['file']}: {w}(\"{lit.group(1)}\", ...) — arguments not an object literal"); continue
-                keys = tuple(sorted(set(re.findall(r'(p_[a-z_0-9]+)\s*:', obj.group(1)))))
-                if (lit.group(1), keys) not in mapped:
-                    problems.append(f"UNMAPPED wrapper call {w}(\"{lit.group(1)}\", {{{', '.join(keys)}}}) in {e.get('via') or e['file']} (entry for {e['file']})")
+        for src_, text in texts.items():
+            for w in e.get("wrappers", []):
+                for m in re.finditer(r"(?<![\w.])" + re.escape(w) + r"\(\s*([^,)]*)", text):
+                    first = m.group(1).strip()
+                    if re.match(r"^fn\b", first): continue          # the wrapper's own definition or pass-through
+                    lit = re.match(r'^"([a-z_0-9]+)"$', first)
+                    if not lit:
+                        problems.append(f"{src_}: {w}({first}, ...) — the function name is not a literal"); continue
+                    obj = re.match(r'\s*,\s*\{([^}]*)\}', text[m.end():m.end() + 400])
+                    if not obj:
+                        problems.append(f"{src_}: {w}(\"{lit.group(1)}\", ...) — arguments not an object literal"); continue
+                    keys = tuple(sorted(set(re.findall(r'(p_[a-z_0-9]+)\s*:', obj.group(1)))))
+                    if (lit.group(1), keys) not in mapped:
+                        problems.append(f"UNMAPPED wrapper call {w}(\"{lit.group(1)}\", {{{', '.join(keys)}}}) in {src_} (entry for {e['file']})")
         # only the calls this version of the website actually makes
+        text = "\n".join(texts.values())
         present = [c for c in e["calls"] if f'"{c["fn"]}"' in text]
     else:
         present = e["calls"]
