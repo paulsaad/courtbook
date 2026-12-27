@@ -11,7 +11,14 @@ export const CONFIRM_EFFECTS =
   "levels, favourite clubs, saved playing areas and chat messages are deleted. Records a club or the law needs, such as " +
   "past bookings and payments, are kept " +
   "without your name.";
-export const CONFIRM_TEXT = "You'll be signed out straight away and can't undo this. " + CONFIRM_EFFECTS;
+// written out in full (not "… " + CONFIRM_EFFECTS): the app's word-for-word test reads this file's literals; a test here
+// keeps it equal to the intro + CONFIRM_EFFECTS
+export const CONFIRM_TEXT = "You'll be signed out straight away and can't undo this. " +
+  "Your upcoming bookings and the games you organise are " +
+  "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
+  "levels, favourite clubs, saved playing areas and chat messages are deleted. Records a club or the law needs, such as " +
+  "past bookings and payments, are kept " +
+  "without your name.";
 export const CLOSED_TITLE = "Your account is closed.";
 export const CLOSED_TEXT =
   "We're processing the deletion of your data. You've been signed out. Records a club or the law needs us to keep, " +
