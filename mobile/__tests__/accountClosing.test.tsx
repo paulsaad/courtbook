@@ -53,7 +53,7 @@ describe("wording and contract", () => {
     expect(libSrc).not.toMatch(/request_account_deletion/);
     expect(screenSrc.match(/request_account_deletion/g)).toHaveLength(1);
     // Paul A2 + Main correction 1: the one request goes out bound to the account (callAs: its own token)
-    expect(screenSrc).toMatch(/const graceRequest = \(\) => step\(async \(\) => \{\n\s+let answer: Awaited<ReturnType<typeof callAs>>;\n\s+try \{ answer = await callAs\("request_account_deletion", \{ p_via: "app" \}\); \}/);
+    expect(screenSrc).toMatch(/const graceRequest = \(\) => step\(async \(\) => \{\n\s+let answer: \{ data: unknown; error: \{ message\?: string \} \| null \} \| null;\n\s+try \{ answer = await callAs\(\(t\) => rpc\("request_account_deletion", \{ p_via: "app" \}, t\)\); \}/);
   });
 });
 
