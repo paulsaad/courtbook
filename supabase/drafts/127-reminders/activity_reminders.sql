@@ -79,11 +79,21 @@ language sql immutable set search_path = public as $$
 $$;
 revoke all on function push_text(text, boolean, text) from public, anon, authenticated;
 
+-- Is p_profile still in the lesson: its coach, or a participant still 'in'?
+create or replace function reminder_lesson_member(p_lesson uuid, p_coach uuid, p_profile uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from coaches co where co.id = p_coach and co.profile_id = p_profile)
+      or exists (select 1 from lesson_participants lp join coach_clients cc on cc.id = lp.client_id
+                  where lp.lesson_id = p_lesson and lp.status = 'in' and cc.profile_id = p_profile)
+$$;
+revoke all on function reminder_lesson_member(uuid, uuid, uuid) from public, anon, authenticated;
+
 create or replace function reminders_tick() returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare lead int; made int := 0; withdrawn int := 0; r record; nid uuid; tz text;
 begin
-  if auth.uid() is not null then raise exception 'forbidden'; end if;   -- the worker only (service role / owner)
+  -- the worker only: execute is granted to push_sender and service_role alone (as push_prepare, 0124)
+  if not pg_try_advisory_xact_lock(hashtext('reminders_tick')) then return jsonb_build_object('busy', true); end if;
   -- 1. withdraw: pending reminders whose activity was cancelled, moved, or has started (never sent after the start)
   with stale as (
     select s.notice_id from reminders_sent s
@@ -92,7 +102,8 @@ begin
      where s.notice_id is not null and s.start_at > now() - interval '1 day'
        and (s.start_at <= now()
             or (s.kind = 'booking' and (b.id is null or b.status <> 'confirmed' or b.start_at <> s.start_at))
-            or (s.kind = 'lesson' and (l.id is null or l.status <> 'scheduled' or lower(l.during) <> s.start_at)))
+            or (s.kind = 'lesson' and (l.id is null or l.status <> 'scheduled' or lower(l.during) <> s.start_at
+                                        or not reminder_lesson_member(l.id, l.coach_id, s.profile_id))))
   )
   update notifications n set read_at = now() from stale where n.id = stale.notice_id and n.read_at is null;
   get diagnostics withdrawn = row_count;
@@ -109,6 +120,7 @@ begin
        and b.created_at <= b.start_at - make_interval(mins => lead)
        and not exists (select 1 from reminders_sent s where s.kind = 'booking' and s.ref_id = b.id and s.profile_id = b.player_id and s.start_at = b.start_at)
        and not push_account_closing(b.player_id)
+       for share of b   -- a cancellation or move waits for this run; its trigger then withdraws what this run made
   loop
     insert into reminders_sent (kind, ref_id, profile_id, start_at) values ('booking', r.id, r.who, r.start_at) on conflict do nothing;
     if found then
@@ -137,6 +149,7 @@ begin
        and l.created_at <= lower(l.during) - make_interval(mins => lead)
        and not exists (select 1 from reminders_sent s where s.kind = 'lesson' and s.ref_id = l.id and s.profile_id = who.pid and s.start_at = lower(l.during))
        and not push_account_closing(who.pid)
+       for share of l
   loop
     insert into reminders_sent (kind, ref_id, profile_id, start_at) values ('lesson', r.id, r.who, r.start_at) on conflict do nothing;
     if found then
@@ -151,7 +164,41 @@ begin
   return jsonb_build_object('created', made, 'withdrawn', withdrawn);
 end $$;
 revoke all on function reminders_tick() from public, anon, authenticated;
+grant execute on function reminders_tick() to service_role;
 -- the push worker's role (0124): it may run this one more function, nothing else changes about its privileges
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'push_sender') then execute 'grant execute on function reminders_tick() to push_sender'; end if;
 end $$;
+
+-- Withdrawal in the same transaction as the change (review, 27 Dec night): a cancellation, a move, or a participant
+-- leaving marks that activity's pending reminders read at once, so the push claim (which refuses read notices) can never
+-- send one after the change committed. reminders_tick's step 1 stays as the backstop (start passed, and anything missed).
+create or replace function reminders_withdraw() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_table_name = 'bookings' then
+    if new.status is distinct from old.status or new.start_at is distinct from old.start_at then
+      update notifications n set read_at = now() from reminders_sent s
+       where s.kind = 'booking' and s.ref_id = new.id and s.start_at = old.start_at and n.id = s.notice_id and n.read_at is null;
+    end if;
+  elsif tg_table_name = 'lessons' then
+    if new.status is distinct from old.status or lower(new.during) is distinct from lower(old.during) then
+      update notifications n set read_at = now() from reminders_sent s
+       where s.kind = 'lesson' and s.ref_id = new.id and s.start_at = lower(old.during) and n.id = s.notice_id and n.read_at is null;
+    end if;
+  else   -- lesson_participants: this participant's reminder for the lesson
+    if new.status is distinct from old.status and new.status <> 'in' then
+      update notifications n set read_at = now() from reminders_sent s, coach_clients cc
+       where cc.id = new.client_id and s.kind = 'lesson' and s.ref_id = new.lesson_id and s.profile_id = cc.profile_id
+         and n.id = s.notice_id and n.read_at is null;
+    end if;
+  end if;
+  return null;
+end $$;
+revoke all on function reminders_withdraw() from public, anon, authenticated;
+drop trigger if exists reminders_withdraw on bookings;
+create trigger reminders_withdraw after update of status, start_at on bookings for each row execute function reminders_withdraw();
+drop trigger if exists reminders_withdraw on lessons;
+create trigger reminders_withdraw after update of status, during on lessons for each row execute function reminders_withdraw();
+drop trigger if exists reminders_withdraw on lesson_participants;
+create trigger reminders_withdraw after update of status on lesson_participants for each row execute function reminders_withdraw();

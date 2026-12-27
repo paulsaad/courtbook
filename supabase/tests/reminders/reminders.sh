@@ -9,6 +9,7 @@
 #   R5 moved to a new time: the old reminder withdrawn; one for the new time when it enters the window
 #   R6 the start passed: withdrawn; nothing created inside the last 30 minutes
 #   R7 a lesson: the coach and the participant get one each; a cancelled lesson none
+#   R7b a participant who leaves: theirs withdrawn at once; R4/R5 withdrawals happen in the change's own transaction
 #   R8 the claim: an Arabic phone gets «لديك حجز قريب.»; the Bookings switch off drops it; no time or place on the lock screen
 #   R9 lead 0 = off; only the worker may run it
 set -u
@@ -51,8 +52,8 @@ B3=$(bk "$P3" "date_trunc('minute', now()) + interval '100 minutes'" "now() - in
 rx "update bookings set status = 'cancelled', cancelled_at = now() where id = '$B3'" >/dev/null; tick >/dev/null
 A=$(rem "$P3" booking_reminder)
 B4=$(bk "$P4" "date_trunc('minute', now()) + interval '100 minutes'" "now() - interval '1 day'"); tick >/dev/null; M=$(rem "$P4" booking_reminder)
-rx "update bookings set status = 'cancelled', cancelled_at = now() where id = '$B4'" >/dev/null; tick >/dev/null
-ok "R4 cancelled before: none; cancelled after: the reminder withdrawn (read)" "$( [ "$A" = 0 ] && [ "$M" = 1 ] && [ "$(rem "$P4" booking_reminder)" = 0 ] && echo yes)" "$A | $M | $(rem "$P4" booking_reminder)"
+db "update bookings set status = 'cancelled', cancelled_at = now() where id = '$B4'" >/dev/null   # no tick: the trigger
+ok "R4 cancelled before: none; cancelled after: withdrawn in the same transaction (read, no tick needed)" "$( [ "$A" = 0 ] && [ "$M" = 1 ] && [ "$(rem "$P4" booking_reminder)" = 0 ] && echo yes)" "$A | $M | $(rem "$P4" booking_reminder)"
 
 # R5 moved
 rx "update bookings set start_at = start_at + interval '20 minutes', end_at = end_at + interval '20 minutes' where id = '$B1'" >/dev/null; tick >/dev/null
@@ -73,6 +74,10 @@ rx "insert into lesson_participants (lesson_id, client_id, status, price_usd) va
 L2=$(rx "insert into lessons (coach_id, kind, sport, during, capacity, place_text, status, source, created_at) values ('$CO', 'individual', 'padel', tstzrange(date_trunc('minute', now()) + interval '85 minutes', date_trunc('minute', now()) + interval '145 minutes'), 1, 'Beach', 'cancelled', 'coach', now() - interval '1 day') returning id")
 tick >/dev/null
 ok "R7 a lesson: the coach and the participant one each; a cancelled lesson none" "$( [ "$(rem "$CU" lesson_reminder)" = 1 ] && [ "$(rem "$PL" lesson_reminder)" = 1 ] && [ "$(db "select count(*) from notifications where lesson_id = '$L2'")" = 0 ] && echo yes)" "$(rem "$CU" lesson_reminder)/$(rem "$PL" lesson_reminder)"
+
+# R7b a participant leaves after the reminder: theirs withdrawn at once, the coach's stays
+db "update lesson_participants set status = 'left' where lesson_id = '$L1'" >/dev/null
+ok "R7b a participant leaves: their reminder withdrawn, the coach's kept" "$( [ "$(rem "$PL" lesson_reminder)" = 0 ] && [ "$(rem "$CU" lesson_reminder)" = 1 ] && echo yes)" "$(rem "$PL" lesson_reminder)/$(rem "$CU" lesson_reminder)"
 
 # R8 the claim
 db "insert into app_settings (key, value) values ('push_delivery', 'on') on conflict (key) do update set value = 'on'" >/dev/null
