@@ -18,7 +18,7 @@ export default async function AdminSports() {
   const { data: me } = loaded(await supabase.from("profiles").select("roles").eq("id", user.id).single(), "your profile");
   if (!me?.roles?.includes("admin")) return <main className="p-6">Admins only.</main>;
   // M11/M12: capabilities, icon and usage once the activities stage is applied; before it, the same page as today
-  const full = await supabase.from("sports").select("code, name_en, name_ar, aliases, active, has_courts, has_lessons, has_games, icon");
+  const full = await supabase.from("sports").select("code, name_en, name_ar, aliases, active, facility, has_lessons, has_games, has_levels, icon");
   const { data } = full.error?.code === "42703"
     ? loaded(await supabase.from("sports").select("code, name_en, name_ar, aliases, active"), "the sports")
     : loaded(full, "the sports");

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # DRAFT activity capabilities (Paul's M10–M14, 28 Dec). Scratch copy of club090 + 0154..0174 (S17) + the draft.
-#   A1 the eight existing sports keep courts, games, offerings and lessons (has_* all on)
+#   A1 the eight existing sports keep courts, games, offerings, lessons and levels ('court', has_* all on)
 #   A2 the four new activities arrive inactive with their configuration; refused everywhere until activated
-#   A3 yoga (lessons only): no court (sport_no_courts), no game (sport_no_games), no club application listing it;
+#   A3 yoga (lessons, no levels): no court (sport_no_courts), no game (sport_no_games), no level (sport_no_levels), no
+#      club application listing it; skiing takes a level;
 #      offerings, lessons at a non-club place and players' requests work; a lesson at a club still needs approval
 #   A4 swimming (lanes + lessons): lanes as courts, the free-times list offers them, one lane cannot be booked twice at
 #      once; no game until an admin enables games, then a game works; a lesson at the club without reserving a lane
@@ -41,7 +42,7 @@ lane() { db "insert into courts (club_id, name, sport, active, sort) values ('$K
 
 if [ "${CONTROL:-}" = nodraft ]; then
   G=$(as "$P" "select post_match('$K1', 'padel', $(at 4 '18:00'), $(at 4 '19:00'), null, null, 2, 'ctl', null)::text")
-  ok "CONTROL nodraft: no capability columns; games work as today" "$( [ "$(db "select count(*) from information_schema.columns where table_name = 'sports' and column_name = 'has_courts'")" = 0 ] && ! echo "$G" | grep -qiE 'error|sport_' && echo yes)" "$G"
+  ok "CONTROL nodraft: no capability columns; games work as today" "$( [ "$(db "select count(*) from information_schema.columns where table_name = 'sports' and column_name = 'facility'")" = 0 ] && ! echo "$G" | grep -qiE 'error|sport_' && echo yes)" "$G"
   echo "activity capabilities CONTROL=nodraft: $pass passed, $fail failed"; [ $fail = 0 ]; exit
 fi
 
@@ -50,18 +51,20 @@ read -r CU C <<<"$(newcoach coach_act)"
 G1=$(as "$P" "select post_match('$K1', 'padel', $(at 4 '18:00'), $(at 4 '19:00'), null, null, 2, 'a1', null)::text")
 O1=$(as "$CU" "select save_coach_offering(null, 'individual', 'padel', 60, 30, 1)::text")
 L1=$(lane "Padel A1" padel)
-ok "A1 the eight sports keep games, offerings and courts" "$(echo "$G1$O1$L1" | grep -qiE 'sport_no|error' || [ "$(db "select count(*) from sports where code in ('padel','tennis','football','basketball','volleyball','squash','badminton','other') and has_courts and has_lessons and has_games")" = 8 ] && echo yes)" "$G1 | $O1 | $L1"
+LV=$(as "$P" "select set_player_level('padel', 2)::text")
+ok "A1 the eight sports keep games, offerings, courts and levels" "$(echo "$G1$O1$L1$LV" | grep -qiE 'sport_no|error' || [ "$(db "select count(*) from sports where code in ('padel','tennis','football','basketball','volleyball','squash','badminton','other') and facility = 'court' and has_lessons and has_games and has_levels")" = 8 ] && echo yes)" "$G1 | $O1 | $L1 | $LV"
 
 # A2
 X1=$(as "$P" "update profiles set sports = array['yoga']::sport[] where id = auth.uid()")
 X2=$(db "insert into courts (club_id, name, sport, active) values ('$K1', 'Lane X', 'swimming', true)")
 ok "A2 the four arrive inactive with their configuration; refused until activated" \
-  "$( [ "$(db "select string_agg(code || ':' || active || has_courts || has_lessons || has_games || ':' || icon, ' ' order by code) from sports where code in ('personal_training','skiing','swimming','yoga')")" = "personal_training:falsefalsetruefalse:personal_training skiing:falsefalsetruefalse:skiing swimming:falsetruetruefalse:swimming yoga:falsefalsetruefalse:yoga" ] && echo "$X1" | grep -q sport_inactive && echo "$X2" | grep -q sport_inactive && echo yes)" "$X1 | $X2"
+  "$( [ "$(db "select string_agg(code || ':' || active || ':' || coalesce(facility, '-') || ':' || has_lessons || has_games || has_levels || ':' || icon, ' ' order by code) from sports where code in ('personal_training','skiing','swimming','yoga')")" = "personal_training:false:-:truefalsefalse:personal_training skiing:false:-:truefalsetrue:skiing swimming:false:lane:truefalsetrue:swimming yoga:false:-:truefalsefalse:yoga" ] && echo "$X1" | grep -q sport_inactive && echo "$X2" | grep -q sport_inactive && echo yes)" "$X1 | $X2"
 as "$ADM" "update sports set active = true where code in ('personal_training','skiing','swimming','yoga')" >/dev/null
 
 # A3 yoga
 Y1=$(db "insert into courts (club_id, name, sport, active) values ('$K1', 'Yoga room', 'yoga', true)")
 Y2=$(as "$P" "select post_match('$K1', 'yoga', $(at 4 '08:00'), $(at 4 '09:00'), null, null, 4, 'a3', null)::text")
+Y2l=$(as "$P" "select set_player_level('yoga', 2)::text"); Y2s=$(as "$P" "select set_player_level('skiing', 2)::text")
 Y3=$(db "insert into club_applications (applicant, kind, status, revision, country, club_name, sports) values ('$P', 'new_club', 'draft', 1, 'LB', 'Studio', array['yoga'])")
 Y3b=$(db "insert into club_applications (applicant, kind, status, revision, country, club_name, sports) values ('$P', 'new_club', 'draft', 1, 'LB', 'Pool club', array['swimming','padel']) returning id")
 as "$CU" "update coaches set sports = array['padel','yoga']::sport[] where profile_id = auth.uid()" >/dev/null
@@ -73,7 +76,7 @@ Y6=$(as "$CU" "select create_lesson('group', 'yoga', $(at 6 '10:00'), 60, 8, '$K
 OF=$(db "select id from coach_offerings where coach_id = '$C' and sport = 'yoga' and kind = 'individual'")
 Y7=$(as "$P" "select request_lesson('$C', '$OF', $(at 8 '18:00'), null, 'beach', gen_random_uuid())::text")
 ok "A3 yoga: no court, no game, no club application; offering, lesson at a place, request work; a club lesson needs approval" \
-  "$(echo "$Y1" | grep -q sport_no_courts && echo "$Y2" | grep -q sport_no_games && echo "$Y3" | grep -q club_app_sport && echo "$Y3b" | grep -qE '^[0-9a-f-]{36}' && ! echo "$Y4" | grep -qiE 'error|sport_' && echo "$Y5" | grep -qE '^[0-9a-f-]{36}' && echo "$Y6" | grep -q coach_not_approved && [ "$(db "select count(*) from lesson_requests where player_id = '$P' and sport = 'yoga'")" = 1 ] && echo yes)" "$Y1 | $Y2 | $Y3 | $Y3b | $Y4 | $Y5 | $Y6 | $Y7"
+  "$(echo "$Y1" | grep -q sport_no_courts && echo "$Y2" | grep -q sport_no_games && echo "$Y2l" | grep -q sport_no_levels && ! echo "$Y2s" | grep -qiE 'error|sport_' && echo "$Y3" | grep -q club_app_sport && echo "$Y3b" | grep -qE '^[0-9a-f-]{36}' && ! echo "$Y4" | grep -qiE 'error|sport_' && echo "$Y5" | grep -qE '^[0-9a-f-]{36}' && echo "$Y6" | grep -q coach_not_approved && [ "$(db "select count(*) from lesson_requests where player_id = '$P' and sport = 'yoga'")" = 1 ] && echo yes)" "$Y1 | $Y2 | $Y2l | $Y2s | $Y3 | $Y3b | $Y4 | $Y5 | $Y6 | $Y7"
 
 # A4 swimming
 LA=$(lane "Lane 1" swimming); LB=$(lane "Lane 2" swimming)
@@ -92,18 +95,18 @@ ok "A4 swimming: 2 lanes offered; one lane can't be double-booked, another lane 
   "$( [ "$SL" = 2 ] && echo "$D1" | grep -qiE 'exclusion|conflict|overlap|slot' && echo "$D2" | grep -qE '^[0-9a-f-]{36}' && echo "$S1" | grep -q sport_no_games && ! echo "$S2" | grep -qiE 'error|sport_' && echo "$S3" | grep -qE '^[0-9a-f-]{36}' && [ "$(db "select booking_id is null from lessons where id = '$S3'")" = t ] && echo yes)" "lanes=$SL | $D1 | $S1 | $S2 | $S3"
 
 # A5 switch off later
-as "$ADM" "update sports set has_courts = false, has_lessons = false where code = 'swimming'" >/dev/null
+as "$ADM" "update sports set facility = null, has_lessons = false where code = 'swimming'" >/dev/null
 F1=$(lane "Lane 3" swimming)
 F2=$(as "$CU" "select save_coach_offering(null, 'individual', 'swimming', 60, 30, 1)::text")
 ok "A5 switched off later: new lane and offering refused; existing lanes, bookings and lesson stay" \
   "$(echo "$F1" | grep -q sport_no_courts && echo "$F2" | grep -qE 'sport_no_lessons|coach_sport_unknown' && [ "$(db "select count(*) from courts where sport = 'swimming'")" = 2 ] && [ "$(db "select count(*) from bookings b join courts k on k.id = b.court_id where k.sport = 'swimming' and b.status = 'confirmed'")" = 2 ] && [ "$(db "select status from lessons where id = '$S3'")" = scheduled ] && echo yes)" "$F1 | $F2"
-as "$ADM" "update sports set has_courts = true, has_lessons = true where code = 'swimming'" >/dev/null
+as "$ADM" "update sports set facility = 'lane', has_lessons = true where code = 'swimming'" >/dev/null
 
 # A6 races
 if [ -n "${PG_MODULE:-}" ]; then
   MG=$(mk manager_act); db "insert into club_staff (club_id, profile_id, role) values ('$K1', '$MG', 'owner')" >/dev/null
   LS() { sudo -u postgres env PG_MODULE="$PG_MODULE" node supabase/tests/lib/lockstep.mjs "$T" "$1" "$2" "$3" "$4"; }
-  OFFQ="update sports set has_courts = false where code = 'swimming' returning code"; ONQ="update sports set has_courts = true where code = 'swimming'"
+  OFFQ="update sports set facility = null where code = 'swimming' returning code"; ONQ="update sports set facility = 'lane' where code = 'swimming'"
   J1=$(LS "$ADM" "$OFFQ" "$MG" "insert into courts (club_id, name, sport, active) values ('$K1', 'Race lane 1', 'swimming', true) returning id")
   R1=$(db "select count(*) from courts where name = 'Race lane 1'"); db "$ONQ" >/dev/null
   J2=$(LS "$MG" "insert into courts (club_id, name, sport, active) values ('$K1', 'Race lane 2', 'swimming', true) returning id" "$ADM" "$OFFQ")
@@ -111,6 +114,10 @@ if [ -n "${PG_MODULE:-}" ]; then
   ok "A6 switch-off first → the new lane waits, then is refused; lane first → the switch-off waits; never a lane created after the switch-off" \
     "$( [ "$(echo "$J1" | jq -r .waited)" = true ] && [ "$R1" = 0 ] && echo "$J1" | grep -q sport_no_courts && [ "$(echo "$J2" | jq -r .waited)" = true ] && [ "$R2" = 1 ] && echo yes)" "$J1 | $J2"
 else echo "info A6 skipped (PG_MODULE not set)"; fi
+
+# A7b facility words: only the four known ones
+FW=$(as "$ADM" "update sports set facility = 'room' where code = 'yoga'")
+ok "A7b a facility other than court, lane, pitch or table is refused" "$(echo "$FW" | grep -q sports_facility_known && echo yes)" "$FW"
 
 # A7 admin only
 E1=$(as "$P" "update sports set has_games = true where code = 'yoga' returning code")

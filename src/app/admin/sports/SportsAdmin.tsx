@@ -9,7 +9,7 @@ export type SportUsage = { players: number; coaches: number; courts: number; gam
 export type SportRow = {
   code: string; name_en: string; name_ar: string | null; aliases: string[] | null; active: boolean;
   /** M11 (activity capabilities draft): absent on a database before that stage, and then not shown or sent */
-  has_courts?: boolean; has_lessons?: boolean; has_games?: boolean; icon?: string | null;
+  facility?: Facility | null; has_lessons?: boolean; has_games?: boolean; has_levels?: boolean; icon?: string | null;
   usage?: SportUsage | null;
 };
 
@@ -22,7 +22,14 @@ export const ICONS: { key: string; label: string }[] = [
   { key: "personal_training", label: "Dumbbell" }, { key: "skiing", label: "Skier" }, { key: "swimming", label: "Swimmer" },
   { key: "yoga", label: "Yoga pose" },
 ];
-const hasCapabilities = (r: { has_courts?: boolean }) => typeof r.has_courts === "boolean";
+/** What a club books for an activity (Aux's contract): the word the screens use; none = not bookable at clubs. */
+export type Facility = "court" | "lane" | "pitch" | "table";
+export const FACILITIES: { key: Facility | ""; label: string }[] = [
+  { key: "court", label: "Courts" }, { key: "lane", label: "Lanes (e.g. a pool)" }, { key: "pitch", label: "Pitches" },
+  { key: "table", label: "Tables" }, { key: "", label: "Not booked at clubs" },
+];
+const hasCapabilities = (r: { has_lessons?: boolean }) => typeof r.has_lessons === "boolean";
+type Caps = { facility: Facility | null; has_lessons: boolean; has_games: boolean; has_levels: boolean };
 
 /** "Used by 3 players · 1 coach · 2 courts …", or "Not used yet". Counts only, never names. */
 export function usageText(u: SportUsage | null | undefined): string {
@@ -34,19 +41,25 @@ export function usageText(u: SportUsage | null | undefined): string {
   return parts.length ? `In use: ${parts.join(" · ")}` : "Not used yet";
 }
 
-function Capabilities({ v, set, disabled }: { v: { has_courts: boolean; has_lessons: boolean; has_games: boolean }; set: (k: "has_courts" | "has_lessons" | "has_games", b: boolean) => void; disabled?: boolean }) {
-  const box = (k: "has_courts" | "has_lessons" | "has_games", label: string, help: string) => (
+function Capabilities({ v, set, disabled }: { v: Caps; set: (c: Partial<Caps>) => void; disabled?: boolean }) {
+  const box = (k: "has_lessons" | "has_games" | "has_levels", label: string, help: string) => (
     <label className="flex items-start gap-2 text-sm text-ink">
-      <input type="checkbox" className="mt-1" checked={v[k]} disabled={disabled} onChange={(e) => set(k, e.target.checked)} />
+      <input type="checkbox" className="mt-1" checked={v[k]} disabled={disabled} onChange={(e) => set({ [k]: e.target.checked })} />
       <span>{label}<span className="block text-xs text-muted">{help}</span></span>
     </label>
   );
   return (
     <fieldset className="flex flex-col gap-2 rounded-xl border border-grid p-3">
       <legend className="px-1 text-xs font-semibold uppercase tracking-[0.06em] text-muted">What players can do</legend>
-      {box("has_courts", "Book a court or lane", "Clubs can list courts (or pool lanes) for it.")}
+      <label className="text-sm text-ink">Booked at clubs as
+        <select className="mt-1 w-full rounded-xl border border-grid px-3 py-2 text-base" value={v.facility ?? ""} disabled={disabled}
+          onChange={(e) => set({ facility: (e.target.value || null) as Facility | null })} aria-label="Booked at clubs as">
+          {FACILITIES.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+        </select>
+      </label>
       {box("has_lessons", "Coaching and lessons", "Coaches can offer it and give lessons, at a club or another place.")}
       {box("has_games", "Games with other players", "Players can post games and find partners.")}
+      {box("has_levels", "Player levels", "Players choose beginner, intermediate or advanced.")}
       <p className="text-xs text-muted">Turning one off stops new courts, games or lessons for this activity. Existing ones stay.</p>
     </fieldset>
   );
@@ -89,7 +102,7 @@ function SportEditor({ row, onDone, onUncertain }: { row: SportRow; onDone: () =
   const [nameAr, setNameAr] = useState(row.name_ar ?? "");
   const [aliases, setAliases] = useState((row.aliases ?? []).join(", "));
   const caps = hasCapabilities(row);
-  const [cap, setCap] = useState({ has_courts: row.has_courts ?? true, has_lessons: row.has_lessons ?? true, has_games: row.has_games ?? true });
+  const [cap, setCap] = useState<Caps>({ facility: row.facility === undefined ? "court" : row.facility, has_lessons: row.has_lessons ?? true, has_games: row.has_games ?? true, has_levels: row.has_levels ?? true });
   const [icon, setIcon] = useState(row.icon ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,7 +124,7 @@ function SportEditor({ row, onDone, onUncertain }: { row: SportRow; onDone: () =
       <label className="text-xs text-muted">Arabic name
         <input dir="rtl" className="mt-1 w-full rounded-xl border border-grid px-3 py-2 text-base text-ink" value={nameAr} onChange={(e) => setNameAr(e.target.value)} />
       </label>
-      {caps && <Capabilities v={cap} set={(k, b) => setCap((c) => ({ ...c, [k]: b }))} />}
+      {caps && <Capabilities v={cap} set={(c) => setCap((x) => ({ ...x, ...c }))} />}
       {caps && (
         <label className="text-xs text-muted">Icon
           <select className="mt-1 w-full rounded-xl border border-grid px-3 py-2 text-base text-ink" value={icon} onChange={(e) => setIcon(e.target.value)}>
@@ -148,7 +161,7 @@ export default function SportsAdmin({ rows }: { rows: SportRow[] }) {
   const [aliases, setAliases] = useState("");
   const caps = rows.some(hasCapabilities);
   // a new activity: the admin chooses; the safe start is coaching only (no courts, no games), changed in a click
-  const [cap, setCap] = useState({ has_courts: false, has_lessons: true, has_games: false });
+  const [cap, setCap] = useState<Caps>({ facility: null, has_lessons: true, has_games: false, has_levels: true });
   const [icon, setIcon] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -173,7 +186,7 @@ export default function SportsAdmin({ rows }: { rows: SportRow[] }) {
     setBusy(false);
     if (error) { const e2 = sportError(error); setError(e2.text); if (e2.uncertain) router.refresh(); return; }
     setAdding(false); setName(""); setCode(""); setCodeEdited(false); setNameAr(""); setAliases(""); setIcon("");
-    setCap({ has_courts: false, has_lessons: true, has_games: false });
+    setCap({ facility: null, has_lessons: true, has_games: false, has_levels: true });
     router.refresh();
   }
 
@@ -187,7 +200,7 @@ export default function SportsAdmin({ rows }: { rows: SportRow[] }) {
                   name and other names are in Edit, under Advanced */}
               <div className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-medium">{r.name_en}</span>
-                {hasCapabilities(r) && <span className="shrink-0 text-xs text-muted" data-testid={`sport-caps-${r.code}`}>{[r.has_courts && "Courts", r.has_lessons && "Lessons", r.has_games && "Games"].filter(Boolean).join(" · ") || "Nothing on"}</span>}
+                {hasCapabilities(r) && <span className="shrink-0 text-xs text-muted" data-testid={`sport-caps-${r.code}`}>{[r.facility && FACILITIES.find((f) => f.key === r.facility)?.label, r.has_lessons && "Lessons", r.has_games && "Games"].filter(Boolean).join(" · ") || "Nothing on"}</span>}
                 <span data-testid={`sport-status-${r.code}`} className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${r.active ? "bg-turf-soft text-turf" : "border border-grid bg-paper text-muted"}`}>{r.active ? "On" : "Off"}</span>
               </div>
               <div className="flex shrink-0 gap-2">
@@ -217,7 +230,7 @@ export default function SportsAdmin({ rows }: { rows: SportRow[] }) {
           <p className="text-xs text-muted">The code is permanent. Keep it the English name in lower case with _ for spaces: some screens show the sport by its code.</p>
           <input dir="rtl" className="rounded-xl border border-grid px-4 py-3" placeholder="الاسم بالعربية (اختياري)" value={nameAr} onChange={(e) => setNameAr(e.target.value)} aria-label="Arabic name" />
           <input className="rounded-xl border border-grid px-4 py-3" placeholder="Other names, separated by commas (optional)" value={aliases} onChange={(e) => setAliases(e.target.value)} aria-label="Other names" />
-          {caps && <Capabilities v={cap} set={(k, b) => setCap((x) => ({ ...x, [k]: b }))} />}
+          {caps && <Capabilities v={cap} set={(c) => setCap((x) => ({ ...x, ...c }))} />}
           {caps && (
             <label className="text-xs text-muted">Icon
               <select className="mt-1 w-full rounded-xl border border-grid px-3 py-2 text-base text-ink" value={icon} onChange={(e) => setIcon(e.target.value)} aria-label="Icon">

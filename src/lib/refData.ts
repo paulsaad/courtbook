@@ -21,9 +21,9 @@ export async function loadRefDataChecked(supabase: SupabaseClient): Promise<{ ar
  * and every active sport keeps everything (the eight sports as today). The database enforces the same rules; these only
  * keep the screens from offering what it would refuse.
  */
-type Capable = { has_courts?: boolean; has_lessons?: boolean; has_games?: boolean };
+type Capable = { facility?: string | null; has_lessons?: boolean; has_games?: boolean; has_levels?: boolean };
 const cap = (x: object) => x as Capable;
-export const courtSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_courts !== false);
+export const courtSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).facility !== null);   // absent = as today
 export const lessonSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_lessons !== false);
 export const gameSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_games !== false);
 
