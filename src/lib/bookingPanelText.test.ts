@@ -10,7 +10,7 @@ describe("booking panel wording follows the club's payment mode (W1)", () => {
       priceLine: "Pay at the club",
       total: "$30.00",
       button: "Reserve: you pay at the club",
-      footnote: "Confirmed straight away · nothing is paid through the app · free cancellation until 6 h before",
+      footnote: "Confirmed straight away · nothing is paid through the app · free cancellation until 6 h before · after that, a cancellation or no-show is recorded as owed to the club",
     });
     expect(JSON.stringify(t)).not.toMatch(/fee \$|\$31|while you pay|Reserve and pay/);
   });
@@ -35,7 +35,7 @@ describe("booking panel wording follows the club's payment mode (W1)", () => {
       priceLine: "Court $30.00 at the club + booking fee now",
       total: "$1.00",
       button: "Reserve and pay the $1.00 booking fee",
-      footnote: "Slot held 10 minutes while you pay the booking fee · it is not refunded if you cancel",
+      footnote: "Slot held 10 minutes while you pay the booking fee · it is not refunded if you cancel · the court is free to cancel until 6 h before · after that, a cancellation or no-show is recorded as owed to the club",
     });
   });
   it("fee online with a $0 fee reads exactly like the desk", () => {
