@@ -5,13 +5,13 @@
   "name": null,
   "sites": 1,
   "fingerprints": [
-   "58552d27a3d8cc1a"
+   "16dc3065a1072cb3"
   ],
   "wrappers": [
    "rpc"
   ],
   "via": "lib/accountClosing.ts",
-  "why": "const rpc = (fn, a) => supabase.rpc(fn, a), passed to closeMyAccount / verifyAndClose / passwordAndClose (lib/accountClosing.ts)",
+  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)): every deletion call carries the asking account's own token (Paul A2 / Main correction 1, 27 Dec); passed to closeMyAccount / verifyAndClose / passwordAndClose / ownDeletion (lib/accountClosing.ts) and used as rpc(\"fn\", args, token) in this file",
   "calls": [
    {
     "kind": "rpc",
@@ -24,6 +24,20 @@
    {
     "kind": "rpc",
     "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "request_account_deletion",
+    "keys": [
+     "p_via"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "cancel_account_deletion",
     "keys": [],
     "admin": false
    }
@@ -555,6 +569,26 @@
    {
     "kind": "rpc",
     "fn": "my_reschedule_proposals",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/appleDeletionNative.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [],
+  "via": "lib/accountClosing.ts",
+  "why": "closedNow(subject): ownDeletion(bearerRpc((fn, a) => supabase.rpc(fn, a)), …): my_account_deletion read as the account being deleted, with its own token (Paul A2)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
     "keys": [],
     "admin": false
    }
