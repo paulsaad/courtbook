@@ -19,7 +19,7 @@ import { AlertText, PlainText as Text } from "./Text";
 import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
-import { accountStatus, authConfirms, CLOSE_MESSAGES, ownDeletion } from "../lib/accountClosing";
+import { ACCOUNT_CHANGED, accountStatus, authConfirms, CLOSE_MESSAGES, CLOSED_ELSEWHERE, ownDeletion, sessionUser } from "../lib/accountClosing";
 import { GRACE_MESSAGES, GRACE_UNKNOWN } from "../lib/deletionCode";
 import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
@@ -90,11 +90,17 @@ export function DeleteAccount() {
   const who = closing;
   const done = async (r: CloseResult) => {
     // a failed removal keeps the account's marker, retried at the next start (review 8 Dec, finding 2)
-    if (r.ok) { if (who && await forgetAccountOnPhone(who)) await clearClosing(who); setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, r.handovers ? `${CLOSED_TEXT}\n\n${HANDOVER_TEXT}` : CLOSED_TEXT); return; }
+    if (r.ok) {
+      if (who && await forgetAccountOnPhone(who)) await clearClosing(who);
+      setCodeFor(null); setUsePassword(false); setPassword("");
+      // Paul A2: another account signed in meanwhile was left alone; say so rather than "you've been signed out"
+      Alert.alert(CLOSED_TITLE, [r.elsewhere ? CLOSED_ELSEWHERE : CLOSED_TEXT, r.handovers ? HANDOVER_TEXT : null].filter(Boolean).join("\n\n"));
+      return;
+    }
     // gate 5: nothing was written (refused, a fresh sign-in needed) → the marker goes; an unknown outcome keeps it
     // A7 (26 Dec): only an unknown outcome (answer and follow-up read both failed) keeps it; a read that showed the
     // account open, or a refusal, means nothing was written
-    if (who && ("reauth" in r || !r.unknown)) await clearClosing(who);
+    if (who && ("reauth" in r || !r.unknown)) await clearClosing(who);   // incl. r.changed: nothing was sent
     if ("reauth" in r) { await askReauth(); return; }
     setProblem(r.message);
   };
@@ -139,7 +145,11 @@ export function DeleteAccount() {
       else if (st === "open") { if (who) await clearClosing(who); setProblem(CLOSE_FAILED); }
     }
   };
+  // Paul A2 (27 Dec night): every action is for the account this screen opened with (`who`); if another account is
+  // signed in by the time it is pressed, nothing is sent
+  const sameAccount = async () => !!who && (await sessionUser(supabase.auth)) === who;
   const close = () => step(async () => {
+    if (!(await sameAccount())) { setProblem(ACCOUNT_CHANGED); return; }
     if (deletionCodeOn() && !appleOn && who) {
       const deps = codeDeps();
       const r = deps ? await requestDeletionCode(deps, who) : ({ kind: "not_supported" } as const);
@@ -164,25 +174,29 @@ export function DeleteAccount() {
         // same server-bound intent. Review 29 Nov: only if the code signed in the SAME account (lib/sameAccount.ts).
         const v = await verifyCodeSameAccount(supabase.auth, codeFor, code);
         if (!v.ok) setProblem(v.message);
-        else await appleDone(await deleteWithFallback(deps, fallbackIntent));
+        else await appleDone(await deleteWithFallback(deps, fallbackIntent, who));
       } else {
-        await done(await verifyAndClose(supabase.auth, rpc, supabase.auth, codeFor, code));
+        await done(await verifyAndClose(supabase.auth, rpc, supabase.auth, codeFor, code, closing));
       }
     });
   };
   const confirmPassword = async () => {
     if (!codeFor || !password) return;
-    await step(async () => { if (who) await markClosing(who); await done(await passwordAndClose(supabase.auth, rpc, supabase.auth, codeFor, password)); });
+    await step(async () => { if (who) await markClosing(who); await done(await passwordAndClose(supabase.auth, rpc, supabase.auth, codeFor, password, closing)); });
   };
   // the relay panel's choices: a sign-in code (the existing flow, which asks for one when needed), or the 24-hour request
   const tryCode = () => step(async () => {
+    if (!(await sameAccount())) { setProblem(ACCOUNT_CHANGED); return; }
     setRelay(false);
     if (who) await markClosing(who);
     await done(await closeMyAccount(rpc, supabase.auth, closing));
   });
   const graceRequest = () => step(async () => {
+    if (!(await sameAccount())) { setProblem(ACCOUNT_CHANGED); return; }
     let data: unknown = null, error: { message?: string } | null = null;
     try { ({ data, error } = await supabase.rpc("request_account_deletion", { p_via: "app" })); } catch { error = { message: "network" }; }
+    // Paul A2: switched while the request was out → show nothing of either account (this screen re-reads the new one)
+    if (!(await sameAccount())) return;
     if (error) {
       // Main's b9668a9f (A8): this route still refuses club team members; say plainly nothing was requested
       const refused = GRACE_MESSAGES[error.message ?? ""];
@@ -201,7 +215,9 @@ export function DeleteAccount() {
     setMine({ status: d.status ?? "requested", requested_at: d.requested_at });
   });
   const keep = () => step(async () => {
+    if (!(await sameAccount())) { setProblem(ACCOUNT_CHANGED); return; }
     const { error } = await supabase.rpc("cancel_account_deletion");
+    if (!(await sameAccount())) return;   // Paul A2: as above
     if (error) setProblem("That didn't work. Please try again."); else { setMine(null); setRequestedHere(false); }
   });
   const ask = () => Alert.alert(CONFIRM_TITLE, CONFIRM_TEXT, [

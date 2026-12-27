@@ -238,22 +238,36 @@ describe("Main dev/117 contract (26 Dec): server appleLinked, relay_not_ready", 
       expect(await screen.findByTestId("delete-account-keep")).toBeTruthy();
     });
     // Main M3 (27 Dec): the recovery is bound to the account that asked (A)
-    it("account B signed in by the time of the read: unknown, nothing about either account", async () => {
+    // Paul A2 (27 Dec night): the 24-hour request is sent only for the account the screen opened with
+    const toB = () => (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { access_token: "b", user: { id: "B" } } }, error: null });
+    const openPanel = async () => {
+      mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
+      await confirm();
+      await fireEvent.press(await screen.findByTestId("delete-account-relay-24h"));
+    };
+    it("B signed in before the request is sent: nothing sent, ACCOUNT_CHANGED", async () => {
       fail("none");
-      (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { access_token: "b", user: { id: "B" } } }, error: null });
-      (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: "B", app_metadata: {} } } });
-      await open24();
-      const { GRACE_UNKNOWN } = jest.requireActual("../lib/deletionCode");
-      expect(await screen.findByText(GRACE_UNKNOWN)).toBeTruthy();
-      expect(screen.queryByTestId("delete-account-keep")).toBeNull();
+      await openPanel();
+      toB();
+      await fireEvent.press(await screen.findByTestId("delete-account-grace-confirm"));
+      const { ACCOUNT_CHANGED } = jest.requireActual("../lib/accountClosing");
+      expect(await screen.findByText(ACCOUNT_CHANGED)).toBeTruthy();
+      expect((supabase.rpc as jest.Mock).mock.calls.map((c) => c[0])).not.toContain("request_account_deletion");
     });
-    it("B's state says requested but the session is B's: never shown as A's request", async () => {
+    it("B signed in while the request was out: nothing of either account is shown (no request, no 'nothing changed')", async () => {
       fail("requested");
-      (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { access_token: "b", user: { id: "B" } } }, error: null });
-      await open24();
+      await openPanel();
+      let n = 0;
+      (supabase.auth.getSession as jest.Mock).mockImplementation(async () => (n++ === 0
+        ? { data: { session: { access_token: "this-phone", user: { id: "A" } } }, error: null }
+        : { data: { session: { access_token: "b", user: { id: "B" } } }, error: null }));
+      await fireEvent.press(await screen.findByTestId("delete-account-grace-confirm"));
+      await waitFor(() => expect((supabase.rpc as jest.Mock).mock.calls.map((c) => c[0])).toContain("request_account_deletion"));
+      const { CLOSE_FAILED } = jest.requireActual("../lib/accountClosing");
       const { GRACE_UNKNOWN } = jest.requireActual("../lib/deletionCode");
-      expect(await screen.findByText(GRACE_UNKNOWN)).toBeTruthy();
       expect(screen.queryByTestId("delete-account-keep")).toBeNull();
+      expect(screen.queryByText(CLOSE_FAILED)).toBeNull();
+      expect(screen.queryByText(GRACE_UNKNOWN)).toBeNull();
     });
     it("read as A, but Auth confirms B: not 'nothing was changed'", async () => {
       fail("none");

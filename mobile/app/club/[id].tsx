@@ -577,6 +577,7 @@ export default function Club() {
               <View style={{ gap: 4 }} testID="booking-terms">
                 {shown.price !== null && <Text variant="caption" testID="terms-price">{trParts(terms.parts)}</Text>}
                 {terms.deadline && <Text variant="caption" testID="terms-deadline">{terms.deadline}</Text>}
+                {terms.late && <Text variant="caption" testID="terms-late">{terms.late}</Text>}
                 <Text variant="caption" testID={atDesk || fee === 0 ? "pay-at-club-note" : "terms-refund"}>{terms.refund.map((x) => tr(x)).join(" ")}</Text>
               </View>
             ) : mode.isSuccess ? (

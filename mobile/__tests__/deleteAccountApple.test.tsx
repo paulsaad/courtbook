@@ -5,6 +5,7 @@
 jest.mock("../lib/supabase", () => ({
   supabase: { rpc: jest.fn(), auth: { signOut: jest.fn(), getUser: jest.fn(), signInWithOtp: jest.fn(), verifyOtp: jest.fn(), getSession: jest.fn(), setSession: jest.fn() } },
 }));
+jest.mock("../lib/session", () => ({ ...jest.requireActual("../lib/session"), useSession: () => ({ status: "signed-in", session: { user: { id: "aaaaaaaa-0000-4000-8000-00000000000a", email: "a@example.com" } } }) }));
 const deps = { current: null as unknown };
 jest.mock("../lib/appleDeletionNative", () => ({ nativeAppleDeletionDeps: () => deps.current }));
 
