@@ -12,7 +12,7 @@
  * The wording is the website's (src/lib/deletion/copy.ts); a test keeps the two identical.
  */
 import { DISPLAY_LOCALE, tr } from "./i18n";
-import { revokeAllSessions, type SignOutAllAuth } from "../shared/signOutAll";
+import { type SignOutAllAuth } from "../shared/signOutAll";
 import {
   NO_OWN_SESSION, ownSession, verifyCodeSameAccount, wrongAccountText, type CodeStore, type SessionStore,
 } from "./sameAccount";
@@ -25,7 +25,10 @@ export const CONFIRM_TITLE = `Delete your ${APP_NAME} account?`;
 /** What deleting does: shared by the immediate deletion and the 24-hour request, so both warn the same way (website copy.ts). */
 export const CONFIRM_EFFECTS =
   "Your upcoming bookings and the games you organise are " +
-  "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
+  "cancelled under the club's usual rules, and players in your games are told. " +
+  // Paul A4 / Main M7.4 (27 Dec): lessons go at once on both routes and "Keep my account" doesn't bring them back
+  "Your lessons are cancelled straight away (a coach's upcoming lessons; your places and lesson requests), and keeping " +
+  "your account doesn't restore them. Your name, phone number, email sign-in, " +
   "levels, favourite clubs, saved playing areas and chat messages are deleted. Records a club or the law needs, such as " +
   "past bookings and payments, are kept " +
   "without your name.";
@@ -99,16 +102,35 @@ export async function authConfirms(auth: CloseAuth, subject: string): Promise<bo
 
 const isClosed = (data: unknown) => !!(data && typeof data === "object" && (data as { closed?: unknown }).closed === true);
 
-// follow-up 27 Nov: auth.signOut({ scope: "global" }) reported success on a 401/403/404 without revoking anything.
-// Now the revocation is confirmed by the server (revokeAllSessions); this phone is signed out in every case.
-async function signOutEverywhere(auth: CloseAuth) {
-  const r = await revokeAllSessions(auth);
-  if (r === "failed") {
-    try { await auth.signOut({ scope: "local" }); } catch { /* the database lock-out still applies */ }
-  }
+/**
+ * Paul A2 (27 Dec night): the sign-out after a close acts only on the account that was closed (`subject`). The session
+ * is read once, its user checked, and THAT access token revoked; this phone's stored session is cleared only while it
+ * is still `subject`'s. If another account is signed in by then, nothing of it is touched ("elsewhere"): the closed
+ * account's own sessions are already locked out by the database (close_my_account), so leaving them is safe.
+ * (shared/signOutAll's revokeAllSessions reads the session itself, so it can't be bound; it stays for "sign out of all
+ * devices".)
+ */
+export async function signOutAccount(auth: CloseAuth, subject: string | null): Promise<"done" | "elsewhere"> {
+  if (!subject) return "elsewhere";
+  let ses: { access_token?: string; user?: { id?: string } } | null | undefined;
+  try { ses = (await auth.getSession()).data.session as typeof ses; } catch { ses = undefined; }
+  if (ses && ses.user?.id !== subject) return "elsewhere";
+  if (ses?.access_token) { try { await auth.admin.signOut(ses.access_token, "global"); } catch { /* the database lock-out still applies */ } }
+  const now = await sessionUser(auth);
+  if (now !== null && now !== subject) return "elsewhere";   // another account signed in meanwhile: leave it alone
+  try { await auth.signOut({ scope: "local" }); } catch { /* the database lock-out still applies */ }
+  return "done";
 }
+async function signOutEverywhere(auth: CloseAuth, subject: string | null) { return signOutAccount(auth, subject); }
 
-export type CloseResult = { ok: true; handovers?: number } | { ok: false; message: string; unknown?: true } | { ok: false; reauth: true };
+/** Paul A2: the signed-in account is no longer the one the screen was acting for; nothing was sent or changed. */
+export const ACCOUNT_CHANGED =
+  "You're now signed in to a different account on this phone, so nothing was changed. Open this page again to see which account you're using.";
+/** Paul A2: the close went through, but by then another account was signed in on this phone (left untouched). */
+export const CLOSED_ELSEWHERE =
+  "The account you asked to delete has been closed. You're signed in to a different account on this phone, which wasn't changed.";
+
+export type CloseResult = { ok: true; handovers?: number; elsewhere?: true } | { ok: false; message: string; unknown?: true; changed?: true } | { ok: false; reauth: true };
 /** A7 (26 Dec): the close's answer and the follow-up read both failed, so the outcome is unknown. */
 export const CLOSE_UNKNOWN =
   "We couldn't confirm whether your account was closed. Check your connection, then open this page again. If it was closed, you'll be signed out and told so.";   // = src/lib/deletion/copy.ts (dev/117 01925b5c)
@@ -119,6 +141,9 @@ export const HANDOVER_TEXT = "You were the only owner of a club on MatchSlot. Th
 /** subject: the account the screen is closing; when not given, the session's account is read before the request. */
 export async function closeMyAccount(rpc: Rpc, auth: CloseAuth, subject?: string | null): Promise<CloseResult> {
   const asking = subject !== undefined ? subject : await sessionUser(auth);
+  // Paul A2: never dispatch for an account that is no longer the signed-in one (the RPC runs as the session's user)
+  const now = await sessionUser(auth);
+  if (!asking || now !== asking) return { ok: false, message: now === null ? NO_OWN_SESSION : ACCOUNT_CHANGED, changed: true };
   let error: { message?: string } | null = null;
   let data: unknown = null;
   try { ({ data, error } = await rpc("close_my_account", { p_via: "app" })); } catch { error = { message: "network" }; }
@@ -133,8 +158,8 @@ export async function closeMyAccount(rpc: Rpc, auth: CloseAuth, subject?: string
     //   otherwise  → unknown: no sign-out, nothing about either account.
     const r = await ownDeletion(rpc, auth, asking);
     if (r.ok && r.data?.closed === true) {
-      await signOutEverywhere(auth);
-      return r.data.status === "held" ? { ok: true, handovers: 1 } : { ok: true };
+      const where = await signOutEverywhere(auth, asking);
+      return { ok: true, ...(r.data.status === "held" ? { handovers: 1 } : {}), ...(where === "elsewhere" ? { elsewhere: true as const } : {}) };
     }
     if (r.ok && asking && (await authConfirms(auth, asking))) return { ok: false, message: CLOSE_FAILED };
     return { ok: false, message: CLOSE_UNKNOWN, unknown: true };
@@ -151,8 +176,8 @@ export async function closeMyAccount(rpc: Rpc, auth: CloseAuth, subject?: string
     const r = await ownDeletion(rpc, auth, asking);
     if (r.ok && r.data?.status === "held") handovers = 1;
   }
-  await signOutEverywhere(auth);
-  return handovers > 0 ? { ok: true, handovers } : { ok: true };
+  const where = await signOutEverywhere(auth, asking);
+  return { ok: true, ...(handovers > 0 ? { handovers } : {}), ...(where === "elsewhere" ? { elsewhere: true as const } : {}) };
 }
 
 type Otp = {
@@ -185,7 +210,7 @@ type CodeAuth = Otp & CodeStore;
  * 10-minute rule accepts exactly as it accepts the code. The server never grants recency. Accounts without a password
  * get the ordinary "don't match" text and nothing changes. The fresh sign-in must be the same account (wrongAccountText).
  */
-export async function passwordAndClose(pw: PasswordAuth, rpc: Rpc, auth: CloseAuth, email: string, password: string): Promise<CloseResult> {
+export async function passwordAndClose(pw: PasswordAuth, rpc: Rpc, auth: CloseAuth, email: string, password: string, subject?: string | null): Promise<CloseResult> {
   const before = await ownSession(pw);
   if (!before) return { ok: false, message: NO_OWN_SESSION };
   let res: Awaited<ReturnType<PasswordAuth["signInWithPassword"]>>;
@@ -193,14 +218,14 @@ export async function passwordAndClose(pw: PasswordAuth, rpc: Rpc, auth: CloseAu
   if (res.error) return { ok: false, message: passwordErrorText(res.error, "store") };
   const wrong = await wrongAccountText(pw, before, res.data?.user?.id);
   if (wrong) return { ok: false, message: wrong };
-  return closeMyAccount(rpc, auth);
+  return closeMyAccount(rpc, auth, subject !== undefined ? subject : res.data?.user?.id ?? null);
 }
 
 /** A fresh sign-in from the emailed code, then the same close; the same-account check as for the password (29 Nov). */
-export async function verifyAndClose(otp: CodeAuth, rpc: Rpc, auth: CloseAuth, email: string, code: string): Promise<CloseResult> {
+export async function verifyAndClose(otp: CodeAuth, rpc: Rpc, auth: CloseAuth, email: string, code: string, subject?: string | null): Promise<CloseResult> {
   const v = await verifyCodeSameAccount(otp, email, code);
   if (!v.ok) return v;
-  return closeMyAccount(rpc, auth);
+  return closeMyAccount(rpc, auth, subject);
 }
 
 /** The SIGNED-IN account's closing status, asked with that account's own token (`rpc` is bound to it by the caller). */
