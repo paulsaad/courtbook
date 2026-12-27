@@ -7,6 +7,7 @@ import { CalendarXIcon } from "phosphor-react-native/src/icons/CalendarX";
 import { UserCircleIcon } from "phosphor-react-native/src/icons/UserCircle";
 import { UserIcon } from "phosphor-react-native/src/icons/User";
 import { BellIcon } from "phosphor-react-native/src/icons/Bell";
+import { DeviceMobileSpeakerIcon } from "phosphor-react-native/src/icons/DeviceMobileSpeaker";
 import { MapPinIcon } from "phosphor-react-native/src/icons/MapPin";
 import { CaretRightIcon } from "phosphor-react-native/src/icons/CaretRight";
 import { CaretDownIcon } from "phosphor-react-native/src/icons/CaretDown";
@@ -87,6 +88,7 @@ const MAP = {
   map: [MapTrifoldIcon, "regular"],
   settings: [GearSixIcon, "regular"],                   // Profile → Settings (UX 26 Dec)
   help: [QuestionIcon, "regular"],                      // Help & Feedback
+  phoneAlerts: [DeviceMobileSpeakerIcon, "regular"],    // Profile → Notifications (phone alerts), unlike Activity's bell (Paul 26 Dec)
   filter: [SlidersHorizontalIcon, "regular"],           // filter sheet
   shield: [ShieldCheckIcon, "regular"],                 // privacy
   // selected tab states: the same icon, fill weight

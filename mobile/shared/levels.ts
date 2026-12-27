@@ -17,8 +17,8 @@ export function rangeLabel(min: number | null, max: number | null, legacy = fals
 export function fitLabel(my: number | null | undefined, min: number | null, max: number | null): { text: string; tone: "ok" | "warn" | "muted" } {
   if (min == null || max == null) return { text: "All levels welcome", tone: "ok" };
   if (my == null) return { text: "Set your level to see fit", tone: "muted" };
-  if (my < min) return { text: `You're Level ${my} · below range`, tone: "warn" };
-  if (my > max) return { text: `You're Level ${my} · above range`, tone: "warn" };
+  if (my < min) return { text: `You're Level ${my} · below the suggested levels`, tone: "warn" };
+  if (my > max) return { text: `You're Level ${my} · above the suggested levels`, tone: "warn" };
   return { text: `You're Level ${my} · fits`, tone: "ok" };
 }
 

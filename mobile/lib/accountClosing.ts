@@ -22,12 +22,14 @@ import { passwordErrorText } from "./passwordSignIn";
 import { APP_NAME } from "./brand";
 
 export const CONFIRM_TITLE = `Delete your ${APP_NAME} account?`;
-export const CONFIRM_TEXT =
-  "You'll be signed out straight away and can't undo this. Your upcoming bookings and the games you organise are " +
+/** What deleting does: shared by the immediate deletion and the 24-hour request, so both warn the same way (website copy.ts). */
+export const CONFIRM_EFFECTS =
+  "Your upcoming bookings and the games you organise are " +
   "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
   "levels, favourite clubs, saved playing areas and chat messages are deleted. Records a club or the law needs, such as " +
   "past bookings and payments, are kept " +
   "without your name.";
+export const CONFIRM_TEXT = "You'll be signed out straight away and can't undo this. " + CONFIRM_EFFECTS;
 export const CLOSED_TITLE = "Your account is closed.";
 export const CLOSED_TEXT =
   "We're processing the deletion of your data. You've been signed out. Records a club or the law needs us to keep, " +
@@ -50,12 +52,50 @@ export function legacyRequestText(requestedAt: string | null | undefined): strin
   const when = t && !Number.isNaN(t.getTime())
     ? new Date(t.getTime() + 24 * 3_600_000).toLocaleString(DISPLAY_LOCALE, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })
     : null;
-  return `You asked to delete your account in the app. ${tr(when ? `It will be deleted after ${when} (Beirut time)` : "It will be deleted within a day")} unless you keep it. Until then you can't make bookings, join games or send messages.`;
+  return `You asked to delete your account in the app. ${tr(when ? `It will be deleted after ${when} (Beirut time)` : "It will be deleted after 24 hours")} unless you keep it. Until then you can't make bookings, join games or send messages.`;
+}
+
+/**
+ * Same wording as the website (dev/117 0ece1718 graceRequestText): the 24-hour request made from the relay choice.
+ * Never "within 24 hours": the deletion is scheduled and can take longer to complete.
+ */
+export function graceRequestText(requestedAt: string | null | undefined): string {
+  const t = requestedAt ? new Date(requestedAt) : null;
+  const when = t && !Number.isNaN(t.getTime())
+    ? new Date(t.getTime() + 24 * 3_600_000).toLocaleString(DISPLAY_LOCALE, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })
+    : null;
+  return `You asked to delete your account. Its deletion is scheduled for ${when ? `after ${when} (Beirut time)` : "24 hours after your request"} and can take longer to complete. Until then your account is locked: you can't make bookings, join games or send messages. You can keep your account until the deletion is processed.`;
 }
 
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }>;
 type SignOut = (opts: { scope: "global" | "local" }) => PromiseLike<{ error: unknown } | unknown>;
-type CloseAuth = SignOutAllAuth;
+/** getUser: the follow-up read after a lost answer trusts a null state only while Auth confirms the asking account (Main M5c, M3). */
+export type CloseAuth = SignOutAllAuth & { getUser?: () => PromiseLike<{ data: { user: { id: string } | null }; error: unknown }> };
+
+/**
+ * Main M3 (27 Dec, identity; = website dev/117 11d186a8 ownDeletion / authConfirms / closeOutcome). After a lost or failed
+ * answer, what happened TO THE ACCOUNT THAT ASKED (`subject`, taken before the request). The read runs with whatever
+ * session is current, so that session must be `subject`'s before AND after it; otherwise nothing about either account is
+ * shown and nobody is signed out. A read that is neither null nor an object with a string status is malformed (unknown).
+ */
+export type OwnState = { status: string; closed?: boolean; requested_at?: string } | null;
+export const sessionUser = async (auth: Pick<SignOutAllAuth, "getSession">): Promise<string | null> => {
+  try { return ((await auth.getSession()).data.session as { user?: { id?: string } } | null)?.user?.id ?? null; } catch { return null; }
+};
+export async function ownDeletion(rpc: Rpc, auth: Pick<SignOutAllAuth, "getSession">, subject: string | null): Promise<{ ok: true; data: OwnState } | { ok: false }> {
+  if (!subject || (await sessionUser(auth)) !== subject) return { ok: false };
+  try {
+    const s = await rpc("my_account_deletion", {});
+    if (s.error || (await sessionUser(auth)) !== subject) return { ok: false };
+    const d = s.data ?? null;
+    if (d !== null && (typeof d !== "object" || typeof (d as { status?: unknown }).status !== "string")) return { ok: false };
+    return { ok: true, data: d as OwnState };
+  } catch { return { ok: false }; }
+}
+export async function authConfirms(auth: CloseAuth, subject: string): Promise<boolean> {
+  if (!auth.getUser) return false;
+  try { const u = await auth.getUser(); return !u.error && u.data.user?.id === subject; } catch { return false; }
+}
 
 const isClosed = (data: unknown) => !!(data && typeof data === "object" && (data as { closed?: unknown }).closed === true);
 
@@ -68,29 +108,48 @@ async function signOutEverywhere(auth: CloseAuth) {
   }
 }
 
-export type CloseResult = { ok: true; handovers?: number } | { ok: false; message: string } | { ok: false; reauth: true };
+export type CloseResult = { ok: true; handovers?: number } | { ok: false; message: string; unknown?: true } | { ok: false; reauth: true };
+/** A7 (26 Dec): the close's answer and the follow-up read both failed, so the outcome is unknown. */
+export const CLOSE_UNKNOWN =
+  "We couldn't confirm whether your account was closed. Check your connection, then open this page again. If it was closed, you'll be signed out and told so.";   // = src/lib/deletion/copy.ts (dev/117 01925b5c)
 /** 16 Dec (decision 5, draft 0152): shown after the account of a club's only owner is closed and handed over. 16 Dec night
  * (Main's 0151, Paul's deletion boundary check): the club is hidden at once while the hand-over is pending. */
 export const HANDOVER_TEXT = "You were the only owner of a club on MatchSlot. The club is hidden and takes no new bookings until MatchSlot hands it over to another owner; existing bookings stay. MatchSlot will contact you, then your account is deleted.";   // = src/lib/deletion/copy.ts (#511 2be2abb1)
 
-export async function closeMyAccount(rpc: Rpc, auth: CloseAuth): Promise<CloseResult> {
+/** subject: the account the screen is closing; when not given, the session's account is read before the request. */
+export async function closeMyAccount(rpc: Rpc, auth: CloseAuth, subject?: string | null): Promise<CloseResult> {
+  const asking = subject !== undefined ? subject : await sessionUser(auth);
   let error: { message?: string } | null = null;
   let data: unknown = null;
   try { ({ data, error } = await rpc("close_my_account", { p_via: "app" })); } catch { error = { message: "network" }; }
-  // club staff (0152): close_my_account itself ends the club roles, or holds a sole owner's account while MatchSlot hands
-  // the club over; its answer says how many clubs wait. staff_role = the club role changed during the close (0151 N-1).
-  const handovers = Number((data as { handovers?: unknown } | null)?.handovers ?? 0) || 0;
   if (error) {
     if (error.message === "reauth_required") return { ok: false, reauth: true };   // nothing written; ask for a code
     if (error.message === "processing_unavailable") return { ok: false, message: PROCESSING_PAUSED };
     const refused = CLOSE_MESSAGES[error.message ?? ""];
     if (refused) return { ok: false, message: refused };
-    // the close may have committed before the answer was lost: if the account is closed, carry on
-    try {
-      const s = await rpc("my_account_deletion", {});
-      if (!s.error && isClosed(s.data)) { await signOutEverywhere(auth); return { ok: true }; }
-    } catch { /* offline */ }
-    return { ok: false, message: CLOSE_FAILED };
+    // the close may have committed before the answer was lost (Main M5 + M3):
+    //   closed     (read as the asking account) → carry on; 'held' = a sole owner's club waits for a hand-over;
+    //   not closed → only when Auth confirms that same account (null also answers a signed-out caller);
+    //   otherwise  → unknown: no sign-out, nothing about either account.
+    const r = await ownDeletion(rpc, auth, asking);
+    if (r.ok && r.data?.closed === true) {
+      await signOutEverywhere(auth);
+      return r.data.status === "held" ? { ok: true, handovers: 1 } : { ok: true };
+    }
+    if (r.ok && asking && (await authConfirms(auth, asking))) return { ok: false, message: CLOSE_FAILED };
+    return { ok: false, message: CLOSE_UNKNOWN, unknown: true };
+  }
+  // club staff (0152): close_my_account itself ends the club roles, or holds a sole owner's account while MatchSlot hands
+  // the club over; its answer says how many clubs wait.
+  let handovers = 0;
+  const h = data !== null && typeof data === "object" ? (data as { handovers?: unknown }).handovers : undefined;
+  if (typeof h === "number" && Number.isFinite(h)) {
+    handovers = h;
+  } else {
+    // M3.6: a success without a usable answer: the close committed. Read (bound) only to learn a hand-over; if the read
+    // can't tell, it is still closed.
+    const r = await ownDeletion(rpc, auth, asking);
+    if (r.ok && r.data?.status === "held") handovers = 1;
   }
   await signOutEverywhere(auth);
   return handovers > 0 ? { ok: true, handovers } : { ok: true };

@@ -35,7 +35,7 @@ export function Emblem({ width, dark = false }: { width: number; dark?: boolean 
  * #FF0000 separators. The lockup is artwork: it keeps this size at every text size (shared spec §2), so it never
  * crowds the header icons; all other text follows the phone's text size.
  */
-export const LOCKUP = { emblem: 64, name: 24, slogan: 12 } as const;
+export const LOCKUP = { emblem: 56, name: 24, slogan: 12 } as const;   // Paul 26 Dec: emblem 64 → 56, a lower Home header
 /** Brand artwork does not scale with text size (shared spec §2 / §8): the multiplier for the lockup's own text. */
 export const LOCKUP_FONT_SCALE = 1;
 
@@ -47,13 +47,15 @@ export function HomeBrand({ size = LOCKUP.emblem, actions }: { size?: number; ac
   // slogan sit under them, bottom-aligned with the emblem, so nothing overlaps at any width. The logo is unchanged.
   // Stacked (narrow or large text): a compact row above the centred emblem, which has no free corner there.
   const beside = !!actions && !stacked;
+  // Paul 26 Dec (Samsung review): one row — emblem, name and slogan centred on the emblem, the icons at the row's end —
+  // so the logo lines up with the icons and the header is lower. A plain row is mirrored the same way in Arabic.
   return (
     <View testID="home-header">
       {actions && stacked ? <View style={styles.actionsRow} testID="home-header-actions-row">{actions}</View> : null}
-      {beside ? <View style={styles.actionsCorner} testID="home-header-actions-corner">{actions}</View> : null}
-    <View style={[styles.homeRow, beside && styles.homeRowUnderActions, stacked && styles.homeStacked]} accessible accessibilityRole="header" accessibilityLabel={`${APP_NAME}. Find, book, play.`} testID={stacked ? "home-brand-stacked" : "home-brand"}>
+    <View style={[styles.homeOuter, stacked && styles.homeStacked]}>
+    <View style={[styles.homeRow, beside && { flex: 1 }, stacked && styles.homeStacked]} accessible accessibilityRole="header" accessibilityLabel={`${APP_NAME}. Find, book, play.`} testID={stacked ? "home-brand-stacked" : "home-brand"}>
       <Emblem width={size} />
-      <View style={[{ flexShrink: 1, gap: 6 }, beside && styles.textUnderActions, stacked && styles.homeStackedText]} testID="home-brand-text">
+      <View style={[{ flexShrink: 1, gap: 4 }, stacked && styles.homeStackedText]} testID="home-brand-text">
         <Text style={[styles.name, stacked && { textAlign: "center" }]} maxFontSizeMultiplier={LOCKUP_FONT_SCALE}>{APP_NAME}</Text>
         {/* the slogan's separators are red marks (graphics), not red text */}
         <View style={[styles.sloganRow, stacked && { justifyContent: "center" }]} accessible={false} testID="home-slogan">
@@ -63,6 +65,8 @@ export function HomeBrand({ size = LOCKUP.emblem, actions }: { size?: number; ac
           <View style={[styles.staging, { alignSelf: stacked ? "center" : "flex-start" }]} accessibilityLabel={tr("Staging app, test database")}><Text style={styles.stagingText}>STAGING</Text></View>
         )}
       </View>
+    </View>
+      {beside ? <View style={styles.actionsEnd} testID="home-header-actions-corner">{actions}</View> : null}
     </View>
     </View>
   );
@@ -109,10 +113,9 @@ const styles = StyleSheet.create({
   homeRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   // Stacked (narrow or large text, review 4 Dec): emblem, name and slogan centred on one vertical axis, evenly spaced.
   // header icons (44 pt) in the top-right corner; the name starts below them (44 + 8)
-  actionsCorner: { position: "absolute", top: 0, right: 0, zIndex: 1 },
+  homeOuter: { flexDirection: "row", alignItems: "center", gap: 8 },
+  actionsEnd: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
   actionsRow: { flexDirection: "row", justifyContent: "flex-end", marginBottom: 4 },
-  homeRowUnderActions: { alignItems: "flex-end" },
-  textUnderActions: { paddingTop: 0, paddingRight: 104 },   // the column stops short of the two 44 pt icons (96 + 8)
   homeStacked: { flexDirection: "column", alignItems: "center", alignSelf: "stretch", gap: 12 },
   homeStackedText: { alignItems: "center" },
   name: { fontFamily: latinFont.bold, fontSize: LOCKUP.name, lineHeight: 28, letterSpacing: -0.3, color: color.cedar },   // the only Bold text besides badge numbers

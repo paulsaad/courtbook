@@ -307,7 +307,9 @@ describe("where pictures appear (B3 scope)", () => {
   });
   it("Avatar in a game's players and requests, the game chat, and (s12 0160, Main) the coach list and the lesson chat; photo reads only in the photo module", () => {
     const users = ["app", "components", "lib"].flatMap(sources).filter((p) => /from ["'](\.\.?\/)+(components\/)?Avatar["']/.test(readFileSync(join(ROOT, p), "utf8")));
-    expect(users.sort()).toEqual(["app/chat/[id].tsx", "app/coaches/index.tsx", "app/lesson-chat/[id].tsx", "components/game/GameDetailView.tsx"]);
+    // Paul 26 Dec (A8): the coach page shows the same photo the coach list already received (coach_search, the server's
+    // rules); it reads nothing new (the cached list), so the scope is the coach list's
+    expect(users.sort()).toEqual(["app/chat/[id].tsx", "app/coaches/[id].tsx", "app/coaches/index.tsx", "app/lesson-chat/[id].tsx", "components/game/GameDetailView.tsx"]);
     const readers = ["app", "components", "lib"].flatMap(sources).filter((p) => /["'](player_photo|match_photo_versions|my_photo_version)["']/.test(readFileSync(join(ROOT, p), "utf8")));
     expect(readers.sort()).toEqual(["lib/crash.ts", "lib/playerPhoto.ts"]);
   });

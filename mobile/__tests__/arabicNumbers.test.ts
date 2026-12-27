@@ -17,7 +17,7 @@ describe("the counted noun follows the number", () => {
 
   it("an adjective right after the noun follows too", () => {
     expect(agreeNumbers("1 ملاعب متاحة")).toBe("ملعب واحد متاح");
-    expect(agreeNumbers("2 ملاعب متاحة")).toBe("ملعبين متاحين");
+    expect(agreeNumbers("2 ملاعب متاحة")).toBe("ملعبان متاحان");   // Paul 26 Dec: opening count + adjective = nominative dual
     expect(agreeNumbers("3 ملاعب متاحة")).toBe("3 ملاعب متاحة");
     expect(agreeNumbers("11 ملاعب متاحة")).toBe("11 ملعباً متاحاً");
     expect(agreeNumbers("21 دفعة غير مؤكدة")).toBe("21 دفعةً غير مؤكدةً");
@@ -34,7 +34,14 @@ describe("the counted noun follows the number", () => {
     expect(say("Book up to 3 days ahead")).toBe("احجز حتى 3 أيام مسبقاً");
     expect(say("Book up to 14 days ahead")).toBe("احجز حتى 14 يوماً مسبقاً");
     expect(say("11 courts free")).toBe("11 ملعباً متاحاً");
-    expect(say("1 spots left")).toBe("بقي مكان واحد");
+    expect(say("1 spots left")).toBe("مكان واحد متاح");
+    // Paul, 26 Dec: a count opening the text with its adjective takes the nominative dual
+    expect(say("2 spots left")).toBe("مكانان متاحان");
+    expect(say("5 spots left")).toBe("5 أماكن متاحة");
+    expect(say("12 spots left")).toBe("12 مكاناً متاحاً");
+    expect(say("2 courts free")).toBe("ملعبان متاحان");
+    expect(agreeNumbers("2 ساعة متاحة")).toBe("ساعتان متاحتان");
+    expect(agreeNumbers("في 2 ملعب متاح")).toBe("في ملعبين متاحين");   // not at the start: unchanged (genitive)
     expect(say("Updated 2 minutes ago")).toBe("حُدّث منذ دقيقتين");
     expect(say("Updated 25 minutes ago")).toBe("حُدّث منذ 25 دقيقةً");
   });
