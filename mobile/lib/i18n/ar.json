@@ -3401,8 +3401,8 @@
  "Club team members can't use the 24-hour request, so nothing was requested. Send yourself a sign-in code instead, or contact MatchSlot support.": "لا يمكن لأعضاء فرق الأندية استخدام طلب الـ24 ساعة، لذلك لم يُقدَّم أي طلب. أرسل لنفسك رمز تسجيل دخول بدلاً من ذلك، أو تواصل مع دعم MatchSlot.",
  "We couldn't confirm whether your account was closed. Check your connection, then open this page again. If it was closed, you'll be signed out and told so.": "تعذّر التأكد من إغلاق حسابك. تحقّق من اتصالك ثم افتح هذه الصفحة مجددًا. إذا كان قد أُغلق، فسيتم تسجيل خروجك وإبلاغك بذلك.",
  "You're now signed in to a different account on this phone, so nothing was changed. Open this page again to see which account you're using.": "أنت الآن مسجَّل الدخول بحساب آخر على هذا الهاتف، لذلك لم يتغيّر شيء. افتح هذه الصفحة مجددًا لترى الحساب الذي تستخدمه.",
- "The account you asked to delete has been closed. You're signed in to a different account on this phone, which wasn't changed.": "أُغلق الحساب الذي طلبت حذفه. أنت مسجَّل الدخول بحساب آخر على هذا الهاتف، ولم يتغيّر.",
  "cancelled under the club's usual rules, and players in your games are told.": "تُلغى وفق القواعد المعتادة للنادي، ويُبلَّغ اللاعبون في مبارياتك.",
  "Your lessons are cancelled straight away (a coach's upcoming lessons; your places and lesson requests), and keeping": "تُلغى دروسك فورًا (الدروس القادمة للمدرّب، وأماكنك وطلباتك في الدروس)، والإبقاء",
- "your account doesn't restore them. Your name, phone number, email sign-in,": "على حسابك لا يعيدها. اسمك ورقم هاتفك وتسجيل دخولك بالبريد،"
+ "your account doesn't restore them. Your name, phone number, email sign-in,": "على حسابك لا يعيدها. اسمك ورقم هاتفك وتسجيل دخولك بالبريد،",
+ "You're now signed in to a different account on this phone. That account was not changed.": "أنت الآن مسجَّل الدخول بحساب آخر على هذا الهاتف. لم يتغيّر ذلك الحساب."
 }
