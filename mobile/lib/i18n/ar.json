@@ -3439,5 +3439,7 @@
  "The account you asked to delete has been closed. You're signed in to a different account on this phone, which wasn't changed.": "أُغلق الحساب الذي طلبت حذفه. أنت مسجَّل الدخول بحساب آخر على هذا الهاتف، ولم يتغيّر.",
  "cancelled under the club's usual rules, and players in your games are told.": "تُلغى وفق القواعد المعتادة للنادي، ويُبلَّغ اللاعبون في مبارياتك.",
  "Your lessons are cancelled straight away (a coach's upcoming lessons; your places and lesson requests), and keeping": "تُلغى دروسك فورًا (الدروس القادمة للمدرّب، وأماكنك وطلباتك في الدروس)، والإبقاء",
- "your account doesn't restore them. Your name, phone number, email sign-in,": "على حسابك لا يعيدها. اسمك ورقم هاتفك وتسجيل دخولك بالبريد،"
+ "your account doesn't restore them. Your name, phone number, email sign-in,": "على حسابك لا يعيدها. اسمك ورقم هاتفك وتسجيل دخولك بالبريد،",
+ "After that, a cancellation or no-show is recorded as owed to the club.": "بعد ذلك، يُسجَّل الإلغاء أو عدم الحضور كمبلغ مستحق للنادي.",
+ "A cancellation or no-show is recorded as owed to the club.": "يُسجَّل الإلغاء أو عدم الحضور كمبلغ مستحق للنادي."
 }
