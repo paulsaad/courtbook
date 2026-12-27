@@ -11,10 +11,10 @@ const EIGHT: SportRow[] = [
   { code: "badminton", name_en: "Badminton", name_ar: "ريشة طائرة", active: true }, { code: "table_tennis", name_en: "Table tennis", name_ar: null, active: false },
 ];
 const FOUR: SportRow[] = [
-  { code: "personal_training", name_en: "Personal training", name_ar: "التدريب الشخصي", active: true, has_courts: false },
-  { code: "skiing", name_en: "Skiing", name_ar: "التزلج", active: true, has_courts: false },
-  { code: "swimming", name_en: "Swimming", name_ar: "السباحة", active: true },
-  { code: "yoga", name_en: "Yoga", name_ar: "اليوغا", active: true, has_courts: false },
+  { code: "personal_training", name_en: "Personal training", name_ar: "التدريب الشخصي", active: true, facility: null, has_games: false },
+  { code: "skiing", name_en: "Skiing", name_ar: "التزلج", active: true, facility: null, has_games: false },
+  { code: "swimming", name_en: "Swimming", name_ar: "السباحة", active: true, facility: "lane", has_games: false },
+  { code: "yoga", name_en: "Yoga", name_ar: "اليوغا", active: true, facility: null, has_games: false },
 ];
 afterEach(() => __forgetCatalogue());
 
@@ -47,7 +47,7 @@ describe("dynamic catalogue", () => {
     const c = buildCatalogue([...EIGHT, ...FOUR], false);
     expect(["personal_training", "skiing", "yoga"].every((k) => !usesCourts(k, c))).toBe(true);
     expect(usesCourts("swimming", c) && usesCourts("padel", c)).toBe(true);
-    const legacy = buildCatalogue([...EIGHT, ...FOUR].map(({ has_courts: _h, ...r }) => r), false);
+    const legacy = buildCatalogue([...EIGHT, ...FOUR].map(({ facility: _f, has_games: _g, ...r }) => r), false);
     expect(usesCourts("yoga", legacy)).toBe(true);
   });
   it("the admin's icon choice (or a plain-word alias) is used for a new code; the eight keep their own drawing", () => {
@@ -70,5 +70,39 @@ describe("dynamic catalogue", () => {
   it("labels outside components read the last catalogue", () => {
     rememberCatalogue(buildCatalogue(FOUR, false));
     expect(displaySportName("personal_training")).toBe("Personal training");
+  });
+});
+
+// Paul A11/A12 (27 Dec night): capabilities come from the catalogue; nothing is special-cased by name
+import { capabilitiesOf } from "../lib/sports";
+import { facilityOf, hasGames, hasLessons, hasLevels } from "../lib/sportNames";
+describe("capabilities from the catalogue", () => {
+  const CAPS: SportRow[] = [
+    { code: "padel", name_en: "Padel", active: true, facility: "court", has_games: true, has_lessons: true, has_levels: true },
+    { code: "personal_training", name_en: "Personal training", active: true, facility: null, has_games: false, has_lessons: true, has_levels: false },
+    { code: "swimming", name_en: "Swimming", active: true, facility: "lane", has_games: false, has_lessons: true, has_levels: true },
+    { code: "crossfit", name_en: "CrossFit", active: true, facility: null, has_games: false, has_lessons: true, has_levels: false, icon: "dumbbell" },
+    { code: "chess", name_en: "Chess", active: true, facility: "table", has_games: true, has_lessons: false, has_levels: true },
+  ];
+  it("Paul's initial configuration adapts the app; a future activity behaves by its row alone", () => {
+    const c = buildCatalogue(CAPS, false);
+    expect([hasGames("personal_training", c), usesCourts("personal_training", c), hasLessons("personal_training", c), hasLevels("personal_training", c)]).toEqual([false, false, true, false]);
+    expect([facilityOf("swimming", c), hasGames("swimming", c), hasLessons("swimming", c), usesCourts("swimming", c)]).toEqual(["lane", false, true, true]);
+    expect([usesCourts("crossfit", c), hasGames("crossfit", c), hasLevels("crossfit", c)]).toEqual([false, false, false]);   // added from the dashboard
+    expect([facilityOf("chess", c), hasGames("chess", c), hasLessons("chess", c)]).toEqual(["table", true, false]);
+  });
+  it("hooks' filters: court search ⊇ facility sports, games = facility + has_games, lessons = has_lessons", () => {
+    const ch = buildCatalogue(CAPS, false).choices;
+    expect(ch.filter((s) => s.courts !== false).map((s) => s.code).sort()).toEqual(["chess", "padel", "swimming"]);
+    expect(ch.filter((s) => s.games !== false && s.courts !== false).map((s) => s.code).sort()).toEqual(["chess", "padel"]);
+    expect(ch.filter((s) => s.lessons !== false).map((s) => s.code).sort()).toEqual(["crossfit", "padel", "personal_training", "swimming"]);
+  });
+  it("a database before the capability stage: every sport keeps today's behaviour", () => {
+    expect(capabilitiesOf({ code: "padel", name_en: "Padel" })).toEqual({ facility: "court", games: true, lessons: true, levels: true });
+    const legacy = buildCatalogue([{ code: "yoga", name_en: "Yoga", active: true }], false);
+    expect([usesCourts("yoga", legacy), hasGames("yoga", legacy), hasLessons("yoga", legacy), hasLevels("yoga", legacy)]).toEqual([true, true, true, true]);
+  });
+  it("an unknown facility value is treated as not bookable (never invents a court)", () => {
+    expect(capabilitiesOf({ code: "x", name_en: "X", facility: "ice rink" }).facility).toBeNull();
   });
 });

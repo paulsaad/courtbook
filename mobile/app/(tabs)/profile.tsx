@@ -1,5 +1,5 @@
 import { LanguageChoice } from "../../components/LanguageChoice";
-import { tr } from "../../lib/i18n";
+import { isArabic, tr } from "../../lib/i18n";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
@@ -20,7 +20,7 @@ import { MenuGroup, MenuRow } from "../../components/MenuRow";
 import { Icon } from "../../components/Icon";
 import { color, font, radius, space, text, MAX_FONT_SCALE, elevation } from "../../lib/theme";
 import { PlainText as Text } from "../../components/Text";
-import { useSportName } from "../../lib/sportNames";
+import { hasLevels, useSportName } from "../../lib/sportNames";
 import { pushOn } from "../../lib/push/switch";
 import { ClubEntry } from "../../components/desk/ClubEntry";
 import { CoachEntry } from "../../components/CoachEntry";
@@ -87,9 +87,17 @@ export default function Profile() {
                 {/* P3: alphabetical by the catalogue's display name, like every other sport list. UX 26 Dec: one row per
                     sport (mark, name, level), tap to set the level; the label read aloud is the same sentence as before */}
                 {/* Paul 26 Dec: a long list shows three, then "Show all sports" (in place) */}
-                {(() => { const all = [...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), "en", { sensitivity: "base" }));
+                {(() => { const all = [...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), isArabic ? "ar" : "en", { sensitivity: "base" }));
                   return allSports || all.length <= PROFILE_SPORTS_FIRST + 1 ? all : all.slice(0, PROFILE_SPORTS_FIRST); })().map((sp, i) => {
                   const lvl = levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : null;
+                  // Paul A14 (27 Dec night): an activity without levels (catalogue has_levels = false, e.g. personal
+                  // training, yoga) is listed without a level and opens no level sheet; a stored level is kept, not shown
+                  if (!hasLevels(sp)) return (
+                    <View key={sp} accessible accessibilityLabel={tr(sportLabel(sp))} testID={`level-chip-${sp}`} style={[styles.levelRow, i > 0 && styles.levelDivider]}>
+                      <View style={styles.levelMark}><SportMark sport={sp} size={22} /></View>
+                      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.levelSport}>{sportLabel(sp)}</Text>
+                    </View>
+                  );
                   return (
                     <Pressable key={sp} accessibilityRole="button" accessibilityLabel={`${tr(sportLabel(sp))} · ${tr(lvl ?? "Set your level")}`}
                       onPress={() => setLevelFor(sp)} testID={`level-chip-${sp}`}

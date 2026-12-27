@@ -24,10 +24,30 @@ export function sortByName(list: CatalogueSport[], lang: "ar" | "en" = isArabic 
   return [...list].sort((a, b) => a.name.localeCompare(b.name, lang, { sensitivity: "base" }));
 }
 
-/** The catalogue columns the app reads. */
+/**
+ * The catalogue columns the app reads (Paul A11/A12, 27 Dec night; contract proposed to Main on #517). All public, no
+ * admin-only field. CAPABILITY_COLUMNS arrive with Main's capability stage; until then a database without them answers
+ * 42703 / PGRST204 and the app reads SPORT_COLUMNS (every sport behaves as before: court, games, lessons, levels).
+ *  - icon:        the admin's choice among the app's drawn icons (SportGlyph DRAWN + aliases), else the generic mark
+ *  - facility:    what is booked at clubs ('court' | 'lane' | 'pitch' | 'table'); null = not bookable at clubs
+ *  - has_games:   players can post and join games
+ *  - has_lessons: coaches can offer it
+ *  - has_levels:  beginner–advanced is asked and shown
+ */
 export const SPORT_COLUMNS = "code, name_en, name_ar, active";
-/** A row of the `sports` table; optional columns are used only when present. */
-export type SportRow = { code: string; name_en: string | null; name_ar?: string | null; active?: boolean | null; icon?: string | null; has_courts?: boolean | null };
+export const CAPABILITY_COLUMNS = `${SPORT_COLUMNS}, icon, facility, has_games, has_lessons, has_levels`;
+export type Facility = "court" | "lane" | "pitch" | "table";
+const FACILITIES: readonly string[] = ["court", "lane", "pitch", "table"];
+/** A row of the `sports` table; capability columns are undefined on a database without them. */
+export type SportRow = {
+  code: string; name_en: string | null; name_ar?: string | null; active?: boolean | null;
+  icon?: string | null; facility?: string | null; has_games?: boolean | null; has_lessons?: boolean | null; has_levels?: boolean | null;
+};
+/** Capabilities of one row. A column the database doesn't have yet (undefined) keeps today's behaviour. */
+export function capabilitiesOf(r: SportRow): { facility: Facility | null; games: boolean; lessons: boolean; levels: boolean } {
+  const facility = r.facility === undefined ? "court" : (typeof r.facility === "string" && FACILITIES.includes(r.facility) ? (r.facility as Facility) : null);
+  return { facility, games: r.has_games !== false, lessons: r.has_lessons !== false, levels: r.has_levels !== false };
+}
 const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const CODE = /^[a-z][a-z0-9_]{1,30}$/;
 
@@ -38,22 +58,31 @@ export function choosable(rows: SportRow[] | null | undefined, ar: boolean = isA
     const s: CatalogueSport = { code: r.code, name: (ar && clean(r.name_ar)) || clean(r.name_en) || sportName(r.code) };
     const icon = clean(r.icon);
     if (icon) s.icon = icon;
-    if (r.has_courts === false) s.courts = false;   // absent = played on courts, as every sport before the flag
+    const c = capabilitiesOf(r);   // only what differs from today's default is set, so older shapes stay equal
+    if (c.facility === null) s.courts = false;
+    else if (c.facility !== "court") s.facility = c.facility;
+    if (!c.games) s.games = false;
+    if (!c.lessons) s.lessons = false;
+    if (!c.levels) s.levels = false;
     return s;
   }), ar ? "ar" : "en");
 }
 
-/** Every row → the catalogue (names in both languages for every sport, deactivated included; icons; no-court set). */
+/** Every row → the catalogue (names in both languages for every sport, deactivated included; icons; capabilities). */
 export function buildCatalogue(rows: SportRow[], ar: boolean = isArabic): Catalogue {
   const namesAr = new Map<string, string>(), icons = new Map<string, string>(), noCourts = new Set<string>();
+  const facilities = new Map<string, string>(), noGames = new Set<string>(), noLessons = new Set<string>(), noLevels = new Set<string>();
   for (const r of rows) {
     if (!r.code) continue;
-    const a = clean(r.name_ar), i = clean(r.icon);
+    const a = clean(r.name_ar), i = clean(r.icon), c = capabilitiesOf(r);
     if (a) namesAr.set(r.code, a);
     if (i) icons.set(r.code, i);
-    if (r.has_courts === false) noCourts.add(r.code);
+    if (c.facility === null) noCourts.add(r.code); else facilities.set(r.code, c.facility);
+    if (!c.games) noGames.add(r.code);
+    if (!c.lessons) noLessons.add(r.code);
+    if (!c.levels) noLevels.add(r.code);
   }
-  return { choices: choosable(rows, ar), names: catalogueNameMap(rows), namesAr, icons, noCourts };
+  return { choices: choosable(rows, ar), names: catalogueNameMap(rows), namesAr, icons, noCourts, facilities, noGames, noLessons, noLevels };
 }
 
 /** code → the admin's English name, for every row (active or not); blank names are left to the code fallback. */
@@ -72,31 +101,45 @@ export function catalogueNameMap(rows: { code: string; name_en: string | null }[
  * re-renders them.
  */
 
+/** The catalogue read (exported for tests). */
+export async function catalogueQueryFn(): Promise<Catalogue> {
+      // Every row, active or not (readable by anyone, 0032): the names of deactivated sports stay available for old
+      // bookings and games; only active ones are offered (choosable).
+      // Named columns only (Main 27 Dec: a new admin-only column must never reach the app unexpectedly). The capability
+      // columns first; a database before Main's capability stage answers "no such column" and the base list is read.
+      type Read = { data: unknown[] | null; error: { code?: string; message?: string } | null };
+      let r: Read = await supabase.from("sports").select(CAPABILITY_COLUMNS).order("name_en");
+      if (r.error && missingColumn(r.error)) r = await supabase.from("sports").select(SPORT_COLUMNS).order("name_en");
+      if (r.error) throw new Error("sports");
+      return rememberCatalogue(buildCatalogue((r.data ?? []) as SportRow[]));
+    }
+
 export function useCatalogue() {
   return useQuery({
     queryKey: sportsKey,
     staleTime: CATALOGUE_STALE_MS,
     retry: 1,
-    queryFn: async (): Promise<Catalogue> => {
-      // Every row, active or not (readable by anyone, 0032): the names of deactivated sports stay available for old
-      // bookings and games; only active ones are offered (choosable).
-      // Named columns only (Main 27 Dec: a new admin-only column must never reach the app unexpectedly). name_ar is in
-      // the table since 0029. `icon` and `has_courts` are read by buildCatalogue when present, i.e. once a reviewed stage
-      // adds them and this list names them.
-      const { data, error } = await supabase.from("sports").select(SPORT_COLUMNS).order("name_en");
-      if (error) throw new Error("sports");
-      return rememberCatalogue(buildCatalogue((data ?? []) as SportRow[]));
-    },
+    queryFn: catalogueQueryFn,
   });
 }
+
+const missingColumn = (e: { code?: string; message?: string }) => e.code === "42703" || e.code === "PGRST204" || /column .* does not exist/i.test(e.message ?? "");
 
 /** Active sports, alphabetical: the choices. Until the catalogue loads (or if it can't), the sports this version knows. */
 export function useSports(): CatalogueSport[] {
   return useCatalogue().data?.choices ?? KNOWN_SPORTS;
 }
-/** A13: the active sports played on courts: court search, court booking and games offer only these. */
+/** A12: the active sports bookable at clubs (a facility): court search, club courts and club registration. */
 export function useCourtSports(): CatalogueSport[] {
   return useSports().filter((s) => s.courts !== false);
+}
+/** A12: the active sports with matchmaking: finding, posting and joining games. */
+export function useGameSports(): CatalogueSport[] {
+  return useSports().filter((s) => s.games !== false && s.courts !== false);
+}
+/** A12: the active sports coaches can offer: coach registration, offerings, coach search, lesson requests. */
+export function useLessonSports(): CatalogueSport[] {
+  return useSports().filter((s) => s.lessons !== false);
 }
 
 /** Mounted once at the root: starts the catalogue read at launch, so names are the admin's from the first screens. */

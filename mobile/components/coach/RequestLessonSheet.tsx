@@ -123,7 +123,7 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
               {expires ? <Text variant="caption" testID="request-expiry">{`If ${coachName} doesn't answer by ${shortDate(expires.toLocaleDateString("en-CA", { timeZone: tz }))} ${hhmm(expires.toISOString(), tz)}, the request expires.`}</Text> : null}
               {/* A14: "a court is not booked" only for activities played on courts */}
               <Text variant="caption">{offering && !usesCourts(offering.sport)
-                ? "Times are the club's local time. Nothing is paid in the app: you pay the coach directly."
+                ? "Times are Beirut time. Nothing is paid in the app: you pay the coach directly."
                 : "Times are the club's local time. Nothing is paid in the app: you pay the coach directly. A court is not booked for you."}</Text>
             </> : null}
             {problem ? <Text style={{ color: color.danger }} accessibilityRole="alert" testID="request-problem">{problem}</Text> : null}

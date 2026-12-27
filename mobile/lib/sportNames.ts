@@ -15,14 +15,16 @@ export const CATALOGUE_STALE_MS = 10 * 60 * 1000;
  * A11/A12/A13 (Paul 27 Dec: 12 activities, more added from the dashboard with no app change):
  *  - `name` is the display name in the interface language: the admin's Arabic name (sports.name_ar) in Arabic, else the
  *    English one; a sport added from the dashboard needs no translation entry in the app;
- *  - `icon` is the admin's choice among the app's drawn icons (sports.icon, once a stage adds it and SPORT_COLUMNS names
- *    it), else the code;
- *  - `courts`: false when the activity is not played on a court (sports.has_courts, likewise; absent = true, as every
- *    sport before it). Such an activity is offered for coaches, lessons and profiles, never for court
+ *  - `icon` is the admin's choice among the app's drawn icons (sports.icon), else the code;
+ *  - capabilities (sports.facility / has_games / has_lessons / has_levels, lib/sports.ts CAPABILITY_COLUMNS): absent =
+ *    today's behaviour (a court, games, lessons, levels). Such an activity is offered for coaches, lessons and profiles, never for court
  *    search, court booking or games.
  */
-export type CatalogueSport = { code: string; name: string; icon?: string | null; courts?: boolean };
-export type Catalogue = { choices: CatalogueSport[]; names: Map<string, string>; namesAr?: Map<string, string>; icons?: Map<string, string>; noCourts?: Set<string> };
+export type CatalogueSport = { code: string; name: string; icon?: string | null; courts?: boolean; facility?: string; games?: boolean; lessons?: boolean; levels?: boolean };
+export type Catalogue = {
+  choices: CatalogueSport[]; names: Map<string, string>; namesAr?: Map<string, string>; icons?: Map<string, string>;
+  noCourts?: Set<string>; facilities?: Map<string, string>; noGames?: Set<string>; noLessons?: Set<string>; noLevels?: Set<string>;
+};
 
 /** The catalogue last read (any screen's read refreshes it), for code that is not a component (labels in lib/). */
 let latest: Catalogue | null = null;
@@ -38,10 +40,17 @@ export function displaySportName(code: string, cat: Catalogue | null | undefined
 export function sportIconKey(code: string, cat: Catalogue | null | undefined = latest): string {
   return cat?.icons?.get(code) ?? code;
 }
-/** Played on a court? Unknown sports and catalogues without the flag: yes (as before). */
+/** Bookable at clubs (has a facility)? Unknown sports and catalogues without the column: yes (as before). */
 export function usesCourts(code: string, cat: Catalogue | null | undefined = latest): boolean {
   return !cat?.noCourts?.has(code);
 }
+/** What is booked for this sport: "court" (default), "lane", "pitch" or "table". */
+export function facilityOf(code: string, cat: Catalogue | null | undefined = latest): "court" | "lane" | "pitch" | "table" {
+  return (cat?.facilities?.get(code) as "court" | "lane" | "pitch" | "table" | undefined) ?? "court";
+}
+export function hasGames(code: string, cat: Catalogue | null | undefined = latest): boolean { return !cat?.noGames?.has(code) && usesCourts(code, cat); }
+export function hasLessons(code: string, cat: Catalogue | null | undefined = latest): boolean { return !cat?.noLessons?.has(code); }
+export function hasLevels(code: string, cat: Catalogue | null | undefined = latest): boolean { return !cat?.noLevels?.has(code); }
 
 /** code → the display name: the catalogue's (any sport, deactivated included) once loaded, else the readable code. */
 export function useSportName(): (code: string) => string {

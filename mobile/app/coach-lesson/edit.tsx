@@ -12,7 +12,7 @@ import { Field, Group, TimeField } from "../../components/desk/form";
 import { SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
 import { TZ } from "../../components/coach/LessonRow";
-import { useSports } from "../../lib/sports";
+import { useLessonSports } from "../../lib/sports";
 import { displaySportName, usesCourts } from "../../lib/sportNames";
 import {
   addParticipant, removeParticipant, createLesson, readApplicationOfferings, readClients, readLesson, updateLesson, usd, type LessonInput, type LessonKind,
@@ -35,7 +35,7 @@ export default function LessonEdit() {
 
 function Form({ lesson, date, client }: { lesson: import("../../lib/coach/contract").Lesson | null; date: string; client: string | null }) {
   const qc = useQueryClient();
-  const sports = useSports();
+  const sports = useLessonSports();   // A12: only activities coaches can offer
   const offers = useQuery({ queryKey: ["coach-offerings"], queryFn: async () => { const r = await readApplicationOfferings(); return r.ok ? r.value : []; } });
   const clients = useQuery({ queryKey: ["coach-clients", ""], queryFn: async () => { const r = await readClients(""); if (!r.ok) throw new Error(r.text); return r.value; } });
   const [kind, setKind] = useState<LessonKind>(lesson?.kind ?? "individual");
