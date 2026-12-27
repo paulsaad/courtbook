@@ -59,7 +59,7 @@ function phoneAuth(logoutError: { name?: string; code?: string; status?: number 
   user: () => Promise<{ data: { user: { id: string } | null }; error: unknown }> = async () => ({ data: { user: { id: "me" } }, error: null })) {
   return {
     getUser: jest.fn(user),
-    getSession: jest.fn(async () => ({ data: { session: { access_token: "this-phone" } }, error: null })),
+    getSession: jest.fn(async () => ({ data: { session: { access_token: "this-phone", user: { id: "me" } } }, error: null })),
     admin: { signOut: jest.fn(async () => ({ error: logoutError })) },
     signOut: jest.fn(async () => ({ error: null })),
   };
@@ -363,5 +363,78 @@ describe("what is deleted is described in full (M14 data included)", () => {
   it("the app's confirmation names favourite clubs and saved playing areas, as the website does", () => {
     const { CONFIRM_TEXT } = require("../lib/accountClosing");
     expect(CONFIRM_TEXT).toMatch(/favourite clubs, saved playing areas/);
+  });
+});
+
+// Main M3 (27 Dec, identity; Paul's A2): the recovery after a lost answer is bound to the account that asked
+describe("closeMyAccount recovery is bound to the asking account", () => {
+  const as = (id: string | null) => async () => ({ data: { session: id ? { access_token: `t-${id}`, user: { id } } : null }, error: null });
+  const user = (id: string | null) => async () => ({ data: { user: id ? { id } : null }, error: null });
+  const lost = (read: () => Promise<unknown> | unknown) => jest.fn(async (fn: string, _a: Record<string, unknown>) =>
+    (fn === "close_my_account" ? err("Network request failed") : (read() as { data: unknown; error: { message?: string } | null })));
+  const authAs = (sessions: Array<string | null>, confirmed: string | null = "me") => {
+    const a = phoneAuth(null, user(confirmed));
+    let i = 0;
+    a.getSession = jest.fn(async () => as(sessions[Math.min(i++, sessions.length - 1)])()) as typeof a.getSession;
+    return a;
+  };
+  it("lost answer, read as the asking account shows closed → closed, signed out", async () => {
+    const auth = authAs(["me"]);
+    await expect(closeMyAccount(lost(() => ok({ status: "closed", closed: true })), auth, "me")).resolves.toEqual({ ok: true });
+  });
+  it("failed read → unknown, nobody signed out", async () => {
+    const auth = authAs(["me"]);
+    await expect(closeMyAccount(lost(() => err("network")), auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("expired session (none) → unknown, the read is not even made", async () => {
+    const auth = authAs([null], null);
+    const rpc = lost(() => ok(null));
+    await expect(closeMyAccount(rpc, auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+    expect(rpc.mock.calls.map((c) => c[0])).toEqual(["close_my_account"]);
+  });
+  it("account B signed in before the read → unknown; B's closed state never signs B out", async () => {
+    const auth = authAs(["B"], "B");
+    await expect(closeMyAccount(lost(() => ok({ status: "closed", closed: true })), auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+    expect(auth.admin.signOut).not.toHaveBeenCalled();
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("switch to B during the read (A before, B after) → unknown, no sign-out", async () => {
+    const auth = authAs(["me", "B"], "B");
+    await expect(closeMyAccount(lost(() => ok({ status: "closed", closed: true })), auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("null read as A but Auth confirms B → unknown, never 'nothing was changed'", async () => {
+    const auth = authAs(["me"], "B");
+    await expect(closeMyAccount(lost(() => ok(null)), auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+  });
+  it("null read as A and Auth confirms A → 'nothing was changed'", async () => {
+    const auth = authAs(["me"], "me");
+    await expect(closeMyAccount(lost(() => ok(null)), auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_FAILED });
+  });
+  it("held sole owner (bound read) → closed with the hand-over", async () => {
+    const auth = authAs(["me"]);
+    await expect(closeMyAccount(lost(() => ok({ status: "held", closed: true })), auth, "me")).resolves.toEqual({ ok: true, handovers: 1 });
+  });
+  it("revoked session but A's state still readable as A → closed (the read decides, not getUser)", async () => {
+    const auth = authAs(["me"], null);
+    await expect(closeMyAccount(lost(() => ok({ status: "closed", closed: true })), auth, "me")).resolves.toEqual({ ok: true });
+  });
+  it("malformed read (a string, or an object without a string status) → unknown", async () => {
+    for (const bad of ["closed", 42, { closed: true }, { status: 3 }]) {
+      const auth = authAs(["me"]);
+      await expect(closeMyAccount(lost(() => ok(bad)), auth, "me")).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
+    }
+  });
+  it("malformed success (no error, no numeric handovers) → closed; a bound 'held' read adds the hand-over; an unknown read is still closed", async () => {
+    const mk = (read: unknown) => jest.fn(async (fn: string, _a: Record<string, unknown>) => (fn === "close_my_account" ? ok("weird") : (read as { data: unknown; error: { message?: string } | null })));
+    await expect(closeMyAccount(mk(ok({ status: "held", closed: true })), authAs(["me"]), "me")).resolves.toEqual({ ok: true, handovers: 1 });
+    await expect(closeMyAccount(mk(err("network")), authAs(["me"]), "me")).resolves.toEqual({ ok: true });
+    const b = authAs(["B"]);
+    await expect(closeMyAccount(mk(ok({ status: "held", closed: true })), b, "me")).resolves.toEqual({ ok: true });   // B's state never counts
+  });
+  it("no subject given: the session's account is taken BEFORE the request", async () => {
+    const auth = authAs(["me", "B", "B"], "B");   // A at the start, B by the time of the read
+    await expect(closeMyAccount(lost(() => ok(null)), auth)).resolves.toEqual({ ok: false, message: CLOSE_UNKNOWN, unknown: true });
   });
 });
