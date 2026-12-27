@@ -101,6 +101,8 @@ export function catalogueNameMap(rows: { code: string; name_en: string | null }[
  * re-renders them.
  */
 
+let capabilityColumnsMissing = false;
+export function __resetCatalogueColumns() { capabilityColumnsMissing = false; }
 /** The catalogue read (exported for tests). */
 export async function catalogueQueryFn(): Promise<Catalogue> {
       // Every row, active or not (readable by anyone, 0032): the names of deactivated sports stay available for old
@@ -108,8 +110,15 @@ export async function catalogueQueryFn(): Promise<Catalogue> {
       // Named columns only (Main 27 Dec: a new admin-only column must never reach the app unexpectedly). The capability
       // columns first; a database before Main's capability stage answers "no such column" and the base list is read.
       type Read = { data: unknown[] | null; error: { code?: string; message?: string } | null };
-      let r: Read = await supabase.from("sports").select(CAPABILITY_COLUMNS).order("name_en");
-      if (r.error && missingColumn(r.error)) r = await supabase.from("sports").select(SPORT_COLUMNS).order("name_en");
+      // A20: once this run has seen the database without them, later refreshes ask for the base list directly (no
+      // doubled request every refresh until the capability stage); a new run tries again
+      let r: Read = capabilityColumnsMissing
+        ? await supabase.from("sports").select(SPORT_COLUMNS).order("name_en")
+        : await supabase.from("sports").select(CAPABILITY_COLUMNS).order("name_en");
+      if (!capabilityColumnsMissing && r.error && missingColumn(r.error)) {
+        capabilityColumnsMissing = true;
+        r = await supabase.from("sports").select(SPORT_COLUMNS).order("name_en");
+      }
       if (r.error) throw new Error("sports");
       return rememberCatalogue(buildCatalogue((r.data ?? []) as SportRow[]));
     }

@@ -3457,5 +3457,10 @@
  "Your lessons are cancelled straight away (a coach's upcoming lessons; your places and lesson requests), and keeping": "تُلغى دروسك فورًا (الدروس القادمة للمدرّب، وأماكنك وطلباتك في الدروس)، والإبقاء",
  "your account doesn't restore them. Your name, phone number, email sign-in,": "على حسابك لا يعيدها. اسمك ورقم هاتفك وتسجيل دخولك بالبريد،",
  "After that, a cancellation or no-show is recorded as owed to the club.": "بعد ذلك، يُسجَّل الإلغاء أو عدم الحضور كمبلغ مستحق للنادي.",
- "A cancellation or no-show is recorded as owed to the club.": "يُسجَّل الإلغاء أو عدم الحضور كمبلغ مستحق للنادي."
+ "A cancellation or no-show is recorded as owed to the club.": "يُسجَّل الإلغاء أو عدم الحضور كمبلغ مستحق للنادي.",
+ "Courts can't be added for this activity.": "لا يمكن إضافة ملاعب لهذا النشاط.",
+ "Games can't be posted for this activity.": "لا يمكن نشر مباريات لهذا النشاط.",
+ "Lessons aren't offered for this activity.": "لا تُقدَّم دروس لهذا النشاط.",
+ "Choose sports your club has courts for.": "اختر الرياضات التي لدى ناديك ملاعب لها.",
+ "Levels aren't used for this activity.": "لا تُستخدم المستويات لهذا النشاط."
 }

@@ -28,6 +28,10 @@ it("older database: falls back to the base columns; newer: capabilities apply", 
   expect(mockCalls).toEqual([CAPABILITY_COLUMNS, SPORT_COLUMNS]);
   expect(old.choices).toHaveLength(1);
   expect(usesCourts("yoga")).toBe(true);
+  mockCalls.length = 0;
+  await catalogueQueryFn();   // the same run: the base list straight away, no doubled request (A20)
+  expect(mockCalls).toEqual([SPORT_COLUMNS]);
+  (jest.requireActual("../lib/sports") as { __resetCatalogueColumns: () => void }).__resetCatalogueColumns();   // a new run
   mockCalls.length = 0; mockMissing = false;
   await catalogueQueryFn();
   expect(mockCalls).toEqual([CAPABILITY_COLUMNS]);

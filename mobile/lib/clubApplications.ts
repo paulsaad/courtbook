@@ -99,6 +99,7 @@ export class ApplicationError extends Error {
 
 // 0150's refusals, in words. Longer names first (application_incomplete before incomplete).
 const WORDS: Record<string, string> = {
+  club_app_sport: "Choose sports your club has courts for.",   // Main dev/126 (capabilities)
   not_authenticated: "Please sign in again.",
   account_restricted: "This account can't register a club right now (it is suspended or being closed). Contact MatchSlot support.",
   account_deletion_requested: "This account is being closed, so it can't register a club.",
