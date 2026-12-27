@@ -89,6 +89,8 @@ const CLIENT_CALLS = [
   { caller: "lib/payController.ts", path: "/api/native/pay/start", method: "POST", feature: "payments", transport: "lib/payments.ts" },
   { caller: "lib/payController.ts", path: "/api/native/pay/status", method: "POST", feature: "payments", transport: "lib/payments.ts" },
   { caller: "lib/appleTokenCapture.ts", path: "/api/account/apple-token", method: "POST", feature: "capture", transport: "lib/appleTokenCapture.ts" },
+  { caller: "lib/deletionCode.ts", path: "/api/account/deletion-code", method: "POST", feature: "deletionCode", transport: "lib/deletionCodeNative.ts" },
+  { caller: "lib/deletionCode.ts", path: "/api/account/close-with-code", method: "POST", feature: "deletionCode", transport: "lib/deletionCodeNative.ts" },
 ];
 
 /** The calls whose code is in this tree (a branch without #199 or #204 has no payment or capture client). */
@@ -140,7 +142,7 @@ test("coverage: each call's method is sent by its transport and probed with the 
 
 test("coverage: each feature's switch is the one the app reads", async () => {
   const src = Object.fromEntries((await appSources()).map((s) => [s.file, s.code]));
-  const reader = { appleDeletion: "components/DeleteAccount.tsx", payments: "lib/payments.ts", capture: "lib/appleTokenCapture.ts" };
+  const reader = { appleDeletion: "components/DeleteAccount.tsx", payments: "lib/payments.ts", capture: "lib/appleTokenCapture.ts", deletionCode: "lib/deletionCode.ts" };
   const present = new Set((await presentCalls()).map((c) => c.feature));
   for (const [name, f] of Object.entries(FEATURES)) {
     if (f.always || !present.has(name)) continue;

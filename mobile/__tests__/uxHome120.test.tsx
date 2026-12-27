@@ -46,7 +46,12 @@ describe("Home (UX 26 Dec)", () => {
     expect(StyleSheet.flatten(primary.props.style).backgroundColor).toBe("#063D30");
     for (const id of ["home-find-game", "home-coaches"]) expect(screen.getByTestId(id)).toBeTruthy();
   });
+  // "free today" is the club's (Beirut) day: pin the clock to midday so "in an hour" is still today whenever CI runs
+  // (the test failed after 23:00 Beirut, 27 Dec). Only Date is faked; timers stay real.
+  const midday = () => jest.useFakeTimers({ now: new Date("2026-12-27T10:00:00Z"), doNotFake: ["nextTick", "setImmediate", "clearImmediate", "setInterval", "clearInterval", "setTimeout", "clearTimeout", "queueMicrotask", "hrtime", "performance", "requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback", "cancelIdleCallback"] });
+  afterEach(() => jest.useRealTimers());
   it("every sport with free courts today is reachable on the screen: chips wrap (no sideways scroll); past five, +N more shows the rest in place", async () => {
+    midday();
     const soon = new Date(Date.now() + 3600_000).toISOString();
     mockDir = [{ next_free_at: soon, sports: ["padel", "tennis", "football", "basketball", "squash", "volleyball", "badminton"] }];
     await show();
@@ -60,6 +65,7 @@ describe("Home (UX 26 Dec)", () => {
     expect(screen.queryByTestId("home-sports-more")).toBeNull();
   });
   it("five sports or fewer: all shown, no +N chip", async () => {
+    midday();
     mockDir = [{ next_free_at: new Date(Date.now() + 3600_000).toISOString(), sports: ["padel", "tennis", "football", "basketball", "squash"] }];
     await show();
     expect(within(screen.getByTestId("home-sports")).getByText("Squash")).toBeTruthy();

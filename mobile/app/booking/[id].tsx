@@ -117,6 +117,7 @@ export default function Booking() {
   const directions = directionsUrl(b.club.lat, b.club.lng, b.club.location_url);   // the exact point when there is one
   const freeCancel = b.status === "confirmed" && free;
   const upcoming = b.status === "confirmed" && Date.parse(b.end_at) > Date.now();
+  const findPlayers = GAME_WRITES_AVAILABLE && b.status === "confirmed" && Date.parse(b.start_at) > Date.now();
   const cutoffLabel = formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm");
   // WS3: recovered after a lost answer, but not matched to what the player chose: no Pay, no "booked" moment from here
   const unverified = mark ? !markStale : p.unverified === "1" && !verifiedHere;
@@ -272,15 +273,16 @@ export default function Booking() {
         {/* one primary action per area (Direction A): when the fee can be paid, that is it */}
         {isNew && <Button label="See it in Bookings" variant={feeOnly && b.status === "pending" && payOffered ? "secondary" : "primary"} onPress={() => router.dismissTo("/bookings")} />}
         {/* Paul 26 Dec (A5): the two secondary actions share one row (they wrap at large text), so the primary stands out */}
-        <View style={styles.pairRow}>
+        {/* Main M7 nit: no empty row (and no extra gap) when neither action shows, e.g. on past bookings */}
+        {((upcoming && !!directions) || findPlayers) && <View style={styles.pairRow}>
           {upcoming && directions && (
             <View style={styles.pairItem}><Button label="Directions" variant="secondary" onPress={() => void Linking.openURL(directions)} /></View>
           )}
-          {GAME_WRITES_AVAILABLE && b.status === "confirmed" && Date.parse(b.start_at) > Date.now() && (
+          {findPlayers && (
             // J6 path A: open this booking to other players (the game screen handles an already-posted booking)
             <View style={styles.pairItem}><Button label="Find players" variant="secondary" onPress={() => router.push({ pathname: "/games/post", params: { booking: b.id } })} testID="find-players" /></View>
           )}
-        </View>
+        </View>}
         {isNew && <Button label="Done" variant="quiet" onPress={() => router.dismissTo("/courts")} />}
       </View>
 

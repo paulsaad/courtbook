@@ -46,6 +46,14 @@ export const SAFE_MESSAGES = new Set<string>([
   // round 2 (16 Dec): the map threw while drawing; the list was shown (no error text, no place, nothing about the person)
   "Map: failed while drawing, list shown",
 ]);
+/**
+ * D6 (Paul, 26 Dec): map failures. Each event carries the category and the app version only (scrubEvent reduces it to
+ * mapFailureEvent's fields): no breadcrumbs, contexts, request, exception, user or extra.
+ */
+export const MAP_FAILURE_MESSAGES = new Set<string>(["Map failed: style", "Map failed: timeout", "Map failed: stopped"]);
+for (const m of MAP_FAILURE_MESSAGES) SAFE_MESSAGES.add(m);
+/** The only fields a map failure event keeps: identity of the event, which app version, and the category (message). */
+const MAP_FAILURE_FIELDS = ["event_id", "timestamp", "environment", "release", "dist"] as const;
 /** Platform messages with no personal content (connection failures). */
 const NETWORK_MESSAGES = new Set(["Network request failed", "Network request timed out", "Aborted", "The operation was aborted.", "Load failed"]);
 /**
@@ -241,6 +249,7 @@ export function scrubBreadcrumb(b: Breadcrumb): Breadcrumb | null {
 
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   const e = event as ErrorEvent & Record<string, unknown>;
+  if (typeof e.message === "string" && MAP_FAILURE_MESSAGES.has(e.message)) return mapFailureEvent(e);
   const out: Record<string, unknown> = {};
   for (const k of ["event_id", "timestamp", "environment", "release", "dist"]) if (e[k] !== undefined) out[k] = e[k];
   if (e.platform === "javascript" || e.platform === "native") out.platform = e.platform;
@@ -270,6 +279,17 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (typeof e.transaction === "string") out.transaction = safeUrl(e.transaction);
   const images = (e.debug_meta?.images ?? []).filter((i) => i.type === "sourcemap" && typeof (i as { debug_id?: string }).debug_id === "string");
   if (images.length) out.debug_meta = { images: images.map((i) => ({ type: "sourcemap", debug_id: (i as { debug_id: string }).debug_id, code_file: safeFile((i as { code_file?: string }).code_file) })) };
+  return out as unknown as ErrorEvent;
+}
+
+/** D6: a map failure event, reduced to the category and the app version (release, dist, update ID). */
+function mapFailureEvent(e: ErrorEvent & Record<string, unknown>): ErrorEvent {
+  const out: Record<string, unknown> = {};
+  for (const k of MAP_FAILURE_FIELDS) if (e[k] !== undefined) out[k] = e[k];
+  out.level = "warning";
+  out.message = e.message;
+  const updateId = e.tags?.update_id;
+  if (typeof updateId === "string" && /^([0-9a-f-]{36}|built-in)$/.test(updateId)) out.tags = { update_id: updateId };
   return out as unknown as ErrorEvent;
 }
 
@@ -356,6 +376,9 @@ export function reportDiagnostic(d: Diagnostic) {
     map_render_failed: "Map: failed while drawing, list shown",
     photo_upload_no_answer: "Photo upload: no answer",
     photo_upload_unreadable: "Photo upload: unreadable answer",
+    map_failed_style: "Map failed: style",
+    map_failed_timeout: "Map failed: timeout",
+    map_failed_stopped: "Map failed: stopped",
   };
   Sentry.captureMessage(text[d], "warning");
 }
