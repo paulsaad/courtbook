@@ -16,6 +16,17 @@ export async function loadRefDataChecked(supabase: SupabaseClient): Promise<{ ar
   return { areas: (areas ?? []) as Governorate[], sports: sportsInOrder((sports ?? []) as Sport[]) };   // "Other" last
 }
 
+/**
+ * M11/M14 (activities stage): what each activity allows, as the catalogue says. Before that stage the flags are absent
+ * and every active sport keeps everything (the eight sports as today). The database enforces the same rules; these only
+ * keep the screens from offering what it would refuse.
+ */
+type Capable = { has_courts?: boolean; has_lessons?: boolean; has_games?: boolean };
+const cap = (x: object) => x as Capable;
+export const courtSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_courts !== false);
+export const lessonSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_lessons !== false);
+export const gameSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_games !== false);
+
 /** Town with its district and governorate codes, for pre-selecting the pickers. */
 export async function loadTownChecked(supabase: SupabaseClient, townId: string | null) {
   if (!townId) return null;

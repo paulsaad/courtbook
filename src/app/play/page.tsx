@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { playerGatePath } from "@/lib/playerGate";
 import { createClient } from "@/lib/supabase/server";
 import { allLoaded } from "@/lib/load";
-import { loadRefDataChecked as loadRefData } from "@/lib/refData";
+import { loadRefDataChecked as loadRefData, gameSports } from "@/lib/refData";
 import PlayBoard from "./PlayBoard";
 import type { OpenMatch } from "@/components/Discover";
 
@@ -17,5 +17,5 @@ export default async function PlayPage() {
     supabase.rpc("open_matches", { p_limit: 50 }),
     supabase.from("clubs").select("id, name, slug").eq("active", true).order("name"),
   ]), "the games board");
-  return <PlayBoard areas={ref.areas} sports={ref.sports} initial={(matches ?? []) as OpenMatch[]} clubs={clubs ?? []} />;
+  return <PlayBoard areas={ref.areas} sports={gameSports(ref.sports)} initial={(matches ?? []) as OpenMatch[]} clubs={clubs ?? []} />;
 }
