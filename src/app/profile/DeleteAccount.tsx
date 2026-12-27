@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { ACCOUNT_CHANGED, CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
+import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, NO_OWN_SESSION, CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
 import { isAppleRelay } from "@/lib/deletion/appleRelay";
 
 /**
@@ -67,37 +67,67 @@ async function usedApple(supabase: ReturnType<typeof createClient>): Promise<boo
  * after it. my_account_deletion answers null both for "no request" and for a signed-out caller, and a committed close
  * revokes the sessions, so "not closed" also needs Auth's own confirmation of that account.
  */
-type Outcome = { kind: "closed"; handover: boolean } | { kind: "not_closed" } | { kind: "unknown" };
+type Outcome = { kind: "closed"; handover: boolean } | { kind: "not_closed" } | { kind: "unknown" } | { kind: "switched" };
 type Client = ReturnType<typeof createClient>;
 const sessionUser = async (supabase: Client) => {
   try { return (await supabase.auth.getSession()).data.session?.user.id ?? null; } catch { return null; }
 };
-async function ownDeletion(supabase: Client, subject: string | null): Promise<{ ok: true; data: State } | { ok: false }> {
-  if (!subject || (await sessionUser(supabase)) !== subject) return { ok: false };
+/**
+ * M2 (27-28 Dec, independent review): every call about the asking account carries THAT account's own access token
+ * (the app's release_hold / session.tsx rule), taken while the browser's session is still that account's. A request
+ * prepared for A can then never act as, read, or sign out another account signed in meanwhile. No token (no session,
+ * or another account's session): nothing is sent.
+ */
+type Bound = { id: string; token: string };
+async function boundTo(supabase: Client, subject: string | null): Promise<Bound | null> {
+  if (!subject) return null;
   try {
-    const s = await supabase.rpc("my_account_deletion");
-    if (s.error || (await sessionUser(supabase)) !== subject) return { ok: false };
+    const s = (await supabase.auth.getSession()).data.session;
+    return s?.user?.id === subject && s.access_token ? { id: s.user.id, token: s.access_token } : null;
+  } catch { return null; }
+}
+type Answer = PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>;
+function rpcAs(supabase: Client, b: Bound, fn: string, args?: Record<string, unknown>): Answer {
+  const call = (args ? supabase.rpc(fn, args) : supabase.rpc(fn)) as unknown as Answer & { setHeader?: (k: string, v: string) => Answer };
+  // fail closed: never send an unbound request (it would carry whatever session the client holds)
+  if (typeof call.setHeader !== "function") return Promise.resolve({ data: null, error: { message: "account_token_unbound" } });
+  return call.setHeader("Authorization", `Bearer ${b.token}`);
+}
+async function ownDeletion(supabase: Client, subject: string | null): Promise<{ ok: true; data: State } | { ok: false; switched?: true }> {
+  const b = await boundTo(supabase, subject);
+  if (!b) return (subject && (await sessionUser(supabase))) ? { ok: false, switched: true } : { ok: false };
+  try {
+    const s = await rpcAs(supabase, b, "my_account_deletion");   // answered as b.id, whoever is signed in by now
+    // the answer is about b.id; it is shown only while this browser is still b.id's (never to an account signed in since)
+    if ((await sessionUser(supabase)) !== subject) return { ok: false, switched: true };
+    if (s.error) return { ok: false };
     const d = s.data ?? null;
     if (d !== null && (typeof d !== "object" || typeof (d as { status?: unknown }).status !== "string")) return { ok: false };   // malformed
     return { ok: true, data: d as State };
   } catch { return { ok: false }; }
 }
 async function authConfirms(supabase: Client, subject: string): Promise<boolean> {
-  try { const u = await supabase.auth.getUser(); return !u.error && u.data.user?.id === subject; } catch { return false; }
+  const b = await boundTo(supabase, subject);
+  if (!b) return false;
+  try { const u = await supabase.auth.getUser(b.token); return !u.error && u.data.user?.id === subject; } catch { return false; }
 }
 async function closeOutcome(supabase: Client, subject: string | null): Promise<Outcome> {
   const r = await ownDeletion(supabase, subject);
-  if (!r.ok) return { kind: "unknown" };
+  if (!r.ok) return r.switched ? { kind: "switched" } : { kind: "unknown" };
   if (r.data?.closed) return { kind: "closed", handover: r.data.status === "held" };
   return (await authConfirms(supabase, subject!)) ? { kind: "not_closed" } : { kind: "unknown" };
 }
 
-async function leave(supabase: ReturnType<typeof createClient>, appleRevoked = false, handovers = 0) {
+/** Leaves for the closed page, signing THIS browser out, only while its session is still the closed account's (M2).
+ *  Another account signed in meanwhile is not signed out and is not shown the closed account's outcome: false. */
+async function leave(supabase: ReturnType<typeof createClient>, subject: string | null, appleRevoked = false, handovers = 0): Promise<boolean> {
+  if (subject && (await sessionUser(supabase)) !== subject) return false;
   const apple = !appleRevoked && (await usedApple(supabase));
   const q = [apple ? "apple=1" : "", handovers > 0 ? "handover=1" : ""].filter(Boolean).join("&");
   try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the server already signed this session out */ }
   // a full page load, not router.push: nothing the browser held for this person survives into the next page
   window.location.assign(q ? `/account-closed?${q}` : "/account-closed");
+  return true;
 }
 
 export default function DeleteAccount() {
@@ -121,7 +151,7 @@ export default function DeleteAccount() {
     supabase.rpc("my_account_deletion").then(({ data, error }) => {
       if (error) { setState(undefined); return; }       // before 0079/0086: the section stays hidden
       const s = (data as State) ?? null;
-      if (s?.closed) { void leave(supabase); return; }
+      if (s?.closed) { void sessionUser(supabase).then((id) => leave(supabase, id)); return; }
       setState(s);
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -150,7 +180,7 @@ export default function DeleteAccount() {
       // a 200 is only sent after the close committed; an unreadable body must not hide a pending club hand-over
       let handovers = Number(body.handovers) || 0;
       if (body.closed !== true) { const o = await closeOutcome(supabase, subject); if (o.kind === "closed" && o.handover) handovers = 1; }
-      await leave(supabase, body.appleRevoked === true, handovers);
+      if (!(await leave(supabase, subject, body.appleRevoked === true, handovers))) { setBusy(false); setError(ACCOUNT_CHANGED_AFTER); }
       return;
     }
     const errCode = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
@@ -162,8 +192,9 @@ export default function DeleteAccount() {
     if (!res || res.status >= 500) {
       // the close may have committed before the error: read what happened, as this account
       const o = await closeOutcome(supabase, subject);
-      if (o.kind === "closed") { await leave(supabase, false, o.handover ? 1 : 0); return; }
+      if (o.kind === "closed") { if (!(await leave(supabase, subject, false, o.handover ? 1 : 0))) { setBusy(false); setError(ACCOUNT_CHANGED_AFTER); } return; }
       if (o.kind === "unknown") { setBusy(false); setError(CLOSE_UNKNOWN); return; }
+      if (o.kind === "switched") { setBusy(false); setError(ACCOUNT_CHANGED_AFTER); return; }
     }
     if (errCode === "account_changed") { setBusy(false); setError(ACCOUNT_CHANGED); return; }
     setBusy(false);
@@ -182,8 +213,10 @@ export default function DeleteAccount() {
   async function requestGrace() {
     setBusy(true); setError(null);
     const subject = await subjectNow();   // M3: the account that asks
+    const b = await boundTo(supabase, subject);   // M2: sent only as that account, with its own token
+    if (!b) { setBusy(false); setError((await sessionUser(supabase)) ? ACCOUNT_CHANGED : NO_OWN_SESSION); return; }
     let data: unknown = null, error: { message?: string } | null = null;
-    try { ({ data, error } = await supabase.rpc("request_account_deletion", { p_via: "web" })); } catch { error = { message: "network" }; }
+    try { ({ data, error } = await rpcAs(supabase, b, "request_account_deletion", { p_via: "web" })); } catch { error = { message: "network" }; }
     if (error) {
       const refused = GRACE_MESSAGES[error.message ?? ""];
       if (refused) { setBusy(false); setError(refused); return; }
@@ -196,21 +229,31 @@ export default function DeleteAccount() {
         setRelayFor(null); setGraceAsk(false); setConfirming(false); setRequestedHere(true);
         setState({ status: "requested", requested_at: r.data.requested_at }); return;
       }
+      if (!r.ok && r.switched) { setError(ACCOUNT_CHANGED_AFTER); return; }
       if (r.ok && r.data === null && subject && (await authConfirms(supabase, subject))) { setError(GENERIC); return; }   // nothing was changed
       setError(GRACE_UNKNOWN); return;   // can't tell (or a closed state the page will pick up on reload): say so, and how to check
     }
     setBusy(false);
     const d = (data ?? {}) as { status?: string; requested_at?: string };
     setRelayFor(null); setGraceAsk(false); setConfirming(false); setRequestedHere(true);
-    if (d.status && d.status !== "requested") { await leave(supabase); return; }   // already closed in one step
+    if (d.status && d.status !== "requested") { if (!(await leave(supabase, subject))) setError(ACCOUNT_CHANGED_AFTER); return; }   // already closed in one step
     setState({ status: "requested", requested_at: d.requested_at });
   }
 
   async function keep() {
     setBusy(true); setError(null);
-    const { error } = await supabase.rpc("cancel_account_deletion");
+    const b = await boundTo(supabase, await subjectNow());   // M2: only the account whose request this page shows
+    if (!b) { setBusy(false); setError((await sessionUser(supabase)) ? ACCOUNT_CHANGED : NO_OWN_SESSION); return; }
+    let error: { message?: string } | null = null;
+    try { ({ error } = await rpcAs(supabase, b, "cancel_account_deletion")); } catch { error = { message: "network" }; }
+    if (error) {
+      // the answer may be lost after the request was cancelled: read it back as that account; only a read decides
+      const r = await ownDeletion(supabase, b.id);
+      setBusy(false);
+      if (r.ok && r.data === null) { setState(null); return; }   // kept: no request any more
+      setError(r.ok ? GENERIC : r.switched ? ACCOUNT_CHANGED_AFTER : GRACE_UNKNOWN); return;
+    }
     setBusy(false);
-    if (error) { setError(GENERIC); return; }
     setState(null);
   }
 

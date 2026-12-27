@@ -6,6 +6,8 @@
 export const CONFIRM_TITLE = "Delete your MatchSlot account?";
 /** What deleting does (shared by the immediate deletion and the 24-hour request, so both warn the same way). */
 export const CONFIRM_EFFECTS =
+  "Your upcoming lessons are cancelled straight away: lessons you coach (their players are told), your places in other " +
+  "coaches' lessons (the coach is told) and your open lesson requests. " +
   "Your upcoming bookings and the games you organise are " +
   "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
   "levels, favourite clubs, saved playing areas and chat messages are deleted. Records a club or the law needs, such as " +
@@ -14,6 +16,8 @@ export const CONFIRM_EFFECTS =
 // written out in full (not "… " + CONFIRM_EFFECTS): the app's word-for-word test reads this file's literals; a test here
 // keeps it equal to the intro + CONFIRM_EFFECTS
 export const CONFIRM_TEXT = "You'll be signed out straight away and can't undo this. " +
+  "Your upcoming lessons are cancelled straight away: lessons you coach (their players are told), your places in other " +
+  "coaches' lessons (the coach is told) and your open lesson requests. " +
   "Your upcoming bookings and the games you organise are " +
   "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
   "levels, favourite clubs, saved playing areas and chat messages are deleted. Records a club or the law needs, such as " +
@@ -41,9 +45,15 @@ export const REAUTH_TEXT = "For your security, enter the sign-in code we've just
  * have committed before its answer was lost, and the account's state could not be read back as this account. Shared
  * word for word with the app (mobile/lib/accountClosing.ts).
  */
-/** M3 (27 Dec): this browser is now signed in as a different account than the page showed (another tab); nothing was closed. */
+/** M3/M2 (27-28 Dec): another account is signed in now (another tab, or a switch in the app); nothing was sent for it.
+ *  Shared word for word with the app (mobile/lib/accountClosing.ts). */
 export const ACCOUNT_CHANGED =
-  "You're now signed in to a different account in this browser, so nothing was changed. Open this page again to see which account you're using.";
+  "You're now signed in to a different account, so nothing was changed. Open this page again to see which account you're using.";
+/** M2: the asking account's request went through, but another account is signed in by the time it answered; that other
+ *  account is not signed out, and the first account's outcome is not shown to it. */
+export const ACCOUNT_CHANGED_AFTER = "You're now signed in to a different account. That account was not changed.";
+/** No session at all when the request would be sent: nothing was sent. = the app's NO_OWN_SESSION. */
+export const NO_OWN_SESSION = "Please sign in again before deleting your account.";
 export const CLOSE_UNKNOWN =
   "We couldn't confirm whether your account was closed. Check your connection, then open this page again. If it was closed, you'll be signed out and told so.";
 
@@ -67,7 +77,9 @@ export const GRACE_CONFIRM_TITLE = "Delete your account after 24 hours?";
 export const GRACE_CONFIRM_TEXT =
   "Your account is locked straight away: you can't make bookings, join games or send messages. Its deletion is " +
   "scheduled for 24 hours from now and can take longer to complete. Until it is processed, you can cancel the request " +
-  "with \"Keep my account\". Once it is processed, it can't be undone. " + CONFIRM_EFFECTS;
+  "with \"Keep my account\". Keeping your account gives you back your access, but lessons cancelled by the request stay " +
+  "cancelled; your bookings and games are only cancelled when the deletion is processed. Once it is processed, it can't " +
+  "be undone. " + CONFIRM_EFFECTS;
 export const GRACE_CONFIRM_BUTTON = "Lock my account and request deletion";
 export function graceRequestText(requestedAt: string | null | undefined): string {
   const t = requestedAt ? new Date(requestedAt) : null;

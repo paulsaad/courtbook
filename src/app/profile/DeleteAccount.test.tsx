@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { ACCOUNT_CHANGED, APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
+import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, NO_OWN_SESSION, GRACE_CONFIRM_BUTTON, APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
 
 let state: unknown = null;
 let stateError: unknown = null;
@@ -12,9 +12,14 @@ const verifyOtp = vi.fn(async () => ({ error: null as unknown }));
 let identities: { provider: string }[] = [];
 const getUser = vi.fn(async () => ({ data: { user: { id: "acct-a", email: "player@example.com", identities } } }));
 let sessionId: string | null = "acct-a";   // M3: the account this browser's session holds right now
-const getSession = vi.fn(async () => ({ data: { session: sessionId ? { user: { id: sessionId } } : null } }));
-const rpc = vi.fn(async (fn: string) => (fn === "my_account_deletion" ? { data: state, error: stateError } : { data: null, error: null }));
-vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc, auth: { signOut, signInWithOtp, verifyOtp, getUser, getSession } }) }));
+const getSession = vi.fn(async () => ({ data: { session: sessionId ? { user: { id: sessionId }, access_token: `tok-${sessionId}` } : null } }));
+// rpc(fn, args, bearer): bearer = the Authorization header a call carried (M2), null for an unbound call
+const rpc = vi.fn(async (fn: string, _args?: unknown, _bearer?: string | null) => (fn === "my_account_deletion" ? { data: state, error: stateError } : { data: null, error: null }));
+const rpcCall = (fn: string, args?: unknown) => ({
+  then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => rpc(fn, args, null).then(res, rej),
+  setHeader: (_k: string, v: string) => rpc(fn, args, v),
+});
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc: rpcCall, auth: { signOut, signInWithOtp, verifyOtp, getUser, getSession } }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => <a href={href} {...p}>{children}</a> }));
 const DeleteAccount = (await import("./DeleteAccount")).default;
 const AccountClosed = (await import("../account-closed/page")).default;
@@ -134,7 +139,7 @@ describe("website Delete my account (0086)", () => {
     expect(rpc.mock.calls.map((c) => c[0])).toEqual(["my_account_deletion"]);   // only the page's own first read
   });
   // M3 (27 Dec): the recovery concerns the account that asked, never whoever is signed in by the time it runs
-  it("M3: lost answer, then another account (B) is signed in when reading: unknown; B is not signed out; nothing of A or B is shown", async () => {
+  it("M3/M2: lost answer, then another account (B) is signed in when reading: neutral 'different account'; B not signed out; nothing of A or B shown", async () => {
     fetchMock.mockRejectedValue(new TypeError("offline"));
     await openConfirm();
     rpc.mockClear();
@@ -142,18 +147,18 @@ describe("website Delete my account (0086)", () => {
     getUser.mockResolvedValue({ data: { user: { id: "acct-b", email: "b@example.com", identities } } } as never);
     state = { status: "closed", closed: true };   // B's own state must never be read as A's outcome
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(CLOSE_UNKNOWN);
+    expect((await screen.findByRole("alert")).textContent).toBe(ACCOUNT_CHANGED_AFTER);
     expect(rpc.mock.calls.map((c) => c[0])).not.toContain("my_account_deletion");   // never read under B's session
     expect(signOut).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
   });
-  it("M3: the session switches to B while the state is being read: unknown, no sign-out", async () => {
+  it("M3/M2: the session switches to B while the state is being read: neutral 'different account', no sign-out", async () => {
     fetchMock.mockRejectedValue(new TypeError("offline"));
     await openConfirm();
     state = null;
     rpc.mockImplementation(async (fn: string) => { if (fn === "my_account_deletion") { sessionId = "acct-b"; return { data: state, error: null }; } return { data: null, error: null }; });
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(CLOSE_UNKNOWN);
+    expect((await screen.findByRole("alert")).textContent).toBe(ACCOUNT_CHANGED_AFTER);
     expect(signOut).not.toHaveBeenCalled();
     rpc.mockImplementation(async (fn: string) => (fn === "my_account_deletion" ? { data: state, error: stateError } : { data: null, error: null }));
   });
@@ -200,6 +205,75 @@ describe("website Delete my account (0086)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
     expect((await screen.findByRole("alert")).textContent).toBe(ACCOUNT_CHANGED);
     expect(assign).not.toHaveBeenCalled();
+  });
+  // M2 (27-28 Dec): the dispatch, the reads and the sign-out are bound to the page's account (its own token)
+  it("M2: the immediate close succeeds, but another account is signed in by the answer: not signed out, not sent to the closed page", async () => {
+    fetchMock.mockImplementation(async () => { sessionId = "acct-b"; return new Response(JSON.stringify({ closed: true }), { status: 200 }); });
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(ACCOUNT_CHANGED_AFTER);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("M2: the immediate close names the page's account even after a switch before the click (the route then refuses it)", async () => {
+    await openConfirm();
+    sessionId = "acct-b";
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string).subject).toBe("acct-a");
+  });
+  it("M2: recovery reads carry A's token; a switch between the read and the sign-out: no sign-out, neutral text", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await openConfirm();
+    rpc.mockClear();
+    state = { status: "closing", closed: true };
+    const orig = rpc.getMockImplementation();
+    rpc.mockImplementation(async (fn: string, a?: unknown, bearer?: string | null) => { if (fn === "my_account_deletion") { queueMicrotask(() => { sessionId = "acct-b"; }); } return orig!(fn, a, bearer); });
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(ACCOUNT_CHANGED_AFTER);
+    expect(rpc.mock.calls.filter((c) => c[0] === "my_account_deletion").every((c) => c[2] === "Bearer tok-acct-a")).toBe(true);
+    expect(signOut).not.toHaveBeenCalled();
+    rpc.mockImplementation(orig!);
+  });
+  it("M2: 24-hour request with another account signed in before the click: nothing sent, says so", async () => {
+    getUser.mockImplementation(async () => ({ data: { user: { id: "acct-a", email: "x7k2@privaterelay.appleid.com", identities: [{ provider: "apple" }] } } }));
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete my account after 24 hours…" }));
+    const ask = await screen.findByRole("alertdialog");
+    sessionId = "acct-b";
+    fireEvent.click(within(ask).getByRole("button", { name: GRACE_CONFIRM_BUTTON }));
+    expect((await screen.findByRole("alert")).textContent).toBe(ACCOUNT_CHANGED);
+    expect(rpc.mock.calls.map((c) => c[0])).not.toContain("request_account_deletion");
+  });
+  it("M2: 24-hour request with no session left: nothing sent, asks to sign in again", async () => {
+    getUser.mockImplementation(async () => ({ data: { user: { id: "acct-a", email: "x7k2@privaterelay.appleid.com", identities: [{ provider: "apple" }] } } }));
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete my account after 24 hours…" }));
+    const ask = await screen.findByRole("alertdialog");
+    sessionId = null;
+    fireEvent.click(within(ask).getByRole("button", { name: GRACE_CONFIRM_BUTTON }));
+    expect((await screen.findByRole("alert")).textContent).toBe(NO_OWN_SESSION);
+    expect(rpc.mock.calls.map((c) => c[0])).not.toContain("request_account_deletion");
+  });
+  it("M2: Keep my account with another account signed in: nothing sent; a lost cancel answer is read back as A", async () => {
+    state = { status: "requested", requested_at: new Date().toISOString() };
+    render(<DeleteAccount />);
+    const keepBtn = await screen.findByRole("button", { name: "Keep my account" });
+    sessionId = "acct-b";
+    fireEvent.click(keepBtn);
+    expect((await screen.findByRole("alert")).textContent).toBe(ACCOUNT_CHANGED);
+    expect(rpc.mock.calls.map((c) => c[0])).not.toContain("cancel_account_deletion");
+    sessionId = "acct-a";
+    const orig = rpc.getMockImplementation();
+    rpc.mockImplementation(async (fn: string, a?: unknown, bearer?: string | null) => { if (fn === "cancel_account_deletion") { state = null; throw new TypeError("offline"); } return orig!(fn, a, bearer); });
+    fireEvent.click(screen.getByRole("button", { name: "Keep my account" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Keep my account" })).toBeNull());
+    expect(rpc.mock.calls.filter((c) => c[0] === "cancel_account_deletion")[0][2]).toBe("Bearer tok-acct-a");
+    rpc.mockImplementation(orig!);
   });
   it("still signed in to an already-closed account: signs out and goes to the closed page, shows no button", async () => {
     state = { status: "closed", requested_at: "2026-11-23T00:00:00Z", closed: true };
@@ -286,7 +360,7 @@ describe("a request made in an older app (review 23 Nov)", () => {
     render(<DeleteAccount />);
     expect(await screen.findByText(/You asked to delete your account in the app\. It will be deleted after 24 November/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Keep my account" }));
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("cancel_account_deletion"));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("cancel_account_deletion", undefined, "Bearer tok-acct-a"));   // M2: bound
     expect(await screen.findByText("Delete my account…")).toBeTruthy();
   });
 });
@@ -346,11 +420,11 @@ describe("26 Dec: Apple Hide My Email address without a recent sign-in", () => {
     expect(ask.textContent).toMatch(/Until it is processed, you can cancel the request/);
     expect(ask.textContent).toContain(CONFIRM_EFFECTS);
     expect(ask.textContent).not.toMatch(/within 24 hours|in 24 hours/);
-    expect(rpc).not.toHaveBeenCalledWith("request_account_deletion", expect.anything());
+    expect(rpc.mock.calls.map((c) => c[0])).not.toContain("request_account_deletion");
     fireEvent.click(screen.getByRole("button", { name: "Lock my account and request deletion" }));
     expect(await screen.findByText(/You asked to delete your account\. Its deletion is scheduled for after 27 December/)).toBeTruthy();
     expect(document.body.textContent).toMatch(/can take longer to complete/);
-    expect(rpc).toHaveBeenCalledWith("request_account_deletion", { p_via: "web" });
+    expect(rpc).toHaveBeenCalledWith("request_account_deletion", { p_via: "web" }, "Bearer tok-acct-a");   // M2: bound to the page's account
     expect(screen.getByRole("button", { name: "Keep my account" })).toBeTruthy();
     expect(assign).not.toHaveBeenCalled();
     expect(document.body.textContent).not.toMatch(/in the app/);
@@ -362,7 +436,7 @@ describe("26 Dec: Apple Hide My Email address without a recent sign-in", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete my account after 24 hours…" }));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Keep my account" }));
-    expect(rpc).not.toHaveBeenCalledWith("request_account_deletion", expect.anything());
+    expect(rpc.mock.calls.map((c) => c[0])).not.toContain("request_account_deletion");
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
   it("24-hour request: an unknown error re-reads the account — recorded shows requested, none says nothing changed, unreadable says so", async () => {
