@@ -14,6 +14,10 @@ export async function snapshot(name: string, el: React.ReactElement, wait = 50) 
   const root = createRoot(document.getElementById("root")!);
   await act(async () => { root.render(element); });
   await act(async () => { await new Promise((r) => setTimeout(r, wait)); });
+  // UX_PRESS=<testID>[,<testID>]: press controls before the picture (e.g. open a filter sheet)
+  for (const id of (process.env.UX_PRESS ?? "").split(",").filter(Boolean)) {
+    await act(async () => { (document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null)?.click(); await new Promise((r) => setTimeout(r, wait)); });
+  }
   // react-native-web inserts its rules through the CSSOM (insertRule), so the <style> text is empty: copy the rules
   const css = "<style>" + Array.from(document.styleSheets).flatMap((sh) => { try { return Array.from(sh.cssRules).map((r) => r.cssText); } catch { return []; } }).join("\n") + "</style>";
   const dir = process.env.UX_LANG === "ar" ? "rtl" : "ltr";
