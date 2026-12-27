@@ -11,7 +11,8 @@ import { color, radius, space, TOUCH } from "../lib/theme";
  * Profile's way to register a club and follow applications (16 Dec). It never opens club mode: that entry
  * (ClubEntry) appears only when the server lists a membership. Hidden while the server has no registration (0151).
  */
-export function ClubOwnerEntry() {
+/** brief (onboarding, Paul A16): no explanation line when there is nothing to report; statuses still shown. */
+export function ClubOwnerEntry({ brief = false }: { brief?: boolean } = {}) {
   const session = useSession();
   const userId = session.status === "signed-in" ? session.session.user.id : null;
   const apps = useMyApplications(userId);
@@ -28,7 +29,7 @@ export function ClubOwnerEntry() {
     <Pressable accessibilityRole="button" accessibilityLabel={`${label}. ${sub}`} testID="profile-club-owner"
       onPress={() => router.push(list.length === 0 ? "/register-club" : "/club-applications")} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>
       <Icon name="court" color={color.cedar} />
-      <View style={{ flex: 1 }}><Text variant="strong">{label}</Text><Text variant="caption">{sub}</Text></View>
+      <View style={{ flex: 1 }}><Text variant="strong">{label}</Text>{brief && !open ? null : <Text variant="caption">{sub}</Text>}</View>
       <Icon name="chevronRight" color={color.muted} />
     </Pressable>
   );

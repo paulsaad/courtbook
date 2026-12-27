@@ -14,15 +14,22 @@ const wrap = (el: React.ReactElement) => <QueryClientProvider client={new QueryC
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { router } from "expo-router";
-import GetStarted, { GET_STARTED_PATHS } from "../app/get-started";
+import GetStarted from "../app/get-started";
 
 describe("onboarding prototype", () => {
-  it("each path opens the screen that already exists for it (layout A)", async () => {
+  it("Layout B is the only layout; each card opens the screen that already exists for it", async () => {
+    (router.push as jest.Mock).mockClear();
     await render(wrap(<GetStarted />));
-    await fireEvent.press(screen.getByText("Layout A"));
-    expect(GET_STARTED_PATHS.map((p) => p.to)).toEqual(["/my-details", "/areas", "/register-coach", "/register-club", "/desk/join"]);
-    await fireEvent.press(screen.getByTestId("get-started-coach"));
-    expect(router.push).toHaveBeenCalledWith("/register-coach");
+    expect(screen.queryByText("Layout A")).toBeNull();
+    for (const id of ["get-started-b-sports", "get-started-b-areas", "get-started-b-coach", "get-started-b-staff"]) await fireEvent.press(screen.getByTestId(id));
+    expect((router.push as jest.Mock).mock.calls.map((c) => c[0])).toEqual(["/my-details", "/areas", "/register-coach", "/desk/join"]);
+  });
+  it("Paul A16: no explanation under the roles when there is nothing to report", async () => {
+    mockApp = null;
+    await render(wrap(<GetStarted />));
+    expect(screen.queryByText("Apply for a coach page. We review it before it is listed.")).toBeNull();
+    expect(screen.queryByText("Only with the invitation the club sent you.")).toBeNull();
+    expect(screen.getByText("By invitation")).toBeTruthy();
   });
   it("layout B: Play sports first (areas as a preference inside it); coach row shows the existing application's state", async () => {
     mockApp = { status: "rejected" };
