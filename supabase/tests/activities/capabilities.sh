@@ -118,6 +118,10 @@ else echo "info A6 skipped (PG_MODULE not set)"; fi
 # A7b facility words: only the four known ones
 FW=$(as "$ADM" "update sports set facility = 'room' where code = 'yoga'")
 ok "A7b a facility other than court, lane, pitch or table is refused" "$(echo "$FW" | grep -q sports_facility_known && echo yes)" "$FW"
+# A7c games are posted at a club: games without a facility are refused; dropping padel's facility while games are on too
+GF=$(as "$ADM" "update sports set has_games = true where code = 'yoga'")
+PF=$(as "$ADM" "update sports set facility = null where code = 'padel'")
+ok "A7c games need a facility: yoga with games, padel without a facility (games on) are refused" "$(echo "$GF" | grep -q sports_games_need_facility && echo "$PF" | grep -q sports_games_need_facility && echo yes)" "$GF | $PF"
 
 # A7 admin only
 E1=$(as "$P" "update sports set has_games = true where code = 'yoga' returning code")

@@ -25,7 +25,8 @@ type Capable = { facility?: string | null; has_lessons?: boolean; has_games?: bo
 const cap = (x: object) => x as Capable;
 export const courtSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).facility !== null);   // absent = as today
 export const lessonSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_lessons !== false);
-export const gameSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_games !== false);
+/** Games are posted at a club, so they need a facility too (the database's sports_games_need_facility; Aux's app rule). */
+export const gameSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_games !== false && cap(x).facility !== null);
 
 /** Town with its district and governorate codes, for pre-selecting the pickers. */
 export async function loadTownChecked(supabase: SupabaseClient, townId: string | null) {

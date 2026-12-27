@@ -42,9 +42,10 @@ export function usageText(u: SportUsage | null | undefined): string {
 }
 
 function Capabilities({ v, set, disabled }: { v: Caps; set: (c: Partial<Caps>) => void; disabled?: boolean }) {
-  const box = (k: "has_lessons" | "has_games" | "has_levels", label: string, help: string) => (
+  // games are posted at a club: without a facility the box is off and can't be ticked (sports_games_need_facility)
+  const box = (k: "has_lessons" | "has_games" | "has_levels", label: string, help: string, off = false) => (
     <label className="flex items-start gap-2 text-sm text-ink">
-      <input type="checkbox" className="mt-1" checked={v[k]} disabled={disabled} onChange={(e) => set({ [k]: e.target.checked })} />
+      <input type="checkbox" className="mt-1" checked={v[k] && !off} disabled={disabled || off} onChange={(e) => set({ [k]: e.target.checked })} />
       <span>{label}<span className="block text-xs text-muted">{help}</span></span>
     </label>
   );
@@ -53,12 +54,12 @@ function Capabilities({ v, set, disabled }: { v: Caps; set: (c: Partial<Caps>) =
       <legend className="px-1 text-xs font-semibold uppercase tracking-[0.06em] text-muted">What players can do</legend>
       <label className="text-sm text-ink">Booked at clubs as
         <select className="mt-1 w-full rounded-xl border border-grid px-3 py-2 text-base" value={v.facility ?? ""} disabled={disabled}
-          onChange={(e) => set({ facility: (e.target.value || null) as Facility | null })} aria-label="Booked at clubs as">
+          onChange={(e) => { const facility = (e.target.value || null) as Facility | null; set(facility ? { facility } : { facility, has_games: false }); }} aria-label="Booked at clubs as">
           {FACILITIES.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
         </select>
       </label>
       {box("has_lessons", "Coaching and lessons", "Coaches can offer it and give lessons, at a club or another place.")}
-      {box("has_games", "Games with other players", "Players can post games and find partners.")}
+      {box("has_games", "Games with other players", v.facility ? "Players can post games and find partners." : "Games are played at a club: choose how it is booked at clubs first.", !v.facility)}
       {box("has_levels", "Player levels", "Players choose beginner, intermediate or advanced.")}
       <p className="text-xs text-muted">Turning one off stops new courts, games or lessons for this activity. Existing ones stay.</p>
     </fieldset>

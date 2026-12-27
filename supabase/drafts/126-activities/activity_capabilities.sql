@@ -33,6 +33,11 @@ do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'sports_facility_known') then
     alter table sports add constraint sports_facility_known check (facility is null or facility in ('court', 'lane', 'pitch', 'table'));
   end if;
+  -- games are posted at a club (post_match: club_required), so an activity with games is one booked at clubs (Aux's
+  -- app rule, 27 Dec night; the website follows). Existing rows all have facility 'court', so this holds when added.
+  if not exists (select 1 from pg_constraint where conname = 'sports_games_need_facility') then
+    alter table sports add constraint sports_games_need_facility check (not has_games or facility is not null);
+  end if;
   if not exists (select 1 from pg_constraint where conname = 'sports_icon_format') then
     alter table sports add constraint sports_icon_format check (icon is null or icon ~ '^[a-z][a-z0-9_]{0,31}$');
   end if;
