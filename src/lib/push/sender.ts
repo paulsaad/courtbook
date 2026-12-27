@@ -54,6 +54,11 @@ export async function runPushSender(db: PushDb, post: Post, report: PushReport,
   const until = now() + (opts.budgetMs ?? 40_000);
   const run: PushRun = { prepared: null, claimed: 0, sent: 0, retrying: 0, failed: 0, receipts: 0, maintenance: false };
 
+  // reminders (draft): due reminders become ordinary notices first, so this same run alerts them. Off unless the lead
+  // setting is above 30 minutes; absent before that stage (PGRST202): ignored. A failure never stops the push run.
+  const rt = await db.rpc("reminders_tick", {});
+  if (rt.error && rt.error.code !== "PGRST202") await report("pushRunFailed", rt.error.code ?? "reminders");
+
   const p = await db.rpc("push_prepare", { p_accounts: 200 });
   if (p.error) { await report("pushRunFailed", p.error.code ?? "prepare"); return run; }
   run.prepared = parsePrepared(p.data);

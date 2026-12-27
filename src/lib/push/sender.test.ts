@@ -10,13 +10,14 @@ const claimed = (id: number, t: "n" | "r" = "n") => ({
   ttl: t === "n" ? 86400 : 0, collapse: t === "n" ? "n:x" : null, badge: 0,
 });
 
-function fakeDb(o: { prep?: unknown; claims?: unknown[][]; claimError?: string; recordError?: string; due?: unknown[]; prepError?: string } = {}) {
+function fakeDb(o: { prep?: unknown; claims?: unknown[][]; claimError?: string; recordError?: string; due?: unknown[]; prepError?: string; remindersError?: string } = {}) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   let c = 0;
   const db: PushDb = {
     rpc: (fn, args) => {
       calls.push({ fn, args });
       const a = (() => {
+        if (fn === "reminders_tick" && o.remindersError) return { data: null, error: { code: o.remindersError } };
         if (fn === "push_prepare") return o.prepError ? { data: null, error: { code: o.prepError } } : { data: [o.prep ?? PREP], error: null };
         if (fn === "claim_push_work") return o.claimError ? { data: null, error: { code: o.claimError } } : { data: o.claims?.[c++] ?? [], error: null };
         if (fn === "record_push_results") return o.recordError ? { data: null, error: { code: o.recordError } } : { data: 1, error: null };
@@ -38,15 +39,15 @@ describe("runPushSender (one run)", () => {
     const report = vi.fn(async () => {});
     const run = await runPushSender(db, okPost, report);
     expect(run).toMatchObject({ prepared: PREP, claimed: 2, sent: 2, retrying: 0, failed: 0, maintenance: true });
-    expect(calls.map((c) => c.fn)).toEqual(["push_prepare", "claim_push_work", "record_push_results", "push_receipts_due", "push_maintenance"]);
-    expect(calls[2].args).toEqual({ p_results: [{ job: 1, ok: true, ticket: "T0" }, { job: 2, ok: true, ticket: "T1" }] });
-    expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(["push_prepare", "claim_push_work", "record_push_results", "push_receipts_due", "push_maintenance"]));
+    expect(calls.map((c) => c.fn)).toEqual(["reminders_tick", "push_prepare", "claim_push_work", "record_push_results", "push_receipts_due", "push_maintenance"]);
+    expect(calls[3].args).toEqual({ p_results: [{ job: 1, ok: true, ticket: "T0" }, { job: 2, ok: true, ticket: "T1" }] });
+    expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(["reminders_tick", "push_prepare", "claim_push_work", "record_push_results", "push_receipts_due", "push_maintenance"]));
     expect(report).not.toHaveBeenCalled();
   });
   it("another run holds the lock (busy): stops after prepare", async () => {
     const { db, calls } = fakeDb({ prep: { ...PREP, busy: true } });
     await runPushSender(db, okPost, vi.fn(async () => {}));
-    expect(calls.map((c) => c.fn)).toEqual(["push_prepare"]);
+    expect(calls.map((c) => c.fn)).toEqual(["reminders_tick", "push_prepare"]);
   });
   it("Expo down: results recorded as transient (bounded retries in the database), the run goes on", async () => {
     const { db, calls } = fakeDb({ claims: [[claimed(1)]] });
@@ -100,5 +101,16 @@ describe("runPushSender (one run)", () => {
     await runPushSender(db, post, report);
     expect(calls.find((c) => c.fn === "record_push_receipts")?.args).toEqual({ p_receipts: [{ job: 9, ok: false, error: "DeviceNotRegistered" }] });
     expect(report).toHaveBeenCalledWith("pushDeviceDisabled", "DeviceNotRegistered");
+  });
+  it("reminders (draft): absent before the stage → ignored; a failure is reported and the push run still goes on", async () => {
+    const quiet = fakeDb({ claims: [[]] });
+    const r1: string[] = [];
+    await runPushSender(quiet.db, async () => ({ status: 200, json: async () => ({ data: [] }) }) as never, async (k: string) => { r1.push(k); });
+    expect(r1).toEqual([]);
+    const failing = fakeDb({ claims: [[]], remindersError: "42501" });
+    const r2: string[] = [];
+    await runPushSender(failing.db, async () => ({ status: 200, json: async () => ({ data: [] }) }) as never, async (k: string, c?: string) => { r2.push(`${k}:${c}`); });
+    expect(r2).toContain("pushRunFailed:42501");
+    expect(failing.calls.map((c) => c.fn)).toContain("push_prepare");
   });
 });
