@@ -5,7 +5,7 @@ import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { useSession } from "../lib/session";
 import { STATUS_TEXT, useMyApplications } from "../lib/clubApplications";
-import { color, radius, space, TOUCH } from "../lib/theme";
+import { color, font, radius, space, TOUCH } from "../lib/theme";
 
 /**
  * Profile's way to register a club and follow applications (16 Dec). It never opens club mode: that entry
@@ -27,14 +27,15 @@ export function ClubOwnerEntry({ brief = false }: { brief?: boolean } = {}) {
     : open ? `${open.club_name ?? tr("Unnamed club")}: ${tr(STATUS_TEXT[open.status].label)}` : "Register another club, or see past applications";
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${label}. ${sub}`} testID="profile-club-owner"
-      onPress={() => router.push(list.length === 0 ? "/register-club" : "/club-applications")} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>
-      <Icon name="court" color={color.cedar} />
-      <View style={{ flex: 1 }}><Text variant="strong">{label}</Text>{brief && !open ? null : <Text variant="caption">{sub}</Text>}</View>
+      onPress={() => router.push(list.length === 0 ? "/register-club" : "/club-applications")} style={({ pressed }) => [s.row, brief && { minHeight: TOUCH + 20 }, pressed && { opacity: 0.85 }]}>
+      {brief ? <View style={s.icon}><Icon name="court" size={20} color={color.cedar} /></View> : <Icon name="court" color={color.cedar} />}
+      <View style={{ flex: 1, gap: 2 }}><Text variant="strong" style={brief ? { fontSize: 16, fontFamily: font.semibold } : undefined}>{label}</Text>{brief && !open ? null : <Text variant="caption">{sub}</Text>}</View>
       <Icon name="chevronRight" color={color.muted} />
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
+  icon: { width: 36, height: 36, borderRadius: radius.md, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },   // as the onboarding rows
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 12, padding: space.lg, borderRadius: radius.md, backgroundColor: color.card, borderWidth: 1, borderColor: color.line2 },
 });
