@@ -182,6 +182,9 @@ export default function Club() {
   useEffect(() => { res.clearProblem(); setDetailsProblem(null); }, [selKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What the panel shows: the frozen selection while one is out, otherwise the live one.
+  // Main M7a (27 Dec): opened without a sport at a club with several, the summary shows the chosen court's own sport
+  // (club_day_slots court_sport); a one-sport club keeps the line short
+  const summarySport = sport ?? ((club?.sports.length ?? 0) > 1 ? court?.sport ?? null : null);
   const shown =
     res.pending ??
     (tile && court && dur && club
@@ -523,7 +526,7 @@ export default function Club() {
               <View style={{ flexShrink: 1 }}>
                 <Text variant="secondary" testID="summary-club" numberOfLines={2}>{name}</Text>
                 <Text variant="strong">{unit(shortDate(shown.date))}{"\u00A0· "}{timeRange(hhmm(shown.start, tz), hhmm(new Date(Date.parse(shown.start) + shown.minutes * 60_000), tz))}</Text>
-                <Text variant="secondary">{joinParts([sport ? sportLabel(sport) : null, shown.courtName, durationLabel(shown.minutes)].filter((x): x is string => !!x))}</Text>
+                <Text variant="secondary">{joinParts([summarySport ? sportLabel(summarySport) : null, shown.courtName, durationLabel(shown.minutes)].filter((x): x is string => !!x))}</Text>
               </View>
               <View style={{ alignItems: stackSummary ? "flex-start" : "flex-end" }}>
                 {terms ? (

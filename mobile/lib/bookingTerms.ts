@@ -49,7 +49,9 @@ export function panelTerms(o: {
     deadline,
     refund: fee > 0
       ? [
-        o.holdMinutes ? `The court is held for ${o.holdMinutes} ${o.holdMinutes === 1 ? "minute" : "minutes"} while you pay.` : "The court is held for a few minutes while you pay.",
+        // Main M7b: the number goes in one gap with the unit written out, so Arabic number agreement applies (10 دقائق, 11 دقيقة)
+        o.holdMinutes === 1 ? "The court is held for 1 minute while you pay."
+          : o.holdMinutes ? `The court is held for ${o.holdMinutes} minutes while you pay.` : "The court is held for a few minutes while you pay.",
         `The ${APP_NAME} booking fee is not refunded if you cancel. It is refunded if the club cancels or your booking cannot be confirmed.`,
       ]
       : ["Confirmed straight away. Nothing is paid in the app, so there is nothing to refund."],

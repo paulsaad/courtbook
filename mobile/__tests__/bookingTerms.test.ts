@@ -49,3 +49,16 @@ describe("panelTerms", () => {
     for (const t of all) for (const s of [...t.parts, t.deadline!, ...t.refund]) expect(translate(s).replace(/MatchSlot/g, "")).not.toMatch(/[A-Za-z]{2,}/);
   });
 });
+
+describe("Main M7 corrections (27 Dec)", () => {
+  it("(b) Arabic hold sentence: indefinite plural for 3–10, singular for 11+, never «الدقائق»", () => {
+    const { translate } = makeTranslator(ar as Record<string, string>) as unknown as { translate: (s: string) => string };
+    const { agreeNumbers } = jest.requireActual("../lib/i18n/numbers") as { agreeNumbers: (s: string) => string };
+    const tr = (x: string) => agreeNumbers(translate(x));   // as lib/i18n tr() does
+    const hold = (n: number) => panelTerms({ ...base, atDesk: false, feeClub: true, fee: 1, price: 20, holdMinutes: n })!.refund[0];
+    expect(tr(hold(10))).toContain("10 دقائق");
+    expect(tr(hold(15))).toContain("15 دقيقة");
+    expect(tr(hold(1))).toContain("دقيقة واحدة");
+    for (const n of [1, 2, 5, 10, 15]) expect(tr(hold(n))).not.toMatch(/الدقائق|[A-Za-z]{2,}/);
+  });
+});
