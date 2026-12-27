@@ -87,17 +87,24 @@ async function boundTo(supabase: Client, subject: string | null): Promise<Bound 
   } catch { return null; }
 }
 type Answer = PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>;
-function rpcAs(supabase: Client, b: Bound, fn: string, args?: Record<string, unknown>): Answer {
-  const call = (args ? supabase.rpc(fn, args) : supabase.rpc(fn)) as unknown as Answer & { setHeader?: (k: string, v: string) => Answer };
-  // fail closed: never send an unbound request (it would carry whatever session the client holds)
-  if (typeof call.setHeader !== "function") return Promise.resolve({ data: null, error: { message: "account_token_unbound" } });
-  return call.setHeader("Authorization", `Bearer ${b.token}`);
+/** The calls of one account, each sent with that account's own token. Used as `const asSubject = boundRpc(supabase, b)`
+ *  then a call of asSubject with the function name and its argument object written out, so the database stage checker
+ *  reads every function name and its keys at the call
+ *  (website-stage-compat manual.json: wrapper "asSubject"). */
+function boundRpc(supabase: Client, b: Bound) {
+  return (fn: string, args: Record<string, unknown>): Answer => {
+    const call = supabase.rpc(fn, args) as unknown as Answer & { setHeader?: (k: string, v: string) => Answer };
+    // fail closed: never send an unbound request (it would carry whatever session the client holds)
+    if (typeof call.setHeader !== "function") return Promise.resolve({ data: null, error: { message: "account_token_unbound" } });
+    return call.setHeader("Authorization", `Bearer ${b.token}`);
+  };
 }
 async function ownDeletion(supabase: Client, subject: string | null): Promise<{ ok: true; data: State } | { ok: false; switched?: true }> {
   const b = await boundTo(supabase, subject);
   if (!b) return (subject && (await sessionUser(supabase))) ? { ok: false, switched: true } : { ok: false };
   try {
-    const s = await rpcAs(supabase, b, "my_account_deletion");   // answered as b.id, whoever is signed in by now
+    const asSubject = boundRpc(supabase, b);
+    const s = await asSubject("my_account_deletion", {});   // answered as b.id, whoever is signed in by now
     // the answer is about b.id; it is shown only while this browser is still b.id's (never to an account signed in since)
     if ((await sessionUser(supabase)) !== subject) return { ok: false, switched: true };
     if (s.error) return { ok: false };
@@ -216,7 +223,8 @@ export default function DeleteAccount() {
     const b = await boundTo(supabase, subject);   // M2: sent only as that account, with its own token
     if (!b) { setBusy(false); setError((await sessionUser(supabase)) ? ACCOUNT_CHANGED : NO_OWN_SESSION); return; }
     let data: unknown = null, error: { message?: string } | null = null;
-    try { ({ data, error } = await rpcAs(supabase, b, "request_account_deletion", { p_via: "web" })); } catch { error = { message: "network" }; }
+    const asSubject = boundRpc(supabase, b);
+    try { ({ data, error } = await asSubject("request_account_deletion", { p_via: "web" })); } catch { error = { message: "network" }; }
     if (error) {
       const refused = GRACE_MESSAGES[error.message ?? ""];
       if (refused) { setBusy(false); setError(refused); return; }
@@ -245,7 +253,8 @@ export default function DeleteAccount() {
     const b = await boundTo(supabase, await subjectNow());   // M2: only the account whose request this page shows
     if (!b) { setBusy(false); setError((await sessionUser(supabase)) ? ACCOUNT_CHANGED : NO_OWN_SESSION); return; }
     let error: { message?: string } | null = null;
-    try { ({ error } = await rpcAs(supabase, b, "cancel_account_deletion")); } catch { error = { message: "network" }; }
+    const asSubject = boundRpc(supabase, b);
+    try { ({ error } = await asSubject("cancel_account_deletion", {})); } catch { error = { message: "network" }; }
     if (error) {
       // the answer may be lost after the request was cancelled: read it back as that account; only a read decides
       const r = await ownDeletion(supabase, b.id);

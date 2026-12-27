@@ -360,7 +360,7 @@ describe("a request made in an older app (review 23 Nov)", () => {
     render(<DeleteAccount />);
     expect(await screen.findByText(/You asked to delete your account in the app\. It will be deleted after 24 November/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Keep my account" }));
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("cancel_account_deletion", undefined, "Bearer tok-acct-a"));   // M2: bound
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("cancel_account_deletion", {}, "Bearer tok-acct-a"));   // M2: bound
     expect(await screen.findByText("Delete my account…")).toBeTruthy();
   });
 });
