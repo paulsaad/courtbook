@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
+import { ACCOUNT_CHANGED, CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
 import { isAppleRelay } from "@/lib/deletion/appleRelay";
 
 /**
@@ -56,23 +56,40 @@ async function usedApple(supabase: ReturnType<typeof createClient>): Promise<boo
 }
 
 /**
- * M5 (overnight 26-27 Dec): after a lost or failed answer, what actually happened. Three outcomes, never a guess:
- *   closed      the account's own state reads closed ('held' = a sole owner's club waits for a hand-over);
- *   not_closed  the state was read AS THIS ACCOUNT and shows no close (the close is one transaction: nothing changed);
- *   unknown     the state could not be read, or not as this account. my_account_deletion answers null both for "no
- *               request" and for a signed-out caller, and a close that committed revokes the sessions, so a null is
- *               trusted only when Auth still confirms this session's user.
+ * M5 (overnight 26-27 Dec) + M3 (27 Dec, identity): after a lost or failed answer, what actually happened TO THE ACCOUNT
+ * THAT ASKED. Three outcomes, never a guess:
+ *   closed      the state read as that account shows closed ('held' = a sole owner's club waits for a hand-over);
+ *   not_closed  read as that account and Auth confirms that same account (the close is one transaction: nothing changed);
+ *   unknown     anything else: the read failed or was malformed; this browser no longer holds that account's session, or
+ *               holds another account's (signed in from another tab); Auth confirms nobody or someone else. Nothing about
+ *               the asking account is then shown, and nobody is signed out.
+ * The read runs with this browser's current session, so the session is checked to be the asking account's before and
+ * after it. my_account_deletion answers null both for "no request" and for a signed-out caller, and a committed close
+ * revokes the sessions, so "not closed" also needs Auth's own confirmation of that account.
  */
 type Outcome = { kind: "closed"; handover: boolean } | { kind: "not_closed" } | { kind: "unknown" };
-async function closeOutcome(supabase: ReturnType<typeof createClient>): Promise<Outcome> {
+type Client = ReturnType<typeof createClient>;
+const sessionUser = async (supabase: Client) => {
+  try { return (await supabase.auth.getSession()).data.session?.user.id ?? null; } catch { return null; }
+};
+async function ownDeletion(supabase: Client, subject: string | null): Promise<{ ok: true; data: State } | { ok: false }> {
+  if (!subject || (await sessionUser(supabase)) !== subject) return { ok: false };
   try {
     const s = await supabase.rpc("my_account_deletion");
-    if (s.error) return { kind: "unknown" };
-    const d = (s.data ?? null) as State;
-    if (d?.closed) return { kind: "closed", handover: d.status === "held" };
-    const u = await supabase.auth.getUser();
-    return !u.error && u.data.user ? { kind: "not_closed" } : { kind: "unknown" };
-  } catch { return { kind: "unknown" }; }
+    if (s.error || (await sessionUser(supabase)) !== subject) return { ok: false };
+    const d = s.data ?? null;
+    if (d !== null && (typeof d !== "object" || typeof (d as { status?: unknown }).status !== "string")) return { ok: false };   // malformed
+    return { ok: true, data: d as State };
+  } catch { return { ok: false }; }
+}
+async function authConfirms(supabase: Client, subject: string): Promise<boolean> {
+  try { const u = await supabase.auth.getUser(); return !u.error && u.data.user?.id === subject; } catch { return false; }
+}
+async function closeOutcome(supabase: Client, subject: string | null): Promise<Outcome> {
+  const r = await ownDeletion(supabase, subject);
+  if (!r.ok) return { kind: "unknown" };
+  if (r.data?.closed) return { kind: "closed", handover: r.data.status === "held" };
+  return (await authConfirms(supabase, subject!)) ? { kind: "not_closed" } : { kind: "unknown" };
 }
 
 async function leave(supabase: ReturnType<typeof createClient>, appleRevoked = false, handovers = 0) {
@@ -94,8 +111,13 @@ export default function DeleteAccount() {
   const [relayFor, setRelayFor] = useState<string | null>(null);   // a Hide My Email address: code or 24-hour request
   const [requestedHere, setRequestedHere] = useState(false);
   const [graceAsk, setGraceAsk] = useState(false);   // the 24-hour request's own confirmation (Paul, 26 Dec)
+  // M3 (27 Dec): the account this page was opened for. Every close or request names it, and every recovery read must be
+  // made as it; a different account signed in meanwhile (another tab) is never closed, read or signed out by this page.
+  const pageAccount = useRef<string | null>(null);
+  const subjectNow = async () => pageAccount.current ?? (pageAccount.current = await sessionUser(supabase));
 
   useEffect(() => {
+    void sessionUser(supabase).then((id) => { pageAccount.current ??= id; });
     supabase.rpc("my_account_deletion").then(({ data, error }) => {
       if (error) { setState(undefined); return; }       // before 0079/0086: the section stays hidden
       const s = (data as State) ?? null;
@@ -118,15 +140,16 @@ export default function DeleteAccount() {
 
   async function confirm() {
     setBusy(true); setError(null);
+    const subject = await subjectNow();   // M3: the account this page is closing; the server refuses any other
     let res: Response | null = null;
     try {
-      res = await fetch("/api/account/close", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
+      res = await fetch("/api/account/close", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: true, ...(subject ? { subject } : {}) }) });
     } catch { /* offline: unknown whether it reached us; the check below decides */ }
     if (res?.ok) {
       const body = (await res.json().catch(() => ({}))) as { closed?: unknown; appleRevoked?: unknown; handovers?: unknown };
       // a 200 is only sent after the close committed; an unreadable body must not hide a pending club hand-over
       let handovers = Number(body.handovers) || 0;
-      if (body.closed !== true) { const o = await closeOutcome(supabase); if (o.kind === "closed" && o.handover) handovers = 1; }
+      if (body.closed !== true) { const o = await closeOutcome(supabase, subject); if (o.kind === "closed" && o.handover) handovers = 1; }
       await leave(supabase, body.appleRevoked === true, handovers);
       return;
     }
@@ -138,10 +161,11 @@ export default function DeleteAccount() {
     }
     if (!res || res.status >= 500) {
       // the close may have committed before the error: read what happened, as this account
-      const o = await closeOutcome(supabase);
+      const o = await closeOutcome(supabase, subject);
       if (o.kind === "closed") { await leave(supabase, false, o.handover ? 1 : 0); return; }
       if (o.kind === "unknown") { setBusy(false); setError(CLOSE_UNKNOWN); return; }
     }
+    if (errCode === "account_changed") { setBusy(false); setError(ACCOUNT_CHANGED); return; }
     setBusy(false);
     setError(MESSAGES[errCode ?? ""] ?? GENERIC);   // refused, or read back as not closed: nothing was changed
   }
@@ -157,6 +181,7 @@ export default function DeleteAccount() {
 
   async function requestGrace() {
     setBusy(true); setError(null);
+    const subject = await subjectNow();   // M3: the account that asks
     let data: unknown = null, error: { message?: string } | null = null;
     try { ({ data, error } = await supabase.rpc("request_account_deletion", { p_via: "web" })); } catch { error = { message: "network" }; }
     if (error) {
@@ -164,17 +189,15 @@ export default function DeleteAccount() {
       if (refused) { setBusy(false); setError(refused); return; }
       // Same rule as the app (Aux 46588f26, 26 Dec): never suggest a request that wasn't made, nor deny one that was. The
       // answer may have been lost after the request committed: read the account's state; only a recorded request counts.
-      try {
-        const s = await supabase.rpc("my_account_deletion");
-        const st = (s.data ?? null) as { status?: string; requested_at?: string } | null;
-        setBusy(false);
-        if (!s.error && st?.status === "requested") {
-          setRelayFor(null); setGraceAsk(false); setConfirming(false); setRequestedHere(true);
-          setState({ status: "requested", requested_at: st.requested_at }); return;
-        }
-        if (!s.error) { setError(GENERIC); return; }   // read, and no request: nothing was changed
-      } catch { /* offline */ }
-      setBusy(false); setError(GRACE_UNKNOWN); return;   // can't tell: say so, and how to check
+      // M3: only a read made as the asking account, before and after, counts; "nothing" also needs Auth's confirmation
+      const r = await ownDeletion(supabase, subject);
+      setBusy(false);
+      if (r.ok && r.data?.status === "requested") {
+        setRelayFor(null); setGraceAsk(false); setConfirming(false); setRequestedHere(true);
+        setState({ status: "requested", requested_at: r.data.requested_at }); return;
+      }
+      if (r.ok && r.data === null && subject && (await authConfirms(supabase, subject))) { setError(GENERIC); return; }   // nothing was changed
+      setError(GRACE_UNKNOWN); return;   // can't tell (or a closed state the page will pick up on reload): say so, and how to check
     }
     setBusy(false);
     const d = (data ?? {}) as { status?: string; requested_at?: string };

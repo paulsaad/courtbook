@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
+import { ACCOUNT_CHANGED, APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
 
 let state: unknown = null;
 let stateError: unknown = null;
@@ -10,9 +10,11 @@ const signOut = vi.fn(async () => ({ error: null }));
 const signInWithOtp = vi.fn(async () => ({ error: null }));
 const verifyOtp = vi.fn(async () => ({ error: null as unknown }));
 let identities: { provider: string }[] = [];
-const getUser = vi.fn(async () => ({ data: { user: { email: "player@example.com", identities } } }));
+const getUser = vi.fn(async () => ({ data: { user: { id: "acct-a", email: "player@example.com", identities } } }));
+let sessionId: string | null = "acct-a";   // M3: the account this browser's session holds right now
+const getSession = vi.fn(async () => ({ data: { session: sessionId ? { user: { id: sessionId } } : null } }));
 const rpc = vi.fn(async (fn: string) => (fn === "my_account_deletion" ? { data: state, error: stateError } : { data: null, error: null }));
-vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc, auth: { signOut, signInWithOtp, verifyOtp, getUser } }) }));
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc, auth: { signOut, signInWithOtp, verifyOtp, getUser, getSession } }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => <a href={href} {...p}>{children}</a> }));
 const DeleteAccount = (await import("./DeleteAccount")).default;
 const AccountClosed = (await import("../account-closed/page")).default;
@@ -20,7 +22,7 @@ const AccountClosed = (await import("../account-closed/page")).default;
 const assign = vi.fn();
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
-  state = null; stateError = null; identities = []; signOut.mockClear(); rpc.mockClear(); assign.mockClear(); signInWithOtp.mockClear(); verifyOtp.mockClear();
+  state = null; stateError = null; identities = []; sessionId = "acct-a"; getUser.mockReset(); getUser.mockImplementation(async () => ({ data: { user: { id: "acct-a", email: "player@example.com", identities } } })); signOut.mockClear(); rpc.mockClear(); assign.mockClear(); signInWithOtp.mockClear(); verifyOtp.mockClear();
   Object.defineProperty(window, "location", { value: { assign }, writable: true });
   fetchMock = vi.fn(async () => new Response(JSON.stringify({ closed: true }), { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
@@ -48,14 +50,14 @@ describe("website Delete my account (0086)", () => {
     expect(screen.getByText("Delete my account…")).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it("confirming: one POST to the close route with only {confirm:true}; then local sign-out and the closed page", async () => {
+  it("confirming: one POST to the close route with {confirm:true} and the page's account (M3); then local sign-out and the closed page", async () => {
     await openConfirm();
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/account-closed"));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("/api/account/close");
-    expect(JSON.parse(init.body as string)).toEqual({ confirm: true });
+    expect(JSON.parse(init.body as string)).toEqual({ confirm: true, subject: "acct-a" });
     expect(signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(rpc.mock.calls.map((c) => c[0])).toEqual(["my_account_deletion"]);   // never calls a deletion RPC itself
   });
@@ -130,6 +132,74 @@ describe("website Delete my account (0086)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Admin accounts/);
     expect(rpc.mock.calls.map((c) => c[0])).toEqual(["my_account_deletion"]);   // only the page's own first read
+  });
+  // M3 (27 Dec): the recovery concerns the account that asked, never whoever is signed in by the time it runs
+  it("M3: lost answer, then another account (B) is signed in when reading: unknown; B is not signed out; nothing of A or B is shown", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await openConfirm();
+    rpc.mockClear();
+    sessionId = "acct-b";
+    getUser.mockResolvedValue({ data: { user: { id: "acct-b", email: "b@example.com", identities } } } as never);
+    state = { status: "closed", closed: true };   // B's own state must never be read as A's outcome
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(CLOSE_UNKNOWN);
+    expect(rpc.mock.calls.map((c) => c[0])).not.toContain("my_account_deletion");   // never read under B's session
+    expect(signOut).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("M3: the session switches to B while the state is being read: unknown, no sign-out", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await openConfirm();
+    state = null;
+    rpc.mockImplementation(async (fn: string) => { if (fn === "my_account_deletion") { sessionId = "acct-b"; return { data: state, error: null }; } return { data: null, error: null }; });
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(CLOSE_UNKNOWN);
+    expect(signOut).not.toHaveBeenCalled();
+    rpc.mockImplementation(async (fn: string) => (fn === "my_account_deletion" ? { data: state, error: stateError } : { data: null, error: null }));
+  });
+  it("M3: the session expired (no session left) after a lost answer: unknown, never 'nothing was changed'", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 502 }));
+    await openConfirm();
+    sessionId = null;
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(CLOSE_UNKNOWN);
+  });
+  it("M3: a null read while Auth confirms ANOTHER account: unknown", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await openConfirm();
+    state = null;
+    getUser.mockResolvedValue({ data: { user: { id: "acct-b", email: "b@example.com", identities } } } as never);
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(CLOSE_UNKNOWN);
+  });
+  it("M3: a malformed state answer: unknown", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await openConfirm();
+    state = "closed" as never;
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(CLOSE_UNKNOWN);
+  });
+  it("M3: same account confirmed and not closed: 'nothing was changed' (the only case that says so)", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await openConfirm();
+    state = null;
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/nothing was changed/);
+  });
+  it("M3: committed close, sessions revoked (Auth no longer confirms anyone), state still readable with A's token: closed", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 504 }));
+    await openConfirm();
+    getUser.mockResolvedValue({ data: { user: null }, error: { message: "session_not_found" } } as never);
+    state = { status: "closing", closed: true };
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/account-closed"));
+  });
+  it("M3: the server says another account is signed in now (account_changed): nothing closed, says so", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "account_changed" }), { status: 409 }));
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(ACCOUNT_CHANGED);
+    expect(assign).not.toHaveBeenCalled();
   });
   it("still signed in to an already-closed account: signs out and goes to the closed page, shows no button", async () => {
     state = { status: "closed", requested_at: "2026-11-23T00:00:00Z", closed: true };
@@ -245,9 +315,9 @@ describe("the closed page (D5)", () => {
 });
 
 describe("26 Dec: Apple Hide My Email address without a recent sign-in", () => {
-  const relay = () => { getUser.mockImplementation(async () => ({ data: { user: { email: "x7k2@privaterelay.appleid.com", identities: [{ provider: "apple" }] } } })); };
+  const relay = () => { getUser.mockImplementation(async () => ({ data: { user: { id: "acct-a", email: "x7k2@privaterelay.appleid.com", identities: [{ provider: "apple" }] } } })); };
   afterEach(() => {
-    getUser.mockImplementation(async () => ({ data: { user: { email: "player@example.com", identities } } }));
+    getUser.mockImplementation(async () => ({ data: { user: { id: "acct-a", email: "player@example.com", identities } } }));
     rpc.mockImplementation(async (fn: string) => (fn === "my_account_deletion" ? { data: state, error: stateError } : { data: null, error: null }));
   });
   it("offers a code OR the 24-hour request; no code is sent until the person chooses", async () => {

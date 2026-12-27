@@ -34,6 +34,9 @@ export const REAUTH_TEXT = "For your security, enter the sign-in code we've just
  * have committed before its answer was lost, and the account's state could not be read back as this account. Shared
  * word for word with the app (mobile/lib/accountClosing.ts).
  */
+/** M3 (27 Dec): this browser is now signed in as a different account than the page showed (another tab); nothing was closed. */
+export const ACCOUNT_CHANGED =
+  "You're now signed in to a different account in this browser, so nothing was changed. Open this page again to see which account you're using.";
 export const CLOSE_UNKNOWN =
   "We couldn't confirm whether your account was closed. Check your connection, then open this page again. If it was closed, you'll be signed out and told so.";
 
