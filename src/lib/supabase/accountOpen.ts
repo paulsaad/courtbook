@@ -5,7 +5,7 @@ import { createAdminClient } from "./admin";
  * 28 Dec (Paul: deleted accounts read nothing; "do not assume that checking Supabase Auth alone proves the account is
  * still active"). A route that acts for a signed-in person with the server key checks the DATABASE as well as Auth:
  * an account with a deletion record in any open state — the reversible 24 hours included (D1) — or a finished
- * deletion is not served. The same states as the database's gate (supabase/drafts/128-closed-reads: blocked_status).
+ * deletion is not served. The same states as the database's gate (supabase/migrations/0175_closed_account_reads.sql: blocked_status).
  *
  * "open" only when the read succeeded and found no such record; a failed read is "unknown", which callers treat as
  * not open (fail closed). Read with the server key (account_deletions is not readable by the person once blocked).

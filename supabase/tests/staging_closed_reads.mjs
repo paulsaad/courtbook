@@ -1,6 +1,6 @@
 // DRAFT (28 Dec, v2 after Paul's review): real staging evidence that a deleted account reads nothing. NOT wired into
 // staging-db.yml yet: the action `closed_reads_check` comes with the stage that applies
-// supabase/drafts/128-closed-reads, after Aux's review and Paul's GO.
+// supabase/migrations/0175_closed_account_reads.sql, after Aux's review and Paul's GO.
 //
 // Two modes, the same script:
 //   BASELINE=1  before draft 128 is applied: every gap must still be there (the check would see the fix's absence),
