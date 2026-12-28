@@ -284,7 +284,7 @@
           {
             "draft": "supabase/drafts/0176_s18_internal_helper_grants.sql",
             "migration": "supabase/migrations/0176_s18_internal_helper_grants.sql",
-            "sha256": "1662fcc4ef1bb8c5f9b5226ce1b4a1e8e469aab374766e0e75e929121e77ea1d"
+            "sha256": "56136f47a865fa141e6f0e04b2419b420c1123037c3b007fe5562c7e59e2cd50"
           }
         ],
         "schema": "8f82c966d314573d0fc8e1191233a7df",
@@ -385,7 +385,7 @@
           "coaches_block_guard()"
         ],
         "_s13_migration": "supabase/migrations/0162_s13_internal_helper_grants.sql",
-        "_s18_note": "28 Dec (Aux): the frozen stage rule (config/backendStage.js, in the native fingerprint of builds 7 and 8) reads only unqualified signatures (revoke execute on function name(args)). 0176 at bcf3a684/fd08a7c7 revokes private.blocked_status(uuid), which the rule cannot read, so this stage is REFUSED until 0176 writes it unqualified (e.g. set local search_path = private, public; revoke execute on function blocked_status(uuid) ...). Proposed to Main on #517; the sha256 of 0176 above is updated when Main changes the file."
+        "_s18_form": "28 Dec: 0176 (Main d105c6b6) revokes blocked_status(uuid) unqualified under set local search_path = private, public (the frozen rule reads unqualified signatures only), then restores the path; its own strict check still names private.blocked_status(uuid)."
       },
       "_hardening": "The final permission hardening (draft 0144 → 0149; 18 helpers since #441 b65541aa added phone_digits_match): exactly these helpers lose EXECUTE for public, anon and authenticated, only service_role is granted, the strict closing check is present, and every function in backend.functions stays client-executable.",
       "_why_s9": "0150 (self-service club registration, review fixes folded in), 0151 (staff account deletion with ownership handover) and 0152 (their final permission hardening) are required by this app (Paul, 16 Dec).",
