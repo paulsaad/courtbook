@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "./Button";
+import { DeleteAccount } from "./DeleteAccount";
 import { BrandLogo } from "./Brand";
 import { AlertText, PlainText as Text } from "./Text";
 import { supabase } from "../lib/supabase";
@@ -33,7 +34,7 @@ function SignedInGate({ userId, children }: { userId: string; children: ReactNod
   const v = useDeletionView(userId);
   if (!gateShows(v)) return <>{children}</>;
   // keyed by the account: nothing shown for one account carries over to another
-  return <PendingDeletion key={v.userId} userId={v.userId} view={v.view} retry={v.refetch} />;
+  return <PendingDeletion key={v.userId} userId={v.userId} view={v.view} checking={v.checking} retry={v.refetch} />;
 }
 
 /**
@@ -102,13 +103,14 @@ export async function signOutLocalOnly(userId: string, auth: Parameters<typeof r
 export const PENDING_TITLE = "Your account is set to be deleted";
 export const CLOSED_BODY = "Its deletion is being processed. Records a club or the law needs us to keep, such as past bookings and payments, are kept without your name.";
 export const UNKNOWN_TITLE = "We couldn't check your account";
+export const CHECKING_TITLE = "Checking your account…";
 export const UNKNOWN_BODY = "This account can't be used right now. Check your connection and try again.";
 export const KEEP_FAILED = "That didn't work. Please try again.";
 export const TOO_LATE = "Its deletion has already started, so it can't be kept.";
 
 const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a));
 
-export function PendingDeletion({ userId, view, retry }: { userId: string; view: DeletionView; retry: () => void }) {
+export function PendingDeletion({ userId, view, checking = false, retry }: { userId: string; view: DeletionView; checking?: boolean; retry: () => void }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -175,16 +177,18 @@ export function PendingDeletion({ userId, view, retry }: { userId: string; view:
         <View style={styles.logo}><BrandLogo /></View>
         <View style={styles.box}>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title} accessibilityRole="header" testID="deletion-gate-title">
-            {requested ? PENDING_TITLE : closed ? CLOSED_TITLE : UNKNOWN_TITLE}
+            {requested ? PENDING_TITLE : closed ? CLOSED_TITLE : checking ? CHECKING_TITLE : UNKNOWN_TITLE}
           </Text>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body} testID="deletion-gate-body">
-            {requested ? graceRequestText(view.requestedAt) : closed ? (view.status === "held" ? HANDOVER_TEXT : CLOSED_BODY) : UNKNOWN_BODY}
+            {requested ? graceRequestText(view.requestedAt) : closed ? (view.status === "held" ? HANDOVER_TEXT : CLOSED_BODY) : checking ? "" : UNKNOWN_BODY}
           </Text>
           {problem && <AlertText style={styles.problem} testID="deletion-gate-problem">{problem}</AlertText>}
         </View>
         <View style={styles.actions}>
           {requested && <Button label="Keep my account" busy={busy} onPress={() => void keep()} testID="deletion-gate-keep" />}
-          {!requested && !closed && <Button label="Try again" variant="secondary" onPress={retry} testID="deletion-gate-retry" />}
+          {/* Main D-3: as on the Profile card and the website's page, the deletion can be made now (its usual steps) */}
+          {requested && <DeleteAccount nowOnly />}
+          {!requested && !closed && !checking && <Button label="Try again" variant="secondary" onPress={retry} testID="deletion-gate-retry" />}
           <Button label="Sign out" variant={requested ? "quiet" : "primary"} disabled={busy} onPress={signOut} testID="deletion-gate-signout" />
         </View>
       </ScrollView>

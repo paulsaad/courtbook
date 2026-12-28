@@ -3451,5 +3451,6 @@
  "We couldn't check your account": "تعذّر علينا التحقق من حسابك",
  "This account can't be used right now. Check your connection and try again.": "لا يمكن استخدام هذا الحساب حالياً. تحقق من اتصالك وحاول مجدداً.",
  "Its deletion has already started, so it can't be kept.": "بدأ حذفه بالفعل، لذلك لا يمكن الإبقاء عليه.",
- "You've been signed out": "تم تسجيل خروجك"
+ "You've been signed out": "تم تسجيل خروجك",
+ "Checking your account…": "جارٍ التحقق من حسابك…"
 }
