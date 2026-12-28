@@ -86,8 +86,11 @@ check "X2 unblocking gives D nothing back: D is out of the game, so reads 0" "$(
 check "X3 … while C, still in the game, sees D's earlier text again" "$(q "$(as $C) select count(*) from match_messages_list('$G2', null) where body like 'd-%';")" "^2$"
 
 echo "--- deleted text"
-q "$(as $B) select delete_match_message((select id from match_messages where body = 'b-hello-zq')) is null;" >/dev/null
-check "D1 a deleted message is empty for everyone through the function" "$(q "$(as $O) select body || '|' || deleted from match_messages_list('$G1', null) where profile_id = '$B';")" "^\|true$"
+DM=$(q "select id from match_messages where body = 'b-hello-zq';")
+q "$(as $B) select delete_match_message('$DM') is null;" >/dev/null
+# by the message's id: from stage s15 (0167) a deleted message carries no author for others, so it can't be found by author
+D1WANT="^\|true\|$B$"; [ -e supabase/migrations/0167_chat_deleted_direct_reads.sql ] && D1WANT="^\|true\|-$"
+check "D1 a deleted message is empty for everyone through the function (from s15 also without its author)" "$(q "$(as $O) select body || '|' || deleted || '|' || coalesce(profile_id::text, '-') from match_messages_list('$G1', null) where id = '$DM';")" "$D1WANT"
 check "D2 … and the text is gone from the table itself (not merely hidden)" "$(q "select count(*) from match_messages where body = 'b-hello-zq';")" "^0$"
 check "D3 players cannot read reports or their copies of reported text (admin only)" \
   "$(q "$(as $O) select count(*) from reports;") $(q "$(as $O) select admin_report_messages(gen_random_uuid());")" "^ERR permission denied for table reports ERR forbidden$"

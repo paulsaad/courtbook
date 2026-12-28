@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { AppState, Linking, ScrollView, StyleSheet, Switch, View } from "react-native";
-import { Stack } from "expo-router";
+import { AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { router, Stack } from "expo-router";
+import { Icon } from "../components/Icon";
 import { Text } from "../components/Text";
 import { Button } from "../components/Button";
 import { Empty, ErrorState, Loading } from "../components/StateView";
@@ -78,6 +79,12 @@ export default function Notifications() {
       </View>
       {save.isError ? <Text variant="caption" style={{ color: color.danger }} testID="push-pref-error">Couldn't save. Your earlier choice still applies.</Text> : null}
       <Text variant="secondary" testID="push-only-note">{PUSH_ONLY_NOTE}</Text>
+      {/* Paul 26 Dec (A5): this screen chooses what reaches the phone; Activity is where everything is listed */}
+      <Pressable accessibilityRole="link" onPress={() => router.push("/activity")} style={({ pressed }) => [styles.activityLink, pressed && { backgroundColor: color.pressed }]} testID="push-open-activity">
+        <Icon name="bell" size={20} color={color.cedarDeep} />
+        <Text variant="strong" style={{ flex: 1 }}>Open Activity</Text>
+        <Icon name="chevronRight" size={18} color={color.muted} />
+      </Pressable>
     </ScrollView>,
   );
 }
@@ -87,4 +94,5 @@ const styles = StyleSheet.create({
   content: { padding: space.lg, gap: space.lg },
   card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.md, gap: space.md, ...elevation.card },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 56 },
+  activityLink: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 52, paddingHorizontal: space.lg, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, backgroundColor: color.card },
 });

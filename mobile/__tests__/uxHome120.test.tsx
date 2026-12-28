@@ -46,7 +46,12 @@ describe("Home (UX 26 Dec)", () => {
     expect(StyleSheet.flatten(primary.props.style).backgroundColor).toBe("#063D30");
     for (const id of ["home-find-game", "home-coaches"]) expect(screen.getByTestId(id)).toBeTruthy();
   });
+  // "free today" is the club's (Beirut) day: pin the clock to midday so "in an hour" is still today whenever CI runs
+  // (the test failed after 23:00 Beirut, 27 Dec). Only Date is faked; timers stay real.
+  const midday = () => jest.useFakeTimers({ now: new Date("2026-12-27T10:00:00Z"), doNotFake: ["nextTick", "setImmediate", "clearImmediate", "setInterval", "clearInterval", "setTimeout", "clearTimeout", "queueMicrotask", "hrtime", "performance", "requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback", "cancelIdleCallback"] });
+  afterEach(() => jest.useRealTimers());
   it("every sport with free courts today is reachable on the screen: chips wrap (no sideways scroll); past five, +N more shows the rest in place", async () => {
+    midday();
     const soon = new Date(Date.now() + 3600_000).toISOString();
     mockDir = [{ next_free_at: soon, sports: ["padel", "tennis", "football", "basketball", "squash", "volleyball", "badminton"] }];
     await show();
@@ -60,6 +65,7 @@ describe("Home (UX 26 Dec)", () => {
     expect(screen.queryByTestId("home-sports-more")).toBeNull();
   });
   it("five sports or fewer: all shown, no +N chip", async () => {
+    midday();
     mockDir = [{ next_free_at: new Date(Date.now() + 3600_000).toISOString(), sports: ["padel", "tennis", "football", "basketball", "squash"] }];
     await show();
     expect(within(screen.getByTestId("home-sports")).getByText("Squash")).toBeTruthy();
@@ -99,13 +105,15 @@ describe("Games board filters (Paul 26 Dec)", () => {
   });
 });
 
-describe("Arabic header (Paul 26 Dec, item 2): verified in code, no change needed", () => {
-  it("the slogan row is forced left to right, FIND • BOOK • PLAY in that order; the icons' corner and the text's room use right/paddingRight, which React Native mirrors in right-to-left (no overlap)", async () => {
+describe("Arabic header (Paul 26 Dec): the slogan stays FIND • BOOK • PLAY; brand and icons share one plain row", () => {
+  it("the slogan row is forced left to right, FIND • BOOK • PLAY in that order; the icons are the row's last item (no absolute offset), so right to left mirrors the row without overlap", async () => {
     await show();
     const slogan = screen.getByTestId("home-slogan");
     expect(StyleSheet.flatten(slogan.props.style).direction).toBe("ltr");
     expect(within(slogan).getAllByText(/^(FIND|BOOK|PLAY)$/).map((t) => t.props.children)).toEqual(["FIND", "BOOK", "PLAY"]);
-    expect(StyleSheet.flatten(screen.getByTestId("home-header-actions-corner").props.style)).toMatchObject({ position: "absolute", right: 0 });
-    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingRight).toBeGreaterThanOrEqual(2 * 44 + 8);
+    const corner = StyleSheet.flatten(screen.getByTestId("home-header-actions-corner").props.style);
+    expect(corner.position).toBeUndefined();
+    expect(corner.right).toBeUndefined();
+    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingRight).toBeUndefined();
   });
 });

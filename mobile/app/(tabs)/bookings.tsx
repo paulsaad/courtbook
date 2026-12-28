@@ -2,7 +2,7 @@ import { tr, caps } from "../../lib/i18n";
 import { ProposalsBanner } from "../../components/ProposalsBanner";
 import { useMinuteTick } from "../../lib/days";
 import { useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { PendingReservationBanner } from "../../components/PendingReservation";
 import { router } from "expo-router";
@@ -18,7 +18,7 @@ import { Segmented } from "../../components/Segmented";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { Icon } from "../../components/Icon";
-import { color, elevation, font, radius, space } from "../../lib/theme";
+import { color, elevation, font, radius, space, TOUCH } from "../../lib/theme";
 
 type View_ = "upcoming" | "past";
 type Filter = "all" | "booking" | "match";
@@ -43,6 +43,9 @@ export function weekGroups(rows: AgendaRow[], now = Date.now()) {
  * same list the website shows). Upcoming / Past and cancelled, filtered All / Courts / Games. Upcoming soonest first,
  * grouped by week; past most recent first.
  */
+/** Up to this text scale the four booking filters share one row; above it they wrap (nothing is cut). */
+const ONE_ROW_MAX_SCALE = 1.2;
+
 export default function Bookings() {
   useMinuteTick();   // WS6: upcoming/past grouping follows the clock while open
   const session = useSession();
@@ -54,6 +57,7 @@ export default function Bookings() {
   const terms = useCourtTerms(courtIds);
   const [view, setView] = useState<View_>("upcoming");
   const [filter, setFilter] = useState<Filter>("all");
+  const oneRow = useWindowDimensions().fontScale <= ONE_ROW_MAX_SCALE;
 
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
   if (!signedIn) return <SignInPrompt title="Bookings" body="Sign in to see your courts and games." />;
@@ -80,15 +84,22 @@ export default function Bookings() {
       <PendingReservationBanner />
       <ProposalsBanner />
       <Segmented options={[{ key: "upcoming", label: "Upcoming" }, { key: "past", label: "Past and cancelled" }]} value={view} onChange={setView} />
-      <View style={styles.filters}>
-        <View style={styles.filters} accessibilityRole="radiogroup" accessibilityLabel={tr("Show")}>
+      {/* Paul 26 Dec: the four on one row while the text size allows (narrower chips sharing the width); larger text wraps */}
+      <View style={[styles.filters, oneRow && styles.oneRow]} testID="bookings-filters">
+        <View style={[styles.filters, oneRow && styles.oneRowGroup]} accessibilityRole="radiogroup" accessibilityLabel={tr("Show")}>
           {([["all", "All"], ["booking", "Courts"], ["match", "Games"]] as const).map(([k, label]) => (
-            <Chip key={k} label={label} role="radio" selected={filter === k} onPress={() => setFilter(k)} testID={`filter-${k}`} />
+            <Chip key={k} label={label} role="radio" selected={filter === k} onPress={() => setFilter(k)} testID={`filter-${k}`} style={oneRow ? styles.rowChip : undefined} />
           ))}
         </View>
         {/* UX 26 Dec: Lessons beside the filters. Lessons keep their own screen (/my-lessons, with their history): this
             opens it, so they are found with the rest of the player's activity without new server work */}
-        <Chip label="Lessons" icon={<Icon name="coach" size={16} color={color.cedarDeep} />} onPress={() => router.push("/my-lessons")} testID="bookings-lessons" />
+        {/* Paul 26 Dec (A9): Lessons opens its own screen, so it is a link (arrow, never a selected state), not a filter */}
+        <Pressable accessibilityRole="link" accessibilityLabel={tr("Lessons, opens My lessons")} onPress={() => router.push("/my-lessons")} testID="bookings-lessons"
+          style={({ pressed }) => [styles.lessonsLink, oneRow && styles.rowChip, pressed && { backgroundColor: color.pressed }]}>
+          <Icon name="coach" size={16} color={color.cedarDeep} />
+          <Text style={styles.lessonsText}>Lessons</Text>
+          <Icon name="chevronRight" size={14} color={color.cedarDeep} />
+        </Pressable>
       </View>
       {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {shown.length === 0 ? (
@@ -175,6 +186,11 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, paddingTop: 0, gap: space.lg, paddingBottom: 40 },
   filters: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  oneRow: { flexWrap: "nowrap" },
+  oneRowGroup: { flexWrap: "nowrap", flexGrow: 3, flexShrink: 1 },
+  rowChip: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 10 },
+  lessonsLink: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: TOUCH, paddingHorizontal: 14, borderRadius: radius.chip, borderWidth: 1, borderColor: color.line2, backgroundColor: color.card },
+  lessonsText: { fontFamily: font.semibold, fontSize: 15, color: color.cedarDeep },
   group: { gap: space.md },
   row: {
     flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, minHeight: 76,

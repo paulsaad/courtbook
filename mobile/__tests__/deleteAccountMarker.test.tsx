@@ -6,7 +6,6 @@
 const order: string[] = [];
 let mockForgetOk = true;
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.requireActual("./fixtures/builderRpc").builderRpc(), auth: { signOut: jest.fn(), getSession: jest.fn(), getUser: jest.fn(), admin: { signOut: jest.fn() } } } }));
-jest.mock("../lib/localSession", () => jest.requireActual("./fixtures/localSession").localSessionMock());
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "A" } } }) }));
 jest.mock("../lib/forgetOnPhone", () => ({
   markClosing: jest.fn(async (id: string) => { order.push(`mark ${id}`); }),
@@ -25,7 +24,7 @@ const err = (message: string) => ({ data: null, error: { message } });
 let alert: jest.SpyInstance;
 beforeEach(() => {
   order.length = 0; rpc.mockReset(); mockForgetOk = true;
-  (supabase.auth.signOut as jest.Mock).mockResolvedValue({ error: null });
+  (supabase.auth.signOut as jest.Mock).mockReset().mockImplementation(async () => { (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: null }, error: null }); return { error: null }; });   // 28 Dec: the local sign-out empties the modelled session
   (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { access_token: "this-phone", user: { id: "A" } } }, error: null });
   (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: "A", app_metadata: {} } } });
   (supabase.auth.admin.signOut as jest.Mock).mockResolvedValue({ error: null });

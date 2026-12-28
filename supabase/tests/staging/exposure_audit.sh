@@ -19,7 +19,7 @@ $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T t
 [ -n "${KEEP:-}" ] || trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 db "create schema if not exists extensions; alter extension pgcrypto set schema extensions" >/dev/null
-for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql; do
+for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql supabase/migrations/017[0-9]_*.sql; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/ex.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/ex.err; exit 2; }
 done
 pass=0; fail=0; ok() { echo "PASS $1"; pass=$((pass+1)); }; no() { echo "FAIL $1"; fail=$((fail+1)); }
@@ -107,8 +107,12 @@ A=$(audit); d=$(row "$A" X5d); x6b=$(row "$A" X6b)
 SEEN=$(db "begin; set local role authenticated; select set_config('request.jwt.claim.sub', '$TU', true);
     select join_match('$TG');
     select name || '|' || deleted::text || '|' || length(body) from conversation_messages('$TG', null, null, 50) where profile_id = '$R3'; rollback" 2>&1 | grep -E '\|' | tail -1)
+# from stage s15 (0166 applied: the suite applies every 016x migration) the name is no longer shown: X6b reports 0 and
+# the joining tester reads no row naming the author; before s15, X6b counts it and the name is seen (the old exposure)
+if [ -e supabase/migrations/0166_chat_deleted_author.sql ]; then WANT6B="0 messages: deleted messages carry no author (0166); 1 deleted by REAL accounts in 1 games"; WANTSEEN=""
+else WANT6B="1 messages in 1 games"; WANTSEEN="Third Real|true|0"; fi
 ! echo "$(row "$A" "X5 REAL")" | grep -q cccccccc && echo "$d" | grep -q "${TG:0:8} at .*REAL players: none, REAL messages: 0 live / 1 deleted (by cccccccc)" \
-  && [ "${x6b#*|}" = "1 messages in 1 games" ] && [ "$SEEN" = "Third Real|true|0" ] && ! echo "$A" | grep -q -e "Third Real" -e "hello from" \
-  && ok "E6b after delete + leave: not in X5, text gone, X6b counts the name still shown on 'Message deleted' (seen: name, deleted, empty body)" \
+  && [ "${x6b#*|}" = "$WANT6B" ] && [ "$SEEN" = "$WANTSEEN" ] && ! echo "$A" | grep -q -e "Third Real" -e "hello from" \
+  && ok "E6b after delete + leave: not in X5, text gone; X6b and what a joining tester sees match the stage (seen: [$SEEN])" \
   || no "E6b X5d [$d] X6b [$x6b] seen [$SEEN]"
 echo "exposure audit: $pass passed, $fail failed"; [ $fail = 0 ]

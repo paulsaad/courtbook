@@ -399,7 +399,7 @@ export function ClubCard({ club, date, sport, cover, logo = null, userId = null,
       {/* the heart sits beside the card's button, not inside it: VoiceOver reads a button as one element */}
       <View style={styles.cardTopRow}>
       <Pressable accessibilityRole="button" accessibilityLabel={[club.name, dist?.a11y, club.town, courts, from !== null ? `from ${from} dollars an hour` : null].filter(Boolean).join(", ")} onPress={() => go()} style={[styles.cardTop, { flex: 1 }]}>
-        <ClubThumb name={club.name} cover={cover} logo={logo} size={64} />
+        <ClubThumb name={club.name} cover={cover} logo={logo} size={56} />
         <View style={{ flex: 1, minWidth: 0 }} testID="club-name-column" onLayout={(e) => setColumnWidth(Math.round(e.nativeEvent.layout.width))}>
           <View testID="club-name-row" style={stacked ? styles.nameStacked : styles.nameRow}>
             {/* No line limit: at the largest text sizes the full name wraps rather than being cut (F1). */}
@@ -451,7 +451,7 @@ const styles = StyleSheet.create({
   clear: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
   summary: { paddingHorizontal: 20, paddingTop: space.lg, gap: 4 },
   list: { padding: 20, paddingTop: space.md, gap: 10 },
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14, ...elevation.card },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 12, ...elevation.card },   // Paul 26 Dec: slightly more compact (56 thumb, 12 padding)
   cardTop: { flexDirection: "row", gap: 12 },
   nameRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 },
   nameStacked: { gap: 2 },
@@ -459,7 +459,7 @@ const styles = StyleSheet.create({
   from: { fontFamily: font.regular, fontSize: 13, color: color.muted },
   price: { fontFamily: font.score, fontSize: 20, color: color.ink },
   demo: { fontFamily: font.semibold, fontSize: 13, color: color.warnInk, marginTop: 2 },
-  times: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12, alignItems: "center" },
+  times: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10, alignItems: "center" },
   time: { minHeight: 44, minWidth: 64, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1.5, borderColor: color.cedar, alignItems: "center", justifyContent: "center" },
   timeText: { fontFamily: font.score, fontSize: 18, color: color.cedarDeep },
   pointsError: { flexDirection: "row", alignItems: "center", gap: 8 },

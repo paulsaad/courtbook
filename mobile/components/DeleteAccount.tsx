@@ -20,7 +20,6 @@ import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
 import { ACCOUNT_CHANGED, authConfirms, bearerRpc, CLOSE_MESSAGES, closedAlert, ownDeletion, phoneOf, sessionSnapshot, sessionUser, signOutAccount } from "../lib/accountClosing";
-import { deletionAuth } from "../lib/localSession";
 import { GRACE_MESSAGES, GRACE_UNKNOWN } from "../lib/deletionCode";
 import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
@@ -130,7 +129,7 @@ export function DeleteAccount() {
         if ("message" in sent) setProblem(sent.message); else { setCodeFor(sent.email); setCode(""); setCodeSent(true); }   // unchanged (E1)
         return;
       }
-      case "not_configured": await done(await closeMyAccount(rpc, deletionAuth, closing)); return;   // the existing flow
+      case "not_configured": await done(await closeMyAccount(rpc, supabase.auth, closing)); return;   // the existing flow
       case "account_mismatch": if (who) await clearClosing(who); setProblem(MISMATCH_TEXT); return;
       case "unknown": setProblem(UNKNOWN_TEXT); return;   // outcome unknown: the closing marker stays (gate 5)
       case "refused": if (who) await clearClosing(who); setProblem(o.message); return;
@@ -146,8 +145,8 @@ export function DeleteAccount() {
     if (o.kind === "closed") {
       setCodeStep(null);
       if (who && await forgetAccountOnPhone(who)) await clearClosing(who);
-      // 28 Dec: only this account's sign-in is removed from the phone (never the client library's unbound sign-out)
-      const phone = await signOutAccount(deletionAuth, who).catch(() => "unconfirmed" as const);
+      // 28 Dec (#517): the same bound sign-out as the other paths (was an unchecked local sign-out)
+      const phone = await signOutAccount(supabase.auth, who).catch(() => "unknown" as const);
       const m = closedAlert(phone, [o.handovers ? HANDOVER_TEXT : null, (o.appleLinked ?? appleLinked) && !o.appleRevoked ? REVOCATION_NOTE : null]);
       Alert.alert(m.title, m.body);
       return;
@@ -179,7 +178,7 @@ export function DeleteAccount() {
     if (who) await markClosing(who);   // gate 5: written before the close is sent; settled at the next start if the app dies
     const deps = appleOn ? nativeAppleDeletionDeps() : null;
     if (deps) await appleDone(await deleteWithApple(deps));
-    else await done(await closeMyAccount(rpc, deletionAuth, closing));
+    else await done(await closeMyAccount(rpc, supabase.auth, closing));
   });
   const confirmCode = async () => {
     if (!codeFor) return;
@@ -193,20 +192,20 @@ export function DeleteAccount() {
         if (!v.ok) setProblem(v.message);
         else await appleDone(await deleteWithFallback(deps, fallbackIntent, who));
       } else {
-        await done(await verifyAndClose(supabase.auth, rpc, deletionAuth, codeFor, code, closing));
+        await done(await verifyAndClose(supabase.auth, rpc, supabase.auth, codeFor, code, closing));
       }
     });
   };
   const confirmPassword = async () => {
     if (!codeFor || !password) return;
-    await step(async () => { if (who) await markClosing(who); await done(await passwordAndClose(supabase.auth, rpc, deletionAuth, codeFor, password, closing)); });
+    await step(async () => { if (who) await markClosing(who); await done(await passwordAndClose(supabase.auth, rpc, supabase.auth, codeFor, password, closing)); });
   };
   // the relay panel's choices: a sign-in code (the existing flow, which asks for one when needed), or the 24-hour request
   const tryCode = () => step(async () => {
     if (!(await sameAccount())) { setProblem(ACCOUNT_CHANGED); return; }
     setRelay(false);
     if (who) await markClosing(who);
-    await done(await closeMyAccount(rpc, deletionAuth, closing));
+    await done(await closeMyAccount(rpc, supabase.auth, closing));
   });
   const graceRequest = () => step(async () => {
     let answer: { data: unknown; error: { message?: string } | null } | null;

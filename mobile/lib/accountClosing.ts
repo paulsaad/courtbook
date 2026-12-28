@@ -96,12 +96,7 @@ export async function sessionSnapshot(auth: Pick<SignOutAllAuth, "getSession">):
 }
 type SignOut = (opts: { scope: "global" | "local" }) => PromiseLike<{ error: unknown } | unknown>;
 /** getUser: the follow-up read after a lost answer trusts a null state only while Auth confirms the asking account (Main M5c, M3). */
-export type CloseAuth = SignOutAllAuth & {
-  getUser?: () => PromiseLike<{ data: { user: { id: string } | null }; error: unknown }>;
-  /** 28 Dec: remove this phone's stored session only while it is `subject`'s (lib/localSession.ts). Without it nothing
-   *  local is cleared (the outcome then says so). */
-  forgetLocal?: (subject: string) => Promise<OwnerRemovalResult>;
-};
+export type CloseAuth = SignOutAllAuth & { getUser?: () => PromiseLike<{ data: { user: { id: string } | null }; error: unknown }> };
 
 /**
  * Main M3 (27 Dec, identity; = website dev/117 11d186a8 ownDeletion / authConfirms / closeOutcome). After a lost or failed
@@ -151,47 +146,46 @@ export async function readSession(auth: Pick<SignOutAllAuth, "getSession">): Pro
 
 /**
  * What this phone shows after `subject`'s account was closed:
- *   done        — subject's sign-in is gone from this phone and no other account is signed in;
- *   elsewhere   — another account is signed in; nothing of it was touched (and nothing of subject's outcome is shown);
- *   kept        — the phone still holds subject's sign-in (its removal failed); subject is the one looking;
- *   unconfirmed — whose session is on this phone can't be read; nothing on the phone was cleared.
+ *   done      — subject's sign-in is gone from this phone (or there was none) and no other account is signed in;
+ *   elsewhere — another account is signed in; nothing of it was touched (and nothing of subject's outcome is shown);
+ *   kept      — the phone still holds subject's sign-in (the local sign-out failed); subject is the one looking;
+ *   unknown   — whose session is on this phone can't be read; no local sign-out was made.
  */
-export type SignOutOutcome = "done" | "elsewhere" | "kept" | "unconfirmed";
+export type SignOutOutcome = "done" | "elsewhere" | "kept" | "unknown";
 
 /**
- * Paul A2 (27 Dec night), corrected 28 Dec (Paul, before C2): the sign-out after a close acts only on the account that
- * was closed (`subject`).
- *  - The session is read once; only if it is subject's is ITS access token revoked on the server (global).
- *  - This phone's stored session is then removed by owner (auth.forgetLocal: removed only while it is subject's, in one
- *    step on the storage key). The client library's auth.signOut is never called here: it clears and revokes whatever
- *    session is stored at that moment, so an account that signed in just before would be signed out.
- *  - A session that can't be read ("unknown") authorizes nothing: nothing is revoked or cleared.
- *  - The outcome is read again afterwards and reported as it is, never assumed.
- * The closed account's own sessions are already locked out by the database (close_my_account), so leaving one on the
- * phone is safe; the screen then says so (kept / unconfirmed).
+ * Paul A2 (27 Dec night), corrected 28 Dec (Paul + Main, #517): the sign-out after a close acts only on the account that
+ * was closed (`subject`), from a three-way read (readSession: user / none / unknown — a failed read is never "none").
+ *  - revoke on the server only when the read is subject's, and only with subject's own access token (global);
+ *  - the local sign-out only when the read made directly before it is subject's. With no session there is nothing to
+ *    sign out, so it is not called (Paul, 28 Dec). An unknown read on either side → no local sign-out, "unknown";
+ *  - the outcome is read again afterwards and reported as it is (a failed local sign-out is "kept", never "done").
+ * Residual, accepted by Main (#517): the client library's local sign-out clears whatever session is stored when it runs
+ * and can't be told whose; so the last read is made directly before the call, and a switch in the moment between them
+ * can't be excluded. The closed account is locked out by the database (close_my_account) either way, and a cold start
+ * ends its session once the server says closed (session.tsx signOutIfClosed, bound read + stillCurrent).
  */
 export async function signOutAccount(auth: CloseAuth, subject: string | null): Promise<SignOutOutcome> {
-  if (!subject) return "unconfirmed";
+  if (!subject) return "unknown";
   const first = await readSession(auth);
-  if (first.kind === "unknown") return "unconfirmed";
-  if (first.kind === "user" && first.id !== subject) return "elsewhere";
-  if (first.kind === "user" && first.token) {
-    try { await auth.admin.signOut(first.token, "global"); } catch { /* the database lock-out still applies */ }
-  }
-  let removal: OwnerRemovalResult = "failed";
-  if (first.kind === "user" && auth.forgetLocal) {
-    try { removal = await auth.forgetLocal(subject); } catch { removal = "failed"; }
-  }
-  if (removal === "other") return "elsewhere";
+  if (first.kind === "unknown") return "unknown";
+  if (first.kind === "none") return "done";
+  if (first.id !== subject) return "elsewhere";
+  if (first.token) { try { await auth.admin.signOut(first.token, "global"); } catch { /* the database lock-out still applies */ } }
+  // the last read, directly before the local sign-out (no await in between but the call itself)
+  const last = await readSession(auth);
+  if (last.kind === "unknown") return "unknown";
+  if (last.kind === "none") return "done";
+  if (last.id !== subject) return "elsewhere";
+  try { await auth.signOut({ scope: "local" }); } catch { /* reported below from what the phone holds now */ }
   const after = await readSession(auth);
-  if (after.kind === "unknown") return "unconfirmed";
-  if (after.kind === "user") return after.id === subject ? "kept" : "elsewhere";
-  return "done";
+  if (after.kind === "unknown") return "unknown";
+  if (after.kind === "none") return "done";
+  return after.id === subject ? "kept" : "elsewhere";
 }
-type OwnerRemovalResult = "removed" | "absent" | "other" | "failed";
 async function signOutEverywhere(auth: CloseAuth, subject: string | null) { return signOutAccount(auth, subject); }
 const outcomeFields = (w: SignOutOutcome) =>
-  w === "elsewhere" ? { elsewhere: true as const } : w === "kept" || w === "unconfirmed" ? { phone: w } : {};
+  w === "elsewhere" ? { elsewhere: true as const } : w === "kept" || w === "unknown" ? { phone: w } : {};
 
 /** Paul A2: the signed-in account is no longer the one the screen was acting for; nothing was sent or changed. */
 export const ACCOUNT_CHANGED =
@@ -207,22 +201,23 @@ export const CLOSED_KEPT_TEXT =
 /** 28 Dec: neutral titles — when another account (or an unknown one) is signed in, "Your account is closed." is not
  *  said to it. */
 export const OTHER_ACCOUNT_TITLE = "A different account is signed in";
-export const PHONE_UNCONFIRMED_TITLE = "Check this phone";
-export const PHONE_UNCONFIRMED =
-  "We couldn't check which account is signed in on this phone, so nobody was signed out here. Close the app and open it again.";
+export const SESSION_UNKNOWN_TITLE = "Check this phone";
+/** Main 28 Dec (#517): the shared text, word for word (= website dev/117b 8022667e SESSION_UNKNOWN). */
+export const SESSION_UNKNOWN =
+  "We couldn't check which account is signed in here, so nobody was signed out and nothing else was changed. Open this page again.";
 /**
  * The message after a close, from what this phone shows now (signOutAccount). Account-specific notes (`notes`: the
  * hand-over, Apple's revocation) are shown only to the closed account itself (done / kept).
  */
 export function closedAlert(phone: SignOutOutcome, notes: (string | null | undefined)[] = []): { title: string; body: string } {
   if (phone === "elsewhere") return { title: OTHER_ACCOUNT_TITLE, body: CLOSED_ELSEWHERE };
-  if (phone === "unconfirmed") return { title: PHONE_UNCONFIRMED_TITLE, body: PHONE_UNCONFIRMED };
+  if (phone === "unknown") return { title: SESSION_UNKNOWN_TITLE, body: SESSION_UNKNOWN };
   return { title: CLOSED_TITLE, body: [phone === "kept" ? CLOSED_KEPT_TEXT : CLOSED_TEXT, ...notes].filter(Boolean).join("\n\n") };
 }
-export const phoneOf = (r: { elsewhere?: true; phone?: "kept" | "unconfirmed" }): SignOutOutcome =>
+export const phoneOf = (r: { elsewhere?: true; phone?: "kept" | "unknown" }): SignOutOutcome =>
   r.elsewhere ? "elsewhere" : r.phone ?? "done";
 
-export type CloseResult = { ok: true; handovers?: number; elsewhere?: true; phone?: "kept" | "unconfirmed" } | { ok: false; message: string; unknown?: true; changed?: true } | { ok: false; reauth: true };
+export type CloseResult = { ok: true; handovers?: number; elsewhere?: true; phone?: "kept" | "unknown" } | { ok: false; message: string; unknown?: true; changed?: true } | { ok: false; reauth: true };
 /** A7 (26 Dec): the close's answer and the follow-up read both failed, so the outcome is unknown. */
 export const CLOSE_UNKNOWN =
   "We couldn't confirm whether your account was closed. Check your connection, then open this page again. If it was closed, you'll be signed out and told so.";   // = src/lib/deletion/copy.ts (dev/117 01925b5c)

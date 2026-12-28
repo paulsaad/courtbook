@@ -8,7 +8,6 @@ import { serverVariant } from "./appIdentity";
 import type { Variant } from "./variant";
 import type { AppleDeletionDeps, Session } from "./appleDeletion";
 import { bearerRpc, ownDeletion, signOutAccount } from "./accountClosing";
-import { deletionAuth } from "./localSession";
 import { API_ORIGIN } from "./apiOrigins";
 
 /**
@@ -81,6 +80,6 @@ export function nativeAppleDeletionDeps(): AppleDeletionDeps | null {
     // follow-up 27 Nov (as accountClosing): signOut({ scope: "global" }) can report success without revoking anything,
     // so the revocation is confirmed by the server (revokeAllSessions); this phone is signed out in every case
     // Paul A2: only the deleted account is signed out (accountClosing.signOutAccount)
-    signOutEverywhere: (subject) => signOutAccount(deletionAuth, subject),
+    signOutEverywhere: (subject) => signOutAccount(supabase.auth, subject),
   };
 }
