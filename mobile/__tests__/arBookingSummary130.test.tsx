@@ -21,9 +21,9 @@ function inLanguage<T>(lang: "ar" | "en", load: () => T): T {
 describe("Arabic durations in words", () => {
   it.each([
     [60, "ساعة"], [90, "ساعة ونصف"], [120, "ساعتان"], [150, "ساعتان ونصف"], [180, "3 ساعات"], [210, "3 ساعات ونصف"],
-    [240, "4 ساعات"], [480, "8 ساعات"], [600, "10 ساعات"], [660, "11 ساعة"],
-    [75, "ساعة و15 دقيقة"], [105, "ساعة و45 دقيقة"], [135, "ساعتان و15 دقيقة"], [70, "ساعة و10 دقائق"],
-    [30, "30 دقيقة"], [45, "45 دقيقة"], [10, "10 دقائق"], [2, "دقيقتان"], [1, "دقيقة"],
+    [240, "4 ساعات"], [480, "8 ساعات"], [600, "10 ساعات"], [660, "11 ساعةً"], [1440, "24 ساعةً"],
+    [75, "ساعة و15 دقيقةً"], [105, "ساعة و45 دقيقةً"], [135, "ساعتان و15 دقيقةً"], [70, "ساعة و10 دقائق"],
+    [30, "30 دقيقةً"], [45, "45 دقيقةً"], [10, "10 دقائق"], [2, "دقيقتان"], [1, "دقيقة"],
   ])("%i minutes → %s", (m, want) => {
     const ar = inLanguage("ar", () => require("../lib/courts"));
     expect(ar.durationLabel(m)).toBe(want);
@@ -37,6 +37,43 @@ describe("Arabic durations in words", () => {
     const src = readFileSync(join(__dirname, "../app/desk/walk-in.tsx"), "utf8");
     expect(src).toContain("label={durationLabel(m)}");
     expect(src).not.toMatch(/"س"/);
+  });
+});
+
+/**
+ * aux/134 (Main's review of c706521a, 28 Dec): the table above asserted the function, but the screen draws it through
+ * Text → tr → agreeNumbers, which put the accusative on 11–99 ("30 دقيقةً") — so the function and the screen differed.
+ * The function now writes that form itself; this asserts what the SCREEN draws, for every duration the app offers
+ * (15-minute steps to 24 h): drawn = function, Paul's three labels exactly, and English untouched.
+ */
+describe("Arabic durations as the screen draws them (= the function)", () => {
+  async function drawnAll(lang: "ar" | "en", minutes: number[]): Promise<Array<[number, string, unknown]>> {
+    mockStore.set("matchslot.language.v1", lang);
+    const out: Array<[number, string, unknown]> = [];
+    await jest.isolateModulesAsync(async () => {
+      const { render, cleanup } = require("@testing-library/react-native/pure");
+      const R = require("react") as typeof React;
+      const { Text } = require("../components/Text");
+      const { durationLabel } = require("../lib/courts");
+      for (const m of minutes) {
+        const r = await render(R.createElement(Text, { testID: "t" }, durationLabel(m)));
+        out.push([m, durationLabel(m), r.getByTestId("t").props.children]);
+        await cleanup();
+      }
+    });
+    return out;
+  }
+  const every = Array.from({ length: 96 }, (_, i) => (i + 1) * 15).concat([1, 2, 5, 10, 70, 1500, 6000, 6060]);
+  it("Arabic: what is drawn is exactly the function's text, for every duration", async () => {
+    const rows = await drawnAll("ar", every);
+    const differ = rows.filter(([, f, d]) => f !== d).map(([m, f, d]) => `${m}: ${f} → ${String(d)}`);
+    expect(differ).toEqual([]);
+  });
+  it("Paul's labels on screen: ساعة، ساعة ونصف، ساعتان", async () => {
+    expect((await drawnAll("ar", [60, 90, 120])).map(([, , d]) => d)).toEqual(["ساعة", "ساعة ونصف", "ساعتان"]);
+  });
+  it("English on screen is unchanged", async () => {
+    expect((await drawnAll("en", [30, 60, 90, 120])).map(([, , d]) => d)).toEqual(["30 min", "1 h", "1 h 30", "2 h"]);
   });
 });
 

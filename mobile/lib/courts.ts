@@ -69,11 +69,18 @@ export function durationLabel(m: number): string {
  */
 export function arabicDuration(m: number): string {
   const h = Math.floor(m / 60), r = m % 60;
-  const count = (n: number, one: string, two: string, few: string) => (n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${one}`);
-  const hours = h === 0 ? "" : count(h, "ساعة", "ساعتان", "ساعات");
+  // 11–99 take the singular accusative (Paul's number rule of 23 Dec, lib/i18n/numbers.ts: "21 درساً"), written here
+  // so the label is the same before and after the screen's number agreement (Main's review of c706521a, 28 Dec)
+  const count = (n: number, one: string, two: string, few: string, acc: string) => {
+    if (n === 1) return one;
+    if (n === 2) return two;
+    const tail = n % 100;
+    return tail >= 3 && tail <= 10 ? `${n} ${few}` : tail >= 11 && tail <= 99 ? `${n} ${acc}` : `${n} ${one}`;
+  };
+  const hours = h === 0 ? "" : count(h, "ساعة", "ساعتان", "ساعات", "ساعةً");
   if (r === 0) return hours || "0 دقيقة";
   if (r === 30 && h > 0) return `${hours} ونصف`;
-  const minutes = count(r, "دقيقة", "دقيقتان", "دقائق");
+  const minutes = count(r, "دقيقة", "دقيقتان", "دقائق", "دقيقةً");
   return h === 0 ? minutes : `${hours} و${minutes}`;
 }
 
