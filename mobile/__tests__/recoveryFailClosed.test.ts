@@ -76,13 +76,16 @@ function world() {
     tick: (ms: number) => { clock += ms; }, setOnline: (v: boolean) => { online = v; }, setRead: (v: "ok" | "fail") => { bookingsRead = v; },
     signIn: (u: string | null) => { sessionUser = u; } };
 }
+/** 28 Dec (aux-129 generations): the first chunk / the marker of the committed value of a stored key */
+const active0 = (k: string) => { const h = mockKeystore.get(`${k}__h`); return h ? `${k}__${(JSON.parse(h) as { s: string }).s}0` : `${k}__0`; };
+const marker = (k: string) => `${k}__h`;
 const settle = async () => { for (let i = 0; i < 50; i++) await Promise.resolve(); };
 const KEY = storageKey(U).replace(/[^A-Za-z0-9._-]/g, "_");
 
 const damages: [string, () => void][] = [
-  ["a missing chunk", () => { mockKeystore.delete(`${KEY}__0`); }],
-  ["malformed JSON", () => { mockKeystore.set(`${KEY}__0`, "{\"v\":1,\"userId\":\"u1\",\"tok"); }],
-  ["a missing header (chunk count)", () => { mockKeystore.delete(`${KEY}__n`); }],
+  ["a missing chunk", () => { mockKeystore.delete(active0(KEY)); }],
+  ["malformed JSON", () => { mockKeystore.set(active0(KEY), "{\"v\":1,\"userId\":\"u1\",\"tok"); }],
+  ["a missing header (chunk count)", () => { mockKeystore.delete(marker(KEY)); }],
 ];
 
 describe("successor: damaged reservation recovery record → nothing new until checked", () => {
@@ -128,7 +131,7 @@ describe("successor: damaged reservation recovery record → nothing new until c
     const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle(); s1.dispose();
     const saved = new Map(mockKeystore);
-    mockKeystore.delete(`${KEY}__0`);
+    mockKeystore.delete(active0(KEY));
     const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();
     expect(s2.getState().damaged).toBe(true);
     for (const [k, v] of saved) mockKeystore.set(k, v);          // readable again (e.g. a transient keystore problem)
@@ -164,7 +167,7 @@ describe("successor: a storage READ EXCEPTION on the reservation record fails cl
     w.setLost(false);
     expect(await s2.submit(B, U)).toBe(want);
     expect(w.db.size).toBe(1);
-    expect(mockKeystore.has(`${KEY}__0`)).toBe(true);           // the record itself was not removed
+    expect(mockKeystore.has(active0(KEY))).toBe(true);           // the record itself was not removed
   });
 });
 
@@ -185,9 +188,9 @@ describe("successor: damaged unverified-booking record → the payment gate", ()
   });
 
   test.each([
-    ["a missing chunk", () => { mockKeystore.delete(`${UK}__0`); }],
-    ["malformed JSON", () => { mockKeystore.set(`${UK}__0`, "{\"v\":1,\"marks\":[{"); }],
-    ["a missing header", () => { mockKeystore.delete(`${UK}__n`); }],
+    ["a missing chunk", () => { mockKeystore.delete(active0(UK)); }],
+    ["malformed JSON", () => { mockKeystore.set(active0(UK), "{\"v\":1,\"marks\":[{"); }],
+    ["a missing header", () => { mockKeystore.delete(marker(UK)); }],
   ])("%s: get() throws, so the payment screen reads 'unreadable' and the gate stays CLOSED", async (_n, damage) => {
     const u = new UnverifiedBookings(ChunkedSecureStore);
     await u.mark(U, "bk-1", expect_);
@@ -207,9 +210,10 @@ describe("successor: damaged unverified-booking record → the payment gate", ()
   test("a damaged record is NOT overwritten by the next mark (earlier marks are not lost)", async () => {
     const u = new UnverifiedBookings(ChunkedSecureStore);
     await u.mark(U, "bk-1", expect_);
-    mockKeystore.set(`${UK}__0`, "{");
+    const first = active0(UK);
+    mockKeystore.set(first, "{");
     await expect(u.mark(U, "bk-2", expect_)).rejects.toThrow();
-    expect(mockKeystore.get(`${UK}__0`)).toBe("{");
+    expect(mockKeystore.get(first)).toBe("{");
   });
 
   test("marks written by candidate 8 itself still read (format unchanged)", async () => {
@@ -229,7 +233,7 @@ describe("successor: the check before unlocking a damaged record", () => {
   async function damagedStore(w: ReturnType<typeof world>) {
     const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle(); s1.dispose();
-    mockKeystore.delete(`${KEY}__0`);
+    mockKeystore.delete(active0(KEY));
     const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();
     expect(s2.getState().damaged).toBe(true);
     return s2;
@@ -318,7 +322,7 @@ describe("successor: the check before unlocking a damaged record", () => {
     const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle(); s1.dispose();
     const saved = new Map(mockKeystore);
-    mockKeystore.delete(`${KEY}__0`);
+    mockKeystore.delete(active0(KEY));
     const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();
     for (const [k, v] of saved) mockKeystore.set(k, v);
     s2.recheckIfWaiting(); await settle();
@@ -342,7 +346,7 @@ describe("successor: the check before unlocking a damaged record", () => {
     void s.setUser("u2");                                         // the switch happens while storage is held
     release();
     expect(await confirming).toBe(false);
-    expect(mockKeystore.has(`${KEY}__n`)).toBe(true);             // the damaged record is still there
+    expect(mockKeystore.has(marker(KEY))).toBe(true);             // the damaged record is still there
     await s.setUser(U); await settle();
     expect(s.getState().damaged).toBe(true);
   });
@@ -354,7 +358,7 @@ describe("successor: the check before unlocking a damaged record", () => {
     w.tick(REVIEW_FRESH_MS + 1);
     release();
     expect(await confirming).toBe(false);
-    expect(mockKeystore.has(`${KEY}__n`)).toBe(true);
+    expect(mockKeystore.has(marker(KEY))).toBe(true);
     expect(s.getState().damaged).toBe(true);
     expect(s.getState().damagedReview).toBeNull();
   });
@@ -364,13 +368,13 @@ describe("successor: the check before unlocking a damaged record", () => {
     const s1 = new TrackedStore(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle(); s1.dispose();
     const saved = new Map(mockKeystore);
-    mockKeystore.delete(`${KEY}__0`);
+    mockKeystore.delete(active0(KEY));
     const s = new TrackedStore(w.deps); await s.setUser(U); await settle();
     w.tick(SEND_WINDOW_MS + QUIET_MS);
     expect(await s.reviewDamaged(U)).toBe("ready");
     for (const [k, v] of saved) mockKeystore.set(k, v);
     expect(await s.acknowledgeDamaged(U)).toBe(false);
     expect(s.mine()?.token).toBe("tok-1");
-    expect(mockKeystore.has(`${KEY}__0`)).toBe(true);
+    expect(mockKeystore.has(active0(KEY))).toBe(true);
   });
 });

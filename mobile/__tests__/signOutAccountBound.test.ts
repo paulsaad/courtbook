@@ -132,9 +132,9 @@ describe("3. a switch immediately before the local removal (the stored session, 
     await ChunkedSecureStore.setItem(KEY, stored(A));
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const SecureStore = require("expo-secure-store") as typeof import("expo-secure-store");
-    const before = await SecureStore.getItemAsync(`${KEY}__0`);
+    const before = await SecureStore.getItemAsync(`${KEY}__a0`);            // A's committed generation (aux-129 layout)
     await ChunkedSecureStore.setItem(KEY, stored(B));                       // B signs in between the read and the removal
-    if (before && JSON.parse(before).user.id === A) { await SecureStore.deleteItemAsync(`${KEY}__n`); await SecureStore.deleteItemAsync(`${KEY}__0`); }
+    if (before && JSON.parse(before).user.id === A) await SecureStore.deleteItemAsync(`${KEY}__h`);   // the late removal's commit
     await expect(ownerNow()).resolves.toBeNull();                           // B is gone: the race the order prevents
   });
   it("an unreadable stored value is never removed (damaged / no owner)", async () => {

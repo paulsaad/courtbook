@@ -17,10 +17,6 @@ async function readCount(io: IO, key: string): Promise<number> {
   return Number.isInteger(n) && n >= 0 ? n : 0;
 }
 
-async function clearChunks(io: IO, key: string, upTo: number) {
-  for (let i = 0; i < upTo; i++) await io.del(`${key}__${i}`);
-  await io.del(`${key}__n`);
-}
 
 /** A stored value that is present but incomplete (a chunk or its count is missing or invalid). */
 export class DamagedValue extends Error {
@@ -105,9 +101,79 @@ function serial<T>(rawKey: string, op: (io: IO) => Promise<T>): Promise<T> {
 
 export type OwnerRemoval = "removed" | "absent" | "other" | "failed";
 
+/**
+ * 28 Dec (Paul, aux-129): generations with one commit marker, so a reader can never combine old and new chunks.
+ * Layout for a key K:
+ *   K__h            the head (commit marker): {"v":1,"s":"a"|"b","n":<chunks>,"l":<length>,"f":<fnv1a-32 hex>}
+ *   K__a0, K__a1…   generation slot "a";   K__b0, K__b1…   generation slot "b"
+ * A write goes to the slot the head does NOT name, then writes the head (one native write: the commit), then clears the
+ * other slot and any leftovers. Until the head is written, readers see the old value whole; after it, the new value
+ * whole. The committed slot's chunks are never written again while the head names them. Readers check the chunk count,
+ * the length and the checksum, so a damaged generation is never returned as a value.
+ * Earlier layout (K__n + K__0…): read only while no head exists; the first write commits a head and then removes it.
+ * A removal clears the earlier layout first and the head next, so an interrupted removal never brings an old value back.
+ */
+const headKey = (key: string) => `${key}__h`;
+const slotKey = (key: string, slot: "a" | "b", i: number) => `${key}__${slot}${i}`;
+type Head = { v: 1; s: "a" | "b"; n: number; l: number; f: string };
+function fnv1a(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, "0");
+}
+function parseHead(raw: string): Head | null {
+  try {
+    const h = JSON.parse(raw) as Partial<Head>;
+    if (h && h.v === 1 && (h.s === "a" || h.s === "b") && Number.isInteger(h.n) && (h.n as number) >= 1
+      && Number.isInteger(h.l) && (h.l as number) >= 0 && typeof h.f === "string" && /^[0-9a-f]{8}$/.test(h.f)) return h as Head;
+  } catch { /* falls through */ }
+  return null;
+}
+/** the committed value, or why it can't be read */
+async function readHeadValue(io: IO, key: string, head: Head): Promise<string | { damaged: string }> {
+  const parts: string[] = [];
+  for (let i = 0; i < head.n; i++) {
+    const part = await io.get(slotKey(key, head.s, i));
+    if (part == null) return { damaged: `chunk ${i + 1} of ${head.n} missing` };
+    parts.push(part);
+  }
+  const v = parts.join("");
+  if (v.length !== head.l || fnv1a(v) !== head.f) return { damaged: "chunks don't match the commit marker" };
+  return v;
+}
+/**
+ * Chunks are always written from 0 upwards and cleared from the top down, so whatever an interrupted write or clearing
+ * leaves behind is a run starting at `from` with no gap, which the next clearing finds by reading forward.
+ */
+async function clearFrom(io: IO, at: (i: number) => string, from: number) {
+  let end = from;
+  while ((await io.get(at(end))) != null) end++;
+  for (let i = end - 1; i >= from; i--) await io.del(at(i));
+}
+/** when the number of chunks is known (a marker or a count names it), clear them all even if one is already missing */
+async function clearKnown(io: IO, at: (i: number) => string, n: number) {
+  await clearFrom(io, at, n);                        // anything beyond, top down
+  for (let i = n - 1; i >= 0; i--) await io.del(at(i));
+}
+async function clearLegacy(io: IO, key: string) {
+  const raw = await io.get(`${key}__n`);
+  const n = raw == null ? NaN : Number(raw);
+  if (raw != null) await io.del(`${key}__n`);       // the count first: the earlier layout reads as absent from here on
+  if (Number.isInteger(n) && n > 0) await clearKnown(io, (i) => `${key}__${i}`, n);
+  else await clearFrom(io, (i) => `${key}__${i}`, 0);
+}
+
 const store = {
   async getItem(io: IO, rawKey: string): Promise<string | null> {
     const key = stripKey(rawKey);
+    const rawHead = await io.get(headKey(key));
+    if (rawHead != null) {
+      const head = parseHead(rawHead);
+      if (!head) return null;                                       // a damaged marker: the session reads as absent
+      const v = await readHeadValue(io, key, head);
+      return typeof v === "string" ? v : null;
+    }
+    // the earlier layout (before the first write in this format)
     const n = await readCount(io, key);
     if (n === 0) return null;
     const parts: string[] = [];
@@ -122,13 +188,24 @@ const store = {
   },
 
   /**
-   * For recovery records that must never be mistaken for "nothing stored" (a booking that may already exist): the same
-   * format as getItem, read strictly. null ONLY when neither the count nor the first chunk exists; a count without all
-   * its chunks, or chunks without a valid count, throws DamagedValue; a storage exception propagates. getItem (the
-   * sign-in session) is unchanged.
+   * For recovery records that must never be mistaken for "nothing stored" (a booking that may already exist): read
+   * strictly. null ONLY when nothing is stored (no marker and no earlier-layout count or first chunk); a damaged marker,
+   * a missing chunk, or chunks that don't match the marker throw DamagedValue; a storage exception propagates.
    */
   async getItemChecked(io: IO, rawKey: string): Promise<string | null> {
     const key = stripKey(rawKey);
+    const rawHead = await io.get(headKey(key));
+    if (rawHead != null) {
+      const head = parseHead(rawHead);
+      if (!head) throw new DamagedValue(rawKey, "invalid commit marker");
+      const v = await readHeadValue(io, key, head);
+      if (typeof v !== "string") throw new DamagedValue(rawKey, v.damaged);
+      return v;
+    }
+    // no marker but a generation's chunks: an uncommitted write or an interrupted removal. Not "nothing stored".
+    if ((await io.get(slotKey(key, "a", 0))) != null || (await io.get(slotKey(key, "b", 0))) != null) {
+      throw new DamagedValue(rawKey, "chunks without a commit marker");
+    }
     const head = await io.get(`${key}__n`);
     const first = await io.get(`${key}__0`);
     if (head == null) {                                                  // null on a device (undefined where the module is stubbed)
@@ -150,24 +227,44 @@ const store = {
 
   async setItem(io: IO, rawKey: string, value: string): Promise<void> {
     const key = stripKey(rawKey);
-    const previous = await readCount(io, key);
+    const rawHead = await io.get(headKey(key));
+    const current = rawHead != null ? parseHead(rawHead) : null;
+    const slot: "a" | "b" = current?.s === "a" ? "b" : "a";            // never the committed slot
+    const other: "a" | "b" = slot === "a" ? "b" : "a";
     const parts: string[] = [];
     for (let i = 0; i < value.length; i += CHUNK) parts.push(value.slice(i, i + CHUNK));
-    // Write the chunks first, then the count: a crash midway leaves the old
-    // count pointing at chunks that still exist, not at chunks that do not.
-    for (let i = 0; i < parts.length; i++) await io.set(`${key}__${i}`, parts[i]);
-    await io.set(`${key}__n`, String(parts.length));
-    for (let i = parts.length; i < previous; i++) await io.del(`${key}__${i}`);
+    if (parts.length === 0) parts.push("");
+    for (let i = 0; i < parts.length; i++) await io.set(slotKey(key, slot, i), parts[i]);
+    await clearFrom(io, (i) => slotKey(key, slot, i), parts.length);    // leftovers of an earlier interrupted write
+    // the commit: one native write
+    await io.set(headKey(key), JSON.stringify({ v: 1, s: slot, n: parts.length, l: value.length, f: fnv1a(value) } satisfies Head));
+    // after the commit: the previous generation and the earlier layout go
+    if (current && current.s === other) await clearKnown(io, (i) => slotKey(key, other, i), current.n);
+    else await clearFrom(io, (i) => slotKey(key, other, i), 0);
+    await clearLegacy(io, key);
   },
 
   async removeItem(io: IO, rawKey: string): Promise<void> {
     const key = stripKey(rawKey);
-    const n = await readCount(io, key);
-    await clearChunks(io, key, n);
-    // chunks left without a count (an interrupted write or removal) go too, so a removed value reads as absent
-    for (let i = n; (await io.get(`${key}__${i}`)) != null; i++) await io.del(`${key}__${i}`);
+    await clearLegacy(io, key);              // first, so that once the marker is gone nothing older can be read
+    const rawHead = await io.get(headKey(key));
+    const current = rawHead != null ? parseHead(rawHead) : null;
+    if (rawHead != null) await io.del(headKey(key));   // the removal's commit
+    for (const slot of ["a", "b"] as const) {
+      if (current && current.s === slot) await clearKnown(io, (i) => slotKey(key, slot, i), current.n);
+      else await clearFrom(io, (i) => slotKey(key, slot, i), 0);
+    }
   },
 };
+
+/** tests only: where the committed value of a key lives (to damage it on purpose) */
+export async function __layoutOf(rawKey: string, get: (k: string) => Promise<string | null> | string | null): Promise<{ head: string; chunks: string[] } | null> {
+  const key = stripKey(rawKey);
+  const raw = await get(headKey(key));
+  const head = raw != null ? parseHead(raw) : null;
+  if (!head) return null;
+  return { head: headKey(key), chunks: Array.from({ length: head.n }, (_, i) => slotKey(key, head.s, i)) };
+}
 
 export const ChunkedSecureStore = {
   getItem: (rawKey: string) => serial(rawKey, (io) => store.getItem(io, rawKey)),

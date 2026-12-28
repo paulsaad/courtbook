@@ -25,12 +25,12 @@ describe("ChunkedSecureStore", () => {
     await ChunkedSecureStore.setItem("k", "x".repeat(5000));
     await ChunkedSecureStore.setItem("k", "short");
     expect(await ChunkedSecureStore.getItem("k")).toBe("short");
-    expect([...mockStore.keys()].sort()).toEqual(["k__0", "k__n"]);
+    expect([...mockStore.keys()].sort()).toEqual(["k__b0", "k__h"]);   // aux-129: the second write is generation "b"
   });
 
   it("reads a torn value as absent, not as a truncated session", async () => {
     await ChunkedSecureStore.setItem("k", "y".repeat(4000));
-    mockStore.delete("k__1");
+    mockStore.delete("k__a1");   // aux-129 layout: generation "a"
     expect(await ChunkedSecureStore.getItem("k")).toBeNull();
   });
 
@@ -75,7 +75,7 @@ describe("ChunkedSecureStore", () => {
 
   it("session recovery after a torn write is unchanged: getItem still reads it as absent (signed out), never a fragment", async () => {
     await ChunkedSecureStore.setItem("sb-auth-token", "q".repeat(4000));
-    mockStore.delete("sb-auth-token__0");
+    mockStore.delete("sb-auth-token__a0");
     expect(await ChunkedSecureStore.getItem("sb-auth-token")).toBeNull();
     await ChunkedSecureStore.removeItem("sb-auth-token");
     expect(mockStore.size).toBe(0);
@@ -85,7 +85,7 @@ describe("ChunkedSecureStore", () => {
     expect(await ChunkedSecureStore.getItemChecked("k")).toBeNull();
     await ChunkedSecureStore.setItem("k", "w".repeat(4000));
     expect(await ChunkedSecureStore.getItemChecked("k")).toBe("w".repeat(4000));
-    mockStore.delete("k__2");
+    mockStore.delete("k__a2");
     await expect(ChunkedSecureStore.getItemChecked("k")).rejects.toMatchObject({ name: "DamagedValue" });
     mockStore.clear(); mockStore.set("k__0", "x");
     await expect(ChunkedSecureStore.getItemChecked("k")).rejects.toMatchObject({ name: "DamagedValue" });
