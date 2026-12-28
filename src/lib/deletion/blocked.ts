@@ -11,17 +11,28 @@ export function isAccountClosed(err: unknown): boolean {
   return typeof err === "object" && err !== null && (err as { message?: unknown }).message === "account_closed";
 }
 
+/** The account a request was made as: the `sub` of its own bearer token. Not verified, and used only to compare. */
+function accountOf(input: Parameters<typeof fetch>[0], init: Parameters<typeof fetch>[1]): string | null {
+  try {
+    const h = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get("authorization") ?? "";
+    const part = h.replace(/^Bearer /i, "").split(".")[1];
+    const sub = (JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))) as { sub?: unknown }).sub;
+    return typeof sub === "string" && sub ? sub : null;
+  } catch { return null; }
+}
+
 /**
  * A fetch for the browser's Supabase client: when the Data API answers a call with the gate's refusal, `onClosed` runs
- * (once per answer). The answer itself is returned unchanged, so the calling code still sees its error.
+ * (once per answer) with the account the refused call was made as. The answer itself is returned unchanged, so the
+ * calling code still sees its error.
  */
-export function closedAwareFetch(base: typeof fetch, onClosed: () => void): typeof fetch {
+export function closedAwareFetch(base: typeof fetch, onClosed: (account: string | null) => void): typeof fetch {
   return async (input, init) => {
     const res = await base(input, init);
     if (res.status === 403) {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (/\/(rest|graphql)\/v1(\/|\?|$)/.test(url)) {
-        try { if (isAccountClosed(JSON.parse(await res.clone().text()))) onClosed(); } catch { /* not the gate's answer */ }
+        try { if (isAccountClosed(JSON.parse(await res.clone().text()))) onClosed(accountOf(input, init)); } catch { /* not the gate's answer */ }
       }
     }
     return res;

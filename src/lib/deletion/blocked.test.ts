@@ -22,6 +22,16 @@ describe("draft 128 on the website: the gate's refusal", () => {
     await closedAwareFetch(async () => answer(403, GATE), on)(new URL("https://p.supabase.co/graphql/v1"));
     expect(on).toHaveBeenCalledTimes(2);
   });
+  it("says which account the refused call was made as (its own token), whatever form the headers take", async () => {
+    const tok = (sub: unknown) => `h.${btoa(JSON.stringify({ sub, n: "é?>" .slice(1) })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.s`;
+    const on = vi.fn(), f = closedAwareFetch(async () => answer(403, GATE), on), u = "https://p.supabase.co/rest/v1/x";
+    await f(u, { headers: { Authorization: `Bearer ${tok("acct-a")}` } });
+    await f(u, { headers: new Headers({ authorization: `Bearer ${tok("acct-b")}` }) });
+    await f(new Request(u, { headers: { authorization: `Bearer ${tok("acct-c")}` } }));
+    await f(u, { headers: { authorization: "Bearer anon" } });
+    await f(u);
+    expect(on.mock.calls.map((c) => c[0])).toEqual(["acct-a", "acct-b", "acct-c", null, null]);
+  });
   it("never for another 403, another status, a body that is not JSON, or a URL that is not the Data API", async () => {
     const on = vi.fn();
     await closedAwareFetch(async () => answer(403, { code: "42501", message: "permission denied" }), on)("https://p.supabase.co/rest/v1/x");

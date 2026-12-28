@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { LoadError } from "@/lib/load";
 import DeleteAccount from "@/app/profile/DeleteAccount";
+import PendingSignOut from "./PendingSignOut";
 import { PENDING_TITLE, PENDING_TEXT } from "@/lib/deletion/copy";
 
 export const metadata = { title: "Your account's deletion · MatchSlot" };
@@ -25,7 +26,8 @@ export default async function AccountPending() {
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-4 p-5 pt-16">
       <h1 className="text-[28px] font-extrabold tracking-tight">{PENDING_TITLE}</h1>
       <p className="text-sm">{PENDING_TEXT}</p>
-      <DeleteAccount keptHref="/profile" />
+      <DeleteAccount keptHref="/profile" account={user.id} />
+      <PendingSignOut account={user.id} />
     </main>
   );
 }

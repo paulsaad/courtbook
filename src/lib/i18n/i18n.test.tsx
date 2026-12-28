@@ -96,7 +96,7 @@ describe("shared catalogue", () => {
   it("every entry keeps its {gaps}; no Latin words left in an Arabic text except brand and service names", () => {
     for (const [en, a] of Object.entries(web)) {
       expect((a.match(/\{\d+\}/g) ?? []).sort()).toEqual((en.match(/\{\d+\}/g) ?? []).sort());
-      expect(a.replace(/MatchSlot|Google Maps|Google|WhatsApp|Instagram|CSV|Enter|English|\/bookings\/|\{\d+\}/g, "")).not.toMatch(/[A-Za-z]{3,}/);
+      expect(a.replace(/MatchSlot|Apple|Google Maps|Google|WhatsApp|Instagram|CSV|Enter|English|\/bookings\/|\{\d+\}/g, "")).not.toMatch(/[A-Za-z]{3,}/);
     }
   });
   it("the page is translated in place: text and labels, gaps filled, user content (translate=no) and form values untouched", () => {

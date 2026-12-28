@@ -35,6 +35,13 @@ grant anon, authenticated, service_role to authenticator;
 -- authenticator is only created here, after run.sh applied 0124, so the same grant is made here
 do \$\$ begin if exists (select 1 from pg_roles where rolname = 'push_sender') then execute 'grant push_sender to authenticator'; end if; end \$\$;
 SQL
+# 0175 (closed accounts): its gate is registered per database, which a template copy does not carry. Registered here as the
+# migration does it on Supabase, so every API suite runs with the gate live once the stage has it.
+# API_UNDO_0175=1: the same database with 0175 undone, to compare a journey with and without the gate.
+[ "${API_UNDO_0175:-}" = 1 ] && { $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0175_down.sql >/dev/null 2>&1 || { echo "0175 undo failed"; exit 2; }; }
+if [ "${API_UNDO_0175:-}" != 1 ] && [ "$($PSQL -At -d $DB -c "select to_regprocedure('private.request_gate()') is not null")" = t ]; then
+  $PSQL -q -d $DB -c "alter role authenticator in database $DB set pgrst.db_pre_request = 'private.request_gate'" >/dev/null; echo "API_GATE=on"
+fi
 mkdir -p /tmp/courtbook-api
 cat > /tmp/courtbook-api/pgrst.conf <<CONF
 db-uri = "postgres://authenticator:$PASS@127.0.0.1:5432/$DB"
