@@ -22,10 +22,13 @@ const CEDARS = "c9000000-0000-4000-8000-0000000c0001", TRIPOLI = "c9000000-0000-
 const OWNER = PEOPLE.owner, MANAGER = PEOPLE.manager, RECEPTION = U(3), RECEPTION2 = U(4), ADMIN = PEOPLE.admin, CO = U(8);
 const AUTH = {} as never;   // no session: the bound close refuses before sending (Paul A2)
 // Paul A2 (27 Dec night): the close is sent only for the signed-in account; model that account's session on this phone
-const authFor = (id: string) => ({
-  getSession: async () => ({ data: { session: { access_token: `t-${id}`, user: { id } } }, error: null }),
-  admin: { signOut: async () => ({ error: null }) }, signOut: async () => ({ error: null }),
-}) as never;
+const authFor = (id: string) => {
+  let gone = false;   // 28 Dec (#517): the local sign-out empties the session; signOutAccount reads it again after
+  return {
+    getSession: async () => ({ data: { session: gone ? null : { access_token: `t-${id}`, user: { id } } }, error: null }),
+    admin: { signOut: async () => ({ error: null }) }, signOut: async () => { gone = true; return { error: null }; },
+  } as never;
+};
 
 beforeAll(async () => {
   if (!TEMPLATE) return;

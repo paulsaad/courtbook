@@ -40,16 +40,16 @@ export type AppleDeletionDeps = {
   closedNow: (subject: string) => Promise<boolean | null>;
   /** Sign the app out everywhere (as after any deletion). */
   /** Paul A2: sign out only `subject` (the account being deleted); another account signed in meanwhile is untouched. */
-  /** accountClosing.signOutAccount: "done" | "elsewhere" | "kept" | "unconfirmed" (anything else counts as unconfirmed) */
+  /** accountClosing.signOutAccount: "done" | "elsewhere" | "kept" | "unknown" (anything else counts as unknown) */
   signOutEverywhere: (subject: string) => Promise<unknown>;
 };
 
-export type PhoneAfter = "elsewhere" | "kept" | "unconfirmed";
-/** 28 Dec: the sign-out's outcome as reported, never assumed; a failure or an unknown answer is "unconfirmed". */
+export type PhoneAfter = "elsewhere" | "kept" | "unknown";
+/** 28 Dec: the sign-out's outcome as reported, never assumed; a failure or an unrecognised answer is "unknown". */
 async function phoneAfter(d: AppleDeletionDeps, subject: string): Promise<PhoneAfter | null> {
   let w: unknown;
-  try { w = await d.signOutEverywhere(subject); } catch { return "unconfirmed"; }
-  return w === "done" ? null : w === "elsewhere" || w === "kept" ? w : "unconfirmed";
+  try { w = await d.signOutEverywhere(subject); } catch { return "unknown"; }
+  return w === "done" ? null : w === "elsewhere" || w === "kept" ? w : "unknown";
 }
 export type AppleDeletionOutcome =
   | { kind: "closed"; revocation: "done" | "failed" | "skipped"; handovers?: number; phone?: PhoneAfter }   // phone: what this phone shows now (absent = done)
