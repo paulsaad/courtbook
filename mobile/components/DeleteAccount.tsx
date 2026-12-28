@@ -23,6 +23,7 @@ import { ACCOUNT_CHANGED, authConfirms, bearerRpc, CLOSE_MESSAGES, closedAlert, 
 import { GRACE_MESSAGES, GRACE_UNKNOWN } from "../lib/deletionCode";
 import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
+import { noteAccountClosed } from "../lib/accountClosedSignal";
 import { DeletionCodeStep } from "./DeletionCodeStep";
 
 /**
@@ -223,11 +224,12 @@ export function DeleteAccount() {
       // Main M3 (27 Dec): only a read made as the asking account (before and after) counts; "nothing" also needs Auth's
       // confirmation of that same account
       const r = await ownDeletion(rpc, supabase.auth, closing);
-      if (r.ok && r.data?.status === "requested") { setRelay(false); setGraceAsk(false); setRequestedHere(true); setMine(r.data); return; }
+      if (r.ok && r.data?.status === "requested") { setRelay(false); setGraceAsk(false); setRequestedHere(true); setMine(r.data); if (closing) noteAccountClosed(closing); return; }
       if (r.ok && r.data === null && closing && (await authConfirms(supabase.auth, closing))) { setProblem(CLOSE_FAILED); return; }   // nothing was changed
       setProblem(GRACE_UNKNOWN); return;   // can't tell: say so, and how to check
     }
     setRelay(false); setGraceAsk(false); setRequestedHere(true);
+    if (closing) noteAccountClosed(closing);   // the pending-deletion screen reads the state and takes over (lib/deletionGate)
     const d = (data ?? {}) as { status?: string; requested_at?: string };
     setMine({ status: d.status ?? "requested", requested_at: d.requested_at });
   });
