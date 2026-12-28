@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { report } from "@/lib/report";
+import { accountOpen } from "@/lib/supabase/accountOpen";
 
 /**
  * The only writer to the club-media bucket, and the only caller of the functions that publish an
@@ -81,6 +82,7 @@ async function editorOf(clubId: string) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: NextResponse.json({ error: "Sign in first." }, { status: 401 }) };
+  if ((await accountOpen(user.id)) !== "open") return { error: NextResponse.json({ error: "account_closed" }, { status: 403 }) };   // 28 Dec
   const { error } = await supabase.rpc("assert_club_editor", { p_club: clubId });
   if (error) {
     // Only a `raise` from the function itself means this person is not staff of this club. Anything

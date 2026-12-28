@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { accountOpen } from "./accountOpen";
 
 /**
  * The signed-in player behind an app request (M12.4). The app sends its Supabase access token in
@@ -24,7 +25,10 @@ export function bearerToken(header: string | null): string | null {
   return m && JWT.test(m[1]) ? m[1] : null;
 }
 
-export async function playerFromBearer(request: Request): Promise<BearerPlayer | null> {
+/** 28 Dec: the account must also be OPEN in the database (accountOpen: no deletion record in an open state), not
+ *  only accepted by Auth. `deletionFlow`: only the account-deletion routes themselves (Apple revocation), which a
+ *  closing account must still reach — the database's allowlist counterpart. */
+export async function playerFromBearer(request: Request, opts: { deletionFlow?: true } = {}): Promise<BearerPlayer | null> {
   const token = bearerToken(request.headers.get("authorization"));
   if (!token) return null;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -33,5 +37,6 @@ export async function playerFromBearer(request: Request): Promise<BearerPlayer |
   let user;
   try { ({ data: { user } } = await player.auth.getUser(token)); } catch { return null; }
   if (!user?.id) return null;
+  if (!opts.deletionFlow && (await accountOpen(user.id)) !== "open") return null;   // closed, requested or unknown
   return { userId: user.id, player };
 }
