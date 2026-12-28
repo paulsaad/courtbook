@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, SESSION_UNKNOWN, NO_OWN_SESSION, CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
+import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, SESSION_UNKNOWN, SIGNOUT_FAILED, NO_OWN_SESSION, CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
 import { isAppleRelay } from "@/lib/deletion/appleRelay";
 
 /**
@@ -48,11 +48,14 @@ const GRACE_MESSAGES: Record<string, string> = {
  * 0112: an account that used Sign in with Apple is shown how to remove MatchSlot from the Apple ID unless the server
  * confirmed the revocation (`appleRevoked`). Unknown (an error, or an already-closed account) counts as unconfirmed.
  */
-async function usedApple(supabase: ReturnType<typeof createClient>): Promise<boolean> {
+/** Whether `subject` signed in with Apple, asked with subject's own token (28 Dec: never another account's identities).
+ *  null: unknown (the caller then can't vouch for the account; it does not sign out). */
+async function usedApple(supabase: ReturnType<typeof createClient>, subject: string, token: string): Promise<boolean | null> {
   try {
-    const { data } = await supabase.auth.getUser();
+    const { data, error } = await supabase.auth.getUser(token);
+    if (error || data.user?.id !== subject) return null;
     return (data.user?.identities ?? []).some((i) => i.provider === "apple");
-  } catch { return false; }
+  } catch { return null; }
 }
 
 /**
@@ -138,23 +141,37 @@ async function closeOutcome(supabase: Client, subject: string | null): Promise<O
   return (await authConfirms(supabase, subject!)) ? { kind: "not_closed" } : { kind: "unknown" };
 }
 
-/** Leaves for the closed page, signing THIS browser out, only while its session is still the closed account's (M2).
- *  Another account signed in meanwhile is not signed out and is not shown the closed account's outcome: false. */
-async function leave(supabase: ReturnType<typeof createClient>, subject: string | null, appleRevoked = false, handovers = 0): Promise<"left" | "changed" | "unknown"> {
-  // 28 Dec (Paul: an unknown session is never "no session"): sign out only when a read just now shows THIS account.
-  // No subject or an unreadable session: "unknown"; another account: "changed". Nothing is signed out in either case.
-  if (!subject) return "unknown";
+type Left = "left" | "changed" | "unknown" | "signout_failed";
+/** What this browser holds now, measured against the closed account: ok (still subject's), changed, or unknown. */
+async function stillSubject(supabase: Client, subject: string): Promise<"ok" | "changed" | "unknown"> {
   const now = await sessionRead(supabase);
-  if (now.kind !== "user") return "unknown";   // unreadable, or no session left here: nobody to sign out, nothing shown
-  if (now.id !== subject) return "changed";
-  const apple = !appleRevoked && (await usedApple(supabase));
+  return now.kind !== "user" ? "unknown" : now.id === subject ? "ok" : "changed";
+}
+/** Leaves for the closed page, signing THIS browser out, only while its session is still the closed account's (M2).
+ *  28 Dec (Paul): an unknown session is never "no session"; the account is checked again IMMEDIATELY before the sign-out
+ *  (nothing awaited in between), after the Apple check; and the closed page is shown only once the sign-out is confirmed. */
+async function leave(supabase: ReturnType<typeof createClient>, subject: string | null, appleRevoked = false, handovers = 0): Promise<Left> {
+  if (!subject) return "unknown";
+  const b = await boundTo(supabase, subject);           // the closed account's session and token, or nothing
+  if (!b) { const s = await stillSubject(supabase, subject); return s === "changed" ? "changed" : "unknown"; }
+  let apple = false;
+  if (!appleRevoked) {
+    const a = await usedApple(supabase, subject, b.token);   // asked as subject, with subject's token
+    apple = a === true;                                   // unknown (e.g. the close already revoked the token): as before, not shown
+  }
   const q = [apple ? "apple=1" : "", handovers > 0 ? "handover=1" : ""].filter(Boolean).join("&");
-  try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the server already signed this session out */ }
+  // the final check, directly before the sign-out: a switch during the Apple check is caught here
+  const last = await stillSubject(supabase, subject);
+  if (last !== "ok") return last;
+  let failed = false;
+  try { const r = await supabase.auth.signOut({ scope: "local" }); failed = !!r?.error; } catch { failed = true; }
+  // success only when the browser now holds no session at all
+  if (failed || (await sessionRead(supabase)).kind !== "none") return "signout_failed";
   // a full page load, not router.push: nothing the browser held for this person survives into the next page
   window.location.assign(q ? `/account-closed?${q}` : "/account-closed");
   return "left";
 }
-const afterLeave = (r: "left" | "changed" | "unknown") => (r === "changed" ? ACCOUNT_CHANGED_AFTER : r === "unknown" ? SESSION_UNKNOWN : null);
+const afterLeave = (r: Left) => (r === "changed" ? ACCOUNT_CHANGED_AFTER : r === "unknown" ? SESSION_UNKNOWN : r === "signout_failed" ? SIGNOUT_FAILED : null);
 
 export default function DeleteAccount() {
   const supabase = createClient();

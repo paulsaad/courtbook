@@ -2,11 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, SESSION_UNKNOWN, NO_OWN_SESSION, GRACE_CONFIRM_BUTTON, APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
+import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, SESSION_UNKNOWN, SIGNOUT_FAILED, NO_OWN_SESSION, GRACE_CONFIRM_BUTTON, APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
 
 let state: unknown = null;
 let stateError: unknown = null;
-const signOut = vi.fn(async () => ({ error: null }));
+// a local sign-out clears this browser's stored session, as supabase-js does (28 Dec: the page checks that it did)
+const signOut = vi.fn(async () => { sessionId = null; return { error: null as unknown }; });
 const signInWithOtp = vi.fn(async () => ({ error: null }));
 const verifyOtp = vi.fn(async () => ({ error: null as unknown }));
 let identities: { provider: string }[] = [];
@@ -365,6 +366,62 @@ describe("28 Dec (Paul): an unreadable session is never 'no session'", () => {
     fireEvent.click(await screen.findByRole("button", { name: GRACE_CONFIRM_BUTTON }));
     expect((await screen.findByRole("alert")).textContent).toBe(SESSION_UNKNOWN);
     expect(rpc).not.toHaveBeenCalledWith("request_account_deletion", expect.anything(), expect.anything());
+  });
+});
+
+describe("28 Dec (Paul): the final check sits directly before the sign-out; a failed sign-out never claims success", () => {
+  afterEach(() => { getSession.mockReset(); getSession.mockImplementation(async () => ({ data: { session: sessionId ? { user: { id: sessionId }, access_token: `tok-${sessionId}` } : null } })); });
+  it("another account signs in DURING the Apple check: B is not signed out, not sent to the closed page, neutral text", async () => {
+    identities = [{ provider: "apple" }];
+    await openConfirm();
+    getUser.mockImplementation(async () => { sessionId = "acct-b"; return { data: { user: { id: "acct-a", email: "player@example.com", identities } } }; });
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ closed: true, appleRevoked: false }), { status: 200 }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(ACCOUNT_CHANGED_AFTER);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("the session becomes unreadable during the Apple check: nobody signed out, SESSION_UNKNOWN", async () => {
+    identities = [{ provider: "apple" }];
+    await openConfirm();
+    getUser.mockImplementation(async () => {
+      getSession.mockImplementation(async () => { throw new Error("storage unavailable"); });
+      return { data: { user: { id: "acct-a", email: "player@example.com", identities } } };
+    });
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ closed: true, appleRevoked: false }), { status: 200 }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSION_UNKNOWN);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("the Apple check is asked with the closed account's own token", async () => {
+    identities = [{ provider: "apple" }];
+    await openConfirm();
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ closed: true, appleRevoked: false }), { status: 200 }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/account-closed?apple=1"));
+    expect(getUser).toHaveBeenCalledWith("tok-acct-a");
+  });
+  it("the sign-out answers with an error: no closed page, says the sign-out didn't finish", async () => {
+    signOut.mockImplementationOnce(async () => ({ error: { message: "storage" } }));
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(SIGNOUT_FAILED);
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("the sign-out throws: no closed page, says the sign-out didn't finish", async () => {
+    signOut.mockImplementationOnce(async () => { throw new Error("storage"); });
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(SIGNOUT_FAILED);
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("the sign-out reports success but the session is still here: not claimed as done", async () => {
+    signOut.mockImplementationOnce(async () => ({ error: null }));   // returns, but the stored session stays
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(SIGNOUT_FAILED);
+    expect(assign).not.toHaveBeenCalled();
   });
 });
 
