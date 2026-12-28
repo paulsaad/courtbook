@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 async function pressDelete() {
   const seen: string[] = [];
-  jest.spyOn(Alert, "alert").mockImplementation((t: string, _b?: string, buttons?: any[]) => { seen.push(t); buttons?.find((b) => b.style === "destructive")?.onPress?.(); });
+  jest.spyOn(Alert, "alert").mockImplementation((t, _b, buttons) => { seen.push(String(t)); (buttons as any[] | undefined)?.find((b) => b.style === "destructive")?.onPress?.(); });
   await render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DeletionGate><Text testID="app">app</Text></DeletionGate></QueryClientProvider>);
   await fireEvent.press(await screen.findByTestId("delete-account-request"));
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
