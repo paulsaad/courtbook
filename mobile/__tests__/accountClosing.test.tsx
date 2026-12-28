@@ -3,6 +3,7 @@
  * (components/DeleteAccount.tsx), the wording kept identical to the website's, and the contract with the migration.
  */
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.requireActual("./fixtures/builderRpc").builderRpc(), auth: { signOut: jest.fn(), getSession: jest.fn(), admin: { signOut: jest.fn() } } } }));
+jest.mock("../lib/localSession", () => jest.requireActual("./fixtures/localSession").localSessionMock());
 jest.mock("../lib/session", () => ({ ...jest.requireActual("../lib/session"), useSession: () => ({ status: "signed-in", session: { user: { id: "me", email: "me@example.com" } } }) }));
 
 declare const require: (m: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -57,14 +58,30 @@ describe("wording and contract", () => {
   });
 });
 
+/** 28 Dec: a session sequence plus the owner-bound local removal over it (removal reads the session as stored then) */
+function storedSeq<A extends { getSession: jest.Mock | ((...x: never[]) => unknown); forgetLocal: unknown }>(a: A, next: () => Promise<{ data: { session: { user: { id: string } } | null } }>): A {
+  let gone = false;
+  (a as { getSession: unknown }).getSession = jest.fn(async () => (gone ? { data: { session: null }, error: null } : next()));
+  (a as { forgetLocal: unknown }).forgetLocal = jest.fn(async (id: string) => {
+    const s = (await next()).data.session;
+    if (!s) return "absent";
+    if (s.user.id !== id) return "other";
+    gone = true; return "removed";
+  });
+  return a;
+}
+
 /** this phone's auth: a session, the confirmed revocation (admin.signOut(jwt, "global")), and the local sign-out */
 function phoneAuth(logoutError: { name?: string; code?: string; status?: number } | null = null,
   user: () => Promise<{ data: { user: { id: string } | null }; error: unknown }> = async () => ({ data: { user: { id: "me" } }, error: null })) {
+  // 28 Dec: this phone's stored session, modelled; the local removal is by owner (forgetLocal), never auth.signOut
+  let current: { access_token: string; user: { id: string } } | null = { access_token: "this-phone", user: { id: "me" } };
   return {
     getUser: jest.fn(user),
-    getSession: jest.fn(async () => ({ data: { session: { access_token: "this-phone", user: { id: "me" } } }, error: null })),
+    getSession: jest.fn(async () => ({ data: { session: current }, error: null })),
     admin: { signOut: jest.fn(async () => ({ error: logoutError })) },
     signOut: jest.fn(async () => ({ error: null })),
+    forgetLocal: jest.fn(async (id: string) => (current === null ? "absent" as const : current.user.id === id ? ((current = null), "removed" as const) : "other" as const)),
   };
 }
 
@@ -75,7 +92,7 @@ describe("closeMyAccount", () => {
     await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: true });
     expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" }, "this-phone");
     expect(auth.admin.signOut).toHaveBeenCalledWith("this-phone", "global");
-    expect(auth.signOut.mock.calls).toEqual([[{ scope: "local" }]]);
+    expect(auth.forgetLocal.mock.calls).toEqual([["me"]]); expect(auth.signOut).not.toHaveBeenCalled();
     expect(rpc.mock.invocationCallOrder[0]).toBeLessThan(auth.admin.signOut.mock.invocationCallOrder[0]);
   });
   // follow-up 27 Nov: the old call, signOut({ scope: "global" }), reported success on 401/403/404 without revoking
@@ -83,19 +100,19 @@ describe("closeMyAccount", () => {
     it(`revocation not confirmed (${e.name} ${e.status}): still closed, and this phone is signed out anyway`, async () => {
       const auth = phoneAuth(e);
       await expect(closeMyAccount(async () => ok(), auth)).resolves.toEqual({ ok: true });
-      expect(auth.signOut.mock.calls).toEqual([[{ scope: "local" }]]);
+      expect(auth.forgetLocal.mock.calls).toEqual([["me"]]); expect(auth.signOut).not.toHaveBeenCalled();
     });
   }
   it("this phone's session already ended on the server: still closed; this phone signed out", async () => {
     const auth = phoneAuth({ name: "AuthSessionMissingError", status: 404 });
     await expect(closeMyAccount(async () => ok(), auth)).resolves.toEqual({ ok: true });
-    expect(auth.signOut.mock.calls).toEqual([[{ scope: "local" }]]);
+    expect(auth.forgetLocal.mock.calls).toEqual([["me"]]); expect(auth.signOut).not.toHaveBeenCalled();
   });
   it("never the old unconfirmed global call", async () => {
     const auth = phoneAuth();
     await closeMyAccount(async () => ok(), auth);
     expect(auth.signOut).not.toHaveBeenCalledWith({ scope: "global" });
-    expect(auth.signOut.mock.calls.flat()).toEqual([{ scope: "local" }]);
+    expect(auth.signOut).not.toHaveBeenCalled(); expect(auth.forgetLocal.mock.calls).toEqual([["me"]]);
   });
   it("staff and admin are refused with the reason; not signed out", async () => {
     const auth = phoneAuth();
@@ -109,7 +126,7 @@ describe("closeMyAccount", () => {
     const auth = phoneAuth();
     await expect(closeMyAccount(rpc, auth)).resolves.toEqual({ ok: true });
     expect(auth.admin.signOut).toHaveBeenCalledWith("this-phone", "global");
-    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(auth.forgetLocal).toHaveBeenCalledWith("me"); expect(auth.signOut).not.toHaveBeenCalled();
   });
   it("an error with nothing closed: 'nothing was changed', still signed in", async () => {
     const rpc = jest.fn(async (fn: string) => (fn === "close_my_account" ? err("Network request failed") : ok(null)));
@@ -336,7 +353,8 @@ describe("the Delete account card", () => {
     expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" });
     expect(jest.requireActual("./fixtures/builderRpc").bearers).toContain("this-phone");   // sent with this account's own token
     expect(logout).toHaveBeenCalledWith("this-phone", "global");
-    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(jest.requireActual("./fixtures/localSession").localSessionCalls).toContain("me");   // 28 Dec: bound local removal
+    expect(signOut).not.toHaveBeenCalled();
   });
   it("a refusal is shown on the card", async () => {
     rpc.mockImplementation(async (fn: string) => (fn === "my_account_deletion" ? ok(null) : err("staff_role")));
@@ -379,8 +397,7 @@ describe("closeMyAccount recovery is bound to the asking account", () => {
   const authAs = (sessions: Array<string | null>, confirmed: string | null = "me") => {
     const a = phoneAuth(null, user(confirmed));
     let i = 0;
-    a.getSession = jest.fn(async () => as(sessions[Math.min(i++, sessions.length - 1)])()) as typeof a.getSession;
-    return a;
+    return storedSeq(a, () => as(sessions[Math.min(i++, sessions.length - 1)])() as never);
   };
   it("lost answer, read as the asking account shows closed → closed, signed out", async () => {
     const auth = authAs(["me"]);
@@ -453,8 +470,7 @@ describe("closeMyAccount dispatch and sign-out are bound to the asking account",
   const authSeq = (sessions: Array<string | null>) => {
     const a = phoneAuth();
     let i = 0;
-    a.getSession = jest.fn(async () => as(sessions[Math.min(i++, sessions.length - 1)])) as typeof a.getSession;
-    return a;
+    return storedSeq(a, async () => as(sessions[Math.min(i++, sessions.length - 1)]) as never);
   };
   const okClose = () => jest.fn(async (fn: string, _a: Record<string, unknown>) => (fn === "close_my_account" ? ok({ closed: true, handovers: 0 }) : ok(null)));
   it("B signed in before dispatch → nothing sent, ACCOUNT_CHANGED", async () => {
@@ -473,7 +489,7 @@ describe("closeMyAccount dispatch and sign-out are bound to the asking account",
     const auth = authSeq(["me"]);
     await expect(closeMyAccount(okClose(), auth, "me")).resolves.toEqual({ ok: true });
     expect(auth.admin.signOut).toHaveBeenCalledWith("t-me", "global");
-    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(auth.forgetLocal).toHaveBeenCalledWith("me"); expect(auth.signOut).not.toHaveBeenCalled();
   });
   it("B signed in after the success answer → B untouched, 'elsewhere'", async () => {
     const auth = authSeq(["me", "B"]);
@@ -501,7 +517,8 @@ describe("closeMyAccount dispatch and sign-out are bound to the asking account",
   it("signOutAccount never touches another account; no subject → nothing", async () => {
     const auth = authSeq(["B"]);
     await expect(signOutAccount(auth, "me")).resolves.toBe("elsewhere");
-    await expect(signOutAccount(authSeq(["me"]), null)).resolves.toBe("elsewhere");
+    // 28 Dec: no subject says nothing about whose session this is → nothing is touched, and the outcome is neutral
+    await expect(signOutAccount(authSeq(["me"]), null)).resolves.toBe("unconfirmed");
     expect(auth.signOut).not.toHaveBeenCalled();
   });
   it("wording (EN) for the two new outcomes; nothing claims a deletion that didn't happen", () => {

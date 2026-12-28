@@ -10,7 +10,7 @@ function deps(answer: { status: number; body: unknown } | null, main = A) {
     appleSheet: async () => ({ identityToken: "idt", authorizationCode: "c" }),
     freshSignIn: async () => ({ ...A, accessToken: "fresh", signOut: async () => {} }),
     closedNow: async (subject) => { reads.push(subject); return true; },
-    signOutEverywhere: async (subject) => { signedOut.push(subject); },
+    signOutEverywhere: async (subject) => { signedOut.push(subject); return "done"; },
   };
   return { d, signedOut, reads };
 }

@@ -6,6 +6,7 @@
 const order: string[] = [];
 let mockForgetOk = true;
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.requireActual("./fixtures/builderRpc").builderRpc(), auth: { signOut: jest.fn(), getSession: jest.fn(), getUser: jest.fn(), admin: { signOut: jest.fn() } } } }));
+jest.mock("../lib/localSession", () => jest.requireActual("./fixtures/localSession").localSessionMock());
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "A" } } }) }));
 jest.mock("../lib/forgetOnPhone", () => ({
   markClosing: jest.fn(async (id: string) => { order.push(`mark ${id}`); }),

@@ -6,6 +6,7 @@
 jest.mock("../lib/supabase", () => ({
   supabase: { rpc: jest.requireActual("./fixtures/builderRpc").builderRpc(), auth: { signOut: jest.fn(), getSession: jest.fn(), admin: { signOut: jest.fn() }, getUser: jest.fn(), signInWithOtp: jest.fn(), verifyOtp: jest.fn(), signInWithPassword: jest.fn(), setSession: jest.fn() } },
 }));
+jest.mock("../lib/localSession", () => jest.requireActual("./fixtures/localSession").localSessionMock());
 jest.mock("../lib/session", () => ({ ...jest.requireActual("../lib/session"), useSession: () => ({ status: "signed-in", session: { user: { id: "me", email: "me@example.com" } } }) }));
 
 import { Alert } from "react-native";
@@ -42,11 +43,15 @@ const pwAuth = (signIn: () => Promise<unknown>, fail: { restore?: boolean; signO
   };
   return a;
 };
-const phoneAuth = () => ({
-  getSession: jest.fn(async () => ({ data: { session: OWN }, error: null })),
-  admin: { signOut: jest.fn(async () => ({ error: null })) },
-  signOut: jest.fn(async () => ({ error: null })),
-});
+const phoneAuth = () => {
+  let gone = false;   // 28 Dec: the owner-bound local removal, modelled
+  return {
+    getSession: jest.fn(async () => ({ data: { session: gone ? null : OWN }, error: null })),
+    admin: { signOut: jest.fn(async () => ({ error: null })) },
+    signOut: jest.fn(async () => ({ error: null })),
+    forgetLocal: jest.fn(async (id: string) => (gone ? "absent" as const : OWN.user.id === id ? ((gone = true), "removed" as const) : "other" as const)),
+  };
+};
 
 describe("passwordAndClose", () => {
   it("signs in again with the account's own address and password, then the ordinary close", async () => {
