@@ -142,33 +142,44 @@ async function closeOutcome(supabase: Client, subject: string | null): Promise<O
 }
 
 type Left = "left" | "changed" | "unknown" | "signout_failed";
-/** What this browser holds now, measured against the closed account: ok (still subject's), changed, or unknown. */
-async function stillSubject(supabase: Client, subject: string): Promise<"ok" | "changed" | "unknown"> {
+/** What this browser holds now, measured against the closed account: ok (still subject's), gone (no session at all),
+ *  changed (another account), or unknown (unreadable). */
+async function stillSubject(supabase: Client, subject: string): Promise<"ok" | "gone" | "changed" | "unknown"> {
   const now = await sessionRead(supabase);
-  return now.kind !== "user" ? "unknown" : now.id === subject ? "ok" : "changed";
+  return now.kind === "none" ? "gone" : now.kind === "unknown" ? "unknown" : now.id === subject ? "ok" : "changed";
 }
+const closedPage = (apple: boolean, handovers: number) => {
+  const q = [apple ? "apple=1" : "", handovers > 0 ? "handover=1" : ""].filter(Boolean).join("&");
+  // a full page load, not router.push: nothing the browser held for this person survives into the next page
+  window.location.assign(q ? `/account-closed?${q}` : "/account-closed");
+};
 /** Leaves for the closed page, signing THIS browser out, only while its session is still the closed account's (M2).
  *  28 Dec (Paul): an unknown session is never "no session"; the account is checked again IMMEDIATELY before the sign-out
  *  (nothing awaited in between), after the Apple check; and the closed page is shown only once the sign-out is confirmed. */
 async function leave(supabase: ReturnType<typeof createClient>, subject: string | null, appleRevoked = false, handovers = 0): Promise<Left> {
   if (!subject) return "unknown";
   const b = await boundTo(supabase, subject);           // the closed account's session and token, or nothing
-  if (!b) { const s = await stillSubject(supabase, subject); return s === "changed" ? "changed" : "unknown"; }
+  if (!b) {
+    const s = await stillSubject(supabase, subject);
+    // no session left in this browser (= the app's "done"): nobody to sign out; the closed page, without Apple's steps
+    // (they can't be checked without the account's token)
+    if (s === "gone") { closedPage(false, handovers); return "left"; }
+    return s === "changed" ? "changed" : "unknown";
+  }
   let apple = false;
   if (!appleRevoked) {
     const a = await usedApple(supabase, subject, b.token);   // asked as subject, with subject's token
     apple = a === true;                                   // unknown (e.g. the close already revoked the token): as before, not shown
   }
-  const q = [apple ? "apple=1" : "", handovers > 0 ? "handover=1" : ""].filter(Boolean).join("&");
   // the final check, directly before the sign-out: a switch during the Apple check is caught here
   const last = await stillSubject(supabase, subject);
+  if (last === "gone") { closedPage(apple, handovers); return "left"; }
   if (last !== "ok") return last;
   let failed = false;
   try { const r = await supabase.auth.signOut({ scope: "local" }); failed = !!r?.error; } catch { failed = true; }
   // success only when the browser now holds no session at all
   if (failed || (await sessionRead(supabase)).kind !== "none") return "signout_failed";
-  // a full page load, not router.push: nothing the browser held for this person survives into the next page
-  window.location.assign(q ? `/account-closed?${q}` : "/account-closed");
+  closedPage(apple, handovers);
   return "left";
 }
 const afterLeave = (r: Left) => (r === "changed" ? ACCOUNT_CHANGED_AFTER : r === "unknown" ? SESSION_UNKNOWN : r === "signout_failed" ? SIGNOUT_FAILED : null);

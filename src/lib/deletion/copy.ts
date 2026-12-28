@@ -52,11 +52,11 @@ export const ACCOUNT_CHANGED =
 /** M2: the asking account's request went through, but another account is signed in by the time it answered; that other
  *  account is not signed out, and the first account's outcome is not shown to it. */
 export const ACCOUNT_CHANGED_AFTER = "You're now signed in to a different account in this browser. That account was not changed.";
-/** 28 Dec (Paul): the browser's session couldn't be read (or none was left after a close), so nobody was signed out and
- *  nothing of either account is shown. = the app's SESSION_UNKNOWN, word for word ("here" fits both). */
+/** 28 Dec (Paul): the browser's session couldn't be read, so nobody was signed out and
+ *  nothing of either account is shown. Same meaning as the app's PHONE_UNCONFIRMED (Aux 7a8da05a), browser wording. */
 export const SESSION_UNKNOWN = "We couldn't check which account is signed in here, so nobody was signed out and nothing else was changed. Open this page again.";
 /** 28 Dec (Paul): the account was closed and this browser still held it, but signing it out here failed, so the
- *  closed page is not shown as if all were done. = the app's SIGNOUT_FAILED ("here" fits both). */
+ *  closed page is not shown as if all were done. Same meaning as the app's CLOSED_KEPT_TEXT (Aux 7a8da05a). */
 export const SIGNOUT_FAILED = "Your account is closed, but we couldn't finish signing you out here. Close this page, then open MatchSlot again.";
 /** No session at all when the request would be sent: nothing was sent. = the app's NO_OWN_SESSION. */
 export const NO_OWN_SESSION = "Please sign in again before deleting your account.";

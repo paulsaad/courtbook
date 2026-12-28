@@ -330,13 +330,12 @@ describe("28 Dec (Paul): an unreadable session is never 'no session'", () => {
     expect(signOut).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
   });
-  it("the immediate close succeeds and no session is left here: nobody to sign out, nothing shown of the account", async () => {
+  it("the immediate close succeeds and no session is left here (= the app's 'done'): nobody to sign out, the closed page", async () => {
     fetchMock.mockImplementation(async () => { sessionId = null; return new Response(JSON.stringify({ closed: true }), { status: 200 }); });
     await openConfirm();
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(SESSION_UNKNOWN);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/account-closed"));
     expect(signOut).not.toHaveBeenCalled();
-    expect(assign).not.toHaveBeenCalled();
   });
   it("control: the immediate close succeeds and the session is still A's: signed out and sent to the closed page", async () => {
     await openConfirm();
