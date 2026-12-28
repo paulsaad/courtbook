@@ -14,7 +14,7 @@ import { Text } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
-import { DeletionGate, __resetClosedNotice, SIGNED_OUT_TITLE, PENDING_TITLE, CLOSED_BODY, UNKNOWN_TITLE, KEEP_FAILED, TOO_LATE } from "../components/DeletionGate";
+import { DeletionGate, CHECKING_TITLE, __resetClosedNotice, SIGNED_OUT_TITLE, PENDING_TITLE, CLOSED_BODY, UNKNOWN_TITLE, KEEP_FAILED, TOO_LATE } from "../components/DeletionGate";
 import { gateShows, viewOf } from "../lib/deletionGate";
 import { __resetAccountClosed, isAccountClosed, noteAccountClosed } from "../lib/accountClosedSignal";
 import { CLOSED_TITLE, HANDOVER_TEXT } from "../lib/accountClosing";
@@ -94,7 +94,8 @@ describe("the screen", () => {
     expect(screen.getByTestId("deletion-gate-keep")).toBeTruthy();
     expect(screen.getByTestId("deletion-gate-signout")).toBeTruthy();
     expect(screen.queryByTestId("app")).toBeNull();
-    expect(rpc.mock.calls.map((c) => c[0])).toEqual(["my_account_deletion"]);   // nothing else was called
+    // nothing else was called: only the state read (the gate's, and the "Delete my account now…" steps' own)
+    expect([...new Set(rpc.mock.calls.map((c) => c[0]))]).toEqual(["my_account_deletion"]);
   });
 
   it("Keep my account: kept → the app comes back and every screen reads again", async () => {
@@ -168,7 +169,10 @@ describe("the screen", () => {
     await draw();
     expect(await screen.findByTestId("app")).toBeTruthy();
     await act(async () => { noteAccountClosed("me"); });
-    expect((await screen.findByTestId("deletion-gate-title", {}, { timeout: 6000 })).props.children).toBe(UNKNOWN_TITLE);   // after the read's one retry
+    // while the read runs: "Checking…"; after it (and its one retry) failed: "couldn't check" with Try again
+    expect(screen.getByTestId("deletion-gate-title").props.children).toBe(CHECKING_TITLE);
+    expect(screen.queryByTestId("deletion-gate-retry")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("deletion-gate-title").props.children).toBe(UNKNOWN_TITLE), { timeout: 6000 });
     expect(screen.getByTestId("deletion-gate-retry")).toBeTruthy();
   });
 

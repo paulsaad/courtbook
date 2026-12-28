@@ -40,7 +40,12 @@ type Mine = { status?: string; requested_at?: string; closed?: boolean } | null;
 // Main correction 1 (27 Dec night): every deletion call carries the token of the account it is for (bearerRpc)
 const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a));
 
-export function DeleteAccount() {
+/**
+ * `nowOnly` (Main D-3, 28 Dec: the pending-deletion screen keeps "Delete my account now…", as the Profile card and the
+ * website's /account-pending do): while the 24 hours run, only that button and its steps — the screen itself shows the
+ * request's text and Keep my account. In any other state it shows nothing.
+ */
+export function DeleteAccount({ nowOnly = false }: { nowOnly?: boolean } = {}) {
   const session = useSession();
   // the account being closed, captured while it is signed in (the close signs it out)
   const closing = session.status === "signed-in" ? session.session.user.id : null;
@@ -246,7 +251,7 @@ export function DeleteAccount() {
   ]);
 
   return (
-    <View style={styles.card} testID="delete-account">
+    <View style={nowOnly ? styles.plain : styles.card} testID="delete-account">
       {codeStep && who && codeDeps() ? (
         <DeletionCodeStep userId={who} email={codeStep.email} expiresAt={codeStep.expiresAt} retryAfterS={codeStep.retryAfterS} deps={codeDeps()!} onOutcome={(o) => { void codeOutcome(o); }}
           onCancel={() => { setCodeStep(null); setProblem(null); }} />
@@ -291,7 +296,9 @@ export function DeleteAccount() {
           <Button label={GRACE_BUTTON} variant="danger" disabled={busy} onPress={() => { setProblem(null); setGraceAsk(true); }} testID="delete-account-relay-24h" />
           <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setRelay(false); setProblem(null); }} />
         </View>
-      ) : mine?.status === "requested" ? (
+      ) : nowOnly && mine?.status === "requested" ? (
+        <Button label="Delete my account now…" variant="danger" disabled={busy} onPress={ask} testID="delete-account-request" />
+      ) : nowOnly ? null : mine?.status === "requested" ? (
         <>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{requestedHere ? graceRequestText(mine.requested_at) : legacyRequestText(mine.requested_at)}</Text>
           <Button label="Keep my account" variant="secondary" busy={busy} onPress={keep} testID="delete-account-keep" />
@@ -309,6 +316,7 @@ export function DeleteAccount() {
 }
 
 const styles = StyleSheet.create({
+  plain: { gap: space.md },
   card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
   title: { ...text.body, fontFamily: font.bold, color: color.ink },
   body: { ...text.body, color: color.ink },

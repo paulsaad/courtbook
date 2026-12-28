@@ -44,7 +44,7 @@ export const deletionKey = (userId: string) => ["account-deletion", userId] as c
 const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a));
 
 /** The signed-in account's deletion view (only mounted for a signed-in account: components/DeletionGate.tsx). */
-export function useDeletionView(userId: string): { userId: string; view: DeletionView; refusedHere: boolean; refetch: () => void } {
+export function useDeletionView(userId: string): { userId: string; view: DeletionView; refusedHere: boolean; checking: boolean; refetch: () => void } {
   const qc = useQueryClient();
   const refusal = useSyncExternalStore(subscribeRefused, () => refusalFor(userId));
   const q = useQuery({
@@ -69,7 +69,10 @@ export function useDeletionView(userId: string): { userId: string; view: Deletio
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") void qc.invalidateQueries({ queryKey: deletionKey(userId) }); });
     return () => sub.remove();
   }, [userId, qc]);
-  return { userId, view: effectiveView(q.data, q.isError, refusedHere ? refusal : null), refusedHere, refetch: () => void q.refetch() };
+  const view = effectiveView(q.data, q.isError, refusedHere ? refusal : null);
+  // Main (minor): while the read after a refusal is in flight the state is being checked, not "couldn't be checked"
+  const checking = view.kind === "unknown" && q.isFetching;
+  return { userId, view, refusedHere, checking, refetch: () => void q.refetch() };
 }
 
 /**

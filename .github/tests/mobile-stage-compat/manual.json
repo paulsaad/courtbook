@@ -596,5 +596,53 @@
     "admin": false
    }
   ]
+ },
+ {
+  "file": "components/DeletionGate.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/accountClosing.ts",
+  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)) (Paul, 28 Dec: the pending-deletion screen; every call with the account's own token): Keep my account is rpc(\"cancel_account_deletion\", {}, token) in this file; the state after it is read by ownDeletion (lib/accountClosing.ts, my_account_deletion). \"Delete my account now…\" is DeleteAccount's own entry",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "cancel_account_deletion",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/deletionGate.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [],
+  "via": "lib/accountClosing.ts",
+  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)), passed only to ownDeletion (lib/accountClosing.ts): the signed-in account's my_account_deletion, read with its own token (Paul, 28 Dec: the pending-deletion gate)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
  }
 ]
