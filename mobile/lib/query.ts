@@ -5,6 +5,7 @@ import { reachabilityConfig } from "./reachability";
 import { focusManager, MutationCache, onlineManager, QueryCache, QueryClient } from "@tanstack/react-query";
 import { classify } from "./errors";
 import { recoverFromAuthFailure } from "./authRecovery";
+import { isAccountClosed, noteAccountClosed } from "./accountClosedSignal";
 
 /**
  * Retry policy for reads. Writes are never retried automatically: a booking retry must carry its
@@ -18,6 +19,13 @@ export function shouldRetryRead(failureCount: number, error: unknown): boolean {
 
 function onFailure(error: unknown) {
   if (classify(error).kind === "auth") void recoverFromAuthFailure();
+  // draft 128: the account is pending deletion or closed; the pending-deletion screen takes over (lib/deletionGate.ts)
+  if (isAccountClosed(error)) {
+    // loaded only here, so this module stays free of the client (tests and early start-up load it without one)
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { supabase } = require("./supabase") as typeof import("./supabase");
+    void supabase.auth.getSession().then(({ data }) => { const id = data.session?.user?.id; if (id) noteAccountClosed(id); }, () => {});
+  }
 }
 
 export function makeQueryClient() {
