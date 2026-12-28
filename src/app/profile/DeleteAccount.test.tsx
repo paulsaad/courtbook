@@ -500,6 +500,34 @@ describe("a request made in an older app (review 23 Nov)", () => {
   });
 });
 
+describe("on /account-pending (draft 128): keptHref", () => {
+  it("Keep my account, once it succeeded, goes to the profile; without keptHref it stays (the profile page)", async () => {
+    state = { status: "requested", requested_at: "2026-12-28T10:00:00Z", closed: false };
+    render(<DeleteAccount keptHref="/profile" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Keep my account" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/profile"));
+  });
+  it("a failed Keep my account that is NOT read back as kept never leaves the page", async () => {
+    state = { status: "requested", requested_at: "2026-12-28T10:00:00Z", closed: false };
+    const orig = rpc.getMockImplementation();
+    rpc.mockImplementation(async (fn: string, a?: unknown, bearer?: string | null) => (fn === "cancel_account_deletion" ? { data: null, error: { message: "boom" } } : orig!(fn, a, bearer)));
+    render(<DeleteAccount keptHref="/profile" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Keep my account" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(assign).not.toHaveBeenCalled();
+    rpc.mockImplementation(orig!);
+  });
+  it("a lost answer read back as kept goes to the profile too", async () => {
+    state = { status: "requested", requested_at: "2026-12-28T10:00:00Z", closed: false };
+    const orig = rpc.getMockImplementation();
+    rpc.mockImplementation(async (fn: string, a?: unknown, bearer?: string | null) => { if (fn === "cancel_account_deletion") { state = null; throw new TypeError("offline"); } return orig!(fn, a, bearer); });
+    render(<DeleteAccount keptHref="/profile" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Keep my account" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/profile"));
+    rpc.mockImplementation(orig!);
+  });
+});
+
 describe("the closed page (D5)", () => {
   it("says closed and processing; never that the data is deleted", async () => {
     const { container } = render(await AccountClosed({ searchParams: Promise.resolve({}) }));

@@ -104,3 +104,9 @@ export function legacyRequestText(requestedAt: string | null | undefined): strin
     : null;
   return `You asked to delete your account in the app. ${when ? `It will be deleted after ${when} (Beirut time)` : "It will be deleted after 24 hours"} unless you keep it. Until then you can't make bookings, join games or send messages.`;
 }
+
+/** /account-pending (draft 128, Paul D1): the page an account with a deletion request sees instead of the rest of the site. */
+export const PENDING_TITLE = "Your account's deletion";
+export const PENDING_TEXT =
+  "While your account's deletion is pending or being processed, the rest of MatchSlot isn't available to this account. " +
+  "Until the deletion is processed, you can still keep your account below.";

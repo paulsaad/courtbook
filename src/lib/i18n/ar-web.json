@@ -947,5 +947,8 @@
  "‹ For clubs": "‹ للأندية",
  "‹ Home": "‹ الرئيسية",
  "‹ Profile": "‹ الملف الشخصي",
- "Getting there": "الوصول"
+ "Getting there": "الوصول",
+ "Your account's deletion": "حذف حسابك",
+ "While your account's deletion is pending or being processed, the rest of MatchSlot isn't available to this account. Until the deletion is processed, you can still keep your account below.": "ما دام حذف حسابك قيد الانتظار أو المعالجة، لا يتاح باقي MatchSlot لهذا الحساب. وإلى أن تتم معالجة الحذف، يمكنك الإبقاء على حسابك أدناه.",
+ "Your account's deletion · MatchSlot": "حذف حسابك · MatchSlot"
 }
