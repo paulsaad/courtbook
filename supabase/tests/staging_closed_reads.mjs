@@ -10,21 +10,28 @@
 //
 // Writes: only throwaway accounts made by THIS run (cr-<run>-<role>@courtbook.test, password sign-in through the admin
 // API, no e-mail sent, e-mail notices switched off), their notices and their deletion records; removed at the end and on
-// interruption, by the ids this run created. Leftovers of other runs are counted and reported, never touched.
+// interruption, by this run's tag and ids. A clean-up that fails, or any of its rows left, FAILS the run. Throwaway
+// accounts left by an earlier run also fail it, before any write; they are never removed here.
 import { createClient } from "@supabase/supabase-js";
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { LEFTOVER_ACCOUNTS, cleanupRun, modeOf, safeSqlError, stageCheck } from "./closedreads/staging_check_lib.mjs";
 
 const { STAGING_SUPABASE_URL: RAW_URL, STAGING_ANON_KEY: ANON, STAGING_SERVICE_ROLE_KEY: SERVICE, DB, EXPECTED_REF, LIVE_REF } = process.env;
 for (const [k, v] of Object.entries({ RAW_URL, ANON, SERVICE, DB, EXPECTED_REF, LIVE_REF })) if (!v) { console.log(`missing ${k}`); process.exit(1); }
-const BASELINE = process.env.BASELINE === "1";
+let MODE; try { MODE = modeOf(process.env.BASELINE); } catch (e) { console.log(e.message); process.exit(1); }
+const BASELINE = MODE === "baseline";
 const URL_ = new URL(RAW_URL.trim()).origin;
 const results = [];
 const record = (id, name, pass, detail = "") => { results.push({ id, pass }); console.log(`  ${pass ? "ok  " : "FAIL"}  ${id} ${name}${detail ? ` — ${detail}` : ""}`); };
 // a gap check: closed after the draft, open before it (BASELINE=1; for the surface sweeps: at least one path still works)
 const gap = (id, name, closed, open, detail = "") => record(id, `${name} [${BASELINE ? "baseline: the gap is there" : "the gap is closed"}]`, BASELINE ? open : closed, detail);
 const info = (id, text) => console.log(`  info  ${id} ${text}`);
-const sql = (q) => execFileSync("psql", [DB, "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }).trim();
+const sql = (q) => {   // a failure never prints the command line: it holds the database address (safeSqlError)
+  try { return execFileSync("psql", [DB, "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); }
+  catch (e) { throw safeSqlError(e); }
+};
 const opts = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 const PW = `T-${randomUUID()}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,9 +49,10 @@ record("Q0c", "the database address names the staging project (pooler user postg
 if (results.some((r) => !r.pass)) { console.log("target checks failed: stopping before any read of data or any write"); process.exit(1); }
 const admin = createClient(URL_, SERVICE, opts);
 {
-  // staging's own record of applied files: exists only on staging, and must show the stage this check is for
-  const stage = sql("select coalesce((select max(name) from staging_meta.applied), 'none')");
-  record("Q0d", "the database carries staging's record, at 0174", stage.startsWith("0174_"), stage);
+  // staging's own record of applied files (it exists only on staging) must be exactly the stage this mode is for
+  const applied = sql('select name from staging_meta.applied order by name collate "C"').split("\n").filter(Boolean);
+  const stage = stageCheck(MODE, applied, readdirSync(new URL("../migrations/", import.meta.url)));
+  record("Q0d", `the database is at exactly the ${MODE} stage`, stage.ok, stage.detail);
   // the API and the database are the same database: the same club ids, read both ways (no personal data)
   const viaSql = sql("select coalesce(string_agg(id::text, ',' order by id), '') from (select id from public.clubs order by id limit 5) c");
   const { data, error } = await admin.from("clubs").select("id").order("id").limit(5);
@@ -52,19 +60,14 @@ const admin = createClient(URL_, SERVICE, opts);
   record("Q0e", "the API and the database answer with the same rows (5 club ids)", !error && viaSql !== "" && viaSql === viaApi, error ? error.message : `${viaSql.split(",").length} ids`);
   const fresh = sql(`select count(*) from auth.users where email like 'cr-${RUN}-%'`);
   record("Q0f", "nothing exists yet with this run's tag", fresh === "0", fresh);
-  info("Q0g", `throwaway accounts left by earlier runs (not touched): ${sql("select count(*) from auth.users where email ~ '^cr-[0-9a-f]{8}-[a-z]+@courtbook\\.test$'")}`);
+  const old = sql(LEFTOVER_ACCOUNTS);
+  record("Q0g", "no throwaway account is left from an earlier run (if any: remove them first, with approval; not touched here)", old === "0", old);
 }
 if (results.some((r) => !r.pass)) { console.log("target checks failed: stopping before any write"); process.exit(1); }
 
-const idList = () => created.map((id) => `'${id}'`).join(",");
 const cleanup = () => {
-  if (!created.length) return;
-  for (const q of [
-    `delete from public.account_deletions where subject_id in (${idList()})`,
-    `delete from auth.users where id in (${idList()}) and email like 'cr-${RUN}-%'`,   // profiles, notices and levels cascade
-  ]) { try { sql(q); } catch (e) { console.log(`  cleanup: ${String(e.message).split("\n")[0]}`); } }
-  const left = sql(`select count(*) from auth.users where email like 'cr-${RUN}-%'`);
-  console.log(`  cleanup: ${left === "0" ? "all of this run's accounts removed" : `${left} of this run's accounts LEFT`}`);
+  const why = cleanupRun(sql, RUN, created);
+  record("Q7", "clean-up: every account and row of this run is gone, read back", why.length === 0, why.join("; "));
 };
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { try { cleanup(); } finally { process.exit(130); } });
 
@@ -238,9 +241,8 @@ try {
   info("Q6", `Auth's answer for X's original token after closing: ${u.error ? `${u.error.status} ${u.error.code ?? u.error.message}` : "accepted"}; the checks above do not depend on it`);
 } catch (e) {
   record("Q!", "the check ran to the end", false, String(e?.message ?? e).slice(0, 160));
-} finally {
-  cleanup();
 }
+cleanup();   // recorded as Q7, so a failed clean-up fails the run
 const failed = results.filter((r) => !r.pass).length;
 console.log(failed ? `closed reads check (${BASELINE ? "baseline" : "after"}): ${failed} FAILED` : `closed reads check (${BASELINE ? "baseline" : "after"}): all passed`);
 process.exit(failed ? 1 : 0);
