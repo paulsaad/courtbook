@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { federationSetting, federatedAccessToken } from "@/lib/playerPhoto/googleAuth";
 import { screenPhoto } from "@/lib/playerPhoto/screening";
 import { SCREENINGS_PER_DAY } from "@/app/api/player-photo/route";
+import { accountOpen } from "@/lib/supabase/accountOpen";
 
 /**
  * Photo screening READINESS (WS3, 19 Dec): for an admin, before photo uploads are resumed (AUTH-PH1), whether this
@@ -34,6 +35,7 @@ async function admin(request: Request, change: boolean): Promise<string | null> 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
+  if ((await accountOpen(user.id)) !== "open") return null;   // 28 Dec: database, not only Auth
   const { data, error } = await supabase.rpc("is_admin");
   return !error && data === true ? user.id : null;
 }
