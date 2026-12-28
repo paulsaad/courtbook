@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   const headers = { "cache-control": "no-store" };
   const setup = appleTokenSetup();
   if (!setup) return NextResponse.json({ error: "not_configured" }, { status: 503, headers });
-  const who = await playerFromBearer(request);
+  const who = await playerFromBearer(request, { deletionFlow: true });
   if (!who) return NextResponse.json({ error: "not_authenticated" }, { status: 401, headers });
   let body: unknown = null;
   try { body = await request.json(); } catch { /* bad JSON → bad_request */ }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { notifyConfigured, notifyRecipient, sendDueApplicationEmails, smtpMailer } from "@/lib/adminNotify";
 import { siteOrigin } from "@/lib/siteOrigin";
+import { accountOpen } from "@/lib/supabase/accountOpen";
 
 /**
  * 0150 (Paul's brief WS5): right after a person submits a club application, the page asks for the email to MatchSlot
@@ -14,6 +15,7 @@ export async function POST() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if ((await accountOpen(user.id)) !== "open") return NextResponse.json({ error: "account_closed" }, { status: 403 });   // 28 Dec
   if (!notifyConfigured()) return NextResponse.json({ sent: 0, reason: "not_configured" });
   const { data } = await supabase.rpc("my_club_applications");
   const recent = ((data ?? []) as { status: string; submitted_at: string | null }[])

@@ -4,9 +4,9 @@ name: Workflow checks
 # credential guard behaves as specified. Reads the workflow files only; uses no secret.
 on:
   pull_request:
-    paths: [".github/**", "supabase/live/**"]
+    paths: [".github/**", "supabase/live/**", "supabase/tests/closedreads/**", "supabase/tests/staging_closed_reads.mjs"]
   push:
-    paths: [".github/**", "supabase/live/**"]
+    paths: [".github/**", "supabase/live/**", "supabase/tests/closedreads/**", "supabase/tests/staging_closed_reads.mjs"]
 
 permissions:
   contents: read
@@ -73,6 +73,8 @@ jobs:
         run: node --test .github/tests/ios-profile.test.mjs
       - name: The database stage gate (shared contract §3; every rule, genuine and planted evidence)
         run: node --test .github/tests/stage-attestation-check.test.mjs
+      - name: The closed-reads staging check - exact stage per mode; a failed clean-up or a leftover fails the run
+        run: node --test supabase/tests/closedreads/staging_check_lib.test.mjs
       - name: Build safeguards (WS9) - one build per signing identity and platform; the Play upload key pinned (controls)
         run: python3 .github/tests/build-safeguards.py
       - name: A paid Android build needs release-lint evidence for its commit (M3, 26 Dec)

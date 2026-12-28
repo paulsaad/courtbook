@@ -132,7 +132,8 @@ try {
   await coach.getByRole("button", { name: "Mark paid" }).first().click();
   await coach.waitForLoadState("networkidle").catch(() => {});
   await coach.waitForTimeout(500);
-  await go(coach, "/coach/workspace?tab=money");
+  // the lesson's own day: the tab opens on the current month, and three days ahead is next month from the 29th on
+  await go(coach, `/coach/workspace?tab=money&from=${day}&to=${day}`);
   const money = await coach.getByTestId("coach-money").innerText();
   await shot(coach, "J6-money");
   await go(player, "/lessons");

@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getProvider } from "@/lib/payments";
 import { attemptReturnUrl, isUuid, paymentSiteOrigin } from "@/lib/payments/urls";
 import { fail, startFeePayment } from "@/lib/payments/startFlow";
+import { accountOpen } from "@/lib/supabase/accountOpen";
 
 /**
  * Pay the CourtBook booking fee from the website (fee_online clubs, M12.1). The player is the cookie session; all
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return answer(fail("not_authenticated", 401));
+  if ((await accountOpen(user.id)) !== "open") return answer(fail("account_closed", 403));   // 28 Dec: database, not only Auth
 
   return answer(await startFeePayment(
     { player: supabase, admin: createAdminClient(), provider: getProvider(), origin: paymentSiteOrigin(), returnUrl: attemptReturnUrl },

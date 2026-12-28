@@ -184,7 +184,8 @@ async function leave(supabase: ReturnType<typeof createClient>, subject: string 
 }
 const afterLeave = (r: Left) => (r === "changed" ? ACCOUNT_CHANGED_AFTER : r === "unknown" ? SESSION_UNKNOWN : r === "signout_failed" ? SIGNOUT_FAILED : null);
 
-export default function DeleteAccount() {
+/** keptHref (draft 128, /account-pending): where to go once "Keep my account" succeeded — the account reads again there. */
+export default function DeleteAccount({ keptHref }: { keptHref?: string } = {}) {
   const supabase = createClient();
   const [state, setState] = useState<State | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
@@ -311,11 +312,12 @@ export default function DeleteAccount() {
       // the answer may be lost after the request was cancelled: read it back as that account; only a read decides
       const r = await ownDeletion(supabase, b.id);
       setBusy(false);
-      if (r.ok && r.data === null) { setState(null); return; }   // kept: no request any more
+      if (r.ok && r.data === null) { setState(null); if (keptHref) window.location.assign(keptHref); return; }   // kept: no request any more
       setError(r.ok ? GENERIC : r.switched ? ACCOUNT_CHANGED_AFTER : GRACE_UNKNOWN); return;
     }
     setBusy(false);
     setState(null);
+    if (keptHref) window.location.assign(keptHref);
   }
 
   return (

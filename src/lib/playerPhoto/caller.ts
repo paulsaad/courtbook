@@ -1,4 +1,5 @@
 import "server-only";
+import { accountOpen } from "@/lib/supabase/accountOpen";
 import { createClient } from "@/lib/supabase/server";
 import { playerFromBearer } from "@/lib/supabase/bearer";
 import { sameOrigin } from "@/lib/playerPhoto/shared";
@@ -38,5 +39,6 @@ export async function photoCaller(request: Request, opts: { change: boolean }): 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { ok: false, reason: "signed_out" };
+  if ((await accountOpen(user.id)) !== "open") return { ok: false, reason: "signed_out" };   // 28 Dec: database, not only Auth
   return { ok: true, caller: { userId: user.id, via: "site", db: supabase as unknown as PhotoCaller["db"] } };
 }
