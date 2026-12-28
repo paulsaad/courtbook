@@ -23,6 +23,7 @@
 
 const fs = require("node:fs");
 const { checkBackendStage, BackendStageError, repoMigrations } = require("./backendStage");
+const { checkStorageRuntime, storageFormatOfTree, RuntimeError } = require("./releaseRuntime");
 const path = require("node:path");
 
 const PROJECT_REF = { staging: "pwznauyioqykdwodwpvx", live: "lgujfbwunokobjxlvpuf" };
@@ -213,6 +214,9 @@ function checkResolvedConfig(cfg, env, release = readReq().version, req = undefi
   if (!(rv && typeof rv === "object" && rv.policy === "appVersion")) {
     throw new BuildGuardError(`the native runtime must follow the app version (runtimeVersion policy "appVersion"), so an update for this release reaches only this release's binaries.`);
   }
+  // 28 Dec (aux-129): a new storage format only at a fresh runtime (config/releaseRuntime.js), for builds as for updates
+  try { checkStorageRuntime(cfg.version, req === undefined ? readReq() : req, storageFormatOfTree()); }
+  catch (e) { if (e instanceof RuntimeError) throw new BuildGuardError(`profile ${profile}: ${e.message}`); throw e; }
   // final review item 2: the database changes this release needs must be numbered migrations (config/backendStage.js)
   // the repository's migrations, when the build has them (EAS uploads the repository; locally they are always there)
   try { checkBackendStage(req === undefined ? readReq() : req, req === undefined ? { migrations: repoMigrations(path.join(__dirname, "..", "..")), repoRoot: path.join(__dirname, "..", ".."), requireRepo: true } : {}); }

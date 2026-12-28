@@ -25,7 +25,7 @@ describe("ChunkedSecureStore", () => {
     await ChunkedSecureStore.setItem("k", "x".repeat(5000));
     await ChunkedSecureStore.setItem("k", "short");
     expect(await ChunkedSecureStore.getItem("k")).toBe("short");
-    expect([...mockStore.keys()].sort()).toEqual(["k__b0", "k__h"]);   // aux-129: the second write is generation "b"
+    expect([...mockStore.keys()].sort()).toEqual(["k__0", "k__b0", "k__h", "k__n"]);   // aux-129: generation "b" + marker + earlier-layout copy
   });
 
   it("reads a torn value as absent, not as a truncated session", async () => {

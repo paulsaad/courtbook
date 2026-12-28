@@ -110,9 +110,18 @@ export type OwnerRemoval = "removed" | "absent" | "other" | "failed";
  * other slot and any leftovers. Until the head is written, readers see the old value whole; after it, the new value
  * whole. The committed slot's chunks are never written again while the head names them. Readers check the chunk count,
  * the length and the checksum, so a damaged generation is never returned as a value.
- * Earlier layout (K__n + K__0…): read only while no head exists; the first write commits a head and then removes it.
- * A removal clears the earlier layout first and the head next, so an interrupted removal never brings an old value back.
+ * Earlier layout (K__n + K__0…), now kept as a COPY of the committed value (28 Dec, Paul: rollbacks and upgrades):
+ *  - read only while no marker exists (upgrade from an earlier version);
+ *  - every write also rewrites the copy after its commit, so an earlier version of the app run after a rollback reads
+ *    the current value (with that version's own reader);
+ *  - a reader here checks that the copy still equals the committed value. If an earlier version changed or removed
+ *    the key meanwhile, or a write stopped before finishing the copy, the value is UNKNOWN: a session reads as absent,
+ *    a strict read (booking recovery records) throws DamagedValue — never the possibly stale committed value;
+ *  - a removal deletes the copy's count first and the marker next, so an interrupted removal never brings a value back.
  */
+/** The storage format this code writes. Format 2 (generations + marker + earlier-layout copy) ships only at the runtime
+ *  release/requirements.json storageFormat.minRuntime names, or later (config/releaseRuntime.js refuses otherwise). */
+export const STORAGE_FORMAT = 2;
 const headKey = (key: string) => `${key}__h`;
 const slotKey = (key: string, slot: "a" | "b", i: number) => `${key}__${slot}${i}`;
 type Head = { v: 1; s: "a" | "b"; n: number; l: number; f: string };
@@ -139,7 +148,21 @@ async function readHeadValue(io: IO, key: string, head: Head): Promise<string | 
   }
   const v = parts.join("");
   if (v.length !== head.l || fnv1a(v) !== head.f) return { damaged: "chunks don't match the commit marker" };
+  // the copy in the earlier layout must be this same value; if it isn't, an earlier version of the app (after a
+  // rollback) changed the key since this commit, or a write stopped before finishing the copy. Either way the
+  // committed value may be stale: not returned (unknown), never preferred over what the earlier version stored.
+  const n = await readCount(io, key);
+  const copy: string[] = [];
+  for (let i = 0; i < n; i++) { const c = await io.get(`${key}__${i}`); if (c == null) break; copy.push(c); }
+  const m = copy.join("");
+  if (n === 0 || copy.length !== n || m.length !== head.l || fnv1a(m) !== head.f) return { damaged: "the earlier-layout copy differs from the commit marker" };
   return v;
+}
+/** the copy in the earlier layout (K__n + K__0…), which earlier versions of the app read after a rollback */
+async function writeCopy(io: IO, key: string, parts: string[]) {
+  for (let i = 0; i < parts.length; i++) await io.set(`${key}__${i}`, parts[i]);
+  await io.set(`${key}__n`, String(parts.length));
+  await clearFrom(io, (i) => `${key}__${i}`, parts.length);
 }
 /**
  * Chunks are always written from 0 upwards and cleared from the top down, so whatever an interrupted write or clearing
@@ -238,18 +261,22 @@ const store = {
     await clearFrom(io, (i) => slotKey(key, slot, i), parts.length);    // leftovers of an earlier interrupted write
     // the commit: one native write
     await io.set(headKey(key), JSON.stringify({ v: 1, s: slot, n: parts.length, l: value.length, f: fnv1a(value) } satisfies Head));
-    // after the commit: the previous generation and the earlier layout go
+    // the earlier-layout copy, for earlier versions of the app after a rollback (until it is complete, readers here see
+    // the key as unknown, never the previous value); then the previous generation goes
+    await writeCopy(io, key, parts);
     if (current && current.s === other) await clearKnown(io, (i) => slotKey(key, other, i), current.n);
     else await clearFrom(io, (i) => slotKey(key, other, i), 0);
-    await clearLegacy(io, key);
   },
 
   async removeItem(io: IO, rawKey: string): Promise<void> {
     const key = stripKey(rawKey);
-    await clearLegacy(io, key);              // first, so that once the marker is gone nothing older can be read
     const rawHead = await io.get(headKey(key));
     const current = rawHead != null ? parseHead(rawHead) : null;
+    // the copy's count first: from here an earlier version reads the key as absent, and this one as unknown until the
+    // marker goes; so an interrupted removal never brings a value back, in either version
+    if ((await io.get(`${key}__n`)) != null) await io.del(`${key}__n`);
     if (rawHead != null) await io.del(headKey(key));   // the removal's commit
+    await clearLegacy(io, key);
     for (const slot of ["a", "b"] as const) {
       if (current && current.s === slot) await clearKnown(io, (i) => slotKey(key, slot, i), current.n);
       else await clearFrom(io, (i) => slotKey(key, slot, i), 0);
@@ -277,7 +304,8 @@ export const ChunkedSecureStore = {
    * error or a timeout), is never removed.
    */
   removeIfOwner: (rawKey: string, owner: string): Promise<OwnerRemoval> =>
-    serial(rawKey, (io) => removeIfOwnerIn({ getItem: (k) => store.getItem(io, k), removeItem: (k) => store.removeItem(io, k) }, rawKey, owner))
+    // strict reads: damaged or stale storage is UNKNOWN ("failed"), never "absent"
+    serial(rawKey, (io) => removeIfOwnerIn({ getItem: (k) => store.getItemChecked(io, k), removeItem: (k) => store.removeItem(io, k) }, rawKey, owner))
       .catch(() => "failed" as const),
 };
 

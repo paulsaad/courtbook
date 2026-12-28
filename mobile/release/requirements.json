@@ -666,5 +666,10 @@
     "0.7.0",
     "0.8.0"
   ],
-  "_supersedes": "Versions of installed, earlier releases. An update never carries one of them (config/releaseRuntime.js): 0.9.0 reaches 0.8.0 installs only as a new binary."
+  "_supersedes": "Versions of installed, earlier releases. An update never carries one of them (config/releaseRuntime.js): 0.9.0 reaches 0.8.0 installs only as a new binary.",
+  "storageFormat": {
+    "version": 2,
+    "minRuntime": "0.10.0"
+  },
+  "_storageFormat": "aux-129 (proposal, 28 Dec): lib/secureStorage.ts format 2 (generations + one commit marker + an earlier-layout copy) ships only at a runtime no earlier code ran at, so that no update or built-in code at that runtime reads the old layout only (config/releaseRuntime.js checkStorageRuntime, for updates and builds). 0.9.0 is the installed runtime: this tree is refused there until the version moves to 0.10.0 — Paul's decision."
 }

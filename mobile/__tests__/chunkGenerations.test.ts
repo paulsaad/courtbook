@@ -54,24 +54,27 @@ describe("sessions: an interrupted write leaves the old or the new session whole
     const seen = new Set<string>();
     await everyStop(() => ChunkedSecureStore.setItem(KEY, old), () => ChunkedSecureStore.setItem(KEY, next), async () => {
       const v = await ChunkedSecureStore.getItem(KEY);
-      expect([old, next]).toContain(v);
-      expect([old, next]).toContain(await ChunkedSecureStore.getItemChecked(KEY));
-      seen.add(v === old ? "old" : "new");
+      expect([old, next, null]).toContain(v);                   // null = unknown (the copy wasn't finished): signed out
+      const strict = await ChunkedSecureStore.getItemChecked(KEY).then((x) => x, (e) => e);
+      if (v === null) expect(strict).toBeInstanceOf(DamagedValue); else expect(strict).toBe(v);
+      seen.add(v === old ? "old" : v === next ? "new" : "unknown");
       // and the next uninterrupted write still works from here
       await ChunkedSecureStore.setItem(KEY, next);
       await expect(ChunkedSecureStore.getItem(KEY)).resolves.toBe(next);
     });
-    expect([...seen].sort()).toEqual(["new", "old"]);   // both sides of the commit were exercised
+    expect([...seen].sort()).toEqual(["new", "old", "unknown"]);   // before the commit, while the copy is written, after
   });
 
   it("account switch: B's sign-in stopped at every step → A or B whole; the owner-bound removal of A never removes B", async () => {
     const a = session(A, 3), b = session(B, 3);
     await everyStop(() => ChunkedSecureStore.setItem(KEY, a), () => ChunkedSecureStore.setItem(KEY, b), async () => {
       const v = await ChunkedSecureStore.getItem(KEY);
-      expect([a, b]).toContain(v);
+      expect([a, b, null]).toContain(v);
+      const keysBefore = [...mockKeystore.entries()].sort();
       const r = await ChunkedSecureStore.removeIfOwner(KEY, A);
       if (v === a) { expect(r).toBe("removed"); await expect(ChunkedSecureStore.getItem(KEY)).resolves.toBeNull(); }
-      else { expect(r).toBe("other"); await expect(ChunkedSecureStore.getItem(KEY)).resolves.toBe(b); }
+      else if (v === b) { expect(r).toBe("other"); await expect(ChunkedSecureStore.getItem(KEY)).resolves.toBe(b); }
+      else { expect(r).toBe("failed"); expect([...mockKeystore.entries()].sort()).toEqual(keysBefore); }   // unknown: nothing removed
     });
   });
 
@@ -79,6 +82,9 @@ describe("sessions: an interrupted write leaves the old or the new session whole
     const a = session(A, 3);
     await everyStop(() => ChunkedSecureStore.setItem(KEY, a), () => ChunkedSecureStore.removeItem(KEY), async () => {
       expect([a, null]).toContain(await ChunkedSecureStore.getItem(KEY));
+      // and an earlier version of the app (after a rollback) never sees it back either once removal began
+      const n = mockKeystore.get(`${KEY}__n`);
+      if (await ChunkedSecureStore.getItem(KEY) === null) expect(n).toBeUndefined();
     });
   });
 
@@ -98,7 +104,8 @@ describe("nothing is left behind", () => {
       await everyStop(() => ChunkedSecureStore.setItem(KEY, old), call, async () => {
         await ChunkedSecureStore.setItem(KEY, last);
         const head = JSON.parse(mockKeystore.get(`${KEY}__h`)!) as { s: string; n: number };
-        expect(keysOf(KEY)).toEqual([`${KEY}__h`, ...Array.from({ length: head.n }, (_, i) => `${KEY}__${head.s}${i}`)].sort());
+        expect(keysOf(KEY)).toEqual([`${KEY}__h`, `${KEY}__n`, ...Array.from({ length: head.n }, (_, i) => `${KEY}__${head.s}${i}`),
+          ...Array.from({ length: head.n }, (_, i) => `${KEY}__${i}`)].sort());
         await ChunkedSecureStore.removeItem(KEY);
         expect(keysOf(KEY)).toEqual([]);
       });
@@ -132,13 +139,14 @@ describe("the earlier layout (K__n + K__0…)", () => {
     const old = session(A, 3), next = session(B, 3);
     await everyStop(async () => writeLegacy(KEY, old), () => ChunkedSecureStore.setItem(KEY, next), async () => {
       const v = await ChunkedSecureStore.getItem(KEY);
-      expect([old, next]).toContain(v);
+      expect([old, next, null]).toContain(v);
       if (v === next) expect(mockKeystore.has(`${KEY}__h`)).toBe(true);
     });
-    // uninterrupted: the earlier layout is gone afterwards
+    // uninterrupted: the earlier layout now holds a copy of the new value (for earlier versions after a rollback)
     mockKeystore.clear(); writeLegacy(KEY, old);
     await ChunkedSecureStore.setItem(KEY, next);
-    expect([...mockKeystore.keys()].filter((k) => /__(n|\d+)$/.test(k))).toEqual([]);
+    const n = Number(mockKeystore.get(`${KEY}__n`));
+    expect(Array.from({ length: n }, (_, i) => mockKeystore.get(`${KEY}__${i}`)).join("")).toBe(next);
   });
   it("removing an earlier-layout value, stopped at every step, never reads back as the value once it started going", async () => {
     const old = session(A, 3);
@@ -157,14 +165,19 @@ describe("booking recovery records (strict reads)", () => {
 
   it("a mark stopped at every step: the record reads with or without the new mark — never mixed, never 'nothing stored'", async () => {
     await everyStop(() => marked(12), () => new UnverifiedBookings(ChunkedSecureStore).mark(U, id(13), exp as never), async () => {
-      const raw = await ChunkedSecureStore.getItemChecked(unverifiedKey(U));
-      expect(raw).not.toBeNull();
-      expect(raw!.length).toBeGreaterThan(1800 * 2);
-      const marks = (JSON.parse(raw!) as { marks: { bookingId: string }[] }).marks.map((m) => m.bookingId);
+      const raw = await ChunkedSecureStore.getItemChecked(unverifiedKey(U)).then((x) => x, (e) => e);
+      expect(raw).not.toBeNull();                                 // never "nothing stored"
+      const u = new UnverifiedBookings(ChunkedSecureStore);
+      if (raw instanceof Error) {                                  // unknown: DAMAGED, so the payment gate stays closed
+        expect(raw).toBeInstanceOf(DamagedValue);
+        await expect(u.get(U, id(1))).rejects.toThrow();
+        return;
+      }
+      expect(raw.length).toBeGreaterThan(1800 * 2);
+      const marks = (JSON.parse(raw) as { marks: { bookingId: string }[] }).marks.map((m) => m.bookingId);
       expect([12, 13]).toContain(marks.length);
       expect(marks.slice(0, 12)).toEqual(Array.from({ length: 12 }, (_, i) => id(i + 1)));
-      const u = new UnverifiedBookings(ChunkedSecureStore);
-      await expect(u.get(U, id(1))).resolves.not.toBeNull();   // the payment gate can read it: fail-closed paths untouched
+      await expect(u.get(U, id(1))).resolves.not.toBeNull();
     });
   });
 

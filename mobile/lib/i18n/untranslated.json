@@ -208,6 +208,7 @@
   "source {0}",
   "chunks don't match the commit marker",
   "chunks without a commit marker",
+  "the earlier-layout copy differs from the commit marker",
   "invalid commit marker",
   "chunk {0} of {1} missing",
   "secure storage did not answer in time",
