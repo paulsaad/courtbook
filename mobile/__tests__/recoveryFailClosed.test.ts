@@ -378,3 +378,71 @@ describe("successor: the check before unlocking a damaged record", () => {
     expect(mockKeystore.has(active0(KEY))).toBe(true);
   });
 });
+
+/**
+ * aux-129 (Paul, 28 Dec): recovery from a damaged reservation recovery record, for every kind of damage the new storage
+ * format can produce — including a rollback to the released code that changed or removed the record. Each is
+ * reported DAMAGED (nothing new is sent), the player's check (wait, server read, review, confirm) unlocks it, the
+ * record is then removed completely, and the next reservation is stored and read back whole — here and by the
+ * released code.
+ */
+describe("aux-129: recovery from every kind of damaged recovery record", () => {
+  beforeEach(() => { mockKeystore.clear(); mockReadFails = null; mockGate = null; });
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { ChunkedSecureStore: Released } = require("./fixtures/secureStorageReleased") as typeof import("./fixtures/secureStorageReleased");
+  const head = () => JSON.parse(mockKeystore.get(`${KEY}__h`)!) as { s: string; n: number };
+  const damages: [string, () => void][] = [
+    ["the released code changed it after a rollback (copy differs)", () => { const k = `${KEY}__0`; mockKeystore.set(k, mockKeystore.get(k)!.replace("tok-1", "tok-9")); }],
+    ["the released code removed it after a rollback (copy gone)", () => { const n = Number(mockKeystore.get(`${KEY}__n`)); for (let i = 0; i < n; i++) mockKeystore.delete(`${KEY}__${i}`); mockKeystore.delete(`${KEY}__n`); }],
+    ["a write stopped while updating the copy (count missing)", () => { mockKeystore.delete(`${KEY}__n`); }],
+    ["the commit marker is unreadable", () => { mockKeystore.set(`${KEY}__h`, "{"); }],
+    ["a chunk of the committed generation was altered", () => { const k = `${KEY}__${head().s}0`; mockKeystore.set(k, mockKeystore.get(k)!.replace("tok-1", "tok-9")); }],
+    ["a generation without its marker (a first write stopped)", () => { mockKeystore.delete(`${KEY}__h`); mockKeystore.delete(`${KEY}__n`); }],
+  ];
+  test.each(damages)("%s: DAMAGED → checked → confirmed → removed → the next reservation is whole", async (_w, damage) => {
+    const w = world();
+    const s1 = new TrackedStore(w.deps); await s1.setUser(U);
+    expect(await s1.submit(A, U)).toBe("sent"); await settle(); s1.dispose();
+    damage();
+    await expect(ChunkedSecureStore.getItemChecked(storageKey(U))).rejects.toMatchObject({ name: "DamagedValue" });
+    const s2 = new TrackedStore(w.deps); await s2.setUser(U); await settle();
+    expect(s2.getState().damaged).toBe(true);
+    expect(await s2.submit(B, U)).toBe("blocked");              // nothing new is sent while it is damaged
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    expect(await s2.reviewDamaged(U)).toBe("ready");
+    expect(await s2.acknowledgeDamaged(U)).toBe(true);
+    expect([...mockKeystore.keys()].filter((k) => k.startsWith(`${KEY}__`))).toEqual([]);   // removed completely
+    expect(s2.getState().damaged).toBe(false);
+    w.setLost(false);
+    expect(await s2.submit(B, U)).toBe("sent"); await settle();      // confirmed: its record is cleared
+    await expect(ChunkedSecureStore.getItemChecked(storageKey(U))).resolves.toBeNull();
+    w.setLost(true);
+    const C = sel("court-1|21:00|60", "2026-12-11T19:00:00.000Z");
+    expect(await s2.submit(C, U)).toBe("sent"); await settle();      // its answer is lost: this record is kept
+    const now = await ChunkedSecureStore.getItemChecked(storageKey(U));
+    expect(now).not.toBeNull();
+    expect(await Released.getItemChecked(storageKey(U))).toBe(now);   // and the released code reads the same record
+  });
+});
+
+/**
+ * aux-129 FINDING (28 Dec, for Paul and Main): a damaged unverified-booking record (the payment gate's marks) fails
+ * closed — correct — but has no recovery path short of deleting the account. Every booking of the account then shows
+ * "payment is paused" for good. This pins today's behaviour; the recovery rule is a decision, not invented here.
+ */
+describe("aux-129 finding: a damaged unverified-booking record has no recovery path", () => {
+  beforeEach(() => { mockKeystore.clear(); mockReadFails = null; mockGate = null; });
+  const UK = unverifiedRecordKey("u1").replace(/[^A-Za-z0-9._-]/g, "_");
+  const exp = { clubId: "club", courtId: "court-1", start: "2026-12-11T14:00:00.000Z", end: "2026-12-11T15:00:00.000Z", quote: A.quote! };
+  test("damaged by a rollback (copy differs): every read, mark and clear throws, so payment stays paused; only forgetAccount clears it", async () => {
+    const u = new UnverifiedBookings(ChunkedSecureStore);
+    await u.mark(U, "bk-1", exp);
+    mockKeystore.set(`${UK}__0`, mockKeystore.get(`${UK}__0`)!.replace("bk-1", "bk-9"));
+    await expect(u.get(U, "bk-1")).rejects.toThrow();
+    await expect(u.get(U, "bk-other")).rejects.toThrow();          // any booking of the account
+    await expect(u.mark(U, "bk-2", exp)).rejects.toThrow();
+    await expect(u.clear(U, "bk-1")).rejects.toThrow();
+    await u.forgetAccount(U);
+    await expect(u.get(U, "bk-1")).resolves.toBeNull();
+  });
+});
