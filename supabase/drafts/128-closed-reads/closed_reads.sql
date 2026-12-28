@@ -56,10 +56,13 @@ end $$;
 revoke all on function private.request_gate() from public;
 grant execute on function private.request_gate() to anon, authenticated, service_role;
 
--- L1 registration (staging/production: the authenticator role exists; a local database without it skips this)
+-- L1 registration (staging/production: the authenticator role exists; a local database without it skips this).
+-- IN DATABASE, not role-wide: a role's setting applies in every database of the cluster, and PostgREST fails every
+-- request (400) when the named function is missing in the database it serves. Scoped here, the setting lives and dies
+-- with this database. ROLLBACK ORDER: reset this setting (and reload) BEFORE dropping private.request_gate.
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'authenticator') then
-    execute 'alter role authenticator set pgrst.db_pre_request = ''private.request_gate''';
+    execute format('alter role authenticator in database %I set pgrst.db_pre_request = %L', current_database(), 'private.request_gate');
   end if;
 end $$;
 notify pgrst, 'reload config';

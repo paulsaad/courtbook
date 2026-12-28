@@ -108,6 +108,10 @@ seen_open=$($PSQL -X -At -q -d $T -c "$(pre "$O" /)" -c "select count(*) from no
 ok "R3 Realtime: a blocked subscriber's check of an INSERT and an UPDATE event finds no row; the open owner's finds it" \
    "$( [ "$seen_ins" = 0 ] && [ "$seen_upd" = 0 ] && [ "$seen_open" = 1 ] && echo yes)" "insert=$seen_ins update=$seen_upd open=$seen_open"
 
+if [ "$CONTROL" != nodraft ] && $PSQL -X -At -d $T -c "select 1 from pg_roles where rolname = 'authenticator'" | grep -q 1; then
+  scoped=$(db "select (select count(*) from pg_db_role_setting s, unnest(s.setconfig) c where s.setrole = 'authenticator'::regrole and s.setdatabase = 0 and c like 'pgrst.db_pre_request=%') || '/' || (select count(*) from pg_db_role_setting s, unnest(s.setconfig) c where s.setrole = 'authenticator'::regrole and s.setdatabase = (select oid from pg_database where datname = current_database()) and c = 'pgrst.db_pre_request=private.request_gate')")
+  ok "G4 the gate is registered for this database only (role-wide/this database = 0/1)" "$( [ "$scoped" = 0/1 ] && echo yes)" "$scoped"
+fi
 pub=$(db "select pubinsert || '/' || pubupdate || '/' || pubdelete || '/' || pubtruncate from pg_publication where pubname = 'supabase_realtime'")
 ok "R3b Realtime: the publication sends INSERT and UPDATE only (no DELETE events, which Realtime does not check against RLS)" "$( [ "$pub" = true/true/false/false ] && echo yes)" "insert/update/delete/truncate=$pub"
 
