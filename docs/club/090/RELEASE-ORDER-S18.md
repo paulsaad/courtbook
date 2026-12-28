@@ -21,6 +21,8 @@ So 0175 must be safe for c6.1 AS IT IS. Checked on 28 Dec (`dev/128-closed-reads
 - an account in the 24 hours: Profile opens and "Keep my account" works; the other screens say "Something went wrong";
 - a gate refusal is not taken for a lost session, so nobody is signed out by mistake;
 - a closed account is signed out at the next start, as before.
+The count in step 8 names which of those accounts are still on c6.1 (no pending screen there; the website page serves them).
+Step 5 uses a test account, never Paul's own: request, see the screen, Keep; request again, "Delete my account now…" opens its confirmation, not confirmed.
 c6.1 itself never starts the 24-hour request (its deletion closes at once); only the website and the staging app do.
 
 Each line is a separate GO from Paul and starts only when the one before it is confirmed.
