@@ -94,6 +94,23 @@ export class UnverifiedBookings {
     });
   }
 
+  /**
+   * Paul, 28 Dec (lib/paymentRecovery.ts): a record that can't be read is removed ONLY here, inside this account's queue
+   * (no mark is written while it runs): if it is still unreadable and `check` — the second, fresh, authoritative
+   * reconciliation the player confirmed — says yes. A readable record is never touched ("not-damaged"). A storage
+   * error while checking that it is unreadable counts as unreadable; one while removing propagates (nothing claimed).
+   */
+  resetDamaged(userId: string, check: () => Promise<boolean>): Promise<"reset" | "not-damaged" | "refused"> {
+    return this.serial(userId, async () => {
+      let damaged = false;
+      try { parse(await this.read(userId), this.now()); } catch { damaged = true; }
+      if (!damaged) return "not-damaged";
+      if (!(await check())) return "refused";
+      await this.storage.removeItem(unverifiedKey(userId));
+      return "reset";
+    });
+  }
+
   /** Account deletion: this account's marks go with it. */
   forgetAccount(userId: string): Promise<void> {
     return this.serial(userId, () => this.storage.removeItem(unverifiedKey(userId)));

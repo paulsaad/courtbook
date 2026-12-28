@@ -9,6 +9,7 @@ import { hhmm } from "@shared/time";
 import { feeOnlyCheckout } from "@shared/checkoutTerms";
 import { Text } from "../../components/Text";
 import { Button } from "../../components/Button";
+import { PaymentRecovery } from "../../components/PaymentRecovery";
 import { Ticket, TicketRow } from "../../components/Ticket";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
@@ -52,7 +53,7 @@ export default function Pay() {
   const ctl = payController();
   // WS2 (8 Dec): was this booking recovered without being verified? Read from this phone's per-account record, whatever
   // way this screen was reached. A record that can't be read stops payment (lib/payGate.ts).
-  const { read: markRead, clear: clearMark } = useUnverifiedMark(userId, p.id);
+  const { read: markRead, clear: clearMark, reload: reloadMark } = useUnverifiedMark(userId, p.id);
 
   const [status, setStatus] = useState<PaymentStatus | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -276,6 +277,8 @@ export default function Pay() {
 
       {view.message && <Text style={view.tone === "bad" ? styles.problem : view.tone === "warn" ? styles.pending : undefined} variant="body">{view.message}</Text>}
       {problem && <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite">{problem}</Text>}
+      {/* Paul, 28 Dec: the record of this account's bookings can't be read — recovery only after the server's own check */}
+      {!gate.ok && gate.reason === "mark-unreadable" && userId && <PaymentRecovery userId={userId} onRecovered={reloadMark} />}
 
       {/* Every condition, before Pay (review of #199, 3 Dec) */}
       <View style={styles.conditions} testID="pay-conditions">

@@ -75,6 +75,24 @@ export class PayController {
     return run;
   }
 
+  /**
+   * Payment recovery (lib/paymentRecovery.ts): the payments of this account with a start tap whose answer is not known
+   * yet (a kept request key). STRICT: a storage error or a record of this account that can't be read throws — it is
+   * never taken as "no taps".
+   */
+  async unresolvedTaps(userId: string): Promise<string[]> {
+    await this.queue;
+    const raw = await this.deps.storage.getItem(paymentStorageKey(userId));
+    if (!raw) return [];
+    let s: { v?: unknown; userId?: unknown; entries?: unknown } & Partial<StoredPayment>;
+    try { s = JSON.parse(raw); } catch { throw new Error("payment record unreadable"); }
+    if (!s || typeof s !== "object") throw new Error("payment record unreadable");
+    if (s.userId !== userId) return [];                                // not this account's: never sent with its token
+    if (s.v === 2 && Array.isArray(s.entries) && s.entries.every(isEntry)) return (s.entries as StoredPayment[]).filter((e) => e.requestKey).map((e) => e.paymentId);
+    if (s.v === 1 && isEntry(s)) return s.requestKey ? [s.paymentId] : [];
+    throw new Error("payment record unreadable");
+  }
+
   async entries(userId: string): Promise<StoredPayment[]> {
     await this.queue;
     try { return parse(await this.deps.storage.getItem(paymentStorageKey(userId)), userId); } catch { return []; }

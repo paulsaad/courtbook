@@ -298,7 +298,7 @@ describe("WS2: an unverified recovered booking, reached directly", () => {
     failReads = true;
     mockServer.answers = [status("awaiting_payment")];
     await open();
-    await waitFor(() => expect(screen.getByText(/couldn't read this booking's check/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/couldn't read its record of your bookings/)).toBeTruthy());
     expect(screen.queryByTestId("pay-primary")).toBeNull();
   });
 

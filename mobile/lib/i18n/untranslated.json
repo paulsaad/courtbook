@@ -248,6 +248,8 @@
   "© OpenMapTiles",
   "© OpenStreetMap contributors",
   "© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap",
-  "سيُعاد تشغيل MatchSlot باللغة العربية."
+  "سيُعاد تشغيل MatchSlot باللغة العربية.",
+  "attempt-{0}",
+  "{0}-while-held"
  ]
 }

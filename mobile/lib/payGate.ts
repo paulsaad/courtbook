@@ -46,7 +46,7 @@ export const GATE_TEXT: Record<Exclude<PayGate, { ok: true }>["reason"], string>
   "not-held": "This booking isn't waiting for payment.",
   "fee-mismatch": "This booking's fee doesn't match its payment, so it can't be paid in the app. Nothing has been charged by this screen. Release the court, or contact MatchSlot.",
   "not-verified": "This booking isn't the one you chose (the court, time or price is different), so it can't be paid here. Check the details above. Release the court if it isn't what you want.",
-  "mark-unreadable": "Your phone couldn't read this booking's check, so payment is paused. Close and reopen the app, then try again.",
+  "mark-unreadable": "Your phone couldn't read its record of your bookings, so payment is paused. Check your bookings with MatchSlot below before paying.",
 };
 
 /**

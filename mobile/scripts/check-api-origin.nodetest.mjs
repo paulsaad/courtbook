@@ -88,6 +88,7 @@ const CLIENT_CALLS = [
   { caller: "lib/appleDeletion.ts", path: "/api/account/apple-delete", method: "POST", feature: "appleDeletion", transport: "lib/appleDeletionNative.ts" },
   { caller: "lib/payController.ts", path: "/api/native/pay/start", method: "POST", feature: "payments", transport: "lib/payments.ts" },
   { caller: "lib/payController.ts", path: "/api/native/pay/status", method: "POST", feature: "payments", transport: "lib/payments.ts" },
+  { caller: "lib/paymentRecoveryLive.ts", path: "/api/native/pay/status", method: "POST", feature: "payments", transport: "lib/payments.ts" },
   { caller: "lib/appleTokenCapture.ts", path: "/api/account/apple-token", method: "POST", feature: "capture", transport: "lib/appleTokenCapture.ts" },
   { caller: "lib/deletionCode.ts", path: "/api/account/deletion-code", method: "POST", feature: "deletionCode", transport: "lib/deletionCodeNative.ts" },
   { caller: "lib/deletionCode.ts", path: "/api/account/close-with-code", method: "POST", feature: "deletionCode", transport: "lib/deletionCodeNative.ts" },

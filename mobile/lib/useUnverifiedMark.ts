@@ -7,8 +7,9 @@ import type { MarkRead } from "./payGate";
  * changes. A failed read is retried once, then reported as unreadable (the payment screen fails closed on it).
  * An answer that arrives after the account or booking changed is dropped.
  */
-export function useUnverifiedMark(userId: string | null, bookingId: string | undefined): { read: MarkRead; clear: () => void } {
+export function useUnverifiedMark(userId: string | null, bookingId: string | undefined): { read: MarkRead; clear: () => void; reload: () => void } {
   const [read, setRead] = useState<MarkRead>({ kind: "loading" });
+  const [nonce, setNonce] = useState(0);
   const key = userId && bookingId ? `${userId}|${bookingId}` : null;
   const live = useRef(key);
   live.current = key;
@@ -25,11 +26,13 @@ export function useUnverifiedMark(userId: string | null, bookingId: string | und
       }
       if (live.current === k) setRead({ kind: "read", mark });
     })();
-  }, [userId, bookingId]);
+  }, [userId, bookingId, nonce]);
   const clear = useCallback(() => {
     if (!userId || !bookingId) return;
     void unverifiedBookings().clear(userId, bookingId).catch(() => undefined);
     setRead({ kind: "read", mark: null });
   }, [userId, bookingId]);
-  return { read, clear };
+  /** read the record again (after payment recovery reset a damaged one) */
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
+  return { read, clear, reload };
 }
