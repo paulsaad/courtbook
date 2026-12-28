@@ -1,10 +1,15 @@
-// 0175 (closed accounts read nothing), seen in Chrome on the real website: a player asks for deletion while a page is
-// open; every page then leads to /account-pending; "Keep my account" brings everything back; a closed account is signed
-// out; another player notices nothing. Needs the gate live in the local API (start.sh registers it at 0175 and later).
-//   A1  before: the player's pages open                 A5  "Keep my account" returns to the profile, pages open again
-//   A2  requested: every page leads to /account-pending A6  a closed account ends signed out on /account-closed
-//   A3  a page already open: its next action leads there A7  another player: unaffected throughout
-//   A4  the page itself: no loop, no failed-page text, 360 px wide without sideways scrolling
+// Account deletion on the real website in Chrome, before and after stage s18 (0175: closed accounts read nothing).
+// The gate is live when the local API's database has it registered (start.sh, 0175 and later); otherwise the same
+// website runs on 0174, where a requested account's pages still open. Both must work: the website goes first.
+//   A1 an active account: every page opens               A7 a page already open follows at its next tap      [gate]
+//   A2 requested: every page, direct links included,      A8 "Keep my account" brings every page back
+//      leads to /account-pending [gate] / opens [0174]    A9 "Delete my account now…": asks, closes, signs out
+//   A3 the page stays put, no error, no sideways scroll   A10 Sign out there, and signing in again leads back [gate]
+//   A4 the same page in Arabic                            A11 a late refusal of one account does not move another
+//   A5 a failed status read is said; Try again works           signed in since; with no switch it does          [gate]
+//   A6 a slow status read says "Checking"                 A12 pressing Keep or Sign out after a switch changes nothing
+//                                                         A13 a closed account is signed out and told so
+//                                                         A14 another player notices nothing throughout
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { jwt, API_URL, API_DB } from "../api/lib.mjs";
@@ -30,64 +35,142 @@ async function sessionCookies(sub) {
   if (error) throw new Error(`setSession: ${error.message}`);
   return jar.map((c) => ({ name: c.name, value: c.value, url: WEB }));
 }
-const X = "e2e00000-0000-4000-8000-000000000175", P = "e2e00000-0000-4000-8000-000000000002";
-q(`insert into auth.users (id, email) values ('${X}', 'pending@e2e.test') on conflict do nothing`);
-q(`update profiles set name = 'Pending Tester', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'web' where id = '${X}'`);
-const PAGES = ["/", "/courts", "/bookings", "/matches", "/messages", "/profile", "/notifications"];
-const settled = { waitUntil: "networkidle" };
+const P = "e2e00000-0000-4000-8000-000000000002";
+const GATE = q("select count(*) from pg_db_role_setting s, unnest(s.setconfig) c where s.setdatabase = (select oid from pg_database where datname = current_database()) and c = 'pgrst.db_pre_request=private.request_gate'") === "1";
+console.log(`     gate ${GATE ? "live (0175)" : "not there (0174)"}`);
+q("insert into deletion_worker (last_run_at) select now() where not exists (select 1 from deletion_worker)"); q("update deletion_worker set last_run_at = now()");
+let n = 0;
+function person() {   // a new account per scenario
+  const id = `e2e00000-0000-4000-8000-0000000175${String(++n).padStart(2, "0")}`;
+  q(`insert into auth.users (id, email) values ('${id}', 'pending${n}@e2e.test') on conflict do nothing`);
+  q(`update profiles set name = 'Pending Tester', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'web' where id = '${id}'`);
+  return id;
+}
+const request = (id) => q(`select set_config('request.jwt.claim.sub', '${id}', false), request_account_deletion('web')`);
+const statusOf = (id) => q(`select coalesce((select status from account_deletions where subject_id = '${id}' order by requested_at desc limit 1), 'none')`);
+const PAGES = ["/", "/courts", "/bookings", "/matches", "/messages", "/profile", "/notifications", "/club/batroun", "/lessons"];
+const settled = { waitUntil: "networkidle" }, j = JSON.stringify;
 const pathOf = (pg) => new URL(pg.url()).pathname;
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] });
 let page;
-async function visit(pg) {
-  const out = {};
-  for (const p of PAGES) { await pg.goto(WEB + p, settled); await pg.waitForTimeout(300); out[p] = pathOf(pg); }
-  return out;
-}
-const j = JSON.stringify;
-try {
+async function as(id) {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 780 } });
-  await ctx.addCookies(await sessionCookies(X));
-  page = await ctx.newPage(); page.setDefaultTimeout(15000);
-  const octx = await browser.newContext({ viewport: { width: 360, height: 780 } });
-  await octx.addCookies(await sessionCookies(P));
-  const other = await octx.newPage(); other.setDefaultTimeout(15000);
-  const before = await visit(page), otherBefore = await visit(other);
-  check(!Object.values(before).some((u) => u.startsWith("/account-") || u === "/login"), "A1 before the request the player's pages open", j(before));
-  console.log(`     ${j(before)}`);
+  if (id) await ctx.addCookies(await sessionCookies(id));
+  const pg = await ctx.newPage(); pg.setDefaultTimeout(15000); page = pg;
+  return { ctx, pg };
+}
+async function become(ctx, id) { await ctx.clearCookies({ name: /auth-token/ }); await ctx.addCookies(await sessionCookies(id)); }
+async function visit(pg) { const out = {}; for (const p of PAGES) { await pg.goto(WEB + p, settled); await pg.waitForTimeout(250); out[p] = pathOf(pg); } return out; }
+const button = (pg, name) => pg.getByRole("button", { name, exact: true });
+const STATUS = "**/rest/v1/rpc/my_account_deletion";
+const sessionLeft = async (ctx) => (await ctx.cookies()).filter((c) => /auth-token/.test(c.name) && c.value).length;
+try {
+  const a = person(), { ctx, pg } = await as(a), other = await as(P);
+  const before = await visit(pg), otherBefore = await visit(other.pg);
+  check(!Object.values(before).some((u) => u.startsWith("/account-") || u === "/login"), "A1 an active account: every page opens", j(before));
 
-  await page.goto(`${WEB}/`, settled);   // the home page, which shows this player's own things
-  q(`select set_config('request.jwt.claim.sub', '${X}', false), request_account_deletion('web')`);
-  const open = await ctx.newPage(); open.setDefaultTimeout(15000);
+  await pg.goto(`${WEB}/`, settled);
+  request(a);
+  const open = await ctx.newPage(); open.setDefaultTimeout(15000); page = open;
   const during = await visit(open);
-  check(PAGES.every((p) => during[p] === "/account-pending"), "A2 after the request every page leads to /account-pending", j(during));
-  // a tap on a link of the page that was open all along
-  const hrefs = await page.locator("a:visible").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  check(GATE ? PAGES.every((p) => during[p] === "/account-pending") : j(during) === j(before), `A2 requested: every page ${GATE ? "leads to /account-pending" : "still opens"}`, j(during));
+  const hrefs = await pg.locator("a:visible").evaluateAll((as) => as.map((x) => x.getAttribute("href")));
   const href = ["/bookings", "/me", "/messages", "/profile", "/matches", "/courts"].find((h) => hrefs.includes(h));
-  if (href) await page.locator(`a[href="${href}"]:visible`).first().click();
-  await page.waitForTimeout(3000);
-  check(Boolean(href) && pathOf(page) === "/account-pending", "A3 a page that was already open: the next tap leads there too", `${href} -> ${page.url()}; links ${j(hrefs)}`);
+  if (GATE) {
+    if (href) await pg.locator(`a[href="${href}"]:visible`).first().click();
+    await pg.waitForURL("**/account-pending").catch(() => {});
+    check(Boolean(href) && pathOf(pg) === "/account-pending", "A7 a page that was already open follows at its next tap", `${href} -> ${pg.url()}`);
+  }
 
-  const calls = []; open.on("response", (r) => { if (/rest\/v1|account-pending/.test(r.url())) calls.push(`${r.status()} ${r.request().method()} ${r.url().replace(/^https?:\/\/[^/]+/, "").slice(0, 90)}`); });
-  let hops = 0; open.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === open.mainFrame()) hops++; });   // real page loads, not history.replaceState
-  await open.goto(`${WEB}/account-pending`, settled); await open.waitForTimeout(4000);
+  let loads = 0; open.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === open.mainFrame()) loads++; });   // real page loads, not history.replaceState
+  await open.goto(`${WEB}/account-pending`, settled); await open.waitForTimeout(3000);
   const text = await open.locator("main").innerText();
-  const wide = await open.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  check(hops === 1 && !/couldn.t load|something went wrong/i.test(text) && wide <= 0, "A4 the page stays put, shows no error, no sideways scrolling", `loads ${hops}, wide ${wide}: ${text.slice(0, 200)}; ${j(calls)}`);
+  const wide = () => open.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check(loads === 1 && !/couldn.t|something went wrong/i.test(text) && (await button(open, "Keep my account").count()) === 1 && (await wide()) <= 0, "A3 the page stays put, with Keep, no error, no sideways scrolling", `loads ${loads}: ${text.slice(0, 200)}`);
   if (process.env.SHOT) await open.screenshot({ path: process.env.SHOT, fullPage: true });
-  await open.getByRole("button", { name: "Keep my account", exact: true }).click();
+
+  await ctx.addCookies([{ name: "ms_lang", value: "ar", url: WEB }]);
+  await open.goto(`${WEB}/account-pending`, settled); await open.waitForTimeout(500);
+  const ar = await open.locator("main").innerText();
+  check((await open.evaluate(() => document.documentElement.dir)) === "rtl" && !/[A-Za-z]{3,}/.test(ar.replace(/MatchSlot/g, "")) && /أبقِ حسابي/.test(ar) && (await wide()) <= 0, "A4 in Arabic: nothing left in English, right to left", ar.slice(0, 400));
+  if (process.env.SHOT) await open.screenshot({ path: process.env.SHOT.replace(".png", "-ar.png"), fullPage: true });
+  await ctx.clearCookies({ name: "ms_lang" });
+
+  await open.route(STATUS, (r) => r.abort());
+  await open.goto(`${WEB}/account-pending`, settled);
+  const said = await open.getByText("We couldn't check your account.", { exact: false }).waitFor().then(() => true, () => false);
+  await open.unroute(STATUS);
+  await button(open, "Try again").click().catch(() => {});
+  check(said && await button(open, "Keep my account").waitFor().then(() => true, () => false), "A5 a failed status read is said; Try again then shows the request");
+  await open.route(STATUS, async (r) => { await new Promise((ok) => setTimeout(ok, 4000)); await r.continue(); });
+  await open.goto(`${WEB}/account-pending`, { waitUntil: "domcontentloaded" });
+  const checking = await open.getByText("Checking your account…").waitFor({ timeout: 3500 }).then(() => true, () => false);
+  check(checking && await button(open, "Keep my account").waitFor().then(() => true, () => false), "A6 a slow status read says it is checking, then shows the request");
+  await open.unroute(STATUS);
+
+  await button(open, "Keep my account").click();
   await open.waitForURL("**/profile").catch(() => {});
-  await open.waitForTimeout(1000);
   const kept = await visit(open);
-  check(q(`select count(*) from account_deletions where subject_id = '${X}' and status <> 'cancelled'`) === "0" && j(kept) === j(before), "A5 'Keep my account' brings every page back", j(kept));
+  check(statusOf(a) === "cancelled" && j(kept) === j(before), "A8 'Keep my account' brings every page back", `${statusOf(a)} ${j(kept)}`);
 
-  q(`select set_config('request.jwt.claim.sub', '${X}', false), request_account_deletion('web')`);
-  q(`update account_deletions set status = 'closing' where subject_id = '${X}' and status = 'requested'`);
-  await open.goto(`${WEB}/bookings`, settled); await open.waitForURL("**/account-closed**").catch(() => {});
-  const cookies = (await ctx.cookies()).filter((c) => /auth-token/.test(c.name) && c.value).length;
-  check(pathOf(open) === "/account-closed" && cookies === 0, "A6 a closed account is signed out and told so", `${open.url()}, session cookies ${cookies}`);
-
-  const otherAfter = await visit(other);
-  check(j(otherAfter) === j(otherBefore) && !Object.values(otherAfter).includes("/account-pending"), "A7 another player notices nothing", j(otherAfter));
+  {
+    const id = person(); request(id);
+    const { ctx, pg } = await as(id);
+    // the close route takes requests of its own origin only, and `next start` calls itself "localhost": this one there
+    const LOCAL = WEB.replace("127.0.0.1", "localhost");
+    await ctx.addCookies((await sessionCookies(id)).map((c) => ({ ...c, url: LOCAL })));
+    await pg.goto(`${LOCAL}/account-pending`, settled);
+    await pg.getByRole("button", { name: "Delete my account now…" }).click();
+    const asked = await button(pg, "Delete my account").waitFor().then(() => true, () => false), still = statusOf(id);
+    await button(pg, "Delete my account").click();
+    await pg.waitForURL("**/account-closed**").catch(() => {});
+    check(asked && still === "requested" && pathOf(pg) === "/account-closed" && !["requested", "cancelled", "none"].includes(statusOf(id)) && (await ctx.cookies(LOCAL)).filter((c) => /auth-token/.test(c.name) && c.value).length === 0,
+      "A9 'Delete my account now…' asks first, then closes the account and signs this browser out", `${still} -> ${statusOf(id)} ${pg.url()}: ${(await pg.locator("main").innerText().catch(() => "")).slice(-420)}`);
+    await ctx.close();
+  }
+  {
+    const id = person(); request(id);
+    const { ctx, pg } = await as(id);
+    await pg.goto(`${WEB}/account-pending`, settled);
+    await button(pg, "Sign out").click(); await pg.waitForURL(`${WEB}/`).catch(() => {}); await pg.waitForLoadState("networkidle").catch(() => {});
+    const out = (await sessionLeft(ctx)) === 0 && pathOf(pg) === "/";
+    await become(ctx, id); await pg.goto(`${WEB}/profile`, settled); await pg.waitForTimeout(300);
+    check(out && statusOf(id) === "requested" && pathOf(pg) === (GATE ? "/account-pending" : "/profile"), "A10 Sign out works there; the request stays, and signing in again finds it", `${out} ${pg.url()}`);
+    await ctx.close();
+  }
+  if (GATE) for (const swap of [false, true]) {
+    const id = person(), { ctx, pg } = await as(id);
+    let letGo; const held = new Promise((ok) => { letGo = ok; }); let caught = 0;
+    // the page's own notice count, sent as this account, reaches the server only after the request (and the switch)
+    await pg.route("**/rest/v1/rpc/unread_notice_counts", async (r) => { caught++; await held; await r.continue().catch(() => {}); });
+    await pg.goto(`${WEB}/courts`, { waitUntil: "load" });
+    for (let i = 0; i < 40 && !caught; i++) await pg.waitForTimeout(100);
+    request(id);
+    if (swap) await become(ctx, P);
+    letGo(); await pg.waitForTimeout(3000);
+    check(caught > 0 && pathOf(pg) === (swap ? "/courts" : "/account-pending"), swap ? "A11 the late refusal of one account does not move another signed in since" : "A11 (control) with no switch the same refusal leads to /account-pending", `held ${caught}, ${pg.url()}`);
+    if (swap) check((await sessionLeft(ctx)) > 0, "A11 and the other account stays signed in");
+    await ctx.close();
+  }
+  for (const what of ["Keep my account", "Sign out"]) {
+    const id = person(); request(id);
+    const { ctx, pg } = await as(id);
+    await pg.goto(`${WEB}/account-pending`, settled); await button(pg, "Keep my account").waitFor();
+    await become(ctx, P);
+    await button(pg, what).click();
+    const told = await pg.getByText("You're now signed in to a different account in this browser", { exact: false }).waitFor({ timeout: 6000 }).then(() => true, () => false);
+    check(told && statusOf(id) === "requested" && statusOf(P) === "none" && (await sessionLeft(ctx)) > 0, `A12 after a switch, '${what}' changes neither account and says so`, `${told} ${statusOf(id)} ${pg.url()}`);
+    await ctx.close();
+  }
+  {
+    const id = person(); request(id); q(`update account_deletions set status = 'closing' where subject_id = '${id}'`);
+    const { ctx, pg } = await as(id);
+    await pg.goto(`${WEB}${GATE ? "/bookings" : "/profile"}`, settled); await pg.waitForURL("**/account-closed**").catch(() => {});
+    check(pathOf(pg) === "/account-closed" && (await sessionLeft(ctx)) === 0, "A13 a closed account is signed out and told so", pg.url());
+    await ctx.close();
+  }
+  const otherAfter = await visit(other.pg);
+  check(j(otherAfter) === j(otherBefore) && !Object.values(otherAfter).includes("/account-pending"), "A14 another player notices nothing", j(otherAfter));
 } catch (e) { bad("journey stopped", `${String(e.message ?? e).slice(0, 400)}; url ${page?.url?.()}`); }
 finally { await browser.close(); }
 console.log(`summary: ${oks} ok, ${fails} FAIL`);

@@ -105,6 +105,9 @@ export function legacyRequestText(requestedAt: string | null | undefined): strin
   return `You asked to delete your account in the app. ${when ? `It will be deleted after ${when} (Beirut time)` : "It will be deleted after 24 hours"} unless you keep it. Until then you can't make bookings, join games or send messages.`;
 }
 
+/** /account-pending when the browser can't read the request's state (same meaning as the app's DeletionGate). */
+export const PENDING_CHECKING = "Checking your account…";
+export const PENDING_UNREAD = "We couldn't check your account. Check your connection and try again.";
 /** /account-pending (draft 128, Paul D1): the page an account with a deletion request sees instead of the rest of the site. */
 export const PENDING_TITLE = "Your account's deletion";
 export const PENDING_TEXT =

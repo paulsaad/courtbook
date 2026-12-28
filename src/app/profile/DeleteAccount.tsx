@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, SESSION_UNKNOWN, SIGNOUT_FAILED, NO_OWN_SESSION, CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
+import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, SESSION_UNKNOWN, SIGNOUT_FAILED, NO_OWN_SESSION, CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText, PENDING_CHECKING, PENDING_UNREAD } from "@/lib/deletion/copy";
 import { isAppleRelay } from "@/lib/deletion/appleRelay";
 
 /**
@@ -184,8 +184,10 @@ async function leave(supabase: ReturnType<typeof createClient>, subject: string 
 }
 const afterLeave = (r: Left) => (r === "changed" ? ACCOUNT_CHANGED_AFTER : r === "unknown" ? SESSION_UNKNOWN : r === "signout_failed" ? SIGNOUT_FAILED : null);
 
-/** keptHref (draft 128, /account-pending): where to go once "Keep my account" succeeded — the account reads again there. */
-export default function DeleteAccount({ keptHref }: { keptHref?: string } = {}) {
+/** keptHref (draft 128, /account-pending): where to go once "Keep my account" succeeded — the account reads again there.
+ *  account (/account-pending): the account the page was opened for. That page has nothing else on it, so there a failed
+ *  read, another account signed in meanwhile, or a sign-out that failed is SAID (on the profile the section stays hidden). */
+export default function DeleteAccount({ keptHref, account }: { keptHref?: string; account?: string } = {}) {
   const supabase = createClient();
   const [state, setState] = useState<State | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
@@ -198,24 +200,34 @@ export default function DeleteAccount({ keptHref }: { keptHref?: string } = {}) 
   const [graceAsk, setGraceAsk] = useState(false);   // the 24-hour request's own confirmation (Paul, 26 Dec)
   // M3 (27 Dec): the account this page was opened for. Every close or request names it, and every recovery read must be
   // made as it; a different account signed in meanwhile (another tab) is never closed, read or signed out by this page.
-  const pageAccount = useRef<string | null>(null);
+  const pageAccount = useRef<string | null>(account ?? null);
+  const [opening, setOpening] = useState<string | null>(PENDING_CHECKING);   // /account-pending only: what the first read found
+  const [attempt, setAttempt] = useState(0);
   const subjectNow = async () => pageAccount.current ?? (pageAccount.current = await sessionUser(supabase));
 
   useEffect(() => {
     // 28 Dec: the opening read is bound to the page's account too (one session read, then the read with its token);
     // an unreadable session or a failed read keeps the section hidden, and only that account is ever signed out
     void (async () => {
-      const id = await sessionUser(supabase);
+      const id = pageAccount.current ?? (await sessionUser(supabase));
       pageAccount.current ??= id;
       if (!id) { setState(undefined); return; }
       const r = await ownDeletion(supabase, id);
-      if (!r.ok) { setState(undefined); return; }       // before 0079/0086, a failed read or another account: hidden
+      // before 0079/0086, a failed read or another account: hidden
+      if (!r.ok) { setState(undefined); setOpening(r.switched ? ACCOUNT_CHANGED_AFTER : PENDING_UNREAD); return; }
       const s = (r.data as State) ?? null;
-      if (s?.closed) { void leave(supabase, id); return; }
+      if (s?.closed) { const m = afterLeave(await leave(supabase, id)); if (m) setOpening(m); return; }
+      if (s === null && keptHref) { window.location.assign(keptHref); return; }   // no request any more (kept elsewhere)
       setState(s);
     })();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (account && (state === undefined || state?.closed)) return (
+    <div className="flex flex-col gap-3" role="status">
+      <p className="text-sm">{opening}</p>
+      {opening === PENDING_UNREAD && <button type="button" className="btn btn-secondary" onClick={() => { setOpening(PENDING_CHECKING); setAttempt((n) => n + 1); }}>Try again</button>}
+    </div>
+  );
   if (state === undefined || state?.closed) return null;
 
   async function sendCode(): Promise<boolean> {
@@ -351,7 +363,7 @@ export default function DeleteAccount({ keptHref }: { keptHref?: string } = {}) 
         </form>
       ) : state?.status === "requested" && !confirming ? (
         <>
-          <p className="text-sm">{requestedHere ? graceRequestText(state.requested_at) : legacyRequestText(state.requested_at)}</p>
+          <p className="text-sm">{requestedHere || account ? graceRequestText(state.requested_at) : legacyRequestText(state.requested_at)}</p>
           <button type="button" onClick={keep} disabled={busy} className="btn btn-secondary">Keep my account</button>
           <button type="button" onClick={() => setConfirming(true)} disabled={busy} className="btn btn-danger">Delete my account now…</button>
         </>
