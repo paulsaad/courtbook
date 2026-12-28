@@ -4,7 +4,7 @@
   "files": [
     {
       "migration": "supabase/migrations/0175_closed_account_reads.sql",
-      "sha256": "259a2b38255bc2d69fd89dd650ab3d57136d9abd416a38bf2881ff593aa62dc5",
+      "sha256": "9f397c516d6b7a7d0c65c1f1389c945a9f4b0162864fd7675397e4352f9db755",
       "preflight": "supabase/live/c090_0175_preflight.sql",
       "postcheck": "supabase/live/c090_0175_postcheck.sql",
       "authorize": "apply 0175 closed account reads on staging",
@@ -12,7 +12,7 @@
     },
     {
       "migration": "supabase/migrations/0176_s18_internal_helper_grants.sql",
-      "sha256": "56136f47a865fa141e6f0e04b2419b420c1123037c3b007fe5562c7e59e2cd50",
+      "sha256": "ca0319db57d7e28138ffd245e0a2425e10374dd5c263143e4812dbded1788756",
       "preflight": "supabase/live/c090_0176_preflight.sql",
       "postcheck": "supabase/live/c090_0176_postcheck.sql",
       "authorize": "apply 0176 s18 final hardening on staging",

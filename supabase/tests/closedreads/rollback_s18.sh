@@ -38,9 +38,12 @@ q "create table public.rb18_new (id int); alter table rb18_new enable row level 
 s=$(stops supabase/live/c090_0175_postcheck.sql); ok "0175 postcheck control: a public table without the rule STOPs" "$( [[ "$s" == *"closed-account rule"* ]] && echo yes)" "$s"
 $PSQL -X -q -d $DB -v ON_ERROR_STOP=1 -1 -f $H >/dev/null 2>/tmp/rb18h.err; ok "0176 control: refuses while a public table lacks the rule" "$(grep -q '0176: a public table has no closed-account rule' /tmp/rb18h.err && echo yes)" "$(grep -m1 ERROR /tmp/rb18h.err)"
 q "drop table rb18_new"
+q "revoke execute on function private.request_gate() from public; grant execute on function private.request_gate() to anon, authenticated, service_role"
+$PSQL -X -q -d $DB -v ON_ERROR_STOP=1 -1 -f $H >/dev/null 2>/tmp/rb18h.err; ok "0176 control: refuses while an API role (push_sender) may not run the gate" "$(grep -q 'API roles that may not run the gate: push_sender' /tmp/rb18h.err && echo yes)" "$(grep -m1 ERROR /tmp/rb18h.err)"
+q "grant execute on function private.request_gate() to public"
 chk "0176 preflight" supabase/live/c090_0176_preflight.sql 3
 ap $H; rec $H; s2=$(fp); ok "0176 changes no schema" "$( [ "$s2" = "$s1" ] && echo yes)" "$s1 → $s2"
-chk "0176 postcheck" supabase/live/c090_0176_postcheck.sql 3
+chk "0176 postcheck" supabase/live/c090_0176_postcheck.sql 4
 ok "0175 sets the gate, stops deletes, adds three private functions" "$( [ "$x1" = 'gate=1 publish=t/t/f/f private=3' ] && echo yes)" "$x1"
 ap supabase/rollback/0176_down.sql; unrec $H; ap supabase/rollback/0175_down.sql; unrec $A
 s3=$(fp); x3=$(extra)
