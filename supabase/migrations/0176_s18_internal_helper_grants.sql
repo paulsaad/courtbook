@@ -5,7 +5,11 @@
 -- closed-account rule, and that none has row security off.
 -- No BEGIN or COMMIT of its own (applied with psql -1).
 
-revoke execute on function private.blocked_status(uuid) from public, anon, authenticated;
+-- Named without its schema: the frozen stage rule reads unqualified signatures only. The path puts private first for this
+-- one statement (it fails if the function is not there), then goes back to the connection's own.
+set local search_path = private, public;
+revoke execute on function blocked_status(uuid) from public, anon, authenticated;
+set local search_path to default;
 
 do $$
 declare internal text[] := array['private.blocked_status(uuid)']::text[];
