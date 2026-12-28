@@ -14,24 +14,36 @@ export function isAccountClosed(error: unknown): boolean {
  */
 export type Refusal = { userId: string; seq: number };
 let seq = 0;
+/**
+ * Per account (Paul, 28 Dec, edge case): a refusal for one account never replaces another account's. One slot would let
+ * a late refusal for B erase A's — and A's cached open data would be believed again while A is still signed in.
+ */
+const byAccount = new Map<string, Refusal>();
 let last: Refusal | null = null;
 const listeners = new Set<() => void>();
 const emit = () => { for (const l of [...listeners]) l(); };
 export function noteAccountClosed(userId: string | null) {
   seq += 1;
-  last = userId ? { userId, seq } : null;
+  if (!userId) return;
+  last = { userId, seq };
+  byAccount.set(userId, last);
   emit();
 }
-export function clearAccountClosed() { last = null; emit(); }
+/** "Keep my account" succeeded for `userId`: only ITS refusal is cleared; every other account's stays */
+export function clearAccountClosed(userId: string) {
+  if (!byAccount.delete(userId)) return;
+  if (last?.userId === userId) last = null;
+  emit();
+}
 export const subscribeRefused = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
-/** the account of the last refusal, or null */
+/** the account of the most recent refusal still in force, or null */
 export const refusedAccount = () => last?.userId ?? null;
-/** the last refusal (a stable object until the next change, for useSyncExternalStore) */
-export const lastRefusal = () => last;
+/** `userId`'s last refusal, or null (the same object until it changes, for useSyncExternalStore) */
+export const refusalFor = (userId: string): Refusal | null => byAccount.get(userId) ?? null;
 /** the number a state read takes when it starts: it is newer than every refusal up to this number */
 export const readSeq = () => seq;
 /** tests only */
-export function __resetAccountClosed() { last = null; listeners.clear(); }
+export function __resetAccountClosed() { last = null; byAccount.clear(); listeners.clear(); }
 
 /**
  * Main's review (R4 parity with the website's /account-pending, 28 Dec): EVERY gate refusal reaches the pending-deletion

@@ -113,7 +113,8 @@ describe("F1 on screen: a refusal from a direct call opens the pending screen; a
     expect(await screen.findByTestId("app")).toBeTruthy();
     state = { status: "requested", requested_at: "2026-12-28T10:00:00Z" };
     await act(async () => { await watchGateRefusals(async () => reply(403, GATE))(`${URL_}/rest/v1/rpc/my_agenda`, { headers: { Authorization: `Bearer ${userTok("me")}` } }); });
-    expect((await screen.findByTestId("deletion-gate-title")).props.children).toBe(PENDING_TITLE);
+    // the gate shows at once (unknown); the fresh read then says requested
+    await waitFor(() => expect(screen.getByTestId("deletion-gate-title").props.children).toBe(PENDING_TITLE));
   });
 
   it("a late refusal of the PREVIOUS account (its token) opens nothing for this one", async () => {

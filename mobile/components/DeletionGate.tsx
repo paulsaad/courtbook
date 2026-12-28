@@ -131,7 +131,7 @@ export function PendingDeletion({ userId, view, retry }: { userId: string; view:
       if (!after.ok) { setProblem(KEEP_FAILED); return; }
       const next = viewOf(after.data);
       if (next.kind === "open") {
-        clearAccountClosed();
+        clearAccountClosed(userId);
         show(next, started);
         void qc.invalidateQueries();   // the app's screens read again, as the kept account
         return;

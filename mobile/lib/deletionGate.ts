@@ -35,7 +35,7 @@ export function viewOf(state: OwnState): DeletionView {
   return { kind: "unknown" };   // a status this app does not know: never treated as open
 }
 
-import { isAccountClosed, noteAccountClosed, clearAccountClosed, subscribeRefused, lastRefusal, readSeq } from "./accountClosedSignal";
+import { isAccountClosed, noteAccountClosed, clearAccountClosed, subscribeRefused, refusalFor, readSeq } from "./accountClosedSignal";
 export { isAccountClosed, noteAccountClosed, clearAccountClosed, readSeq };
 /** What the state query holds: the view, and the refusal number when its read started (readSeq). */
 export type DeletionRead = { view: DeletionView; seq: number };
@@ -46,7 +46,7 @@ const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a));
 /** The signed-in account's deletion view (only mounted for a signed-in account: components/DeletionGate.tsx). */
 export function useDeletionView(userId: string): { userId: string; view: DeletionView; refusedHere: boolean; refetch: () => void } {
   const qc = useQueryClient();
-  const refusal = useSyncExternalStore(subscribeRefused, lastRefusal);
+  const refusal = useSyncExternalStore(subscribeRefused, () => refusalFor(userId));
   const q = useQuery({
     queryKey: deletionKey(userId),
     staleTime: 60_000,
@@ -58,7 +58,7 @@ export function useDeletionView(userId: string): { userId: string; view: Deletio
       return { view: viewOf(r.data), seq: started };
     },
   });
-  const refusedHere = !!refusal && refusal.userId === userId;
+  const refusedHere = !!refusal;
   // an account_closed answer for this account: read the state again at once
   useEffect(() => {
     if (refusedHere) void qc.invalidateQueries({ queryKey: deletionKey(userId) });
