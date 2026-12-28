@@ -5,7 +5,9 @@ import type { StatusAnswer } from "./feePayment";
  * Paul, 28 Dec: recovery of a DAMAGED unverified-booking record (lib/unverifiedBookings.ts, the payment gate's marks).
  * While it can't be read, payment is paused for every booking of the account (payGate "mark-unreadable"). It is reset
  * ONLY after an authoritative reconciliation, read fresh from the server with the account's own token:
- *   - every booking of the account that is waiting for payment (my_agenda, status pending);
+ *   - every booking of the account that is waiting for payment: the player's OWN `bookings` rows with status pending
+ *     (row security "read own"; Main P1-1, 28 Dec: my_agenda never lists a held booking), plus the booking of the screen
+ *     that asked, whatever the list says — if it is held and the list misses it, the answer is uncertain;
  *   - for each: the booking (my_booking), its payment (my_booking_payment) and where the payment stands, including its
  *     attempts (the payment status the server computes: /api/native/pay/status);
  *   - the phone's own unresolved payment taps (a start whose answer is not known yet).
@@ -25,12 +27,15 @@ import type { StatusAnswer } from "./feePayment";
 export const PAYMENT_REVIEW_FRESH_MS = 5 * 60_000;
 
 export type Auth = { userId: string; token: string };
-export type AgendaBooking = { id: string; status: string; start_at: string; end_at: string | null; club_name: string };
+export type HeldBooking = { id: string; status: string; start_at: string; end_at: string | null };
+/** more rows than this from one read: the list may be cut off, so it is not believed */
+export const HELD_READ_LIMIT = 200;
 export type ReconcileDeps = {
   session: () => Promise<Auth | null>;
   isOnline: () => boolean;
   now: () => number;
-  readMyBookings: (auth: Auth) => Promise<AgendaBooking[]>;
+  /** the account's own bookings with status pending (fresh, its token); at most HELD_READ_LIMIT + 1 rows */
+  readMyHolds: (auth: Auth) => Promise<HeldBooking[]>;
   readBooking: (auth: Auth, bookingId: string) => Promise<MyBooking | null>;
   readPayment: (auth: Auth, bookingId: string) => Promise<MyPayment | null>;
   readStatus: (auth: Auth, paymentId: string) => Promise<StatusAnswer>;
@@ -44,7 +49,7 @@ export type RecoveryRow = {
   paymentId: string | null; paymentStatus: string | null; state: string | null; attempt: string | null; verdict: Verdict; why: string;
 };
 export type Reconciliation =
-  | { kind: "done"; userId: string; at: number; rows: RecoveryRow[]; certain: boolean; digest: string }
+  | { kind: "done"; userId: string; screen: string | null; at: number; rows: RecoveryRow[]; certain: boolean; digest: string }
   | { kind: "offline" | "account-changed" | "failed" };
 
 const cents = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? null : Math.round(n * 100));
@@ -82,31 +87,40 @@ function digestOf(rows: RecoveryRow[]): string {
 }
 
 /** A fresh, authoritative read of every booking of `userId` waiting for payment. Never cached; never guessed. */
-export async function reconcile(d: ReconcileDeps, userId: string): Promise<Reconciliation> {
+export async function reconcile(d: ReconcileDeps, userId: string, screenBookingId?: string | null): Promise<Reconciliation> {
   if (!d.isOnline()) return { kind: "offline" };
   const auth = await d.session();
   if (!auth || auth.userId !== userId) return { kind: "account-changed" };
   try {
-    const all = await d.readMyBookings(auth);
-    const holds = all.filter((b) => b.status === "pending");
+    const listed = await d.readMyHolds(auth);
+    if (listed.length > HELD_READ_LIMIT) return { kind: "failed" };               // possibly cut off: never believed
+    const holds = listed.filter((b) => b.status === "pending");
+    const ids = new Set(holds.map((h) => h.id));
     const taps = new Set(await d.unresolvedTaps(userId));
     const rows: RecoveryRow[] = [];
+    const blank = (id: string, why: string): RecoveryRow => ({ bookingId: id, club: "", court: null, priceUsd: null, tz: "Asia/Beirut", startAt: "", endAt: null, feeUsd: null, paymentId: null, paymentStatus: null, state: null, attempt: null, verdict: "uncertain", why });
+    // the screen's own booking is always read; held but not in the list → the list can't be trusted
+    if (screenBookingId && !ids.has(screenBookingId)) {
+      const sb = await d.readBooking(auth, screenBookingId);
+      if (!sb) rows.push(blank(screenBookingId, "booking-unreadable"));
+      else if (sb.status === "pending") rows.push(blank(screenBookingId, "held-but-not-listed"));
+    }
     for (const h of holds) {
       const b = await d.readBooking(auth, h.id);
-      if (!b) { rows.push({ bookingId: h.id, club: h.club_name, court: null, priceUsd: null, tz: "Asia/Beirut", startAt: h.start_at, endAt: h.end_at, feeUsd: null, paymentId: null, paymentStatus: null, state: null, attempt: null, verdict: "uncertain", why: "booking-unreadable" }); continue; }
+      if (!b) { rows.push({ ...blank(h.id, "booking-unreadable"), startAt: h.start_at, endAt: h.end_at }); continue; }
       const p = await d.readPayment(auth, h.id);
       const s = p ? await d.readStatus(auth, p.id) : null;
       const v = verdictOf(b, p, s, !!p && taps.has(p.id));
       const st = s && s.kind === "status" ? s.status : null;
-      rows.push({ bookingId: b.id, club: b.club?.name ?? h.club_name, court: b.court?.name ?? null, priceUsd: b.price_usd, tz: b.club?.timezone || "Asia/Beirut", startAt: b.start_at, endAt: b.end_at, feeUsd: b.fee_usd,
+      rows.push({ bookingId: b.id, club: b.club?.name ?? "", court: b.court?.name ?? null, priceUsd: b.price_usd, tz: b.club?.timezone || "Asia/Beirut", startAt: b.start_at, endAt: b.end_at, feeUsd: b.fee_usd,
         paymentId: p?.id ?? null, paymentStatus: p?.status ?? null, state: st?.state ?? null, attempt: st?.attempt ? `${st.attempt.status}#${st.attempt.attemptNo}` : null, ...v });
     }
     // a tap on a payment of a booking no longer waiting is still a transaction in flight
     const known = new Set(rows.map((r) => r.paymentId));
-    for (const t of taps) if (!known.has(t)) rows.push({ bookingId: `payment:${t}`, club: "", court: null, priceUsd: null, tz: "Asia/Beirut", startAt: "", endAt: null, feeUsd: null, paymentId: t, paymentStatus: null, state: null, attempt: null, verdict: "uncertain", why: "tap-unresolved" });
+    for (const t of taps) if (!known.has(t)) rows.push({ ...blank(`payment:${t}`, "tap-unresolved"), paymentId: t });
     const after = await d.session();                         // the same account all along
     if (!after || after.userId !== userId) return { kind: "account-changed" };
-    return { kind: "done", userId, at: d.now(), rows, certain: rows.every((r) => r.verdict !== "uncertain"), digest: digestOf(rows) };
+    return { kind: "done", userId, screen: screenBookingId ?? null, at: d.now(), rows, certain: rows.every((r) => r.verdict !== "uncertain"), digest: digestOf(rows) };
   } catch {
     return { kind: "failed" };
   }
@@ -120,19 +134,20 @@ export type ResetResult = "reset" | "not-damaged" | "uncertain" | "changed" | "s
  */
 export async function confirmRecovery(
   d: ReconcileDeps,
-  marks: { resetDamaged: (userId: string, check: () => Promise<boolean>) => Promise<"reset" | "not-damaged" | "refused"> },
+  marks: { resetDamaged: (userId: string, check: () => Promise<boolean>) => Promise<"reset" | "not-damaged" | "refused" | "failed"> },
   reviewed: Extract<Reconciliation, { kind: "done" }>,
 ): Promise<ResetResult> {
   if (!reviewed.certain) return "uncertain";
   if (d.now() - reviewed.at > PAYMENT_REVIEW_FRESH_MS) return "stale";
   let why: ResetResult = "failed";
   const r = await marks.resetDamaged(reviewed.userId, async () => {
-    const again = await reconcile(d, reviewed.userId);
+    const again = await reconcile(d, reviewed.userId, reviewed.screen);
     if (again.kind !== "done") { why = again.kind; return false; }
     if (!again.certain) { why = "uncertain"; return false; }
     if (again.digest !== reviewed.digest) { why = "changed"; return false; }
     return true;
   });
   if (r === "reset" || r === "not-damaged") return r;
+  if (r === "failed") return "failed";
   return why;
 }

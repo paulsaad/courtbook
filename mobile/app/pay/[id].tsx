@@ -278,7 +278,7 @@ export default function Pay() {
       {view.message && <Text style={view.tone === "bad" ? styles.problem : view.tone === "warn" ? styles.pending : undefined} variant="body">{view.message}</Text>}
       {problem && <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite">{problem}</Text>}
       {/* Paul, 28 Dec: the record of this account's bookings can't be read — recovery only after the server's own check */}
-      {!gate.ok && gate.reason === "mark-unreadable" && userId && <PaymentRecovery userId={userId} onRecovered={reloadMark} />}
+      {!gate.ok && gate.reason === "mark-unreadable" && userId && <PaymentRecovery userId={userId} bookingId={p.id} onRecovered={reloadMark} />}
 
       {/* Every condition, before Pay (review of #199, 3 Dec) */}
       <View style={styles.conditions} testID="pay-conditions">

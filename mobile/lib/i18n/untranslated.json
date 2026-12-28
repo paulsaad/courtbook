@@ -250,6 +250,7 @@
   "© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap",
   "سيُعاد تشغيل MatchSlot باللغة العربية.",
   "attempt-{0}",
-  "{0}-while-held"
+  "{0}-while-held",
+  "no owner-bound list of held bookings yet (my_held_bookings, Main)"
  ]
 }

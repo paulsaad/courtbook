@@ -24,6 +24,9 @@ type Storage = { getItem(k: string): Promise<string | null>; setItem(k: string, 
 
 /** The record is present but can't be read (review 10 Dec): never "no mark" — the payment screen stays closed on it. */
 export class UnreadableMarks extends Error {}
+/** a value that was read and can't be used — never a storage error (secureStorage's DamagedValue, matched by name so this
+ *  module stays free of the native store) */
+const isDamage = (e: unknown) => e instanceof UnreadableMarks || (e instanceof Error && e.name === "DamagedValue");
 
 const PREFIX = "courtbook.unverified-bookings.v1.";
 export const unverifiedKey = unverifiedRecordKey;   // database-qualified (lib/accountKeys.ts)
@@ -100,15 +103,27 @@ export class UnverifiedBookings {
    * reconciliation the player confirmed — says yes. A readable record is never touched ("not-damaged"). A storage
    * error while checking that it is unreadable counts as unreadable; one while removing propagates (nothing claimed).
    */
-  resetDamaged(userId: string, check: () => Promise<boolean>): Promise<"reset" | "not-damaged" | "refused"> {
+  resetDamaged(userId: string, check: () => Promise<boolean>): Promise<"reset" | "not-damaged" | "refused" | "failed"> {
     return this.serial(userId, async () => {
-      let damaged = false;
-      try { parse(await this.read(userId), this.now()); } catch { damaged = true; }
-      if (!damaged) return "not-damaged";
+      // Main P1-2 (28 Dec): only a value that was READ and is damaged counts; a storage error ("keychain busy") is not
+      // damage — it says nothing about the record, so nothing is removed
+      const first = await this.condition(userId);
+      if (first !== "damaged") return first;
       if (!(await check())) return "refused";
+      // read again directly before removing (the check took time): still damaged, or nothing is removed
+      const again = await this.condition(userId);
+      if (again !== "damaged") return again;
       await this.storage.removeItem(unverifiedKey(userId));
       return "reset";
     });
+  }
+
+  /** "damaged": read, and its value can't be used (UnreadableMarks, or the strict store's DamagedValue);
+   *  "not-damaged": read and readable; "failed": the storage itself failed (unknown). */
+  private async condition(userId: string): Promise<"damaged" | "not-damaged" | "failed"> {
+    let raw: string | null;
+    try { raw = await this.read(userId); } catch (e) { return isDamage(e) ? "damaged" : "failed"; }
+    try { parse(raw, this.now()); return "not-damaged"; } catch (e) { return isDamage(e) ? "damaged" : "failed"; }
   }
 
   /** Account deletion: this account's marks go with it. */

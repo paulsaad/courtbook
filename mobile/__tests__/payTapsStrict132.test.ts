@@ -75,7 +75,7 @@ describe("through payment recovery: a damaged payment record keeps payment block
     const c = ctl(ChunkedSecureStore);
     const r = await reconcile({
       session: async () => ({ userId: U, token: "t" }), isOnline: () => true, now: () => 0,
-      readMyBookings: async () => [], readBooking: async () => null, readPayment: async () => null, readStatus: async () => ({ kind: "unknown" }),
+      readMyHolds: async () => [], readBooking: async () => null, readPayment: async () => null, readStatus: async () => ({ kind: "unknown" }),
       unresolvedTaps: (u) => c.unresolvedTaps(u),
     }, U);
     expect(r).toEqual({ kind: "failed" });
@@ -102,7 +102,7 @@ describe("a record under this account's key that names another account (copied o
     const c = ctl(ChunkedSecureStore);
     const r = await reconcile({
       session: async () => ({ userId: U, token: "t" }), isOnline: () => true, now: () => 0,
-      readMyBookings: async () => [], readBooking: async () => null, readPayment: async () => null, readStatus: async () => ({ kind: "unknown" }),
+      readMyHolds: async () => [], readBooking: async () => null, readPayment: async () => null, readStatus: async () => ({ kind: "unknown" }),
       unresolvedTaps: (u) => c.unresolvedTaps(u),
     }, U);
     expect(r).toEqual({ kind: "failed" });

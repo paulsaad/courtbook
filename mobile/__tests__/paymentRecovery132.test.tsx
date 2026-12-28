@@ -4,7 +4,7 @@
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { UnverifiedBookings } from "../lib/unverifiedBookings";
-import { PAYMENT_REVIEW_FRESH_MS, confirmRecovery, reconcile, verdictOf, type AgendaBooking, type ReconcileDeps, type Reconciliation } from "../lib/paymentRecovery";
+import { PAYMENT_REVIEW_FRESH_MS, confirmRecovery, reconcile, verdictOf, type HeldBooking, type ReconcileDeps, type Reconciliation } from "../lib/paymentRecovery";
 import type { MyBooking, MyPayment } from "../lib/myBookings";
 import type { PaymentStatus, StatusAnswer } from "../lib/feePayment";
 import { PayController } from "../lib/payController";
@@ -30,7 +30,7 @@ const status = (o: Partial<PaymentStatus> = {}): StatusAnswer => ({ kind: "statu
   state: "awaiting_payment", bookingStatus: "pending", paymentStatus: "pending", holdExpiresAt: null, attempt: null, attemptsLeft: 3, refundsDue: 0, noFeeTaken: false, ...o,
 } });
 
-type World = { agenda: AgendaBooking[]; bookings: Record<string, MyBooking | null>; payments: Record<string, MyPayment | null>; statuses: Record<string, StatusAnswer>; taps: string[] };
+type World = { agenda: HeldBooking[]; bookings: Record<string, MyBooking | null>; payments: Record<string, MyPayment | null>; statuses: Record<string, StatusAnswer>; taps: string[] };
 function deps(w: World, o: Partial<ReconcileDeps> = {}): ReconcileDeps & { calls: string[] } {
   const calls: string[] = [];
   let t = 1_000_000;
@@ -39,7 +39,7 @@ function deps(w: World, o: Partial<ReconcileDeps> = {}): ReconcileDeps & { calls
     session: async () => ({ userId: U, token: "tok-a" }),
     isOnline: () => true,
     now: () => t,
-    readMyBookings: async (a) => { calls.push(`agenda:${a.token}`); return w.agenda; },
+    readMyHolds: async (a: { userId: string; token: string }) => { calls.push(`agenda:${a.token}`); return w.agenda; },
     readBooking: async (a, id) => { calls.push(`booking:${id}:${a.token}`); return w.bookings[id] ?? null; },
     readPayment: async (a, id) => { calls.push(`payment:${id}:${a.token}`); return w.payments[id] ?? null; },
     readStatus: async (a, pid) => { calls.push(`status:${pid}:${a.token}`); return w.statuses[pid] ?? { kind: "unknown" }; },
@@ -47,7 +47,7 @@ function deps(w: World, o: Partial<ReconcileDeps> = {}): ReconcileDeps & { calls
     ...o,
   };
 }
-const hold = (id: string): AgendaBooking => ({ id, status: "pending", start_at: "2027-01-05T16:00:00Z", end_at: "2027-01-05T17:00:00Z", club_name: "Club One" });
+const hold = (id: string): HeldBooking => ({ id, status: "pending", start_at: "2027-01-05T16:00:00Z", end_at: "2027-01-05T17:00:00Z" });
 function world(ids: string[] = ["b1"]): World {
   const w: World = { agenda: ids.map(hold), bookings: {}, payments: {}, statuses: {}, taps: [] };
   for (const id of ids) { w.bookings[id] = booking(id); w.payments[id] = payment(id); w.statuses[`p-${id}`] = status(); }
@@ -119,7 +119,7 @@ describe("reconcile: fresh, account-bound, fail closed", () => {
   });
   test.each(["agenda", "booking", "payment", "status", "taps"])("a failing %s read → failed", async (which) => {
     const boom = async () => { throw new Error("x"); };
-    const o: Partial<ReconcileDeps> = which === "agenda" ? { readMyBookings: boom } : which === "booking" ? { readBooking: boom }
+    const o: Partial<ReconcileDeps> = which === "agenda" ? { readMyHolds: boom } : which === "booking" ? { readBooking: boom }
       : which === "payment" ? { readPayment: boom } : which === "status" ? { readStatus: boom } : { unresolvedTaps: boom };
     expect(await reconcile(deps(world(), o), U)).toEqual({ kind: "failed" });
   });
@@ -249,7 +249,7 @@ describe("concurrent payment", () => {
     const w = world();
     const base = deps(w);
     const r = done(await reconcile(base, U));
-    const slow = { ...base, readMyBookings: async (a: { userId: string; token: string }) => { await gate; return base.readMyBookings(a); } };
+    const slow = { ...base, readMyHolds: async (a: { userId: string; token: string }) => { await gate; return base.readMyHolds(a); } };
     const c = confirmRecovery(slow, store, r);
     const m = store.mark(U, "b1", EX);
     release();
@@ -317,7 +317,7 @@ describe("the screen", () => {
   test("check → shows bookings → resume → reset and gate reloaded", async () => {
     await damaged();
     const onRecovered = jest.fn();
-    await render(<PaymentRecovery userId={U} onRecovered={onRecovered} deps={deps(world())} />);
+    await render(<PaymentRecovery userId={U} bookingId="b1" onRecovered={onRecovered} deps={deps(world())} />);
     await fireEvent.press(screen.getByTestId("recovery-check"));
     await waitFor(() => expect(screen.getByTestId("recovery-certain")).toBeTruthy());
     expect(screen.getByText(/Club One · Court 2 · .* · \$20/)).toBeTruthy();
@@ -329,7 +329,7 @@ describe("the screen", () => {
     await damaged();
     const w = world(); w.statuses["p-b1"] = status({ state: "checking" });
     const onRecovered = jest.fn();
-    await render(<PaymentRecovery userId={U} onRecovered={onRecovered} deps={deps(w)} />);
+    await render(<PaymentRecovery userId={U} bookingId="b1" onRecovered={onRecovered} deps={deps(w)} />);
     await fireEvent.press(screen.getByTestId("recovery-check"));
     await waitFor(() => expect(screen.getByTestId("recovery-uncertain")).toBeTruthy());
     expect(screen.queryByTestId("recovery-resume")).toBeNull();
@@ -340,7 +340,7 @@ describe("the screen", () => {
     await damaged();
     const w = world();
     const onRecovered = jest.fn();
-    await render(<PaymentRecovery userId={U} onRecovered={onRecovered} deps={deps(w)} />);
+    await render(<PaymentRecovery userId={U} bookingId="b1" onRecovered={onRecovered} deps={deps(w)} />);
     await fireEvent.press(screen.getByTestId("recovery-check"));
     await waitFor(() => expect(screen.getByTestId("recovery-resume")).toBeTruthy());
     w.statuses["p-b1"] = status({ attempt: { status: "expired", outcome: null, attemptNo: 1 }, noFeeTaken: true });
@@ -350,7 +350,7 @@ describe("the screen", () => {
     expect(screen.getByTestId("recovery-check")).toBeTruthy();
   });
   test("offline → paused", async () => {
-    await render(<PaymentRecovery userId={U} onRecovered={jest.fn()} deps={deps(world(), { isOnline: () => false })} />);
+    await render(<PaymentRecovery userId={U} bookingId="b1" onRecovered={jest.fn()} deps={deps(world(), { isOnline: () => false })} />);
     await fireEvent.press(screen.getByTestId("recovery-check"));
     await waitFor(() => expect(screen.getByText(RECOVERY_TEXT.offline)).toBeTruthy());
   });

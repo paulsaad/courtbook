@@ -41,7 +41,7 @@ const rowLabel = (r: RecoveryRow) => (r.verdict === "payable" ? RECOVERY_TEXT.wa
  * Nothing is unlocked by a tap alone: a fresh check with the server, shown here, then a second check on "Resume
  * payments" that must say the same (lib/paymentRecovery.ts). Anything uncertain keeps payment paused.
  */
-export function PaymentRecovery({ userId, onRecovered, deps = liveReconcileDeps }: { userId: string; onRecovered: () => void; deps?: ReconcileDeps }) {
+export function PaymentRecovery({ userId, bookingId, onRecovered, deps = liveReconcileDeps }: { userId: string; bookingId: string; onRecovered: () => void; deps?: ReconcileDeps }) {
   const [busy, setBusy] = useState<"check" | "resume" | null>(null);
   const [seen, setSeen] = useState<Reconciliation | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export function PaymentRecovery({ userId, onRecovered, deps = liveReconcileDeps 
   const check = async () => {
     const who = userId;
     setBusy("check"); setNote(null); setSeen(null);
-    const r = await reconcile(deps, who);
+    const r = await reconcile(deps, who, bookingId);
     if (live.current !== who) return;
     setBusy(null);
     if (r.kind === "done") setSeen(r);
