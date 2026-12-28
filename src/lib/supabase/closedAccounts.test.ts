@@ -65,7 +65,7 @@ describe("every route that acts with the server key for a signed-in person check
   const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
   const routes = walk("src/app/api").filter((p) => p.endsWith("route.ts"));
   // the deletion flow itself (Paul's allowlist): reached by a closing account on purpose
-  const DELETION = new Set(["src/app/api/account/apple-delete/route.ts", "src/app/api/account/apple-token/route.ts", "src/app/api/account/close/route.ts"]);
+  const DELETION = new Set(["src/app/api/account/apple-delete/intent/route.ts", "src/app/api/account/apple-delete/route.ts", "src/app/api/account/apple-token/route.ts", "src/app/api/account/close/route.ts"]);
   it("a route that identifies a person (getUser / playerFromBearer / photoCaller) and uses the server key checks accountOpen, or is a deletion route", () => {
     const offenders: string[] = [];
     for (const p of routes) {
@@ -82,24 +82,16 @@ describe("every route that acts with the server key for a signed-in person check
   });
   it("only the deletion routes opt out of the database check (deletionFlow)", () => {
     const optOut = routes.filter((p) => /deletionFlow/.test(readFileSync(p, "utf8")));
-    expect(optOut.sort()).toEqual(["src/app/api/account/apple-delete/route.ts", "src/app/api/account/apple-token/route.ts"]);
+    // the intent route (28 Dec): the first step of "Delete my account now…" with Apple; it reads nothing and answers a
+    // note signed for the caller's own account. Refusing it stopped an account whose request runs from deleting now.
+    expect(optOut.sort()).toEqual(["src/app/api/account/apple-delete/intent/route.ts", "src/app/api/account/apple-delete/route.ts", "src/app/api/account/apple-token/route.ts"]);
+  });
+  it("every account route that takes the app's token is a deletion step and says so", () => {
+    const steps = routes.filter((p) => p.startsWith("src/app/api/account/") && /playerFromBearer\(/.test(readFileSync(p, "utf8")));
+    expect(steps.filter((p) => !/deletionFlow: true/.test(readFileSync(p, "utf8")))).toEqual([]);
   });
   it("bearer.ts and the photo caller check the database themselves", () => {
     expect(readFileSync("src/lib/supabase/bearer.ts", "utf8")).toMatch(/!opts\.deletionFlow && \(await accountOpen\(user\.id\)\) !== "open"/);
     expect(readFileSync("src/lib/playerPhoto/caller.ts", "utf8")).toMatch(/accountOpen\(user\.id\)\) !== "open"/);
-  });
-});
-
-describe("which routes a closing account may still reach", () => {
-  // every route under api/account that takes the app's token is a step of deleting the account: each must say so, or a
-  // person whose request runs is refused "Delete my account now…" at that step (found 28 Dec: the intent route)
-  it("every api/account route with the app's token is marked as part of the deletion; no other route is", async () => {
-    const { readdirSync, readFileSync } = await import("node:fs");
-    const files = (readdirSync("src", { recursive: true }) as string[]).map((f) => f.replace(/\\/g, "/"))
-      .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && f !== "lib/supabase/bearer.ts");
-    const uses = files.map((f) => ({ f, calls: readFileSync(`src/${f}`, "utf8").match(/playerFromBearer\([^)]*\)/g) ?? [] })).filter((x) => x.calls.length);
-    const flow = uses.filter((x) => x.calls.every((c) => /deletionFlow: true/.test(c))).map((x) => x.f).sort();
-    expect(flow).toEqual(uses.filter((x) => x.f.startsWith("app/api/account/")).map((x) => x.f).sort());
-    expect(flow).toEqual(["app/api/account/apple-delete/intent/route.ts", "app/api/account/apple-delete/route.ts", "app/api/account/apple-token/route.ts"]);
   });
 });
