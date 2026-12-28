@@ -8,6 +8,7 @@ import { checkConnection, type Variant } from "./variant";
 import { settleEnvironment } from "./environmentReset";
 import { connectivity } from "./connectivityLive";
 import { observedFetch } from "./reachability";
+import { watchGateRefusals } from "./accountClosedSignal";
 
 // These two reads must stay exactly this shape — a static dotted property of
 // process.env. Expo only inlines that form at build time; destructuring, or
@@ -91,7 +92,7 @@ export const supabase = createClient(url, anonKey, {
   // network kept a GET screen on "Loading" for 24 s and 12 requests before saying "No connection" (WS9, 8 Dec,
   // e2e/journeys/poor-network.journey.tsx). Writes were never retried by it (POST), so booking safety is unchanged.
   db: { retry: false },
-  global: { fetch: observedFetch((...a) => fetch(...a), () => connectivity.serverAnswered(), () => connectivity.serverFailed()) },
+  global: { fetch: observedFetch(watchGateRefusals((...a) => fetch(...a)), () => connectivity.serverAnswered(), () => connectivity.serverFailed()) },
   auth: {
     storage: ChunkedSecureStore,
     autoRefreshToken: true,

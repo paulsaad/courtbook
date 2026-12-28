@@ -14,7 +14,7 @@ import { Text } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
-import { DeletionGate, PENDING_TITLE, CLOSED_BODY, UNKNOWN_TITLE, KEEP_FAILED, TOO_LATE } from "../components/DeletionGate";
+import { DeletionGate, __resetClosedNotice, SIGNED_OUT_TITLE, PENDING_TITLE, CLOSED_BODY, UNKNOWN_TITLE, KEEP_FAILED, TOO_LATE } from "../components/DeletionGate";
 import { gateShows, viewOf } from "../lib/deletionGate";
 import { __resetAccountClosed, isAccountClosed, noteAccountClosed } from "../lib/accountClosedSignal";
 import { CLOSED_TITLE, HANDOVER_TEXT } from "../lib/accountClosing";
@@ -38,12 +38,18 @@ async function draw(client = qc()) {
 }
 /** the account's deletion record on the server, as my_account_deletion answers it */
 let state: unknown = null;
+/** whose sign-in this phone holds (getSession); the local sign-out clears it */
+let phoneHolds: string | null = "me";
 let keepDoes: "keep" | "refuse" | "lose-after-keeping" | "too-late" = "keep";
 
 beforeEach(() => {
   __resetAccountClosed(); childMounts = 0; mockUser = "me"; mockSignOut.mockClear(); bearers().length = 0;
   state = null; keepDoes = "keep";
-  getSession.mockReset().mockResolvedValue({ data: { session: { access_token: "tok-me", user: { id: "me" } } }, error: null });
+  phoneHolds = "me";
+  getSession.mockReset().mockImplementation(async () => ({ data: { session: phoneHolds ? { access_token: `tok-${phoneHolds}`, user: { id: phoneHolds } } : null }, error: null }));
+  (supabase.auth.signOut as jest.Mock).mockReset().mockImplementation(async () => { phoneHolds = null; return { error: null }; });
+  (supabase.auth.admin.signOut as jest.Mock).mockReset().mockResolvedValue({ error: null });
+  __resetClosedNotice();
   rpc.mockReset().mockImplementation(async (fn: string) => {
     if (fn === "my_account_deletion") return ok(state);
     if (fn === "cancel_account_deletion") {
@@ -137,14 +143,15 @@ describe("the screen", () => {
     expect(rpc).not.toHaveBeenCalledWith("cancel_account_deletion", {});
   });
 
-  it.each([["closing", CLOSED_BODY], ["closed", CLOSED_BODY], ["held", HANDOVER_TEXT]])("%s: the closed screen, Sign out only", async (status, body) => {
+  it.each([["closing", CLOSED_BODY], ["closed", CLOSED_BODY], ["held", HANDOVER_TEXT]])("%s: the closed screen, then signed out at once (Main R4: = website); bound to this account", async (status, body) => {
     state = { status };
     await draw();
     expect((await screen.findByTestId("deletion-gate-title")).props.children).toBe(CLOSED_TITLE);
     expect(screen.getByTestId("deletion-gate-body").props.children).toBe(body);
     expect(screen.queryByTestId("deletion-gate-keep")).toBeNull();
-    await fireEvent.press(screen.getByTestId("deletion-gate-signout"));
-    expect(mockSignOut).toHaveBeenCalled();
+    await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" }));
+    expect(supabase.auth.admin.signOut).toHaveBeenCalledWith("tok-me", "global");      // its own token only
+    expect(mockSignOut).not.toHaveBeenCalled();                                       // the unbound sign-out is gone
   });
 
   it("an account_closed answer from any call reads the state at once → the pending screen", async () => {
@@ -174,12 +181,3 @@ describe("the screen", () => {
   });
 });
 
-describe("lib/query.ts reports account_closed", () => {
-  it("a refused query notes the signed-in account", async () => {
-    const { makeQueryClient } = require("../lib/query");
-    const { refusedAccount } = require("../lib/accountClosedSignal");
-    const client = makeQueryClient();
-    await client.fetchQuery({ queryKey: ["x"], queryFn: async () => { throw Object.assign(new Error("account_closed"), { code: "42501" }); }, retry: false }).catch(() => {});
-    await waitFor(() => expect(refusedAccount()).toBe("me"));
-  });
-});

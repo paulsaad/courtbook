@@ -1,14 +1,14 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "./Button";
 import { BrandLogo } from "./Brand";
 import { AlertText, PlainText as Text } from "./Text";
 import { supabase } from "../lib/supabase";
-import { signOutThisDevice } from "../lib/signOut";
+import { forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
 import { useCoverShown } from "../lib/a11yCover";
 import { useSession } from "../lib/session";
-import { bearerRpc, CLOSED_TITLE, graceRequestText, HANDOVER_TEXT, ownDeletion, sessionSnapshot } from "../lib/accountClosing";
+import { bearerRpc, CLOSED_KEPT_TEXT, CLOSED_TITLE, graceRequestText, HANDOVER_TEXT, ownDeletion, readSession, sessionSnapshot, signOutAccount, type SignOutOutcome } from "../lib/accountClosing";
 import { clearAccountClosed, deletionKey, gateShows, useDeletionView, viewOf, type DeletionView } from "../lib/deletionGate";
 import { color, font, space, text, MAX_FONT_SCALE } from "../lib/theme";
 
@@ -20,7 +20,12 @@ import { color, font, space, text, MAX_FONT_SCALE } from "../lib/theme";
  */
 export function DeletionGate({ children }: { children: ReactNode }) {
   const session = useSession();
-  if (session.status !== "signed-in") return <>{children}</>;
+  const notice = useSyncExternalStore(subscribeNotice, signedOutNotice);
+  if (session.status !== "signed-in") {
+    // the closed account was signed out by the screen below: say so once, on the signed-out app
+    if (notice && session.status === "signed-out") return <ClosedSignedOut status={notice.status} onDone={clearNotice} />;
+    return <>{children}</>;
+  }
   // not keyed: a change of account must not remount the app beneath (the query and the screen below are per account)
   return <SignedInGate userId={session.session.user.id}>{children}</SignedInGate>;
 }
@@ -29,6 +34,69 @@ function SignedInGate({ userId, children }: { userId: string; children: ReactNod
   if (!gateShows(v)) return <>{children}</>;
   // keyed by the account: nothing shown for one account carries over to another
   return <PendingDeletion key={v.userId} userId={v.userId} view={v.view} retry={v.refetch} />;
+}
+
+/**
+ * Main's review (R4 parity with the website, 28 Dec): a closed account is signed out. The sign-out is bound to that
+ * account (signOutAccount: never another account's session, never on an unreadable one), and this phone's data of it is
+ * forgotten as at a cold start (session.tsx; a failed removal leaves the closing marker, retried). Then the signed-out
+ * app says once what happened.
+ */
+let notice: { status: string } | null = null;
+const noticeListeners = new Set<() => void>();
+const subscribeNotice = (l: () => void) => { noticeListeners.add(l); return () => { noticeListeners.delete(l); }; };
+const signedOutNotice = () => notice;
+function setNotice(n: { status: string } | null) { notice = n; for (const l of [...noticeListeners]) l(); }
+const clearNotice = () => setNotice(null);
+/** tests only */
+export function __resetClosedNotice() { notice = null; noticeListeners.clear(); }
+
+export const SIGNED_OUT_TITLE = "You've been signed out";
+export const SIGNED_OUT_OK = "OK";
+function ClosedSignedOut({ status, onDone }: { status: string; onDone: () => void }) {
+  useCoverShown();
+  return (
+    <View style={styles.cover} accessibilityViewIsModal testID="deletion-signed-out">
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.logo}><BrandLogo /></View>
+        <View style={styles.box}>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title} accessibilityRole="header">{SIGNED_OUT_TITLE}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{CLOSED_TITLE}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{status === "held" ? HANDOVER_TEXT : CLOSED_BODY}</Text>
+        </View>
+        <View style={styles.actions}>
+          <Button label={SIGNED_OUT_OK} onPress={onDone} testID="deletion-signed-out-ok" />
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Sign `userId` out because its account is closed; what the phone shows afterwards. Exported for tests. */
+export async function signOutClosed(userId: string, status: string, deps: {
+  signOut: (subject: string) => Promise<SignOutOutcome>;
+  forget: (userId: string) => Promise<boolean>;
+  mark: (userId: string) => Promise<void>;
+} = { signOut: (u) => signOutAccount(supabase.auth, u), forget: (u) => forgetAccountOnPhone(u), mark: (u) => markClosing(u) }): Promise<SignOutOutcome> {
+  let out: SignOutOutcome;
+  try { out = await deps.signOut(userId); } catch { out = "unknown"; }
+  if (out === "done") {
+    try { if (!(await deps.forget(userId))) await deps.mark(userId); } catch { /* best effort: only that account's key reads it */ }
+    setNotice({ status });
+  }
+  return out;
+}
+
+/** Sign out of THIS phone only, and only if `userId` is the account signed in right before (never another's, never an
+ *  unreadable session). Exported for tests. */
+export async function signOutLocalOnly(userId: string, auth: Parameters<typeof readSession>[0] & { signOut: (o: { scope: "local" }) => PromiseLike<unknown> } = supabase.auth): Promise<SignOutOutcome> {
+  const before = await readSession(auth);
+  if (before.kind === "unknown") return "unknown";
+  if (before.kind === "none") return "done";
+  if (before.id !== userId) return "elsewhere";
+  try { await auth.signOut({ scope: "local" }); } catch { /* reported from what the phone holds now */ }
+  const after = await readSession(auth);
+  return after.kind === "none" ? "done" : after.kind === "unknown" ? "unknown" : after.id === userId ? "kept" : "elsewhere";
 }
 
 export const PENDING_TITLE = "Your account is set to be deleted";
@@ -70,7 +138,32 @@ export function PendingDeletion({ userId, view, retry }: { userId: string; view:
       if (next.kind === "requested") setProblem(KEEP_FAILED);
     } finally { setBusy(false); }
   };
-  const signOut = () => void signOutThisDevice(supabase.auth);
+  const signingOut = useRef(false);
+  const signOutNow = async (status: string) => {
+    if (signingOut.current) return;
+    signingOut.current = true; setBusy(true);
+    try {
+      const out = await signOutClosed(userId, status);
+      if (out === "kept" || out === "unknown") setProblem(CLOSED_KEPT_TEXT);
+    } finally { signingOut.current = false; setBusy(false); }
+  };
+  // a closed account is signed out at once (once per screen; Sign out below retries)
+  const autoTried = useRef(false);
+  useEffect(() => {
+    if (view.kind !== "closed" || autoTried.current) return;
+    autoTried.current = true;
+    void signOutNow(view.status);
+  }, [view]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Sign out (any state): only this account, as above; while pending it ends this phone's sign-in, nothing else
+  const signOut = () => void (view.kind === "closed" ? signOutNow(view.status) : signOutAccountHere());
+  const signOutAccountHere = async () => {
+    if (signingOut.current) return;
+    signingOut.current = true; setBusy(true);
+    try {
+      const out = await signOutLocalOnly(userId);
+      if (out === "kept" || out === "unknown") setProblem(KEEP_FAILED);
+    } finally { signingOut.current = false; setBusy(false); }
+  };
 
   const requested = view.kind === "requested";
   const closed = view.kind === "closed";
