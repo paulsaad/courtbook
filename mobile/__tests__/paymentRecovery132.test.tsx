@@ -286,7 +286,7 @@ describe("duplicate payment", () => {
 });
 
 describe("the phone's own payment taps are read strictly", () => {
-  const ctl = (st: typeof storage) => new PayController({ storage: st, post: async () => null, session: async () => null, newKey: () => "k", isOnline: () => true, now: () => 0 });
+  const ctl = (st: typeof storage) => new PayController({ storage: { ...st, getItemChecked: st.getItem }, post: async () => null, session: async () => null, newKey: () => "k", isOnline: () => true, now: () => 0 });
   test("a kept request key is an unresolved tap", async () => {
     const c = ctl(storage);
     await c.remember(U, "b1", "p-b1");

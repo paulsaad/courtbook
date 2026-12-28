@@ -20,7 +20,11 @@ export type StoredPayment = { bookingId: string; paymentId: string; requestKey: 
 type Record_ = { v: 2; userId: string; entries: StoredPayment[] };
 
 export type PayDeps = {
-  storage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };
+  storage: {
+    getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void>;
+    /** Strict read (secureStorage getItemChecked): a damaged value THROWS instead of reading as nothing stored. */
+    getItemChecked?(k: string): Promise<string | null>;
+  };
   /**
    * POST JSON to the server with THIS token — the initiating account's, never whatever session is current when the
    * request leaves (payment-account binding, review 3 Dec). null when there was no usable HTTP answer.
@@ -82,8 +86,13 @@ export class PayController {
    */
   async unresolvedTaps(userId: string): Promise<string[]> {
     await this.queue;
-    const raw = await this.deps.storage.getItem(paymentStorageKey(userId));
-    if (!raw) return [];
+    // Paul, 28 Dec: the STRICT read. getItem reads a damaged value (a count without all its chunks) as null, which here
+    // would be "no unresolved payments" — fail open. Without a strict read there is no answer at all.
+    const strict = this.deps.storage.getItemChecked;
+    if (!strict) throw new Error("payment record: no strict read");
+    const raw = await strict.call(this.deps.storage, paymentStorageKey(userId));
+    if (raw === null) return [];
+    if (!raw) throw new Error("payment record unreadable");
     let s: { v?: unknown; userId?: unknown; entries?: unknown } & Partial<StoredPayment>;
     try { s = JSON.parse(raw); } catch { throw new Error("payment record unreadable"); }
     if (!s || typeof s !== "object") throw new Error("payment record unreadable");
