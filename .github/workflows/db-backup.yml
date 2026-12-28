@@ -120,6 +120,13 @@ jobs:
           # could differ from the source (0159's coach_client_link_code did). With it the dump keeps bodies byte for byte;
           # pg_dump's own comment lines stay as comments. Rehearsed: supabase/tests/ops/cli_dump_rehearsal.sh.
           supabase db dump --db-url "$DB_URL" -f schema.sql --keep-comments
+          # 28 Dec (staging backups 52274494287, 52288324609 refused): background workers (deletion_worker,
+          # club_retention_runs, push_events) wrote between the data dump and the source's fingerprints, so a faithful copy
+          # was refused. The source is now fingerprinted on BOTH sides of the data dump (read only): before it here, after
+          # it in the next step. The comparison accepts a table's data only when it equals the source as it was at one of
+          # those two moments; anything structural must be unchanged across the whole dump. Nothing else is relaxed.
+          sudo apt-get -qq install -y postgresql-client >/dev/null
+          PGOPTIONS="-c default_transaction_read_only=on" psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f .github/scripts/db-snapshot.sql > /tmp/source-before.txt
           supabase db dump --db-url "$DB_URL" -f data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
           ls -l /tmp/backup | awk 'NR>1 {print $5, $9}'
 
@@ -198,21 +205,41 @@ jobs:
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -v ON_ERROR_STOP=1 -f .github/scripts/db-snapshot.sql > /tmp/restored.txt
           # tables that change on their own while the dump runs (sign-in sessions, audit log) are reported, not failed
           volatile='^rows auth\.(sessions|refresh_tokens|audit_log_entries|flow_state|one_time_tokens|mfa_amr_claims|mfa_challenges)\|'
-          echo "| check | source | restored |" >> "$GITHUB_STEP_SUMMARY"; echo "| --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
-          fails=0
+          # 28 Dec: a table's rows / data hash, and the sequence positions, may equal the source as it was when the data
+          # dump STARTED (source-before.txt) instead of after it (source.txt): the dump is one consistent snapshot taken
+          # between the two, so a table a worker changed during it matches one of them. It must equal one of them exactly.
+          # Every other check (security, schema, objects, versions) must be identical before, after and restored.
+          moving='^(rows (public|auth|storage)\.|data |other sequences \(public\)$)'
+          [ -s /tmp/source-before.txt ] || { echo "::error::The source's fingerprints from before the data dump are missing. The backup is NOT kept."; exit 1; }
+          echo "| check | source (after the dump) | source (before) | restored |" >> "$GITHUB_STEP_SUMMARY"; echo "| --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          fails=0; during=0; : > /tmp/before-tables.txt
           export LC_ALL=C
-          join -t'|' -a1 -a2 -e MISSING -o 0,1.2,2.2 <(sort -t'|' -k1,1 /tmp/source.txt) <(sort -t'|' -k1,1 /tmp/restored.txt) > /tmp/compare.txt
-          while IFS='|' read -r k a b; do
+          join -t'|' -a1 -a2 -e MISSING -o 0,1.2,2.2 <(sort -t'|' -k1,1 /tmp/source.txt) <(sort -t'|' -k1,1 /tmp/restored.txt) > /tmp/compare2.txt
+          join -t'|' -a1 -a2 -e MISSING -o 0,1.2,1.3,2.2 /tmp/compare2.txt <(sort -t'|' -k1,1 /tmp/source-before.txt) > /tmp/compare.txt
+          while IFS='|' read -r k a b p; do
             mark=ok
             if [ "$a" != "$b" ]; then
               if [ "$k" = "other server major version" ] && [ "$b" -ge "$a" ] 2>/dev/null; then mark="newer Postgres on the restore side ($b ≥ $a)"
               elif echo "$k|" | grep -qE "$volatile"; then mark="changed during the dump (sign-in data)"
               elif [ "$a" = MISSING ] && [ "$b" = 0 ] && [ "${k#rows }" != "$k" ]; then mark="empty table that only the newer local platform has"
+              elif echo "$k" | grep -qE "$moving" && [ "$p" != MISSING ] && [ "$b" = "$p" ]; then mark="changed during the dump; the copy equals the source as it was when the dump started"; during=$((during+1))
+                case "$k" in "rows "*) echo "${k#rows }" >> /tmp/before-tables.txt ;; "data "*) echo "${k#data }" >> /tmp/before-tables.txt ;; esac
               else mark=DIFFERENT; fails=$((fails+1)); fi
+            elif [ "$p" != "$a" ] && ! echo "$k" | grep -qE "$moving" && ! echo "$k|" | grep -qE "$volatile"; then
+              mark="DIFFERENT (the source itself changed during the dump: before=$p)"; fails=$((fails+1))
             fi
-            echo "| $k | $a | $b |" >> "$GITHUB_STEP_SUMMARY"
+            echo "| $k | $a | $p | $b |" >> "$GITHUB_STEP_SUMMARY"
             [ "$mark" = ok ] || echo "$mark: $k source=$a restored=$b"
           done < /tmp/compare.txt
+          # a table matched to the before-moment must be matched there as a whole: its row count AND its data hash
+          # (where it has one) both equal the source before the dump, never one from each moment
+          while IFS='|' read -r k a b p; do
+            case "$k" in "rows "*) t=${k#rows } ;; "data "*) t=${k#data } ;; *) continue ;; esac
+            if grep -qxF "$t" /tmp/before-tables.txt 2>/dev/null && [ "$b" != "$p" ]; then
+              echo "DIFFERENT: $k mixes moments (another check of $t matched the source before the dump) source=$a restored=$b"; fails=$((fails+1))
+            fi
+          done < /tmp/compare.txt
+          [ "$during" = 0 ] || echo "$during table check(s) matched the source as it was when the dump started (written by a worker during the dump)"
           echo "$(wc -l < /tmp/compare.txt) checks compared, $fails different"
           if [ "$fails" != 0 ]; then
             psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -v ON_ERROR_STOP=1 -f .github/scripts/db-security-detail.sql > /tmp/restored-security.txt
@@ -273,4 +300,4 @@ jobs:
 
       - name: Remove everything unencrypted from the runner
         if: always()
-        run: rm -rf /tmp/backup /tmp/source.txt /tmp/source-versions.txt /tmp/restored.txt /tmp/compare.txt /tmp/restore.log /tmp/source-security.txt /tmp/restored-security.txt
+        run: rm -rf /tmp/backup /tmp/source.txt /tmp/source-before.txt /tmp/source-versions.txt /tmp/restored.txt /tmp/compare.txt /tmp/compare2.txt /tmp/before-tables.txt /tmp/restore.log /tmp/source-security.txt /tmp/restored-security.txt
