@@ -27,7 +27,19 @@ import type { StatusAnswer } from "./feePayment";
 export const PAYMENT_REVIEW_FRESH_MS = 5 * 60_000;
 
 export type Auth = { userId: string; token: string };
-export type HeldBooking = { id: string; status: string; start_at: string; end_at: string | null };
+/** One hold as the server's reconciliation read gives it (contract: docs/payments/MY-HELD-BOOKINGS.md, my_held_bookings v1). */
+export type HeldBooking = {
+  id: string; status: string; start_at: string; end_at: string | null;
+  /** the server's reconciliation of this hold's payment (absent only in fixtures that predate the contract) */
+  recon?: {
+    paymentId: string | null; paymentStatus: string | null;
+    attemptsTotal: number; attemptsUnresolved: number;
+    latest: { status: string; outcome: string | null; attemptNo: number; final: boolean } | null;
+    noFeeTaken: boolean; refundsDue: number;
+  };
+};
+/** The complete list: every hold of the account, and the count of unresolved attempts on its OTHER payments. */
+export type HeldList = { holds: HeldBooking[]; unresolvedElsewhere: number };
 /** more rows than this from one read: the list may be cut off, so it is not believed */
 export const HELD_READ_LIMIT = 200;
 export type ReconcileDeps = {
@@ -35,7 +47,7 @@ export type ReconcileDeps = {
   isOnline: () => boolean;
   now: () => number;
   /** the account's own bookings with status pending (fresh, its token); at most HELD_READ_LIMIT + 1 rows */
-  readMyHolds: (auth: Auth) => Promise<HeldBooking[]>;
+  readMyHolds: (auth: Auth) => Promise<HeldBooking[] | HeldList>;
   readBooking: (auth: Auth, bookingId: string) => Promise<MyBooking | null>;
   readPayment: (auth: Auth, bookingId: string) => Promise<MyPayment | null>;
   readStatus: (auth: Auth, paymentId: string) => Promise<StatusAnswer>;
@@ -92,7 +104,9 @@ export async function reconcile(d: ReconcileDeps, userId: string, screenBookingI
   const auth = await d.session();
   if (!auth || auth.userId !== userId) return { kind: "account-changed" };
   try {
-    const listed = await d.readMyHolds(auth);
+    const read = await d.readMyHolds(auth);
+    const listed = Array.isArray(read) ? read : read.holds;
+    const elsewhere = Array.isArray(read) ? 0 : read.unresolvedElsewhere;
     if (listed.length > HELD_READ_LIMIT) return { kind: "failed" };               // possibly cut off: never believed
     const holds = listed.filter((b) => b.status === "pending");
     const ids = new Set(holds.map((h) => h.id));
@@ -110,11 +124,21 @@ export async function reconcile(d: ReconcileDeps, userId: string, screenBookingI
       if (!b) { rows.push({ ...blank(h.id, "booking-unreadable"), startAt: h.start_at, endAt: h.end_at }); continue; }
       const p = await d.readPayment(auth, h.id);
       const s = p ? await d.readStatus(auth, p.id) : null;
-      const v = verdictOf(b, p, s, !!p && taps.has(p.id));
+      let v = verdictOf(b, p, s, !!p && taps.has(p.id));
+      // the server's reconciliation in the list must agree with the reads, and show nothing unresolved
+      const rc = h.recon;
+      if (rc && v.verdict !== "uncertain") {
+        if ((rc.paymentId ?? null) !== (p?.id ?? null) || (rc.paymentStatus ?? null) !== (p?.status ?? null)) v = { verdict: "uncertain", why: "lists-disagree" };
+        else if (rc.attemptsUnresolved > 0) v = { verdict: "uncertain", why: "attempt-unresolved" };
+        else if (rc.refundsDue > 0) v = { verdict: "uncertain", why: "refund-due-while-held" };
+        else if (v.verdict === "payable" && rc.attemptsTotal > 0 && !rc.noFeeTaken) v = { verdict: "uncertain", why: "fee-taken-unknown" };
+      }
       const st = s && s.kind === "status" ? s.status : null;
       rows.push({ bookingId: b.id, club: b.club?.name ?? "", court: b.court?.name ?? null, priceUsd: b.price_usd, tz: b.club?.timezone || "Asia/Beirut", startAt: b.start_at, endAt: b.end_at, feeUsd: b.fee_usd,
         paymentId: p?.id ?? null, paymentStatus: p?.status ?? null, state: st?.state ?? null, attempt: st?.attempt ? `${st.attempt.status}#${st.attempt.attemptNo}` : null, ...v });
     }
+    // an unresolved attempt on any other payment of the account (an ended hold) is still money in flight
+    if (elsewhere > 0) rows.push(blank("payments:elsewhere", "unresolved-elsewhere"));
     // a tap on a payment of a booking no longer waiting is still a transaction in flight
     const known = new Set(rows.map((r) => r.paymentId));
     for (const t of taps) if (!known.has(t)) rows.push({ ...blank(`payment:${t}`, "tap-unresolved"), paymentId: t });
@@ -150,4 +174,57 @@ export async function confirmRecovery(
   if (r === "reset" || r === "not-damaged") return r;
   if (r === "failed") return "failed";
   return why;
+}
+
+
+/**
+ * The strict reader of my_held_bookings v1 (docs/payments/MY-HELD-BOOKINGS.md), for `userId`. Anything not exactly the
+ * contract THROWS (so reconcile is "failed" and payment stays paused): another version, complete not true, a count
+ * that is not the list's length, a row of another account, a duplicate, a status other than pending, a missing or
+ * mistyped field, attempts that do not add up.
+ */
+export function parseHeldBookings(json: unknown, userId: string): HeldList {
+  const bad = (why: string): never => { throw new Error(`my_held_bookings: ${why}`); };
+  const o = json as Record<string, unknown>;
+  if (!o || typeof o !== "object" || Array.isArray(o)) bad("not an object");
+  if (o.v !== 1) bad("unknown version");
+  if (o.complete !== true) bad("not complete");
+  if (o.profile_id !== userId) bad("another account's answer");
+  if (!Array.isArray(o.holds)) bad("no holds list");
+  const holds = o.holds as unknown[];
+  if (o.count !== holds.length) bad("count is not the list's length (cut off)");
+  const elsewhere = o.unresolved_elsewhere;
+  if (!Number.isInteger(elsewhere) || (elsewhere as number) < 0) bad("unresolved_elsewhere missing");
+  const str = (x: unknown, f: string) => (typeof x === "string" && x ? x : bad(`${f} missing`));
+  const strOrNull = (x: unknown, f: string) => (x === null ? null : typeof x === "string" && x ? x : bad(`${f} mistyped`));
+  const int = (x: unknown, f: string) => (Number.isInteger(x) && (x as number) >= 0 ? (x as number) : bad(`${f} missing`));
+  const seen = new Set<string>();
+  const out: HeldBooking[] = holds.map((r0) => {
+    const r = r0 as Record<string, unknown>;
+    if (!r || typeof r !== "object") bad("a row is not an object");
+    const id = str(r.booking_id, "booking_id");
+    if (seen.has(id)) bad("a booking listed twice"); seen.add(id);
+    if (r.profile_id !== userId) bad("a row of another account");
+    if (r.status !== "pending") bad("a row that is not held");
+    const pay = r.payment as Record<string, unknown> | null;
+    const at = r.attempts as Record<string, unknown>;
+    if (pay !== null && (typeof pay !== "object" || Array.isArray(pay))) bad("payment mistyped");
+    if (!at || typeof at !== "object") bad("attempts missing");
+    const total = int(at.total, "attempts.total"), unresolved = int(at.unresolved, "attempts.unresolved");
+    if (unresolved > total) bad("attempts do not add up");
+    const lt = at.latest as Record<string, unknown> | null;
+    if ((total === 0) !== (lt === null)) bad("latest attempt does not match the total");
+    if (typeof at.no_fee_taken !== "boolean") bad("no_fee_taken missing");
+    if (!pay && total > 0) bad("attempts without a payment");
+    return {
+      id, status: "pending", start_at: str(r.start_at, "start_at"), end_at: strOrNull(r.end_at ?? null, "end_at"),
+      recon: {
+        paymentId: pay ? str(pay.id, "payment.id") : null, paymentStatus: pay ? str(pay.status, "payment.status") : null,
+        attemptsTotal: total, attemptsUnresolved: unresolved,
+        latest: lt ? { status: str(lt.status, "latest.status"), outcome: strOrNull(lt.outcome ?? null, "latest.outcome"), attemptNo: int(lt.attempt_no, "latest.attempt_no"), final: lt.final === true } : null,
+        noFeeTaken: at.no_fee_taken as boolean, refundsDue: int(r.refunds_due, "refunds_due"),
+      },
+    };
+  });
+  return { holds: out, unresolvedElsewhere: elsewhere as number };
 }
