@@ -78,6 +78,7 @@ describe("layout classes are direction-neutral", () => {
 // app's catalogue (mobile/lib/i18n/ar.json, Aux) lacks; navigation words equal the app's.
 import { isolateRuns, makeTranslator, RUN_SOURCE, runSpans } from "./catalogue";
 import { agreeNumbers } from "./numbers";
+import { arabicDuration } from "./durations";
 import { translateTree } from "./DomTranslator";
 import APP from "../../../mobile/lib/i18n/ar.json";
 import WEB from "./ar-web.json";
@@ -320,22 +321,50 @@ describe("Arabic number agreement on the website (Paul, 23 Dec: \"21 درساً\
   });
 });
 
-describe("hours and per-hour prices (24 Dec, WS10: seen at 320 px on the booking sheets)", () => {
+describe("hours and per-hour prices (24 Dec, WS10; durations in words 28 Dec, Paul after the iPhone C2 check)", () => {
   const app = APP as Record<string, string>, web = WEB as Record<string, string>;
   const t = makeTranslator(web, app);
-  it("durations drawn '1 h', '1 h 30', '1 h 30 min' and prices '$15–99/h' become Arabic", () => {
-    expect(t.translate("1 h")).toBe("1 س");
-    expect(t.translate("1 h 30")).toBe("1 س 30");
-    expect(t.translate("2 h 30 min")).not.toMatch(/[A-Za-z]/);   // the app catalogue has its own "{0} h {1} min" (ساعة)
+  it("durations drawn '1 h', '1 h 30', '1 h 30 min' read in words; prices '$15–99/h' keep '/س'", () => {
+    expect(t.translate("1 h")).toBe("ساعة");
+    expect(t.translate("1 h 30")).toBe("ساعة ونصف");
+    expect(t.translate("1 h 30 min")).toBe("ساعة ونصف");   // before the catalogue's "{0} h {1} min"
+    expect(t.translate("2 h")).toBe("ساعتان");
+    expect(t.translate("2 h 15 min")).toBe("ساعتان و15 دقيقة");
+    expect(t.translate("3 h")).toBe("3 ساعات");
     expect(t.translate("$15–99/h")).toBe("$15–99/س");
+    for (const s of ["1 h", "1 h 30", "2 h 30", "3 h 30", "11 h", "1 h 15", "1 h 10"]) expect(t.translate(s)).not.toMatch(/[A-Za-z]|س(?![\u0600-\u06FF])/);
   });
-  it("inside a sentence's gap: 'Bookings … 1 h to 3 h.' reads 1 س إلى 3 س", () => {
-    expect(t.translate("1 h to 3 h")).toBe("1 س إلى 3 س");
+  it("inside a sentence's gap: '1 h to 3 h' reads ساعة إلى 3 ساعات", () => {
+    expect(t.translate("1 h to 3 h")).toBe("ساعة إلى 3 ساعات");
   });
   it("never touches a word that merely contains h, or English left around it", () => {
     expect(t.translate("Ahmad h")).toBe("Ahmad h");
     expect(t.translate("1 h of fun")).toBe("1 h of fun");
     expect(t.translate("hh")).toBe("hh");
+  });
+  it("in the page, the same words as the app draws them (its number agreement runs on both)", () => {
+    document.body.innerHTML = `<p id=a>1 h 30</p><p id=b>1 h 15</p><p id=c>11 h</p><p id=d>2 h</p><p id=e>30 min</p>`;
+    translateTree(document.body, t);
+    const tx = (id: string) => document.getElementById(id)!.textContent;
+    // no tanween on a duration (Paul, 28 Dec)
+    expect([tx("a"), tx("b"), tx("c"), tx("d"), tx("e")]).toEqual(["ساعة ونصف", "ساعة و15 دقيقة", "11 ساعة", "ساعتان", "30 دقيقة"]);
+  });
+});
+
+describe("arabicDuration: the app's function and Paul's words (aux-130 c706521a)", () => {
+  // the app's own table (mobile/__tests__/arBookingSummary130.test.tsx), unchanged
+  it.each([
+    [60, "ساعة"], [90, "ساعة ونصف"], [120, "ساعتان"], [150, "ساعتان ونصف"], [180, "3 ساعات"], [210, "3 ساعات ونصف"],
+    [240, "4 ساعات"], [480, "8 ساعات"], [600, "10 ساعات"], [660, "11 ساعة"],
+    [75, "ساعة و15 دقيقة"], [105, "ساعة و45 دقيقة"], [135, "ساعتان و15 دقيقة"], [70, "ساعة و10 دقائق"],
+    [30, "30 دقيقة"], [45, "45 دقيقة"], [10, "10 دقائق"], [2, "دقيقتان"], [1, "دقيقة"],
+  ])("%i minutes → %s", (m, want) => { expect(arabicDuration(m)).toBe(want); });
+  it("word for word the app's function, once the app has it (mobile/lib/courts.ts)", () => {
+    const body = (src: string) => /export function arabicDuration[\s\S]*?\n\}/.exec(src)?.[0];
+    const app = body(readFileSync(join(process.cwd(), "mobile/lib/courts.ts"), "utf8"));
+    const mine = body(readFileSync(join(process.cwd(), "src/lib/i18n/durations.ts"), "utf8"));
+    expect(mine).toBeTruthy();
+    if (app) expect(mine).toBe(app);   // before aux-130 is integrated the app still has A10's letters: nothing to compare
   });
 });
 

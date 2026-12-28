@@ -524,9 +524,9 @@ export default function Club() {
             {!locked && freeCourts.length === 1 && <Text variant="caption">The only court free at this time.</Text>}
             <View testID="booking-summary" style={stackSummary ? styles.summaryStacked : styles.summaryRow}>
               <View style={{ flexShrink: 1 }}>
-                <Text variant="secondary" testID="summary-club" numberOfLines={2}>{name}</Text>
-                <Text variant="strong">{unit(shortDate(shown.date))}{"\u00A0· "}{timeRange(hhmm(shown.start, tz), hhmm(new Date(Date.parse(shown.start) + shown.minutes * 60_000), tz))}</Text>
-                <Text variant="secondary">{joinParts([summarySport ? sportLabel(summarySport) : null, shown.courtName, durationLabel(shown.minutes)].filter((x): x is string => !!x))}</Text>
+                <Text variant="secondary" testID="summary-club" numberOfLines={2} rtlBase>{name}</Text>
+                <Text variant="strong" testID="summary-when" rtlBase>{unit(shortDate(shown.date))}{"\u00A0· "}{timeRange(hhmm(shown.start, tz), hhmm(new Date(Date.parse(shown.start) + shown.minutes * 60_000), tz))}</Text>
+                <Text variant="secondary" testID="summary-court" rtlBase>{joinParts([summarySport ? sportLabel(summarySport) : null, shown.courtName, durationLabel(shown.minutes)].filter((x): x is string => !!x))}</Text>
               </View>
               <View style={{ alignItems: stackSummary ? "flex-start" : "flex-end" }}>
                 {terms ? (
@@ -573,9 +573,9 @@ export default function Club() {
             ) : terms ? (
               // Main M7: what is paid where, the deadline as a date, and the refund rule, in every mode this build books in
               <View style={{ gap: 4 }} testID="booking-terms">
-                {shown.price !== null && <Text variant="caption" testID="terms-price">{trParts(terms.parts)}</Text>}
-                {terms.deadline && <Text variant="caption" testID="terms-deadline">{terms.deadline}</Text>}
-                {terms.late && <Text variant="caption" testID="terms-late">{terms.late}</Text>}
+                {shown.price !== null && <Text variant="caption" testID="terms-price" rtlBase>{trParts(terms.parts)}</Text>}
+                {terms.deadline && <Text variant="caption" testID="terms-deadline" rtlBase>{terms.deadline}</Text>}
+                {terms.late && <Text variant="caption" testID="terms-late" rtlBase>{terms.late}</Text>}
                 <Text variant="caption" testID={atDesk || fee === 0 ? "pay-at-club-note" : "terms-refund"}>{terms.refund.map((x) => tr(x)).join(" ")}</Text>
               </View>
             ) : mode.isSuccess ? (

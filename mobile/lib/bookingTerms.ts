@@ -1,3 +1,4 @@
+import { isArabic } from "./i18n";
 import { formatInTimeZone } from "date-fns-tz";
 import { APP_NAME } from "./brand";
 
@@ -40,7 +41,8 @@ export function panelTerms(o: {
   if (o.cutoffHours !== null) {
     const at = new Date(Date.parse(o.start) - o.cutoffHours * 3_600_000);
     const open = at.getTime() > o.now;
-    const until = formatInTimeZone(at, o.timezone, "EEE d MMM, HH:mm");
+    // Arabic takes its own comma (Paul, 28 Dec: "26 كانون الأول, 15:00" showed a Latin comma)
+    const until = formatInTimeZone(at, o.timezone, isArabic ? "EEE d MMM'،' HH:mm" : "EEE d MMM, HH:mm");
     deadline = fee > 0
       ? (open ? `Court free to cancel until ${until}` : "Inside the court's cancellation cutoff")
       : (open ? `Free cancellation until ${until}` : "Inside the cancellation cutoff");

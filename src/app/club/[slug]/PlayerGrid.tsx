@@ -213,7 +213,8 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
 
   const changeDate = (d: string) => { setDate(d); setPick(null); setError(null); setNotice(null); };
   const endLabel = (t: string, n: number) => { const m = toMin(t) + n * club.slot_minutes; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
-  // the app's words too (mobile/lib/courts.ts durationLabel): "30 min", "1 h", "1 h 30"
+  // the app's words too (mobile/lib/courts.ts durationLabel): "30 min", "1 h", "1 h 30"; in Arabic the page translator
+  // writes them as the app does, in words (ساعة، ساعة ونصف، ساعتان: lib/i18n/durations.ts, 28 Dec)
   const fmtDur = (m: number) => (m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60}`);
   const dayOf = (d: string) => clubLocalToUtc(d, "12:00", club.timezone);
   // what the panel says comes from the club's payment mode (W1: a desk club has no fee, no hold, nothing paid in the app)
