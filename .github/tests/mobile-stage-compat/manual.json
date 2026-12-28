@@ -47,59 +47,6 @@
   ]
  },
  {
-  "file": "components/DeletionGate.tsx",
-  "kind": "rpc",
-  "name": null,
-  "sites": 1,
-  "fingerprints": [
-   "16dc3065a1072cb3"
-  ],
-  "wrappers": [
-   "rpc"
-  ],
-  "via": "lib/accountClosing.ts",
-  "also": [
-   "components/DeletionGate.tsx"
-  ],
-  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)): bound to the account's own token; Keep my account is rpc(\"cancel_account_deletion\", {}, token) in this file ('also'), then ownDeletion(rpc, …) reads my_account_deletion (lib/accountClosing.ts) (Main, 28 Dec, review of aux/133 e7885ef1)",
-  "calls": [
-   {
-    "kind": "rpc",
-    "fn": "cancel_account_deletion",
-    "keys": [],
-    "admin": false
-   },
-   {
-    "kind": "rpc",
-    "fn": "my_account_deletion",
-    "keys": [],
-    "admin": false
-   }
-  ]
- },
- {
-  "file": "lib/deletionGate.ts",
-  "kind": "rpc",
-  "name": null,
-  "sites": 1,
-  "fingerprints": [
-   "16dc3065a1072cb3"
-  ],
-  "wrappers": [
-   "rpc"
-  ],
-  "via": "lib/accountClosing.ts",
-  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)): only passed to ownDeletion (lib/accountClosing.ts), which reads my_account_deletion with the account's own token (Main, 28 Dec, review of aux/133 e7885ef1)",
-  "calls": [
-   {
-    "kind": "rpc",
-    "fn": "my_account_deletion",
-    "keys": [],
-    "admin": false
-   }
-  ]
- },
- {
   "file": "lib/session.tsx",
   "kind": "rpc",
   "name": null,
