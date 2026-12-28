@@ -159,10 +159,17 @@ async function readHeadValue(io: IO, key: string, head: Head): Promise<string | 
   return v;
 }
 /** the copy in the earlier layout (K__n + K__0…), which earlier versions of the app read after a rollback */
+/**
+ * 28 Dec (Paul: interrupted copy + downgrade). The released reader joins K__0…K__(n-1) for the count K__n, so the copy
+ * is rewritten as ITS OWN commit: the count is removed first (from then on the released code reads the key as damaged
+ * — chunks without a count — or, for a session, absent; never a mix of old and new chunks), the chunks are written,
+ * and the count goes last. Chunk 0 is never deleted while a value exists, so a released strict reader never takes an
+ * existing booking recovery record for "nothing stored". Chunks beyond the new count are cleared after the commit.
+ */
 async function writeCopy(io: IO, key: string, parts: string[]) {
+  if ((await io.get(`${key}__n`)) != null) await io.del(`${key}__n`);
   for (let i = 0; i < parts.length; i++) await io.set(`${key}__${i}`, parts[i]);
   await io.set(`${key}__n`, String(parts.length));
-  await clearFrom(io, (i) => `${key}__${i}`, parts.length);
 }
 /**
  * Chunks are always written from 0 upwards and cleared from the top down, so whatever an interrupted write or clearing
@@ -257,13 +264,17 @@ const store = {
     const parts: string[] = [];
     for (let i = 0; i < value.length; i += CHUNK) parts.push(value.slice(i, i + CHUNK));
     if (parts.length === 0) parts.push("");
+    // 1. the earlier-layout copy, with its own commit (its count, last): what the released code reads after a rollback.
+    //    From its first step until this version's marker below, readers here see the key as unknown (the copy no
+    //    longer matches the marker): never the previous value, never a mix.
+    await writeCopy(io, key, parts);
+    // 2. the new generation, in the slot the marker does not name
     for (let i = 0; i < parts.length; i++) await io.set(slotKey(key, slot, i), parts[i]);
     await clearFrom(io, (i) => slotKey(key, slot, i), parts.length);    // leftovers of an earlier interrupted write
-    // the commit: one native write
+    // 3. the commit: one native write
     await io.set(headKey(key), JSON.stringify({ v: 1, s: slot, n: parts.length, l: value.length, f: fnv1a(value) } satisfies Head));
-    // the earlier-layout copy, for earlier versions of the app after a rollback (until it is complete, readers here see
-    // the key as unknown, never the previous value); then the previous generation goes
-    await writeCopy(io, key, parts);
+    // 4. after it: the copy's chunks beyond the new count, and the previous generation
+    await clearFrom(io, (i) => `${key}__${i}`, parts.length);
     if (current && current.s === other) await clearKnown(io, (i) => slotKey(key, other, i), current.n);
     else await clearFrom(io, (i) => slotKey(key, other, i), 0);
   },

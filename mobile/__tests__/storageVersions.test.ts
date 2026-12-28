@@ -7,10 +7,14 @@
  *  - removeIfOwner treats damaged or stale storage as unknown ("failed"), never absent, and removes nothing.
  */
 const mockKeystore = new Map<string, string>();
+/** native writes/deletes left before the app "stops" (null: unlimited); counts every write/delete in mockUsed */
+let mockBudget: number | null = null;
+let mockUsed = 0;
+const mockStop = () => { mockUsed++; if (mockBudget !== null) { if (mockBudget <= 0) return true; mockBudget--; } return false; };
 jest.mock("expo-secure-store", () => ({
   getItemAsync: async (k: string) => mockKeystore.get(k) ?? null,
-  setItemAsync: async (k: string, v: string) => { mockKeystore.set(k, v); },
-  deleteItemAsync: async (k: string) => { mockKeystore.delete(k); },
+  setItemAsync: async (k: string, v: string) => { if (mockStop()) throw new Error("app stopped"); mockKeystore.set(k, v); },
+  deleteItemAsync: async (k: string) => { if (mockStop()) throw new Error("app stopped"); mockKeystore.delete(k); },
 }));
 import { ChunkedSecureStore as Now, DamagedValue } from "../lib/secureStorage";
 import { ChunkedSecureStore as Released } from "./fixtures/secureStorageReleased";
@@ -106,5 +110,71 @@ describe("removeIfOwner: damaged storage is unknown, never absent", () => {
     await Now.setItem(KEY, session(A));
     await expect(Now.removeIfOwner(KEY, A)).resolves.toBe("removed");
     expect([...mockKeystore.keys()].filter((k) => k.startsWith(KEY))).toEqual([]);
+  });
+});
+
+/**
+ * 28 Dec (Paul): a write here that STOPS while it updates the earlier-layout copy, followed by a DOWNGRADE (the released
+ * code reads the keystore). At every stop point the released reader must give the old value, the new value, or
+ * absent/damaged — never old and new chunks combined — and a booking recovery record must never read as
+ * "nothing stored" (lost): it reads whole, or DAMAGED (its payment gate stays closed and it is reviewed).
+ */
+describe("a write here stopped at any step, then a downgrade to the released code", () => {
+  async function everyStop(setup: () => Promise<void>, call: () => Promise<unknown>, check: () => Promise<void>) {
+    mockKeystore.clear(); mockBudget = null; await setup();
+    const before = mockUsed; await call(); const total = mockUsed - before;
+    expect(total).toBeGreaterThan(3);
+    for (let k = 0; k <= total; k++) {
+      mockKeystore.clear(); mockBudget = null; await setup();
+      mockBudget = k; await call().catch(() => undefined); mockBudget = null;
+      await check();
+    }
+  }
+  const sized = (tag: string, chunks: number) => JSON.stringify({ access_token: `t-${tag}`, user: { id: A }, pad: tag.repeat(Math.floor((chunks - 0.5) * 1800)) });
+
+  it.each([[3, 3], [4, 2], [2, 4]])("sessions %i → %i chunks: the released reader never returns a mix", async (o, n) => {
+    const old = sized("o", o), next = sized("n", n);
+    await everyStop(() => Now.setItem(KEY, old), () => Now.setItem(KEY, next), async () => {
+      expect([old, next, null]).toContain(await Released.getItem(KEY));
+      const s = await strict(Released, KEY);
+      if (s instanceof Error) expect(s.name).toBe("DamagedValue"); else expect([old, next]).toContain(s);
+    });
+  });
+
+  it("booking recovery record 12 → 13 marks: the released code reads 12 or 13 marks, or DAMAGED — never mixed, never lost", async () => {
+    const setup = async () => { const now = new UnverifiedBookings(Now); for (let i = 1; i <= 12; i++) await now.mark(U, id(i), exp as never); };
+    await everyStop(setup, () => new UnverifiedBookings(Now).mark(U, id(13), exp as never), async () => {
+      const s = await strict(Released, unverifiedKey(U));
+      expect(s).not.toBeNull();                                   // never "nothing stored"
+      const old = new UnverifiedBookings(Released as never);
+      if (s instanceof Error) {
+        expect(s.name).toBe("DamagedValue");
+        await expect(old.get(U, id(1))).rejects.toThrow();       // the released payment gate reads 'unreadable': closed
+        return;
+      }
+      const marks = (JSON.parse(s as string) as { marks: { bookingId: string }[] }).marks.map((m) => m.bookingId);
+      expect([12, 13]).toContain(marks.length);
+      expect(marks.slice(0, 12)).toEqual(Array.from({ length: 12 }, (_, i) => id(i + 1)));
+      await expect(old.get(U, id(1))).resolves.not.toBeNull();
+    });
+  });
+
+  it("a recovery record REMOVAL stopped at any step: the released code reads it whole or DAMAGED until nothing of it is left", async () => {
+    const setup = async () => { const now = new UnverifiedBookings(Now); for (let i = 1; i <= 12; i++) await now.mark(U, id(i), exp as never); };
+    await everyStop(setup, () => Now.removeItem(unverifiedKey(U)), async () => {
+      const s = await strict(Released, unverifiedKey(U));
+      if (s === null) expect([...mockKeystore.keys()].filter((k) => k.startsWith(unverifiedKey(U)) && /__\d+$/.test(k))).toEqual([]);
+      else if (s instanceof Error) expect(s.name).toBe("DamagedValue");
+      else expect((JSON.parse(s as string) as { marks: unknown[] }).marks).toHaveLength(12);
+    });
+  });
+
+  it("a first recovery record stopped at any step: the released code reads it whole, DAMAGED, or nothing only if nothing of it was stored", async () => {
+    await everyStop(async () => {}, async () => { const now = new UnverifiedBookings(Now); for (let i = 1; i <= 12; i++) await now.mark(U, id(i), exp as never); }, async () => {
+      const s = await strict(Released, unverifiedKey(U));
+      if (s === null) expect(typeof (await strict(Now, unverifiedKey(U)))).not.toBe("string");   // then nothing was committed here either
+      else if (s instanceof Error) expect(s.name).toBe("DamagedValue");
+      else expect(() => JSON.parse(s as string)).not.toThrow();
+    });
   });
 });

@@ -140,7 +140,8 @@ describe("the earlier layout (K__n + K__0…)", () => {
     await everyStop(async () => writeLegacy(KEY, old), () => ChunkedSecureStore.setItem(KEY, next), async () => {
       const v = await ChunkedSecureStore.getItem(KEY);
       expect([old, next, null]).toContain(v);
-      if (v === next) expect(mockKeystore.has(`${KEY}__h`)).toBe(true);
+      // the new value may read before this version's marker exists: the copy committed it (its own count, last)
+      if (v === next && !mockKeystore.has(`${KEY}__h`)) expect(mockKeystore.get(`${KEY}__n`)).toBe(String(Math.ceil(next.length / 1800)));
     });
     // uninterrupted: the earlier layout now holds a copy of the new value (for earlier versions after a rollback)
     mockKeystore.clear(); writeLegacy(KEY, old);
