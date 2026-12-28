@@ -19,8 +19,8 @@ begin
     execute 'alter publication supabase_realtime set (publish = ''insert, update, delete, truncate'')';
   end if;
 end $$;
-drop function private.caller_blocked();
-drop function private.blocked_status(uuid);
+drop function if exists private.caller_blocked();   -- if exists: running the undo twice is harmless
+drop function if exists private.blocked_status(uuid);
 drop index if exists account_deletions_subject_idx;
 -- the body before 0175, byte for byte
 CREATE OR REPLACE FUNCTION public.delete_account_data(p_subject uuid, p_cancel_only boolean DEFAULT false)
