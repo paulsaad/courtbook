@@ -84,7 +84,9 @@ WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
 export WEB_URL=http://127.0.0.1:$PORT
 fail=0
-for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games read_rules admin_layout price_acceptance route_access club_nav a11y_responsive club_onboarding coaching coach_contact weak_network club_apply club_report}; do
+# the closed-account gate (0175): only once the stage has it (start.sh then registers it in the local API's database)
+PENDING_JOURNEY=; [ "$($PSQL -At -d "$API_DB" -c "select to_regprocedure('private.request_gate()') is not null")" = t ] && PENDING_JOURNEY=account_pending
+for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games read_rules admin_layout price_acceptance route_access club_nav a11y_responsive club_onboarding coaching coach_contact weak_network club_apply club_report $PENDING_JOURNEY}; do
   echo "== $j"
   node "supabase/tests/web_e2e/$j.mjs" || fail=1
 done

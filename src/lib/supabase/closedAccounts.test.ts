@@ -65,7 +65,7 @@ describe("every route that acts with the server key for a signed-in person check
   const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
   const routes = walk("src/app/api").filter((p) => p.endsWith("route.ts"));
   // the deletion flow itself (Paul's allowlist): reached by a closing account on purpose
-  const DELETION = new Set(["src/app/api/account/apple-delete/route.ts", "src/app/api/account/apple-token/route.ts", "src/app/api/account/close/route.ts"]);
+  const DELETION = new Set(["src/app/api/account/apple-delete/intent/route.ts", "src/app/api/account/apple-delete/route.ts", "src/app/api/account/apple-token/route.ts", "src/app/api/account/close/route.ts"]);
   it("a route that identifies a person (getUser / playerFromBearer / photoCaller) and uses the server key checks accountOpen, or is a deletion route", () => {
     const offenders: string[] = [];
     for (const p of routes) {
@@ -82,7 +82,13 @@ describe("every route that acts with the server key for a signed-in person check
   });
   it("only the deletion routes opt out of the database check (deletionFlow)", () => {
     const optOut = routes.filter((p) => /deletionFlow/.test(readFileSync(p, "utf8")));
-    expect(optOut.sort()).toEqual(["src/app/api/account/apple-delete/route.ts", "src/app/api/account/apple-token/route.ts"]);
+    // the intent route (28 Dec): the first step of "Delete my account now…" with Apple; it reads nothing and answers a
+    // note signed for the caller's own account. Refusing it stopped an account whose request runs from deleting now.
+    expect(optOut.sort()).toEqual(["src/app/api/account/apple-delete/intent/route.ts", "src/app/api/account/apple-delete/route.ts", "src/app/api/account/apple-token/route.ts"]);
+  });
+  it("every account route that takes the app's token is a deletion step and says so", () => {
+    const steps = routes.filter((p) => p.startsWith("src/app/api/account/") && /playerFromBearer\(/.test(readFileSync(p, "utf8")));
+    expect(steps.filter((p) => !/deletionFlow: true/.test(readFileSync(p, "utf8")))).toEqual([]);
   });
   it("bearer.ts and the photo caller check the database themselves", () => {
     expect(readFileSync("src/lib/supabase/bearer.ts", "utf8")).toMatch(/!opts\.deletionFlow && \(await accountOpen\(user\.id\)\) !== "open"/);

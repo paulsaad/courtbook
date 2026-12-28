@@ -12,7 +12,7 @@
     },
     {
       "migration": "supabase/migrations/0176_s18_internal_helper_grants.sql",
-      "sha256": "1662fcc4ef1bb8c5f9b5226ce1b4a1e8e469aab374766e0e75e929121e77ea1d",
+      "sha256": "56136f47a865fa141e6f0e04b2419b420c1123037c3b007fe5562c7e59e2cd50",
       "preflight": "supabase/live/c090_0176_preflight.sql",
       "postcheck": "supabase/live/c090_0176_postcheck.sql",
       "authorize": "apply 0176 s18 final hardening on staging",
