@@ -26,6 +26,7 @@ payments/rollback_0105.sh
 payments/rollback_0106.sh
 races/adversarial_m12.sh
 races/payment_gaps_m12.sh
+races/duplicate_payment_devices.sh
 races/role_matrix_m12.sh
 races/stress_m12.sh
 races/deletion_lock_order.sh
