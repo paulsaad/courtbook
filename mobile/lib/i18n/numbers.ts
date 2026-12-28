@@ -5,6 +5,7 @@
  *   2        → the dual, no digit                  (درسين)
  *   3–10     → the plural                          (5 دروس)
  *   11–99    → the singular, accusative            (21 درساً)   (also 111–199 etc.: by the last two digits)
+ *              hours, minutes and seconds are written without the tanween (Paul, 28 Dec: "15 دقيقة", "11 ساعة")
  *   0, 100…  → the singular                        (100 درس); 0 takes the plural (0 دروس)
  * An adjective right after the noun follows it (متاح, مشغول, معلّق, مؤكد, مدفوع, with or without غير).
  * Only whole numbers written right before a known noun are touched: not times, ranges ("30–60 دقيقة"), amounts
@@ -21,9 +22,9 @@ const NOUNS: Noun[] = [
   { s: "يوم", du: "يومين", pl: "أيام", acc: "يوماً" },
   { s: "أسبوع", du: "أسبوعين", pl: "أسابيع", acc: "أسبوعاً" },
   { s: "شهر", du: "شهرين", pl: "أشهر", acc: "شهراً" },
-  { s: "ساعة", du: "ساعتين", pl: "ساعات", acc: "ساعةً", f: true },
-  { s: "دقيقة", du: "دقيقتين", pl: "دقائق", acc: "دقيقةً", f: true },
-  { s: "ثانية", du: "ثانيتين", pl: "ثوانٍ", acc: "ثانيةً", f: true },
+  { s: "ساعة", du: "ساعتين", pl: "ساعات", acc: "ساعة", f: true },
+  { s: "دقيقة", du: "دقيقتين", pl: "دقائق", acc: "دقيقة", f: true },
+  { s: "ثانية", du: "ثانيتين", pl: "ثوانٍ", acc: "ثانية", f: true },
   { s: "حرف", du: "حرفين", pl: "أحرف", acc: "حرفاً" },
   { s: "دفعة", du: "دفعتين", pl: "دفعات", acc: "دفعةً", f: true },
   { s: "مكان", du: "مكانين", pl: "أماكن", acc: "مكاناً" },

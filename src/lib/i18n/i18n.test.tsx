@@ -343,10 +343,11 @@ describe("hours and per-hour prices (24 Dec, WS10; durations in words 28 Dec, Pa
     expect(t.translate("hh")).toBe("hh");
   });
   it("in the page, the same words as the app draws them (its number agreement runs on both)", () => {
-    document.body.innerHTML = `<p id=a>1 h 30</p><p id=b>1 h 15</p><p id=c>11 h</p><p id=d>2 h</p>`;
+    document.body.innerHTML = `<p id=a>1 h 30</p><p id=b>1 h 15</p><p id=c>11 h</p><p id=d>2 h</p><p id=e>30 min</p>`;
     translateTree(document.body, t);
     const tx = (id: string) => document.getElementById(id)!.textContent;
-    expect([tx("a"), tx("b"), tx("c"), tx("d")]).toEqual(["ساعة ونصف", agreeNumbers("ساعة و15 دقيقة"), agreeNumbers("11 ساعة"), "ساعتان"]);
+    // no tanween on a duration (Paul, 28 Dec)
+    expect([tx("a"), tx("b"), tx("c"), tx("d"), tx("e")]).toEqual(["ساعة ونصف", "ساعة و15 دقيقة", "11 ساعة", "ساعتان", "30 دقيقة"]);
   });
 });
 
