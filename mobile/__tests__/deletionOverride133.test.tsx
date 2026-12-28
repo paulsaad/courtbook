@@ -12,7 +12,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import { DeletionGate, UNKNOWN_TITLE, PENDING_TITLE } from "../components/DeletionGate";
 import { effectiveView } from "../lib/deletionGate";
-import { __resetAccountClosed, noteAccountClosed } from "../lib/accountClosedSignal";
+import { __resetAccountClosed, clearAccountClosed, noteAccountClosed, refusalFor } from "../lib/accountClosedSignal";
 
 const rpc = supabase.rpc as jest.Mock;
 const open = { kind: "open" } as const;
@@ -35,6 +35,26 @@ describe("effectiveView", () => {
   });
   it("older blocked data stays blocked (its own screen) until re-read", () => {
     expect(effectiveView({ view: requested, seq: 1 }, true, { seq: 4 })).toEqual(requested);
+  });
+});
+
+describe("refusals are kept per account (one account's never replaces another's)", () => {
+  beforeEach(() => __resetAccountClosed());
+  it("A, then B: both stand; clearing B leaves A", () => {
+    noteAccountClosed("A");
+    const a = refusalFor("A");
+    noteAccountClosed("B");
+    expect(refusalFor("A")).toBe(a);                                  // the same object: not replaced, not renumbered
+    expect(refusalFor("B")!.seq).toBeGreaterThan(a!.seq);
+    clearAccountClosed("B");
+    expect(refusalFor("B")).toBeNull();
+    expect(refusalFor("A")).toBe(a);
+  });
+  it("clearing an account with no refusal changes nothing", () => {
+    noteAccountClosed("A");
+    const a = refusalFor("A");
+    clearAccountClosed("nobody");
+    expect(refusalFor("A")).toBe(a);
   });
 });
 
@@ -90,7 +110,8 @@ describe("on screen", () => {
     expect(await screen.findByTestId("app")).toBeTruthy();
     answer = "requested";
     await act(async () => { noteAccountClosed("me"); });
-    expect((await screen.findByTestId("deletion-gate-title")).props.children).toBe(PENDING_TITLE);
+    // the gate shows at once (unknown); the fresh read then says requested
+    await waitFor(() => expect(screen.getByTestId("deletion-gate-title").props.children).toBe(PENDING_TITLE));
   });
 
   it("a read started after the refusal says open → the app again (the server's fresh word)", async () => {
@@ -98,6 +119,19 @@ describe("on screen", () => {
     expect(await screen.findByTestId("app")).toBeTruthy();
     await act(async () => { noteAccountClosed("me"); });
     expect(await screen.findByTestId("app")).toBeTruthy();
+  });
+
+  it("this account refused (read fails), then a LATE refusal for another account → the gate stays", async () => {
+    await draw();
+    expect(await screen.findByTestId("app")).toBeTruthy();
+    answer = "fail";
+    await act(async () => { noteAccountClosed("me"); });
+    expect(screen.getByTestId("deletion-gate")).toBeTruthy();
+    await act(async () => { noteAccountClosed("previous"); });        // e.g. a request the previous account sent earlier
+    expect(screen.queryByTestId("app")).toBeNull();
+    expect(screen.getByTestId("deletion-gate")).toBeTruthy();
+    await act(async () => { clearAccountClosed("previous"); });
+    expect(screen.queryByTestId("app")).toBeNull();
   });
 
   it("another account's refusal overrides nothing here", async () => {
