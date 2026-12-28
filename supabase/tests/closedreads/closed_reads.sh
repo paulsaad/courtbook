@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # DRAFT closed reads (Paul, 28 Dec; public-launch blocker): a deleted account reads nothing through any signed-in path.
 # On a copy of SRC (default cr_base: the ct-094 closed-test fixtures at 0174, as staging) + supabase/drafts/128-closed-reads.
+# Build SRC first: PSQL="sudo -u postgres psql" bash supabase/tests/closedreads/build_base.sh
 # The Data API's pre-request gate is called as PostgREST calls it (the caller's role and claims set, request.path set);
 # the tables are read under RLS as the caller; Realtime's check of an INSERT/UPDATE event is the subscriber's select of
 # the changed row (same role and claims).
