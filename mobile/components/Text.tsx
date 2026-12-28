@@ -27,10 +27,14 @@ export type Variant = keyof typeof variants;
  * Interface text is translated where it is drawn (lib/i18n): `children` and the screen-reader label. Text that people
  * wrote (names, messages, notes, bios, addresses) is passed with `noTranslate`, so it is never looked up.
  */
-export function Text({ variant = "body", style, maxFontSizeMultiplier = MAX_FONT_SCALE, noTranslate, children, accessibilityLabel, ...rest }: TextProps & { variant?: Variant; noTranslate?: boolean }) {
+export function Text({ variant = "body", style, maxFontSizeMultiplier = MAX_FONT_SCALE, noTranslate, rtlBase, children, accessibilityLabel, ...rest }: TextProps & { variant?: Variant; noTranslate?: boolean; rtlBase?: boolean }) {
   const arabic = isArabic ? arabicStyle([variants[variant], style]) : null;
   const capped = useCappedLineHeight([variants[variant], style, arabic], maxFontSizeMultiplier, rest.allowFontScaling);
-  const shown = noTranslate ? children : trChildren(children);
+  const translated = noTranslate ? children : trChildren(children);
+  // rtlBase (Paul, 28 Dec, booking summary): in Arabic the line starts with a right-to-left mark (U+200F), so a line
+  // that begins with a Latin club or court name ("Batroun Padel Club", "Court 3 · ساعة") still reads right to left
+  // and is aligned right, on iOS and Android alike. English is unchanged.
+  const shown = rtlBase && isArabic ? (typeof translated === "string" ? `\u200F${translated}` : <>{"\u200F"}{translated}</>) : translated;
   const alert = useAlertProps({ ...rest, children: shown });
   const label = accessibilityLabel && !noTranslate ? tr(accessibilityLabel) : accessibilityLabel;
   return <RNText maxFontSizeMultiplier={maxFontSizeMultiplier} style={[variants[variant], style, arabic, capped]} accessibilityLanguage={A11Y_LANG} {...alert} {...rest} accessibilityLabel={label}>{shown}</RNText>;
