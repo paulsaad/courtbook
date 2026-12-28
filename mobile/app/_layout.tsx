@@ -24,6 +24,7 @@ import { connectionBlocked } from "../lib/supabase";
 import { startCrashReporting, wrapRoot } from "../lib/crash";
 import { color, font } from "../lib/theme";
 import { AgeGate } from "../components/AgeGate";
+import { DeletionGate } from "../components/DeletionGate";
 import { WelcomeStep } from "../components/WelcomeStep";
 import { IntroChoice } from "../components/IntroChoice";
 import { useOnline } from "../lib/online";
@@ -69,6 +70,9 @@ export function Shell() {
       <WindowInsetsContext.Provider value={window}>
         <SafeAreaInsetsContext.Provider value={inner}>
           <View style={{ flex: 1 }} testID="screens">
+            {/* Paul 28 Dec: an account pending deletion (or closed) sees only the pending-deletion screen; nothing below
+                is mounted, so nothing else is read or sent for it (Main's draft 128) */}
+            <DeletionGate>
             <BehindCover>
             <Stack
               screenOptions={{
@@ -121,6 +125,7 @@ export function Shell() {
             <WelcomeStep />
             <AgeGate />
             <IntroChoice />
+            </DeletionGate>
           </View>
         </SafeAreaInsetsContext.Provider>
       </WindowInsetsContext.Provider>
