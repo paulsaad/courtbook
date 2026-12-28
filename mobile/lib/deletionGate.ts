@@ -12,7 +12,8 @@ import { bearerRpc, ownDeletion, type OwnState } from "./accountClosing";
  *
  * The state is read with `my_account_deletion`, which 128 allows, bound to the account's own token (ownDeletion):
  *  - at sign-in and on every return to the foreground;
- *  - whenever any call answers `account_closed` (lib/query.ts reports it here);
+ *  - whenever any call answers `account_closed` (lib/accountClosedSignal.ts watchGateRefusals reports it here);
+ *    held data read before that refusal is then not believed (effectiveView);
  *  - after "Keep my account".
  * A read that fails is UNKNOWN: it blocks nothing by itself (an offline start keeps the app usable). Only after an
  * `account_closed` answer does an unknown state show the screen (with Try again and Sign out): the server has said the
@@ -34,8 +35,10 @@ export function viewOf(state: OwnState): DeletionView {
   return { kind: "unknown" };   // a status this app does not know: never treated as open
 }
 
-import { isAccountClosed, noteAccountClosed, clearAccountClosed, subscribeRefused, refusedAccount } from "./accountClosedSignal";
-export { isAccountClosed, noteAccountClosed, clearAccountClosed };
+import { isAccountClosed, noteAccountClosed, clearAccountClosed, subscribeRefused, lastRefusal, readSeq } from "./accountClosedSignal";
+export { isAccountClosed, noteAccountClosed, clearAccountClosed, readSeq };
+/** What the state query holds: the view, and the refusal number when its read started (readSeq). */
+export type DeletionRead = { view: DeletionView; seq: number };
 
 export const deletionKey = (userId: string) => ["account-deletion", userId] as const;
 const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a));
@@ -43,30 +46,42 @@ const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a));
 /** The signed-in account's deletion view (only mounted for a signed-in account: components/DeletionGate.tsx). */
 export function useDeletionView(userId: string): { userId: string; view: DeletionView; refusedHere: boolean; refetch: () => void } {
   const qc = useQueryClient();
-  const refusedId = useSyncExternalStore(subscribeRefused, refusedAccount);
+  const refusal = useSyncExternalStore(subscribeRefused, lastRefusal);
   const q = useQuery({
     queryKey: deletionKey(userId),
     staleTime: 60_000,
     retry: 1,
-    queryFn: async () => {
+    queryFn: async (): Promise<DeletionRead> => {
+      const started = readSeq();                 // taken BEFORE the read: a refusal during it is newer than its answer
       const r = await ownDeletion(rpc, supabase.auth, userId);
       if (!r.ok) throw new Error("deletion_state_unknown");
-      return viewOf(r.data);
+      return { view: viewOf(r.data), seq: started };
     },
   });
+  const refusedHere = !!refusal && refusal.userId === userId;
   // an account_closed answer for this account: read the state again at once
   useEffect(() => {
-    if (userId && refusedId === userId) void qc.invalidateQueries({ queryKey: deletionKey(userId) });
-  }, [refusedId, userId, qc]);
+    if (refusedHere) void qc.invalidateQueries({ queryKey: deletionKey(userId) });
+  }, [refusal, refusedHere, userId, qc]);
   // back in the foreground: the 24 hours may have passed, or the account was kept on the website
   useEffect(() => {
     if (!userId) return;
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") void qc.invalidateQueries({ queryKey: deletionKey(userId) }); });
     return () => sub.remove();
   }, [userId, qc]);
-  const refusedHere = refusedId === userId;
-  const view: DeletionView = q.data ?? { kind: q.isError ? "unknown" : "open" };
-  return { userId, view, refusedHere, refetch: () => void q.refetch() };
+  return { userId, view: effectiveView(q.data, q.isError, refusedHere ? refusal : null), refusedHere, refetch: () => void q.refetch() };
+}
+
+/**
+ * Paul, 28 Dec: the view the gate decides on. An `account_closed` refusal OVERRIDES held data at once: data read before
+ * the refusal (seq < refusal's) counts for nothing — the state is unknown (the screen shows, with Try again) until a
+ * read that started after the refusal answers, whether the next read fails or never comes. Exported for tests.
+ */
+export function effectiveView(data: DeletionRead | undefined, isError: boolean, refusal: { seq: number } | null): DeletionView {
+  if (data && (!refusal || data.seq >= refusal.seq)) return data.view;
+  if (data && refusal && data.view.kind !== "open") return data.view;   // already blocked: keep what it says (Keep, the closed text)
+  if (refusal) return { kind: "unknown" };
+  return data?.view ?? { kind: isError ? "unknown" : "open" };
 }
 
 /** Whether the pending-deletion screen replaces the app. */

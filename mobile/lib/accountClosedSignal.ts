@@ -7,15 +7,31 @@ export function isAccountClosed(error: unknown): boolean {
   const e = (error ?? {}) as { message?: unknown };
   return typeof e.message === "string" && /\baccount_closed\b/.test(e.message);
 }
-let refusedFor: string | null = null;
+/**
+ * The last refusal: whose, and its number (one more per refusal, never reused). A state read that STARTED at or after
+ * refusal n (readSeq() ≥ n, taken when the read starts) is newer than it; anything read before is not (Paul, 28 Dec:
+ * a refusal overrides cached open-account data at once, even if the next read fails).
+ */
+export type Refusal = { userId: string; seq: number };
+let seq = 0;
+let last: Refusal | null = null;
 const listeners = new Set<() => void>();
 const emit = () => { for (const l of [...listeners]) l(); };
-export function noteAccountClosed(userId: string | null) { refusedFor = userId; emit(); }
-export function clearAccountClosed() { refusedFor = null; emit(); }
+export function noteAccountClosed(userId: string | null) {
+  seq += 1;
+  last = userId ? { userId, seq } : null;
+  emit();
+}
+export function clearAccountClosed() { last = null; emit(); }
 export const subscribeRefused = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
-export const refusedAccount = () => refusedFor;
+/** the account of the last refusal, or null */
+export const refusedAccount = () => last?.userId ?? null;
+/** the last refusal (a stable object until the next change, for useSyncExternalStore) */
+export const lastRefusal = () => last;
+/** the number a state read takes when it starts: it is newer than every refusal up to this number */
+export const readSeq = () => seq;
 /** tests only */
-export function __resetAccountClosed() { refusedFor = null; listeners.clear(); }
+export function __resetAccountClosed() { last = null; listeners.clear(); }
 
 /**
  * Main's review (R4 parity with the website's /account-pending, 28 Dec): EVERY gate refusal reaches the pending-deletion

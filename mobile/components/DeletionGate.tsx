@@ -9,7 +9,7 @@ import { forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
 import { useCoverShown } from "../lib/a11yCover";
 import { useSession } from "../lib/session";
 import { bearerRpc, CLOSED_KEPT_TEXT, CLOSED_TITLE, graceRequestText, HANDOVER_TEXT, ownDeletion, readSession, sessionSnapshot, signOutAccount, type SignOutOutcome } from "../lib/accountClosing";
-import { clearAccountClosed, deletionKey, gateShows, useDeletionView, viewOf, type DeletionView } from "../lib/deletionGate";
+import { clearAccountClosed, deletionKey, gateShows, readSeq, useDeletionView, viewOf, type DeletionRead, type DeletionView } from "../lib/deletionGate";
 import { color, font, space, text, MAX_FONT_SCALE } from "../lib/theme";
 
 /**
@@ -117,7 +117,8 @@ export function PendingDeletion({ userId, view, retry }: { userId: string; view:
   // a keep that came too late: the state moved on to closing; say why, once
   useEffect(() => { if (triedKeep && view.kind === "closed") setProblem(TOO_LATE); }, [triedKeep, view.kind]);
 
-  const show = (next: DeletionView) => qc.setQueryData(deletionKey(userId), next);
+  // `started`: the refusal number when the read behind `next` started (a refusal during it stays newer)
+  const show = (next: DeletionView, started: number) => qc.setQueryData<DeletionRead>(deletionKey(userId), { view: next, seq: started });
   const keep = async () => {
     setBusy(true); setProblem(null); setTriedKeep(true);
     try {
@@ -125,16 +126,17 @@ export function PendingDeletion({ userId, view, retry }: { userId: string; view:
       if (!snap || snap.userId !== userId) return;   // another account is signed in now: the gate re-keys, nothing sent
       try { await rpc("cancel_account_deletion", {}, snap.token); } catch { /* lost: the state read below decides */ }
       // the answer decides nothing by itself (it may be lost or late): the account's own state does
+      const started = readSeq();
       const after = await ownDeletion(rpc, supabase.auth, userId);
       if (!after.ok) { setProblem(KEEP_FAILED); return; }
       const next = viewOf(after.data);
       if (next.kind === "open") {
         clearAccountClosed();
-        show(next);
+        show(next, started);
         void qc.invalidateQueries();   // the app's screens read again, as the kept account
         return;
       }
-      show(next);
+      show(next, started);
       if (next.kind === "requested") setProblem(KEEP_FAILED);
     } finally { setBusy(false); }
   };
