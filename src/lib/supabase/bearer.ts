@@ -17,7 +17,20 @@ const clientFor = (url: string, anon: string, token: string) => createSupabaseCl
   global: { headers: { Authorization: `Bearer ${token}` } },
 });
 
-export type BearerPlayer = { userId: string; player: ReturnType<typeof clientFor> };
+/** `signedInAt`: when this session last signed in (seconds), from the token Auth has just accepted; null if it says none. */
+export type BearerPlayer = { userId: string; player: ReturnType<typeof clientFor>; signedInAt?: number | null };
+
+/** The newest sign-in in the token's `amr` list, by recently_authenticated()'s own rule (objects with a whole-number
+ *  timestamp). ONLY for a token Auth has accepted (playerFromBearer): nothing is verified here. */
+export function lastSignIn(token: string): number | null {
+  try {
+    const { amr } = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")) as { amr?: unknown };
+    const times = (Array.isArray(amr) ? amr : [])
+      .map((e) => (e && typeof e === "object" ? String((e as { timestamp?: unknown }).timestamp) : ""))
+      .filter((t) => /^[0-9]{1,12}$/.test(t)).map(Number);
+    return times.length ? Math.max(...times) : null;
+  } catch { return null; }
+}
 
 export function bearerToken(header: string | null): string | null {
   if (!header || header.length > 8192) return null;
@@ -38,5 +51,5 @@ export async function playerFromBearer(request: Request, opts: { deletionFlow?: 
   try { ({ data: { user } } = await player.auth.getUser(token)); } catch { return null; }
   if (!user?.id) return null;
   if (!opts.deletionFlow && (await accountOpen(user.id)) !== "open") return null;   // closed, requested or unknown
-  return { userId: user.id, player };
+  return { userId: user.id, player, signedInAt: lastSignIn(token) };
 }
