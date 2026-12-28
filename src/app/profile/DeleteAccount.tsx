@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, NO_OWN_SESSION, CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
+import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, SESSION_UNKNOWN, NO_OWN_SESSION, CLOSE_UNKNOWN, CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, RELAY_TEXT, GRACE_BUTTON, GRACE_CONFIRM_TITLE, GRACE_CONFIRM_TEXT, GRACE_CONFIRM_BUTTON, graceRequestText, legacyRequestText } from "@/lib/deletion/copy";
 import { isAppleRelay } from "@/lib/deletion/appleRelay";
 
 /**
@@ -69,9 +69,20 @@ async function usedApple(supabase: ReturnType<typeof createClient>): Promise<boo
  */
 type Outcome = { kind: "closed"; handover: boolean } | { kind: "not_closed" } | { kind: "unknown" } | { kind: "switched" };
 type Client = ReturnType<typeof createClient>;
-const sessionUser = async (supabase: Client) => {
-  try { return (await supabase.auth.getSession()).data.session?.user.id ?? null; } catch { return null; }
-};
+/** 28 Dec (Paul): whose session this browser holds, in three answers. A failed or malformed read is "unknown", never
+ *  "none": nothing is ever signed out, closed or shown on an unknown session. */
+type SessionRead = { kind: "user"; id: string } | { kind: "none" } | { kind: "unknown" };
+async function sessionRead(supabase: Client): Promise<SessionRead> {
+  try {
+    const r = await supabase.auth.getSession();
+    if (r.error) return { kind: "unknown" };
+    const ses = r.data.session;
+    if (!ses) return { kind: "none" };
+    return typeof ses.user?.id === "string" && ses.user.id ? { kind: "user", id: ses.user.id } : { kind: "unknown" };
+  } catch { return { kind: "unknown" }; }
+}
+/** The signed-in account's id, or null when there is none OR it can't be read (callers that act must use sessionRead). */
+const sessionUser = async (supabase: Client) => { const r = await sessionRead(supabase); return r.kind === "user" ? r.id : null; };
 /**
  * M2 (27-28 Dec, independent review): every call about the asking account carries THAT account's own access token
  * (the app's release_hold / session.tsx rule), taken while the browser's session is still that account's. A request
@@ -101,12 +112,14 @@ function boundRpc(supabase: Client, b: Bound) {
 }
 async function ownDeletion(supabase: Client, subject: string | null): Promise<{ ok: true; data: State } | { ok: false; switched?: true }> {
   const b = await boundTo(supabase, subject);
-  if (!b) return (subject && (await sessionUser(supabase))) ? { ok: false, switched: true } : { ok: false };
+  if (!b) { const now = await sessionRead(supabase); return subject && now.kind === "user" ? { ok: false, switched: true } : { ok: false }; }
   try {
     const asSubject = boundRpc(supabase, b);
     const s = await asSubject("my_account_deletion", {});   // answered as b.id, whoever is signed in by now
     // the answer is about b.id; it is shown only while this browser is still b.id's (never to an account signed in since)
-    if ((await sessionUser(supabase)) !== subject) return { ok: false, switched: true };
+    const now = await sessionRead(supabase);
+    if (now.kind !== "user") return { ok: false };                      // unknown (or gone): the outcome stays unknown
+    if (now.id !== subject) return { ok: false, switched: true };
     if (s.error) return { ok: false };
     const d = s.data ?? null;
     if (d !== null && (typeof d !== "object" || typeof (d as { status?: unknown }).status !== "string")) return { ok: false };   // malformed
@@ -127,15 +140,21 @@ async function closeOutcome(supabase: Client, subject: string | null): Promise<O
 
 /** Leaves for the closed page, signing THIS browser out, only while its session is still the closed account's (M2).
  *  Another account signed in meanwhile is not signed out and is not shown the closed account's outcome: false. */
-async function leave(supabase: ReturnType<typeof createClient>, subject: string | null, appleRevoked = false, handovers = 0): Promise<boolean> {
-  if (subject && (await sessionUser(supabase)) !== subject) return false;
+async function leave(supabase: ReturnType<typeof createClient>, subject: string | null, appleRevoked = false, handovers = 0): Promise<"left" | "changed" | "unknown"> {
+  // 28 Dec (Paul: an unknown session is never "no session"): sign out only when a read just now shows THIS account.
+  // No subject or an unreadable session: "unknown"; another account: "changed". Nothing is signed out in either case.
+  if (!subject) return "unknown";
+  const now = await sessionRead(supabase);
+  if (now.kind !== "user") return "unknown";   // unreadable, or no session left here: nobody to sign out, nothing shown
+  if (now.id !== subject) return "changed";
   const apple = !appleRevoked && (await usedApple(supabase));
   const q = [apple ? "apple=1" : "", handovers > 0 ? "handover=1" : ""].filter(Boolean).join("&");
   try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the server already signed this session out */ }
   // a full page load, not router.push: nothing the browser held for this person survives into the next page
   window.location.assign(q ? `/account-closed?${q}` : "/account-closed");
-  return true;
+  return "left";
 }
+const afterLeave = (r: "left" | "changed" | "unknown") => (r === "changed" ? ACCOUNT_CHANGED_AFTER : r === "unknown" ? SESSION_UNKNOWN : null);
 
 export default function DeleteAccount() {
   const supabase = createClient();
@@ -154,13 +173,18 @@ export default function DeleteAccount() {
   const subjectNow = async () => pageAccount.current ?? (pageAccount.current = await sessionUser(supabase));
 
   useEffect(() => {
-    void sessionUser(supabase).then((id) => { pageAccount.current ??= id; });
-    supabase.rpc("my_account_deletion").then(({ data, error }) => {
-      if (error) { setState(undefined); return; }       // before 0079/0086: the section stays hidden
-      const s = (data as State) ?? null;
-      if (s?.closed) { void sessionUser(supabase).then((id) => leave(supabase, id)); return; }
+    // 28 Dec: the opening read is bound to the page's account too (one session read, then the read with its token);
+    // an unreadable session or a failed read keeps the section hidden, and only that account is ever signed out
+    void (async () => {
+      const id = await sessionUser(supabase);
+      pageAccount.current ??= id;
+      if (!id) { setState(undefined); return; }
+      const r = await ownDeletion(supabase, id);
+      if (!r.ok) { setState(undefined); return; }       // before 0079/0086, a failed read or another account: hidden
+      const s = (r.data as State) ?? null;
+      if (s?.closed) { void leave(supabase, id); return; }
       setState(s);
-    });
+    })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (state === undefined || state?.closed) return null;
@@ -187,7 +211,7 @@ export default function DeleteAccount() {
       // a 200 is only sent after the close committed; an unreadable body must not hide a pending club hand-over
       let handovers = Number(body.handovers) || 0;
       if (body.closed !== true) { const o = await closeOutcome(supabase, subject); if (o.kind === "closed" && o.handover) handovers = 1; }
-      if (!(await leave(supabase, subject, body.appleRevoked === true, handovers))) { setBusy(false); setError(ACCOUNT_CHANGED_AFTER); }
+      { const m = afterLeave(await leave(supabase, subject, body.appleRevoked === true, handovers)); if (m) { setBusy(false); setError(m); } }
       return;
     }
     const errCode = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
@@ -199,7 +223,7 @@ export default function DeleteAccount() {
     if (!res || res.status >= 500) {
       // the close may have committed before the error: read what happened, as this account
       const o = await closeOutcome(supabase, subject);
-      if (o.kind === "closed") { if (!(await leave(supabase, subject, false, o.handover ? 1 : 0))) { setBusy(false); setError(ACCOUNT_CHANGED_AFTER); } return; }
+      if (o.kind === "closed") { const m = afterLeave(await leave(supabase, subject, false, o.handover ? 1 : 0)); if (m) { setBusy(false); setError(m); } return; }
       if (o.kind === "unknown") { setBusy(false); setError(CLOSE_UNKNOWN); return; }
       if (o.kind === "switched") { setBusy(false); setError(ACCOUNT_CHANGED_AFTER); return; }
     }
@@ -221,7 +245,7 @@ export default function DeleteAccount() {
     setBusy(true); setError(null);
     const subject = await subjectNow();   // M3: the account that asks
     const b = await boundTo(supabase, subject);   // M2: sent only as that account, with its own token
-    if (!b) { setBusy(false); setError((await sessionUser(supabase)) ? ACCOUNT_CHANGED : NO_OWN_SESSION); return; }
+    if (!b) { const now = await sessionRead(supabase); setBusy(false); setError(now.kind === "user" ? ACCOUNT_CHANGED : now.kind === "none" ? NO_OWN_SESSION : SESSION_UNKNOWN); return; }
     let data: unknown = null, error: { message?: string } | null = null;
     const asSubject = boundRpc(supabase, b);
     try { ({ data, error } = await asSubject("request_account_deletion", { p_via: "web" })); } catch { error = { message: "network" }; }
@@ -244,14 +268,14 @@ export default function DeleteAccount() {
     setBusy(false);
     const d = (data ?? {}) as { status?: string; requested_at?: string };
     setRelayFor(null); setGraceAsk(false); setConfirming(false); setRequestedHere(true);
-    if (d.status && d.status !== "requested") { if (!(await leave(supabase, subject))) setError(ACCOUNT_CHANGED_AFTER); return; }   // already closed in one step
+    if (d.status && d.status !== "requested") { const m = afterLeave(await leave(supabase, subject)); if (m) setError(m); return; }   // already closed in one step
     setState({ status: "requested", requested_at: d.requested_at });
   }
 
   async function keep() {
     setBusy(true); setError(null);
     const b = await boundTo(supabase, await subjectNow());   // M2: only the account whose request this page shows
-    if (!b) { setBusy(false); setError((await sessionUser(supabase)) ? ACCOUNT_CHANGED : NO_OWN_SESSION); return; }
+    if (!b) { const now = await sessionRead(supabase); setBusy(false); setError(now.kind === "user" ? ACCOUNT_CHANGED : now.kind === "none" ? NO_OWN_SESSION : SESSION_UNKNOWN); return; }
     let error: { message?: string } | null = null;
     const asSubject = boundRpc(supabase, b);
     try { ({ error } = await asSubject("cancel_account_deletion", {})); } catch { error = { message: "network" }; }

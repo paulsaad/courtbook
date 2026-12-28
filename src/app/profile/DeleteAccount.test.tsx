@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, NO_OWN_SESSION, GRACE_CONFIRM_BUTTON, APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
+import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, SESSION_UNKNOWN, NO_OWN_SESSION, GRACE_CONFIRM_BUTTON, APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
 
 let state: unknown = null;
 let stateError: unknown = null;
@@ -286,6 +286,85 @@ describe("website Delete my account (0086)", () => {
     const { container } = render(<DeleteAccount />);
     await waitFor(() => expect(rpc).toHaveBeenCalled());
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("28 Dec (Paul): an unreadable session is never 'no session'", () => {
+  const failing = () => getSession.mockImplementationOnce(async () => { throw new Error("storage unavailable"); });
+  afterEach(() => { getSession.mockReset(); getSession.mockImplementation(async () => ({ data: { session: sessionId ? { user: { id: sessionId }, access_token: `tok-${sessionId}` } : null } })); });
+  it("opening the page with an unreadable session: nothing is read, nobody signed out, the section stays hidden", async () => {
+    getSession.mockImplementation(async () => { throw new Error("storage unavailable"); });
+    state = { status: "closed", closed: true };
+    render(<DeleteAccount />);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(rpc).not.toHaveBeenCalled();
+    expect(signOut).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    expect(screen.queryByText("Delete my account…")).toBeNull();
+  });
+  it("a session answer with an error counts as unknown too: opening reads nothing", async () => {
+    getSession.mockImplementation(async () => ({ data: { session: null }, error: { message: "x" } }) as never);
+    state = { status: "closed", closed: true };
+    render(<DeleteAccount />);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(rpc).not.toHaveBeenCalled();
+    expect(signOut).not.toHaveBeenCalled();
+  });
+  it("an already-closed account found on opening, then the session can't be read before the sign-out: nobody signed out", async () => {
+    state = { status: "closed", closed: true };
+    // opening: page account read, bound read (before and after): ok; the sign-out's own read fails
+    let calls = 0;
+    getSession.mockImplementation(async () => { calls += 1; if (calls >= 4) throw new Error("storage unavailable"); return { data: { session: { user: { id: "acct-a" }, access_token: "tok-acct-a" } } }; });
+    render(<DeleteAccount />);
+    await waitFor(() => expect(calls).toBeGreaterThanOrEqual(4));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(signOut).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("the immediate close succeeds, then the session can't be read: not signed out, not sent to the closed page, neutral text", async () => {
+    fetchMock.mockImplementation(async () => { failing(); return new Response(JSON.stringify({ closed: true }), { status: 200 }); });
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSION_UNKNOWN);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("the immediate close succeeds and no session is left here: nobody to sign out, nothing shown of the account", async () => {
+    fetchMock.mockImplementation(async () => { sessionId = null; return new Response(JSON.stringify({ closed: true }), { status: 200 }); });
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSION_UNKNOWN);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("control: the immediate close succeeds and the session is still A's: signed out and sent to the closed page", async () => {
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/account-closed"));
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+  });
+  it("a lost answer, the read shows closed, then the session can't be read for the sign-out: nobody signed out", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 502 }));
+    await openConfirm();
+    state = { status: "closing", closed: true };
+    let calls = 0;
+    getSession.mockImplementation(async () => { calls += 1; if (calls >= 3) throw new Error("storage unavailable"); return { data: { session: { user: { id: "acct-a" }, access_token: "tok-acct-a" } } }; });
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSION_UNKNOWN);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it("the 24-hour request with an unreadable session: nothing sent, says it couldn't check (not 'sign in again')", async () => {
+    await openConfirm();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "reauth_required" }), { status: 409 }));
+    getUser.mockImplementation(async () => ({ data: { user: { id: "acct-a", email: "x@privaterelay.appleid.com", identities } } }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    fireEvent.click(await screen.findByRole("button", { name: /24 hours/ }));
+    rpc.mockClear();
+    getSession.mockImplementation(async () => { throw new Error("storage unavailable"); });
+    fireEvent.click(await screen.findByRole("button", { name: GRACE_CONFIRM_BUTTON }));
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSION_UNKNOWN);
+    expect(rpc).not.toHaveBeenCalledWith("request_account_deletion", expect.anything(), expect.anything());
   });
 });
 

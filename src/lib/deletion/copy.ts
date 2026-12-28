@@ -52,6 +52,9 @@ export const ACCOUNT_CHANGED =
 /** M2: the asking account's request went through, but another account is signed in by the time it answered; that other
  *  account is not signed out, and the first account's outcome is not shown to it. */
 export const ACCOUNT_CHANGED_AFTER = "You're now signed in to a different account in this browser. That account was not changed.";
+/** 28 Dec (Paul): the browser's session couldn't be read (or none was left after a close), so nobody was signed out and
+ *  nothing of either account is shown. = the app's SESSION_UNKNOWN, word for word ("here" fits both). */
+export const SESSION_UNKNOWN = "We couldn't check which account is signed in here, so nobody was signed out and nothing else was changed. Open this page again.";
 /** No session at all when the request would be sent: nothing was sent. = the app's NO_OWN_SESSION. */
 export const NO_OWN_SESSION = "Please sign in again before deleting your account.";
 export const CLOSE_UNKNOWN =
