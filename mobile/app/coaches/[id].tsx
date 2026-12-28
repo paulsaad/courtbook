@@ -3,7 +3,8 @@ import { readHours, readOfferings, readQualifications, usd } from "../../lib/coa
 import { useState, type ReactNode } from "react";
 import { ReportFlagButton, ReportRow } from "../../components/ReportRow";
 import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Avatar } from "../../components/Avatar";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Text } from "../../components/Text";
 import { Chip } from "../../components/Chip";
@@ -15,7 +16,7 @@ import { useProfileName } from "../../lib/profile";
 import { nameOf, useSports } from "../../lib/sports";
 import { shortDate } from "../../lib/days";
 import { todayIn } from "../../shared/time";
-import { OFFLINE_BODY, levelsLine, pickClub, priceLine, sportsLine, useCoach, useCoachWeek, weekRows, whatsappLink } from "../../lib/coaches";
+import { coachSearchKey, OFFLINE_BODY, levelsLine, pickClub, priceLine, sportsLine, useCoach, useCoachWeek, weekRows, whatsappLink } from "../../lib/coaches";
 import { color, font, radius, space, TOUCH, elevation } from "../../lib/theme";
 import { supabase } from "../../lib/supabase";
 import { ReportSheet } from "../../components/game/SafetySheets";
@@ -39,6 +40,8 @@ export default function Coach() {
   const userId = signedIn ? session.session.user.id : null;
   const sports = useSports();
   const q = useCoach(id, { signedIn });
+  // Paul 26 Dec (A8): the coach's photo, when the directory already loaded it (no extra read; initials otherwise)
+  const listed = (useQueryClient().getQueryData(coachSearchKey) as { coach_id: string; profile_id?: string | null; photo_version?: number | null }[] | undefined)?.find((c) => c.coach_id === id);
   const me = useProfileName(userId);
   const [chosen, setChosen] = useState<string | undefined>(clubParam);
   const [openFailed, setOpenFailed] = useState(false);
@@ -85,11 +88,17 @@ export default function Coach() {
       {/* A+ (Paul, 13 Dec): Report is a flag button in the header as well as the full row; never on one's own coach page */}
       {myCoach.data !== id ? <Stack.Screen options={{ headerRight: () => <ReportFlagButton label="Report this coach" onPress={() => setReporting(true)} testID="report-coach-flag" /> }} /> : null}
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: footerH + space.lg }]} testID="coach-page">
-        <View style={styles.head}>
-          <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{name}</Text>
-          <Text style={styles.price}>{priceLine(card.price_usd)}</Text>
+        {/* Paul 26 Dec (A8): who and what first — photo or initials, name, price, sports and levels — in one card */}
+        <View style={styles.headCard} testID="coach-head">
+          <Avatar id={listed?.profile_id ?? ""} name={name} version={listed?.profile_id ? listed.photo_version ?? null : null} size={64} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <View style={styles.head}>
+              <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{name}</Text>
+              <Text style={styles.price}>{priceLine(card.price_usd)}</Text>
+            </View>
+            <Text variant="secondary">{[sportsText, levelsLine(card.levels)].filter(Boolean).join(" · ")}</Text>
+          </View>
         </View>
-        <Text variant="secondary">{[sportsText, levelsLine(card.levels)].filter(Boolean).join(" · ")}</Text>
         {card.bio ? <Text noTranslate>{card.bio}</Text> : null}
 
         {card.clubs.length > 1 ? (
@@ -144,6 +153,7 @@ export default function Coach() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.lg, gap: space.md },
+  headCard: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
   head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.md, flexWrap: "wrap" },
   price: { fontFamily: font.semibold, fontSize: 18, color: color.ink },
   clubs: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },

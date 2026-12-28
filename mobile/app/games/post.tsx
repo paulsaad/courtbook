@@ -143,6 +143,9 @@ function PostGameScreen() {
     <KeyboardAware>
       {nameGate.sheet}
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="post-game">
+        {/* Paul 26 Dec (A7): two groups, each with its heading: where and when, then who can play */}
+        <View style={styles.group} testID="post-group-when">
+        <GroupHead title="Court and time" />
         {usable.length > 0 || booking ? (
           <Field label="Court" hint={booking ? "Club, sport and time come from your booking." : null}>
             <ChoiceRow title="No booking, choose a time" detail="Arrange the court yourself" selected={!d.bookingId}
@@ -194,12 +197,17 @@ function PostGameScreen() {
           </>
         ) : null}
 
+        </View>
+
+        <View style={styles.group} testID="post-group-players">
+        <GroupHead title="Players" />
         <Field label="Players needed" hint="Not counting you.">
           <Stepper value={d.playersNeeded} min={1} max={MAX_PLAYERS} onChange={(n) => set({ playersNeeded: n })} label="Players needed" unit={playersUnit} testID="players" />
         </Field>
         <LevelRangeField min={d.levelMin} max={d.levelMax} onChange={(levelMin, levelMax) => set({ levelMin, levelMax })} />
         <JoinModeField value={d.joinMode} onChange={(joinMode) => set({ joinMode })} />
         <NoteField value={d.note} onChange={(note) => set({ note })} max={NOTE_MAX} />
+        </View>
 
         <View style={styles.footer}>
           {where && !why ? (
@@ -223,9 +231,21 @@ function PostGameScreen() {
   );
 }
 
+function GroupHead({ title }: { title: string }) {
+  return (
+    <View style={styles.groupHead}>
+      <View style={styles.redMark} />
+      <Text variant="heading" accessibilityRole="header">{title}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  group: { gap: space.lg },
+  groupHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  redMark: { width: 4, height: 18, borderRadius: 2, backgroundColor: color.red },
   page: { flex: 1, backgroundColor: color.ground },
-  content: { padding: space.lg, gap: space.xl, paddingBottom: space.xxxl * 2 },
+  content: { padding: space.lg, gap: space.xxl, paddingBottom: space.xxxl * 2 },
   notice: { gap: space.xs, padding: space.md, borderRadius: radius.lg, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   footer: { gap: space.md, paddingTop: space.sm },

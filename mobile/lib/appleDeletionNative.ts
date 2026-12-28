@@ -7,7 +7,7 @@ import { supabase, supabaseOrigin } from "./supabase";
 import { serverVariant } from "./appIdentity";
 import type { Variant } from "./variant";
 import type { AppleDeletionDeps, Session } from "./appleDeletion";
-import { revokeAllSessions } from "../shared/signOutAll";
+import { bearerRpc, ownDeletion, signOutAccount } from "./accountClosing";
 import { API_ORIGIN } from "./apiOrigins";
 
 /**
@@ -72,16 +72,14 @@ export function nativeAppleDeletionDeps(): AppleDeletionDeps | null {
         signOut: async () => { await c.auth.signOut({ scope: "local" }); },
       };
     },
-    closedNow: async () => {
-      const { data, error } = await supabase.rpc("my_account_deletion");
-      if (error) return null;
-      return !!(data && typeof data === "object" && (data as { closed?: unknown }).closed === true);
+    // Paul A2: read as the deleted account only (session checked before and after the read)
+    closedNow: async (subject) => {
+      const r = await ownDeletion(bearerRpc((fn, a) => supabase.rpc(fn, a)), supabase.auth, subject);
+      return r.ok ? r.data?.closed === true : null;
     },
     // follow-up 27 Nov (as accountClosing): signOut({ scope: "global" }) can report success without revoking anything,
     // so the revocation is confirmed by the server (revokeAllSessions); this phone is signed out in every case
-    signOutEverywhere: async () => {
-      const r = await revokeAllSessions(supabase.auth);
-      if (r === "failed") await supabase.auth.signOut({ scope: "local" });
-    },
+    // Paul A2: only the deleted account is signed out (accountClosing.signOutAccount)
+    signOutEverywhere: (subject) => signOutAccount(supabase.auth, subject),
   };
 }

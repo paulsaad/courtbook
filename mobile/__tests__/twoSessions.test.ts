@@ -11,7 +11,7 @@ import { request, type IncomingMessage } from "node:http";
 import { AuthClient as GoTrueClient } from "@supabase/supabase-js";   // auth-js, as the app ships it
 import { startFakeAuth, type FakeAuth } from "../../src/app/auth/signout/fakeAuthServer";
 import { signOutAllDevices, signOutThisDevice } from "../lib/signOut";
-import { closeMyAccount } from "../lib/accountClosing";
+import { closeMyAccount, signOutAccount } from "../lib/accountClosing";
 
 let auth: FakeAuth;
 // the test environment replaces fetch with React Native's; this one talks to the local server directly
@@ -25,8 +25,11 @@ const nodeFetch = (input: RequestInfo | URL, init: RequestInit = {}) => new Prom
   req.end();
 });
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } }; };
+const stores = new WeakMap<object, ReturnType<typeof memory>>();
 async function device() {
-  const c = new GoTrueClient({ url: `${auth.url}/auth/v1`, headers: { apikey: "anon-test" }, fetch: nodeFetch as typeof fetch, storage: memory(), persistSession: true, autoRefreshToken: false, detectSessionInUrl: false });
+  const store = memory();
+  const c = new GoTrueClient({ url: `${auth.url}/auth/v1`, headers: { apikey: "anon-test" }, fetch: nodeFetch as typeof fetch, storage: store, persistSession: true, autoRefreshToken: false, detectSessionInUrl: false });
+  stores.set(c, store);
   const { error } = await c.signInWithPassword({ email: "rana@example.test", password: "local-test-only" });
   if (error) throw error;
   return c;
@@ -153,4 +156,22 @@ it("closing the account when Auth refuses the revocation (401): still closed; th
   auth.logoutAnswer = null;
   expect(auth.alive()).toHaveLength(2);    // the server-side ban (retry route) ends it; the database refuses its writes
   expect((await desk.refreshSession()).error).toBeNull();
+});
+
+// 28 Dec (#517), on the real client: B signed in on this phone after A's revocation, before the last read → B stays
+it("B signs in on this phone after A's revocation: the last read sees B, no local sign-out; B stays signed in", async () => {
+  const phone = await device();
+  const A = (await phone.getSession()).data.session!;
+  const B = { ...A, access_token: "token-B", refresh_token: "refresh-B", user: { ...A.user, id: "b7000000-0000-4000-8000-00000000000b" } };
+  const key = (phone as unknown as { storageKey: string }).storageKey;
+  const local = jest.fn((o: { scope: "local" }) => phone.signOut(o));
+  const wrapped = {
+    getSession: () => phone.getSession(),
+    admin: { signOut: async (j: string, sc: "global") => { const r = await phone.admin.signOut(j, sc); stores.get(phone)!.setItem(key, JSON.stringify(B)); return r; } },
+    signOut: local,
+  };
+  expect(await signOutAccount(wrapped, A.user.id)).toBe("elsewhere");
+  expect(scopes()).toEqual(["global"]);
+  expect(local).not.toHaveBeenCalled();
+  expect((await phone.getSession()).data.session?.user.id).toBe(B.user.id);
 });
