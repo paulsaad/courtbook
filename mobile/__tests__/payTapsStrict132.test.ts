@@ -81,3 +81,30 @@ describe("through payment recovery: a damaged payment record keeps payment block
     expect(r).toEqual({ kind: "failed" });
   });
 });
+
+describe("a record under this account's key that names another account (copied or restored)", () => {
+  const copied = (who: unknown) => JSON.stringify({ v: 2, userId: who, entries: [{ bookingId: "b1", paymentId: "p1", requestKey: "rk", savedAt: 1 }] });
+  it.each([["another account", "user-b"], ["no account", undefined], ["a non-string", 42], ["an empty string", ""]])("names %s → throws, never []", async (_n, who) => {
+    await ChunkedSecureStore.setItem(paymentStorageKey(U), copied(who));
+    await expect(ctl(ChunkedSecureStore).unresolvedTaps(U)).rejects.toThrow();
+  });
+  it("the version-1 shape naming another account → throws", async () => {
+    await ChunkedSecureStore.setItem(paymentStorageKey(U), JSON.stringify({ v: 1, userId: "user-b", bookingId: "b1", paymentId: "p1", requestKey: null, savedAt: 1 }));
+    await expect(ctl(ChunkedSecureStore).unresolvedTaps(U)).rejects.toThrow();
+  });
+  it("its own record (even with no unanswered tap) still reads", async () => {
+    await ChunkedSecureStore.setItem(paymentStorageKey(U), JSON.stringify({ v: 2, userId: U, entries: [{ bookingId: "b1", paymentId: "p1", requestKey: null, savedAt: 1 }] }));
+    expect(await ctl(ChunkedSecureStore).unresolvedTaps(U)).toEqual([]);
+  });
+  it("through recovery: a copied record keeps payment blocked (reconcile failed)", async () => {
+    const { reconcile } = require("../lib/paymentRecovery") as typeof import("../lib/paymentRecovery");
+    await ChunkedSecureStore.setItem(paymentStorageKey(U), copied("user-b"));
+    const c = ctl(ChunkedSecureStore);
+    const r = await reconcile({
+      session: async () => ({ userId: U, token: "t" }), isOnline: () => true, now: () => 0,
+      readMyBookings: async () => [], readBooking: async () => null, readPayment: async () => null, readStatus: async () => ({ kind: "unknown" }),
+      unresolvedTaps: (u) => c.unresolvedTaps(u),
+    }, U);
+    expect(r).toEqual({ kind: "failed" });
+  });
+});

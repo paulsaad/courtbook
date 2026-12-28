@@ -96,7 +96,9 @@ export class PayController {
     let s: { v?: unknown; userId?: unknown; entries?: unknown } & Partial<StoredPayment>;
     try { s = JSON.parse(raw); } catch { throw new Error("payment record unreadable"); }
     if (!s || typeof s !== "object") throw new Error("payment record unreadable");
-    if (s.userId !== userId) return [];                                // not this account's: never sent with its token
+    // Paul, 28 Dec (edge case): a record stored under THIS account's key but naming another account (copied, restored
+    // from another account, or damaged) says nothing about this account's taps — unreadable, never "no taps"
+    if (s.userId !== userId) throw new Error("payment record names another account");
     if (s.v === 2 && Array.isArray(s.entries) && s.entries.every(isEntry)) return (s.entries as StoredPayment[]).filter((e) => e.requestKey).map((e) => e.paymentId);
     if (s.v === 1 && isEntry(s)) return s.requestKey ? [s.paymentId] : [];
     throw new Error("payment record unreadable");
