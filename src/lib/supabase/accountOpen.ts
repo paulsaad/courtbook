@@ -1,5 +1,5 @@
 import "server-only";
-import { createAdminClient } from "./admin";
+import { createAdminClient } from "@/lib/supabase/admin";   // this spelling: the API test harness swaps it for its local service client
 
 /**
  * 28 Dec (Paul: deleted accounts read nothing; "do not assume that checking Supabase Auth alone proves the account is
