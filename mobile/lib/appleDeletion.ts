@@ -40,11 +40,19 @@ export type AppleDeletionDeps = {
   closedNow: (subject: string) => Promise<boolean | null>;
   /** Sign the app out everywhere (as after any deletion). */
   /** Paul A2: sign out only `subject` (the account being deleted); another account signed in meanwhile is untouched. */
+  /** accountClosing.signOutAccount: "done" | "elsewhere" | "kept" | "unconfirmed" (anything else counts as unconfirmed) */
   signOutEverywhere: (subject: string) => Promise<unknown>;
 };
 
+export type PhoneAfter = "elsewhere" | "kept" | "unconfirmed";
+/** 28 Dec: the sign-out's outcome as reported, never assumed; a failure or an unknown answer is "unconfirmed". */
+async function phoneAfter(d: AppleDeletionDeps, subject: string): Promise<PhoneAfter | null> {
+  let w: unknown;
+  try { w = await d.signOutEverywhere(subject); } catch { return "unconfirmed"; }
+  return w === "done" ? null : w === "elsewhere" || w === "kept" ? w : "unconfirmed";
+}
 export type AppleDeletionOutcome =
-  | { kind: "closed"; revocation: "done" | "failed" | "skipped"; handovers?: number }
+  | { kind: "closed"; revocation: "done" | "failed" | "skipped"; handovers?: number; phone?: PhoneAfter }   // phone: what this phone shows now (absent = done)
   | { kind: "use_fallback"; intent: string; reason: "cancelled" | "apple_unavailable" | "apple_refused" }   // offer the email code
   | { kind: "not_configured" }                                                            // use the existing flow
   | { kind: "account_mismatch" }
@@ -112,11 +120,11 @@ export async function deleteWithFallback(d: AppleDeletionDeps, intent: string, s
 async function settle(d: AppleDeletionDeps, a: ApiAnswer, subject: string, intent?: string): Promise<AppleDeletionOutcome> {
   const body = (a?.body ?? {}) as { closed?: unknown; revocation?: unknown; error?: unknown; handovers?: unknown };
   if (a && a.status === 200 && body.closed === true) {
-    await d.signOutEverywhere(subject).catch(() => undefined);
+    const phone = await phoneAfter(d, subject);
     const r = body.revocation === "done" || body.revocation === "failed" || body.revocation === "skipped" ? body.revocation : "failed";
     // 0152: a club's only owner is closed and held while MatchSlot hands the club over (when the website reports it)
     const handovers = typeof body.handovers === "number" && body.handovers > 0 ? body.handovers : 0;
-    return handovers ? { kind: "closed", revocation: r, handovers } : { kind: "closed", revocation: r };
+    return { kind: "closed", revocation: r, ...(handovers ? { handovers } : {}), ...(phone ? { phone } : {}) };
   }
   if (a && a.status !== 202 && body.closed === false) {
     const code = typeof body.error === "string" ? body.error : "";
@@ -131,7 +139,7 @@ async function settle(d: AppleDeletionDeps, a: ApiAnswer, subject: string, inten
   }
   // no answer, an unreadable answer, or the server's own "unknown" (202): the account may be closed. Ask the database.
   const closed = await d.closedNow(subject).catch(() => null);
-  if (closed === true) { await d.signOutEverywhere(subject).catch(() => undefined); return { kind: "closed", revocation: "failed" }; }
+  if (closed === true) { const phone = await phoneAfter(d, subject); return { kind: "closed", revocation: "failed", ...(phone ? { phone } : {}) }; }
   // not confirmed closed: still "unknown" (a lost request may yet commit), never "nothing changed"
   return { kind: "unknown" };
 }

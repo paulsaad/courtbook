@@ -27,7 +27,23 @@ export class DamagedValue extends Error {
   constructor(public key: string, public why: string) { super(`stored value damaged: ${why}`); this.name = "DamagedValue"; }
 }
 
-export const ChunkedSecureStore = {
+/**
+ * 28 Dec (Paul, before C2): every operation on one key runs after the previous one on that key has finished, so a
+ * read-then-remove (removeIfOwner) cannot interleave with another account's sign-in writing the same key.
+ */
+const queues = new Map<string, Promise<unknown>>();
+function serial<T>(rawKey: string, op: () => Promise<T>): Promise<T> {
+  const key = stripKey(rawKey);
+  const run = (queues.get(key) ?? Promise.resolve()).then(op, op);
+  const tail = run.then(() => undefined, () => undefined);
+  queues.set(key, tail);
+  void tail.then(() => { if (queues.get(key) === tail) queues.delete(key); });
+  return run;
+}
+
+export type OwnerRemoval = "removed" | "absent" | "other" | "failed";
+
+const store = {
   async getItem(rawKey: string): Promise<string | null> {
     const key = stripKey(rawKey);
     const n = await readCount(key);
@@ -90,3 +106,31 @@ export const ChunkedSecureStore = {
     for (let i = n; (await SecureStore.getItemAsync(`${key}__${i}`)) != null; i++) await SecureStore.deleteItemAsync(`${key}__${i}`);
   },
 };
+
+export const ChunkedSecureStore = {
+  getItem: (rawKey: string) => serial(rawKey, () => store.getItem(rawKey)),
+  getItemChecked: (rawKey: string) => serial(rawKey, () => store.getItemChecked(rawKey)),
+  setItem: (rawKey: string, value: string) => serial(rawKey, () => store.setItem(rawKey, value)),
+  removeItem: (rawKey: string) => serial(rawKey, () => store.removeItem(rawKey)),
+  /**
+   * 28 Dec: remove the stored sign-in session only while it belongs to `owner` (its user.id), as one step on the key.
+   * Another account's session ("other"), or one whose owner can't be read ("failed": damaged, unparseable, a storage
+   * error), is never removed.
+   */
+  removeIfOwner: (rawKey: string, owner: string): Promise<OwnerRemoval> => serial(rawKey, () => removeIfOwnerIn(store, rawKey, owner)),
+};
+
+/** The owner check itself, on any session storage (also used with the client library's own storage in tests). */
+export async function removeIfOwnerIn(s: { getItem(k: string): Promise<string | null>; removeItem(k: string): Promise<void> }, key: string, owner: string): Promise<OwnerRemoval> {
+  try {
+    const raw = await s.getItem(key);
+    if (raw === null || raw === undefined) return "absent";
+    let id: unknown;
+    try { id = (JSON.parse(raw) as { user?: { id?: unknown } } | null)?.user?.id; } catch { return "failed"; }
+    if (typeof id !== "string" || !id) return "failed";
+    if (id !== owner) return "other";
+    await s.removeItem(key);
+    const left = await s.getItem(key);
+    return left === null || left === undefined ? "removed" : "failed";
+  } catch { return "failed"; }
+}

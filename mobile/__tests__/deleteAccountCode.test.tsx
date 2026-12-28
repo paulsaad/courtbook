@@ -10,6 +10,7 @@ const order: string[] = [];
 const mockPost = jest.fn<Promise<{ status: number; body: unknown } | null>, [string, string, unknown?]>();
 const mockFlag = { on: true };
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.requireActual("./fixtures/builderRpc").builderRpc(), auth: { signOut: jest.fn(), getSession: jest.fn(), getUser: jest.fn(), admin: { signOut: jest.fn() } } } }));
+jest.mock("../lib/localSession", () => jest.requireActual("./fixtures/localSession").localSessionMock());
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "A", email: "rana@example.test" } } }) }));
 jest.mock("../lib/forgetOnPhone", () => ({
   markClosing: jest.fn(async (id: string) => { order.push(`mark ${id}`); }),
@@ -70,7 +71,9 @@ it("the code closes the account: marker before the close, then forgotten, local 
   const sent = order.indexOf(`post ${DELETION_CODE_ROUTES.close}`);
   expect(order.indexOf("mark A")).toBeLessThan(sent);
   expect(order.slice(sent)).toEqual(expect.arrayContaining(["forget A", "clear A"]));
-  expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+  // 28 Dec: only A's own stored sign-in is removed (bound), never the client library's unbound sign-out
+  expect(jest.requireActual("./fixtures/localSession").localSessionCalls).toContain("A");
+  expect(supabase.auth.signOut).not.toHaveBeenCalled();
   expect(order).not.toContain("rpc close_my_account");
 });
 
