@@ -11,8 +11,7 @@ import { request, type IncomingMessage } from "node:http";
 import { AuthClient as GoTrueClient } from "@supabase/supabase-js";   // auth-js, as the app ships it
 import { startFakeAuth, type FakeAuth } from "../../src/app/auth/signout/fakeAuthServer";
 import { signOutAllDevices, signOutThisDevice } from "../lib/signOut";
-import { closeMyAccount, signOutAccount, type CloseAuth } from "../lib/accountClosing";
-import { removeIfOwnerIn } from "../lib/secureStorage";
+import { closeMyAccount, signOutAccount } from "../lib/accountClosing";
 
 let auth: FakeAuth;
 // the test environment replaces fetch with React Native's; this one talks to the local server directly
@@ -25,7 +24,7 @@ const nodeFetch = (input: RequestInfo | URL, init: RequestInit = {}) => new Prom
   if (init.body) req.write(init.body as string);
   req.end();
 });
-const memory = () => { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } }; };
+const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } }; };
 const stores = new WeakMap<object, ReturnType<typeof memory>>();
 async function device() {
   const store = memory();
@@ -39,21 +38,6 @@ async function signedIn(c: InstanceType<typeof GoTrueClient>) {
   const { data } = await c.getSession();
   if (!data.session) return { session: false, refreshed: false };
   return { session: true, refreshed: !(await c.refreshSession()).error };
-}
-
-/** 28 Dec: the deletion flow's auth on this real client: its own calls, plus the owner-bound removal on its storage. */
-const keyOf = (c: InstanceType<typeof GoTrueClient>) => (c as unknown as { storageKey: string }).storageKey;
-function bound(c: InstanceType<typeof GoTrueClient>, beforeRemoval?: () => void): CloseAuth & { signOut: jest.Mock } {
-  const st = stores.get(c)!;
-  return {
-    getSession: () => c.getSession(),
-    admin: { signOut: (j: string, sc: "global") => c.admin.signOut(j, sc) },
-    signOut: jest.fn((o: { scope: "local" }) => c.signOut(o)),
-    forgetLocal: async (id: string) => {
-      beforeRemoval?.();
-      return removeIfOwnerIn({ getItem: async (k) => st.getItem(k), removeItem: async (k) => st.removeItem(k) }, keyOf(c), id);
-    },
-  };
 }
 const scopes = () => auth.requests.filter((r) => r.path.startsWith("/auth/v1/logout")).map((r) => new URL(r.path, "http://x").searchParams.get("scope"));
 
@@ -72,11 +56,8 @@ it("Sign out on the phone: the phone is signed out, the desk browser keeps its s
 it("closing the account on the phone signs the desk browser out as well (global)", async () => {
   const phone = await device(), desk = await device();
   const rpc = async () => ({ data: null, error: null });   // close_my_account committed (tested in the database suites)
-  const a = bound(phone);
-  expect(await closeMyAccount(rpc, a)).toEqual({ ok: true });
-  // confirmed revocation; then this phone's stored session is removed by owner (28 Dec: no unbound local logout call)
-  expect(scopes()).toEqual(["global"]);
-  expect(a.signOut).not.toHaveBeenCalled();
+  expect(await closeMyAccount(rpc, phone)).toEqual({ ok: true });
+  expect(scopes()).toEqual(["global", "local"]);   // confirmed revocation, then this phone (follow-up 27 Nov)
   expect(auth.alive()).toHaveLength(0);
   expect((await desk.refreshSession()).error).toBeTruthy();
   expect(await signedIn(phone)).toEqual({ session: false, refreshed: false });
@@ -170,31 +151,27 @@ it("Sign out of all devices with no session on this phone: this_device_ended, ne
 it("closing the account when Auth refuses the revocation (401): still closed; this phone signed out; the desk is not claimed revoked", async () => {
   const phone = await device(), desk = await device();
   auth.logoutAnswer = { status: 401, code: "no_authorization" };
-  expect(await closeMyAccount(async () => ({ data: null, error: null }), bound(phone))).toEqual({ ok: true });
+  expect(await closeMyAccount(async () => ({ data: null, error: null }), phone)).toEqual({ ok: true });
   expect((await phone.getSession()).data.session).toBeNull();
   auth.logoutAnswer = null;
   expect(auth.alive()).toHaveLength(2);    // the server-side ban (retry route) ends it; the database refuses its writes
   expect((await desk.refreshSession()).error).toBeNull();
 });
 
-// 28 Dec (Paul, before C2): on the real client, another account signing in on this phone just before the local removal
-// keeps its sign-in; the closed account's token alone was revoked
-it("B signs in on this phone just before the local removal: B's stored session stays, the outcome is 'elsewhere'", async () => {
+// 28 Dec (#517), on the real client: B signed in on this phone after A's revocation, before the last read → B stays
+it("B signs in on this phone after A's revocation: the last read sees B, no local sign-out; B stays signed in", async () => {
   const phone = await device();
-  const st = stores.get(phone)!;
   const A = (await phone.getSession()).data.session!;
   const B = { ...A, access_token: "token-B", refresh_token: "refresh-B", user: { ...A.user, id: "b7000000-0000-4000-8000-00000000000b" } };
-  const a = bound(phone, () => { st.setItem(keyOf(phone), JSON.stringify(B)); });
-  expect(await signOutAccount(a, A.user.id)).toBe("elsewhere");
-  expect(scopes()).toEqual(["global"]);                                  // A's token, before the switch
-  expect((await phone.getSession()).data.session?.user.id).toBe(B.user.id);   // B is still signed in on this phone
-  expect(a.signOut).not.toHaveBeenCalled();
-});
-it("control: the client library's own local sign-out at that moment would have signed B out", async () => {
-  const phone = await device();
-  const st = stores.get(phone)!;
-  const A = (await phone.getSession()).data.session!;
-  st.setItem(keyOf(phone), JSON.stringify({ ...A, access_token: "token-B", user: { ...A.user, id: "b7000000-0000-4000-8000-00000000000b" } }));
-  await phone.signOut({ scope: "local" });
-  expect((await phone.getSession()).data.session).toBeNull();
+  const key = (phone as unknown as { storageKey: string }).storageKey;
+  const local = jest.fn((o: { scope: "local" }) => phone.signOut(o));
+  const wrapped = {
+    getSession: () => phone.getSession(),
+    admin: { signOut: async (j: string, sc: "global") => { const r = await phone.admin.signOut(j, sc); stores.get(phone)!.setItem(key, JSON.stringify(B)); return r; } },
+    signOut: local,
+  };
+  expect(await signOutAccount(wrapped, A.user.id)).toBe("elsewhere");
+  expect(scopes()).toEqual(["global"]);
+  expect(local).not.toHaveBeenCalled();
+  expect((await phone.getSession()).data.session?.user.id).toBe(B.user.id);
 });

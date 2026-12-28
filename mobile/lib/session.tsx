@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { accountStatus, signOutIfClosed } from "./accountClosing";
 import { forgetAccountOnPhone, markClosing, settleClosing } from "./forgetOnPhone";
-import { onLocalSessionRemoved } from "./localSession";
 import { nextCacheGeneration } from "./cacheGeneration";
 import { settleAccountRecords } from "./accountRecords";
 
@@ -85,13 +84,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
     supabase.auth.getSession().then(({ data }) => apply(data.session));
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => apply(session));
-    // 28 Dec: a deletion's bound local removal (lib/localSession.ts) emits no auth event; read the session again
-    const offRemoved = onLocalSessionRemoved(() => { void supabase.auth.getSession().then(({ data }) => { if (alive) apply(data.session); }).catch(() => {}); });
 
     return () => {
       alive = false;
       sub.subscription.unsubscribe();
-      offRemoved();
     };
   }, [queryClient]);
 
