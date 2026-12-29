@@ -245,8 +245,10 @@ export function DeleteAccount({ nowOnly = false }: { nowOnly?: boolean } = {}) {
     if (!(await sameAccount())) return;   // Paul A2: as above
     if (error) setProblem("That didn't work. Please try again."); else { setMine(null); setRequestedHere(false); }
   });
+  // Paul, 29 Dec: on the pending-deletion screen the 24-hour deletion is already scheduled, so the dialog's cancel button
+  // only closes the dialog; "Keep my account" there would wrongly suggest the deletion was cancelled ("Go back")
   const ask = () => Alert.alert(CONFIRM_TITLE, CONFIRM_TEXT, [
-    { text: "Keep my account", style: "cancel" },
+    { text: nowOnly ? "Go back" : "Keep my account", style: "cancel" },
     { text: "Delete my account", style: "destructive", onPress: close },
   ]);
 
