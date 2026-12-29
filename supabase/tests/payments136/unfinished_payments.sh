@@ -15,5 +15,5 @@ bad=0
 must() { run "$1" "$2" && { echo "CONTROL $1: passed, but must fail"; bad=1; }; if grep -q "^FAIL  $3" /tmp/unf-$1.out; then echo "CONTROL $1: caught at $3"; else echo "CONTROL $1 NOT CAUGHT at $3"; tail -5 /tmp/unf-$1.out; bad=1; fi; }
 must pendingonly "s/when a\.n_un > 0 then 'unsettled'/when false then 'unsettled'/" "S4"
 must unexplained "s/when b\.status = 'pending' and \(p\.id is null .*$/when false then null/" "I2"
-must anyone "s/where b\.player_id = auth\.uid\(\)\) x/) x/" "O1"
+must anyone "s/where b\.player_id = me and /where /" "O1"
 exit $bad
