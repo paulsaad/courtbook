@@ -5,7 +5,7 @@
 -- staging app with such an address). No address is typed in or printed: the workflow's log is public.
 -- It is refused unless it is a plain player, has signed in, was made in the last 7 days, and its id occurs NOWHERE in the
 -- database but in its own profile, settings, devices and notices: one booking, game, message, review or staff role and
--- it is not a throwaway account. An Apple sign-in is refused too: removing it here would skip Apple's revocation.
+-- it is not a throwaway account. A file it owns in Storage counts too. An Apple sign-in is refused too: removing it here would skip Apple's revocation.
 --   check    read only: which account, may it be used, is it in the 24 hours
 --   request  the app's own request_account_deletion, as that account
 --   keep     the app's own cancel_account_deletion, as that account
@@ -38,6 +38,13 @@ begin
       if n > 0 then used := used || format(' %s.%s:%s', r.t, r.c, n); end if;
     end if;
   end loop;
+  -- a file it owns in Storage (Aux, 29 Dec): removing the account would leave the file behind. Any owner column counts.
+  if to_regclass('storage.objects') is not null then
+    for r in select a.attname c from pg_attribute a where a.attrelid = 'storage.objects'::regclass and a.attname in ('owner', 'owner_id') and not a.attisdropped loop
+      execute format('select count(*) from storage.objects where %I::text = $1', r.c) into n using me::text;
+      if n > 0 then used := used || format(' storage.objects.%s:%s', r.c, n); end if;
+    end loop;
+  end if;
   select status, requested_at into st, since from account_deletions where subject_id = me and status <> 'cancelled' order by requested_at desc limit 1;
   raise notice 'account % made % ago; %; used elsewhere:%', left(me::text, 8), date_trunc('minute', now() - made),
     case when st is null then 'no deletion request' when st = 'requested' then 'in the 24 hours, ' || greatest(0, round(24 - extract(epoch from now() - since) / 3600)) || ' h left' else 'deletion ' || st end,

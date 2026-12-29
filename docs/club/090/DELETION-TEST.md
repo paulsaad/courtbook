@@ -16,7 +16,7 @@ Inputs, Actions → Staging database, branch `int/pilot-26nov-staging`: action `
 `keep` or `remove`. All but `check` also need confirm_ref (staging's ref), accounts (the 8 characters) and authorize
 (`deletion test request <8 characters> on staging`, likewise for the others).
 
-It refuses: another database; no such account, or two; an account older than 7 days (request), never signed in, with any role
+It refuses: a file of the account in Storage (removing the account would leave it behind); another database; no such account, or two; an account older than 7 days (request), never signed in, with any role
 but player, with an Apple sign-in, or whose id occurs in any booking, game, message, review, block, payment or staff record.
 Tests: `supabase/tests/ops/deletion_test.sh`.
 
