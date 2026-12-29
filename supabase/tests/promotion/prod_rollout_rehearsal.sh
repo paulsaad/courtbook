@@ -70,6 +70,7 @@ for g in $(bash $S/live-steps.sh --list); do
   if [ "$g" = E-0115-0125 ]; then   # COMMIT done, its confirmation lost: psql reports failure once after a real commit
     mkdir -p "$W/bin"; printf '#!/usr/bin/env bash\n%s "$@"; rc=$?\ncase " $* " in *" -q -1 -f "*) [ -e %s ] || { touch %s; exit 2; } ;; esac\nexit $rc\n' "$(command -v psql)" "$W/once" "$W/once" > "$W/bin/psql"; chmod 755 "$W/bin/psql"
     out=$(PATH="$W/bin:$PATH" apply "$W/co" $g 2>&1); rc=$?; [ $rc = 0 ] && grep -q "0115 IS APPLIED although the confirmation was lost" <<<"$out"; ok "a lost confirmation after COMMIT: the database says committed, the postcheck decides, nothing is applied twice" $?
+    [ $rc = 0 ] || echo "$out" | grep -v "^ok " | tail -25
     [ $rc = 0 ] && { ok "$g: applied with every check" 0; continue; }
   fi
   a=$(date +%s%N); out=$(apply "$W/co" $g 2>&1); rc=$?; ms=$(( ($(date +%s%N) - a) / 1000000 ))
