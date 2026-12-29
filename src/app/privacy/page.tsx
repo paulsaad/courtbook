@@ -311,8 +311,9 @@ export default function PrivacyPage() {
             is deleted and their lessons and amounts are kept without names. If a client’s account is deleted, the coach
             keeps the lessons and amounts, with the client shown as “Former client” and no phone number or notes. Lesson
             chat messages are kept with the lesson; a message whose sender’s account is deleted shows “Former member”. A
-            lesson request still waiting is withdrawn when the player’s account is closed or suspended, and declined
-            (“Coach unavailable”) when the coach’s account is closed or suspended or MatchSlot stops listing the coach. A
+            lesson request still waiting is withdrawn when the player asks to delete their account or it is suspended, and
+            declined (“Coach unavailable”) when the coach asks to delete their account, it is suspended, or MatchSlot stops
+            listing the coach. A
             request with no answer ends after 24 hours, or when its lesson time starts if that is sooner. Lesson requests
             are deleted when the account of the player or of the coach is deleted. We have not yet set a period after which
             past lessons, their payment records, lesson chats, decided coach applications and past lesson requests are
