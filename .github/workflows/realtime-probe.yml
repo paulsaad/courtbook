@@ -18,7 +18,7 @@ jobs:
       - run: |
           mkdir -p /tmp/stack && cd /tmp/stack && supabase init --force >/dev/null
           supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,inbucket,supavisor,postgres-meta,storage-api >/dev/null
-          supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' | tr -d '"' > /tmp/env
+          supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY|PUBLISHABLE_KEY|SERVICE_ROLE_KEY)=' | tr -d '"' > /tmp/env
           docker ps --format '{{.Image}}' | grep realtime
           set -a; . /tmp/env; set +a
           cd "$GITHUB_WORKSPACE" && node supabase/tests/closedreads/realtime_cold_probe.mjs

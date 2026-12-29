@@ -20,19 +20,29 @@ sql(`create table public.notices (id uuid primary key default gen_random_uuid(),
 if (sql("select count(*) from pg_publication where pubname = 'supabase_realtime'") === "0") sql("create publication supabase_realtime");
 sql("alter publication supabase_realtime add table public.notices");
 console.log("filter check:", sql("select pg_get_functiondef('realtime.subscription_check_filters'::regproc)").split("\n").filter((l) => /privilege|claims|role/i.test(l)).join(" | "));
-const ways = {
-  "A setAuth(token) without waiting (the staging check so far)": (u) => { const c = createClient(API_URL, ANON_KEY, { ...opts, ...rt, global: { headers: { Authorization: `Bearer ${u.token}` } } }); c.realtime.setAuth(u.token); return c; },
-  "B accessToken hook": (u) => createClient(API_URL, ANON_KEY, { ...rt, accessToken: async () => u.token }),
-  "C setAuth awaited": async (u) => { const c = createClient(API_URL, ANON_KEY, { ...opts, ...rt }); await c.realtime.setAuth(u.token); return c; },
-  "D a signed-in client, as the app and the website": async (u) => { const c = createClient(API_URL, ANON_KEY, { ...opts, ...rt }); await c.auth.setSession({ access_token: u.token, refresh_token: "x" }); return c; },
-};
-for (const [name, f] of Object.entries(ways)) {
-  wire.length = 0; const u = await mk(), seen = [], c = await f(u);
-  const ch = c.channel(`w-${randomUUID().slice(0, 6)}`).on("system", {}, () => {}).on("postgres_changes", { event: "INSERT", schema: "public", table: "notices", filter: `profile_id=eq.${u.id}` }, () => seen.push("INSERT"));
-  ch.subscribe(); await sleep(9000);
-  const rows = sql("select string_agg(claims_role::text || ' ' || (claims->>'role'), ', ') from realtime.subscription");
-  sql(`insert into public.notices (profile_id) values ('${u.id}')`); await sleep(5000);
-  console.log(`WAY ${name}\n  received: ${seen.join(",") || "NOTHING"}; realtime.subscription: ${rows || "no row"}\n  ${wire.join("\n  ")}`);
-  await c.removeChannel(ch); await sleep(1500);
+
+// As on staging: two clients one after the other, three listeners each, everything in one tick, first subscriber of a
+// Realtime nobody uses. With either kind of public key.
+const PUB = process.env.PUBLISHABLE_KEY; console.log("publishable key available:", !!PUB);
+const sub = (u, tag, key, how) => new Promise((resolve) => {
+  const seen = [], w = []; const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(1);
+  class T extends WebSocket { constructor(a, b) { super(a, b); this.addEventListener("message", (e) => { const s = String(e.data); if (/"system"/.test(s)) w.push(`${at()} <- ${/"message":"(.{0,150})/.exec(s)?.[1]}`); }); }
+    send(d) { const s = String(d), m = /"access_token":"([^"]+)"/.exec(s), ev = /"(phx_join|access_token)"/.exec(s)?.[1]; if (ev) w.push(`${at()} -> ${ev} as ${m ? role(m[1]) : "none"}`); super.send(d); } }
+  const c = how === "new" ? createClient(API_URL, key, { accessToken: async () => u.token, realtime: { transport: T } })
+    : createClient(API_URL, key, { ...opts, realtime: { transport: T }, global: { headers: { Authorization: `Bearer ${u.token}` } } });
+  if (how === "old") c.realtime.setAuth(u.token);
+  const go = () => { const ch = c.channel(`p-${tag}-${randomUUID().slice(0, 6)}`).on("system", {}, () => {}); for (const event of ["INSERT", "UPDATE"]) ch.on("postgres_changes", { event, schema: "public", table: "notices", filter: `profile_id=eq.${u.id}` }, () => seen.push(`${event}@${at()}`));
+    ch.on("postgres_changes", { event: "DELETE", schema: "public", table: "notices" }, () => seen.push(`DELETE@${at()}`)); ch.subscribe((s) => { if (s === "SUBSCRIBED") resolve({ seen, w, stop: () => c.removeChannel(ch) }); }); };
+  how === "new" ? c.realtime.setAuth().then(go) : go();
+});
+const X = await mk(), O = await mk(); let n = 0;
+for (const [how, kind, key] of [["old", "publishable", PUB], ["old", "publishable", PUB], ["old", "publishable", PUB], ["old", "legacy", ANON_KEY], ["old", "legacy", ANON_KEY], ["new", "publishable", PUB], ["new", "publishable", PUB], ["new", "legacy", ANON_KEY], ["new", "legacy", ANON_KEY]]) {
+  if (n++) execFileSync("bash", ["-c", "docker restart $(docker ps -qf name=supabase_realtime) >/dev/null"]);
+  for (let i = 0; i < 60; i++) { const r = await fetch(`${API_URL}/realtime/v1/api/ping`, { headers: { apikey: ANON_KEY } }).catch(() => null); if (r && r.status < 500) break; await sleep(1000); }
+  const x = await sub(X, "x", key, how), o = await sub(O, "o", key, how);
+  const put = (u) => sql(`insert into public.notices (profile_id) values ('${u.id}') returning id`), touch = (ids) => sql(`update public.notices set read_at = now() where id in ('${ids.join("','")}')`);
+  const a = [put(X), put(O)]; await sleep(8000); touch(a); await sleep(7000); const b = [put(X), put(O)]; await sleep(17000); touch(b); await sleep(4000); sql(`delete from public.notices`); await sleep(3000);
+  console.log(`TRIAL ${n} ${how} code, ${kind} key; Realtime's table: ${sql("select string_agg(claims_role::text, ',') from realtime.subscription")}\n  X ${x.w.join(" | ")} => ${x.seen.join(" ") || "NOTHING"}\n  O ${o.w.join(" | ")} => ${o.seen.join(" ") || "NOTHING"}`);
+  await x.stop(); await o.stop();
 }
 process.exit(0);
