@@ -36,8 +36,10 @@ const sub = (u, tag, t0) => new Promise((resolve) => {
   o.stop = () => c.removeChannel(ch);
 });
 const X = await mk("x"), O = await mk("o");
-for (const wait of [false, false, false, false, false, false, true, true, true, true]) {
-  execFileSync("bash", ["-c", "docker restart $(docker ps -qf name=supabase_realtime) >/dev/null"]);
+let n = 0;
+for (const wait of [true, false, false, false, false, true, true]) {
+  n++;
+  if (n > 1) execFileSync("bash", ["-c", "docker restart $(docker ps -qf name=supabase_realtime) >/dev/null"]);
   for (let i = 0; i < 60; i++) { const r = await fetch(`${API_URL}/realtime/v1/api/ping`, { headers: { apikey: ANON_KEY } }).catch(() => null); if (r && r.status < 500) break; await sleep(1000); }
   const t0 = Date.now(); const x = await sub(X, "x", t0), o = await sub(O, "o", t0);
   if (wait) for (let i = 0; i < 80 && !(x.ready && o.ready); i++) await sleep(500);
@@ -45,6 +47,11 @@ for (const wait of [false, false, false, false, false, false, true, true, true, 
   const w0 = ((Date.now() - t0) / 1000).toFixed(1); const ids = [put(X), put(O)]; await sleep(6000);
   sql(`update public.notices set read_at = now() where id in ('${ids[0]}','${ids[1]}')`); await sleep(12000); put(X); put(O); await sleep(8000);
   console.log(`TRIAL wait_for_ready=${wait} rows in realtime.subscription (4 expected) ${subs()}; first write at ${w0}s, then +6 s, +18 s\n  X ${x.log.join(" | ")} => ${x.seen.join(", ") || "NOTHING"}\n  O ${o.log.join(" | ")} => ${o.seen.join(", ") || "NOTHING"}`);
+  if (n <= 2) {
+    console.log("DIAG slots", sql("select string_agg(slot_name || ' ' || plugin || ' active=' || active, ';') from pg_replication_slots"));
+    console.log("DIAG filters", sql("select string_agg(filters::text || ' ' || claims_role::text, ' ; ') from realtime.subscription"));
+    console.log("DIAG log", execFileSync("bash", ["-c", "docker logs --since 60s $(docker ps -qf name=supabase_realtime) 2>&1 | grep -v 'GET\\|Sent' | tail -25 | cut -c1-500"], { encoding: "utf8" }).replace(/\n/g, "\nDIAG log "));
+  }
   await x.stop(); await o.stop();
 }
 process.exit(0);
