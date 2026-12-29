@@ -56,7 +56,7 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
     expect(rs.path("supabase/drafts/0144_internal_helper_grants.sql")).toBe(rs.state === "drafts" ? "supabase/drafts/0144_internal_helper_grants.sql" : "supabase/migrations/0149_internal_helper_grants.sql");
     for (const f of [...s8.map(rs.path), ...after]) expect(fs.existsSync(path.join(root, "..", f))).toBe(true);
-    expect(req.backend.stage.reviewed.schema).toBe("8f82c966d314573d0fc8e1191233a7df");   // s18 (Main)
+    expect(req.backend.stage.reviewed.schema).toBe("2459faf84a0445a4b5683f91207a36ff");   // s18 (Main)
     expect(req.backend.stage.reviewed._schema_s17).toBe("d783ddb89a12af5d34342152525498ad");   // s17 (Main)
     expect(req.backend.stage.reviewed._schema_s16).toBe("d8ada0b00db86b8eaa1cb5716b55e52a");   // s16 (Main)
     expect(req.backend.stage.reviewed._schema_s15).toBe("6a47b3cae1fe08caafe24e3e51d1d018");   // s15 (Main, backend-manifest-0166)
