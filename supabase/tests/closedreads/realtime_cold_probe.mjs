@@ -19,7 +19,11 @@ const mk = async (tag) => {
 };
 sql(`create table if not exists public.notices (id uuid primary key default gen_random_uuid(), profile_id uuid not null, read_at timestamptz);
  alter table public.notices enable row level security; drop policy if exists own on public.notices; create policy own on public.notices for select to authenticated using (profile_id = auth.uid());
- grant select on public.notices to authenticated; do $$ begin alter publication supabase_realtime add table public.notices; exception when others then null; end $$;`);
+ grant select on public.notices to authenticated; `);
+if (sql("select count(*) from pg_publication where pubname = 'supabase_realtime'") === "0") sql("create publication supabase_realtime");
+if (sql("select count(*) from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'notices'") === "0") sql("alter publication supabase_realtime add table public.notices");
+console.log("published:", sql("select string_agg(schemaname || '.' || tablename, ',') from pg_publication_tables where pubname = 'supabase_realtime'"), "| wal_level", sql("show wal_level"));
+const subs = () => sql("select count(*) from realtime.subscription");
 const sub = (u, tag, t0) => new Promise((resolve) => {
   const o = { seen: [], log: [], ready: null }; const at = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
   const c = createClient(API_URL, ANON_KEY, { ...opts, global: { headers: { Authorization: `Bearer ${u.token}` } } }); c.realtime.setAuth(u.token);
@@ -32,7 +36,7 @@ const sub = (u, tag, t0) => new Promise((resolve) => {
   o.stop = () => c.removeChannel(ch);
 });
 const X = await mk("x"), O = await mk("o");
-for (const wait of [false, false, false, false, true, true, true]) {
+for (const wait of [false, false, false, false, false, false, true, true, true, true]) {
   execFileSync("bash", ["-c", "docker restart $(docker ps -qf name=supabase_realtime) >/dev/null"]);
   for (let i = 0; i < 60; i++) { const r = await fetch(`${API_URL}/realtime/v1/api/ping`, { headers: { apikey: ANON_KEY } }).catch(() => null); if (r && r.status < 500) break; await sleep(1000); }
   const t0 = Date.now(); const x = await sub(X, "x", t0), o = await sub(O, "o", t0);
@@ -40,7 +44,7 @@ for (const wait of [false, false, false, false, true, true, true]) {
   const put = (u) => sql(`insert into public.notices (profile_id) values ('${u.id}') returning id`);
   const w0 = ((Date.now() - t0) / 1000).toFixed(1); const ids = [put(X), put(O)]; await sleep(6000);
   sql(`update public.notices set read_at = now() where id in ('${ids[0]}','${ids[1]}')`); await sleep(12000); put(X); put(O); await sleep(8000);
-  console.log(`TRIAL wait_for_ready=${wait} first write at ${w0}s, then +6 s, +18 s\n  X ${x.log.join(" | ")} => ${x.seen.join(", ") || "NOTHING"}\n  O ${o.log.join(" | ")} => ${o.seen.join(", ") || "NOTHING"}`);
+  console.log(`TRIAL wait_for_ready=${wait} rows in realtime.subscription (4 expected) ${subs()}; first write at ${w0}s, then +6 s, +18 s\n  X ${x.log.join(" | ")} => ${x.seen.join(", ") || "NOTHING"}\n  O ${o.log.join(" | ")} => ${o.seen.join(", ") || "NOTHING"}`);
   await x.stop(); await o.stop();
 }
 process.exit(0);
