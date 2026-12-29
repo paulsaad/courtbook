@@ -34,6 +34,13 @@ export default function DeleteAccountInfo() {
           <li>Open <b>Profile</b> and choose <b>Delete my account</b>.</li>
           <li>Confirm. Your account is closed at once and you are signed out. This cannot be undone.</li>
         </ol>
+        {/* PROPOSED (Main, 29 Dec), for Paul's approval: the choice DeleteAccount.tsx offers a Hide My Email account */}
+        <p className="mt-3 text-sm" data-testid="delete-after-24h">
+          If your account uses Apple’s Hide My Email, a sign-in code may not reach you. You can then ask us to delete your account
+          after 24 hours instead. It is locked straight away: you can’t make bookings, join games or send messages. The deletion
+          is scheduled for 24 hours after you ask and can take longer to complete. Until it starts you can still choose “Keep my
+          account”.
+        </p>
         {/* Paul (16 Dec): on the legal-only site (matchslot.app before launch) there is no sign-in or profile page, so the
             page points to the app and to e-mail instead of a link that would only lead to /support */}
         {isLegalSurface()
