@@ -21,6 +21,14 @@
 #      compare step refuses (writes landed between the dump and the fingerprints), the defect staging hit twice
 #   C2 bookings and payments dumped at different moments (one pg_dump per table, the writer running between):
 #      the cross-table check (R2) finds half-copied pairs
+# Failures (29 Dec, Paul): the workflow's step must END WITH AN ERROR, so that nothing after it encrypts or keeps a file, and
+# print no password:
+#   F1 the snapshot can't be shared (pg_export_snapshot refused)
+#   F2 the session holding the snapshot is cut off while the data is being dumped
+#   F3 the database refuses the password
+#   F4 pg_dump is older than the server
+#   F5 the connection is not encrypted while the workflow requires it (REQUIRE_TLS=1)
+#   F6 pg_dump fails part of the way: the part written is not taken for a backup
 #   PSQL="sudo -u postgres psql" bash supabase/tests/ops/backup_snapshot_rehearsal.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -156,6 +164,42 @@ q bkr_c2_copy "alter table payments disable trigger all; alter table bookings di
 $PSQL -X -q -d bkr_c2_copy -v ON_ERROR_STOP=1 -f "$W/c2/backup/data.sql" >/dev/null 2>&1 || true
 IFS='|' read -r cb cp cob cop <<<"$(pairs bkr_c2_copy)"
 ok "C2 control: per-table moments leave half-copied pairs, and the cross-table check finds them" "$( [ "$cob" -gt 0 ] && echo yes)" "bookings $cb payments $cp orphans $cob/$cop"
+
+# ===== F: every failure ends the step with an error, and shows no password ===========================================
+mksrc bkr_f; SECRET=pw-$(head -c 9 /dev/urandom | od -An -tx1 | tr -d ' \n')
+$PSQL -X -q -d postgres -c "drop role if exists bkr_login" -c "create role bkr_login login superuser password '$SECRET'" >/dev/null
+TCP() { echo "postgresql://bkr_login:$1@127.0.0.1:5432/bkr_f"; }
+fstep() {   # fstep <case> <url> [NAME=VALUE ...]: the workflow's step; prints its output, returns its exit code
+  local c=$1 u=$2; shift 2; mkdir -p "$W/$c/backup"; chmod -R 777 "$W/$c"
+  (cd "$ROOT" && $PGU env SOURCE=staging STAGING_DB_URL="$u" LIVE_DB_URL= GITHUB_WORKSPACE="$ROOT" PATH="$PATH" "$@" bash -c "sed 's#/tmp#$W/$c#g' '$W/snapshot-step.sh' | bash" 2>&1)
+}
+refused() {   # refused <name> <rc> <output> <expected text>
+  ok "$1" "$( [ "$2" != 0 ] && echo "$3" | grep -qiE "$4" && ! echo "$3" | grep -qF "$SECRET" && ! echo "$3" | grep -q '^data dumped from snapshot' && echo yes)" "rc $2: $(echo "$3" | tail -3 | sed "s/$SECRET/<PASSWORD SHOWN>/g")"
+}
+out=$(fstep f0 "$(TCP "$SECRET")"); rc=$?
+ok "F0 (control) the same step, nothing wrong: it succeeds" "$( [ $rc = 0 ] && echo "$out" | grep -q '^data dumped from snapshot' && ! echo "$out" | grep -qF "$SECRET" && echo yes)" "rc $rc $(echo "$out" | tail -2)"
+q bkr_f "create schema shadow; create function shadow.pg_export_snapshot() returns text language plpgsql as \$\$ begin raise exception 'cannot export a snapshot'; end \$\$; alter role bkr_login in database bkr_f set search_path = shadow, pg_catalog, public" >/dev/null
+out=$(fstep f1 "$(TCP "$SECRET")"); refused "F1 the snapshot can't be shared" $? "$out" "snapshot session ended early"
+q bkr_f "alter role bkr_login in database bkr_f reset search_path; drop schema shadow cascade; create table public.bkr_slow (t text); insert into bkr_slow select repeat(md5(g::text), 40) from generate_series(1, 400000) g" >/dev/null
+( for _ in $(seq 1 400); do [ "$(q postgres "select count(*) from pg_stat_activity where datname = 'bkr_f' and query ilike 'copy%'")" != 0 ] && { q postgres "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'bkr_f' and usename = 'bkr_login' and query not ilike 'copy%' and application_name = 'psql'" >/dev/null; touch "$W/cut"; break; }; sleep 0.02; done ) & CUT=$!
+out=$(fstep f2 "$(TCP "$SECRET")"); rc=$?; wait $CUT
+refused "F2 the snapshot's session is cut off during the dump ($( [ -e "$W/cut" ] && echo cut || echo 'NOT cut'))" $rc "$out" "snapshot session"
+out=$(fstep f3 "$(TCP "$SECRET-wrong")"); refused "F3 the password is refused" $? "$out" "authentication failed"
+mkdir -p "$W/old"; printf '#!/bin/sh\necho "pg_dump (PostgreSQL) 9.6.1"\n' > "$W/old/pg_dump"; chmod -R 755 "$W/old"
+out=$(PATH="$W/old:$PATH" fstep f4 "$(TCP "$SECRET")"); refused "F4 pg_dump older than the server" $? "$out" "is older than the source"
+out=$(fstep f5 "$(URL bkr_f)" REQUIRE_TLS=1); refused "F5 an unencrypted connection where TLS is required" $? "$out" "not encrypted and verified"
+real=$(command -v pg_dump); mkdir -p "$W/half"; printf '#!/bin/bash\n[ "$1" = --version ] && exec %s --version\n%s "$@" | head -c 5000; exit 1\n' "$real" "$real" > "$W/half/pg_dump"; chmod -R 755 "$W/half"
+out=$(PATH="$W/half:$PATH" fstep f6 "$(TCP "$SECRET")"); rc=$?
+ok "F6 pg_dump fails part of the way ($(wc -c < "$W/f6/backup/data.sql" 2>/dev/null) bytes written): the step fails, no 'data dumped' line" "$( [ $rc != 0 ] && ! echo "$out" | grep -q '^data dumped' && [ -s "$W/f6/backup/data.sql" ] && echo yes)" "rc $rc"
+$PSQL -X -q -d postgres -c "drop database if exists bkr_f with (force)" -c "drop role if exists bkr_login" >/dev/null 2>&1
+# and in the workflow nothing runs after a failed step except the clean-up: no step is "if: always()" or "failure()" but that one
+extra=$(python3 -I - <<'PY'
+import yaml
+w = yaml.safe_load(open(".github/workflows/db-backup.yml"))
+print(", ".join(s.get("name") or s.get("uses", "?") for j in w["jobs"].values() for s in j["steps"] if any(k in str(s.get("if", "")) for k in ("always", "failure", "cancelled")) or s.get("continue-on-error")))
+PY
+)
+ok "F7 after a failure only the clean-up runs" "$( [ "$extra" = "Remove everything unencrypted from the runner" ] && echo yes)" "$extra"
 
 for d in bkr_r bkr_r_copy bkr_c1 bkr_c1_copy bkr_c2 bkr_c2_copy; do $PSQL -X -q -d postgres -c "drop database if exists $d with (force)" >/dev/null 2>&1; done
 [ -n "${KEEP:-}" ] || rm -rf "$W"

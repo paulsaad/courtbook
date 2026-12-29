@@ -52,7 +52,7 @@ fifo=$work/snapshot.in; log=$work/snapshot.log; rm -f "$fifo" "$log"; mkfifo "$f
 psql "$url" -X -q -At -v ON_ERROR_STOP=1 < "$fifo" > "$log" 2>&1 &
 holder=$!
 exec 7> "$fifo"
-say() { printf '%s\n' "$1" >&7; }
+say() { printf '%s\n' "$1" >&7 2>/dev/null || true; }   # await reports a session that no longer reads
 await() {  # await <marker>: the session printed it, or it ended (failure)
   for _ in $(seq 1 3600); do
     grep -qxF "$1" "$log" 2>/dev/null && return 0
@@ -97,6 +97,7 @@ INCLUDED_SCHEMAS='*' EXCLUDED_SCHEMAS="$EXCL" \
   bash "$root/.github/scripts/supabase-cli-3.2.0-dump-data.sh" > "$out/data.sql"
 
 # still the same snapshot? (the session is alive and its transaction open)
+trap '' PIPE   # a session that has gone is reported by await below, not by a silent broken pipe
 say "\\echo STILL"
 say "select pg_current_snapshot() is not null;"
 say "commit;"
