@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # DRAFT closed reads (Paul, 28 Dec; public-launch blocker): a deleted account reads nothing through any signed-in path.
-# On a copy of SRC (default cr_base: the ct-094 closed-test fixtures at 0174, as staging) + supabase/drafts/128-closed-reads.
+# On a copy of SRC (default cr_base: the ct-094 closed-test fixtures at 0174, as staging) + supabase/migrations/0175_closed_account_reads.sql.
 # Build SRC first: PSQL="sudo -u postgres psql" bash supabase/tests/closedreads/build_base.sh
 # The Data API's pre-request gate is called as PostgREST calls it (the caller's role and claims set, request.path set);
 # the tables are read under RLS as the caller; Realtime's check of an INSERT/UPDATE event is the subscriber's select of
@@ -58,7 +58,7 @@ F0=$(fns)
 # the hosted publication Realtime reads (local databases have none): notifications in it, every operation published
 db "do \$\$ begin if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then create publication supabase_realtime for table public.notifications; end if; end \$\$" >/dev/null
 if [ "$CONTROL" != nodraft ]; then
-  $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f supabase/drafts/128-closed-reads/closed_reads.sql >/dev/null 2>/tmp/cr.err || { echo "draft did not apply"; grep -m3 ERROR /tmp/cr.err; exit 2; }
+  $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0175_closed_account_reads.sql >/dev/null 2>/tmp/cr.err || { echo "draft did not apply"; grep -m3 ERROR /tmp/cr.err; exit 2; }
 else
   # the defect as it is: a gate that lets everyone through (so the same calls run)
   db "create schema if not exists private; create or replace function private.request_gate() returns void language sql as 'select'; grant usage on schema private to anon, authenticated, service_role; grant execute on function private.request_gate() to anon, authenticated, service_role" >/dev/null

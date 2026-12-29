@@ -1,6 +1,5 @@
-// DRAFT (28 Dec, v2 after Paul's review): real staging evidence that a deleted account reads nothing. NOT wired into
-// staging-db.yml yet: the action `closed_reads_check` comes with the stage that applies
-// supabase/drafts/128-closed-reads, after Aux's review and Paul's GO.
+// Real staging evidence that a deleted account reads nothing (28-29 Dec). Run by staging-db.yml, action
+// closed_reads_check, only on Paul's GO; stage s18 (0175-0176).
 //
 // Two modes, the same script:
 //   BASELINE=1  before draft 128 is applied: every gap must still be there (the check would see the fix's absence),
@@ -157,6 +156,9 @@ try {
   const pubTables = sql("select coalesce(string_agg(schemaname || '.' || tablename, ',' order by 1), '-') from pg_publication_tables where pubname = 'supabase_realtime'");
   const restrictive = sql("select count(*) from pg_policy where polname = 'closed accounts read nothing'");
   gap("Q1a", "the gate is registered on authenticator", gate === "pgrst.db_pre_request=private.request_gate", gate === "none", gate);
+  // the gate runs as the role of the request: a role that may not run it (the push worker's push_sender) would lose every call
+  const shut = sql("select coalesce(string_agg(r.rolname, ','), '-') from pg_auth_members m join pg_roles a on a.oid = m.member and a.rolname = 'authenticator' join pg_roles r on r.oid = m.roleid where to_regprocedure('private.request_gate()') is null or not has_schema_privilege(r.oid, 'private', 'usage') or not has_function_privilege(r.oid, to_regprocedure('private.request_gate()'), 'execute')");
+  gap("Q1f", "every role the API can become may run the gate", shut === "-", shut !== "-", shut === "-" ? "all" : `not: ${shut}`);
   gap("Q1b", "the publication sends no deletes", pub === "true/true/false", pub === "true/true/true", `insert/update/delete ${pub}; tables ${pubTables}`);
   gap("Q1c", "the restrictive read rule is present", Number(restrictive) > 0, restrictive === "0", restrictive);
   graphqlOn = sql("select count(*) from pg_extension where extname = 'pg_graphql'") === "1";
