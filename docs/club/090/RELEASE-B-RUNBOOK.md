@@ -38,6 +38,6 @@ database and any later stage. Tested: the structure afterwards is exactly 0174's
 Cause, in the check, reproduced on a real Realtime server: supabase-js replaces a token given by `setAuth()` with the project's
 public key right after the join. Staging's key is the older kind, which means "visitor"; Realtime then refuses the listeners.
 X joined first, while Realtime was still starting, and got nothing; O joined a running one, whose listeners were in place 0.1 s
-earlier, and kept them. Trials: that exact picture 3 of 3; both silent 3 of 3 when started together; both receiving 5 of 5 with
-the fix or with a new-style key. The website and the app are not affected: a signed-in client gives its own token each time.
+earlier, and kept them. Trials: that exact picture 3 of 3; both silent 3 of 3 when started together; both receiving 8 of 8
+with the fix or with a new-style key. The website and the app are not affected: a signed-in client gives its own token each time.
 Proof of the fix: `staging_check_real.sh` on Supabase's own programs, baseline 2 of 2, after 2 of 2 (run 52579944835).
