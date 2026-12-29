@@ -21,7 +21,7 @@ import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
 import { ACCOUNT_CHANGED, authConfirms, bearerRpc, CLOSE_MESSAGES, closedAlert, ownDeletion, phoneOf, sessionSnapshot, sessionUser, signOutAccount } from "../lib/accountClosing";
 import { GRACE_MESSAGES, GRACE_UNKNOWN } from "../lib/deletionCode";
-import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
+import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, RELAY_TEXT_PENDING, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
 import { noteAccountClosed } from "../lib/accountClosedSignal";
 import { DeletionCodeStep } from "./DeletionCodeStep";
@@ -296,9 +296,10 @@ export function DeleteAccount({ nowOnly = false }: { nowOnly?: boolean } = {}) {
         </View>
       ) : relay ? (
         <View testID="delete-account-relay" style={{ gap: space.md }}>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{RELAY_TEXT}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{nowOnly ? RELAY_TEXT_PENDING : RELAY_TEXT}</Text>
           <Button label={TRY_CODE_BUTTON} variant="secondary" disabled={busy} onPress={tryCode} testID="delete-account-relay-code" />
-          <Button label={GRACE_BUTTON} variant="danger" disabled={busy} onPress={() => { setProblem(null); setGraceAsk(true); }} testID="delete-account-relay-24h" />
+          {/* 30 Dec: on the pending screen a 24-hour request is already running; never offer a second one */}
+          {nowOnly ? null : <Button label={GRACE_BUTTON} variant="danger" disabled={busy} onPress={() => { setProblem(null); setGraceAsk(true); }} testID="delete-account-relay-24h" />}
           <Button label={stepBack} variant="quiet" disabled={busy} onPress={() => { setRelay(false); setProblem(null); }} />
         </View>
       ) : nowOnly && mine?.status === "requested" ? (

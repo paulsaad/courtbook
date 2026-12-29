@@ -167,6 +167,23 @@ describe("Main dev/117 contract (26 Dec): server appleLinked, relay_not_ready", 
     await enter("123456");
     await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
   });
+  it("30 Dec (Main, Paul): on the pending-deletion screen the relay step never offers a second 24-hour request; Go back only leaves it", async () => {
+    const { RELAY_TEXT, RELAY_TEXT_PENDING } = jest.requireActual("../lib/deletionCode") as typeof import("../lib/deletionCode");
+    rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); return fn === "my_account_deletion" ? ok({ status: "requested", requested_at: "2026-12-30T08:00:00Z" }) : ok({ status: "closing" }); });
+    mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });
+    await render(<DeleteAccount nowOnly />);
+    await fireEvent.press(await screen.findByTestId("delete-account-request"));
+    await alert.mock.calls[0][2][1].onPress();
+    expect(await screen.findByText(RELAY_TEXT_PENDING)).toBeTruthy();
+    expect(screen.queryByText(RELAY_TEXT)).toBeNull();
+    expect(screen.queryByTestId("delete-account-relay-24h")).toBeNull();
+    expect(screen.getByTestId("delete-account-relay-code")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Go back"));
+    expect(screen.queryByTestId("delete-account-relay")).toBeNull();
+    expect(order).not.toContain("rpc request_account_deletion");
+    expect(order).not.toContain("rpc cancel_account_deletion");
+    expect(order).not.toContain("rpc close_my_account");
+  });
   it("relay_not_ready (Main 5bad5d77): no code step; a choice: a sign-in code, or delete in 24 hours", async () => {
     const { RELAY_TEXT } = jest.requireActual("../lib/deletionCode") as typeof import("../lib/deletionCode");
     mockPost.mockResolvedValueOnce({ status: 409, body: { reason: "relay_not_ready", apple: true, fallback: "request_24h" } });

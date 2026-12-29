@@ -3474,5 +3474,6 @@
  "Choose sports your club has courts for.": "اختر الرياضات التي لدى ناديك ملاعب لها.",
  "Levels aren't used for this activity.": "لا تُستخدم المستويات لهذا النشاط.",
  "Go back": "رجوع",
- "Settings. Account, privacy, delete account": "الإعدادات. الحساب، الخصوصية، حذف الحساب"
+ "Settings. Account, privacy, delete account": "الإعدادات. الحساب، الخصوصية، حذف الحساب",
+ "Your account uses Apple's Hide My Email address, so a sign-in code may not reach you. You can try a code. Otherwise your account is deleted when the 24 hours end.": "يستخدم حسابك عنوان «إخفاء بريدي الإلكتروني» من Apple، لذلك قد لا يصلك رمز تسجيل الدخول. يمكنك تجربة رمز. وإلا فسيُحذف حسابك عند انتهاء الـ24 ساعة."
 }
