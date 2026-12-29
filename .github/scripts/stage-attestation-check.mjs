@@ -31,6 +31,7 @@
 // read (ok false) or too old (a checks_only run warns and goes on: it builds nothing; a real build or update stops).
 //
 //   node stage-attestation-check.mjs <deployed-stages.txt> <evidence dir>
+//   STAGE_GATE_ENV=production node stage-attestation-check.mjs <deployed-production.txt> <evidence dir>   (29 Dec; see PRODUCTION_ENV)
 // <evidence dir> (stage-evidence-fetch.sh, or a test): build.json, runs.json, runs-meta.json, run-<id>.json,
 // attestation-<id>.json (latest attempt only), revdiff-<id>.txt (absent = could not be compared).
 import { createHash } from "node:crypto";
@@ -52,6 +53,18 @@ export const ARTIFACT_EXPR = "stage-attestation-${{ github.run_id }}-${{ github.
 export const CLOSEDTEST_APP = "closedtest";
 export const CLOSEDTEST_PROTECTED = (f) => f.startsWith("supabase/migrations/") || f === WORKFLOW_PATH || f === PRODUCER_PATH;
 export const RECORD_KEYS = ["staging", "staging_attested_run_id", "staging_applied_sha256"];
+/**
+ * Which database a gate is about. The rules are one text; everything they are applied to is separate (29 Dec, production):
+ * record file, keys, workflow, producer, artifact, branch and project. A staging attestation can never prove production
+ * or the other way round: every one of those names is checked, and production's file also says "environment".
+ */
+export const STAGING_ENV = { name: "staging", label: "Staging database", key: "staging", ref: STAGING_REF, branch: RELEASE_BRANCH, workflow: WORKFLOW_PATH, record: RECORD_PATH,
+  producer: PRODUCER_PATH, artifact: ARTIFACT_EXPR, artifactName: "stage-attestation", environment: undefined, retired: " (staging_confirmed_run is retired)" };
+export const PRODUCTION_ENV = { name: "production", label: "Live database (production)", key: "production", ref: "lgujfbwunokobjxlvpuf", branch: "main", workflow: ".github/workflows/live-db.yml",
+  record: ".github/tests/website-stage-compat/deployed-production.txt", producer: ".github/scripts/production-attest.sh", artifact: "production-attestation-${{ github.run_id }}-${{ github.run_attempt }}",
+  artifactName: "production-attestation", environment: "production", retired: "" };
+export const envNamed = (n) => { const e = { staging: STAGING_ENV, production: PRODUCTION_ENV }[n || "staging"]; if (!e) throw new Error(`STAGE_GATE_ENV must be staging or production, not '${n}'`); return e; };
+const keysOf = (e) => [e.key, `${e.key}_attested_run_id`, `${e.key}_applied_sha256`];
 const NAME_RE = /^[0-9]{4}_[a-z0-9_]+\.sql$/;
 const PAIR_SHA_RE = /^[0-9a-f]{0,40}$/;
 const byteCmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -67,21 +80,23 @@ const updated = (r) => Date.parse(r?.updated_at ?? "") || 0;
 /** the run whose latest attempt finished last: an old run re-run that started before the named run but ended after it */
 export const latestFinished = (runs) => [...(runs ?? [])].sort((a, b) => updated(b) - updated(a) || Number(b.id) - Number(a.id))[0];
 
-export function parseRecord(text) {
+export function parseRecord(text, env = STAGING_ENV) {
+  const KEYS = keysOf(env), [K, KR, KS] = KEYS;
   const out = { problems: [] };
   const lines = text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
-  const st = lines.filter((l) => l.startsWith("staging"));
-  for (const k of RECORD_KEYS) {
+  const st = lines.filter((l) => l.startsWith(K));
+  for (const k of KEYS) {
     const hits = st.filter((l) => l.startsWith(`${k}=`));
     if (hits.length !== 1) { out.problems.push(`${k}= appears ${hits.length} times (exactly once required)`); continue; }
     out[k] = hits[0].slice(k.length + 1);
   }
-  const other = st.filter((l) => !RECORD_KEYS.some((k) => l.startsWith(`${k}=`)));
-  if (other.length) out.problems.push(`unexpected staging lines: ${other.join(", ")} (staging_confirmed_run is retired)`);
-  if (!other.length && st.length === 3 && st.some((l, i) => !l.startsWith(`${RECORD_KEYS[i]}=`))) out.problems.push(`the staging lines are not in the order ${RECORD_KEYS.join(", ")}`);
-  if (out.staging !== undefined && !/^\d{4}$/.test(out.staging)) out.problems.push(`staging=${out.staging} is not a 4-digit stage`);
-  if (out.staging_attested_run_id !== undefined && !/^[1-9]\d{5,}$/.test(out.staging_attested_run_id)) out.problems.push("staging_attested_run_id is not a GitHub run ID");
-  if (out.staging_applied_sha256 !== undefined && !/^[0-9a-f]{64}$/.test(out.staging_applied_sha256)) out.problems.push("staging_applied_sha256 is not 64 lower-case hex characters");
+  const other = st.filter((l) => !KEYS.some((k) => l.startsWith(`${k}=`)));
+  if (other.length) out.problems.push(`unexpected ${K} lines: ${other.join(", ")}${env.retired}`);
+  if (!other.length && st.length === 3 && st.some((l, i) => !l.startsWith(`${KEYS[i]}=`))) out.problems.push(`the ${K} lines are not in the order ${KEYS.join(", ")}`);
+  if (out[K] !== undefined && !/^\d{4}$/.test(out[K])) out.problems.push(`${K}=${out[K]} is not a 4-digit stage`);
+  if (out[KR] !== undefined && !/^[1-9]\d{5,}$/.test(out[KR])) out.problems.push(`${KR} is not a GitHub run ID`);
+  if (out[KS] !== undefined && !/^[0-9a-f]{64}$/.test(out[KS])) out.problems.push(`${KS} is not 64 lower-case hex characters`);
+  out.stage = out[K]; out.run = out[KR]; out.digest = out[KS];
   return out;
 }
 
@@ -119,36 +134,36 @@ export function checkInventory(a, buildMigrations) {
  * runsMeta = { total_count }; runInfo[id] = the run's detail; attestation[id] = its latest attempt's artifact JSON or
  * null; revDiff[id] = paths differing between its commit and the build commit, or null.
  */
-export function evaluate({ recordText, build, runs, runsMeta, runInfo, attestation, revDiff, compare = {}, app = "", now = Date.now(), maxAgeHours = 24 }) {
+export function evaluate({ recordText, build, runs, runsMeta, runInfo, attestation, revDiff, compare = {}, app = "", env = STAGING_ENV, now = Date.now(), maxAgeHours = 24 }) {
   const contra = [], unver = [];
-  const rec = parseRecord(recordText);
+  const rec = parseRecord(recordText, env);
   for (const p of rec.problems) contra.push(`stage record: ${p}`);
   const top = [...build.migrations].sort(byteCmp).at(-1)?.slice(0, 4);
-  if (rec.staging !== undefined && rec.staging !== top) contra.push(`stage record: staging=${rec.staging}, but this build's highest migration is ${top}`);
+  if (rec.stage !== undefined && rec.stage !== top) contra.push(`stage record: ${env.key}=${rec.stage}, but this build's highest migration is ${top}`);
   // W
-  if (!build.wiring?.producer) contra.push(`this build's staging-db.yml does not run ${PRODUCER_PATH}`);
-  if (!build.wiring?.artifact) contra.push(`this build's staging-db.yml does not keep ${ARTIFACT_EXPR}`);
-  for (const p of [PRODUCER_PATH, WORKFLOW_PATH]) if (!/^[0-9a-f]{40}$/.test(build.producer?.[p] ?? "")) contra.push(`this build has no ${p}`);
+  if (!build.wiring?.producer) contra.push(`this build's ${env.workflow.split("/").pop()} does not run ${env.producer}`);
+  if (!build.wiring?.artifact) contra.push(`this build's ${env.workflow.split("/").pop()} does not keep ${env.artifact}`);
+  for (const p of [env.producer, env.workflow]) if (!/^[0-9a-f]{40}$/.test(build.producer?.[p] ?? "")) contra.push(`this build has no ${p}`);
   // H
   const list = Array.isArray(runs) ? runs : [];
   const ids = list.map((r) => String(r?.id));
-  if (!Array.isArray(runs) || !Number.isInteger(runsMeta?.total_count)) unver.push("the Staging database run history could not be read");
-  else if (list.length !== runsMeta.total_count) unver.push(`the Staging database run history is incomplete: ${list.length} runs read, GitHub counts ${runsMeta.total_count}`);
-  if (new Set(ids).size !== ids.length) contra.push("the Staging database run history lists a run twice");
+  if (!Array.isArray(runs) || !Number.isInteger(runsMeta?.total_count)) unver.push(`the ${env.label} run history could not be read`);
+  else if (list.length !== runsMeta.total_count) unver.push(`the ${env.label} run history is incomplete: ${list.length} runs read, GitHub counts ${runsMeta.total_count}`);
+  if (new Set(ids).size !== ids.length) contra.push(`the ${env.label} run history lists a run twice`);
   const busy = list.filter((r) => r?.status !== "completed");
-  if (busy.length) unver.push(`Staging database run(s) not finished: ${busy.map((r) => `${r.id} attempt ${r.run_attempt} ${r.status}`).join(", ")}; wait, then run stage_attest`);
+  if (busy.length) unver.push(`${env.label} run(s) not finished: ${busy.map((r) => `${r.id} attempt ${r.run_attempt} ${r.status}`).join(", ")}; wait, then run stage_attest`);
 
   const checkRun = (id, label) => {
     const r = runInfo[id];
     const listed = list.find((x) => String(x?.id) === String(id));
     if (!r) { unver.push(`${label} run ${id}: not found`); return null; }
-    if (!listed) { unver.push(`${label} run ${id}: not in the Staging database run history`); return null; }
+    if (!listed) { unver.push(`${label} run ${id}: not in the ${env.label} run history`); return null; }
     const bad = [];
     if (String(r.id) !== String(id)) bad.push(`the detail is run ${r.id}`);
     if (r.repository?.full_name !== build.repo) bad.push(`another repository (${r.repository?.full_name})`);
-    if (r.path !== WORKFLOW_PATH) bad.push(`another workflow (${r.path})`);
+    if (r.path !== env.workflow) bad.push(`another workflow (${r.path})`);
     if (r.event !== "workflow_dispatch") bad.push(`event ${r.event}`);
-    if (r.head_branch !== RELEASE_BRANCH) bad.push(`branch ${r.head_branch}`);
+    if (r.head_branch !== env.branch) bad.push(`branch ${r.head_branch}`);
     if (!Number.isInteger(r.run_attempt) || r.run_attempt < 1) bad.push(`run_attempt ${JSON.stringify(r.run_attempt)} unreadable`);
     for (const k of ["head_sha", "path", "head_branch", "event"]) if (listed[k] !== r[k]) bad.push(`its ${k} in the history (${listed[k]}) differs from its detail (${r[k]})`);
     if (listed.repository?.full_name !== r.repository?.full_name) bad.push("its repository in the history differs from its detail");
@@ -158,8 +173,8 @@ export function evaluate({ recordText, build, runs, runsMeta, runInfo, attestati
     // B
     const d = revDiff[id];
     if (!Array.isArray(d)) { unver.push(`${label} run ${id}: its commit ${r.head_sha} could not be compared with this build`); return null; }
-    const other = d.filter((f) => f !== RECORD_PATH);
-    if (other.length && app === CLOSEDTEST_APP) {
+    const other = d.filter((f) => f !== env.record);
+    if (other.length && app === CLOSEDTEST_APP && env === STAGING_ENV) {
       const guarded = other.filter(CLOSEDTEST_PROTECTED);
       const c = compare[id];
       if (guarded.length) { contra.push(`${label} run ${id}: the closed-test build differs from its commit ${r.head_sha} in ${guarded.length} protected file(s): ${guarded.slice(0, 5).join(", ")}`); return null; }
@@ -168,14 +183,15 @@ export function evaluate({ recordText, build, runs, runsMeta, runInfo, attestati
     } else if (other.length) { contra.push(`${label} run ${id}: it ran commit ${r.head_sha}, which differs from this build in ${other.length} file(s) besides the stage record: ${other.slice(0, 5).join(", ")}${other.length > 5 ? ", …" : ""}`); return null; }
     // T
     const a = attestation[id];
-    if (!a) { unver.push(`${label} run ${id}: no stage attestation for its latest attempt (stage-attestation-${id}-${r.run_attempt})`); return null; }
+    if (!a) { unver.push(`${label} run ${id}: no stage attestation for its latest attempt (${env.artifactName}-${id}-${r.run_attempt})`); return null; }
     const ab = [];
     if (a.v !== 2) ab.push(`format v${a.v} (v2 required)`);
     if (String(a.run_id) !== String(id)) ab.push(`it names run ${a.run_id}`);
     if (String(a.run_attempt) !== String(r.run_attempt)) ab.push(`it is from attempt ${a.run_attempt}, the run's latest attempt is ${r.run_attempt}`);
     if (a.sha !== r.head_sha) ab.push(`it names commit ${a.sha}, the run ran ${r.head_sha}`);
-    if (a.project_ref !== STAGING_REF) ab.push(`project ${a.project_ref}`);
-    for (const p of [PRODUCER_PATH, WORKFLOW_PATH]) if (a.producer?.[p] !== build.producer?.[p]) ab.push(`${p} as executed was ${a.producer?.[p] ?? "(not named)"}, this build's is ${build.producer?.[p]}`);
+    if (a.environment !== env.environment) ab.push(`environment ${a.environment ?? "(none named)"}`);
+    if (a.project_ref !== env.ref) ab.push(`project ${a.project_ref}`);
+    for (const p of [env.producer, env.workflow]) if (a.producer?.[p] !== build.producer?.[p]) ab.push(`${p} as executed was ${a.producer?.[p] ?? "(not named)"}, this build's is ${build.producer?.[p]}`);
     if (ab.length) { contra.push(`${label} run ${id} attestation: ${ab.join(", ")}`); return null; }
     if (a.ok !== true) { unver.push(`${label} run ${id}: its attestation is a failed read (ok ${a.ok}: ${String(a.reason ?? "").slice(0, 160)})`); return null; }
     const tx = [];
@@ -189,19 +205,19 @@ export function evaluate({ recordText, build, runs, runsMeta, runInfo, attestati
     // E
     const inv = checkInventory(a, build.migrations);
     if (inv.length) { for (const x of inv) contra.push(`${label} run ${id} attestation: ${x}`); return null; }
-    if (a.stage !== rec.staging) contra.push(`${label} run ${id}: the database is at ${a.stage}, the record says ${rec.staging}`);
+    if (a.stage !== rec.stage) contra.push(`${label} run ${id}: the database is at ${a.stage}, the record says ${rec.stage}`);
     // D
-    if (a.applied_sha256 !== rec.staging_applied_sha256) contra.push(`${label} run ${id}: its applied set (${a.applied_sha256}) is not the record's (${rec.staging_applied_sha256})`);
+    if (a.applied_sha256 !== rec.digest) contra.push(`${label} run ${id}: its applied set (${a.applied_sha256}) is not the record's (${rec.digest})`);
     return { a, t };
   };
 
   if (!rec.problems.length) {
-    const namedRes = checkRun(rec.staging_attested_run_id, "named");
+    const namedRes = checkRun(rec.run, "named");
     const latest = [...new Map([newestById(list), latestStarted(list), latestFinished(list)].filter(Boolean).map((r) => [String(r.id), r])).values()];
-    if (!latest.length) unver.push("no Staging database run found");
+    if (!latest.length) unver.push(`no ${env.label} run found`);
     for (const l of latest) {
-      const res = String(l.id) === rec.staging_attested_run_id ? namedRes : checkRun(String(l.id), "latest");
-      if (res && hours(now - res.t) > maxAgeHours) unver.push(`latest run ${l.id}: the database was read ${hours(now - res.t).toFixed(1)} h ago (at most ${maxAgeHours} h); run "Staging database" with action stage_attest, then build again`);
+      const res = String(l.id) === rec.run ? namedRes : checkRun(String(l.id), "latest");
+      if (res && hours(now - res.t) > maxAgeHours) unver.push(`latest run ${l.id}: the database was read ${hours(now - res.t).toFixed(1)} h ago (at most ${maxAgeHours} h); run "${env.label}" with action stage_attest, then build again`);
     }
   }
   return { status: contra.length ? "contradicted" : unver.length ? "unverifiable" : "proven", reasons: [...new Set([...contra, ...unver])] };
@@ -212,12 +228,13 @@ function readJson(p) { try { return JSON.parse(readFileSync(p, "utf8")); } catch
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [recFile, dir] = process.argv.slice(2);
   if (!recFile || !dir) { console.error("usage: stage-attestation-check.mjs <deployed-stages.txt> <evidence dir>"); process.exit(2); }
+  const env = envNamed(process.env.STAGE_GATE_ENV);
   const build = readJson(path.join(dir, "build.json"));
   if (!build) { console.log("::error::stage gate: no build facts"); process.exit(2); }
   const runs = readJson(path.join(dir, "runs.json"));
   const runsMeta = readJson(path.join(dir, "runs-meta.json"));
   const recordText = readFileSync(recFile, "utf8");
-  const named = (recordText.match(/^staging_attested_run_id=(\d+)$/m) || [])[1];
+  const named = (recordText.match(new RegExp(`^${env.key}_attested_run_id=(\\d+)$`, "m")) || [])[1];
   const list = Array.isArray(runs) ? runs : [];
   const ids = new Set([named, newestById(list)?.id, latestStarted(list)?.id, latestFinished(list)?.id].filter(Boolean).map(String));
   const runInfo = {}, attestation = {}, revDiff = {}, compare = {};
@@ -227,10 +244,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     revDiff[id] = existsSync(path.join(dir, `revdiff-${id}.txt`)) ? readFileSync(path.join(dir, `revdiff-${id}.txt`), "utf8").split("\n").filter(Boolean) : null;
     compare[id] = existsSync(path.join(dir, `compare-${id}.txt`)) ? readFileSync(path.join(dir, `compare-${id}.txt`), "utf8").trim() : null;
   }
-  const r = evaluate({ recordText, build, runs, runsMeta, runInfo, attestation, revDiff, compare, app: process.env.STAGE_GATE_APP ?? "", maxAgeHours: Number(process.env.MAX_AGE_HOURS || 24) });
+  const r = evaluate({ recordText, build, runs, runsMeta, runInfo, attestation, revDiff, compare, app: process.env.STAGE_GATE_APP ?? "", env, maxAgeHours: Number(process.env.MAX_AGE_HOURS || 24) });
   if (r.status === "proven") {
-    const rec = parseRecord(recordText);
-    console.log(`Database stage PROVEN by its attestation: staging=${rec.staging}, ${build.migrations.length} migrations, applied set ${rec.staging_applied_sha256}, attested by run ${rec.staging_attested_run_id}.`);
+    const rec = parseRecord(recordText, env);
+    console.log(`Database stage PROVEN by its attestation: ${env.key}=${rec.stage}, ${build.migrations.length} migrations, applied set ${rec.digest}, attested by run ${rec.run}.`);
     process.exit(0);
   }
   for (const x of r.reasons) console.log(`::error::${x}`);

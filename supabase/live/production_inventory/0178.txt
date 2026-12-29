@@ -1,0 +1,3300 @@
+client may run accept_club_invitation(text) authenticated
+client may run accept_coach_client_link(text) authenticated
+client may run accept_community_rules() authenticated
+client may run accept_ownership_transfer(uuid) authenticated
+client may run accept_photo_rules() authenticated
+client may run accept_reschedule(uuid) authenticated
+client may run add_booking_note(uuid,text,uuid) authenticated
+client may run add_club_staff(uuid,text) authenticated
+client may run add_lesson_participant(uuid,uuid,numeric) authenticated
+client may run add_town(text,text,text) authenticated
+client may run admin_account_by_email(text) authenticated
+client may run admin_account_deletions() authenticated
+client may run admin_approve_club(uuid,text) authenticated
+client may run admin_block_coach(uuid,text) authenticated
+client may run admin_blocks_received(uuid[]) authenticated
+client may run admin_booking_summary(uuid) authenticated
+client may run admin_club_application(uuid) authenticated
+client may run admin_club_applications(text) authenticated
+client may run admin_clubs_onboarding() authenticated
+client may run admin_coach_applications(text) authenticated
+client may run admin_decide_club_application(uuid,text,text,integer,text,uuid) authenticated
+client may run admin_decide_coach_application(uuid,text,text,integer) authenticated
+client may run admin_deletion_progress() authenticated
+client may run admin_deletion_worker() authenticated
+client may run admin_hide_lesson_message(uuid,text) authenticated
+client may run admin_hide_message(uuid) authenticated
+client may run admin_may_change_club() authenticated
+client may run admin_moderation_log(uuid,uuid) authenticated
+client may run admin_ownership_handovers() authenticated
+client may run admin_platform_fault(uuid,text) authenticated
+client may run admin_player_contact(uuid,text,text) authenticated
+client may run admin_record_deletion_request(uuid) authenticated
+client may run admin_reopen_report(uuid,text) authenticated
+client may run admin_report_clubs(uuid[]) authenticated
+client may run admin_report_messages(uuid) authenticated
+client may run admin_report_state(uuid[]) authenticated
+client may run admin_reports(text) authenticated
+client may run admin_resolve_ownership_handover(uuid,text,uuid,text) authenticated
+client may run admin_resolve_report(uuid,text,text) authenticated
+client may run admin_retry_notification(uuid) authenticated
+client may run admin_set_club_owner(uuid,uuid,text) authenticated
+client may run admin_set_club_owner_by_email(uuid,text,text) authenticated
+client may run admin_set_club_published(uuid,boolean,text) authenticated
+client may run admin_set_legal_hold(uuid,boolean,text) authenticated
+client may run admin_sport_usage() authenticated
+client may run admin_suspend(uuid,text) authenticated
+client may run admin_unblock_coach(uuid,text) authenticated
+client may run admin_unsuspend(uuid,text) authenticated
+client may run approve_ownership_transfer(uuid,boolean,text) authenticated
+client may run archive_coach_client(uuid,boolean) authenticated
+client may run areas() anon,authenticated
+client may run assert_club_editor(uuid) authenticated
+client may run assert_valid_court_slot(uuid,uuid,timestamp with time zone,timestamp with time zone) authenticated
+client may run block_player(uuid) authenticated
+client may run book_at_desk(uuid,timestamp with time zone,timestamp with time zone,uuid) authenticated
+client may run booking_confirmation_health() authenticated
+client may run booking_match(uuid) authenticated
+client may run booking_notes_list(uuid) authenticated
+client may run booking_quote(uuid,timestamp with time zone,timestamp with time zone) anon,authenticated
+client may run bookings_validate_slot() authenticated
+client may run cancel_account_deletion() authenticated
+client may run cancel_booking(uuid,boolean) authenticated
+client may run cancel_lesson(uuid,integer,text) authenticated
+client may run cancel_ownership_transfer(uuid) authenticated
+client may run cents(numeric) authenticated
+client may run claimable_clubs() authenticated
+client may run clear_notifications() authenticated
+client may run clear_old_report_text(integer) authenticated
+client may run close_cash_session(uuid,bigint,text) authenticated
+client may run close_club(uuid,timestamp with time zone,timestamp with time zone,text) authenticated
+client may run close_my_account(text) authenticated
+client may run club_access_log_list(uuid,integer,timestamp with time zone) authenticated
+client may run club_application_save(uuid,integer,jsonb) authenticated
+client may run club_application_submit(uuid,integer) authenticated
+client may run club_application_withdraw(uuid) authenticated
+client may run club_balances() authenticated
+client may run club_booking_attendance(uuid) authenticated
+client may run club_booking_contacts(uuid,uuid[]) authenticated
+client may run club_booking_ledger(uuid,integer,integer) authenticated
+client may run club_bookings_outside_hours_list(uuid) authenticated
+client may run club_cancel_after_arrival(uuid,text,uuid) authenticated
+client may run club_cancel_booking(uuid,boolean) authenticated
+client may run club_coach_requests(uuid) authenticated
+client may run club_common_duration(uuid) authenticated
+client may run club_courts_free_now(uuid) authenticated
+client may run club_customer_bookings(uuid,text,integer,integer) authenticated
+client may run club_customers(uuid,text,integer,integer) authenticated
+client may run club_date_exceptions(uuid) authenticated
+client may run club_day_order(date,sport,text,text,text) anon,authenticated
+client may run club_day_slots(date,sport,text,text,text) anon,authenticated
+client may run club_day_summary(date,sport,text,text,text,integer,integer,uuid) anon,authenticated
+client may run club_day_summary_for(date,sport,text,text,text,uuid[]) anon,authenticated
+client may run club_discovery(sport,text,text,text) anon,authenticated
+client may run club_find_bookings(uuid,text,integer,integer,date,date) authenticated
+client may run club_hours_on(uuid,date,date) anon,authenticated
+client may run club_hours_week(uuid) anon,authenticated
+client may run club_id_readable_by_me(uuid) anon,authenticated
+client may run club_id_visible_to_me(uuid) anon,authenticated
+client may run club_invitations_list(uuid) authenticated
+client may run club_money_day(uuid,date) authenticated
+client may run club_onboarding_status(uuid) authenticated
+client may run club_open_drawers(uuid) authenticated
+client may run club_overview(uuid,date) authenticated
+client may run club_owner_assignment_report() authenticated
+client may run club_ownership_preflight() authenticated
+client may run club_period_report(uuid,date,date) authenticated
+client may run club_period_totals(uuid,date,date) authenticated
+client may run club_rank_at_least(uuid,integer) authenticated
+client may run club_rank_may_change(uuid,integer) authenticated
+client may run club_readable_by_me(uuid,boolean) anon,authenticated
+client may run club_readiness(uuid) authenticated
+client may run club_recent_guests(uuid,text) authenticated
+client may run club_redact_text(uuid,text,text,uuid) authenticated
+client may run club_removal_requests(uuid) authenticated
+client may run club_remove_guest_details(uuid,uuid[],text,text,uuid) authenticated
+client may run club_remove_member(uuid,uuid) authenticated
+client may run club_retention_health() authenticated
+client may run club_set_hours(uuid,jsonb,jsonb,boolean,integer) authenticated
+client may run club_set_published(uuid,boolean,text) authenticated
+client may run club_set_role(uuid,uuid,text) authenticated
+client may run club_setup_admin(uuid,text) authenticated
+client may run club_setup_preview(uuid,integer) authenticated
+client may run club_slots(uuid,date,sport) anon,authenticated
+client may run club_sports(uuid) anon,authenticated
+client may run club_staff_close(uuid,date) authenticated
+client may run club_staff_close_check(uuid,date) authenticated
+client may run club_staff_list(uuid) authenticated
+client may run club_usage_report(uuid,date,date,uuid,text) authenticated
+client may run club_visible_to_me(uuid,boolean) authenticated
+client may run coach_availability(uuid,uuid,date,integer) authenticated
+client may run coach_card(uuid) authenticated
+client may run coach_client_is_me(uuid) authenticated
+client may run coach_client_link_code(uuid) authenticated
+client may run coach_free_times(uuid,uuid,date,integer) authenticated
+client may run coach_listed_at(uuid,uuid) authenticated
+client may run coach_public_profile(uuid) authenticated
+client may run coach_revenue(date,date) authenticated
+client may run coach_search(text,text,text,text,numeric,text) authenticated
+client may run coach_visible_to_me(uuid) authenticated
+client may run coaches_at_club(uuid) authenticated
+client may run coaches_directory(text,text) authenticated
+client may run complete_fee_refund(uuid,numeric,text,text) authenticated
+client may run confirm_age(boolean,text) authenticated
+client may run confirm_club_invitation(uuid,boolean) authenticated
+client may run confirm_push_token(uuid,text,text) authenticated
+client may run conversation_messages(uuid,bigint,bigint,integer) authenticated
+client may run create_club_invitation(uuid,text,text) authenticated
+client may run create_lesson(text,text,timestamp with time zone,integer,integer,uuid,text,uuid,uuid[],numeric,text) authenticated
+client may run credit_balance(uuid) authenticated
+client may run decide_coach_club(uuid,uuid,boolean) authenticated
+client may run decide_join(uuid,uuid,boolean) authenticated
+client may run decide_lesson_request(uuid,boolean,text,integer) authenticated
+client may run decline_reschedule(uuid) authenticated
+client may run delete_account_data(uuid,boolean) authenticated
+client may run delete_match_message(uuid) authenticated
+client may run delete_notification(uuid) authenticated
+client may run desk_booking(uuid) authenticated
+client may run desk_bookings(uuid,timestamp with time zone,timestamp with time zone,uuid) authenticated
+client may run desk_cancelled_bookings(uuid,timestamp with time zone,timestamp with time zone) authenticated
+client may run desk_day_version(uuid,timestamp with time zone,timestamp with time zone) authenticated
+client may run desk_marks(uuid,timestamp with time zone,timestamp with time zone) authenticated
+client may run desk_occupancy(uuid,timestamp with time zone,timestamp with time zone,uuid[]) authenticated
+client may run desk_payment_states(uuid[]) authenticated
+client may run desk_request_outcome(uuid,uuid) authenticated
+client may run desk_reschedule_proposals(uuid) authenticated
+client may run desk_walk_in_landed(uuid,timestamp with time zone,timestamp with time zone,text) authenticated
+client may run desk_withdraw_request(uuid,uuid) authenticated
+client may run dismiss_areas_question() authenticated
+client may run escalated_notices() authenticated
+client may run fee_refunds_due() authenticated
+client may run finish_account_deletion(uuid) authenticated
+client may run forget_push_device(uuid,text) anon,authenticated
+client may run hide_match(uuid,boolean) authenticated
+client may run hold_slot(uuid,uuid,timestamp with time zone,timestamp with time zone,uuid) authenticated
+client may run is_accepted_in_match(uuid) authenticated
+client may run is_admin() authenticated
+client may run is_in_match(uuid) authenticated
+client may run is_match_member(uuid) authenticated
+client may run is_photo_moderator() authenticated
+client may run is_staff_of(uuid) authenticated
+client may run join_match(uuid) authenticated
+client may run leave_lesson(uuid) authenticated
+client may run leave_match(uuid) authenticated
+client may run lesson_chat_messages(uuid,bigint,integer) authenticated
+client may run lesson_chat_read(uuid,bigint) authenticated
+client may run lesson_chat_send(uuid,text) authenticated
+client may run lesson_chat_unread() authenticated
+client may run lesson_is_mine(uuid) authenticated
+client may run lesson_photo_versions(uuid) authenticated
+client may run mark_arrived(uuid) authenticated
+client may run mark_conversation_read(uuid,bigint) authenticated
+client may run mark_messages_read(uuid) authenticated
+client may run mark_no_show(uuid) authenticated
+client may run mark_notices_read_for(uuid,uuid) authenticated
+client may run mark_notices_read_v(jsonb,text) authenticated
+client may run mark_notifications_read(uuid[]) authenticated
+client may run mark_refunded(uuid) authenticated
+client may run match_board(uuid,integer) authenticated
+client may run match_detail(uuid) authenticated
+client may run match_is_hidden(uuid) authenticated
+client may run match_message_notify() authenticated
+client may run match_messages_list(uuid,timestamp with time zone) authenticated
+client may run match_participants(uuid) authenticated
+client may run match_photo_versions(uuid) authenticated
+client may run media_orphans_list() authenticated
+client may run moderator_hide_player_photo(uuid,text) authenticated
+client may run moderator_photo_evidence(uuid) authenticated
+client may run moderator_photo_evidence_list(uuid) authenticated
+client may run move_booking(uuid,uuid,timestamp with time zone,timestamp with time zone) authenticated
+client may run move_booking_priced(uuid,uuid,timestamp with time zone,timestamp with time zone,numeric) authenticated
+client may run move_booking_priced(uuid,uuid,timestamp with time zone,timestamp with time zone,numeric,uuid,timestamp with time zone,timestamp with time zone) authenticated
+client may run my_account_deletion() authenticated
+client may run my_account_status() authenticated
+client may run my_active_hold() authenticated
+client may run my_age_status() authenticated
+client may run my_agenda() authenticated
+client may run my_blocked_players() authenticated
+client may run my_booking(uuid) authenticated
+client may run my_booking_by_token(uuid) authenticated
+client may run my_booking_money(uuid) authenticated
+client may run my_booking_payment(uuid) authenticated
+client may run my_bookings_money(uuid[]) authenticated
+client may run my_cash_session(uuid) authenticated
+client may run my_club_application(uuid) authenticated
+client may run my_club_applications() authenticated
+client may run my_clubs() authenticated
+client may run my_coach_application() authenticated
+client may run my_coach_id() authenticated
+client may run my_conversations(integer,timestamp with time zone,uuid) authenticated
+client may run my_favourite_clubs() authenticated
+client may run my_lesson_chats() authenticated
+client may run my_lesson_requests() authenticated
+client may run my_lessons(timestamp with time zone) authenticated
+client may run my_levels() authenticated
+client may run my_payment_state(uuid) authenticated
+client may run my_pending_photo() authenticated
+client may run my_photo() authenticated
+client may run my_photo_version() authenticated
+client may run my_playing_prefs() authenticated
+client may run my_postable_bookings() authenticated
+client may run my_recent_players() authenticated
+client may run my_reschedule_proposals() authenticated
+client may run my_rules_accepted() authenticated
+client may run open_cash_session(uuid,bigint) authenticated
+client may run open_matches(sport,text,timestamp with time zone,timestamp with time zone,text,text,integer) authenticated
+client may run owner_close_cash_session(uuid,bigint,text,text,uuid) authenticated
+client may run owner_money_entry(uuid,text,bigint,text,text,uuid,uuid) authenticated
+client may run payments_list(uuid,date) authenticated
+client may run payments_summary(date) authenticated
+client may run photo_review_image(uuid,integer) authenticated
+client may run photo_review_queue() authenticated
+client may run photo_rules_accepted() authenticated
+client may run player_names(uuid[]) authenticated
+client may run player_photo(uuid) authenticated
+client may run post_match(uuid,sport,timestamp with time zone,timestamp with time zone,integer,integer,integer,text,uuid,text,uuid) authenticated
+client may run price_rules_no_overlap() authenticated
+client may run propose_reschedule(uuid,uuid,timestamp with time zone,timestamp with time zone,numeric,uuid,timestamp with time zone,timestamp with time zone,integer,uuid) authenticated
+client may run protect_profile_roles() authenticated
+client may run push_health() authenticated
+client may run push_preferences() authenticated
+client may run push_preferences_all() authenticated
+client may run quote_move(uuid,uuid,timestamp with time zone,timestamp with time zone) authenticated
+client may run quote_price(uuid,timestamp with time zone,timestamp with time zone) anon,authenticated
+client may run quote_prices(jsonb) anon,authenticated
+client may run recently_authenticated(interval) authenticated
+client may run record_club_payout(uuid,numeric,text,text) authenticated
+client may run record_reception_payment(uuid,bigint,text,uuid,bigint,integer) authenticated
+client may run refunds_due() authenticated
+client may run register_late_arrival(uuid,uuid) authenticated
+client may run register_push_device(uuid,text,text,text,boolean,text) authenticated
+client may run reject_block_over_booking() authenticated
+client may run reject_booking_over_block() authenticated
+client may run release_held_deletion(uuid) authenticated
+client may run release_hold(uuid) authenticated
+client may run remove_club_staff(uuid,uuid) authenticated
+client may run remove_coach_offering(uuid) authenticated
+client may run remove_coach_qualification(uuid) authenticated
+client may run remove_lesson_participant(uuid,uuid) authenticated
+client may run remove_player(uuid,uuid) authenticated
+client may run remove_player_photo() authenticated
+client may run report_content(text,uuid,text,text) authenticated
+client may run request_account_deletion(text) authenticated
+client may run request_lesson(uuid,uuid,timestamp with time zone,uuid,text,uuid) authenticated
+client may run request_ownership_transfer(uuid,uuid,text) authenticated
+client may run reserve_quoted(uuid,timestamp with time zone,timestamp with time zone,uuid,jsonb) authenticated
+client may run resolve_court(uuid,uuid) authenticated
+client may run resolve_notice(bigint,text) authenticated
+client may run resolve_reconciliation_issue(uuid,text) authenticated
+client may run retry_notice_now(bigint) authenticated
+client may run revoke_club_invitation(uuid) authenticated
+client may run save_coach_client(uuid,text,text,text) authenticated
+client may run save_coach_offering(uuid,text,text,integer,numeric,integer) authenticated
+client may run save_coach_qualification(uuid,text,text,integer) authenticated
+client may run send_feedback(text,text,text) authenticated
+client may run set_club_base_prices(uuid,numeric,jsonb,boolean) authenticated
+client may run set_club_contact(uuid,text,text) authenticated
+client may run set_club_favourite(uuid,boolean) authenticated
+client may run set_club_hours(uuid,time without time zone,time without time zone,integer,integer,integer,integer,integer,integer) authenticated
+client may run set_club_location(uuid,text,uuid,numeric,numeric) authenticated
+client may run set_club_payment_mode(uuid,text) authenticated
+client may run set_club_venue(uuid,text,text,text,boolean,boolean,boolean,boolean,boolean,boolean,boolean) authenticated
+client may run set_coach_day(date,boolean,time without time zone,time without time zone) authenticated
+client may run set_coach_hours(jsonb) authenticated
+client may run set_last_area(text,text,uuid) authenticated
+client may run set_lesson_attendance(uuid,boolean) authenticated
+client may run set_lesson_payment(uuid,numeric,text) authenticated
+client may run set_match_status(uuid,match_status) authenticated
+client may run set_player_level(sport,integer) authenticated
+client may run set_playing_areas(jsonb) authenticated
+client may run set_push_preferences(boolean,boolean,boolean) authenticated
+client may run set_push_preferences(boolean,boolean,boolean,boolean) authenticated
+client may run shorten_booking(uuid,timestamp with time zone,timestamp with time zone,numeric,timestamp with time zone,timestamp with time zone,uuid) authenticated
+client may run staff_block(uuid,uuid,timestamp with time zone,timestamp with time zone,text) authenticated
+client may run staff_block_series(uuid,uuid[],integer,text,text,date,date,text,boolean) authenticated
+client may run staff_book(uuid,uuid,timestamp with time zone,timestamp with time zone,text,text) authenticated
+client may run staff_book_req(uuid,uuid,timestamp with time zone,timestamp with time zone,text,text,uuid) authenticated
+client may run staff_end_block_series(uuid,date) authenticated
+client may run start_payment_attempt(uuid,uuid) authenticated
+client may run submit_coach_application(uuid,integer,jsonb) authenticated
+client may run sync_match_with_booking() authenticated
+client may run unblock_player(uuid) authenticated
+client may run undo_arrived(uuid) authenticated
+client may run undo_no_show(uuid) authenticated
+client may run unread_notice_count() authenticated
+client may run unread_notice_counts() authenticated
+client may run update_club_settings(uuid,time without time zone,time without time zone,integer,integer,integer,integer,integer,integer,text,uuid,numeric,numeric) authenticated
+client may run update_lesson(uuid,integer,timestamp with time zone,integer,integer,uuid,text,uuid,text) authenticated
+client may run update_match(uuid,integer,integer,integer,text,text) authenticated
+client may run void_reception_payment(bigint,text,uuid) authenticated
+client may run withdraw_booking_note(bigint) authenticated
+client may run withdraw_coach_application(uuid,integer) authenticated
+client may run withdraw_lesson_request(uuid) authenticated
+client may run withdraw_reschedule(uuid) authenticated
+client table right account_deletions authenticated SELECT
+client table right app_settings authenticated SELECT
+client table right availability_exceptions authenticated DELETE
+client table right availability_exceptions authenticated INSERT
+client table right availability_exceptions authenticated SELECT
+client table right availability_exceptions authenticated UPDATE
+client table right availability_rules authenticated DELETE
+client table right availability_rules authenticated INSERT
+client table right availability_rules authenticated SELECT
+client table right availability_rules authenticated UPDATE
+client table right block_series authenticated SELECT
+client table right blocks authenticated DELETE
+client table right blocks authenticated SELECT
+client table right bookings authenticated DELETE
+client table right bookings authenticated SELECT
+client table right club_countries authenticated SELECT
+client table right club_favourites authenticated SELECT
+client table right club_payouts authenticated SELECT
+client table right club_staff authenticated DELETE
+client table right club_staff authenticated INSERT
+client table right club_staff authenticated SELECT
+client table right club_staff authenticated UPDATE
+client table right clubs anon SELECT
+client table right clubs authenticated DELETE
+client table right clubs authenticated INSERT
+client table right clubs authenticated SELECT
+client table right clubs authenticated UPDATE
+client table right coach_applications authenticated SELECT
+client table right coach_clients authenticated SELECT
+client table right coach_clubs authenticated DELETE
+client table right coach_clubs authenticated INSERT
+client table right coach_clubs authenticated SELECT
+client table right coach_offerings authenticated SELECT
+client table right coach_qualifications authenticated SELECT
+client table right coaches authenticated DELETE
+client table right coaches authenticated INSERT
+client table right coaches authenticated SELECT
+client table right coaches authenticated UPDATE
+client table right courts anon SELECT
+client table right courts authenticated DELETE
+client table right courts authenticated INSERT
+client table right courts authenticated SELECT
+client table right courts authenticated UPDATE
+client table right credit_packs authenticated DELETE
+client table right credit_packs authenticated INSERT
+client table right credit_packs authenticated SELECT
+client table right credit_packs authenticated UPDATE
+client table right credit_transactions authenticated INSERT
+client table right credit_transactions authenticated SELECT
+client table right districts anon SELECT
+client table right districts authenticated DELETE
+client table right districts authenticated INSERT
+client table right districts authenticated SELECT
+client table right districts authenticated UPDATE
+client table right fee_charges authenticated SELECT
+client table right governorates anon SELECT
+client table right governorates authenticated DELETE
+client table right governorates authenticated INSERT
+client table right governorates authenticated SELECT
+client table right governorates authenticated UPDATE
+client table right lesson_participants authenticated SELECT
+client table right lessons authenticated SELECT
+client table right match_hidden authenticated SELECT
+client table right match_messages authenticated INSERT
+client table right match_messages authenticated SELECT
+client table right match_players authenticated SELECT
+client table right matches authenticated SELECT
+client table right media_orphans authenticated SELECT
+client table right notifications authenticated SELECT
+client table right occupancy authenticated DELETE
+client table right occupancy authenticated INSERT
+client table right occupancy authenticated SELECT
+client table right occupancy authenticated UPDATE
+client table right payment_attempts authenticated SELECT
+client table right payment_reconciliation_issues authenticated SELECT
+client table right payments authenticated SELECT
+client table right player_areas authenticated SELECT
+client table right player_blocks authenticated SELECT
+client table right player_levels authenticated SELECT
+client table right player_prefs authenticated SELECT
+client table right price_rules anon SELECT
+client table right price_rules authenticated DELETE
+client table right price_rules authenticated INSERT
+client table right price_rules authenticated SELECT
+client table right price_rules authenticated UPDATE
+client table right profiles authenticated SELECT
+client table right profiles authenticated UPDATE
+client table right public_occupancy anon SELECT
+client table right public_occupancy authenticated DELETE
+client table right public_occupancy authenticated INSERT
+client table right public_occupancy authenticated SELECT
+client table right public_occupancy authenticated UPDATE
+client table right sports anon SELECT
+client table right sports authenticated DELETE
+client table right sports authenticated INSERT
+client table right sports authenticated SELECT
+client table right sports authenticated UPDATE
+client table right towns authenticated DELETE
+client table right towns authenticated INSERT
+client table right towns authenticated UPDATE
+column account_deletions.alerted_at timestamp with time zone
+column account_deletions.attempts integer not null
+column account_deletions.banned_at timestamp with time zone
+column account_deletions.cancellations_at timestamp with time zone
+column account_deletions.cancelled_at timestamp with time zone
+column account_deletions.closing_at timestamp with time zone
+column account_deletions.data_removed_at timestamp with time zone
+column account_deletions.done_at timestamp with time zone
+column account_deletions.held_reason text
+column account_deletions.id uuid not null
+column account_deletions.last_error text
+column account_deletions.lease_token uuid
+column account_deletions.lease_until timestamp with time zone
+column account_deletions.next_attempt_at timestamp with time zone
+column account_deletions.processed_by uuid
+column account_deletions.requested_at timestamp with time zone not null
+column account_deletions.requested_via text not null
+column account_deletions.status text not null
+column account_deletions.subject_id uuid not null
+column account_deletions.summary jsonb
+column account_suspensions.profile_id uuid not null
+column account_suspensions.reason text not null
+column account_suspensions.suspended_at timestamp with time zone not null
+column account_suspensions.suspended_by uuid
+column admin_notifications.application_id uuid
+column admin_notifications.attempts integer not null
+column admin_notifications.coach_application_id uuid
+column admin_notifications.created_at timestamp with time zone not null
+column admin_notifications.dedupe_key text not null
+column admin_notifications.id uuid not null
+column admin_notifications.kind text not null
+column admin_notifications.last_error text
+column admin_notifications.lease_token uuid
+column admin_notifications.lease_until timestamp with time zone
+column admin_notifications.next_attempt_at timestamp with time zone not null
+column admin_notifications.sent_at timestamp with time zone
+column admin_notifications.snapshot jsonb
+column admin_notifications.status text not null
+column admin_support_access.action text not null
+column admin_support_access.admin_id uuid not null
+column admin_support_access.at timestamp with time zone not null
+column admin_support_access.booking_id uuid
+column admin_support_access.club_id uuid
+column admin_support_access.id bigint not null
+column admin_support_access.purpose text
+column admin_support_access.reason text
+column admin_support_access.subject_id uuid
+column app_settings.key text not null
+column app_settings.value text not null
+column apple_tokens.apple_sub text not null
+column apple_tokens.attempts integer not null
+column apple_tokens.ciphertext bytea not null
+column apple_tokens.created_at timestamp with time zone not null
+column apple_tokens.id uuid not null
+column apple_tokens.key_id text not null
+column apple_tokens.last_error text
+column apple_tokens.lease_until timestamp with time zone
+column apple_tokens.next_attempt_at timestamp with time zone
+column apple_tokens.nonce bytea not null
+column apple_tokens.profile_id uuid not null
+column apple_tokens.revoke_after timestamp with time zone
+column apple_tokens.revoke_deadline timestamp with time zone
+column availability_exceptions.available boolean not null
+column availability_exceptions.club_id uuid
+column availability_exceptions.coach_id uuid not null
+column availability_exceptions.date date not null
+column availability_exceptions.end_time time without time zone
+column availability_exceptions.id uuid not null
+column availability_exceptions.start_time time without time zone
+column availability_rules.club_id uuid
+column availability_rules.coach_id uuid not null
+column availability_rules.end_time time without time zone not null
+column availability_rules.id uuid not null
+column availability_rules.start_time time without time zone not null
+column availability_rules.weekday integer not null
+column block_series.club_id uuid not null
+column block_series.court_ids uuid[] not null
+column block_series.created_at timestamp with time zone not null
+column block_series.created_by uuid not null
+column block_series.end_min integer not null
+column block_series.ended_from date
+column block_series.from_date date not null
+column block_series.id uuid not null
+column block_series.isodow smallint not null
+column block_series.reason text not null
+column block_series.start_min integer not null
+column block_series.until_date date not null
+column blocked_terms.lang text
+column blocked_terms.term text not null
+column blocks.club_id uuid not null
+column blocks.court_id uuid not null
+column blocks.created_at timestamp with time zone not null
+column blocks.created_by uuid
+column blocks.end_at timestamp with time zone not null
+column blocks.id uuid not null
+column blocks.period tstzrange
+column blocks.reason text
+column blocks.series_id uuid
+column blocks.start_at timestamp with time zone not null
+column booking_changes.at timestamp with time zone not null
+column booking_changes.booking_id uuid not null
+column booking_changes.by_profile uuid not null
+column booking_changes.club_id uuid not null
+column booking_changes.id bigint not null
+column booking_changes.kind text not null
+column booking_changes.money_after jsonb not null
+column booking_changes.money_before jsonb not null
+column booking_changes.new_end timestamp with time zone not null
+column booking_changes.new_price numeric not null
+column booking_changes.new_start timestamp with time zone not null
+column booking_changes.old_end timestamp with time zone not null
+column booking_changes.old_price numeric not null
+column booking_changes.old_start timestamp with time zone not null
+column booking_changes.request_id uuid not null
+column booking_confirmations.booking_id uuid not null
+column booking_confirmations.created_at timestamp with time zone not null
+column booking_confirmations.via text not null
+column booking_desk_events.at timestamp with time zone not null
+column booking_desk_events.booking_id uuid not null
+column booking_desk_events.by_profile uuid not null
+column booking_desk_events.club_id uuid not null
+column booking_desk_events.id bigint not null
+column booking_desk_events.kind text not null
+column booking_desk_events.late_minutes integer not null
+column booking_desk_events.money jsonb not null
+column booking_desk_events.reason text
+column booking_desk_events.request_id uuid not null
+column booking_notes.body text
+column booking_notes.booking_id uuid not null
+column booking_notes.club_id uuid not null
+column booking_notes.created_at timestamp with time zone not null
+column booking_notes.created_by uuid not null
+column booking_notes.id bigint not null
+column booking_notes.length integer not null
+column booking_notes.purged_at timestamp with time zone
+column booking_notes.request_id uuid not null
+column booking_notes.withdrawn_at timestamp with time zone
+column booking_notes.withdrawn_by uuid
+column booking_proposals.booking_id uuid not null
+column booking_proposals.club_id uuid not null
+column booking_proposals.court_id uuid not null
+column booking_proposals.decided_at timestamp with time zone
+column booking_proposals.decided_by uuid
+column booking_proposals.end_at timestamp with time zone not null
+column booking_proposals.expires_at timestamp with time zone not null
+column booking_proposals.failure text
+column booking_proposals.id uuid not null
+column booking_proposals.player_id uuid not null
+column booking_proposals.price numeric not null
+column booking_proposals.proposed_at timestamp with time zone not null
+column booking_proposals.proposed_by uuid not null
+column booking_proposals.request_id uuid not null
+column booking_proposals.seen_court uuid not null
+column booking_proposals.seen_end timestamp with time zone not null
+column booking_proposals.seen_price numeric not null
+column booking_proposals.seen_start timestamp with time zone not null
+column booking_proposals.start_at timestamp with time zone not null
+column booking_proposals.status text not null
+column bookings.arrived_at timestamp with time zone
+column bookings.arrived_by uuid
+column bookings.cancel_cutoff_hours integer
+column bookings.cancel_cutoff_source text
+column bookings.cancel_owes boolean
+column bookings.cancelled_at timestamp with time zone
+column bookings.cancelled_cause text
+column bookings.client_token uuid
+column bookings.club_id uuid not null
+column bookings.coach_id uuid
+column bookings.court_id uuid
+column bookings.created_at timestamp with time zone not null
+column bookings.created_by uuid
+column bookings.credit_tx_id uuid
+column bookings.currency text not null
+column bookings.customer_removed_at timestamp with time zone
+column bookings.end_at timestamp with time zone not null
+column bookings.fee_usd numeric(6,2)
+column bookings.guest_name text
+column bookings.guest_phone text
+column bookings.hold_expires_at timestamp with time zone
+column bookings.id uuid not null
+column bookings.no_show_at timestamp with time zone
+column bookings.no_show_by uuid
+column bookings.period tstzrange
+column bookings.player_id uuid
+column bookings.price_usd numeric(8,2)
+column bookings.source booking_source not null
+column bookings.start_at timestamp with time zone not null
+column bookings.status booking_status not null
+column cash_sessions.close_kind text
+column cash_sessions.close_reason text
+column cash_sessions.close_request uuid
+column cash_sessions.closed_at timestamp with time zone
+column cash_sessions.closed_by uuid
+column cash_sessions.club_id uuid not null
+column cash_sessions.counted_cents bigint
+column cash_sessions.difference_note text
+column cash_sessions.expected_cents bigint
+column cash_sessions.float_cents bigint not null
+column cash_sessions.id uuid not null
+column cash_sessions.opened_at timestamp with time zone not null
+column cash_sessions.opened_by uuid not null
+column club_access_log.action text not null
+column club_access_log.actor uuid
+column club_access_log.actor_rank text not null
+column club_access_log.at timestamp with time zone not null
+column club_access_log.club_id uuid not null
+column club_access_log.id bigint not null
+column club_access_log.origin text not null
+column club_access_log.reason text
+column club_access_log.ref uuid
+column club_access_log.request_id uuid
+column club_access_log.role_after text
+column club_access_log.role_before text
+column club_access_log.subject uuid
+column club_application_events.action text not null
+column club_application_events.actor uuid
+column club_application_events.actor_kind text not null
+column club_application_events.application_id uuid not null
+column club_application_events.at timestamp with time zone not null
+column club_application_events.id bigint not null
+column club_application_events.reason text
+column club_application_events.revision integer
+column club_applications.address text
+column club_applications.applicant uuid not null
+column club_applications.applicant_name text
+column club_applications.applicant_phone text
+column club_applications.club_id uuid
+column club_applications.club_name text
+column club_applications.country text not null
+column club_applications.created_at timestamp with time zone not null
+column club_applications.decided_at timestamp with time zone
+column club_applications.decided_by uuid
+column club_applications.decision_reason text
+column club_applications.declaration_at timestamp with time zone
+column club_applications.declaration_version text
+column club_applications.description text
+column club_applications.email text
+column club_applications.erased_at timestamp with time zone
+column club_applications.evidence text
+column club_applications.id uuid not null
+column club_applications.kind text not null
+column club_applications.lat numeric(9,6)
+column club_applications.lng numeric(9,6)
+column club_applications.name_key text
+column club_applications.phone text
+column club_applications.relationship text
+column club_applications.request_id uuid
+column club_applications.revision integer not null
+column club_applications.social text
+column club_applications.sports text[] not null
+column club_applications.status text not null
+column club_applications.submitted_at timestamp with time zone
+column club_applications.target_club uuid
+column club_applications.town_id uuid
+column club_applications.updated_at timestamp with time zone not null
+column club_applications.verification_code text not null
+column club_applications.verification_method text
+column club_applications.verified_by_method text
+column club_applications.website text
+column club_countries.code text not null
+column club_countries.enabled boolean not null
+column club_countries.max_lat numeric(9,6) not null
+column club_countries.max_lng numeric(9,6) not null
+column club_countries.min_lat numeric(9,6) not null
+column club_countries.min_lng numeric(9,6) not null
+column club_countries.name text not null
+column club_countries.phone_prefix text not null
+column club_countries.timezone text not null
+column club_date_hours.close_min integer
+column club_date_hours.club_id uuid not null
+column club_date_hours.created_at timestamp with time zone not null
+column club_date_hours.created_by uuid
+column club_date_hours.note text
+column club_date_hours.on_date date not null
+column club_date_hours.open_min integer
+column club_favourites.club_id uuid not null
+column club_favourites.created_at timestamp with time zone not null
+column club_favourites.profile_id uuid not null
+column club_invitations.accepted_at timestamp with time zone
+column club_invitations.accepted_by uuid
+column club_invitations.club_id uuid not null
+column club_invitations.confirmed_at timestamp with time zone
+column club_invitations.confirmed_by uuid
+column club_invitations.created_at timestamp with time zone not null
+column club_invitations.created_by uuid not null
+column club_invitations.expires_at timestamp with time zone not null
+column club_invitations.id uuid not null
+column club_invitations.note text
+column club_invitations.revoked_at timestamp with time zone
+column club_invitations.role text not null
+column club_invitations.token_hash bytea not null
+column club_ledger.amount_cents bigint not null
+column club_ledger.booking_id uuid
+column club_ledger.club_id uuid not null
+column club_ledger.currency text not null
+column club_ledger.id bigint not null
+column club_ledger.kind text not null
+column club_ledger.method text
+column club_ledger.reason text
+column club_ledger.recorded_at timestamp with time zone not null
+column club_ledger.recorded_by uuid not null
+column club_ledger.request_id uuid not null
+column club_ledger.session_id uuid
+column club_ledger.voids_id bigint
+column club_media.caption text
+column club_media.club_id uuid not null
+column club_media.created_at timestamp with time zone not null
+column club_media.created_by uuid
+column club_media.external_url text
+column club_media.height integer
+column club_media.id uuid not null
+column club_media.kind text not null
+column club_media.path text
+column club_media.sort integer not null
+column club_media.width integer
+column club_ownership_handovers.club_id uuid not null
+column club_ownership_handovers.created_at timestamp with time zone not null
+column club_ownership_handovers.deletion_id uuid not null
+column club_ownership_handovers.from_profile uuid not null
+column club_ownership_handovers.id uuid not null
+column club_ownership_handovers.new_owner uuid
+column club_ownership_handovers.reason text
+column club_ownership_handovers.resolved_at timestamp with time zone
+column club_ownership_handovers.resolved_by uuid
+column club_ownership_handovers.status text not null
+column club_ownership_transfers.accepted_at timestamp with time zone
+column club_ownership_transfers.club_id uuid not null
+column club_ownership_transfers.decided_at timestamp with time zone
+column club_ownership_transfers.decided_by uuid
+column club_ownership_transfers.expires_at timestamp with time zone not null
+column club_ownership_transfers.from_owner uuid not null
+column club_ownership_transfers.id uuid not null
+column club_ownership_transfers.keep_previous_as text not null
+column club_ownership_transfers.reason text
+column club_ownership_transfers.requested_at timestamp with time zone not null
+column club_ownership_transfers.status text not null
+column club_ownership_transfers.to_profile uuid not null
+column club_payouts.amount_usd numeric(10,2) not null
+column club_payouts.club_id uuid not null
+column club_payouts.created_at timestamp with time zone not null
+column club_payouts.created_by uuid
+column club_payouts.id uuid not null
+column club_payouts.method text
+column club_payouts.note text
+column club_payouts.paid_at date not null
+column club_payouts.reference text
+column club_retention_runs.id boolean not null
+column club_retention_runs.last_counts jsonb
+column club_retention_runs.last_error text
+column club_retention_runs.last_ok_at timestamp with time zone
+column club_retention_runs.last_run_at timestamp with time zone
+column club_staff.club_id uuid not null
+column club_staff.created_at timestamp with time zone not null
+column club_staff.created_by uuid
+column club_staff.invitation_id uuid
+column club_staff.profile_id uuid not null
+column club_staff.role text not null
+column club_weekly_hours.close_min integer not null
+column club_weekly_hours.club_id uuid not null
+column club_weekly_hours.isodow smallint not null
+column club_weekly_hours.open_min integer not null
+column clubs.active boolean not null
+column clubs.address text
+column clubs.approval_reason text
+column clubs.approved_at timestamp with time zone
+column clubs.approved_by uuid
+column clubs.arrival_notes text
+column clubs.booking_window_days integer not null
+column clubs.cancel_cutoff_hours integer not null
+column clubs.close_time time without time zone not null
+column clubs.contact_email text
+column clubs.contact_phone text
+column clubs.country text not null
+column clubs.cover_url text
+column clubs.created_at timestamp with time zone not null
+column clubs.description text
+column clubs.facilities_confirmed_at timestamp with time zone
+column clubs.first_published_at timestamp with time zone
+column clubs.fixture_generation text
+column clubs.fixture_retired_at timestamp with time zone
+column clubs.has_cafe boolean
+column clubs.has_changing_rooms boolean
+column clubs.has_drinking_water boolean
+column clubs.has_equipment_rental boolean
+column clubs.has_floodlights boolean
+column clubs.has_parking boolean
+column clubs.has_showers boolean
+column clubs.hold_minutes integer not null
+column clubs.id uuid not null
+column clubs.in_service_before_090 boolean not null
+column clubs.is_demo boolean not null
+column clubs.lat numeric(9,6)
+column clubs.lng numeric(9,6)
+column clubs.location_url text
+column clubs.max_booking_minutes integer not null
+column clubs.max_upcoming_bookings integer not null
+column clubs.min_booking_minutes integer not null
+column clubs.name text not null
+column clubs.open_time time without time zone not null
+column clubs.payment_mode text not null
+column clubs.service_fee_usd numeric not null
+column clubs.slot_minutes integer not null
+column clubs.slug text not null
+column clubs.timezone text not null
+column clubs.town_id uuid
+column clubs.unpublished_at timestamp with time zone
+column clubs.unpublished_reason text
+column coach_applications.applicant uuid not null
+column coach_applications.created_at timestamp with time zone not null
+column coach_applications.data jsonb not null
+column coach_applications.decided_at timestamp with time zone
+column coach_applications.decided_by uuid
+column coach_applications.id uuid not null
+column coach_applications.reason text
+column coach_applications.revision integer not null
+column coach_applications.status text not null
+column coach_applications.submitted_at timestamp with time zone not null
+column coach_applications.updated_at timestamp with time zone not null
+column coach_clients.archived_at timestamp with time zone
+column coach_clients.coach_id uuid not null
+column coach_clients.created_at timestamp with time zone not null
+column coach_clients.id uuid not null
+column coach_clients.link_code text
+column coach_clients.link_expires_at timestamp with time zone
+column coach_clients.name text not null
+column coach_clients.notes text
+column coach_clients.phone text
+column coach_clients.profile_id uuid
+column coach_clubs.club_id uuid not null
+column coach_clubs.coach_id uuid not null
+column coach_clubs.decided_at timestamp with time zone
+column coach_clubs.decided_by uuid
+column coach_clubs.requested_at timestamp with time zone not null
+column coach_clubs.status text not null
+column coach_link_attempts.at timestamp with time zone not null
+column coach_link_attempts.profile_id uuid not null
+column coach_offerings.active boolean not null
+column coach_offerings.capacity integer not null
+column coach_offerings.coach_id uuid not null
+column coach_offerings.created_at timestamp with time zone not null
+column coach_offerings.id uuid not null
+column coach_offerings.kind text not null
+column coach_offerings.minutes integer not null
+column coach_offerings.price_usd numeric(8,2) not null
+column coach_offerings.sport sport not null
+column coach_qualifications.coach_id uuid not null
+column coach_qualifications.created_at timestamp with time zone not null
+column coach_qualifications.id uuid not null
+column coach_qualifications.issuer text
+column coach_qualifications.title text not null
+column coach_qualifications.year integer
+column coaches.active boolean not null
+column coaches.bio text
+column coaches.block_reason text
+column coaches.blocked_at timestamp with time zone
+column coaches.blocked_by uuid
+column coaches.created_at timestamp with time zone not null
+column coaches.id uuid not null
+column coaches.independent_at timestamp with time zone
+column coaches.levels player_level[] not null
+column coaches.price_usd numeric(8,2) not null
+column coaches.profile_id uuid not null
+column coaches.sports sport[] not null
+column coaches.town_id uuid
+column coaches.whatsapp text
+column confirmation_baseline.booking_id uuid not null
+column confirmation_missed.booking_id uuid not null
+column confirmation_missed.noted_at timestamp with time zone not null
+column confirmation_missed.reason text not null
+column confirmation_recovery_backoff.attempts integer not null
+column confirmation_recovery_backoff.booking_id uuid not null
+column confirmation_recovery_backoff.next_at timestamp with time zone not null
+column conversation_heads.last_seq bigint not null
+column conversation_heads.match_id uuid not null
+column conversation_reads.match_id uuid not null
+column conversation_reads.profile_id uuid not null
+column conversation_reads.read_seq bigint not null
+column conversation_reads.updated_at timestamp with time zone not null
+column courts.active boolean not null
+column courts.club_id uuid not null
+column courts.id uuid not null
+column courts.name text not null
+column courts.sort integer not null
+column courts.sport sport not null
+column courts.surface text
+column credit_packs.active boolean not null
+column credit_packs.credits integer not null
+column credit_packs.id uuid not null
+column credit_packs.name text not null
+column credit_packs.price_usd numeric(8,2) not null
+column credit_packs.sort integer not null
+column credit_transactions.booking_id uuid
+column credit_transactions.created_at timestamp with time zone not null
+column credit_transactions.created_by uuid
+column credit_transactions.delta integer not null
+column credit_transactions.id uuid not null
+column credit_transactions.kind credit_kind not null
+column credit_transactions.note text
+column credit_transactions.pack_id uuid
+column credit_transactions.payment_ref text
+column credit_transactions.profile_id uuid
+column customer_removal_requests.booking_ids uuid[] not null
+column customer_removal_requests.club_id uuid not null
+column customer_removal_requests.id bigint not null
+column customer_removal_requests.identity_check text not null
+column customer_removal_requests.ledger_reasons_erased integer not null
+column customer_removal_requests.notes_erased integer not null
+column customer_removal_requests.processed_at timestamp with time zone not null
+column customer_removal_requests.processed_by uuid not null
+column customer_removal_requests.processed_by_rank text not null
+column customer_removal_requests.reason_code text not null
+column customer_removal_requests.reference text not null
+column customer_removal_requests.request_id uuid not null
+column deletion_worker.id boolean not null
+column deletion_worker.last_counts jsonb
+column deletion_worker.last_run_at timestamp with time zone
+column districts.code text not null
+column districts.governorate_code text not null
+column districts.name_ar text not null
+column districts.name_en text not null
+column districts.sort_order integer not null
+column fee_charges.amount numeric(8,2) not null
+column fee_charges.attempt_id uuid
+column fee_charges.club_cancel_at timestamp with time zone
+column fee_charges.club_cancel_by uuid
+column fee_charges.club_id uuid
+column fee_charges.collected boolean not null
+column fee_charges.currency text not null
+column fee_charges.disposition text not null
+column fee_charges.id uuid not null
+column fee_charges.payment_id uuid
+column fee_charges.provider text not null
+column fee_charges.provider_ref text not null
+column fee_charges.reason text
+column fee_charges.received_at timestamp with time zone not null
+column fee_charges.refund_amount numeric(8,2)
+column fee_charges.refund_due_at timestamp with time zone
+column fee_charges.refund_method text
+column fee_charges.refund_reference text
+column fee_charges.refunded_at timestamp with time zone
+column fee_charges.refunded_by uuid
+column governorates.code text not null
+column governorates.legacy_parent text
+column governorates.name_ar text not null
+column governorates.name_en text not null
+column governorates.sort_order integer not null
+column lesson_chat_reads.last_seq bigint not null
+column lesson_chat_reads.lesson_id uuid not null
+column lesson_chat_reads.profile_id uuid not null
+column lesson_messages.author uuid
+column lesson_messages.body text not null
+column lesson_messages.created_at timestamp with time zone not null
+column lesson_messages.hidden_at timestamp with time zone
+column lesson_messages.hidden_by uuid
+column lesson_messages.id uuid not null
+column lesson_messages.lesson_id uuid not null
+column lesson_messages.seq bigint not null
+column lesson_participants.attended boolean
+column lesson_participants.client_id uuid
+column lesson_participants.created_at timestamp with time zone not null
+column lesson_participants.id uuid not null
+column lesson_participants.lesson_id uuid not null
+column lesson_participants.paid_at timestamp with time zone
+column lesson_participants.paid_method text
+column lesson_participants.paid_usd numeric(8,2) not null
+column lesson_participants.player_during tstzrange
+column lesson_participants.player_id uuid
+column lesson_participants.price_usd numeric(8,2) not null
+column lesson_participants.rev integer not null
+column lesson_participants.status text not null
+column lesson_requests.coach_id uuid not null
+column lesson_requests.created_at timestamp with time zone not null
+column lesson_requests.decided_at timestamp with time zone
+column lesson_requests.decline_reason text
+column lesson_requests.during tstzrange not null
+column lesson_requests.expires_at timestamp with time zone not null
+column lesson_requests.id uuid not null
+column lesson_requests.lesson_id uuid
+column lesson_requests.minutes integer not null
+column lesson_requests.note text
+column lesson_requests.offering_id uuid
+column lesson_requests.place_club_id uuid
+column lesson_requests.player_id uuid not null
+column lesson_requests.price_usd numeric(10,2) not null
+column lesson_requests.rev integer not null
+column lesson_requests.sport text not null
+column lesson_requests.status text not null
+column lesson_requests.token uuid not null
+column lessons.booking_id uuid
+column lessons.cancel_reason text
+column lessons.cancelled_at timestamp with time zone
+column lessons.capacity integer not null
+column lessons.coach_id uuid
+column lessons.created_at timestamp with time zone not null
+column lessons.during tstzrange not null
+column lessons.id uuid not null
+column lessons.kind text not null
+column lessons.note text
+column lessons.place_club_id uuid
+column lessons.place_text text
+column lessons.rev integer not null
+column lessons.source text not null
+column lessons.sport sport not null
+column lessons.status text not null
+column lessons.updated_at timestamp with time zone not null
+column match_hidden.hidden_at timestamp with time zone not null
+column match_hidden.match_id uuid not null
+column match_hidden.profile_id uuid not null
+column match_messages.body text not null
+column match_messages.created_at timestamp with time zone not null
+column match_messages.deleted_at timestamp with time zone
+column match_messages.id uuid not null
+column match_messages.match_id uuid not null
+column match_messages.profile_id uuid not null
+column match_messages.seq bigint not null
+column match_players.decided_at timestamp with time zone
+column match_players.joined_at timestamp with time zone not null
+column match_players.match_id uuid not null
+column match_players.profile_id uuid not null
+column match_players.status text not null
+column matches.booking_id uuid
+column matches.client_token uuid
+column matches.closed_at timestamp with time zone
+column matches.closed_reason text
+column matches.club_id uuid
+column matches.court_lost_at timestamp with time zone
+column matches.created_at timestamp with time zone not null
+column matches.end_at timestamp with time zone
+column matches.id uuid not null
+column matches.join_mode text not null
+column matches.level player_level
+column matches.level_max integer
+column matches.level_min integer
+column matches.note text
+column matches.organizer_id uuid
+column matches.players_needed integer not null
+column matches.sport sport not null
+column matches.start_at timestamp with time zone not null
+column matches.status match_status not null
+column media_orphans.certain boolean not null
+column media_orphans.cleared_at timestamp with time zone
+column media_orphans.club_id uuid
+column media_orphans.id uuid not null
+column media_orphans.noticed_at timestamp with time zone not null
+column media_orphans.path text not null
+column media_orphans.reason text
+column moderation_log.action text not null
+column moderation_log.admin_id uuid
+column moderation_log.at timestamp with time zone not null
+column moderation_log.id uuid not null
+column moderation_log.message_id uuid
+column moderation_log.note text
+column moderation_log.profile_id uuid
+column moderation_log.report_id uuid
+column notice_admin_actions.action text not null
+column notice_admin_actions.admin_id uuid not null
+column notice_admin_actions.affected integer not null
+column notice_admin_actions.at timestamp with time zone not null
+column notice_admin_actions.id bigint not null
+column notice_admin_actions.outbox_id bigint
+column notice_admin_actions.reason text
+column notice_failures.at timestamp with time zone not null
+column notice_failures.id bigint not null
+column notice_failures.kind text
+column notice_failures.source text not null
+column notice_failures.sqlstate text not null
+column notice_outbox.actor_id uuid
+column notice_outbox.alerted_at timestamp with time zone
+column notice_outbox.attempts integer not null
+column notice_outbox.body text
+column notice_outbox.booking_id uuid
+column notice_outbox.created_at timestamp with time zone not null
+column notice_outbox.done_at timestamp with time zone
+column notice_outbox.escalated_at timestamp with time zone
+column notice_outbox.id bigint not null
+column notice_outbox.kind text not null
+column notice_outbox.last_sqlstate text
+column notice_outbox.match_id uuid
+column notice_outbox.next_attempt_at timestamp with time zone not null
+column notice_outbox.profile_id uuid not null
+column notice_outbox.resolution text
+column notice_outbox.resolved_by uuid
+column notice_outbox.source text not null
+column notice_outbox.status text not null
+column notice_outbox.text_free boolean not null
+column notice_outbox.tx bigint not null
+column notice_read_audit.id bigint not null
+column notice_read_audit.notice_id uuid not null
+column notice_read_audit.profile_id uuid not null
+column notice_read_audit.read_at timestamp with time zone not null
+column notice_read_audit.session_id uuid
+column notice_read_audit.via text not null
+column notifications.actor_id uuid
+column notifications.application_id uuid
+column notifications.body text not null
+column notifications.booking_id uuid
+column notifications.club_id uuid
+column notifications.coach_application_id uuid
+column notifications.created_at timestamp with time zone not null
+column notifications.email_claimed_at timestamp with time zone
+column notifications.emailed_at timestamp with time zone
+column notifications.id uuid not null
+column notifications.kind text not null
+column notifications.lesson_id uuid
+column notifications.lesson_request_id uuid
+column notifications.match_id uuid
+column notifications.profile_id uuid not null
+column notifications.read_at timestamp with time zone
+column notifications.rev integer not null
+column notifications.text_free boolean not null
+column occupancy.club_id uuid
+column occupancy.coach_id uuid
+column occupancy.court_id uuid
+column occupancy.end_at timestamp with time zone
+column occupancy.id uuid
+column occupancy.kind text
+column occupancy.mine boolean
+column occupancy.start_at timestamp with time zone
+column occupancy.status booking_status
+column payment_attempts.amount_usd numeric(8,2) not null
+column payment_attempts.attempt_no integer not null
+column payment_attempts.checks integer not null
+column payment_attempts.club_id uuid not null
+column payment_attempts.created_at timestamp with time zone not null
+column payment_attempts.currency text not null
+column payment_attempts.end_reason text
+column payment_attempts.finished_at timestamp with time zone
+column payment_attempts.hold_deadline timestamp with time zone
+column payment_attempts.id uuid not null
+column payment_attempts.last_checked_at timestamp with time zone
+column payment_attempts.note text
+column payment_attempts.outcome text
+column payment_attempts.payment_id uuid not null
+column payment_attempts.provider text not null
+column payment_attempts.provider_final_at timestamp with time zone
+column payment_attempts.provider_ref text
+column payment_attempts.provider_session text
+column payment_attempts.request_key uuid not null
+column payment_attempts.session_url text
+column payment_attempts.status text not null
+column payment_reconciliation.provider text not null
+column payment_reconciliation.reconciled_until timestamp with time zone not null
+column payment_reconciliation.updated_at timestamp with time zone not null
+column payment_reconciliation_issues.amount numeric(8,2)
+column payment_reconciliation_issues.code text not null
+column payment_reconciliation_issues.currency text
+column payment_reconciliation_issues.external_ref text
+column payment_reconciliation_issues.first_seen timestamp with time zone not null
+column payment_reconciliation_issues.id uuid not null
+column payment_reconciliation_issues.last_resolution text
+column payment_reconciliation_issues.last_seen timestamp with time zone not null
+column payment_reconciliation_issues.provider text not null
+column payment_reconciliation_issues.provider_ref text not null
+column payment_reconciliation_issues.reopened integer not null
+column payment_reconciliation_issues.resolution text
+column payment_reconciliation_issues.resolved_at timestamp with time zone
+column payment_reconciliation_issues.resolved_by uuid
+column payment_reconciliation_issues.seen integer not null
+column payments.amount_usd numeric(8,2) not null
+column payments.booking_id uuid not null
+column payments.club_id uuid not null
+column payments.collected boolean not null
+column payments.created_at timestamp with time zone not null
+column payments.currency text not null
+column payments.fee_usd numeric(6,2) not null
+column payments.id uuid not null
+column payments.kind text not null
+column payments.note text
+column payments.paid_at timestamp with time zone
+column payments.profile_id uuid
+column payments.provider text not null
+column payments.provider_ref text
+column payments.refunded_at timestamp with time zone
+column payments.session_ref text
+column payments.session_url text
+column payments.status payment_status not null
+column payments.total_usd numeric(8,2) not null
+column photo_decisions.decided_at timestamp with time zone not null
+column photo_decisions.decision text not null
+column photo_decisions.id bigint not null
+column photo_decisions.moderator_id uuid not null
+column photo_decisions.profile_id uuid not null
+column photo_decisions.reason_code text
+column photo_decisions.version integer not null
+column photo_evidence.captured_at timestamp with time zone not null
+column photo_evidence.height integer not null
+column photo_evidence.id uuid not null
+column photo_evidence.image bytea not null
+column photo_evidence.profile_id uuid not null
+column photo_evidence.reason text not null
+column photo_evidence.report_id uuid not null
+column photo_evidence.version integer not null
+column photo_evidence.width integer not null
+column photo_moderators.added_at timestamp with time zone not null
+column photo_moderators.note text
+column photo_moderators.profile_id uuid not null
+column photo_screening_day.day date not null
+column photo_screening_day.used integer not null
+column platform_fault_cancellations.admin_id uuid not null
+column platform_fault_cancellations.booking_id uuid not null
+column platform_fault_cancellations.booking_was text not null
+column platform_fault_cancellations.decided_at timestamp with time zone not null
+column platform_fault_cancellations.note text not null
+column player_areas.created_at timestamp with time zone not null
+column player_areas.district_code text
+column player_areas.governorate_code text not null
+column player_areas.position smallint not null
+column player_areas.profile_id uuid not null
+column player_areas.town_id uuid
+column player_blocks.blocked_id uuid not null
+column player_blocks.blocker_id uuid not null
+column player_blocks.created_at timestamp with time zone not null
+column player_levels.guide_version text not null
+column player_levels.level integer not null
+column player_levels.profile_id uuid not null
+column player_levels.sport sport not null
+column player_levels.updated_at timestamp with time zone not null
+column player_photo_declined.declined_at timestamp with time zone not null
+column player_photo_declined.profile_id uuid not null
+column player_photo_declined.version integer not null
+column player_photo_epochs.epoch bigint not null
+column player_photo_epochs.profile_id uuid not null
+column player_photo_pending.height integer not null
+column player_photo_pending.image bytea not null
+column player_photo_pending.profile_id uuid not null
+column player_photo_pending.uploaded_at timestamp with time zone not null
+column player_photo_pending.version integer not null
+column player_photo_pending.width integer not null
+column player_photo_uploads.at timestamp with time zone not null
+column player_photo_uploads.profile_id uuid not null
+column player_photos.height integer not null
+column player_photos.image bytea not null
+column player_photos.profile_id uuid not null
+column player_photos.updated_at timestamp with time zone not null
+column player_photos.version integer not null
+column player_photos.width integer not null
+column player_prefs.areas_asked_at timestamp with time zone
+column player_prefs.last_district text
+column player_prefs.last_governorate text
+column player_prefs.last_town uuid
+column player_prefs.profile_id uuid not null
+column player_prefs.updated_at timestamp with time zone not null
+column price_rules.club_id uuid not null
+column price_rules.court_id uuid
+column price_rules.end_time time without time zone not null
+column price_rules.id uuid not null
+column price_rules.label text
+column price_rules.price_usd numeric(8,2) not null
+column price_rules.sort integer not null
+column price_rules.start_time time without time zone not null
+column price_rules.weekday_mask integer not null
+column profiles.age_confirmed_at timestamp with time zone
+column profiles.age_confirmed_via text
+column profiles.created_at timestamp with time zone not null
+column profiles.email_notifications boolean not null
+column profiles.id uuid not null
+column profiles.level player_level
+column profiles.name text
+column profiles.phone text
+column profiles.photo_rules_accepted_at timestamp with time zone
+column profiles.roles app_role[] not null
+column profiles.rules_accepted_at timestamp with time zone
+column profiles.sports sport[] not null
+column public_occupancy.club_id uuid
+column public_occupancy.court_id uuid
+column public_occupancy.end_at timestamp with time zone
+column public_occupancy.kind text
+column public_occupancy.start_at timestamp with time zone
+column push_accounts.checked_at timestamp with time zone
+column push_accounts.dirty boolean not null
+column push_accounts.g bigint not null
+column push_accounts.profile_id uuid not null
+column push_challenge_ledger.created_at timestamp with time zone not null
+column push_challenge_ledger.id bigint not null
+column push_challenge_ledger.installation uuid not null
+column push_challenge_ledger.profile_id uuid not null
+column push_challenge_ledger.token_hash bytea not null
+column push_devices.badge_sent integer
+column push_devices.binding_id uuid not null
+column push_devices.bound_at timestamp with time zone not null
+column push_devices.build text
+column push_devices.disabled_at timestamp with time zone
+column push_devices.disabled_reason text
+column push_devices.g_sent bigint
+column push_devices.installation uuid not null
+column push_devices.last_seen timestamp with time zone not null
+column push_devices.owner_since timestamp with time zone not null
+column push_devices.platform text not null
+column push_devices.profile_id uuid not null
+column push_devices.secret_hash bytea not null
+column push_devices.session_id uuid
+column push_devices.token text not null
+column push_devices.token_proven boolean not null
+column push_events.at timestamp with time zone not null
+column push_events.id bigint not null
+column push_events.match_id uuid
+column push_events.profile_id uuid
+column push_events.what text not null
+column push_outbox.attempts integer not null
+column push_outbox.badge integer
+column push_outbox.challenge uuid
+column push_outbox.claimed_until timestamp with time zone
+column push_outbox.clear jsonb
+column push_outbox.clear_job bigint
+column push_outbox.cleared_at timestamp with time zone
+column push_outbox.created_at timestamp with time zone not null
+column push_outbox.error_code text
+column push_outbox.g bigint
+column push_outbox.id bigint not null
+column push_outbox.installation uuid not null
+column push_outbox.kind text not null
+column push_outbox.match_id uuid
+column push_outbox.next_attempt_at timestamp with time zone not null
+column push_outbox.not_before timestamp with time zone not null
+column push_outbox.notice_id uuid
+column push_outbox.profile_id uuid not null
+column push_outbox.receipt_checked_at timestamp with time zone
+column push_outbox.rev integer
+column push_outbox.sent_at timestamp with time zone
+column push_outbox.seq bigint
+column push_outbox.skip_reason text
+column push_outbox.status text not null
+column push_outbox.ticket_id text
+column push_settings.bookings boolean not null
+column push_settings.games boolean not null
+column push_settings.lessons boolean not null
+column push_settings.messages boolean not null
+column push_settings.profile_id uuid not null
+column push_settings.updated_at timestamp with time zone not null
+column push_token_challenges.confirmed_at timestamp with time zone
+column push_token_challenges.created_at timestamp with time zone not null
+column push_token_challenges.expires_at timestamp with time zone not null
+column push_token_challenges.failed_answers integer not null
+column push_token_challenges.id uuid not null
+column push_token_challenges.installation uuid not null
+column push_token_challenges.nonce text not null
+column push_token_challenges.profile_id uuid not null
+column push_token_challenges.token text not null
+column reports.action text
+column reports.closed_at timestamp with time zone
+column reports.created_at timestamp with time zone not null
+column reports.emailed_at timestamp with time zone
+column reports.handled_at timestamp with time zone
+column reports.handled_by uuid
+column reports.id uuid not null
+column reports.legal_hold boolean not null
+column reports.legal_hold_released_at timestamp with time zone
+column reports.match_id uuid
+column reports.message_id uuid
+column reports.note text
+column reports.profile_id uuid
+column reports.reason text not null
+column reports.reporter_id uuid
+column reports.snapshot text
+column reports.status text not null
+column reports.target_key uuid not null
+column reports.target_kind text not null
+column sports.active boolean not null
+column sports.aliases text[] not null
+column sports.code sport not null
+column sports.facility text
+column sports.has_games boolean not null
+column sports.has_lessons boolean not null
+column sports.has_levels boolean not null
+column sports.icon text
+column sports.name_ar text
+column sports.name_en text not null
+column sports.sort_order integer not null
+column staff_book_requests.booking_id uuid
+column staff_book_requests.club_id uuid not null
+column staff_book_requests.created_at timestamp with time zone not null
+column staff_book_requests.created_by uuid not null
+column staff_book_requests.payload_sha256 bytea not null
+column staff_book_requests.request_id uuid not null
+column staff_book_requests.requested_start timestamp with time zone not null
+column towns.created_at timestamp with time zone not null
+column towns.created_by uuid
+column towns.district_code text not null
+column towns.id uuid not null
+column towns.lat numeric(9,6)
+column towns.lng numeric(9,6)
+column towns.name_ar text
+column towns.name_en text not null
+column towns.seeded boolean not null
+constraint account_deletions account_deletions_held_reason_check c
+constraint account_deletions account_deletions_last_error_check c
+constraint account_deletions account_deletions_pkey p
+constraint account_deletions account_deletions_processed_by_fkey f
+constraint account_deletions account_deletions_requested_via_check c
+constraint account_deletions account_deletions_status_check c
+constraint account_suspensions account_suspensions_pkey p
+constraint account_suspensions account_suspensions_profile_id_fkey f
+constraint account_suspensions account_suspensions_suspended_by_fkey f
+constraint admin_notifications admin_notifications_application_id_fkey f
+constraint admin_notifications admin_notifications_coach_application_id_fkey f
+constraint admin_notifications admin_notifications_dedupe_key_key u
+constraint admin_notifications admin_notifications_kind_check c
+constraint admin_notifications admin_notifications_last_error_check c
+constraint admin_notifications admin_notifications_pkey p
+constraint admin_notifications admin_notifications_status_check c
+constraint admin_support_access admin_support_access_action_check c
+constraint admin_support_access admin_support_access_contact_check c
+constraint admin_support_access admin_support_access_pkey p
+constraint app_settings app_settings_pkey p
+constraint apple_tokens apple_tokens_apple_sub_check c
+constraint apple_tokens apple_tokens_attempts_check c
+constraint apple_tokens apple_tokens_check c
+constraint apple_tokens apple_tokens_check1 c
+constraint apple_tokens apple_tokens_ciphertext_check c
+constraint apple_tokens apple_tokens_key_id_check c
+constraint apple_tokens apple_tokens_last_error_check c
+constraint apple_tokens apple_tokens_nonce_check c
+constraint apple_tokens apple_tokens_pkey p
+constraint apple_tokens apple_tokens_profile_id_apple_sub_key u
+constraint availability_exceptions availability_exceptions_check c
+constraint availability_exceptions availability_exceptions_check1 c
+constraint availability_exceptions availability_exceptions_club_id_fkey f
+constraint availability_exceptions availability_exceptions_coach_id_fkey f
+constraint availability_exceptions availability_exceptions_pkey p
+constraint availability_rules availability_rules_check c
+constraint availability_rules availability_rules_club_id_fkey f
+constraint availability_rules availability_rules_coach_id_fkey f
+constraint availability_rules availability_rules_pkey p
+constraint availability_rules availability_rules_weekday_check c
+constraint block_series block_series_check c
+constraint block_series block_series_check1 c
+constraint block_series block_series_club_id_fkey f
+constraint block_series block_series_court_ids_check c
+constraint block_series block_series_isodow_check c
+constraint block_series block_series_pkey p
+constraint block_series block_series_reason_check c
+constraint blocked_terms blocked_terms_pkey p
+constraint blocked_terms blocked_terms_term_check c
+constraint blocks blocks_check c
+constraint blocks blocks_club_id_fkey f
+constraint blocks blocks_court_club_fk f
+constraint blocks blocks_court_id_fkey f
+constraint blocks blocks_created_by_fkey f
+constraint blocks blocks_pkey p
+constraint blocks blocks_series_id_fkey f
+constraint blocks no_overlapping_blocks x
+constraint booking_changes booking_changes_booking_id_fkey f
+constraint booking_changes booking_changes_club_id_fkey f
+constraint booking_changes booking_changes_kind_check c
+constraint booking_changes booking_changes_pkey p
+constraint booking_changes booking_changes_request_id_key u
+constraint booking_confirmations booking_confirmations_pkey p
+constraint booking_confirmations booking_confirmations_via_check c
+constraint booking_desk_events booking_desk_events_booking_id_fkey f
+constraint booking_desk_events booking_desk_events_check c
+constraint booking_desk_events booking_desk_events_club_id_fkey f
+constraint booking_desk_events booking_desk_events_kind_check c
+constraint booking_desk_events booking_desk_events_late_minutes_check c
+constraint booking_desk_events booking_desk_events_pkey p
+constraint booking_desk_events booking_desk_events_reason_check c
+constraint booking_desk_events booking_desk_events_request_id_key u
+constraint booking_notes booking_notes_booking_id_fkey f
+constraint booking_notes booking_notes_check c
+constraint booking_notes booking_notes_club_id_fkey f
+constraint booking_notes booking_notes_length_check c
+constraint booking_notes booking_notes_pkey p
+constraint booking_notes booking_notes_request_id_key u
+constraint booking_proposals booking_proposals_booking_id_fkey f
+constraint booking_proposals booking_proposals_club_id_fkey f
+constraint booking_proposals booking_proposals_court_id_fkey f
+constraint booking_proposals booking_proposals_pkey p
+constraint booking_proposals booking_proposals_request_id_key u
+constraint booking_proposals booking_proposals_status_check c
+constraint bookings bookings_cancelled_cause_check c
+constraint bookings bookings_check c
+constraint bookings bookings_check1 c
+constraint bookings bookings_check2 c
+constraint bookings bookings_club_id_fkey f
+constraint bookings bookings_coach_id_fkey f
+constraint bookings bookings_confirmation t
+constraint bookings bookings_court_club_fk f
+constraint bookings bookings_court_id_fkey f
+constraint bookings bookings_created_by_fkey f
+constraint bookings bookings_credit_tx_fk f
+constraint bookings bookings_cutoff_range c
+constraint bookings bookings_cutoff_source_check c
+constraint bookings bookings_pkey p
+constraint bookings bookings_player_id_fkey f
+constraint bookings no_double_booking_coach x
+constraint bookings no_double_booking_court x
+constraint cash_sessions cash_sessions_check c
+constraint cash_sessions cash_sessions_check1 c
+constraint cash_sessions cash_sessions_check2 c
+constraint cash_sessions cash_sessions_close_reason_check c
+constraint cash_sessions cash_sessions_close_request_key u
+constraint cash_sessions cash_sessions_club_id_fkey f
+constraint cash_sessions cash_sessions_float_cents_check c
+constraint cash_sessions cash_sessions_pkey p
+constraint club_access_log club_access_log_action_check c
+constraint club_access_log club_access_log_club_id_fkey f
+constraint club_access_log club_access_log_origin_check c
+constraint club_access_log club_access_log_pkey p
+constraint club_application_events club_application_events_action_check c
+constraint club_application_events club_application_events_actor_fkey f
+constraint club_application_events club_application_events_actor_kind_check c
+constraint club_application_events club_application_events_application_id_fkey f
+constraint club_application_events club_application_events_pkey p
+constraint club_application_events club_application_events_reason_check c
+constraint club_applications club_applications_address_check c
+constraint club_applications club_applications_applicant_fkey f
+constraint club_applications club_applications_applicant_name_check c
+constraint club_applications club_applications_applicant_phone_check c
+constraint club_applications club_applications_check c
+constraint club_applications club_applications_check1 c
+constraint club_applications club_applications_check2 c
+constraint club_applications club_applications_check3 c
+constraint club_applications club_applications_club_id_fkey f
+constraint club_applications club_applications_club_name_check c
+constraint club_applications club_applications_country_fkey f
+constraint club_applications club_applications_decided_by_fkey f
+constraint club_applications club_applications_decided_check c
+constraint club_applications club_applications_decision_reason_check c
+constraint club_applications club_applications_declaration_version_check c
+constraint club_applications club_applications_description_check c
+constraint club_applications club_applications_email_check c
+constraint club_applications club_applications_evidence_check c
+constraint club_applications club_applications_kind_check c
+constraint club_applications club_applications_phone_check c
+constraint club_applications club_applications_pkey p
+constraint club_applications club_applications_reason_for_refusal_check c
+constraint club_applications club_applications_relationship_check c
+constraint club_applications club_applications_revision_check c
+constraint club_applications club_applications_social_check c
+constraint club_applications club_applications_sports_check c
+constraint club_applications club_applications_status_check c
+constraint club_applications club_applications_target_club_fkey f
+constraint club_applications club_applications_town_id_fkey f
+constraint club_applications club_applications_verification_method_check c
+constraint club_applications club_applications_verified_by_method_check c
+constraint club_applications club_applications_website_check c
+constraint club_countries club_countries_code_check c
+constraint club_countries club_countries_phone_prefix_check c
+constraint club_countries club_countries_pkey p
+constraint club_date_hours club_date_hours_check c
+constraint club_date_hours club_date_hours_check1 c
+constraint club_date_hours club_date_hours_close_min_check c
+constraint club_date_hours club_date_hours_club_id_fkey f
+constraint club_date_hours club_date_hours_no_overlap x
+constraint club_date_hours club_date_hours_note_check c
+constraint club_date_hours club_date_hours_open_min_check c
+constraint club_favourites club_favourites_club_id_fkey f
+constraint club_favourites club_favourites_pkey p
+constraint club_favourites club_favourites_profile_id_fkey f
+constraint club_invitations club_invitations_club_id_fkey f
+constraint club_invitations club_invitations_pkey p
+constraint club_invitations club_invitations_role_check c
+constraint club_invitations club_invitations_token_hash_key u
+constraint club_ledger club_ledger_booking_id_fkey f
+constraint club_ledger club_ledger_club_id_fkey f
+constraint club_ledger club_ledger_club_id_request_id_key u
+constraint club_ledger club_ledger_currency_check c
+constraint club_ledger club_ledger_kind_check c
+constraint club_ledger club_ledger_method_check c
+constraint club_ledger club_ledger_pkey p
+constraint club_ledger club_ledger_session_id_fkey f
+constraint club_ledger club_ledger_voids_id_fkey f
+constraint club_media club_media_caption_check c
+constraint club_media club_media_check c
+constraint club_media club_media_check1 c
+constraint club_media club_media_club_id_fkey f
+constraint club_media club_media_created_by_fkey f
+constraint club_media club_media_kind_check c
+constraint club_media club_media_path_key u
+constraint club_media club_media_pkey p
+constraint club_ownership_handovers club_ownership_handovers_club_id_fkey f
+constraint club_ownership_handovers club_ownership_handovers_deletion_id_fkey f
+constraint club_ownership_handovers club_ownership_handovers_from_profile_fkey f
+constraint club_ownership_handovers club_ownership_handovers_new_owner_fkey f
+constraint club_ownership_handovers club_ownership_handovers_one_open u
+constraint club_ownership_handovers club_ownership_handovers_pkey p
+constraint club_ownership_handovers club_ownership_handovers_resolved_by_fkey f
+constraint club_ownership_handovers club_ownership_handovers_status_check c
+constraint club_ownership_transfers club_ownership_transfers_club_id_fkey f
+constraint club_ownership_transfers club_ownership_transfers_keep_previous_as_check c
+constraint club_ownership_transfers club_ownership_transfers_pkey p
+constraint club_ownership_transfers club_ownership_transfers_status_check c
+constraint club_payouts club_payouts_amount_usd_check c
+constraint club_payouts club_payouts_club_id_fkey f
+constraint club_payouts club_payouts_created_by_fkey f
+constraint club_payouts club_payouts_pkey p
+constraint club_retention_runs club_retention_runs_id_check c
+constraint club_retention_runs club_retention_runs_pkey p
+constraint club_staff club_keeps_an_owner t
+constraint club_staff club_staff_club_id_fkey f
+constraint club_staff club_staff_pkey p
+constraint club_staff club_staff_profile_id_fkey f
+constraint club_staff club_staff_role_check c
+constraint club_weekly_hours club_weekly_hours_check c
+constraint club_weekly_hours club_weekly_hours_close_min_check c
+constraint club_weekly_hours club_weekly_hours_club_id_fkey f
+constraint club_weekly_hours club_weekly_hours_isodow_check c
+constraint club_weekly_hours club_weekly_hours_no_overlap x
+constraint club_weekly_hours club_weekly_hours_open_min_check c
+constraint clubs clubs_address_len c
+constraint clubs clubs_approval_complete c
+constraint clubs clubs_arrival_len c
+constraint clubs clubs_booking_minutes_check c
+constraint clubs clubs_booking_window_days_check c
+constraint clubs clubs_cancel_cutoff_hours_check c
+constraint clubs clubs_cancel_cutoff_hours_max c
+constraint clubs clubs_contact_email_check c
+constraint clubs clubs_contact_phone_check c
+constraint clubs clubs_country_fkey f
+constraint clubs clubs_description_len c
+constraint clubs clubs_fixture_generation_check c
+constraint clubs clubs_fixture_retired_needs_generation c
+constraint clubs clubs_hold_minutes_check c
+constraint clubs clubs_lat_check c
+constraint clubs clubs_lng_check c
+constraint clubs clubs_map_point_pair c
+constraint clubs clubs_max_upcoming_check c
+constraint clubs clubs_payment_mode_check c
+constraint clubs clubs_pkey p
+constraint clubs clubs_prices_stay_complete t
+constraint clubs clubs_service_fee_usd_check c
+constraint clubs clubs_service_fee_whole_cents c
+constraint clubs clubs_simulated_only_demo c
+constraint clubs clubs_slot_minutes_check c
+constraint clubs clubs_slug_check c
+constraint clubs clubs_slug_key u
+constraint clubs clubs_town_id_fkey f
+constraint coach_applications coach_applications_applicant_fkey f
+constraint coach_applications coach_applications_decided_by_fkey f
+constraint coach_applications coach_applications_pkey p
+constraint coach_applications coach_applications_status_check c
+constraint coach_clients coach_clients_coach_id_fkey f
+constraint coach_clients coach_clients_coach_id_profile_id_key u
+constraint coach_clients coach_clients_name_check c
+constraint coach_clients coach_clients_notes_check c
+constraint coach_clients coach_clients_phone_check c
+constraint coach_clients coach_clients_pkey p
+constraint coach_clients coach_clients_profile_id_fkey f
+constraint coach_clubs coach_clubs_club_id_fkey f
+constraint coach_clubs coach_clubs_coach_id_fkey f
+constraint coach_clubs coach_clubs_decided_by_fkey f
+constraint coach_clubs coach_clubs_pkey p
+constraint coach_clubs coach_clubs_status_check c
+constraint coach_link_attempts coach_link_attempts_profile_id_fkey f
+constraint coach_offerings coach_offerings_capacity_check c
+constraint coach_offerings coach_offerings_check c
+constraint coach_offerings coach_offerings_coach_id_fkey f
+constraint coach_offerings coach_offerings_kind_check c
+constraint coach_offerings coach_offerings_minutes_check c
+constraint coach_offerings coach_offerings_pkey p
+constraint coach_offerings coach_offerings_price_usd_check c
+constraint coach_offerings coach_offerings_sport_fkey f
+constraint coach_qualifications coach_qualifications_coach_id_fkey f
+constraint coach_qualifications coach_qualifications_issuer_check c
+constraint coach_qualifications coach_qualifications_pkey p
+constraint coach_qualifications coach_qualifications_title_check c
+constraint coach_qualifications coach_qualifications_year_check c
+constraint coaches coaches_block_reason_len c
+constraint coaches coaches_blocked_by_fkey f
+constraint coaches coaches_pkey p
+constraint coaches coaches_price_usd_check c
+constraint coaches coaches_profile_id_fkey f
+constraint coaches coaches_profile_id_key u
+constraint coaches coaches_town_id_fkey f
+constraint confirmation_baseline confirmation_baseline_pkey p
+constraint confirmation_missed confirmation_missed_pkey p
+constraint confirmation_missed confirmation_missed_reason_check c
+constraint confirmation_recovery_backoff confirmation_recovery_backoff_pkey p
+constraint conversation_heads conversation_heads_match_id_fkey f
+constraint conversation_heads conversation_heads_pkey p
+constraint conversation_reads conversation_reads_match_id_fkey f
+constraint conversation_reads conversation_reads_pkey p
+constraint conversation_reads conversation_reads_profile_id_fkey f
+constraint courts courts_club_id_fkey f
+constraint courts courts_club_id_name_key u
+constraint courts courts_id_club_unique u
+constraint courts courts_pkey p
+constraint courts courts_sport_fkey f
+constraint credit_packs credit_packs_credits_check c
+constraint credit_packs credit_packs_pkey p
+constraint credit_packs credit_packs_price_usd_check c
+constraint credit_transactions credit_transactions_booking_id_fkey f
+constraint credit_transactions credit_transactions_created_by_fkey f
+constraint credit_transactions credit_transactions_delta_check c
+constraint credit_transactions credit_transactions_pack_id_fkey f
+constraint credit_transactions credit_transactions_pkey p
+constraint credit_transactions credit_transactions_profile_id_fkey f
+constraint customer_removal_requests customer_removal_requests_booking_ids_check c
+constraint customer_removal_requests customer_removal_requests_club_id_fkey f
+constraint customer_removal_requests customer_removal_requests_identity_check_check c
+constraint customer_removal_requests customer_removal_requests_pkey p
+constraint customer_removal_requests customer_removal_requests_processed_by_rank_check c
+constraint customer_removal_requests customer_removal_requests_reason_code_check c
+constraint customer_removal_requests customer_removal_requests_reference_key u
+constraint customer_removal_requests customer_removal_requests_request_id_key u
+constraint deletion_worker deletion_worker_id_check c
+constraint deletion_worker deletion_worker_pkey p
+constraint districts districts_governorate_code_fkey f
+constraint districts districts_pkey p
+constraint fee_charges fee_charges_amount_check c
+constraint fee_charges fee_charges_attempt_id_fkey f
+constraint fee_charges fee_charges_check c
+constraint fee_charges fee_charges_check1 c
+constraint fee_charges fee_charges_check2 c
+constraint fee_charges fee_charges_check3 c
+constraint fee_charges fee_charges_check4 c
+constraint fee_charges fee_charges_check5 c
+constraint fee_charges fee_charges_club_cancel_shape c
+constraint fee_charges fee_charges_club_id_fkey f
+constraint fee_charges fee_charges_disposition_check c
+constraint fee_charges fee_charges_payment_id_fkey f
+constraint fee_charges fee_charges_pkey p
+constraint fee_charges fee_charges_provider_check c
+constraint fee_charges fee_charges_provider_provider_ref_key u
+constraint fee_charges fee_charges_reason_check c
+constraint fee_charges fee_charges_refund_method_check c
+constraint fee_charges fee_charges_refunded_by_fkey f
+constraint governorates governorates_legacy_parent_fkey f
+constraint governorates governorates_pkey p
+constraint lesson_chat_reads lesson_chat_reads_lesson_id_fkey f
+constraint lesson_chat_reads lesson_chat_reads_pkey p
+constraint lesson_chat_reads lesson_chat_reads_profile_id_fkey f
+constraint lesson_messages lesson_messages_author_fkey f
+constraint lesson_messages lesson_messages_body_check c
+constraint lesson_messages lesson_messages_hidden_by_fkey f
+constraint lesson_messages lesson_messages_lesson_id_fkey f
+constraint lesson_messages lesson_messages_pkey p
+constraint lesson_participants lesson_participants_check c
+constraint lesson_participants lesson_participants_client_id_fkey f
+constraint lesson_participants lesson_participants_lesson_id_fkey f
+constraint lesson_participants lesson_participants_paid_method_check c
+constraint lesson_participants lesson_participants_paid_usd_check c
+constraint lesson_participants lesson_participants_pkey p
+constraint lesson_participants lesson_participants_player_no_overlap x
+constraint lesson_participants lesson_participants_price_usd_check c
+constraint lesson_participants lesson_participants_status_check c
+constraint lesson_requests lesson_requests_check c
+constraint lesson_requests lesson_requests_coach_id_fkey f
+constraint lesson_requests lesson_requests_decline_reason_check c
+constraint lesson_requests lesson_requests_during_check c
+constraint lesson_requests lesson_requests_lesson_id_fkey f
+constraint lesson_requests lesson_requests_minutes_check c
+constraint lesson_requests lesson_requests_note_check c
+constraint lesson_requests lesson_requests_offering_id_fkey f
+constraint lesson_requests lesson_requests_pkey p
+constraint lesson_requests lesson_requests_place_club_id_fkey f
+constraint lesson_requests lesson_requests_player_id_fkey f
+constraint lesson_requests lesson_requests_price_usd_check c
+constraint lesson_requests lesson_requests_status_check c
+constraint lesson_requests lesson_requests_token u
+constraint lessons lessons_booking_id_fkey f
+constraint lessons lessons_cancel_reason_check c
+constraint lessons lessons_capacity_check c
+constraint lessons lessons_check c
+constraint lessons lessons_coach_id_fkey f
+constraint lessons lessons_during_check c
+constraint lessons lessons_kind_check c
+constraint lessons lessons_no_overlap x
+constraint lessons lessons_note_check c
+constraint lessons lessons_pkey p
+constraint lessons lessons_place_club_id_fkey f
+constraint lessons lessons_place_text_check c
+constraint lessons lessons_source_check c
+constraint lessons lessons_sport_fkey f
+constraint lessons lessons_status_check c
+constraint match_hidden match_hidden_match_id_fkey f
+constraint match_hidden match_hidden_pkey p
+constraint match_hidden match_hidden_profile_id_fkey f
+constraint match_messages match_messages_body_check c
+constraint match_messages match_messages_match_id_fkey f
+constraint match_messages match_messages_pkey p
+constraint match_messages match_messages_profile_id_fkey f
+constraint match_players match_players_match_id_fkey f
+constraint match_players match_players_pkey p
+constraint match_players match_players_profile_id_fkey f
+constraint match_players match_players_status_check c
+constraint matches matches_booking_id_fkey f
+constraint matches matches_closed_reason_check c
+constraint matches matches_club_id_fkey f
+constraint matches matches_join_mode_check c
+constraint matches matches_level_max_check c
+constraint matches matches_level_min_check c
+constraint matches matches_level_range c
+constraint matches matches_organizer_id_fkey f
+constraint matches matches_pkey p
+constraint matches matches_players_needed_check c
+constraint matches matches_sport_fkey f
+constraint media_orphans media_orphans_club_id_fkey f
+constraint media_orphans media_orphans_pkey p
+constraint moderation_log moderation_log_action_check c
+constraint moderation_log moderation_log_admin_id_fkey f
+constraint moderation_log moderation_log_note_check c
+constraint moderation_log moderation_log_pkey p
+constraint moderation_log moderation_log_report_id_fkey f
+constraint notice_admin_actions notice_admin_actions_action_check c
+constraint notice_admin_actions notice_admin_actions_pkey p
+constraint notice_failures notice_failures_pkey p
+constraint notice_outbox notice_outbox_booking_id_fkey f
+constraint notice_outbox notice_outbox_check c
+constraint notice_outbox notice_outbox_check1 c
+constraint notice_outbox notice_outbox_check2 c
+constraint notice_outbox notice_outbox_pkey p
+constraint notice_outbox notice_outbox_resolution_check c
+constraint notice_outbox notice_outbox_source_check c
+constraint notice_outbox notice_outbox_status_check c
+constraint notice_read_audit notice_read_audit_via_check c
+constraint notifications notifications_actor_id_fkey f
+constraint notifications notifications_application_id_fkey f
+constraint notifications notifications_booking_id_fkey f
+constraint notifications notifications_club_id_fkey f
+constraint notifications notifications_coach_application_id_fkey f
+constraint notifications notifications_lesson_id_fkey f
+constraint notifications notifications_lesson_request_id_fkey f
+constraint notifications notifications_match_id_fkey f
+constraint notifications notifications_pkey p
+constraint notifications notifications_profile_id_fkey f
+constraint payment_attempts payment_attempts_amount_usd_check c
+constraint payment_attempts payment_attempts_attempt_no_check c
+constraint payment_attempts payment_attempts_check c
+constraint payment_attempts payment_attempts_check1 c
+constraint payment_attempts payment_attempts_club_id_fkey f
+constraint payment_attempts payment_attempts_end_reason_check c
+constraint payment_attempts payment_attempts_end_reason_terminal c
+constraint payment_attempts payment_attempts_final_shape c
+constraint payment_attempts payment_attempts_outcome_check c
+constraint payment_attempts payment_attempts_payment_id_attempt_no_key u
+constraint payment_attempts payment_attempts_payment_id_fkey f
+constraint payment_attempts payment_attempts_payment_id_request_key_key u
+constraint payment_attempts payment_attempts_pkey p
+constraint payment_attempts payment_attempts_provider_check c
+constraint payment_attempts payment_attempts_provider_provider_ref_key u
+constraint payment_attempts payment_attempts_status_check c
+constraint payment_reconciliation payment_reconciliation_pkey p
+constraint payment_reconciliation payment_reconciliation_provider_check c
+constraint payment_reconciliation_issues payment_reconciliation_issues_check c
+constraint payment_reconciliation_issues payment_reconciliation_issues_code_check c
+constraint payment_reconciliation_issues payment_reconciliation_issues_pkey p
+constraint payment_reconciliation_issues payment_reconciliation_issues_provider_check c
+constraint payment_reconciliation_issues payment_reconciliation_issues_provider_provider_ref_code_key u
+constraint payment_reconciliation_issues payment_reconciliation_issues_resolved_by_fkey f
+constraint payments payments_booking_id_fkey f
+constraint payments payments_booking_id_key u
+constraint payments payments_club_id_fkey f
+constraint payments payments_fee_only_shape c
+constraint payments payments_kind_check c
+constraint payments payments_pkey p
+constraint payments payments_profile_id_fkey f
+constraint payments payments_provider_check c
+constraint payments payments_provider_ref_key u
+constraint photo_decisions photo_decisions_check c
+constraint photo_decisions photo_decisions_decision_check c
+constraint photo_decisions photo_decisions_pkey p
+constraint photo_decisions photo_decisions_reason_code_check c
+constraint photo_evidence photo_evidence_image_check c
+constraint photo_evidence photo_evidence_pkey p
+constraint photo_evidence photo_evidence_reason_check c
+constraint photo_evidence photo_evidence_report_id_fkey f
+constraint photo_evidence photo_evidence_report_id_version_key u
+constraint photo_moderators photo_moderators_note_check c
+constraint photo_moderators photo_moderators_pkey p
+constraint photo_moderators photo_moderators_profile_id_fkey f
+constraint photo_screening_day photo_screening_day_pkey p
+constraint photo_screening_day photo_screening_day_used_check c
+constraint platform_fault_cancellations platform_fault_cancellations_booking_was_check c
+constraint platform_fault_cancellations platform_fault_cancellations_note_check c
+constraint platform_fault_cancellations platform_fault_cancellations_pkey p
+constraint player_areas player_areas_district_code_fkey f
+constraint player_areas player_areas_governorate_code_fkey f
+constraint player_areas player_areas_pkey p
+constraint player_areas player_areas_position_check c
+constraint player_areas player_areas_profile_id_fkey f
+constraint player_areas player_areas_town_id_fkey f
+constraint player_areas player_areas_town_needs_district c
+constraint player_blocks player_blocks_blocked_id_fkey f
+constraint player_blocks player_blocks_blocker_id_fkey f
+constraint player_blocks player_blocks_check c
+constraint player_blocks player_blocks_pkey p
+constraint player_levels player_levels_level_check c
+constraint player_levels player_levels_pkey p
+constraint player_levels player_levels_profile_id_fkey f
+constraint player_levels player_levels_sport_fkey f
+constraint player_photo_declined player_photo_declined_pkey p
+constraint player_photo_declined player_photo_declined_profile_id_fkey f
+constraint player_photo_declined player_photo_declined_version_check c
+constraint player_photo_epochs player_photo_epochs_pkey p
+constraint player_photo_epochs player_photo_epochs_profile_id_fkey f
+constraint player_photo_pending player_photo_pending_height_check c
+constraint player_photo_pending player_photo_pending_image_check c
+constraint player_photo_pending player_photo_pending_image_check1 c
+constraint player_photo_pending player_photo_pending_pkey p
+constraint player_photo_pending player_photo_pending_profile_id_fkey f
+constraint player_photo_pending player_photo_pending_version_check c
+constraint player_photo_pending player_photo_pending_width_check c
+constraint player_photo_uploads player_photo_uploads_profile_id_fkey f
+constraint player_photos player_photos_height_check c
+constraint player_photos player_photos_image_check c
+constraint player_photos player_photos_image_check1 c
+constraint player_photos player_photos_pkey p
+constraint player_photos player_photos_profile_id_fkey f
+constraint player_photos player_photos_version_check c
+constraint player_photos player_photos_width_check c
+constraint player_prefs player_prefs_last_district_fkey f
+constraint player_prefs player_prefs_last_governorate_fkey f
+constraint player_prefs player_prefs_last_town_fkey f
+constraint player_prefs player_prefs_pkey p
+constraint player_prefs player_prefs_profile_id_fkey f
+constraint price_rules price_rules_check c
+constraint price_rules price_rules_club_id_fkey f
+constraint price_rules price_rules_court_club_fk f
+constraint price_rules price_rules_court_id_fkey f
+constraint price_rules price_rules_pkey p
+constraint price_rules price_rules_price_usd_check c
+constraint price_rules price_rules_stay_complete t
+constraint price_rules price_rules_weekday_mask_check c
+constraint profiles profiles_age_confirmed_pair c
+constraint profiles profiles_age_confirmed_via_check c
+constraint profiles profiles_id_fkey f
+constraint profiles profiles_phone_key u
+constraint profiles profiles_pkey p
+constraint push_accounts push_accounts_pkey p
+constraint push_accounts push_accounts_profile_id_fkey f
+constraint push_challenge_ledger push_challenge_ledger_pkey p
+constraint push_devices push_devices_build_check c
+constraint push_devices push_devices_pkey p
+constraint push_devices push_devices_platform_check c
+constraint push_devices push_devices_profile_id_fkey f
+constraint push_devices push_devices_token_check c
+constraint push_outbox push_outbox_challenge_fkey f
+constraint push_outbox push_outbox_check c
+constraint push_outbox push_outbox_installation_fkey f
+constraint push_outbox push_outbox_kind_check c
+constraint push_outbox push_outbox_pkey p
+constraint push_outbox push_outbox_status_check c
+constraint push_settings push_settings_pkey p
+constraint push_settings push_settings_profile_id_fkey f
+constraint push_token_challenges push_token_challenges_installation_fkey f
+constraint push_token_challenges push_token_challenges_nonce_check c
+constraint push_token_challenges push_token_challenges_pkey p
+constraint push_token_challenges push_token_challenges_profile_id_fkey f
+constraint reports reports_handled_by_fkey f
+constraint reports reports_match_id_fkey f
+constraint reports reports_message_id_fkey f
+constraint reports reports_note_check c
+constraint reports reports_pkey p
+constraint reports reports_profile_id_fkey f
+constraint reports reports_reason_check c
+constraint reports reports_reporter_id_fkey f
+constraint reports reports_status_check c
+constraint reports reports_target_kind_check c
+constraint sports sports_facility_known c
+constraint sports sports_games_need_facility c
+constraint sports sports_icon_format c
+constraint sports sports_names_present c
+constraint sports sports_names_trimmed c
+constraint sports sports_pkey p
+constraint staff_book_requests staff_book_requests_booking_id_fkey f
+constraint staff_book_requests staff_book_requests_club_id_fkey f
+constraint staff_book_requests staff_book_requests_pkey p
+constraint towns towns_created_by_fkey f
+constraint towns towns_district_code_fkey f
+constraint towns towns_lat_check c
+constraint towns towns_lng_check c
+constraint towns towns_name_ar_check c
+constraint towns towns_name_en_check c
+constraint towns towns_pkey p
+function abandon_payment_attempt(uuid,text) 8253cae4872b
+function accept_club_invitation(text) ebade40ce62a
+function accept_coach_client_link(text) 17d0eac3178a
+function accept_community_rules() 8c9e76838995
+function accept_ownership_transfer(uuid) f1a41d59253c
+function accept_photo_rules() 400b9a8f0230
+function accept_reschedule(uuid) 1606aef2862b
+function account_suspensions_hide_clubs() 87c31f26306f
+function add_booking_note(uuid,text,uuid) 38223939a743
+function add_club_gallery(uuid,uuid,text,text,integer,integer) c6001993699e
+function add_club_staff(uuid,text) 82b5d05db655
+function add_lesson_participant(uuid,uuid,numeric) 7a71fa298ad0
+function add_town(text,text,text) df8b755e7c3a
+function admin_account_by_email(text) b2041435fc5b
+function admin_account_deletions() a842c179fc8e
+function admin_approve_club(uuid,text) e9eb7752341c
+function admin_block_coach(uuid,text) 913b458f17f6
+function admin_blocks_received(uuid[]) 4d644d7409bf
+function admin_booking_summary(uuid) 637b0d64e086
+function admin_club_application(uuid) 27d6fa48758d
+function admin_club_applications(text) 2efe1b531d93
+function admin_club_changes_allowed() 41e99a1564d8
+function admin_clubs_onboarding() 4ac1f8450533
+function admin_coach_applications(text) 8583b09353bc
+function admin_customer_read(uuid,text,uuid) 3ca794846d3d
+function admin_decide_club_application(uuid,text,text,integer,text,uuid) 30a8495b623b
+function admin_decide_coach_application(uuid,text,text,integer) 61589b5b5cd5
+function admin_deletion_progress() f0ec37148366
+function admin_deletion_worker() ab642b5a87b7
+function admin_hide_lesson_message(uuid,text) 07cd05504438
+function admin_hide_message(uuid) 580f7d55935d
+function admin_may_change_club() 5720519a6f07
+function admin_moderation_log(uuid,uuid) 944dfdde2151
+function admin_ownership_handovers() 37f97ea69140
+function admin_platform_fault(uuid,text) 64a836474874
+function admin_player_contact(uuid,text,text) 358bbc954575
+function admin_record_deletion_request(uuid) d9227e3bc26c
+function admin_reopen_report(uuid,text) d0e00b9481a5
+function admin_report_clubs(uuid[]) feffbb84a0f8
+function admin_report_messages(uuid) 934fd9687907
+function admin_report_state(uuid[]) 75dcd4fd38da
+function admin_reports(text) 48980a623ba8
+function admin_resolve_ownership_handover(uuid,text,uuid,text) a7089646c118
+function admin_resolve_report(uuid,text,text) c6f27ae67cac
+function admin_retry_notification(uuid) 1ae30ff67340
+function admin_set_club_owner(uuid,uuid,text) 780100796c59
+function admin_set_club_owner_by_email(uuid,text,text) cf663bc6c041
+function admin_set_club_published(uuid,boolean,text) 3b75a932d9e9
+function admin_set_legal_hold(uuid,boolean,text) 6c9a8736ab1b
+function admin_sport_usage() c2c724ff798a
+function admin_suspend(uuid,text) 5ca2a9c5b7c7
+function admin_unblock_coach(uuid,text) ba2fda5cbda8
+function admin_unsuspend(uuid,text) a333d7fea62b
+function advance_reconciliation_watermark(text,timestamp with time zone) bf53190767e7
+function age_confirmation_required() 3631d922a15b
+function apple_token_begin_revocation(uuid) 50d1348eec33
+function apple_token_claim(uuid,integer) d01b066f96c6
+function apple_token_expire() eb010c00e274
+function apple_token_forget(uuid,text) a456e4be8466
+function apple_token_on_closure() 988db6ec5eba
+function apple_token_pending(uuid) ab888d86188e
+function apple_token_result(uuid,text,text) 8fd6f0fd103a
+function apple_token_store(uuid,text,bytea,bytea,text) c059ccf967e0
+function approve_ownership_transfer(uuid,boolean,text) 655bc8b3d25d
+function approve_player_photo(uuid,integer) 85d7ea5817f8
+function archive_coach_client(uuid,boolean) 1c51e7ab2483
+function areas() d7c58a6cd44a
+function assert_active() b720c4297db5
+function assert_club_editor(uuid) 12f8c9499db7
+function assert_club_editor_as(uuid,uuid) a71727cfff97
+function assert_media_path(uuid,text) 0e483c4062a4
+function assert_no_rebooking(uuid) 3b42525471ee
+function assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone) 32ff5f3db648
+function assert_valid_court_slot(uuid,uuid,timestamp with time zone,timestamp with time zone) 3e52e36713a9
+function assign_message_seq() 78294c722edd
+function attempts_to_check(interval,interval,integer) 258e7c601a28
+function block_new_activity_after_deletion_request() e54cc6ac4620
+function block_player(uuid) 928b5ea3941e
+function blocks_direct_insert_refused() 88da8b297b14
+function blocks_direct_write_rules() 278a4904c7ec
+function book_at_desk(uuid,timestamp with time zone,timestamp with time zone,uuid) f5e6d373a0e2
+function book_at_desk_core(uuid,timestamp with time zone,timestamp with time zone,uuid) c5242a2c1dd0
+function booking_cancel_decision() 0e96e691c6ce
+function booking_confirmation_at_commit() 32abebb68758
+function booking_confirmation_health() 2658f645a2ad
+function booking_confirmation_text(uuid) 79192e1f1e8e
+function booking_match(uuid) 15b21821dfcc
+function booking_money(uuid) 21141d1955a7
+function booking_money_figures(uuid) 7eb85c68ef73
+function booking_notes_list(uuid) 8733a22d0ff6
+function booking_notes_purge_on_closure() 28775eb36031
+function booking_notice_text(text,uuid,timestamp with time zone) 1e47404717aa
+function booking_privacy_erase(uuid) 42fd2b4ae99b
+function booking_quote(uuid,timestamp with time zone,timestamp with time zone) 12f5b9cb22e1
+function booking_recorded_quote(uuid) 71630ffea9aa
+function bookings_arrived_cancel_guard() c2e40f105542
+function bookings_mark_customer_removed() 577c5f631048
+function bookings_need_active_court() 2e454a9d5dc5
+function bookings_need_approved_club() 0aa7640d02c9
+function bookings_record_cutoff() 512f9ff644a8
+function bookings_validate_slot() 5ee476eea1fd
+function can_see_player_photo(uuid,uuid) fa2a608f80c3
+function cancel_account_deletion() 451968af797b
+function cancel_after_arrival_reason_codes() 740628d4b2a4
+function cancel_booking(uuid,boolean) ce7d3bfc9522
+function cancel_lesson(uuid,integer,text) 7caa771ef75c
+function cancel_ownership_transfer(uuid) cde07aca3f58
+function cash_sessions_closed_immutable() 2ffe0abbfbc5
+function cents(numeric) 9388c0c8f948
+function claim_admin_notifications(integer) 9dea39fe9e45
+function claim_coach_emails(integer) 4e1f851cd45c
+function claim_decision_emails(integer) 0fc3c6e486d7
+function claim_deletion(uuid,integer) 03f853e7ea58
+function claim_notifications_to_email(integer) 5e6f608751b2
+function claim_payment_session(uuid) 482fffec4b5f
+function claim_photo_screening(uuid) 7b09db6403af
+function claim_photo_upload(uuid) 740f6ede6977
+function claim_push_work(integer) 9535cd01ef24
+function claimable_clubs() 02804e07e682
+function clear_notifications() be7f51509ccc
+function clear_old_report_text(integer) 69921b6c1563
+function close_account_internal(uuid,text) 65fcaa227e3c
+function close_cash_session(uuid,bigint,text) c65a702588f2
+function close_club(uuid,timestamp with time zone,timestamp with time zone,text) 472d4af506da
+function close_my_account(text) 3d3b5c7f3625
+function club_access_log_fill() db150c70f334
+function club_access_log_immutable() f86c07eb6145
+function club_access_log_list(uuid,integer,timestamp with time zone) d29a49f2c915
+function club_app_admin() 742b92127c82
+function club_app_log(uuid,text,text,text) 1f592e3fc362
+function club_app_notify_admins() 1ccae9749c13
+function club_app_notify_decision(uuid) 7270eccb75f5
+function club_applicant_check(uuid) 8c6848b63c80
+function club_applicant_problem(uuid) 74cff2bd944f
+function club_application_events_append_only() 2aa369d5c92a
+function club_application_matches(uuid) e778a2e6e444
+function club_application_missing(club_applications) 3edc98fa8d54
+function club_application_save(uuid,integer,jsonb) 96493a87a8ce
+function club_application_submit(uuid,integer) fb90eda87e43
+function club_application_withdraw(uuid) 4d5ef2f7e9a7
+function club_applications_erase_for(uuid) 1da6fa6e91ea
+function club_applications_on_data_removed() ece302145288
+function club_balances() fbfdcaf47635
+function club_booking_attendance(uuid) abb8faf743a8
+function club_booking_contacts(uuid,uuid[]) 9e42f6f13509
+function club_booking_ledger(uuid,integer,integer) 65e081d66399
+function club_bookings_outside_hours(uuid) ed6f5a3c0a7b
+function club_bookings_outside_hours_list(uuid) 8820f875f27d
+function club_can(uuid,integer) d2f884472269
+function club_cancel_after_arrival(uuid,text,uuid) 0d7fef897f13
+function club_cancel_booking(uuid,boolean) 36196e965287
+function club_coach_requests(uuid) 12a224acac77
+function club_common_duration(uuid) 11345c3ee319
+function club_court_days(uuid,date,date) b854a3408681
+function club_courts_free_now(uuid) d47bb2a42674
+function club_customer_bookings(uuid,text,integer,integer) 09d02992212a
+function club_customers(uuid,text,integer,integer) 791ab4dbbae8
+function club_date_exceptions(uuid) 99dcd8c509bc
+function club_day_order(date,sport,text,text,text) 6725ae628748
+function club_day_range(uuid,date) 2523534748c1
+function club_day_slots(date,sport,text,text,text) 74ad38358006
+function club_day_summary(date,sport,text,text,text,integer,integer,uuid) 20ee15103edb
+function club_day_summary_for(date,sport,text,text,text,uuid[]) 15c23a410a4a
+function club_discovery(sport,text,text,text) 55910f6f740f
+function club_find_bookings(uuid,text,integer,integer,date,date) f426d34d7dea
+function club_free_slug(text) 7cbbf24ce54a
+function club_has_my_history(uuid) b34af26b7821
+function club_hide_without_owner(uuid,text,uuid) 92a7cbe81454
+function club_hours_on(uuid,date,date) 8bf4b6a8256d
+function club_hours_week(uuid) 945d2b1e95b8
+function club_id_readable_by_me(uuid) 7f998f8e00c9
+function club_id_visible_to_me(uuid) 03c1621f36c2
+function club_intervals_on(uuid,date) 62c7a177d295
+function club_invitations_list(uuid) 921696186857
+function club_keeps_an_owner() 85c1ce1bc878
+function club_ledger_immutable() 749f1eb5c691
+function club_ledger_reason_after_removal() 340e9ba2da71
+function club_media_sync_cover() 6c00e61302e2
+function club_member_can(uuid,integer) 41895d3464b4
+function club_member_rank_at_least(uuid,integer) 4739ba285738
+function club_money_day(uuid,date) 57babd79f3f6
+function club_money_day_visible(uuid,date) f461a1de1bff
+function club_name_key(text) ac1ba4c2dfb8
+function club_onboarding_rows(uuid) f91d5e0eba2c
+function club_onboarding_state(uuid) 4ed0448a7f0e
+function club_onboarding_status(uuid) 3402bf6fbd6f
+function club_open_drawers(uuid) 63acd8236441
+function club_open_hours(uuid,date) 2af04b9ea879
+function club_open_range(uuid,date) 5e43798744b6
+function club_operational_owner_exists(uuid,uuid) 16d7c4029742
+function club_overview(uuid,date) fa937312b106
+function club_owner_assignment_report() cf28c0fc61a4
+function club_ownership_preflight() 3e8faeed9f0d
+function club_payouts_switch() 9c4e2c2c977a
+function club_period_report(uuid,date,date) 339c16f8ba38
+function club_period_totals(uuid,date,date) 60e2ecbdca0e
+function club_policy_int(text) e4bed6f4578a
+function club_powers_barred(uuid) 06197f128772
+function club_prices_stay_complete() f3ffec24f354
+function club_publish_blockers(uuid) 4d960725ef7d
+function club_rank(uuid) 4453fcd2e9dd
+function club_rank_at_least(uuid,integer) f84d04f9e5f0
+function club_rank_may_change(uuid,integer) fd965ddc1a5b
+function club_readable_by_me(uuid,boolean) 4ecfa9a498c1
+function club_readiness(uuid) 3c168c0d4772
+function club_readiness_rows(uuid) c0b12da52735
+function club_recent_guests(uuid,text) da5d4a056d0f
+function club_redact_text(uuid,text,text,uuid) 7012cd358e59
+function club_removal_requests(uuid) 09c182ea29a3
+function club_remove_guest_details(uuid,uuid[],text,text,uuid) d60cf6dc6b77
+function club_remove_member(uuid,uuid) a8780ec88359
+function club_retention_health() 7d696a10b508
+function club_retention_maintenance(integer) 8e20438bbd83
+function club_set_hours(uuid,jsonb,jsonb,boolean,integer) e6abb9ffa132
+function club_set_published(uuid,boolean,text) 5905b98342f4
+function club_set_role(uuid,uuid,text) 3a8507bbbf66
+function club_setup_admin(uuid,text) da1c9d0e64c2
+function club_setup_admin_as(uuid,uuid,text) 1f4a05946022
+function club_setup_can(uuid,text) c805034f4c05
+function club_setup_log(uuid,uuid,text) 29b0b7c48595
+function club_setup_preview(uuid,integer) 498262403bbd
+function club_setup_price(uuid,timestamp with time zone,timestamp with time zone) 8f02df4c9eae
+function club_setup_table_log() 04ddfb5210d4
+function club_slots(uuid,date,sport) 7077019b4d7d
+function club_sports(uuid) 2ace557ecf97
+function club_staff_close(uuid,date) 65e5ed17b4be
+function club_staff_close_check(uuid,date) 332f5c41af85
+function club_staff_list(uuid) c56c4b4b7a6e
+function club_usage_report(uuid,date,date,uuid,text) c768b1badcca
+function club_visible_to_me(uuid,boolean) 1a994fce698c
+function clubs_admin_guard() b5308994c12d
+function clubs_fee_online_needs_enforcement() 9f4c96df7787
+function clubs_new_club_record() 2fdcaa1c9c1e
+function clubs_onboarding_columns_guard() f42fcef20677
+function clubs_publish_guard() 98f27346c1f3
+function coach_app_email_queue() 4e66ec488983
+function coach_application_clean(jsonb) aa8ace9c2032
+function coach_availability(uuid,uuid,date,integer) 449e9e24bec7
+function coach_can_work(uuid) 2130129a8050
+function coach_card(uuid) 6f6325a96733
+function coach_client_forget() 283bc7c486d1
+function coach_client_is_me(uuid) f94919b6b0da
+function coach_client_link_code(uuid) 3126fe063913
+function coach_free_times(uuid,uuid,date,integer) 89ed467db535
+function coach_listed_at(uuid,uuid) 6f23462511a2
+function coach_offered_windows(uuid,uuid,date,integer) c58bbeb9935e
+function coach_profile_listable(uuid) 719ec713135e
+function coach_public_profile(uuid) 582b7cdddc0f
+function coach_report_escalated() c007e6ec3730
+function coach_report_notice() 48e12ceef3aa
+function coach_revenue(date,date) 31333c969564
+function coach_search(text,text,text,text,numeric,text) bceec705149b
+function coach_visible_to_me(uuid) 5a0efb43cfe4
+function coaches_at_club(uuid) 6d4e29481c44
+function coaches_block_guard() 5d48202c437f
+function coaches_directory(text,text) 9f56ac3603eb
+function coaching_on_block() faad10c0667d
+function coaching_on_closing() e92abac2e4c4
+function coaching_on_suspension() e30d4fbfcda6
+function coaching_withdraw(uuid,boolean,boolean,text) 7608a95b31c7
+function complete_fee_refund(uuid,numeric,text,text) 7ce436612569
+function confirm_age(boolean,text) 83efb61f167a
+function confirm_booking_notice(uuid,text) 2da608e82003
+function confirm_club_invitation(uuid,boolean) 0e0c2489421b
+function confirm_payment(uuid,text,numeric) ce074419a66d
+function confirm_push_token(uuid,text,text) 075061487fe6
+function confirmation_money(numeric,text) e7ff2b2b6705
+function confirmation_owed(uuid,uuid) 400bacb79292
+function conversation_access(uuid,uuid) 85cc4d6a81e8
+function conversation_messages(uuid,bigint,bigint,integer) 436a29f213f2
+function conversation_since(uuid,uuid) a8e7ec27943d
+function conversation_unread(uuid,uuid,timestamp with time zone) af7f3bfd8a6c
+function courts_keep_booked_active() f4ce992d9b74
+function create_club_invitation(uuid,text,text) d32349535400
+function create_lesson(text,text,timestamp with time zone,integer,integer,uuid,text,uuid,uuid[],numeric,text) 429d62f9717b
+function credit_balance(uuid) 45dcc2ae8e5e
+function day_free_runs(uuid,date,sport) 3598c186afbd
+function decide_coach_club(uuid,uuid,boolean) ac199abd5987
+function decide_join(uuid,uuid,boolean) bf16977fa6cd
+function decide_lesson_request(uuid,boolean,text,integer) 5b5911d16087
+function decline_player_photo(uuid,integer,text) 85d7ea5817f8
+function decline_reschedule(uuid) 2a0ef35a4dcd
+function delete_account_data(uuid,boolean) a47d36048734
+function delete_match_message(uuid) 83821c4517ac
+function delete_notification(uuid) 5f75bd0ae235
+function deletion_backoff(integer) b49409de5ae0
+function deletion_processing_active() ad770faf5ae8
+function deletion_refusal(uuid) b3b75cd4dfb5
+function deletion_requested(uuid) b9cb80d5dc35
+function deletions_due(integer) 54d781d26f4c
+function deletions_needing_attention() 0b3ec841904c
+function deliver_my_notices() 3edf9befa48a
+function deliver_pending_notices(integer,uuid) 82e0dd557347
+function demo_clubs_hidden() b79490fbb096
+function desk_booking(uuid) f88b1947e6ad
+function desk_bookings(uuid,timestamp with time zone,timestamp with time zone,uuid) ef498cfe81da
+function desk_cancelled_bookings(uuid,timestamp with time zone,timestamp with time zone) cdff89479132
+function desk_day_version(uuid,timestamp with time zone,timestamp with time zone) 5db808591b84
+function desk_marks(uuid,timestamp with time zone,timestamp with time zone) 70b6f582c374
+function desk_method(text) 38771a310a65
+function desk_occupancy(uuid,timestamp with time zone,timestamp with time zone,uuid[]) 81bf9d5b985a
+function desk_payment_states(uuid[]) e62da62e764f
+function desk_request_outcome(uuid,uuid) d193088df494
+function desk_reschedule_proposals(uuid) 79e9b5b448a1
+function desk_walk_in_landed(uuid,timestamp with time zone,timestamp with time zone,text) cf48172a9b62
+function desk_withdraw_request(uuid,uuid) 7c7f47ea14fc
+function dismiss_areas_question() b21880f05d66
+function drawer_close_reason_codes() 00386c7bf306
+function enforce_report_retention(integer) f870cdaf0eef
+function escalated_notices() f5023f1b7845
+function expire_lesson_requests(integer) 42dd2d4f263e
+function expire_ownership_transfers(uuid) 62c1be2b41d1
+function expire_reschedule_proposals() 41176b9ba81c
+function expire_stale_holds(uuid) e9a633755013
+function fail_payment(uuid,text) 009f34319e4d
+function fee_charge_already_recorded(text,text,numeric,text,uuid) 988dc8044c2d
+function fee_charges_club_cancel_immutable() 2d09034da67f
+function fee_refunds_due() 4db4bddd31d2
+function finish_account_deletion(uuid) a0901b8ecca8
+function finish_admin_notification(uuid,uuid,boolean,text) 1dacf1bb8b58
+function forget_push_device(uuid,text) daf49b4b7800
+function handle_new_user() de9057ae4e04
+function hhmm_minutes(text,boolean) 3ecba0cb1a92
+function hide_match(uuid,boolean) 1e6aeb2c231f
+function hold_slot(uuid,uuid,timestamp with time zone,timestamp with time zone,uuid) 71686afec720
+function hold_slot_core(uuid,uuid,timestamp with time zone,timestamp with time zone,uuid) b07c1d8c2217
+function initialise_reconciliation_watermark(text,timestamp with time zone) 80c64634323e
+function is_accepted_in_match(uuid) 67a5e036ff5d
+function is_admin() a08663115b58
+function is_in_match(uuid) 0c5ed1bd126c
+function is_match_member(uuid) e7ea1347c563
+function is_photo_moderator() 12caee9e9ec0
+function is_staff_of(uuid) 305a0c90b5ff
+function join_match(uuid) 4e42867ee671
+function leave_lesson(uuid) 5b81f83ea149
+function leave_match(uuid) ffac8d622b3f
+function ledger_reason_codes() 37915d357c33
+function legacy_booking_allowed() 7144c4e53c58
+function legacy_booking_setting_guard() a44c844107a9
+function lesson_booking_cancelled() a1ad94d9e99b
+function lesson_booking_ok(uuid,uuid,tstzrange) 6de8814187c5
+function lesson_chat_members(uuid) 5caf313cf617
+function lesson_chat_messages(uuid,bigint,integer) 3b96e52adb8d
+function lesson_chat_open(uuid) 8ef8c031ff98
+function lesson_chat_read(uuid,bigint) d6cce8282414
+function lesson_chat_send(uuid,text) 6e222d889c1a
+function lesson_chat_unread() 885186e5a313
+function lesson_is_mine(uuid) 2871c63c6214
+function lesson_lock_players(uuid[]) 1e1af003cda2
+function lesson_notify(uuid,text,text,uuid) 87a240a8b138
+function lesson_participant_coach_approved() 25817c2e4422
+function lesson_participants_occupancy() eef7da4e3071
+function lesson_photo_versions(uuid) fb8cd0d22472
+function lesson_place_coach_approved() 9344c508d72d
+function lesson_place_must_be_open() 8f3d8a95885a
+function lesson_request_status(lesson_requests) 06eb60426056
+function lesson_requests_close(uuid) dd6885eb6c6d
+function lesson_requests_on_account_event() cef288d0dd95
+function lesson_when(tstzrange) b5eb0a42d17f
+function lessons_occupancy_refresh() d1c25e817d31
+function level_group(integer) 375ccee848c8
+function level_range_of(player_level) d48188f284bf
+function like_term(text) 30d463fcdfe3
+function lock_club_hours_share(uuid) 046304e340d4
+function lock_club_members(uuid) 81f883a9e721
+function lock_courts(uuid[]) 31f341492f41
+function log_moderation(text,uuid,uuid,uuid,text) aae0a7c351fa
+function m1_admin_support(text,uuid,uuid) 538360da3a60
+function mark_arrived(uuid) 915183923e44
+function mark_conversation_read(uuid,bigint) 81234d4fe418
+function mark_deletion_alerted(uuid) 2c7300fea5eb
+function mark_messages_read(uuid) 1543aa1b21f3
+function mark_no_show(uuid) a3826fd5e2c7
+function mark_notices_read_for(uuid,uuid) 346d3088c7e3
+function mark_notices_read_v(jsonb,text) c4eba69950e8
+function mark_notifications_emailed(uuid[]) 86b256046d7b
+function mark_notifications_read(uuid[]) 700d3aaa7306
+function mark_refunded(uuid) 1f1c9dbf411b
+function mask_phone(text) f892f3c6c4b2
+function match_board(uuid,integer) 92fb69199fa0
+function match_detail(uuid) c7877a6afdd6
+function match_is_hidden(uuid) b47ecd848eda
+function match_level_bounds(matches) ebcf48dbae2d
+function match_message_deleted_notices() 32ee5c01f787
+function match_message_guard() 5fbd7ced2aee
+function match_message_notify() 7b7845b27c21
+function match_messages_list(uuid,timestamp with time zone) fdb5bc565205
+function match_participants(uuid) 5d0618dd6684
+function match_photo_versions(uuid) b371c02aee2f
+function match_players_block_guard() 9fcb8d443f2e
+function media_orphans_list() 2ed83865eeca
+function message_has_blocked_term(text) 6fc8d1763f31
+function moderation_log_append_only() 814273e128ec
+function moderator_hide_player_photo(uuid,text) f35d8c00574e
+function moderator_photo_evidence(uuid) a3d7e13e2581
+function moderator_photo_evidence_list(uuid) 865f7eb4d5c1
+function move_booking(uuid,uuid,timestamp with time zone,timestamp with time zone) bef6cb464648
+function move_booking_priced(uuid,uuid,timestamp with time zone,timestamp with time zone,numeric) bef6cb464648
+function move_booking_priced(uuid,uuid,timestamp with time zone,timestamp with time zone,numeric,uuid,timestamp with time zone,timestamp with time zone) 5f1ba296542a
+function move_price_plan(bookings,uuid,timestamp with time zone,timestamp with time zone) cf21136a8aaf
+function mr_minutes(tstzmultirange) f58f11c28ca9
+function my_account_deletion() 6e45d48f2a39
+function my_account_status() 4d985f12a6f5
+function my_active_hold() a5fa20196f3c
+function my_age_status() ab7640ce666a
+function my_agenda() 1fe8c2cbdb42
+function my_blocked_players() 87ddcb5de176
+function my_booking(uuid) a5d482fc6d83
+function my_booking_by_token(uuid) 35bf047607ff
+function my_booking_money(uuid) c8dba12d3b7c
+function my_booking_payment(uuid) 62cfba80ed28
+function my_bookings_money(uuid[]) 7faa49cc0f4b
+function my_cash_session(uuid) aa3ce9d8af4b
+function my_club_application(uuid) 3e471e04a988
+function my_club_applications() 6a2404a1187f
+function my_clubs() 60ff92dff6e6
+function my_coach_application() 47a8773798b8
+function my_coach_id() d70c2c3291b1
+function my_conversations(integer,timestamp with time zone,uuid) ebdf0a684545
+function my_favourite_clubs() 06e35693a79b
+function my_lesson_chats() ebbc09ce4e05
+function my_lesson_requests() 1884ada54386
+function my_lessons(timestamp with time zone) 835d4f7b2841
+function my_levels() 65491d074d6f
+function my_payment_state(uuid) 1e621440d722
+function my_pending_photo() 7d14b46dbf07
+function my_photo() 7fc73e1e5d73
+function my_photo_version() d99f65c72e22
+function my_playing_prefs() 72a503b2e299
+function my_postable_bookings() 84fe02a7a738
+function my_recent_players() 3256fc5b651b
+function my_reschedule_proposals() 657df3542a4e
+function my_rules_accepted() ec81c89dff92
+function next_free_slot(uuid,sport) 5786027c7b8b
+function note_missed_confirmations() 9e9eda55858b
+function notice_alert_admins() 8fb2a1bfcfb8
+function notice_outbox_on_closing() 71a03a4a399c
+function notice_outbox_try(notice_outbox) 955bf16167b0
+function notice_read_trace(uuid) d41b905f0ece
+function notify(uuid,text,uuid,text) bfbe4f3faea7
+function notify_booking_player() 591ff32adfa7
+function notify_waiting(uuid) 6c17b7e71dba
+function open_cash_session(uuid,bigint) 15b212b65018
+function open_matches(sport,text,timestamp with time zone,timestamp with time zone,text,text,integer) 794017b0eac7
+function open_payment_attempt(uuid,text,text) d85af30b23c8
+function owner_close_cash_session(uuid,bigint,text,text,uuid) f8a974641362
+function owner_money_entry(uuid,text,bigint,text,text,uuid,uuid) 201cd611edd9
+function payment_reconciliation_health(text,interval) 536d7cc7fc05
+function payment_refund_backlog(interval) a9a18893d32c
+function payment_state_for(uuid,uuid) 9646efd044d8
+function payment_uncertainty_window() c8702712d7af
+function payments_block_at_desk() 994a4dc3149a
+function payments_list(uuid,date) 479165a3b680
+function payments_summary(date) fca3a395443f
+function phone_digits(text) 088db861d5c2
+function phone_digits_match(text,text) f59ad6b2a998
+function phone_matches(text,text) f9d0023424e0
+function phone_query(text) a2c194f0d767
+function photo_decisions_append_only() 3e1f2a6b0fe5
+function photo_epoch_bump(uuid) efad2a72b4ec
+function photo_evidence_hold_guard() 14958e3eb9cc
+function photo_evidence_on_report() 149016042dfe
+function photo_evidence_purge() a6e51e593e98
+function photo_evidence_retention() b947485ee4dd
+function photo_hold_release_guard() ac77e40222d7
+function photo_lock(uuid) f70ce887eda7
+function photo_moderators_log() 2b3bf4c4f8af
+function photo_moderators_truncate_log() 90b25e6a25d4
+function photo_report_notice() 2d29c86956f0
+function photo_review_image(uuid,integer) 96cb46f8a227
+function photo_review_queue() e76a135f5d6f
+function photo_rules_accepted() cc3afdd37d1c
+function photo_screening_today() dbed8fa64ac4
+function photo_subject_active(uuid) 015894186133
+function platform_fault_cancellations_append_only() 51e7c1bc5ca2
+function platform_fault_notice_only() e59d9a908f58
+function player_names(uuid[]) 1687f256542b
+function player_photo(uuid) 6f611966ec28
+function player_photo_on_closure() 1ffa39714169
+function players_blocked(uuid,uuid) 4a7100165a45
+function playing_area_checked(text,text,uuid) 628ca89ffcc3
+function post_match(uuid,sport,timestamp with time zone,timestamp with time zone,integer,integer,integer,text,uuid,text,uuid) 94ff89a209a9
+function price_rules_no_overlap() aa511b17e6f0
+function profiles_delete_guard() 5cccf7527372
+function promote_due_requests(interval) d1d60ca570a0
+function promote_request(uuid) 1d365fe7cb7f
+function proposal_status(booking_proposals) c38ad6511087
+function propose_reschedule(uuid,uuid,timestamp with time zone,timestamp with time zone,numeric,uuid,timestamp with time zone,timestamp with time zone,integer,uuid) 106c4218910e
+function protect_age_confirmation() d1c9a01a0a40
+function protect_profile_roles() 32a4b9c84d5b
+function publish_player_photo(uuid,bigint,bytea,integer,integer) 1a7ab970e490
+function purge_booking_notes(timestamp with time zone,uuid,integer) fdd314ad1569
+function push_account_closing(uuid) 81c08e5ed4b5
+function push_audit_reads(uuid[],uuid,text) f2889d3aaae0
+function push_category(text) f70d79395005
+function push_chat_unread(uuid,uuid) 50cbefafbe61
+function push_delivery_on() 7620a9cadb82
+function push_delivery_setting_guard() 41f0cb484e86
+function push_forget_closing() d5b15e555df1
+function push_health() 65254c6376b8
+function push_maintenance() f18004438723
+function push_mark_match() f7aecad5932e
+function push_mark_notices() fcfd41ed24c0
+function push_preferences() c7af4541d58f
+function push_preferences_all() 69a3eed0d646
+function push_prepare(integer) ea5ac4e09ccc
+function push_receipts_due(integer) 11811f74ffb5
+function push_send_tick() c27de4019cc1
+function push_session_exists(uuid) 59f620c38f17
+function push_session_id() d00caf33816a
+function push_text(text,boolean) 5a6d09be3c48
+function push_text(uuid) a9817dcc0fd2
+function push_text_booking(uuid) 9a37433da141
+function push_unread_count(uuid) a6e7ed4f2716
+function put_booking_notice(uuid,text,uuid,uuid,text) e1b5d1819ee5
+function put_notice(uuid,text,uuid,uuid,text,boolean) 21920bad9d23
+function quote_money_equal(jsonb,jsonb) 6175b1343a9d
+function quote_move(uuid,uuid,timestamp with time zone,timestamp with time zone) 7aa74a98f9fe
+function quote_price(uuid,timestamp with time zone,timestamp with time zone) 47d1da036160
+function quote_prices(jsonb) 08da709c877f
+function range_minutes(tstzrange) 5bb24d752b6a
+function rank_of(text) 88a9a802524a
+function recently_authenticated(interval) 01b5d66ae6d7
+function reconcile_provider_charge(text,text,text,numeric,text) aba1828f692d
+function record_attempt_result(uuid,text,text,numeric,text) 8a7675f7bf2b
+function record_club_payout(uuid,numeric,text,text) fd4811ce7062
+function record_club_retention_failure(text) 63e26d97c52e
+function record_deletion_step(uuid,uuid,text,text) a159e63fa3e4
+function record_deletion_worker_run(jsonb) cdf1cccbd724
+function record_media_orphan(uuid,uuid,text,text,boolean) a6e48e5afab9
+function record_notice_failure(text,text,text) 8990259cd221
+function record_price_change(uuid,numeric,numeric) 88a1efa2cf7d
+function record_push_receipts(jsonb) 7d53ef382bd9
+function record_push_results(jsonb) f35b16027916
+function record_reception_payment(uuid,bigint,text,uuid,bigint,integer) ffe774a32530
+function record_reconciliation_issue(text,text,text,numeric,text,text) 77165cc7c0af
+function recover_booking_confirmation(uuid) b41cd38ca139
+function refunds_due() c48e668628ff
+function refuse_writes_by_closed_account() 696307b72f49
+function register_late_arrival(uuid,uuid) 71548f2b2f6a
+function register_push_device(uuid,text,text,text,boolean,text) f45738668db9
+function reject_block_over_booking() 413b414214ec
+function reject_booking_over_block() 31651f4a0e63
+function release_held_deletion(uuid) 9782d45a64b3
+function release_hold(uuid) e6db980e429b
+function release_payment_session_claim(uuid) f808f3febd6b
+function removal_identity_codes() 0d9db21f69ba
+function removal_reason_codes() 770c38ce856c
+function remove_club_media(uuid,uuid) 0b30ce1d65b6
+function remove_club_staff(uuid,uuid) 817f6f3b455f
+function remove_coach_offering(uuid) 6203fc3c8f5f
+function remove_coach_qualification(uuid) c1cfd708180b
+function remove_lesson_participant(uuid,uuid) 81a387420011
+function remove_player(uuid,uuid) d0e5ae541717
+function remove_player_photo() 467d05d429a7
+function reorder_club_gallery(uuid,uuid,uuid[]) b2021e2572c1
+function replay_result(booking_status) b46d254ce386
+function report_content(text,uuid,text,text) 1e0fd8904c95
+function reports_enforce_retention() fe994322c3e2
+function request_account_deletion(text) 9105dc48c75e
+function request_lesson(uuid,uuid,timestamp with time zone,uuid,text,uuid) 63919ac7a58d
+function request_ownership_transfer(uuid,uuid,text) 5b44fa70d3a4
+function require_age_confirmed() cd38c6e67c90
+function require_club_member_rank(uuid,integer) 2c645ad5adef
+function require_club_rank(uuid,integer) a905948cf4f4
+function require_club_setup(uuid,text) 6e82523326ca
+function reschedule_fail(uuid,text,text) a1f3b940e99f
+function reserve_quoted(uuid,timestamp with time zone,timestamp with time zone,uuid,jsonb) 5aeeda2464a3
+function resolve_court(uuid,uuid) c3c05a650a96
+function resolve_notice(bigint,text) 2f98eea42085
+function resolve_reconciliation_issue(uuid,text) 4a7bf2927f6c
+function retry_notice_now(bigint) 646464951cc6
+function revoke_club_invitation(uuid) cb54ce095658
+function rewind_reconciliation_watermark(text,timestamp with time zone) 1f84a52001ac
+function save_coach_client(uuid,text,text,text) 6d06c9bdc0f7
+function save_coach_offering(uuid,text,text,integer,numeric,integer) 4306916d76d4
+function save_coach_qualification(uuid,text,text,integer) d8ba5d3fe008
+function send_feedback(text,text,text) 63b42178fcc6
+function set_club_base_prices(uuid,numeric,jsonb,boolean) ee3b40ac1912
+function set_club_contact(uuid,text,text) 9b1fcf3d0de2
+function set_club_favourite(uuid,boolean) 2264edee685e
+function set_club_hours(uuid,time without time zone,time without time zone,integer,integer,integer,integer,integer,integer) f5af25d44c34
+function set_club_image(uuid,uuid,text,text,integer,integer,uuid) 8036f453f353
+function set_club_location(uuid,text,uuid,numeric,numeric) b8824dc3bf63
+function set_club_payment_mode(uuid,text) 5f562a22bf12
+function set_club_venue(uuid,text,text,text,boolean,boolean,boolean,boolean,boolean,boolean,boolean) 50c519075cfc
+function set_coach_day(date,boolean,time without time zone,time without time zone) fe8676461f23
+function set_coach_hours(jsonb) 181a4b37e8b1
+function set_gallery_caption(uuid,uuid,text) f1dad459f704
+function set_last_area(text,text,uuid) 7d82377f58d3
+function set_lesson_attendance(uuid,boolean) e057abc6436f
+function set_lesson_payment(uuid,numeric,text) f7b2268a1c2f
+function set_match_status(uuid,match_status) cde11b7d77a8
+function set_player_level(sport,integer) 247e28f5fdbc
+function set_player_photo(uuid,bytea,integer,integer) 89cf9c324bb5
+function set_playing_areas(jsonb) 85cd7dc23288
+function set_push_preferences(boolean,boolean,boolean) f5e9fa292272
+function set_push_preferences(boolean,boolean,boolean,boolean) 2105dcbcaa56
+function settle_payment_on_cancel(uuid,text) c051fd8a6b1d
+function shorten_booking(uuid,timestamp with time zone,timestamp with time zone,numeric,timestamp with time zone,timestamp with time zone,uuid) 8267fa0809e7
+function slot_hours_verdict(uuid,timestamp with time zone,timestamp with time zone) 934b3c8318b4
+function sport_capability_guard() 5e340aa16e17
+function sport_capable(text,text) d96e8c92b4ad
+function sport_choice_guard() 22972145c907
+function sports_guard() cd3244ef2df3
+function staff_block(uuid,uuid,timestamp with time zone,timestamp with time zone,text) 739445932d38
+function staff_block_series(uuid,uuid[],integer,text,text,date,date,text,boolean) 1d427d6967c5
+function staff_book(uuid,uuid,timestamp with time zone,timestamp with time zone,text,text) af986f2190fe
+function staff_book_payload(uuid,timestamp with time zone,timestamp with time zone,text,text) 014a7b2a9598
+function staff_book_req(uuid,uuid,timestamp with time zone,timestamp with time zone,text,text,uuid) b1d9867999e0
+function staff_close_internal(uuid,text) 00a5c513b9e4
+function staff_display_name(uuid) c5d6c2eef285
+function staff_end_block_series(uuid,date) ff3774543a9d
+function staff_leave_for_deletion(uuid,uuid,text,boolean) 527bdf29df50
+function start_payment_attempt(uuid,uuid) 9ba16f7a4964
+function storage_public_url(text) 2fb0dd78bcd9
+function submit_coach_application(uuid,integer,jsonb) 763733ddff3a
+function sync_match_with_booking() c5b23e9b0ab3
+function take_photo_screening_unit(integer) c667ea2d1e65
+function unblock_player(uuid) 1c3e9a47ff3e
+function undo_arrived(uuid) 53b766feeddd
+function undo_no_show(uuid) ea7105da48e9
+function unread_conversation_count() ac62d7d979db
+function unread_notice_count() 4f43548423de
+function unread_notice_counts() 9218fd8f5944
+function update_club_settings(uuid,time without time zone,time without time zone,integer,integer,integer,integer,integer,integer,text,uuid,numeric,numeric) 3443586f4cc1
+function update_lesson(uuid,integer,timestamp with time zone,integer,integer,uuid,text,uuid,text) adf341d001c7
+function update_match(uuid,integer,integer,integer,text,text) 19a0ac6e6c7f
+function void_reception_payment(bigint,text,uuid) a61dcde582b9
+function withdraw_booking_note(bigint) dee153d45542
+function withdraw_coach_application(uuid,integer) f5be3ad6e3e7
+function withdraw_lesson_request(uuid) 04352687a53e
+function withdraw_reschedule(uuid) 01aa8649fbd0
+index account_deletions_due
+index account_deletions_one_open
+index account_deletions_pkey
+index account_deletions_subject_idx
+index account_suspensions_pkey
+index admin_notifications_dedupe_key_key
+index admin_notifications_due
+index admin_notifications_pkey
+index admin_support_access_at_idx
+index admin_support_access_pkey
+index app_settings_pkey
+index apple_tokens_pkey
+index apple_tokens_profile_id_apple_sub_key
+index availability_exceptions_pkey
+index availability_rules_pkey
+index block_series_pkey
+index blocked_terms_pkey
+index blocks_court_start_idx
+index blocks_pkey
+index blocks_series
+index booking_changes_pkey
+index booking_changes_request_id_key
+index booking_confirmations_pkey
+index booking_desk_events_pkey
+index booking_desk_events_request_id_key
+index booking_notes_booking
+index booking_notes_pkey
+index booking_notes_request_id_key
+index booking_proposals_one_open
+index booking_proposals_pkey
+index booking_proposals_player
+index booking_proposals_request_id_key
+index bookings_club_created_idx
+index bookings_club_start_idx
+index bookings_coach_start_idx
+index bookings_court_start_idx
+index bookings_one_per_client_token
+index bookings_pkey
+index bookings_player_idx
+index cash_sessions_close_request_key
+index cash_sessions_pkey
+index club_access_log_club_at
+index club_access_log_pkey
+index club_application_events_app
+index club_application_events_pkey
+index club_applications_name
+index club_applications_one_open
+index club_applications_one_open_claim
+index club_applications_pkey
+index club_applications_request
+index club_applications_status
+index club_countries_pkey
+index club_date_hours_no_overlap
+index club_favourites_club_idx
+index club_favourites_pkey
+index club_invitations_pkey
+index club_invitations_token_hash_key
+index club_ledger_booking
+index club_ledger_club_at
+index club_ledger_club_id_request_id_key
+index club_ledger_pkey
+index club_media_club_idx
+index club_media_one_cover
+index club_media_one_logo
+index club_media_path_key
+index club_media_pkey
+index club_ownership_handovers_one_open
+index club_ownership_handovers_pkey
+index club_ownership_transfers_pkey
+index club_payouts_pkey
+index club_retention_runs_pkey
+index club_staff_pkey
+index club_weekly_hours_no_overlap
+index clubs_pkey
+index clubs_slug_key
+index clubs_town_idx
+index coach_applications_one_open
+index coach_applications_pkey
+index coach_clients_coach_id_profile_id_key
+index coach_clients_link_code
+index coach_clients_pkey
+index coach_clubs_pkey
+index coach_link_attempts_recent
+index coach_offerings_pkey
+index coach_qualifications_pkey
+index coaches_pkey
+index coaches_profile_id_key
+index confirmation_baseline_pkey
+index confirmation_missed_pkey
+index confirmation_recovery_backoff_pkey
+index conversation_heads_pkey
+index conversation_reads_pkey
+index courts_club_id_name_key
+index courts_id_club_unique
+index courts_pkey
+index credit_packs_pkey
+index credit_transactions_pkey
+index credit_tx_profile_idx
+index customer_removal_requests_pkey
+index customer_removal_requests_reference_key
+index customer_removal_requests_request_id_key
+index deletion_worker_pkey
+index districts_pkey
+index fee_charges_due_idx
+index fee_charges_one_kept
+index fee_charges_one_per_attempt
+index fee_charges_pkey
+index fee_charges_provider_provider_ref_key
+index fee_charges_refund_reference
+index governorates_pkey
+index lesson_chat_reads_pkey
+index lesson_messages_lesson_seq
+index lesson_messages_pkey
+index lesson_participants_once
+index lesson_participants_pkey
+index lesson_participants_player_no_overlap
+index lesson_requests_coach
+index lesson_requests_one_pending
+index lesson_requests_pkey
+index lesson_requests_player
+index lesson_requests_token
+index lessons_booking
+index lessons_coach_time
+index lessons_no_overlap
+index lessons_pkey
+index match_hidden_pkey
+index match_messages_match_idx
+index match_messages_match_seq_idx
+index match_messages_pkey
+index match_players_pkey
+index match_players_profile_idx
+index matches_club_start_idx
+index matches_one_live_per_booking
+index matches_open_idx
+index matches_organizer_client_token
+index matches_organizer_idx
+index matches_pkey
+index media_orphans_pkey
+index moderation_log_pkey
+index moderation_log_profile_idx
+index moderation_log_report_idx
+index no_double_booking_coach
+index no_double_booking_court
+index no_overlapping_blocks
+index notice_admin_actions_pkey
+index notice_failures_pkey
+index notice_outbox_booking_idx
+index notice_outbox_due_idx
+index notice_outbox_pkey
+index notice_outbox_profile_idx
+index notice_read_audit_at_idx
+index notice_read_audit_notice_idx
+index notifications_booking_idx
+index notifications_pkey
+index notifications_profile_idx
+index one_open_session
+index one_open_transfer_per_club
+index one_pending_hold_per_player
+index one_void_per_entry
+index payment_attempts_open_idx
+index payment_attempts_payment_id_attempt_no_key
+index payment_attempts_payment_id_request_key_key
+index payment_attempts_payment_idx
+index payment_attempts_pkey
+index payment_attempts_provider_provider_ref_key
+index payment_attempts_unresolved
+index payment_reconciliation_issues_pkey
+index payment_reconciliation_issues_provider_provider_ref_code_key
+index payment_reconciliation_pkey
+index payments_booking_id_key
+index payments_club_idx
+index payments_pkey
+index payments_profile_idx
+index payments_provider_ref_key
+index photo_decisions_pkey
+index photo_evidence_pkey
+index photo_evidence_report_id_version_key
+index photo_moderators_pkey
+index photo_screening_day_pkey
+index platform_fault_cancellations_pkey
+index player_areas_pkey
+index player_areas_unique
+index player_blocks_blocked_idx
+index player_blocks_pkey
+index player_levels_pkey
+index player_photo_declined_pkey
+index player_photo_epochs_pkey
+index player_photo_pending_pkey
+index player_photo_uploads_idx
+index player_photos_pkey
+index player_prefs_pkey
+index price_rules_pkey
+index profiles_phone_key
+index profiles_pkey
+index push_accounts_pkey
+index push_challenge_ledger_at
+index push_challenge_ledger_installation
+index push_challenge_ledger_pkey
+index push_challenge_ledger_profile
+index push_challenge_ledger_token
+index push_devices_pkey
+index push_devices_profile_idx
+index push_devices_token_idx
+index push_events_id_idx
+index push_outbox_chat_key
+index push_outbox_clear_idx
+index push_outbox_due_idx
+index push_outbox_notice_key
+index push_outbox_pkey
+index push_outbox_receipt_idx
+index push_outbox_sync_key
+index push_settings_pkey
+index push_token_challenges_installation
+index push_token_challenges_pkey
+index push_token_challenges_profile
+index push_token_challenges_token
+index reports_one_open
+index reports_pkey
+index sports_name_en_unique
+index sports_pkey
+index staff_book_requests_pkey
+index towns_district_idx
+index towns_pkey
+index towns_unique_name_per_district
+policy account_deletions / account_deletions: own or admin read SELECT PERMISSIVE public
+policy account_deletions / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy account_suspensions / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy admin_notifications / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy admin_support_access / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy app_settings / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy apple_tokens / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy availability_exceptions / avail_exc: own ALL PERMISSIVE public
+policy availability_exceptions / avail_exc: read SELECT PERMISSIVE public
+policy availability_exceptions / avail_exc: read personal SELECT PERMISSIVE authenticated
+policy availability_exceptions / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy availability_rules / avail_rules: own ALL PERMISSIVE public
+policy availability_rules / avail_rules: read SELECT PERMISSIVE public
+policy availability_rules / avail_rules: read personal SELECT PERMISSIVE authenticated
+policy availability_rules / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy block_series / block_series_read SELECT PERMISSIVE authenticated
+policy block_series / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy blocked_terms / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy blocks / blocks: staff delete DELETE PERMISSIVE public
+policy blocks / blocks: staff read SELECT PERMISSIVE public
+policy blocks / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy booking_changes / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy booking_confirmations / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy booking_desk_events / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy booking_notes / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy booking_proposals / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy bookings / bookings: read own SELECT PERMISSIVE public
+policy bookings / bookings: staff delete DELETE PERMISSIVE public
+policy bookings / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy cash_sessions / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_access_log / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_application_events / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_applications / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_countries / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_countries / club_countries: read SELECT PERMISSIVE public
+policy club_date_hours / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_favourites / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_favourites / club_favourites: own read SELECT PERMISSIVE authenticated
+policy club_invitations / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_ledger / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_media / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_media / club_media: read SELECT PERMISSIVE public
+policy club_ownership_handovers / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_ownership_transfers / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_payouts / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_payouts / club_payouts: read SELECT PERMISSIVE public
+policy club_retention_runs / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_staff / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy club_staff / club_staff: admin delete DELETE PERMISSIVE public
+policy club_staff / club_staff: admin insert INSERT PERMISSIVE public
+policy club_staff / club_staff: admin read SELECT PERMISSIVE public
+policy club_staff / club_staff: admin update UPDATE PERMISSIVE public
+policy club_staff / club_staff: read SELECT PERMISSIVE public
+policy club_weekly_hours / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy clubs / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy clubs / clubs: admin delete DELETE PERMISSIVE public
+policy clubs / clubs: admin insert INSERT PERMISSIVE public
+policy clubs / clubs: admin update UPDATE PERMISSIVE public
+policy clubs / clubs: read SELECT PERMISSIVE public
+policy coach_applications / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy coach_applications / coach_applications: own or admin SELECT PERMISSIVE authenticated
+policy coach_clients / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy coach_clients / coach_clients: the coach only SELECT PERMISSIVE authenticated
+policy coach_clubs / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy coach_clubs / coach_clubs: coach requests INSERT PERMISSIVE public
+policy coach_clubs / coach_clubs: coach withdraws DELETE PERMISSIVE public
+policy coach_clubs / coach_clubs: read SELECT PERMISSIVE public
+policy coach_link_attempts / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy coach_offerings / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy coach_offerings / coach_offerings: read SELECT PERMISSIVE authenticated
+policy coach_qualifications / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy coach_qualifications / coach_qualifications: read SELECT PERMISSIVE authenticated
+policy coaches / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy coaches / coaches: admin delete DELETE PERMISSIVE public
+policy coaches / coaches: create own INSERT PERMISSIVE public
+policy coaches / coaches: edit own UPDATE PERMISSIVE public
+policy coaches / coaches: read listed or own SELECT PERMISSIVE public
+policy confirmation_baseline / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy confirmation_missed / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy confirmation_recovery_backoff / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy conversation_heads / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy conversation_reads / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy courts / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy courts / courts: read SELECT PERMISSIVE public
+policy courts / courts: staff delete DELETE PERMISSIVE public
+policy courts / courts: staff insert INSERT PERMISSIVE public
+policy courts / courts: staff update UPDATE PERMISSIVE public
+policy credit_packs / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy credit_packs / credit_packs: admin ALL PERMISSIVE public
+policy credit_packs / credit_packs: read SELECT PERMISSIVE public
+policy credit_transactions / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy credit_transactions / credit_tx: admin write INSERT PERMISSIVE public
+policy credit_transactions / credit_tx: read own SELECT PERMISSIVE public
+policy customer_removal_requests / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy deletion_worker / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy districts / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy districts / districts: admin ALL PERMISSIVE authenticated
+policy districts / districts: read SELECT PERMISSIVE public
+policy fee_charges / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy fee_charges / fee charges: admin SELECT PERMISSIVE authenticated
+policy governorates / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy governorates / governorates: admin ALL PERMISSIVE authenticated
+policy governorates / governorates: read SELECT PERMISSIVE public
+policy lesson_chat_reads / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy lesson_messages / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy lesson_participants / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy lesson_participants / lesson_participants: coach or self SELECT PERMISSIVE authenticated
+policy lesson_requests / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy lessons / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy lessons / lessons: coach or participant SELECT PERMISSIVE authenticated
+policy match_hidden / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy match_hidden / match_hidden: own SELECT PERMISSIVE authenticated
+policy match_messages / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy match_messages / match_messages: members read SELECT PERMISSIVE public
+policy match_messages / match_messages: members write INSERT PERMISSIVE public
+policy match_players / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy match_players / match_players: read SELECT PERMISSIVE public
+policy matches / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy matches / matches: read SELECT PERMISSIVE public
+policy media_orphans / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy moderation_log / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy notice_admin_actions / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy notice_failures / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy notice_outbox / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy notice_read_audit / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy notifications / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy notifications / notifications: own mark read UPDATE PERMISSIVE public
+policy notifications / notifications: own read SELECT PERMISSIVE public
+policy payment_attempts / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy payment_attempts / payment attempts: read own or admin SELECT PERMISSIVE authenticated
+policy payment_reconciliation / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy payment_reconciliation_issues / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy payment_reconciliation_issues / reconciliation issues: admin SELECT PERMISSIVE authenticated
+policy payments / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy payments / payments: read own SELECT PERMISSIVE public
+policy photo_decisions / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy photo_evidence / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy photo_moderators / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy photo_screening_day / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy platform_fault_cancellations / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy player_areas / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy player_areas / player_areas: own read SELECT PERMISSIVE authenticated
+policy player_blocks / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy player_blocks / player_blocks: own SELECT PERMISSIVE authenticated
+policy player_levels / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy player_levels / player_levels: read own SELECT PERMISSIVE authenticated
+policy player_photo_declined / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy player_photo_epochs / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy player_photo_pending / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy player_photo_uploads / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy player_photos / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy player_prefs / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy player_prefs / player_prefs: own read SELECT PERMISSIVE authenticated
+policy price_rules / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy price_rules / price_rules: read SELECT PERMISSIVE public
+policy price_rules / price_rules: staff delete DELETE PERMISSIVE public
+policy price_rules / price_rules: staff insert INSERT PERMISSIVE public
+policy price_rules / price_rules: staff update UPDATE PERMISSIVE public
+policy profiles / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy profiles / profiles: read own SELECT PERMISSIVE public
+policy profiles / profiles: update own UPDATE PERMISSIVE public
+policy push_accounts / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy push_challenge_ledger / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy push_devices / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy push_events / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy push_outbox / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy push_settings / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy push_token_challenges / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy reports / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy sports / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy sports / sports: admin ALL PERMISSIVE authenticated
+policy sports / sports: read SELECT PERMISSIVE public
+policy staff_book_requests / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy towns / closed accounts read nothing SELECT RESTRICTIVE authenticated
+policy towns / towns: admin ALL PERMISSIVE authenticated
+policy towns / towns: read SELECT PERMISSIVE public
+rls account_deletions true
+rls account_suspensions true
+rls admin_notifications true
+rls admin_support_access true
+rls app_settings true
+rls apple_tokens true
+rls availability_exceptions true
+rls availability_rules true
+rls block_series true
+rls blocked_terms true
+rls blocks true
+rls booking_changes true
+rls booking_confirmations true
+rls booking_desk_events true
+rls booking_notes true
+rls booking_proposals true
+rls bookings true
+rls cash_sessions true
+rls club_access_log true
+rls club_application_events true
+rls club_applications true
+rls club_countries true
+rls club_date_hours true
+rls club_favourites true
+rls club_invitations true
+rls club_ledger true
+rls club_media true
+rls club_ownership_handovers true
+rls club_ownership_transfers true
+rls club_payouts true
+rls club_retention_runs true
+rls club_staff true
+rls club_weekly_hours true
+rls clubs true
+rls coach_applications true
+rls coach_clients true
+rls coach_clubs true
+rls coach_link_attempts true
+rls coach_offerings true
+rls coach_qualifications true
+rls coaches true
+rls confirmation_baseline true
+rls confirmation_missed true
+rls confirmation_recovery_backoff true
+rls conversation_heads true
+rls conversation_reads true
+rls courts true
+rls credit_packs true
+rls credit_transactions true
+rls customer_removal_requests true
+rls deletion_worker true
+rls districts true
+rls fee_charges true
+rls governorates true
+rls lesson_chat_reads true
+rls lesson_messages true
+rls lesson_participants true
+rls lesson_requests true
+rls lessons true
+rls match_hidden true
+rls match_messages true
+rls match_players true
+rls matches true
+rls media_orphans true
+rls moderation_log true
+rls notice_admin_actions true
+rls notice_failures true
+rls notice_outbox true
+rls notice_read_audit true
+rls notifications true
+rls payment_attempts true
+rls payment_reconciliation true
+rls payment_reconciliation_issues true
+rls payments true
+rls photo_decisions true
+rls photo_evidence true
+rls photo_moderators true
+rls photo_screening_day true
+rls platform_fault_cancellations true
+rls player_areas true
+rls player_blocks true
+rls player_levels true
+rls player_photo_declined true
+rls player_photo_epochs true
+rls player_photo_pending true
+rls player_photo_uploads true
+rls player_photos true
+rls player_prefs true
+rls price_rules true
+rls profiles true
+rls push_accounts true
+rls push_challenge_ledger true
+rls push_devices true
+rls push_events true
+rls push_outbox true
+rls push_settings true
+rls push_token_challenges true
+rls reports true
+rls sports true
+rls staff_book_requests true
+rls towns true
+trigger account_deletions account_deletions_coaching coaching_on_closing O
+trigger account_deletions account_deletions_notice_outbox notice_outbox_on_closing O
+trigger account_deletions apple_token_on_closure apple_token_on_closure O
+trigger account_deletions club_applications_on_data_removed club_applications_on_data_removed O
+trigger account_deletions lesson_requests_on_deletion lesson_requests_on_account_event O
+trigger account_deletions player_photo_on_closure player_photo_on_closure O
+trigger account_deletions push_forget_closing push_forget_closing O
+trigger account_suspensions account_suspensions_coaching coaching_on_suspension O
+trigger account_suspensions account_suspensions_hide_clubs account_suspensions_hide_clubs O
+trigger account_suspensions closed_account_lockout refuse_writes_by_closed_account O
+trigger account_suspensions lesson_requests_on_suspension lesson_requests_on_account_event O
+trigger admin_notifications admin_notifications_notify_admins club_app_notify_admins O
+trigger app_settings app_settings_legacy_booking_guard legacy_booking_setting_guard O
+trigger app_settings app_settings_push_delivery_guard push_delivery_setting_guard O
+trigger app_settings closed_account_lockout refuse_writes_by_closed_account O
+trigger apple_tokens closed_account_lockout refuse_writes_by_closed_account O
+trigger availability_exceptions closed_account_lockout refuse_writes_by_closed_account O
+trigger availability_rules closed_account_lockout refuse_writes_by_closed_account O
+trigger blocked_terms closed_account_lockout refuse_writes_by_closed_account O
+trigger blocks blocks_booking_check reject_block_over_booking O
+trigger blocks blocks_direct_insert_refused blocks_direct_insert_refused O
+trigger blocks closed_account_lockout refuse_writes_by_closed_account O
+trigger bookings booking_cancel_decision booking_cancel_decision O
+trigger bookings booking_notes_purge_on_closure booking_notes_purge_on_closure O
+trigger bookings bookings_age_check require_age_confirmed O
+trigger bookings bookings_arrived_cancel_guard bookings_arrived_cancel_guard O
+trigger bookings bookings_block_check reject_booking_over_block O
+trigger bookings bookings_confirmation booking_confirmation_at_commit O
+trigger bookings bookings_deletion_guard block_new_activity_after_deletion_request O
+trigger bookings bookings_lesson_unlink lesson_booking_cancelled O
+trigger bookings bookings_mark_customer_removed bookings_mark_customer_removed O
+trigger bookings bookings_need_active_court bookings_need_active_court O
+trigger bookings bookings_need_approved_club bookings_need_approved_club O
+trigger bookings bookings_notice_player notify_booking_player O
+trigger bookings bookings_record_cutoff bookings_record_cutoff O
+trigger bookings bookings_slot_validation bookings_validate_slot O
+trigger bookings bookings_sync_matches sync_match_with_booking O
+trigger bookings closed_account_lockout refuse_writes_by_closed_account O
+trigger cash_sessions cash_sessions_closed_immutable cash_sessions_closed_immutable O
+trigger club_access_log club_access_log_fill club_access_log_fill O
+trigger club_access_log club_access_log_immutable club_access_log_immutable O
+trigger club_application_events club_application_events_append_only club_application_events_append_only O
+trigger club_applications club_applications_closing block_new_activity_after_deletion_request O
+trigger club_applications sport_capability_club_apps sport_capability_guard O
+trigger club_favourites closed_account_lockout refuse_writes_by_closed_account O
+trigger club_ledger club_ledger_immutable club_ledger_immutable O
+trigger club_ledger club_ledger_reason_after_removal club_ledger_reason_after_removal O
+trigger club_media closed_account_lockout refuse_writes_by_closed_account O
+trigger club_media club_media_cover_sync club_media_sync_cover O
+trigger club_payouts closed_account_lockout refuse_writes_by_closed_account O
+trigger club_payouts club_payouts_switch club_payouts_switch O
+trigger club_staff closed_account_lockout refuse_writes_by_closed_account O
+trigger club_staff club_keeps_an_owner club_keeps_an_owner O
+trigger clubs closed_account_lockout refuse_writes_by_closed_account O
+trigger clubs clubs_00_new_club_record clubs_new_club_record O
+trigger clubs clubs_admin_guard clubs_admin_guard O
+trigger clubs clubs_fee_online_needs_enforcement clubs_fee_online_needs_enforcement O
+trigger clubs clubs_onboarding_columns_guard clubs_onboarding_columns_guard O
+trigger clubs clubs_prices_stay_complete club_prices_stay_complete O
+trigger clubs clubs_publish_guard clubs_publish_guard O
+trigger coach_applications coach_applications_email coach_app_email_queue O
+trigger coach_clients coach_clients_forget coach_client_forget O
+trigger coach_clients coach_clients_occupancy_refresh lessons_occupancy_refresh O
+trigger coach_clubs closed_account_lockout refuse_writes_by_closed_account O
+trigger coach_offerings sport_capability_offerings sport_capability_guard O
+trigger coaches closed_account_lockout refuse_writes_by_closed_account O
+trigger coaches coaches_age_check require_age_confirmed O
+trigger coaches coaches_block_guard coaches_block_guard O
+trigger coaches coaches_coaching_block coaching_on_block O
+trigger coaches coaches_deletion_guard block_new_activity_after_deletion_request O
+trigger coaches lesson_requests_on_coach_block lesson_requests_on_account_event O
+trigger coaches sport_capability_coaches sport_capability_guard O
+trigger coaches sport_choice_guard sport_choice_guard O
+trigger conversation_reads push_mark_cursor_ins push_mark_match O
+trigger conversation_reads push_mark_cursor_upd push_mark_match O
+trigger courts closed_account_lockout refuse_writes_by_closed_account O
+trigger courts club_setup_table_log club_setup_table_log O
+trigger courts courts_keep_booked_active courts_keep_booked_active O
+trigger courts sport_capability_courts sport_capability_guard O
+trigger courts sport_choice_guard sport_choice_guard O
+trigger credit_packs closed_account_lockout refuse_writes_by_closed_account O
+trigger credit_transactions closed_account_lockout refuse_writes_by_closed_account O
+trigger districts closed_account_lockout refuse_writes_by_closed_account O
+trigger fee_charges fee_charges_club_cancel_immutable fee_charges_club_cancel_immutable O
+trigger governorates closed_account_lockout refuse_writes_by_closed_account O
+trigger lesson_participants lesson_participants_occupancy lesson_participants_occupancy O
+trigger lesson_participants lesson_participants_place_coach lesson_participant_coach_approved O
+trigger lesson_requests lesson_requests_place_open lesson_place_must_be_open O
+trigger lesson_requests sport_capability_lesson_requests sport_capability_guard O
+trigger lessons lessons_occupancy_refresh lessons_occupancy_refresh O
+trigger lessons lessons_place_open lesson_place_must_be_open O
+trigger lessons lessons_place_valid_coach lesson_place_coach_approved O
+trigger lessons sport_capability_lessons sport_capability_guard O
+trigger match_hidden closed_account_lockout refuse_writes_by_closed_account O
+trigger match_hidden push_mark_hidden push_mark_match O
+trigger match_messages closed_account_lockout refuse_writes_by_closed_account O
+trigger match_messages match_messages_age_check require_age_confirmed O
+trigger match_messages match_messages_deleted_notices match_message_deleted_notices O
+trigger match_messages match_messages_deletion_guard block_new_activity_after_deletion_request O
+trigger match_messages match_messages_guard match_message_guard O
+trigger match_messages match_messages_notify match_message_notify O
+trigger match_messages match_messages_seq assign_message_seq O
+trigger match_messages push_mark_messages push_mark_match O
+trigger match_messages push_mark_messages_upd push_mark_match O
+trigger match_players closed_account_lockout refuse_writes_by_closed_account O
+trigger match_players match_players_age_check require_age_confirmed O
+trigger match_players match_players_block_guard match_players_block_guard O
+trigger match_players match_players_deletion_guard block_new_activity_after_deletion_request O
+trigger match_players push_mark_members_del push_mark_match O
+trigger match_players push_mark_members_ins push_mark_match O
+trigger match_players push_mark_members_upd push_mark_match O
+trigger matches closed_account_lockout refuse_writes_by_closed_account O
+trigger matches matches_age_check require_age_confirmed O
+trigger matches matches_deletion_guard block_new_activity_after_deletion_request O
+trigger matches push_mark_games push_mark_match O
+trigger matches sport_capability_matches sport_capability_guard O
+trigger matches sport_choice_guard sport_choice_guard O
+trigger media_orphans closed_account_lockout refuse_writes_by_closed_account O
+trigger moderation_log closed_account_lockout refuse_writes_by_closed_account O
+trigger moderation_log moderation_log_append_only moderation_log_append_only O
+trigger notifications closed_account_lockout refuse_writes_by_closed_account O
+trigger notifications push_mark_notices_del push_mark_notices O
+trigger notifications push_mark_notices_ins push_mark_notices O
+trigger notifications push_mark_notices_upd push_mark_notices O
+trigger payments closed_account_lockout refuse_writes_by_closed_account O
+trigger payments payments_no_money_at_desk payments_block_at_desk O
+trigger photo_decisions closed_account_lockout refuse_writes_by_closed_account O
+trigger photo_decisions photo_decisions_append_only photo_decisions_append_only O
+trigger photo_decisions photo_decisions_no_truncate photo_decisions_append_only O
+trigger photo_evidence closed_account_lockout refuse_writes_by_closed_account O
+trigger photo_moderators closed_account_lockout refuse_writes_by_closed_account O
+trigger photo_moderators photo_moderators_log photo_moderators_log O
+trigger photo_moderators photo_moderators_truncate_log photo_moderators_truncate_log O
+trigger platform_fault_cancellations closed_account_lockout refuse_writes_by_closed_account O
+trigger platform_fault_cancellations platform_fault_cancellations_append_only platform_fault_cancellations_append_only O
+trigger platform_fault_cancellations platform_fault_cancellations_no_truncate platform_fault_cancellations_append_only O
+trigger platform_fault_cancellations platform_fault_notice_only platform_fault_notice_only O
+trigger player_areas closed_account_lockout refuse_writes_by_closed_account O
+trigger player_blocks closed_account_lockout refuse_writes_by_closed_account O
+trigger player_levels closed_account_lockout refuse_writes_by_closed_account O
+trigger player_levels sport_capability_levels sport_capability_guard O
+trigger player_levels sport_choice_guard sport_choice_guard O
+trigger player_photo_declined closed_account_lockout refuse_writes_by_closed_account O
+trigger player_photo_pending closed_account_lockout refuse_writes_by_closed_account O
+trigger player_photo_uploads closed_account_lockout refuse_writes_by_closed_account O
+trigger player_photos closed_account_lockout refuse_writes_by_closed_account O
+trigger player_prefs closed_account_lockout refuse_writes_by_closed_account O
+trigger price_rules closed_account_lockout refuse_writes_by_closed_account O
+trigger price_rules club_setup_table_log club_setup_table_log O
+trigger price_rules price_rules_overlap_check price_rules_no_overlap O
+trigger price_rules price_rules_stay_complete club_prices_stay_complete O
+trigger profiles closed_account_lockout refuse_writes_by_closed_account O
+trigger profiles profiles_delete_guard profiles_delete_guard O
+trigger profiles profiles_protect_age protect_age_confirmation O
+trigger profiles profiles_protect_roles protect_profile_roles O
+trigger profiles sport_choice_guard sport_choice_guard O
+trigger push_token_challenges closed_account_lockout refuse_writes_by_closed_account O
+trigger reports closed_account_lockout refuse_writes_by_closed_account O
+trigger reports photo_evidence_hold_guard photo_evidence_hold_guard O
+trigger reports photo_evidence_on_report photo_evidence_on_report O
+trigger reports photo_hold_release_guard photo_hold_release_guard O
+trigger reports reports_coach_escalated coach_report_escalated O
+trigger reports reports_coach_notice coach_report_notice O
+trigger reports reports_enforce_retention reports_enforce_retention O
+trigger reports reports_photo_evidence_retention photo_evidence_retention O
+trigger reports reports_photo_notice photo_report_notice O
+trigger sports closed_account_lockout refuse_writes_by_closed_account O
+trigger sports sports_guard sports_guard O
+trigger towns closed_account_lockout refuse_writes_by_closed_account O

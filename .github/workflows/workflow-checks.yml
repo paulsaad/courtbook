@@ -72,7 +72,7 @@ jobs:
       - name: The iOS provisioning profile must fit the app (synthetic profiles; entitlements, team, bundle, devices, certificate, expiry)
         run: node --test .github/tests/ios-profile.test.mjs
       - name: The database stage gate (shared contract §3; every rule, genuine and planted evidence)
-        run: node --test .github/tests/stage-attestation-check.test.mjs
+        run: node --test .github/tests/stage-attestation-check.test.mjs .github/tests/production-attestation-check.test.mjs
       - name: The closed-reads staging check - exact stage per mode; a failed clean-up or a leftover fails the run
         run: node --test supabase/tests/closedreads/staging_check_lib.test.mjs
       - name: Build safeguards (WS9) - one build per signing identity and platform; the Play upload key pinned (controls)
