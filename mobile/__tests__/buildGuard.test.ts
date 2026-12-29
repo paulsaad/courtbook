@@ -43,9 +43,9 @@ describe("build guard (G4 in code)", () => {
   it("review 10 Dec: preview (the live app's test-phone profile) is distributed, so guarded", () => {
     const preview = { ...pilot, EAS_BUILD_PROFILE: "preview" };
     expect(checkBuildEnv(preview)).toBeNull();
-    // 17 Dec: push is approved for staging only; from this (next) native build the build guard enforces that scope too,
-    // so a preview (live app) build with the push switch is refused (04756c24 on the closed-test branch)
-    expect(() => checkBuildEnv({ ...preview, EXPO_PUBLIC_PUSH: "1" })).toThrow(/only for: staging/);
+    // 29 Dec (Paul: push on at launch): push is approved for staging and the live app, so a preview (live app) build may
+    // carry the switch; the scope itself is still enforced (closedtest scope tests below, fixture scopes in WS3)
+    expect(checkBuildEnv({ ...preview, EXPO_PUBLIC_PUSH: "1" })).toBeNull();
     expect(() => checkBuildEnv({ ...preview, EXPO_PUBLIC_SUPABASE_URL: S })).toThrow(/another project's/);
   });
   it("refuses a requirements file without a valid list", () => {
@@ -493,8 +493,8 @@ describe("build guard: approvedFeatureApps (next native build)", () => {
       expect(() => approvedAppsFromRequirements(f)).toThrow(/approvedFeatureApps/);
     }
   });
-  it("this tree's requirements: photos for staging and the closed test; push for staging only (18 Dec)", () => {
-    expect(approvedAppsFromRequirements()).toEqual({ push: ["staging"], photos: ["staging", "closedtest"] });
+  it("this tree's requirements (Paul, 29 Dec): push for staging and live; photos for staging, the closed test and live", () => {
+    expect(approvedAppsFromRequirements()).toEqual({ push: ["staging", "live"], photos: ["staging", "closedtest", "live"] });
   });
 });
 

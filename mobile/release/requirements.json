@@ -1,6 +1,6 @@
 {
   "_about": "What this native release needs from the backend, and what is known to block it. Changed by PR only. The release doctor and the release manifest read this file; nothing here is a secret.",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "_history": "Earlier releases' requirements are kept unchanged in release/history/ (0.8.0: requirements-0.8.0.json, as at build/080-c9 b4a7498d). Nothing in history is read by a release check.",
   "forbiddenBuildEnv": [
     "EXPO_PUBLIC_FEE_PAYMENTS",
@@ -16,11 +16,13 @@
   "_approvedFeatures": "Paul, 17 Dec: push notifications and app-icon badges must be completed now. The installed staging builds already carry them natively (Android 4: expo-notifications, expo-task-manager, icon C 6845908b, google-services from matchslot-staging, required by config/firebase.js on every EAS Android staging build; iOS 5: aps-environment in the AD_HOC profile and the app's entitlements, build log run 49659427927). Activation is therefore an update, not a build. Server delivery stays behind push_delivery (Main). Paul, 18 Dec: player profile photos are a high-priority feature now, not a future enhancement (gallery, crop, preview, save, replace, remove; automatic screening, no manual approval). The installed staging builds carry expo-image-picker, expo-image-manipulator and expo-image (build tree 58318699) and the system photo picker needs no permission, so this is an update. The camera is NOT in those builds (Android CAMERA blocked, no iOS camera usage text): it comes with the next native build. Server: photo_uploads_paused off and the screening key, Paul's actions (Main). Closed-test branch only (Aux, 18 Dec, for Paul's decision): photos also for the closed-test build (\"closedtest\" reaches that profile only, never pilot, production or preview), because that build adds the camera for \"Take a photo\"; push stays staging only (the closed-test profile carries no push configuration).",
   "approvedFeatureApps": {
     "push": [
-      "staging"
+      "staging",
+      "live"
     ],
     "photos": [
       "staging",
-      "closedtest"
+      "closedtest",
+      "live"
     ]
   },
   "_approvedFeatureApps": "Push is approved for the staging app only (17 Dec). Updates: scripts/ota-guard.mjs refuses EXPO_PUBLIC_PUSH on the live, pilot and preview channels. Builds: config/buildGuard.js is part of the native fingerprint, so the same scope joins it at the next native build; until then no live or pilot build is authorized and the production EAS environment has no EXPO_PUBLIC_PUSH.",
@@ -627,58 +629,58 @@
     {
       "id": "candidate-freeze",
       "category": "release-configuration",
-      "what": "0.9.0 candidate cand/090-app-p1 (#432) is under independent review and NOT frozen; the release manifest is generated only after Paul authorizes the freeze",
+      "what": "1.0.0 candidate aux/138-release-1.0.0 is not frozen: it follows the 12-sport release (aux/139) and is frozen only after the final staging 1.0.0 build cycle passes on Paul's phones",
       "owner": "Paul (authorization), Aux (cut)",
-      "pr": 432
+      "pr": 517
     },
     {
-      "id": "backend-numbering",
-      "category": "implementation",
-      "what": "the 0.9.0 backend changes are drafts (supabase/drafts, stage s8); Main numbers and orders them, and the stage record moves only after they are applied",
-      "owner": "Main",
-      "pr": 423
-    },
-    {
-      "id": "backend-on-staging",
+      "id": "staging-at-s19",
       "category": "release-configuration",
-      "what": "staging is at 0135; it must reach the hardened stage s8 through Main's reviewed release order before a 0.9.0 staging build is tested",
+      "what": "staging is at 0174; Release B (0175–0176) and the 12-sport stage (0177–0178) must be applied and attested before the staging 1.0.0 builds (Main's release order, each step with Paul's GO)",
       "owner": "Main, after Paul's authorization",
-      "pr": 423
+      "pr": 517
+    },
+    {
+      "id": "live-at-s19",
+      "category": "release-configuration",
+      "what": "production database at 0077 or 0093 (read-only live-db check decides); Main's production plan takes it to 0178 (s19) with a production ledger and a live stage attestation next to the live= record, which the store builds need within 24 h",
+      "owner": "Main, after Paul's authorization",
+      "pr": 517
+    },
+    {
+      "id": "main-branch",
+      "category": "release-configuration",
+      "what": "store builds (target pilot: live app, store distribution, channel pilot, EAS environment production) run only from main through the eas-live environment: int → main with [no-deploy] after the production cutover",
+      "owner": "Main, after Paul's authorization",
+      "pr": 517
+    },
+    {
+      "id": "production-website",
+      "category": "release-configuration",
+      "what": "production website on matchslot.app (deployed_accept), auth URLs and providers for the live bundle, Resend SMTP, legal pages with L-101; store builds and reviewer accounts come after it",
+      "owner": "Main, Paul (legal sign-off)",
+      "pr": 517
+    },
+    {
+      "id": "reviewer-accounts",
+      "category": "release-configuration",
+      "what": "production reviewer accounts (player, review-club owner) for Play Sign in details and App Store review notes, created after the production cutover; never given to testers",
+      "owner": "Main (accounts), Paul (store forms)",
+      "pr": 517
     },
     {
       "id": "account-closure-notes",
       "category": "implementation",
-      "what": "B7: booking notes and other staff-written personal text removed or detached at account closure (deletion pipeline)",
+      "what": "B7: booking notes and other staff-written personal text removed or detached at account closure (deletion pipeline): Main to confirm closed or still open for 1.0.0",
       "owner": "Main",
       "pr": 423
     },
     {
-      "id": "device-id-privacy",
-      "category": "release-configuration",
-      "what": "Device ID: collected, NOT linked, purposes App Functionality + Analytics (Paul, 8 Dec). 0.9.0 adds staff-entered customer names and phones, booking notes and payment records, stored on MatchSlot's servers (docs/native/PRIVACY-090.md); App Store Connect and Play Data safety are entered by Paul to match",
-      "owner": "Paul (store forms), Aux (declaration text)",
-      "pr": 432
-    },
-    {
-      "id": "club-fixtures",
-      "category": "release-configuration",
-      "what": "dfx-090-club.1 (synthetic club fixtures) written and rehearsed by Main, checked by Aux, loaded only on Paul's authorization",
-      "owner": "Main, Aux, Paul",
-      "pr": 432
-    },
-    {
       "id": "device-acceptance",
       "category": "physical-device",
-      "what": "Phase A AND Phase B of docs/native/DEVICE-ACCEPTANCE-090.md on Galaxy A17 and iPhone 11, both mandatory before the commercial pilot",
+      "what": "final staging 1.0.0 cycle on Galaxy A17 and iPhone 11, then production push and photo verification on Paul's private tracks (Play Internal testing, TestFlight internal) before any public rollout",
       "owner": "Paul",
-      "pr": 432
-    },
-    {
-      "id": "push-confirm-concurrency",
-      "category": "implementation",
-      "what": "P8f (push only; push is OFF): two claimants confirming one token at the same instant both receive 'proven' but the later row stays disabled (nobody live; fails closed). Open until Main corrects confirm_push_token",
-      "owner": "Main",
-      "pr": 374
+      "pr": 517
     }
   ],
   "external": {
@@ -725,8 +727,8 @@
           "production",
           "pilot"
         ],
-        "provenance": "blocked",
-        "what": "production FCM v1 key uploaded to Expo but NOT associated with app.matchslot.mobile (it was first attached to the legacy app.courtbook.mobile and removed; app.matchslot.mobile is not in Expo's credentials list yet). Needs a production app identity in Expo, then the association: separate authorization"
+        "provenance": "reported-by-paul",
+        "what": "FCM V1 service account matchslot-push-production@matchslot-production (key 57a72587…, role Firebase Cloud Messaging API Admin only, seen in Google Cloud IAM) associated in Expo with app.matchslot.mobile (Paul's screenshots, 29 Dec). Validated when an authorized build and the production push test run"
       },
       {
         "id": "apns-staging",
@@ -742,8 +744,8 @@
           "production",
           "pilot"
         ],
-        "provenance": "blocked",
-        "what": "APNs key not associated with app.matchslot.mobile"
+        "provenance": "reported-by-paul",
+        "what": "APNs key T4VCL5CQXQ (team key) associated in Expo with app.matchslot.mobile; App Store distribution certificate and App Store provisioning profile valid (uploaded 19 Dec); App ID has Push Notifications and Sign in with Apple (Paul's screenshots, 29 Dec)"
       },
       {
         "id": "ios-push-entitlement",
@@ -768,18 +770,27 @@
       {
         "id": "server-push-sending",
         "profiles": [
-          "staging",
           "production",
           "pilot"
         ],
         "provenance": "blocked",
-        "what": "server-side push sending is not activated (Main's push worker, staging: after release A); no push can be delivered until then"
+        "what": "production server-side push sending is not activated (Main: PUSH_ENABLED, Vault, push_switch_on on live), by plan only after the store builds are on Paul's private tracks"
+      },
+      {
+        "id": "server-push-sending-staging",
+        "profiles": [
+          "staging"
+        ],
+        "provenance": "reported-by-paul",
+        "what": "staging push delivery accepted by Paul, 29 Dec: PUSH_ENABLED=1 on staging-web, push_delivery on; 5 of 5 checks on both phones (join request, acceptance, chat both ways, cancellation)"
       }
     ]
   },
   "supersedes": [
     "0.7.0",
-    "0.8.0"
+    "0.8.0",
+    "0.9.0"
   ],
-  "_supersedes": "Versions of installed, earlier releases. An update never carries one of them (config/releaseRuntime.js): 0.9.0 reaches 0.8.0 installs only as a new binary."
+  "_supersedes": "Versions of installed, earlier releases. An update never carries one of them (config/releaseRuntime.js): 0.9.0 reaches 0.8.0 installs only as a new binary.",
+  "_launch100": "Paul, 29 Dec: first store version 1.0.0 (new runtime for every app; staging needs new builds at 1.0.0 before its next update). Push ON and profile photos ON for the live app, each subject to production verification (server switches push_delivery and photo screening stay off until verified, each with its own GO). Online payments OFF (forbiddenBuildEnv unchanged). Notifications in English at launch; Arabic notifications after launch."
 }

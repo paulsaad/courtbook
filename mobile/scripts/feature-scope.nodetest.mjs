@@ -69,16 +69,18 @@ test("the in-build guard: refused without scope support (today's buildGuard.js),
 const run = (args) => { const r = spawnSync("node", [new URL("./feature-scope.mjs", import.meta.url).pathname, ...args], { encoding: "utf8" }); return { code: r.status, out: r.stdout + r.stderr }; };
 const envFile = (text) => { const d = mkdtempSync(join(tmpdir(), "fs-")); const f = join(d, "app.env"); writeFileSync(f, text); return f; };
 
-test("CLI against this tree's real requirements: nothing approved, so any switch is refused; no switch passes", () => {
+test("CLI against this tree's real requirements (Paul, 29 Dec: push and photos for live; payments never): approved switches pass, payments refused", () => {
   assert.equal(run(["--app", "staging", "--env-file", envFile("APP_VARIANT=staging\n")]).code, 0);
-  const r = run(["--app", "pilot", "--env-file", envFile("EXPO_PUBLIC_PUSH=1\n")]);
-  assert.equal(r.code, 1); assert.match(r.out, /EXPO_PUBLIC_PUSH/);
+  assert.equal(run(["--app", "pilot", "--env-file", envFile("EXPO_PUBLIC_PUSH=1\nEXPO_PUBLIC_PHOTO_UPLOADS=1\n")]).code, 0);
+  const r = run(["--app", "live", "--env-file", envFile("EXPO_PUBLIC_FEE_PAYMENTS=1\n")]);
+  assert.equal(r.code, 1); assert.match(r.out, /EXPO_PUBLIC_FEE_PAYMENTS/);
   assert.equal(run(["--app", "staging"]).code, 1);   // no env file: refused, never assumed clean
 });
 
 test("CLI --build: allowed on this tree (its config/buildGuard.js enforces the scope); a switch is still refused", () => {
   assert.equal(run(["--app", "staging", "--env-file", envFile("APP_VARIANT=staging\n"), "--build"]).code, 0);
-  assert.equal(run(["--app", "pilot", "--env-file", envFile("EXPO_PUBLIC_PUSH=1\n"), "--build"]).code, 1);
+  assert.equal(run(["--app", "pilot", "--env-file", envFile("EXPO_PUBLIC_PUSH=1\n"), "--build"]).code, 0);   // approved for live (29 Dec)
+  assert.equal(run(["--app", "pilot", "--env-file", envFile("EXPO_PUBLIC_FEE_PAYMENTS=1\n"), "--build"]).code, 1);
 });
 
 test("mobile-build.yml runs the check on the pulled environment, with --build, before the build and before checks-only", () => {

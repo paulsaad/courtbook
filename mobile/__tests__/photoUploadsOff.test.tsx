@@ -55,18 +55,20 @@ it("an existing photo can still be removed (privacy), but not changed", async ()
   expect(screen.getByText(PHOTOS_UNAVAILABLE)).toBeTruthy();
 });
 
-it("18 Dec (Paul, WS2): photos approved for the staging app and, on the closed-test branch, the closed-test build only; pilot, production and preview, or a value other than 1, are refused", () => {
+it("photos approved for staging, the closed test (18 Dec) and the live app (Paul, 29 Dec: on at launch, subject to production verification); a value other than 1 is refused", () => {
   expect(forbiddenFromRequirements()).not.toContain("EXPO_PUBLIC_PHOTO_UPLOADS");
   const req = JSON.parse(readFileSync(join(__dirname, "..", "release", "requirements.json"), "utf8"));
   expect(req.approvedFeatures.photos).toBe(true);
-  expect(req.approvedFeatureApps.photos).toEqual(["staging", "closedtest"]);
+  expect(req.approvedFeatureApps.photos).toEqual(["staging", "closedtest", "live"]);
   const staging = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "staging", APP_VARIANT: "staging", EXPO_PUBLIC_SUPABASE_URL: "https://pwznauyioqykdwodwpvx.supabase.co" };
   expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PHOTO_UPLOADS: "1" })).toBeNull();
   expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PHOTO_UPLOADS: "true" })).toThrow(/reads only "1"/);
   const closed = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "closedtest", EAS_BUILD_PLATFORM: "android", APP_VARIANT: "staging", EXPO_PUBLIC_SUPABASE_URL: staging.EXPO_PUBLIC_SUPABASE_URL };
   expect(checkBuildEnv({ ...closed, EXPO_PUBLIC_PHOTO_UPLOADS: "1" })).toBeNull();
   for (const prof of ["pilot", "production", "preview"]) {
-    expect(() => checkBuildEnv({ EAS_BUILD: "true", EAS_BUILD_PROFILE: prof, EXPO_PUBLIC_SUPABASE_URL: "https://lgujfbwunokobjxlvpuf.supabase.co", EXPO_PUBLIC_PHOTO_UPLOADS: "1" })).toThrow(/only for: staging, closedtest/);
+    const live = { EAS_BUILD: "true", EAS_BUILD_PROFILE: prof, EXPO_PUBLIC_SUPABASE_URL: "https://lgujfbwunokobjxlvpuf.supabase.co" };
+    expect(checkBuildEnv({ ...live, EXPO_PUBLIC_PHOTO_UPLOADS: "1" })).toBeNull();
+    expect(() => checkBuildEnv({ ...live, EXPO_PUBLIC_PHOTO_UPLOADS: "true" })).toThrow(/reads only "1"/);
   }
   // the live and pilot apps: refused by the feature scope, shared by the build and update guards
   expect(readFileSync(join(__dirname, "..", "scripts", "ota-guard.mjs"), "utf8")).toMatch(/featureScopeProblem/);
