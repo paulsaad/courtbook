@@ -1,12 +1,13 @@
+jest.mock("../../../lib/sports", () => { const a = jest.requireActual("../../../lib/sports"); if (process.env.UX_CAT !== "12") return a; const c = require("../cat12").CAT12; return { ...a, useSports: () => c.choices, useCourtSports: () => c.choices.filter((s: { courts?: boolean }) => s.courts !== false) }; });
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 const mockRole = { coach: null as null | { status: string; listed: boolean } };
 jest.mock("../../../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me", email: "rana.k@example.test", identities: [{ provider: "email" }] } } }) }));
 jest.mock("../../../lib/profile", () => ({ ...jest.requireActual("../../../lib/profile"), useProfileName: () => ({ data: "Rana Khoury" }) }));
-jest.mock("../../../lib/myProfile", () => ({ ...jest.requireActual("../../../lib/myProfile"), useMyProfile: () => ({ data: { name: "Rana Khoury", phone: "+96170123456", sports: ["padel", "tennis", "football"] }, isError: false, fetchStatus: "idle" }) }));
+jest.mock("../../../lib/myProfile", () => ({ ...jest.requireActual("../../../lib/myProfile"), useMyProfile: () => ({ data: { name: "Rana Khoury", phone: "+96170123456", sports: process.env.UX_CAT === "12" ? ["padel", "yoga", "swimming", "personal_training"] : ["padel", "tennis", "football"] }, isError: false, fetchStatus: "idle" }) }));
 jest.mock("../../../lib/games", () => ({ ...jest.requireActual("../../../lib/games"), useMyLevels: () => ({ data: { padel: 5, tennis: 3 } }) }));
 jest.mock("../../../lib/safety", () => ({ ...jest.requireActual("../../../lib/safety"), useSafety: () => ({ available: false }) }));
-jest.mock("../../../lib/sportNames", () => ({ useSportName: () => (c: string) => c[0].toUpperCase() + c.slice(1) }));
+jest.mock("../../../lib/sportNames", () => (process.env.UX_CAT === "12" ? jest.requireActual("../../../lib/sportNames") : { ...jest.requireActual("../../../lib/sportNames"), useSportName: () => (c: string) => c[0].toUpperCase() + c.slice(1) }));
 jest.mock("../../../lib/buildInfo", () => ({ currentBuild: () => [{ label: "Version", value: "0.9.0 (7)" }, { label: "Code", value: "Built-in" }] }));
 jest.mock("../../../lib/testBuild", () => ({ TEST_BUILD: false }));
 jest.mock("../../../lib/crash", () => ({ E2E_PROBES: false, crashNatively() {}, sendPrivacyProbe() {}, sendTestReport() {} }));

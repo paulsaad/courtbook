@@ -27,8 +27,9 @@ const record = (id, name, pass, detail = "") => { results.push({ id, pass }); co
 // a gap check: closed after the draft, open before it (BASELINE=1; for the surface sweeps: at least one path still works)
 const gap = (id, name, closed, open, detail = "") => record(id, `${name} [${BASELINE ? "baseline: the gap is there" : "the gap is closed"}]`, BASELINE ? open : closed, detail);
 const info = (id, text) => console.log(`  info  ${id} ${text}`);
+// -q: without it an INSERT … RETURNING answers with its command tag too (staging, 29 Dec: the id was unusable)
 const sql = (q) => {   // a failure never prints the command line: it holds the database address (safeSqlError)
-  try { return execFileSync("psql", [DB, "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); }
+  try { return execFileSync("psql", [DB, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); }
   catch (e) { throw safeSqlError(e); }
 };
 const opts = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
@@ -227,6 +228,9 @@ try {
   record("Q5c", "closing: deletion status and forget-push answer (allowlist)", st5.status === 200 && fg5.status === 200, `status ${st5.status} ${st5.json?.status}; forget ${fg5.status} ${fg5.json}`);
   gap("Q5d", "closing: Keep my account is refused (only while requested)", cancel5.status === 403 && cancel5.closed, cancel5.status !== 403 || !cancel5.closed, `HTTP ${cancel5.status}`);
   const x2 = notice(X.id), o2 = notice(O.id); await until(subO, "INSERT", o2); touch([x2, o2]);
+  // the change must be delivered before the row goes: Realtime asks row security about the row as it is THEN, so an update
+  // of a deleted row reaches nobody. O's (same statement) is the barrier for X's silence; before the gate X gets it as well.
+  await until(subO, "UPDATE", o2); if (BASELINE) await until(subX, "UPDATE", x2);
   remove([x2, o2]); const ob2 = notice(O.id);
   const bar2 = (await until(subO, "INSERT", ob2)) && got(subO, "UPDATE", o2);
   record("Q5e", "closing: O (control) receives INSERT, UPDATE and the barrier in the same window", bar2);

@@ -79,6 +79,7 @@ export function saveProblem(error: unknown): string {
   const msg = typeof e.message === "string" ? e.message : "";
   if (e.code === "23505" && /phone/.test(`${msg} ${typeof e.details === "string" ? e.details : ""}`)) return PHONE_IN_USE;
   if (/account_closed/.test(msg)) return "This account is closed, so its details can't be changed.";
+  if (/sport_no_levels/.test(msg)) return "Levels aren't used for this activity.";   // Main dev/126 (capabilities)
   // No answer: the save may have reached the server, so don't say "Not saved". Saving again is the player's choice (never
   // automatic) and harmless: it writes the same values. Same sentence on the website (src/lib/playerDetails.ts), 2 Dec.
   if (/network|fetch|timeout|abort|offline/i.test(msg)) return "We couldn't confirm it was saved. Check your connection and save again.";

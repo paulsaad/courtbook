@@ -6,7 +6,7 @@ import ClubSettings from "@/components/ClubSettings";
 import type { ReadinessRow } from "@/components/ClubReadiness";
 import type { OnboardingRow } from "@/components/ClubOnboarding";
 import { isMissingFunction } from "@/lib/missingFunction";
-import { loadRefDataChecked as loadRefData, loadTownChecked as loadTown } from "@/lib/refData";
+import { loadRefDataChecked as loadRefData, loadTownChecked as loadTown, courtSports } from "@/lib/refData";
 import WorkNav from "@/components/WorkNav";
 
 export default async function AdminClubPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -36,5 +36,5 @@ export default async function AdminClubPage({ params }: { params: Promise<{ slug
   const { data: media } = loaded(await supabase.from("club_media")
     .select("id, kind, path, external_url, caption, sort, width, height").eq("club_id", club.id).order("sort"), "this club");
 
-  return <><WorkNav area="admin" active="clubs" /><ClubSettings club={club} courts={courts ?? []} rules={rules ?? []} staff={(staff ?? []) as { profile_id: string; name: string | null; email: string }[]} coaches={(coachReqs ?? []) as { coach_id: string; name: string | null; sports: string[]; price_usd: number; status: string }[]} isAdmin backHref="/admin/clubs" areas={ref.areas} sports={ref.sports} town={town} media={(media ?? []) as ClubMedia[]} readiness={readiness} onboarding={onboarding} /></>;
+  return <><WorkNav area="admin" active="clubs" /><ClubSettings club={club} courts={courts ?? []} rules={rules ?? []} staff={(staff ?? []) as { profile_id: string; name: string | null; email: string }[]} coaches={(coachReqs ?? []) as { coach_id: string; name: string | null; sports: string[]; price_usd: number; status: string }[]} isAdmin backHref="/admin/clubs" areas={ref.areas} sports={courtSports(ref.sports)} town={town} media={(media ?? []) as ClubMedia[]} readiness={readiness} onboarding={onboarding} /></>;
 }

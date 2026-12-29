@@ -11,27 +11,46 @@ import path from "node:path";
 const { checkBackendStage, checkHardeningText, repoMigrations, BackendStageError } = require("../config/backendStage.js");
 
 const ROOT = path.join(__dirname, "..", "..");
-const REQ = JSON.parse(readFileSync(path.join(__dirname, "..", "release", "requirements.json"), "utf8"));
+const REAL = JSON.parse(readFileSync(path.join(__dirname, "..", "release", "requirements.json"), "utf8"));
+/** 29 Dec: the tree has moved on to s19 (0177–0178). These controls stay about the s18 gate: its requirement is the real
+ *  file's s18 part (the stage without 0177–0178, its recorded s18 hardening and schema), on the real migrations up to 0176. */
+const LATER = /01(7[7-9]|[89]\d)_/;
+function asS18(r: typeof REAL) {
+  if (r.backend.stage.name === "s18") return r;
+  const c = JSON.parse(JSON.stringify(r)); const st = c.backend.stage;
+  st.name = "s18";
+  st.drafts = st.drafts.filter((f: string) => !LATER.test(f));
+  st.reviewed.files = st.reviewed.files.filter((x: { migration: string }) => !LATER.test(x.migration));
+  st.reviewed.schema = st.reviewed._schema_s18;
+  st.hardening.migration = st.hardening._s18_migration; st.hardening.internal = st.hardening._s18_internal;
+  return c;
+}
+const REQ = asS18(REAL);
 const H0176 = readFileSync(path.join(ROOT, "supabase/migrations/0176_s18_internal_helper_grants.sql"), "utf8");
 const copy = () => JSON.parse(JSON.stringify(REQ));
-const run = (req: unknown, root = ROOT) => checkBackendStage(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true, functions: (req as typeof REQ).backend.functions });
+const run = (req: unknown, root: string = S18_ROOT) => checkBackendStage(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true, functions: (req as typeof REQ).backend.functions });
 const refused = (f: () => unknown, msg: RegExp) => { expect(f).toThrow(BackendStageError); expect(f).toThrow(msg); };
 
-/** a temporary repository: the real migrations, then `change` applied to its folder */
+/** a temporary repository: the real migrations up to 0176 (the s18 tree), then `change` applied to its folder */
 function tree(change: (dir: string) => void): string {
   const t = mkdtempSync(path.join(tmpdir(), "s18-"));
   mkdirSync(path.join(t, "supabase"), { recursive: true });
-  cpSync(path.join(ROOT, "supabase", "migrations"), path.join(t, "supabase", "migrations"), { recursive: true });
+  cpSync(path.join(ROOT, "supabase", "migrations"), path.join(t, "supabase", "migrations"), { recursive: true, filter: (src) => !LATER.test(path.basename(src)) });
   change(path.join(t, "supabase", "migrations"));
   return t;
 }
 const temps: string[] = [];
 afterAll(() => { for (const t of temps) rmSync(t, { recursive: true, force: true }); });
 const tmp = (c: (dir: string) => void) => { const t = tree(c); temps.push(t); return t; };
+const S18_ROOT = tmp(() => {});
 
-it("the real s18 requirements on the real tree: allowed, top 0176", () => {
+it("the s18 requirements (the real file's s18 part) on the s18 tree: allowed, top 0176", () => {
   expect(REQ.backend.stage.name).toBe("s18");
   expect(run(REQ)).toMatchObject({ top: "0176" });
+});
+it("29 Dec: the real requirements (s19) on the real tree: allowed, top 0178", () => {
+  expect(REAL.backend.stage.name).toBe("s19");
+  expect(run(REAL, ROOT)).toMatchObject({ top: "0178" });
 });
 
 describe("a missing requirement is refused", () => {

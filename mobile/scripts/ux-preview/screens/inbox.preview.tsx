@@ -3,7 +3,7 @@ const mockOk = (data: unknown) => ({ data, isSuccess: true, isPending: false, is
 const mockIso = (h: number) => new Date(NOW.getTime() + h * 3600_000).toISOString();
 jest.mock("expo-router", () => ({ router: { push() {}, navigate() {} }, Stack: { Screen: () => null }, useFocusEffect: () => {} }));
 jest.mock("../../../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
-jest.mock("../../../lib/sportNames", () => ({ useSportName: () => (c: string) => c[0].toUpperCase() + c.slice(1) }));
+jest.mock("../../../lib/sportNames", () => (process.env.UX_CAT === "12" ? jest.requireActual("../../../lib/sportNames") : { ...jest.requireActual("../../../lib/sportNames"), useSportName: () => (c: string) => c[0].toUpperCase() + c.slice(1) }));
 jest.mock("../../../lib/conversations", () => ({ ...jest.requireActual("../../../lib/conversations"), useConversationList: () => ({ q: mockOk({ pages: [] }), refresh: () => {}, rows: [
   { match_id: "m1", sport: "padel", sport_name: "Padel", club_name: "Batroun Padel & Tennis Club at the Old Port", club_slug: "b", timezone: "Asia/Beirut", start_at: mockIso(6), end_at: mockIso(7.5), status: "open", i_organize: true, last_message_at: mockIso(-0.2), activity_at: mockIso(-0.2), unread: true },
   { match_id: "m2", sport: "tennis", sport_name: "Tennis", club_name: "Koura Tennis Courts", club_slug: "k", timezone: "Asia/Beirut", start_at: mockIso(30), end_at: mockIso(31), status: "open", i_organize: false, last_message_at: mockIso(-5), activity_at: mockIso(-5), unread: false },
