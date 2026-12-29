@@ -20,7 +20,7 @@ jest.mock("../lib/testFaults", () => ({ FAULT_LABEL: {}, currentFault: () => "of
 jest.mock("../lib/crash", () => ({ E2E_PROBES: false, crashNatively: jest.fn(), sendPrivacyProbe: jest.fn(), sendTestReport: jest.fn() }));
 jest.mock("../components/BlockedPlayers", () => { const { Text } = jest.requireActual("react-native"); return { BlockedPlayers: () => <Text testID="blocked-list">Blocked players list</Text> }; });
 jest.mock("../lib/activity", () => ({ useActivity: () => ({ data: [] }), unreadCount: () => 0, badgeText: () => null }));
-jest.mock("../lib/sportNames", () => ({ useSportName: () => (c: string) => c[0].toUpperCase() + c.slice(1) }));
+jest.mock("../lib/sportNames", () => ({ ...jest.requireActual("../lib/sportNames"), useSportName: () => (c: string) => c[0].toUpperCase() + c.slice(1) }));
 jest.mock("../lib/push/switch", () => ({ pushOn: () => mockPushOn.on }));
 jest.mock("../components/DeleteAccount", () => { const { Text } = jest.requireActual("react-native"); return { DeleteAccount: () => <Text>Delete my account</Text> }; });
 jest.mock("../lib/coach/contract", () => ({ ...jest.requireActual("../lib/coach/contract"),

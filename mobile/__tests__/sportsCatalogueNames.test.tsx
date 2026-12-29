@@ -50,7 +50,7 @@ describe("a rendered game screen follows the admin catalogue", () => {
     await render(<QueryClientProvider client={client}><GameHero hero={hero} /><Choices /></QueryClientProvider>);
     await waitFor(() => expect(choices()).toBe("football:Football|padel:Padel|tennis:Tennis"));
     expect(eyebrow()).toBe("Football · Sat 21 Nov");
-    expect(mockDb.calls).toEqual(["from:sports", "select:code, name_en, active", "order:name_en"]);   // every row, no active filter
+    expect(mockDb.calls).toEqual(["from:sports", "select:code, name_en, name_ar, active, icon, facility, has_games, has_lessons, has_levels", "order:name_en"]);   // every row, no active filter; A11 (27 Dec): + name_ar; A12: capability columns (base list on 42703)
 
     // an admin renames football (same code); the catalogue refreshes (app resume or a screen asking again)
     mockDb.rows[0] = { code: "football", name_en: "Futsal", active: true };

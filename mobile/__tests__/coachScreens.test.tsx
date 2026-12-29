@@ -13,8 +13,8 @@ const mockNav = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({ useRouter: () => mockNav, get router() { return mockNav; }, Redirect: () => null, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "u-coach" } } }) }));
-jest.mock("../lib/sports", () => ({ useSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useSportName: () => (c: string) => c }));
-jest.mock("../lib/days", () => ({ useToday: () => "2026-12-20" }));
+jest.mock("../lib/sports", () => ({ useSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useCourtSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useLessonSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useGameSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useSportName: () => (c: string) => c }));
+jest.mock("../lib/days", () => ({ useToday: () => "2026-12-20", sportName: jest.requireActual("../lib/days").sportName }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}), impactAsync: jest.fn(async () => {}), notificationAsync: jest.fn(async () => {}) }));
 jest.mock("../lib/supabase", () => ({
   supabase: {
