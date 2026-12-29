@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../../.."
 export PSQL=${PSQL:-psql} T=closed_reads_cleanup; SRC=${SRC:-cr_base}
 $PSQL -X -q -d postgres -c "drop database if exists $T with (force)" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "cannot copy $SRC (build_base.sh first)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T with (force)" >/dev/null 2>&1' EXIT
-$PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f supabase/drafts/128-closed-reads/closed_reads.sql >/dev/null 2>&1 || { echo "draft did not apply"; exit 2; }
+$PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0175_closed_account_reads.sql >/dev/null 2>&1 || { echo "draft did not apply"; exit 2; }
 node --input-type=module <<'JS'
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";

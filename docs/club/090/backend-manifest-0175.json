@@ -1,0 +1,26 @@
+{
+  "_what": "Stage s18 after stage s17 (0174, backend-manifest-0172.json) (Main, 28 Dec; prepared, NOT integrated, nothing applied). 0175: an account with a deletion record from 'requested' on is refused every Data API call (account_closed) except its status and recovery, reads no row through any other path, and Realtime sends no deletes; the data step also deletes the own notices and levels. 0176: the stage's final hardening in 0174's form (the same 332 client functions; every public table carries the rule). ORDER: only after the app update and the website that understand account_closed are out on the channel concerned (docs/club/090/RELEASE-ORDER-S18.md). Applied one file at a time, each with its own phrase, byte for byte this manifest at the reviewed commit, after a verified backup, read-only preflight before and postcheck after. Undo per file (tested by closedreads/rollback_s18.sh; 0176's is empty).",
+  "base": "0174",
+  "files": [
+    {
+      "migration": "supabase/migrations/0175_closed_account_reads.sql",
+      "sha256": "9f397c516d6b7a7d0c65c1f1389c945a9f4b0162864fd7675397e4352f9db755",
+      "preflight": "supabase/live/c090_0175_preflight.sql",
+      "postcheck": "supabase/live/c090_0175_postcheck.sql",
+      "authorize": "apply 0175 closed account reads on staging",
+      "rollback": "supabase/rollback/0175_down.sql"
+    },
+    {
+      "migration": "supabase/migrations/0176_s18_internal_helper_grants.sql",
+      "sha256": "ca0319db57d7e28138ffd245e0a2425e10374dd5c263143e4812dbded1788756",
+      "preflight": "supabase/live/c090_0176_preflight.sql",
+      "postcheck": "supabase/live/c090_0176_postcheck.sql",
+      "authorize": "apply 0176 s18 final hardening on staging",
+      "rollback": "supabase/rollback/0176_down.sql"
+    }
+  ],
+  "schema": {
+    "before": "d783ddb89a12af5d34342152525498ad",
+    "after_local_build": "8f82c966d314573d0fc8e1191233a7df"
+  }
+}

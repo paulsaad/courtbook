@@ -1,5 +1,6 @@
--- DRAFT (not numbered, not staged): deleted accounts read nothing (Paul, 28 Dec: public-launch blocker; D1, D2, allowlist).
--- Separate from C2. Proposal: claude/MatchSlot — PROPOSAL 28 Dec: block deleted accounts from all signed-in reads.
+-- 0175 — stage s18 (Main, 28 Dec): deleted accounts read nothing (Paul: public-launch blocker; D1, D2, allowlist).
+-- PREPARED, NOT INTEGRATED, applied nowhere. Separate from C2. It is applied only after the app and website versions that
+-- understand 'account_closed' are out (docs/club/090/RELEASE-ORDER-S18.md). No BEGIN or COMMIT of its own (psql -1).
 --
 -- A signed-in caller is BLOCKED while account_deletions holds a record for them in 'requested' (the reversible 24 hours,
 -- Paul D1), 'closing', 'closed', 'held', 'data_removed' or 'done'. A cancelled request unblocks.
@@ -18,9 +19,15 @@
 --     cancel-only (held) keeps them. Body otherwise byte for byte 0086's.
 -- Functions live in schema private, which the API does not expose: no new client-callable function.
 
+-- every public table is locked briefly for its policy: if one is busy, stop and roll back whole instead of queueing traffic
+set local lock_timeout = '5s';
+
 create schema if not exists private;
-revoke all on schema private from public;
-grant usage on schema private to anon, authenticated, service_role;
+-- PostgREST runs the gate as the ROLE OF THE REQUEST, before every request. Any role the API can become must be able to run
+-- it, or all of that role's calls fail: not only anon, authenticated and service_role but also push_sender (0124, the push
+-- worker's own role; found 28 Dec by push_api.mjs) and any added later. So usage and the gate itself go to public: the gate
+-- takes no input and returns nothing. The two helpers stay closed below.
+grant usage on schema private to public;
 
 create index if not exists account_deletions_subject_idx on account_deletions (subject_id);
 
@@ -53,13 +60,13 @@ begin
   if path = '/rpc/cancel_account_deletion' and st = 'requested' then return; end if;   -- "Keep my account" (Paul)
   raise exception 'account_closed' using errcode = '42501';
 end $$;
-revoke all on function private.request_gate() from public;
-grant execute on function private.request_gate() to anon, authenticated, service_role;
+grant execute on function private.request_gate() to public;
 
 -- L1 registration (staging/production: the authenticator role exists; a local database without it skips this).
 -- IN DATABASE, not role-wide: a role's setting applies in every database of the cluster, and PostgREST fails every
 -- request (400) when the named function is missing in the database it serves. Scoped here, the setting lives and dies
--- with this database. ROLLBACK ORDER: reset this setting (and reload) BEFORE dropping private.request_gate.
+-- with this database. The undo (0175_down) resets it and
+-- keeps private.request_gate as an empty function: dropping it while PostgREST still names it would fail every request.
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'authenticator') then
     execute format('alter role authenticator in database %I set pgrst.db_pre_request = %L', current_database(), 'private.request_gate');
