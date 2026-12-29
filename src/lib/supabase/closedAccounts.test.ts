@@ -70,11 +70,11 @@ describe("every route that acts with the server key for a signed-in person check
     const offenders: string[] = [];
     for (const p of routes) {
       const s = readFileSync(p, "utf8");
-      const identifies = /auth\.getUser\(|playerFromBearer\(|photoCaller\(/.test(s);
-      const serverKey = /createAdminClient\(/.test(s) || /playerFromBearer\(|photoCaller\(/.test(s);
+      const identifies = /auth\.getUser\(|playerFromBearer\(|bearerOrRefusal\(|photoCaller\(/.test(s);
+      const serverKey = /createAdminClient\(/.test(s) || /playerFromBearer\(|bearerOrRefusal\(|photoCaller\(/.test(s);
       if (!identifies || !serverKey || DELETION.has(p)) continue;
       const checked = /accountOpen\(/.test(s)
-        || (/playerFromBearer\(request\)/.test(s) && !/deletionFlow/.test(s))      // bearer.ts checks by default
+        || (/(?:playerFromBearer|bearerOrRefusal)\(request\)/.test(s) && !/deletionFlow/.test(s))      // bearer.ts checks by default
         || /photoCaller\(/.test(s);                                               // caller.ts checks (both branches)
       if (!checked) offenders.push(p);
     }
@@ -90,8 +90,15 @@ describe("every route that acts with the server key for a signed-in person check
     const steps = routes.filter((p) => p.startsWith("src/app/api/account/") && /playerFromBearer\(/.test(readFileSync(p, "utf8")));
     expect(steps.filter((p) => !/deletionFlow: true/.test(readFileSync(p, "utf8")))).toEqual([]);
   });
+  it("no route tells a failed check as a closed account or an expired sign-in (Aux W1): the state is passed on", () => {
+    // the one exception answers "not an admin" either way, to an admin page that offers Retry
+    const lumped = routes.filter((p) => /\(await accountOpen\(user\.id\)\) !== "open"/.test(readFileSync(p, "utf8")));
+    expect(lumped).toEqual(["src/app/api/admin/photo-screening/route.ts"]);
+    expect(real.accountRefusal("blocked")).toEqual({ error: "account_closed", status: 403 });
+    expect(real.accountRefusal("unknown")).toEqual({ error: "account_check_failed", status: 503 });
+  });
   it("bearer.ts and the photo caller check the database themselves", () => {
-    expect(readFileSync("src/lib/supabase/bearer.ts", "utf8")).toMatch(/!opts\.deletionFlow && \(await accountOpen\(user\.id\)\) !== "open"/);
-    expect(readFileSync("src/lib/playerPhoto/caller.ts", "utf8")).toMatch(/accountOpen\(user\.id\)\) !== "open"/);
+    expect(readFileSync("src/lib/supabase/bearer.ts", "utf8")).toMatch(/if \(!opts\.deletionFlow\) \{\s*const state = await accountOpen\(user\.id\);\s*if \(state !== "open"\) return \{ refused: state \};/);
+    expect(readFileSync("src/lib/playerPhoto/caller.ts", "utf8")).toMatch(/const state = await accountOpen\(user\.id\);\s*if \(state !== "open"\) return \{ ok: false, reason: state \};/);
   });
 });

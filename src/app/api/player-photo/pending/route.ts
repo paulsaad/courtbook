@@ -13,6 +13,7 @@ const NONE = () => new Response(null, { status: 404, headers: NO_STORE });
 
 export async function GET(request: Request) {
   const who = await photoCaller(request, { change: false });
+  if (!who.ok && who.reason === "unknown") return new Response(null, { status: 500, headers: NO_STORE });   // not "no photo"
   if (!who.ok) return NONE();
   const { data, error } = await who.caller.db.rpc("my_pending_photo");
   if (error) {

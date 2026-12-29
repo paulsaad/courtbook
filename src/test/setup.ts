@@ -5,4 +5,8 @@ import { vi } from "vitest";
 // (accountOpen.test.ts, closedAccountRoutes.test.ts) set "blocked" / "unknown" or use the real function.
 // No importOriginal: the real module imports "server-only", which a test without that mock cannot load. Only
 // accountOpen is used by routes; closedAccounts.test.ts reads the real module with vi.importActual.
-vi.mock("@/lib/supabase/accountOpen", () => ({ accountOpen: vi.fn(async () => "open" as const) }));
+vi.mock("@/lib/supabase/accountOpen", () => ({
+  accountOpen: vi.fn(async () => "open" as const),
+  // as the real one (closedAccounts.test.ts checks it)
+  accountRefusal: (s: "blocked" | "unknown") => (s === "blocked" ? { error: "account_closed", status: 403 } : { error: "account_check_failed", status: 503 }),
+}));
