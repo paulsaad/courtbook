@@ -1,0 +1,24 @@
+name: Realtime cold-start probe
+# A real Realtime server on the runner only; no hosted project, no secret.
+on:
+  push:
+    branches: ["probe/realtime-cold"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: 3.2.0
+      - run: npm ci --no-audit --no-fund >/dev/null
+      - run: |
+          mkdir -p /tmp/stack && cd /tmp/stack && supabase init --force >/dev/null
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,inbucket,supavisor,postgres-meta,storage-api >/dev/null
+          supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' | tr -d '"' > /tmp/env
+          docker ps --format '{{.Image}}' | grep realtime
+          set -a; . /tmp/env; set +a
+          cd "$GITHUB_WORKSPACE" && node supabase/tests/closedreads/realtime_cold_probe.mjs

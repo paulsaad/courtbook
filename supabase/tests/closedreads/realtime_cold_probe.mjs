@@ -1,0 +1,46 @@
+// Why was X's channel silent on staging (run 52554798170) while O's worked? Tried on a REAL Realtime server (supabase
+// start, on the runner), each trial after restarting it, so that X is the first subscriber of a server with nobody on it.
+// Prints what each channel was told and what it received. LOCAL stack only.
+import { createClient } from "@supabase/supabase-js";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+const { API_URL, ANON_KEY, SERVICE_ROLE_KEY } = process.env;
+if (!/^http:\/\/127\.0\.0\.1:/.test(API_URL ?? "")) { console.log("local stack only"); process.exit(2); }
+const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const sql = (q) => execFileSync("psql", [DB, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }).trim();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const opts = { auth: { persistSession: false, autoRefreshToken: false } };
+const admin = createClient(API_URL, SERVICE_ROLE_KEY, opts);
+const mk = async (tag) => {
+  const email = `${tag}-${randomUUID()}@t.test`, password = randomUUID();
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true }); if (error) throw error;
+  const s = await createClient(API_URL, ANON_KEY, opts).auth.signInWithPassword({ email, password });
+  return { id: data.user.id, token: s.data.session.access_token };
+};
+sql(`create table if not exists public.notices (id uuid primary key default gen_random_uuid(), profile_id uuid not null, read_at timestamptz);
+ alter table public.notices enable row level security; drop policy if exists own on public.notices; create policy own on public.notices for select to authenticated using (profile_id = auth.uid());
+ grant select on public.notices to authenticated; do $$ begin alter publication supabase_realtime add table public.notices; exception when others then null; end $$;`);
+const sub = (u, tag, t0) => new Promise((resolve) => {
+  const o = { seen: [], log: [], ready: null }; const at = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
+  const c = createClient(API_URL, ANON_KEY, { ...opts, global: { headers: { Authorization: `Bearer ${u.token}` } } }); c.realtime.setAuth(u.token);
+  const ch = c.channel(`p-${tag}-${randomUUID().slice(0, 6)}`)
+    .on("system", {}, (m) => { o.log.push(`${at()} system ${m.extension} ${m.status}: ${m.message}`); if (m.extension === "postgres_changes" && m.status === "ok") o.ready = Date.now(); })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "notices", filter: `profile_id=eq.${u.id}` }, () => o.seen.push(`INSERT ${at()}`))
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "notices", filter: `profile_id=eq.${u.id}` }, () => o.seen.push(`UPDATE ${at()}`));
+  const give = setTimeout(() => { o.log.push("not subscribed in 40 s"); resolve(o); }, 40000);
+  ch.subscribe((s) => { o.log.push(`${at()} ${s}`); if (s === "SUBSCRIBED") { clearTimeout(give); resolve(o); } });
+  o.stop = () => c.removeChannel(ch);
+});
+const X = await mk("x"), O = await mk("o");
+for (const wait of [false, false, false, false, true, true, true]) {
+  execFileSync("bash", ["-c", "docker restart $(docker ps -qf name=supabase_realtime) >/dev/null"]);
+  for (let i = 0; i < 60; i++) { const r = await fetch(`${API_URL}/realtime/v1/api/ping`, { headers: { apikey: ANON_KEY } }).catch(() => null); if (r && r.status < 500) break; await sleep(1000); }
+  const t0 = Date.now(); const x = await sub(X, "x", t0), o = await sub(O, "o", t0);
+  if (wait) for (let i = 0; i < 80 && !(x.ready && o.ready); i++) await sleep(500);
+  const put = (u) => sql(`insert into public.notices (profile_id) values ('${u.id}') returning id`);
+  const w0 = ((Date.now() - t0) / 1000).toFixed(1); const ids = [put(X), put(O)]; await sleep(6000);
+  sql(`update public.notices set read_at = now() where id in ('${ids[0]}','${ids[1]}')`); await sleep(12000); put(X); put(O); await sleep(8000);
+  console.log(`TRIAL wait_for_ready=${wait} first write at ${w0}s, then +6 s, +18 s\n  X ${x.log.join(" | ")} => ${x.seen.join(", ") || "NOTHING"}\n  O ${o.log.join(" | ")} => ${o.seen.join(", ") || "NOTHING"}`);
+  await x.stop(); await o.stop();
+}
+process.exit(0);
