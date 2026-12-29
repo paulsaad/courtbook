@@ -10,7 +10,7 @@ Legend: **READY** = final text or asset. **PAUL** = needs Paul's console access 
 ## 1. Identity
 | | Value | State |
 |---|---|---|
-| App name (30) | `MatchSlot: Book Courts & Play` (29) | READY |
+| App name (30) | `MatchSlot: Find, Book & Play` (28) — Paul, 29 Dec: the official name on both stores (was "MatchSlot: Book Courts & Play") | READY |
 | Package / bundle | `app.matchslot.mobile` (both) | READY |
 | Category | Play: Sports · Apple: Sports (secondary: Lifestyle) | PAUL (confirm) |
 | Contact e-mail | `matchslot.contact@gmail.com` (Paul 19 Dec, D6; also the app's Help and suspension texts and the legal pages; support@matchslot.app still forwards) | READY |
@@ -283,7 +283,7 @@ mode needs no change to `eas.json`.
      **"Generate a new App Store Connect API Key"** only if none exists or EAS can't use the existing one (EAS needs
      the private key, which Apple lets you download only once at creation).
    - Never revoke a key in App Store Connect from this flow.
-   - If asked which app → **MatchSlot: Book Courts & Play** (`app.matchslot.mobile`).
+   - If asked which app → **MatchSlot: Find, Book & Play** (`app.matchslot.mobile`).
 6. Expected: **"Submitted your app to Apple App Store Connect!"**. App Store Connect → MatchSlot → TestFlight shows the
    build after processing (usually 10–15 min). Export compliance is answered by the build (§1a: exempt encryption).
 7. **Internal testing:** add yourself and team members, then install from the TestFlight app. No review.
