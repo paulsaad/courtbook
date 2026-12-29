@@ -39,9 +39,12 @@ Q -c "insert into auth.users (id, email) values ('5e000000-0000-4000-8000-000000
   -c "alter table profiles enable trigger user" >/dev/null 2>&1
 mkdir "$W/checks"; for x in supabase/live/*.sql; do sed 's/staging_meta/release_meta/g' "$x" > "$W/checks/$(basename "$x")"; done
 
+# On the real stack one line is expected, as on staging (run #401, 18 Dec): Supabase itself lets client roles read pg_net's
+# queue and the project cannot revoke it. 0158 fixes what matters (no secret is queued), so in production 0157 and 0158
+# are ONE step, with push off, judged by 0158's postcheck.
 # what a plain PostgreSQL cannot satisfy: pg_cron and pg_net are Supabase's, and roles (with their settings) are shared by
 # every database of one server, so 0175's role setting shows up once per local database
-[ "${SUPABASE_LOCAL:-}" = 1 ] && KNOWN='^nothing is excused on the real stack$' || KNOWN='^(0157 pre the platform offers pg_net and pg_cron|0157 post the sender.s schedule exists|0157 post nobody but the database owner reads pg_net|0175 pre no pre-request function is set|0175 post the gate is set for this database only)'
+[ "${SUPABASE_LOCAL:-}" = 1 ] && KNOWN='^0157 post nobody but the database owner reads pg_net.*[|]anon,authenticated[|]STOP$' || KNOWN='^(0157 pre the platform offers pg_net and pg_cron|0157 post the sender.s schedule exists|0157 post nobody but the database owner reads pg_net|0175 pre no pre-request function is set|0175 post the gate is set for this database only)'
 RED=0; NOFILE=""
 check() { # number, pre|post
   local files k out bad line
