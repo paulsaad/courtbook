@@ -1,0 +1,32 @@
+name: Production migration rehearsal
+# The whole production migration (0077 or 0093 to the newest file) with its own checks, on a throwaway Supabase stack on
+# the runner. It connects to no hosted project, reads no secret and deploys nothing.
+on:
+  push:
+    branches: ["prep/140-production-plan"]
+    paths: ["supabase/**", ".github/workflows/production-rehearsal.yml"]
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["77", "93"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: 3.2.0
+      - name: Start a local Supabase (same service versions as the backup restore)
+        run: |
+          mkdir -p /tmp/stack && cd /tmp/stack && supabase init --force >/dev/null
+          sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
+          mkdir -p supabase/.temp; echo "v2.199.0" > supabase/.temp/gotrue-version; echo "v1.112.1" > supabase/.temp/storage-version
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,inbucket,realtime,supavisor,postgres-meta >/dev/null
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -XAtc "select version()"
+      - name: Migrate from ${{ matrix.base }} with every check before and after
+        env: { SUPABASE_LOCAL: "1", BASE: "${{ matrix.base }}" }
+        run: bash supabase/tests/promotion/prod_checks_rehearsal.sh

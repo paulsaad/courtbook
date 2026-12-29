@@ -8,17 +8,25 @@
 # Here the checks are read with that one name replaced; nothing else in them changes.
 #   sudo -u postgres env BASE=93 bash supabase/tests/promotion/prod_checks_rehearsal.sh      (or BASE=77)
 # Local only: it connects to no other server and works in a database called prod_reh_checks_<BASE>.
-# Passes only if every red line is one of the four that a plain PostgreSQL cannot satisfy, listed in KNOWN below.
+# Passes only if every red line is one of the five that a plain PostgreSQL cannot satisfy, listed in KNOWN below.
 set -u
 cd "$(dirname "$0")/../../.." || exit 2
-BASE=${BASE:-93}; D=prod_reh_checks_$BASE; [[ $D =~ ^prod_reh_checks_[0-9]+$ ]] || exit 2
-[ "$(psql -X -At -d postgres -c "select current_user")" = postgres ] || { echo "run it as the role postgres"; exit 2; }
+BASE=${BASE:-93}; [[ $BASE =~ ^[0-9]+$ ]] || exit 2
+# SUPABASE_LOCAL=1: use the real Supabase stack that "supabase start" runs on this machine (its own auth, storage,
+# pg_cron, pg_net and a postgres role that is not a superuser, as in production) instead of a plain PostgreSQL.
+if [ "${SUPABASE_LOCAL:-}" = 1 ]; then D="postgresql://postgres:postgres@127.0.0.1:54322/postgres"; else D=prod_reh_checks_$BASE; fi
+[ "$(psql -X -At -d "${D/#prod_reh_checks_*/postgres}" -c "select current_user")" = postgres ] || { echo "run it as the role postgres"; exit 2; }
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 Q() { psql -X -q -At -d "$D" -v ON_ERROR_STOP=1 "$@"; }
 num() { basename "$1" | cut -c1-4; }
-psql -X -q -d postgres -c "drop database if exists $D with (force)" -c "create database $D" >/dev/null 2>&1 || exit 2
-Q -f supabase/tests/supabase_shim.sql >/dev/null 2>&1 || exit 2
-Q -c "create schema release_meta" -c "create table release_meta.applied (name text primary key, applied_at timestamptz not null default now(), sha text)" -c "create publication supabase_realtime" >/dev/null 2>&1 || exit 2
+if [ "${SUPABASE_LOCAL:-}" = 1 ]; then
+  [ "$(Q -c "select count(*) from pg_tables where schemaname = 'public'")" = 0 ] || { echo "the local Supabase database is not empty"; exit 2; }
+else
+  psql -X -q -d postgres -c "drop database if exists $D with (force)" -c "create database $D" >/dev/null 2>&1 || exit 2
+  Q -f supabase/tests/supabase_shim.sql >/dev/null 2>&1 || exit 2
+  Q -c "create publication supabase_realtime" >/dev/null 2>&1 || exit 2
+fi
+Q -c "create schema release_meta" -c "create table release_meta.applied (name text primary key, applied_at timestamptz not null default now(), sha text)" -c "revoke all on schema release_meta from public, anon, authenticated" || exit 2
 for f in supabase/migrations/*.sql; do
   [ $((10#$(num "$f"))) -le "$BASE" ] || continue
   Q -1 -f "$f" >/dev/null 2>"$W/err" || { echo "base: $f failed"; head -2 "$W/err"; exit 1; }
@@ -33,11 +41,12 @@ mkdir "$W/checks"; for x in supabase/live/*.sql; do sed 's/staging_meta/release_
 
 # what a plain PostgreSQL cannot satisfy: pg_cron and pg_net are Supabase's, and roles (with their settings) are shared by
 # every database of one server, so 0175's role setting shows up once per local database
-KNOWN='^(0157 pre the platform offers pg_net and pg_cron|0157 post the sender.s schedule exists|0157 post nobody but the database owner reads pg_net|0175 pre no pre-request function is set|0175 post the gate is set for this database only)'
+[ "${SUPABASE_LOCAL:-}" = 1 ] && KNOWN='^nothing is excused on the real stack$' || KNOWN='^(0157 pre the platform offers pg_net and pg_cron|0157 post the sender.s schedule exists|0157 post nobody but the database owner reads pg_net|0175 pre no pre-request function is set|0175 post the gate is set for this database only)'
 RED=0; NOFILE=""
 check() { # number, pre|post
   local files k out bad line
   files=$(ls "$W"/checks/*"$1"_"$2"*.sql 2>/dev/null | grep -vE '/(m12_|b080_0136)')
+  [ "$1" = 0099 ] && files="$W/checks/staff_moves_$2.sql"
   [ -n "$files" ] || { NOFILE="$NOFILE $1/$2"; return; }
   for k in $files; do
     out=$(Q -f "$k" 2>&1); bad=$(grep -E 'ERROR|\|(STOP|FAIL|BAD|NO|f|false)$|\|STOP\|' <<<"$out")
