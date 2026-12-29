@@ -126,17 +126,28 @@ const workingAll = (sw) => sw.filter((x) => !x.s.open(x.r)).map((x) => `${x.n}=$
 // Realtime: one channel per account, as the app opens it (INSERT and UPDATE on its own notices, filtered), plus DELETE
 // on the table (deletes cannot be filtered by a non-key column, so the listener is unfiltered: what it would leak is
 // exactly what any subscriber gets). The status callback records whether the channel ever left SUBSCRIBED.
-function subscribe(user, tag) {
-  const seen = [], states = [];
-  const c = createClient(URL_, ANON, { ...opts, global: { headers: { Authorization: `Bearer ${user.token}` } } });
-  c.realtime.setAuth(user.token);
+async function subscribe(user, tag) {
+  const seen = [], states = [], told = []; let ready = false;
+  // The channel must carry the ACCOUNT, for as long as it lives. realtime.setAuth(token) does not do that: right after the
+  // join (and at every heartbeat) supabase-js asks the client for its session again, finds none here, and sends the
+  // project's public key instead. With staging's legacy key that is the role anon, and Realtime then refuses the
+  // listeners (run 52554798170; reproduced on a real Realtime, 29 Dec). The accessToken hook is asked every time; it is
+  // awaited once before the join, or the join itself would go out without a token.
+  const c = createClient(URL_, ANON, { accessToken: async () => user.token });
+  await c.realtime.setAuth();
   const ch = c.channel(`cr-${RUN}-${tag}`)
+    // SUBSCRIBED only means the channel is joined; the database half reports itself ready 1-3 s later
+    .on("system", {}, (m) => { told.push(`${m.extension} ${m.status}: ${String(m.message).slice(0, 160)}`); if (m.extension === "postgres_changes" && m.status === "ok") ready = true; })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `profile_id=eq.${user.id}` }, (p) => seen.push(["INSERT", p.new?.id]))
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "notifications", filter: `profile_id=eq.${user.id}` }, (p) => seen.push(["UPDATE", p.new?.id]))
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "notifications" }, (p) => seen.push(["DELETE", p.old?.id]));
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`Realtime ${tag}: not subscribed in 20 s`)), 20000);
-    ch.subscribe((s) => { states.push(s); if (s === "SUBSCRIBED") { clearTimeout(t); resolve({ seen, states, stop: () => c.removeChannel(ch) }); } });
+    ch.subscribe(async (s) => {
+      states.push(s); if (s !== "SUBSCRIBED" || states.length > 1) return;
+      for (let ms = 0; ms < 15000 && !ready; ms += 250) await sleep(250);
+      clearTimeout(t); resolve({ seen, states, ready, told, stop: () => c.removeChannel(ch) });
+    });
   });
 }
 const notice = (who) => sql(`insert into public.notifications (profile_id, kind, body, emailed_at) values ('${who}', 'booking_confirmed', 'cr probe ${RUN}', now()) returning id`);
@@ -180,6 +191,7 @@ try {
 
   // ---------------------------------------------------------------- Q3 Realtime is live for X and O BEFORE any request
   const subX = await subscribe(X, "x"), subO = await subscribe(O, "o");
+  record("Q3r", "Realtime reports both subscriptions ready", subX.ready && subO.ready, `X ${subX.ready}, O ${subO.ready}${subX.ready && subO.ready ? "" : `; told: ${[...subX.told, ...subO.told].join(" | ").slice(0, 400) || "nothing"}`}`);
   const x0 = notice(X.id), o0 = notice(O.id);
   await until(subX, "INSERT", x0); await until(subO, "INSERT", o0);
   touch([x0, o0]);
