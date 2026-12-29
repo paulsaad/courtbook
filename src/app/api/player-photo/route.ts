@@ -83,8 +83,6 @@ async function readCapped(request: Request, cap: number): Promise<Uint8Array<Arr
 }
 
 function refused(r: Extract<PhotoCallerResult, { ok: false }>) {
-  if (r.reason === "blocked") return NextResponse.json({ error: "This account is closed." }, { status: 403 });
-  if (r.reason === "unknown") return NextResponse.json({ error: "account_check_failed" }, { status: 500 });   // Aux W1: not an expired sign-in; the app says "Couldn't save"
   return r.reason === "cross_site"
     ? NextResponse.json({ error: "Forbidden." }, { status: 403 })
     : NextResponse.json({ error: "Sign in first." }, { status: 401 });

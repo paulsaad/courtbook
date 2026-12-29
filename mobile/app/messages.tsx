@@ -1,4 +1,3 @@
-import { tr, DISPLAY_LOCALE } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { hhmm } from "@shared/time";
 import { lessonChatsKey, myLessonChats, type LessonChat } from "../lib/coach/contract";
@@ -97,20 +96,20 @@ export default function Messages() {
 
 /** A lesson's chat: sport and time, the coach (or "Your lesson" for the coach), the last message, unread count. */
 export function LessonChatRow({ c, sportName }: { c: LessonChat; sportName: (code: string) => string }) {
-  const when = `${new Date(c.starts_at).toLocaleDateString(DISPLAY_LOCALE, { timeZone: "Asia/Beirut", weekday: "short", day: "numeric", month: "short" })} ${hhmm(c.starts_at, "Asia/Beirut")}`;
+  const when = `${new Date(c.starts_at).toLocaleDateString("en-GB", { timeZone: "Asia/Beirut", weekday: "short", day: "numeric", month: "short" })} ${hhmm(c.starts_at, "Asia/Beirut")}`;
   const title = `${sportName(c.sport)} lesson`;
   const who = c.am_coach ? "Your lesson" : `with ${c.coach_name}`;
   const unread = c.unread > 0;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${unread ? `${c.unread} new. ` : ""}${title}, ${when}, ${who}${c.open ? "" : ", closed"}`} accessibilityHint={tr("Opens the lesson chat")}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${unread ? `${c.unread} new. ` : ""}${title}, ${when}, ${who}${c.open ? "" : ", closed"}`} accessibilityHint="Opens the lesson chat"
                onPress={() => router.push({ pathname: "/lesson-chat/[id]", params: { id: c.lesson_id } })}
                style={({ pressed }) => [styles.row, unread && styles.rowUnread, pressed && { opacity: 0.85 }]} testID={`lesson-chat-${c.lesson_id}`}>
       <View style={[styles.dot, { opacity: unread ? 1 : 0 }]} />
       <View style={styles.icon}><Icon name="chat" size={20} color={color.cedarDeep} /></View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>{title}</Text>
-        <Text variant="secondary" numberOfLines={2}>{`${when} · ${tr(who)}`}</Text>
-        {c.last_body ? <Text noTranslate variant="caption" numberOfLines={1}>{c.last_body}</Text> : null}
+        <Text variant="secondary" numberOfLines={1}>{`${when} · ${who}`}</Text>
+        {c.last_body ? <Text variant="caption" numberOfLines={1}>{c.last_body}</Text> : null}
       </View>
       {unread ? <View style={styles.count}><Text style={styles.countText} testID={`lesson-chat-unread-${c.lesson_id}`}>{c.unread > 99 ? "99+" : c.unread}</Text></View> : null}
       <Icon name="chevronRight" size={20} color={color.muted} />
@@ -122,7 +121,7 @@ export function ConversationRow({ c }: { c: Conversation }) {
   const status = c.cancelled ? "Cancelled" : c.past ? "Played" : null;
   const label = `${c.unread ? "New messages. " : ""}${c.title}, ${c.when}, ${c.club}${status ? `, ${status}` : ""}`;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={tr("Opens the conversation")}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Opens the conversation"
                onPress={() => router.push({ pathname: "/chat/[id]", params: { id: c.id } })}
                style={({ pressed }) => [styles.row, c.unread && styles.rowUnread, pressed && { opacity: 0.85 }]} testID={`conversation-${c.id}`}>
       <View style={[styles.dot, { opacity: c.unread ? 1 : 0 }]} />
@@ -144,7 +143,7 @@ const styles = StyleSheet.create({
   sep: { height: space.sm },
   note: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.md },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
-  rowUnread: { borderColor: color.cedarSoft2 },
+  rowUnread: { borderColor: "#BFDFCB" },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.redInk },   // unread: notification red (amendment 3)
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
   title: { fontFamily: font.regular, fontSize: 16, lineHeight: 21, color: color.ink },

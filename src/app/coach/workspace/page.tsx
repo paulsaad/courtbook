@@ -4,8 +4,6 @@ import { createClient } from "@/lib/supabase/server";
 import { allLoaded, loaded } from "@/lib/load";
 import { loadRefDataChecked as loadRefData } from "@/lib/refData";
 import Workspace, { type WsData } from "./Workspace";
-import CoachRequests from "./CoachRequests";
-import { readRequests, type RpcClient } from "@/lib/lessonRequests";
 
 export const metadata = { title: "Coach workspace · MatchSlot" };
 const TABS = ["today", "calendar", "clients", "money", "profile"] as const;
@@ -38,8 +36,6 @@ export default async function CoachWorkspacePage({ searchParams }: { searchParam
     supabase.rpc("coach_revenue", { p_from: from, p_to: to }),
   ]), "your coach workspace");
   const ref = await loadRefData(supabase);
-  // 0163 (development): requests players sent this coach (Today only); none where the database has no request functions
-  const reqs = tab === "today" ? await readRequests(supabase as unknown as RpcClient) : null;
   const data: WsData = {
     coachId: coach.id, coachSports: (coach.sports ?? []) as string[], blocked: !!coach.blocked_at, independent: !!coach.independent_at, lessons: (lessons ?? []) as WsData["lessons"],
     clients: (clients ?? []) as WsData["clients"], offerings: (offerings ?? []) as WsData["offerings"], quals: (quals ?? []) as WsData["quals"],
@@ -56,7 +52,6 @@ export default async function CoachWorkspacePage({ searchParams }: { searchParam
           className={`inline-flex min-h-10 items-center rounded-full border px-3 text-sm capitalize ${t === tab ? "chip-on" : "border-grid bg-white"}`}>{t}</Link>)}
       </nav>
       {data.blocked && <p role="alert" className="card p-3 text-sm">Your coach profile is blocked: you can read your records but not create lessons.</p>}
-      {reqs && <CoachRequests rows={reqs.toMe} now={data.now} blocked={data.blocked} />}
       <Workspace tab={tab} d={data} />
     </main>
   );

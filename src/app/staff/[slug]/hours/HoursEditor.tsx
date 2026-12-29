@@ -175,7 +175,7 @@ function SpecialDays({ today, times, exceptions, busy, onSave, onRemove }: {
               <span className="w-40 font-medium">{prettyDate(d)}</span>
               <span>{rows[0].open_min == null ? "Closed" : dayText(rows.map((r) => ({ open: r.open_min!, close: r.close_min! })))}</span>
               {rows[0].note && <span className="text-muted">· {rows[0].note}</span>}
-              <button disabled={busy} onClick={() => onRemove(d)} className="ms-auto min-h-11 text-sm text-muted underline">Back to normal hours</button>
+              <button disabled={busy} onClick={() => onRemove(d)} className="ml-auto min-h-11 text-sm text-muted underline">Back to normal hours</button>
             </li>
           ))}
         </ul>
@@ -249,7 +249,7 @@ function RecurringBlocks({ clubId, timezone, today, times, courts, courtName, se
               <span className="font-medium">{s.reason}</span>
               <span>{WEEKDAYS.find((w) => w.iso === s.isodow)?.label}s {hhmm(s.start_min)}–{hhmm(s.end_min)} · {s.court_ids.map((c) => courtName.get(c) ?? "court").join(", ")}</span>
               <span className="text-muted">{prettyDate(s.from_date)} to {prettyDate(s.ended_from && s.ended_from < s.until_date ? s.ended_from : s.until_date)}{s.ended_from ? " (stopped)" : ""}</span>
-              <label className="ms-auto text-xs"><span className="sr-only">Stop {s.reason} from</span><input type="date" min={today} value={stopFrom[s.id] ?? today} onChange={(e) => setStopFrom({ ...stopFrom, [s.id]: e.target.value })} className={sel} /></label>
+              <label className="ml-auto text-xs"><span className="sr-only">Stop {s.reason} from</span><input type="date" min={today} value={stopFrom[s.id] ?? today} onChange={(e) => setStopFrom({ ...stopFrom, [s.id]: e.target.value })} className={sel} /></label>
               <button disabled={busy} onClick={() => stop(s.id)} className="min-h-11 text-sm text-cedar underline">Stop from this date</button>
             </li>
           ))}
@@ -278,7 +278,7 @@ function RecurringBlocks({ clubId, timezone, today, times, courts, courtName, se
               </>
             : <>
                 <p className="font-semibold text-cedar">{inWay.length} date{inWay.length === 1 ? " is" : "s are"} in the way, so nothing can be created yet:</p>
-                <ul className="mt-1 list-disc ps-5">
+                <ul className="mt-1 list-disc pl-5">
                   {inWay.slice(0, 20).map((r, i) => <li key={i}>{prettyDate(r.on_date)} · {courtName.get(r.court_id) ?? "court"} · {clock(r.start_at, timezone)}: {OUTCOME_TEXT[r.outcome] ?? r.outcome}</li>)}
                 </ul>
                 {inWay.length > 20 && <p className="mt-1 text-muted">and {inWay.length - 20} more</p>}

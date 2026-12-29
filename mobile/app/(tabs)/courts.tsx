@@ -1,7 +1,5 @@
-import { isArabic, tr } from "../../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
-import { TextInput } from "../../components/TextInput";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { PendingReservationBanner } from "../../components/PendingReservation";
 import { router, useLocalSearchParams } from "expo-router";
@@ -140,47 +138,67 @@ export default function Courts() {
   };
 
   // the filter controls are the same element in List mode and in Map mode's open filter panel (nothing is lost)
-  // UX 26 Dec: the panel's choices wrap onto lines (no sideways rows hiding sports or areas); the list keeps the day strip
-  // under the bar, the map keeps it in the panel (room for the map)
   const filterControls = (
     <>
-        <Text variant="eyebrow" style={styles.panelLabel}>Sport</Text>
-        <View style={styles.wrapChips} testID="sport-chips">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Chip tone="sport" label="All sports" selected={sport === null} onPress={() => setSport(null)} />
           {catalogue.map(({ code: s, name }) => (
             <Chip key={s} tone="sport" label={name} selected={sport === s} onPress={() => setSport(s)} icon={<SportMark sport={s} size={20} />} />
           ))}
-        </View>
-        <Text variant="eyebrow" style={styles.panelLabel}>Where</Text>
+        </ScrollView>
         {userId && playing.data && (
-          <View style={styles.wrapChips} testID="area-chips">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} testID="area-chips">
             <Chip label="All Lebanon" selected={!nearOn && area === null} onPress={() => pickArea(null)} />
             {saved.map((a) => <Chip key={areaKey(a)} label={a.label ?? a.governorate} selected={!nearOn && sameArea(a, area)} onPress={() => pickArea(a)} />)}
             {area && !saved.some((a) => sameArea(a, area)) && <Chip label={area.label ?? "Last area"} selected={!nearOn} onPress={() => pickArea(area)} />}
             <Chip label={saved.length ? "Edit areas" : "Add your areas"} onPress={() => router.push("/areas")} icon={<Icon name="pin" size={16} color={color.cedar} />} />
-          </View>
+          </ScrollView>
         )}
         {!userId && govs.data && govs.data.length > 0 && (
-          <View style={styles.wrapChips} testID="visitor-area-chips">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} testID="visitor-area-chips">
             <Chip label="All Lebanon" selected={!nearOn && area === null} onPress={() => pickArea(null)} />
             {govs.data.map((g) => {
               const a: PlayingArea = { governorate: g.code, district: null, town: null, label: g.name_en };
               return <Chip key={g.code} label={g.name_en} selected={!nearOn && sameArea(a, area)} onPress={() => pickArea(a)} />;
             })}
-          </View>
+          </ScrollView>
         )}
-        {showMap ? <DateStrip days={days} selected={date} onSelect={setDate} more windowNote="Book up to 14 days ahead" /> : null}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <Chip label={near.busy ? "Finding you…" : "Near me"} selected={nearOn} disabled={near.busy} testID="near-me"
+                onPress={() => void near.toggle()} icon={<Icon name="compass" size={16} color={nearOn ? color.emInk : color.cedar} />} />
+        </ScrollView>
+        {note ? <Text variant="secondary" style={{ paddingHorizontal: space.lg }} testID="near-note">{note}</Text> : null}
+        <View style={styles.search} testID="courts-search">
+          <Icon name="search" size={18} color={color.muted} />
+          <TextInput
+            value={typed} onChangeText={setTyped} onSubmitEditing={() => setSearch(typed.trim())} returnKeyType="search" enterKeyHint="search"
+            placeholder="Club or town" placeholderTextColor={color.booked} accessibilityLabel="Search clubs or towns" autoCorrect={false}
+            maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.searchInput} testID="courts-search-input"
+          />
+          {typed ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => { setTyped(""); setSearch(""); }} style={styles.clear} testID="courts-search-clear">
+              <Icon name="close" size={18} color={color.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+        {search ? <Text variant="secondary" style={{ paddingHorizontal: 20 }} testID="courts-search-note">Showing clubs matching “{search}”</Text> : null}
+        <DateStrip days={days} selected={date} onSelect={setDate} more windowNote="Book up to 14 days ahead" />
     </>
   );
+  const segmented = (
+    <>
+      {maps.ok ? (
+          <View style={{ paddingHorizontal: 20 }} testID="courts-view">
+            <Segmented options={[{ key: "list", label: "List" }, { key: "map", label: "Map" }]} value={view} onChange={(v) => { setMapFailed(null); setFiltersOpen(false); pickView(v); }} />
+          </View>
+        ) : null}
+    </>
+  );
+  const compact = showMap;
   const dayName = days.find((d) => d.key === date);
   const sportLabel = sport ? (catalogue.find((c) => c.code === sport)?.name ?? sport) : "All sports";
   const placeLabel = nearOn ? "Near me" : area ? (area.label ?? area.governorate) : "All Lebanon";
-  // M4 (26 Dec): each part translated on its own (the joined line matched no catalogue sentence, so it stayed English in
-  // Arabic: "Today 26 · All sports · All Lebanon"); the search text is what the person typed and is never looked up
-  const filterSummary = [...[dayName ? `${dayName.weekday} ${dayName.day}` : date, sportLabel, placeLabel].map((p) => tr(p)), search ? `“${search}”` : null].filter(Boolean).join(" · ");
-  // Clear (UX 26 Dec): back to the screen's own start (first day, all sports, all of Lebanon, no search, Near me off)
-  const changed = date !== days[0].key || sport !== null || area !== null || nearOn || !!search;
-  const resetFilters = () => { setDate(days[0].key); setSport(null); if (area !== null) pickArea(null); else near.turnOff(); setTyped(""); setSearch(""); };
+  const filterSummary = [dayName ? `${dayName.weekday} ${dayName.day}` : date, sportLabel, placeLabel, search ? `“${search}”` : null].filter(Boolean).join(" · ");
 
   return (
     <ScrollView
@@ -200,66 +218,47 @@ export default function Courts() {
     >
       <View style={{ paddingHorizontal: 20 }}><ScreenTitle title="Courts" /></View>
       <PendingReservationBanner style={{ marginHorizontal: 16, marginTop: 12 }} />
-      {/* UX 26 Dec: one compact bar in both views. Row 1: List/Map and Near me. Row 2: what is chosen (day, sport, place,
-          search) on a button that opens the filters, and Clear when anything differs from the start. The list keeps the
-          day strip under the bar (dates are the main choice); the map keeps it in the panel. Same filters as before. */}
-      <View style={styles.filters} testID="map-filter-bar">
-        <View style={styles.compactRow}>
-          {maps.ok ? (
+      {compact ? (
+        // 13 Dec (Paul): in Map mode the map is the main content. The filters fold into one bar that names what is
+        // chosen (date, sport, area or Near me, search); "Filters" opens the same controls as the list, unchanged.
+        <View style={styles.filters} testID="map-filter-bar">
+          {/* row 1: List/Map and Near me; row 2: what is chosen, full width, and "Filters" */}
+          <View style={styles.compactRow}>
             <View style={{ flex: 1 }} testID="courts-view">
               <Segmented options={[{ key: "list", label: "List" }, { key: "map", label: "Map" }]} value={view} onChange={(v) => { setMapFailed(null); setFiltersOpen(false); pickView(v); }} />
             </View>
-          ) : <View style={{ flex: 1 }} />}
-          <Chip label={near.busy ? "Finding you…" : "Near me"} selected={nearOn} disabled={near.busy} testID="near-me"
-            onPress={() => void near.toggle()} icon={<Icon name="compass" size={16} color={nearOn ? color.emInk : color.cedar} />} />
-        </View>
-        {/* Paul 26 Dec: the club or town search is on screen at once, beside a compact Filters button (no taller bar) */}
-        <View style={styles.compactRow}>
-          <View style={{ flex: 1 }}>
-          <View style={[styles.search, { marginHorizontal: 0 }]} testID="courts-search">
-            <Icon name="search" size={18} color={color.muted} />
-            <TextInput
-              value={typed} onChangeText={setTyped} onSubmitEditing={() => setSearch(typed.trim())} returnKeyType="search" enterKeyHint="search"
-              placeholder={tr("Club or town")} placeholderTextColor={color.booked} accessibilityLabel={tr("Search clubs or towns")} autoCorrect={false}
-              maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.searchInput} testID="courts-search-input"
-            />
-            {typed ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={tr("Clear search")} onPress={() => { setTyped(""); setSearch(""); }} style={styles.clear} testID="courts-search-clear">
-                <Icon name="close" size={18} color={color.muted} />
-              </Pressable>
+            {!filtersOpen ? (
+              <Chip label={near.busy ? "Finding you…" : "Near me"} selected={nearOn} disabled={near.busy} testID="near-me"
+                onPress={() => void near.toggle()} icon={<Icon name="compass" size={16} color={nearOn ? color.emInk : color.cedar} />} />
             ) : null}
           </View>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
-            accessibilityLabel={`${tr("Filters")}: ${filterSummary}. ${tr(filtersOpen ? "Double tap to hide them" : "Double tap to change them")}`}
-            onPress={() => { if (filtersOpen) setSearch(typed.trim()); setFiltersOpen((v) => !v); }} style={[styles.filterBtn, filtersOpen && styles.compactBtnOpen]} testID="map-filters-toggle">
-            <Icon name="filter" size={18} color={color.cedar} />
-            <Text style={{ color: color.cedar, fontWeight: "600" }}>{filtersOpen ? "Done" : "Filters"}</Text>
-          </Pressable>
-        </View>
-        {/* what is chosen, in one line, with Clear when it differs from the start */}
-        <View style={styles.summaryRow}>
-          <Text noTranslate numberOfLines={1} variant="caption" style={{ flex: 1 }} testID="map-filter-summary">{filterSummary}</Text>
-          {changed ? (
-            <Pressable accessibilityRole="button" onPress={resetFilters} style={styles.reset} testID="courts-filters-reset" hitSlop={8}>
-              <Text style={{ color: color.cedar, fontWeight: "600" }}>Clear</Text>
+          <View style={styles.compactRow}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
+              accessibilityLabel={`Filters: ${filterSummary}. ${filtersOpen ? "Double tap to hide them" : "Double tap to change them"}`}
+              onPress={() => setFiltersOpen((v) => !v)} style={[styles.compactBtn, filtersOpen && styles.compactBtnOpen]} testID="map-filters-toggle">
+              <Icon name="search" size={16} color={color.cedar} />
+              <Text numberOfLines={2} style={{ flex: 1 }} testID="map-filter-summary">{filterSummary}</Text>
+              <Text style={{ color: color.cedar, fontWeight: "600" }}>{filtersOpen ? "Done" : "Filters"}</Text>
             </Pressable>
+          </View>
+          {!filtersOpen && note ? <Text variant="secondary" style={{ paddingHorizontal: space.lg }} testID="near-note">{note}</Text> : null}
+          {filtersOpen ? (
+            <View testID="map-filters-panel" style={{ gap: space.sm }}>
+              {filterControls}
+              <View style={{ paddingHorizontal: 20 }}>
+                <Pressable accessibilityRole="button" onPress={() => setFiltersOpen(false)} style={styles.done} testID="map-filters-done">
+                  <Text style={{ color: color.onDark, fontWeight: "600" }}>Show the map</Text>
+                </Pressable>
+              </View>
+            </View>
           ) : null}
         </View>
-        {note ? <Text variant="secondary" style={{ paddingHorizontal: space.lg }} testID="near-note">{note}</Text> : null}
-        {search ? <Text variant="secondary" style={{ paddingHorizontal: 20 }} testID="courts-search-note">Showing clubs matching “{search}”</Text> : null}
-        {filtersOpen ? (
-          <View testID="map-filters-panel" style={{ gap: space.sm }}>
-            {filterControls}
-            <View style={{ paddingHorizontal: 20 }}>
-              <Pressable accessibilityRole="button" onPress={() => { setSearch(typed.trim()); setFiltersOpen(false); }} style={styles.done} testID="map-filters-done">
-                <Text style={{ color: color.onDark, fontWeight: "600" }}>{showMap ? "Show the map" : "Show results"}</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
-        {!showMap ? <DateStrip days={days} selected={date} onSelect={setDate} more windowNote="Book up to 14 days ahead" /> : null}
-      </View>
+      ) : (
+        <View style={styles.filters}>
+          {segmented}
+          {filterControls}
+        </View>
+      )}
       {showMap ? (
         // 16 Dec (Paul, WS1): the map itself is never withheld. It opens on Lebanon whatever the clubs, their points or
         // the player's position; club loading, errors and clubs without a map point are said around it, not instead of it.
@@ -387,25 +386,20 @@ export function ClubCard({ club, date, sport, cover, logo = null, userId = null,
   // honest as "from" when no sport is chosen; with a sport, the exact prices are on the club screen.
   const from = sport ? null : club.priceFrom;
   // Only courts with at least one free start that day come back, so this counts free courts.
-  // whole sentences per case, so each has its own Arabic (a sentence assembled from "court"/"courts" fragments can't be
-  // translated: the website and the app refuse a result that still holds English)
-  const label = sport ? sportLabel(sport).toLowerCase() : "";
-  const courts = club.courtCount === 1
-    ? (sport ? `1 ${label} court free` : "1 court free")
-    : (sport ? `${club.courtCount} ${label} courts free` : `${club.courtCount} courts free`);
+  const courts = `${club.courtCount} ${sport ? `${sportLabel(sport).toLowerCase()} ` : ""}${club.courtCount === 1 ? "court" : "courts"} free`;
   const more = club.startCount === null ? null : (club.startCount ?? club.starts.length) - shown.length;
   return (
     <View style={styles.card}>
       {/* the heart sits beside the card's button, not inside it: VoiceOver reads a button as one element */}
       <View style={styles.cardTopRow}>
       <Pressable accessibilityRole="button" accessibilityLabel={[club.name, dist?.a11y, club.town, courts, from !== null ? `from ${from} dollars an hour` : null].filter(Boolean).join(", ")} onPress={() => go()} style={[styles.cardTop, { flex: 1 }]}>
-        <ClubThumb name={club.name} cover={cover} logo={logo} size={56} />
+        <ClubThumb name={club.name} cover={cover} logo={logo} size={64} />
         <View style={{ flex: 1, minWidth: 0 }} testID="club-name-column" onLayout={(e) => setColumnWidth(Math.round(e.nativeEvent.layout.width))}>
           <View testID="club-name-row" style={stacked ? styles.nameStacked : styles.nameRow}>
             {/* No line limit: at the largest text sizes the full name wraps rather than being cut (F1). */}
             <Text style={styles.name}>{club.name}</Text>
             {from !== null && (
-              <Text style={styles.from}>{tr("from {0}").split("{0}")[0]}<Text style={styles.price}>${from}</Text>{isArabic ? " للساعة" : "/h"}</Text>
+              <Text style={styles.from}>from <Text style={styles.price}>${from}</Text>/h</Text>
             )}
           </View>
           <Text variant="secondary">
@@ -441,17 +435,12 @@ const styles = StyleSheet.create({
   cardTopRow: { flexDirection: "row", alignItems: "flex-start" },
   filters: { backgroundColor: color.card, borderBottomWidth: 1, borderBottomColor: color.line, paddingTop: space.md, paddingBottom: space.md, gap: space.md },
   chips: { gap: 8, paddingHorizontal: 20 },
-  wrapChips: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 20 },
-  panelLabel: { paddingHorizontal: 20, marginTop: space.xs },
-  reset: { minHeight: 32, justifyContent: "center", paddingHorizontal: space.sm },
-  summaryRow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: 20, minHeight: 24, marginTop: -space.xs },
-  filterBtn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: TOUCH, paddingHorizontal: 12, borderRadius: radius.md, borderWidth: 1, borderColor: color.line2, backgroundColor: color.card },
-  search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 20, paddingStart: 14, borderWidth: 1, borderColor: color.line2, borderRadius: radius.pill, backgroundColor: color.card, minHeight: TOUCH },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 20, paddingLeft: 14, borderWidth: 1, borderColor: color.line2, borderRadius: radius.pill, backgroundColor: color.card, minHeight: TOUCH },
   searchInput: { flex: 1, minWidth: 0, fontFamily: font.regular, fontSize: 16, color: color.ink, paddingVertical: 8 },
   clear: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
   summary: { paddingHorizontal: 20, paddingTop: space.lg, gap: 4 },
   list: { padding: 20, paddingTop: space.md, gap: 10 },
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 12, ...elevation.card },   // Paul 26 Dec: slightly more compact (56 thumb, 12 padding)
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14, ...elevation.card },
   cardTop: { flexDirection: "row", gap: 12 },
   nameRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 },
   nameStacked: { gap: 2 },
@@ -459,7 +448,7 @@ const styles = StyleSheet.create({
   from: { fontFamily: font.regular, fontSize: 13, color: color.muted },
   price: { fontFamily: font.score, fontSize: 20, color: color.ink },
   demo: { fontFamily: font.semibold, fontSize: 13, color: color.warnInk, marginTop: 2 },
-  times: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10, alignItems: "center" },
+  times: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12, alignItems: "center" },
   time: { minHeight: 44, minWidth: 64, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1.5, borderColor: color.cedar, alignItems: "center", justifyContent: "center" },
   timeText: { fontFamily: font.score, fontSize: 18, color: color.cedarDeep },
   pointsError: { flexDirection: "row", alignItems: "center", gap: 8 },

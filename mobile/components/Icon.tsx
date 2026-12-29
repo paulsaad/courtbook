@@ -7,7 +7,6 @@ import { CalendarXIcon } from "phosphor-react-native/src/icons/CalendarX";
 import { UserCircleIcon } from "phosphor-react-native/src/icons/UserCircle";
 import { UserIcon } from "phosphor-react-native/src/icons/User";
 import { BellIcon } from "phosphor-react-native/src/icons/Bell";
-import { DeviceMobileSpeakerIcon } from "phosphor-react-native/src/icons/DeviceMobileSpeaker";
 import { MapPinIcon } from "phosphor-react-native/src/icons/MapPin";
 import { CaretRightIcon } from "phosphor-react-native/src/icons/CaretRight";
 import { CaretDownIcon } from "phosphor-react-native/src/icons/CaretDown";
@@ -35,12 +34,7 @@ import { CoinsIcon } from "phosphor-react-native/src/icons/Coins";
 import { ShareNetworkIcon } from "phosphor-react-native/src/icons/ShareNetwork";
 import { ListBulletsIcon } from "phosphor-react-native/src/icons/ListBullets";
 import { MapTrifoldIcon } from "phosphor-react-native/src/icons/MapTrifold";
-import { GearSixIcon } from "phosphor-react-native/src/icons/GearSix";
-import { QuestionIcon } from "phosphor-react-native/src/icons/Question";
-import { SlidersHorizontalIcon } from "phosphor-react-native/src/icons/SlidersHorizontal";
-import { ShieldCheckIcon } from "phosphor-react-native/src/icons/ShieldCheck";
 import { color as palette } from "../lib/theme";
-import { isArabic } from "../lib/i18n";
 
 /**
  * Icons (Direction A+, shared visual specification §4): Phosphor 2.1 (MIT) through phosphor-react-native, the same
@@ -86,11 +80,6 @@ const MAP = {
   share: [ShareNetworkIcon, "regular"],
   list: [ListBulletsIcon, "regular"],
   map: [MapTrifoldIcon, "regular"],
-  settings: [GearSixIcon, "regular"],                   // Profile → Settings (UX 26 Dec)
-  help: [QuestionIcon, "regular"],                      // Help & Feedback
-  phoneAlerts: [DeviceMobileSpeakerIcon, "regular"],    // Profile → Notifications (phone alerts), unlike Activity's bell (Paul 26 Dec)
-  filter: [SlidersHorizontalIcon, "regular"],           // filter sheet
-  shield: [ShieldCheckIcon, "regular"],                 // privacy
   // selected tab states: the same icon, fill weight
   homeFill: [HouseIcon, "fill"],
   courtFill: [CourtBasketballIcon, "fill"],
@@ -106,9 +95,5 @@ export function Icon({ name, size = 24, color = palette.ink }: { name: IconName;
   const [Glyph, weight] = MAP[name];
   // decorative: hidden from screen readers (the props reach the underlying Svg)
   const hidden = { accessible: false, importantForAccessibility: "no-hide-descendants" } as object;
-  const mirror = isArabic && MIRRORED.has(name) ? { style: { transform: [{ scaleX: -1 }] } } : null;
-  return <Glyph size={size} color={color} weight={weight} testID={`icon-${name}`} {...hidden} {...mirror} />;
+  return <Glyph size={size} color={color} weight={weight} testID={`icon-${name}`} {...hidden} />;
 }
-
-/** Icons that point along the reading direction are mirrored in Arabic (right to left): forward, back, send. */
-export const MIRRORED: ReadonlySet<IconName> = new Set<IconName>(["chevronRight", "back", "send"]);

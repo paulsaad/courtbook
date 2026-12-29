@@ -7,5 +7,5 @@ export default defineConfig({
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   esbuild: { jsx: "automatic" },
-  test: { include: ["src/**/*.test.{ts,tsx}"], setupFiles: ["src/test/setup.ts"] },
+  test: { include: ["src/**/*.test.{ts,tsx}"] },
 });

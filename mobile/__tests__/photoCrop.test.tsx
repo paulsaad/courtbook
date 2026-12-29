@@ -5,7 +5,7 @@
 process.env.EXPO_PUBLIC_PHOTO_UPLOADS = "1";
 const mockRpc = jest.fn<Promise<{ data: unknown; error: unknown }>, [string, unknown?]>();
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...(a as [string])), auth: { getSession: jest.fn() } } }));
-jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging", serverVariant: "staging" }));
+jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "A" } } }) }));
 jest.mock("expo-file-system", () => ({ Paths: { cache: { uri: "file:///cache/" } }, File: jest.fn().mockImplementation(() => ({ base64: async () => "QUJD" })) }));
 
@@ -145,8 +145,8 @@ describe("the photo sheet: rules, crop, send, shown at once", () => {
 });
 
 describe("the camera: only where the binary has it", () => {
-  it("this branch's binary (next native build) has the camera; without the text or with CAMERA blocked, no button", () => {
-    expect(cameraInBinary()).toBe(true);
+  it("the installed 0.9.0 builds do not (picker without camera text, Android CAMERA blocked): no camera button", () => {
+    expect(cameraInBinary()).toBe(false);
     expect(cameraInBinary({ expo: { plugins: [["expo-image-picker", { cameraPermission: "Take your profile photo." }]], android: { blockedPermissions: [] } } })).toBe(true);
     expect(cameraInBinary({ expo: { plugins: [["expo-image-picker", { cameraPermission: "x" }]], android: { blockedPermissions: ["android.permission.CAMERA"] } } })).toBe(false);
     expect(cameraInBinary({ expo: { plugins: [["expo-image-picker", { cameraPermission: false }]] } })).toBe(false);

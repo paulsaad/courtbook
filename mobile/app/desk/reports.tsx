@@ -1,9 +1,7 @@
-import { ltr, tr, trParts } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { useToday } from "../../lib/days";
-import { RefreshControl, ScrollView, View } from "react-native";
-import { TextInput } from "../../components/TextInput";
+import { RefreshControl, ScrollView, TextInput, View } from "react-native";
 import { requireClub } from "../../components/desk/RequireClub";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "../../components/Text";
@@ -55,7 +53,7 @@ function DayMoney({ r }: { r: PeriodRow }) {
   return (
     <View style={{ padding: space.md, gap: space.xs, borderBottomWidth: 1, borderBottomColor: color.line }} accessible
       accessibilityLabel={`${r.day}: earned ${usd(r.earned_cents)}, cash received ${usd(r.cash_received_cents)}, card received ${usd(r.card_received_cents)}, online ${usd(r.online_received_cents)}, still owed ${usd(r.outstanding_cents)}, reserved for later ${usd(r.reserved_future_cents)}${r.waived_cents ? `, waived ${usd(r.waived_cents)}` : ""}, ${r.bookings_played} played`}>
-      <Text variant="strong">{trParts([ltr(r.day), `${r.bookings_played} played`, r.no_shows ? `${r.no_shows} no-show${r.no_shows > 1 ? "s" : ""}` : null, r.cancelled ? `${r.cancelled} cancelled` : null])}</Text>
+      <Text variant="strong">{r.day} · {r.bookings_played} played{r.no_shows ? ` · ${r.no_shows} no-show` : ""}{r.cancelled ? ` · ${r.cancelled} cancelled` : ""}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
         {cell("Earned", r.earned_cents)}
         {cell("Cash received", r.cash_received_cents)}
@@ -110,19 +108,18 @@ function Reports() {
     <KeyboardAware>
     <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-reports" refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
-      <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel={tr("Period")}>
+      <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel="Period">
         {(Object.keys(PRESET_LABEL) as Preset[]).map((k) => <Chip key={k} label={PRESET_LABEL[k]} selected={range === k} onPress={() => setRange(k)} role="radio" />)}
         <Chip label="Dates…" selected={range === "custom"} onPress={() => { setDraft(custom); setRange("custom"); }} role="radio" />
       </View>
-      <Text variant="caption" testID="report-basis">{/* WS7: translated in parts; the two-gap sentence "{0}{1} · …" did not match in Arabic */}
-        {`${tr(dayLabel(from))}${from === to ? "" : ` – ${tr(dayLabel(to))}`} · ${tr(`club days in ${tz}, both ends included · a week is Monday–Sunday`)}`}</Text>
+      <Text variant="caption" testID="report-basis">{`${dayLabel(from)}${from === to ? "" : ` – ${dayLabel(to)}`} · club days in ${tz}, both ends included · a week is Monday–Sunday`}</Text>
       {range === "custom" ? (
         <Card>
           <View style={{ flexDirection: "row", gap: space.sm }}>
             {(["from", "to"] as const).map((k) => (
               <View key={k} style={{ flex: 1, gap: 2 }}>
                 <Text variant="caption">{k === "from" ? "From (club day)" : "To (club day)"}</Text>
-                <TextInput value={draft[k]} onChangeText={(v) => setDraft({ ...draft, [k]: v.trim() })} placeholder={tr("YYYY-MM-DD")} accessibilityLabel={k === "from" ? "First club day, year-month-day" : "Last club day, year-month-day"}
+                <TextInput value={draft[k]} onChangeText={(v) => setDraft({ ...draft, [k]: v.trim() })} placeholder="YYYY-MM-DD" accessibilityLabel={k === "from" ? "First club day, year-month-day" : "Last club day, year-month-day"}
                   autoCapitalize="none" autoCorrect={false} maxLength={10} placeholderTextColor={color.muted}
                   style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} />
               </View>
@@ -133,13 +130,13 @@ function Reports() {
         </Card>
       ) : null}
       {courts.length > 1 ? (
-        <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel={tr("Courts in the court-use report")}>
+        <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel="Courts in the court-use report">
           <Chip label="All courts" selected={!court && !sport} onPress={() => { setCourt(null); setSport(null); }} role="radio" />
           {sports.map((x) => <Chip key={x} label={sportName(x)} selected={sport === x && !court} onPress={() => { setSport(x); setCourt(null); }} role="radio" />)}
           {courts.map((c) => <Chip key={c.id} label={c.name} selected={court === c.id} onPress={() => { setCourt(c.id); setSport(null); }} role="radio" />)}
         </View>
       ) : null}
-      <Text variant="caption">Club days {ltr(from)} to {ltr(to)} ({ltr(tz)}). Every figure is the server's.</Text>
+      <Text variant="caption">Club days {from} to {to} ({tz}). Every figure is the server's.</Text>
 
       <SectionTitle>Court use</SectionTitle>
       {usage.isLoading ? <Loading label="Reading the report" /> : usage.data?.kind === "unavailable" ? (

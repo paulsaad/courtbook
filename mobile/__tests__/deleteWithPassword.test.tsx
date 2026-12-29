@@ -4,9 +4,8 @@
  * The password sign-in is a fresh sign-in of the same account; the database's 10-minute rule decides as before.
  */
 jest.mock("../lib/supabase", () => ({
-  supabase: { rpc: jest.requireActual("./fixtures/builderRpc").builderRpc(), auth: { signOut: jest.fn(), getSession: jest.fn(), admin: { signOut: jest.fn() }, getUser: jest.fn(), signInWithOtp: jest.fn(), verifyOtp: jest.fn(), signInWithPassword: jest.fn(), setSession: jest.fn() } },
+  supabase: { rpc: jest.fn(), auth: { signOut: jest.fn(), getSession: jest.fn(), admin: { signOut: jest.fn() }, getUser: jest.fn(), signInWithOtp: jest.fn(), verifyOtp: jest.fn(), signInWithPassword: jest.fn(), setSession: jest.fn() } },
 }));
-jest.mock("../lib/session", () => ({ ...jest.requireActual("../lib/session"), useSession: () => ({ status: "signed-in", session: { user: { id: "me", email: "me@example.com" } } }) }));
 
 import { Alert } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -42,14 +41,11 @@ const pwAuth = (signIn: () => Promise<unknown>, fail: { restore?: boolean; signO
   };
   return a;
 };
-const phoneAuth = () => {
-  let gone = false;   // 28 Dec: the local sign-out empties the modelled session
-  return {
-  getSession: jest.fn(async () => ({ data: { session: gone ? null : OWN }, error: null })),
+const phoneAuth = () => ({
+  getSession: jest.fn(async () => ({ data: { session: OWN }, error: null })),
   admin: { signOut: jest.fn(async () => ({ error: null })) },
-  signOut: jest.fn(async () => { gone = true; return { error: null }; }),
-  };
-};
+  signOut: jest.fn(async () => ({ error: null })),
+});
 
 describe("passwordAndClose", () => {
   it("signs in again with the account's own address and password, then the ordinary close", async () => {
@@ -58,7 +54,7 @@ describe("passwordAndClose", () => {
     const auth = phoneAuth();
     await expect(passwordAndClose(pw, rpc, auth, "review@courtbook.app", "s3cret")).resolves.toEqual({ ok: true });
     expect(pw.signInWithPassword).toHaveBeenCalledWith({ email: "review@courtbook.app", password: "s3cret" });
-    expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" }, "this-phone");   // sent with this account's own token
+    expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" });
     expect(pw.signInWithPassword.mock.invocationCallOrder[0]).toBeLessThan(rpc.mock.invocationCallOrder[0]);
     expect(auth.admin.signOut).toHaveBeenCalledWith("this-phone", "global");
   });
@@ -138,7 +134,7 @@ describe("the Delete account card, code step", () => {
     for (const k of ["signOut", "getSession", "getUser", "signInWithOtp", "verifyOtp", "signInWithPassword", "setSession"]) a[k].mockReset();
     a.setSession.mockResolvedValue({ error: null });
     a.admin.signOut.mockReset().mockResolvedValue({ error: null });
-    a.signOut.mockImplementation(async () => { a.getSession.mockResolvedValue({ data: { session: null }, error: null }); return { error: null }; });   // 28 Dec: empties the modelled session
+    a.signOut.mockResolvedValue({ error: null });
     a.getSession.mockResolvedValue({ data: { session: OWN }, error: null });
     a.getUser.mockResolvedValue({ data: { user: { email: "review@courtbook.app" } } });
     a.signInWithOtp.mockResolvedValue({ error: null });

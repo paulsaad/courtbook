@@ -15,8 +15,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const setup = appleDeletionSetup();
   if (!setup) return NextResponse.json({ error: "not_configured" }, { status: 503 });
-  // deletionFlow: an account whose 24-hour request runs may still delete now, and this is the first step of it
-  const who = await playerFromBearer(request, { deletionFlow: true });
+  const who = await playerFromBearer(request);
   if (!who) return NextResponse.json({ error: "not_authenticated" }, { status: 401 });
   return NextResponse.json({ intent: signIntent(setup.secret, who.userId) }, { headers: { "cache-control": "no-store" } });
 }

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { featureScopeProblem, closedTestPushGateProblem, scopeShapeProblem, buildGuardScopeProblem, appOf } from "./feature-scope.mjs";
+import { featureScopeProblem, scopeShapeProblem, buildGuardScopeProblem, appOf } from "./feature-scope.mjs";
 
 const PUSH_STAGING = { approvedFeatures: { push: true }, approvedFeatureApps: { push: ["staging"] } };
 const ON = { EXPO_PUBLIC_PUSH: "1" };
@@ -24,7 +24,7 @@ test("allowed: push approved for staging, on in the staging environment; no swit
 });
 
 test("FAIL: push approved for staging only, set for a pilot or production (live) build", () => {
-  for (const t of ["pilot", "live"]) assert.match(featureScopeProblem(ON, t, PUSH_STAGING), /approves push only for: staging/);
+  for (const t of ["pilot", "live", "closedtest"]) assert.match(featureScopeProblem(ON, t, PUSH_STAGING), /approves push only for: staging/);
 });
 
 test("FAIL: approved without naming the apps reaches no app (no default)", () => {
@@ -60,8 +60,7 @@ test("values are never in the message", () => {
 
 test("the in-build guard: refused without scope support (today's buildGuard.js), allowed with it", () => {
   const today = createRequire(import.meta.url)("../config/buildGuard.js");
-  assert.equal(buildGuardScopeProblem(today), null);   // next native build: this tree's guard enforces the scope
-  assert.match(buildGuardScopeProblem({ checkBuildEnv() {} }), /does not enforce "approvedFeatureApps"/);   // control: a guard without it
+  assert.match(buildGuardScopeProblem(today), /does not enforce "approvedFeatureApps"/);   // control: the installed builds' guard
   assert.match(buildGuardScopeProblem(null), /does not enforce/);
   assert.equal(buildGuardScopeProblem({ checkBuildEnv() {}, approvedAppsFromRequirements() {} }), null);
 });
@@ -76,9 +75,9 @@ test("CLI against this tree's real requirements: nothing approved, so any switch
   assert.equal(run(["--app", "staging"]).code, 1);   // no env file: refused, never assumed clean
 });
 
-test("CLI --build: allowed on this tree (its config/buildGuard.js enforces the scope); a switch is still refused", () => {
-  assert.equal(run(["--app", "staging", "--env-file", envFile("APP_VARIANT=staging\n"), "--build"]).code, 0);
-  assert.equal(run(["--app", "pilot", "--env-file", envFile("EXPO_PUBLIC_PUSH=1\n"), "--build"]).code, 1);
+test("CLI --build: refused on this tree until config/buildGuard.js enforces the scope (the next native build)", () => {
+  const r = run(["--app", "staging", "--env-file", envFile("APP_VARIANT=staging\n"), "--build"]);
+  assert.equal(r.code, 1); assert.match(r.out, /config\/buildGuard\.js does not enforce/);
 });
 
 test("mobile-build.yml runs the check on the pulled environment, with --build, before the build and before checks-only", () => {
@@ -89,17 +88,4 @@ test("mobile-build.yml runs the check on the pulled environment, with --build, b
   assert.ok(i < wf.indexOf("- name: Checks only (no build)") && i < wf.indexOf("eas build \\"));
   const step = wf.slice(wf.lastIndexOf("- name:", i), i);
   assert.match(step, /eas-build-env\.sh "\$EAS_ENV"/);
-});
-
-test("18 Dec: closedtest approves the closed-test target only", () => {
-  const R = { approvedFeatures: { push: true, photos: true }, approvedFeatureApps: { push: ["staging"], photos: ["staging", "closedtest"] } };
-  const PH = { EXPO_PUBLIC_PHOTO_UPLOADS: "1" };
-  assert.equal(featureScopeProblem(PH, "closedtest", R), null);
-  assert.equal(featureScopeProblem(PH, "staging", R), null);
-  for (const t of ["pilot", "live"]) assert.match(featureScopeProblem(PH, t, R), /approves photos only for: staging, closedtest/);
-  // push in the shared environment is inert for the closed test while the channel gate holds; refused without it
-  assert.equal(featureScopeProblem({ EXPO_PUBLIC_PUSH: "1" }, "closedtest", R), null);
-  assert.match(featureScopeProblem({ EXPO_PUBLIC_PUSH: "1" }, "closedtest", R, { switch: "export function pushOn() {}", variant: "" }), /closed-test push gate/);
-  assert.equal(closedTestPushGateProblem("", ""), closedTestPushGateProblem("x", "y"));
-  assert.equal(scopeShapeProblem(R), null);
 });

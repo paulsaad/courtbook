@@ -39,7 +39,7 @@ function fake(o: Opt = {}) {
       return u ? { userId: u, accessToken: `token-${u}-fresh`, signOut: freshSignOut } : null;
     },
     closedNow: async () => { log.push("closedNow"); return o.closedNow === undefined ? null : o.closedNow; },
-    signOutEverywhere: async () => { log.push("main.signOutEverywhere"); return "done"; },
+    signOutEverywhere: async () => { log.push("main.signOutEverywhere"); },
   };
   return { d, log, posts, freshSignOut, nonces: () => ({ hashedGiven, rawGiven }) };
 }

@@ -22,13 +22,6 @@ import Areas from "../app/areas";
 import Courts from "../app/(tabs)/courts";
 import { mapsUrl } from "../lib/clubInfo";
 import { __setSummaryFn } from "../lib/courtsList";
-
-/** UX 26 Dec: sport, area and search choices sit in the Filters panel; open it (once) before using them. */
-const openFilters = async () => {
-  const { fireEvent: fe, screen: sc } = jest.requireActual("@testing-library/react-native") as typeof import("@testing-library/react-native");
-  if (!sc.queryByTestId("map-filters-panel")) await fe.press(await sc.findByTestId("map-filters-toggle"));
-};
-
 // an older server (before 0129): the Courts list reads club_day_slots; the summary path is courtsSummary.test.tsx
 beforeEach(() => __setSummaryFn(false));
 
@@ -227,21 +220,11 @@ describe("Courts tab: last area and saved areas", () => {
       last: { governorate: "north", district: "batroun", town: null, label: "Batroun" } };
     await render(wrap(<Courts />));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("club_day_slots", expect.objectContaining({ p_district: "batroun", p_governorate: null })));
-    await openFilters();
     fireEvent.press(await screen.findByText("Beirut"));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("club_day_slots", expect.objectContaining({ p_governorate: "beirut", p_district: null })));
     expect(rpc).toHaveBeenCalledWith("set_last_area", { p_governorate: "beirut", p_district: null, p_town: null });
-    await openFilters();
     fireEvent.press(screen.getByText("All Lebanon"));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("set_last_area", { p_governorate: null, p_district: null, p_town: null }));
-  });
-  it("Clear (UX 26 Dec, Main's review): on a signed-in account it saves All Lebanon as the last area and reads the list again", async () => {
-    prefs = { asked: true, areas: [{ governorate: "beirut", district: null, town: null, label: "Beirut" }], last: { governorate: "beirut", district: null, town: null, label: "Beirut" } };
-    await render(wrap(<Courts />));
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("club_day_slots", expect.objectContaining({ p_governorate: "beirut" })));
-    fireEvent.press(await screen.findByTestId("courts-filters-reset"));
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("set_last_area", { p_governorate: null, p_district: null, p_town: null }));
-    await waitFor(() => expect(rpc).toHaveBeenLastCalledWith("club_day_slots", expect.objectContaining({ p_governorate: null, p_district: null })));
   });
   it("signed out: no area chips and no account calls", async () => {
     mockSession.current = { status: "signed-out" };

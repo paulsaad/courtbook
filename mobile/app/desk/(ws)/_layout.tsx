@@ -1,6 +1,4 @@
 import { View } from "react-native";
-import { translatedTitle } from "../../../components/HeaderTitle";
-import { tabLabel, tr } from "../../../lib/i18n";
 import { Redirect, Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../../components/Icon";
@@ -18,7 +16,7 @@ const FILL: Record<string, true> = { homeFill: true, courtFill: true, playersFil
 const tab = (title: string, icon: IconName) => ({
   title,
   tabBarLabel: ({ focused, color: c }: { focused: boolean; color: import("react-native").ColorValue }) => (
-    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ fontSize: 12, lineHeight: 14, fontFamily: focused ? font.semibold : font.medium, color: c }}>{tabLabel(title)}</Text>
+    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 12, lineHeight: 14, fontFamily: focused ? font.semibold : font.medium, color: c }}>{title}</Text>
   ),
   tabBarIcon: ({ focused }: { focused: boolean }) => (
     <View style={{ alignItems: "center" }}>
@@ -37,7 +35,7 @@ export default function Workspace() {
       tabBarActiveTintColor: color.cedar, tabBarInactiveTintColor: color.muted,
       tabBarStyle: { backgroundColor: color.card, borderTopColor: color.line, height: 64 + insets.bottom, paddingTop: 8 },
       headerStyle: { backgroundColor: color.night }, headerTintColor: color.onDark, headerShadowVisible: false,
-      headerTitle: translatedTitle, headerTitleStyle: { fontFamily: font.display, fontSize: 17 },
+      headerTitleStyle: { fontFamily: font.display, fontSize: 17 },
       sceneStyle: { backgroundColor: color.ground },
     }}>
       <Tabs.Screen name="overview" options={{ ...tab("Overview", "home"), title: d.club.name }} />

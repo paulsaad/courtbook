@@ -3,12 +3,9 @@ import { AppState } from "react-native";
 import { ChunkedSecureStore } from "./secureStorage";
 import { createClient } from "@supabase/supabase-js";
 import * as Application from "expo-application";
-import * as Updates from "expo-updates";
 import { checkConnection, type Variant } from "./variant";
-import { settleEnvironment } from "./environmentReset";
 import { connectivity } from "./connectivityLive";
 import { observedFetch } from "./reachability";
-import { watchGateRefusals } from "./accountClosedSignal";
 
 // These two reads must stay exactly this shape — a static dotted property of
 // process.env. Expo only inlines that form at build time; destructuring, or
@@ -61,7 +58,7 @@ function readUrl(value: string): { url: string; note: string | null } {
 const { url: configuredUrl, note } = readUrl(rawUrl);
 
 // The staging app may only use the staging database, the live app only the live one.
-const check = checkConnection(Application.applicationId, configuredUrl, Updates.channel ?? null);   // closed test: lib/variant.ts
+const check = checkConnection(Application.applicationId, configuredUrl);
 /** Non-null when this app was given the wrong database: the app shows this and connects nowhere. */
 export const connectionBlocked: string | null = check.ok ? null : check.message;
 /** Which app this is (null outside a native build). */
@@ -69,9 +66,6 @@ export const appVariant: Variant | null = check.ok ? check.variant : null;
 // When blocked, the client points at an address that cannot resolve, so not a single request can
 // reach either database, whatever a screen does.
 const url = check.ok ? configuredUrl : "https://connection-blocked.invalid";
-// WS11: a token kept for another database (closed test on staging, then production on live) is removed at start.
-// Different storage keys already keep it unread; this removes it. Fire and forget: the live key is never touched.
-if (check.ok) void settleEnvironment(configuredUrl).catch(() => undefined);
 
 /** Non-null when the Supabase URL was not what it should have been. Shown on screen. */
 export const configNote = note;
@@ -92,7 +86,7 @@ export const supabase = createClient(url, anonKey, {
   // network kept a GET screen on "Loading" for 24 s and 12 requests before saying "No connection" (WS9, 8 Dec,
   // e2e/journeys/poor-network.journey.tsx). Writes were never retried by it (POST), so booking safety is unchanged.
   db: { retry: false },
-  global: { fetch: observedFetch(watchGateRefusals((...a) => fetch(...a)), () => connectivity.serverAnswered(), () => connectivity.serverFailed()) },
+  global: { fetch: observedFetch((...a) => fetch(...a), () => connectivity.serverAnswered(), () => connectivity.serverFailed()) },
   auth: {
     storage: ChunkedSecureStore,
     autoRefreshToken: true,

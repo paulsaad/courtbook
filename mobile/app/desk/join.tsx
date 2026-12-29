@@ -1,8 +1,6 @@
-import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
-import { TextInput } from "../../components/TextInput";
+import { ScrollView, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Text } from "../../components/Text";
 import { Button } from "../../components/Button";
@@ -41,7 +39,7 @@ export default function Join() {
       {d.useSample ? <SampleBanner /> : null}
       <Text variant="heading" accessibilityRole="header">Join a club's team</Text>
       <Text variant="secondary">Paste the invitation link the club sent you. It works once. The account you are signed in with now is the one that joins.</Text>
-      <TextInput value={text} onChangeText={setText} autoCapitalize="none" autoCorrect={false} accessibilityLabel={tr("Invitation link")} placeholder={tr("https://matchslot.app/club-invite#…")} placeholderTextColor={color.muted}
+      <TextInput value={text} onChangeText={setText} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Invitation link" placeholder="https://matchslot.app/club-invite#…" placeholderTextColor={color.muted}
         style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 15, color: color.ink }} />
       {text.trim() && !token ? <Text variant="caption" style={{ color: color.danger }}>That is not an invitation link.</Text> : null}
       {said ? <Card><Text variant="strong" accessibilityRole="alert" style={{ color: said.ok ? color.cedarDeep : color.danger }}>{said.text}</Text></Card> : null}

@@ -41,7 +41,7 @@ function Sheet({ profileId, name, onClose }: { profileId: string; name: string |
       <section ref={ref} role="dialog" aria-modal="true" aria-label={title} className="sheet-enter flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-paper shadow-2xl outline-none lg:max-h-[85vh] lg:max-w-lg lg:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 pt-4">
           <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="-me-2 flex h-11 w-11 items-center justify-center text-xl text-muted">×</button>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="-mr-2 flex h-11 w-11 items-center justify-center text-xl text-muted">×</button>
         </div>
         <div className="flex flex-col gap-3 overflow-y-auto px-5 pt-2 text-sm" style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}>
           {sent ? (

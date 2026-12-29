@@ -20,13 +20,6 @@ expect "T0 without the publication (local): the migration applies and does nothi
 expect "T0b the preflight STOPs there (P1: no Realtime publication)" "$(chk supabase/live/realtime_0122_preflight.sql | grep '^P1' | cut -d'|' -f3)" "STOP"
 q "create publication supabase_realtime" >/dev/null
 expect "T1 the preflight passes with the publication" "$(chk supabase/live/realtime_0122_preflight.sql | awk -F'|' '$NF != "OK"' | wc -l)" "0"
-# P3 counts permissive read policies only: a restrictive one (draft 128's closed-account rule) narrows reads and passes;
-# a second permissive one (it would widen what Realtime may deliver) STOPs
-q "drop policy if exists \"rt0122 restrictive probe\" on notifications; create policy \"rt0122 restrictive probe\" on notifications as restrictive for select to authenticated using (true)" >/dev/null
-expect "T1b with a restrictive read policy as well, P3 still passes" "$(chk supabase/live/realtime_0122_preflight.sql | grep '^P3' | cut -d'|' -f3)" "OK"
-q "create policy \"rt0122 permissive probe\" on notifications for select to authenticated using (true)" >/dev/null
-expect "T1c control: a second permissive read policy STOPs P3" "$(chk supabase/live/realtime_0122_preflight.sql | grep '^P3' | cut -d'|' -f3)" "STOP"
-q "drop policy \"rt0122 permissive probe\" on notifications; drop policy \"rt0122 restrictive probe\" on notifications" >/dev/null
 expect "T2 the migration publishes notifications, and nothing else" "$(mig)|$(pub)" "0|notifications"
 expect "T3 a re-run changes nothing" "$(mig)|$(pub)" "0|notifications"
 expect "T4 the postcheck passes" "$(chk supabase/live/realtime_0122_postcheck.sql | awk -F'|' '$NF != "OK"' | wc -l)" "0"

@@ -1,10 +1,8 @@
-import { tr } from "../../lib/i18n";
 import { readHours, readOfferings, readQualifications, usd } from "../../lib/coach/contract";
 import { useState, type ReactNode } from "react";
 import { ReportFlagButton, ReportRow } from "../../components/ReportRow";
 import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Avatar } from "../../components/Avatar";
+import { useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Text } from "../../components/Text";
 import { Chip } from "../../components/Chip";
@@ -16,13 +14,11 @@ import { useProfileName } from "../../lib/profile";
 import { nameOf, useSports } from "../../lib/sports";
 import { shortDate } from "../../lib/days";
 import { todayIn } from "../../shared/time";
-import { coachSearchKey, OFFLINE_BODY, levelsLine, pickClub, priceLine, sportsLine, useCoach, useCoachWeek, weekRows, whatsappLink } from "../../lib/coaches";
+import { OFFLINE_BODY, levelsLine, pickClub, priceLine, sportsLine, useCoach, useCoachWeek, weekRows, whatsappLink } from "../../lib/coaches";
 import { color, font, radius, space, TOUCH, elevation } from "../../lib/theme";
 import { supabase } from "../../lib/supabase";
 import { ReportSheet } from "../../components/game/SafetySheets";
 import { reportArgs, reportContent } from "../../lib/safety";
-import { pendingCount, useLessonRequests } from "../../lib/coach/requests";
-import { RequestLessonSheet } from "../../components/coach/RequestLessonSheet";
 
 export const AVAILABILITY_NOTE = "Times the coach says they are free. Agree the exact session with them; court booking is separate.";
 export const OPEN_FAILED = "Couldn't open WhatsApp on this phone. Check that WhatsApp is installed, then try again.";
@@ -40,8 +36,6 @@ export default function Coach() {
   const userId = signedIn ? session.session.user.id : null;
   const sports = useSports();
   const q = useCoach(id, { signedIn });
-  // Paul 26 Dec (A8): the coach's photo, when the directory already loaded it (no extra read; initials otherwise)
-  const listed = (useQueryClient().getQueryData(coachSearchKey) as { coach_id: string; profile_id?: string | null; photo_version?: number | null }[] | undefined)?.find((c) => c.coach_id === id);
   const me = useProfileName(userId);
   const [chosen, setChosen] = useState<string | undefined>(clubParam);
   const [openFailed, setOpenFailed] = useState(false);
@@ -56,10 +50,6 @@ export default function Coach() {
     queryFn: async () => { const { data, error } = await supabase.rpc("my_coach_id"); if (error) throw error; return (data as string | null) ?? null; } });
   const club = pickClub(q.data, chosen);
   const week = useCoachWeek(id, club, { signedIn });
-  // Lesson requests (isolated development): offered only when the server has them, the coach has lessons, and it is not me
-  const requests = useLessonRequests(signedIn);
-  const offers = useQuery({ queryKey: ["coach-offerings", id], enabled: signedIn && !!id, queryFn: async () => { const r = await readOfferings(id); if (!r.ok) throw new Error(r.text); return r.value; } });
-  const [requesting, setRequesting] = useState(false);
   const page = (title: string, body: ReactNode) => (
     <View style={styles.page}><Stack.Screen options={{ title }} />{body}</View>
   );
@@ -82,27 +72,20 @@ export default function Coach() {
     try { await Linking.openURL(link); } catch { setOpenFailed(true); }
   };
   const sportsText = sportsLine(card.sports, (s) => nameOf(s, sports));
-  const canRequest = requests.data?.available === true && myCoach.data !== id && !!club && (offers.data ?? []).some((o) => o.id && o.kind === "individual");
   return page(name,
     <View style={{ flex: 1 }}>
       {/* A+ (Paul, 13 Dec): Report is a flag button in the header as well as the full row; never on one's own coach page */}
       {myCoach.data !== id ? <Stack.Screen options={{ headerRight: () => <ReportFlagButton label="Report this coach" onPress={() => setReporting(true)} testID="report-coach-flag" /> }} /> : null}
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: footerH + space.lg }]} testID="coach-page">
-        {/* Paul 26 Dec (A8): who and what first — photo or initials, name, price, sports and levels — in one card */}
-        <View style={styles.headCard} testID="coach-head">
-          <Avatar id={listed?.profile_id ?? ""} name={name} version={listed?.profile_id ? listed.photo_version ?? null : null} size={64} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <View style={styles.head}>
-              <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{name}</Text>
-              <Text style={styles.price}>{priceLine(card.price_usd)}</Text>
-            </View>
-            <Text variant="secondary">{[sportsText, levelsLine(card.levels)].filter(Boolean).join(" · ")}</Text>
-          </View>
+        <View style={styles.head}>
+          <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{name}</Text>
+          <Text style={styles.price}>{priceLine(card.price_usd)}</Text>
         </View>
-        {card.bio ? <Text noTranslate>{card.bio}</Text> : null}
+        <Text variant="secondary">{[sportsText, levelsLine(card.levels)].filter(Boolean).join(" · ")}</Text>
+        {card.bio ? <Text>{card.bio}</Text> : null}
 
         {card.clubs.length > 1 ? (
-          <View style={styles.clubs} accessibilityLabel={tr("Club")}>
+          <View style={styles.clubs} accessibilityLabel="Club">
             {card.clubs.map((c) => <Chip key={c.id} label={c.name} selected={c.id === club?.id} onPress={() => setChosen(c.id)} testID={`coach-club-${c.id}`} />)}
           </View>
         ) : null}
@@ -133,17 +116,9 @@ export default function Coach() {
       </ScrollView>
       <ReportSheet key={`report-coach-${userId}`} visible={reporting} what={name} onClose={() => setReporting(false)}
                    onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("coach", id, a.reason, a.note))?.message ?? null; }} />
-      {canRequest ? (
-        <RequestLessonSheet visible={requesting} onClose={() => setRequesting(false)} coachId={id} coachName={name} club={club}
-          offerings={(offers.data ?? []).filter((o) => o.id && o.kind === "individual")}
-          pending={requests.data?.available ? pendingCount(requests.data.mine) : 0}
-          pendingWithCoach={requests.data?.available ? pendingCount(requests.data.mine, Date.now(), id) : 0}
-          sportName={(x) => nameOf(x, sports)} />
-      ) : null}
       <View style={[styles.footer, { paddingBottom: space.md }]} onLayout={(e) => setFooterH(Math.ceil(e.nativeEvent.layout.height))} testID="coach-footer">
-        {canRequest ? <Button label="Request a lesson" onPress={() => setRequesting(true)} testID="coach-request" /> : null}
         {openFailed ? <Text variant="secondary" style={styles.noNumber} accessibilityRole="alert" testID="coach-whatsapp-failed">{OPEN_FAILED}</Text> : null}
-        {link ? <Button label="Message on WhatsApp" variant={canRequest ? "secondary" : "primary"} busy={nameLoading} onPress={() => void contact()} testID="coach-whatsapp" />
+        {link ? <Button label="Message on WhatsApp" busy={nameLoading} onPress={() => void contact()} testID="coach-whatsapp" />
           : <Text variant="secondary" style={styles.noNumber} testID="coach-no-number">{NO_NUMBER}</Text>}
       </View>
     </View>,
@@ -153,7 +128,6 @@ export default function Coach() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.lg, gap: space.md },
-  headCard: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
   head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.md, flexWrap: "wrap" },
   price: { fontFamily: font.semibold, fontSize: 18, color: color.ink },
   clubs: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
@@ -184,7 +158,7 @@ function CoachDetails({ id }: { id: string }) {
         <Text variant="heading">Lessons</Text>
         {offers.data.map((o) => (
           <View key={o.id} style={styles.dayRow}>
-            <Text style={{ flex: 1 }}>{o.kind === "group" ? `Group (up to ${o.capacity})` : "Individual"} · {nameOf(o.sport, sports)} · {`${o.minutes} min`}</Text>
+            <Text style={{ flex: 1 }}>{o.kind === "group" ? `Group (up to ${o.capacity})` : "Individual"} · {nameOf(o.sport, sports)} · {o.minutes} min</Text>
             <Text style={styles.price}>{usd(o.price_cents)}</Text>
           </View>
         ))}

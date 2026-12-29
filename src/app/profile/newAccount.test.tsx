@@ -14,14 +14,9 @@ vi.mock("next/link", () => ({ default: ({ children, href, ...rest }: { children:
 vi.mock("next/navigation", () => ({ useRouter: () => nav }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    // the signed-in account's session (the deletion section's opening read is bound to it, 28 Dec)
-    auth: { getUser: async () => ({ data: { user: { id: "new" } } }), getSession: async () => ({ data: { session: { user: { id: "new" }, access_token: "tok-new" } } }) },
+    auth: { getUser: async () => ({ data: { user: { id: "new" } } }) },
     from: () => ({ update: (v: unknown) => ({ eq: async () => { db.updates.push(v); return { error: null }; } }) }),
-    rpc: (fn: string) => {
-      db.rpcs.push(fn);
-      const answer = Promise.resolve({ data: null, error: null });
-      return Object.assign(answer, { setHeader: () => answer });   // a real client's builder can carry the token
-    },
+    rpc: async (fn: string) => { db.rpcs.push(fn); return { data: null, error: null }; },
   }),
 }));
 import ProfileForm from "./ProfileForm";

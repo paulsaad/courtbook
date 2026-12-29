@@ -1,5 +1,4 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { PlainText as Text } from "./Text";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { color, space, text, MAX_FONT_SCALE } from "../lib/theme";
@@ -25,10 +24,10 @@ export function Loading({ label = "Loading" }: { label?: string }) {
   );
 }
 
-export function Empty({ title, body, action, onAction, icon }: { title: string; body?: string; action?: string; onAction?: () => void; icon?: IconName }) {
+export function Empty({ title, body, action, onAction }: { title: string; body?: string; action?: string; onAction?: () => void }) {
   return (
     <View style={styles.wrap}>
-      <Mark name={/offline/i.test(title) ? "offline" : icon ?? "info"} tone="calm" />
+      <Mark name={/offline/i.test(title) ? "offline" : "info"} tone="calm" />
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title}>{title}</Text>
       {body ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{body}</Text> : null}
       {action && onAction ? <Button label={action} onPress={onAction} /> : null}

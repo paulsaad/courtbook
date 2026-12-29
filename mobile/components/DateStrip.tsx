@@ -1,4 +1,3 @@
-import { tr } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { Text } from "./Text";
@@ -28,7 +27,7 @@ export function DateStrip({ days, selected, onSelect, disabled = false, more = f
     <>
       <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityRole="tablist">
         {more && (
-          <Pressable accessibilityRole="button" accessibilityLabel={tr(`More dates${windowNote ? `. ${windowNote}` : ""}`)} testID="more-dates"
+          <Pressable accessibilityRole="button" accessibilityLabel={`More dates${windowNote ? `. ${windowNote}` : ""}`} testID="more-dates"
                      disabled={disabled} onPress={() => setOpen(true)} style={[styles.day, styles.more, disabled && { opacity: 0.5 }]}>
             <Icon name="calendar" size={20} color={color.cedar} />
             <Text numberOfLines={1} style={styles.moreText}>More</Text>
@@ -40,7 +39,7 @@ export function DateStrip({ days, selected, onSelect, disabled = false, more = f
             <Pressable
               key={d.key}
               accessibilityRole="tab"
-              accessibilityLabel={tr(d.a11y)}
+              accessibilityLabel={d.a11y}
               testID={`day-${d.key}`}
               accessibilityState={{ selected: on, disabled }}
               disabled={disabled}
@@ -66,11 +65,11 @@ function DateSheet({ open, days, selected, note, onClose, onSelect }: { open: bo
   const { height } = useWindowDimensions();
   return (
     <Modal visible={open} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel={tr("Close")} />
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]} testID="date-sheet">
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>Choose a date</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
         {note ? <Text variant="secondary">{note}</Text> : null}
         {/* Scrolls at any text size; each month is named, so a window that crosses into the next month reads clearly. */}
@@ -82,7 +81,7 @@ function DateSheet({ open, days, selected, note, onClose, onSelect }: { open: bo
                 {m.days.map((d) => {
                   const on = d.key === selected;
                   return (
-                    <Pressable key={d.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={tr(d.a11y)} testID={`sheet-day-${d.key}`}
+                    <Pressable key={d.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={d.a11y} testID={`sheet-day-${d.key}`}
                                onPress={() => onSelect(d.key)} style={[styles.cell, on ? styles.dayOn : styles.dayOff]}>
                       <Text numberOfLines={1} style={[styles.weekday, on && styles.onText]}>{d.weekday}</Text>
                       <Text style={[styles.num, on && styles.onText]}>{d.day}</Text>

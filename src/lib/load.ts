@@ -13,9 +13,6 @@
  * (`.maybeSingle()`: "Results contain 2 rows, …").
  */
 
-import { redirect } from "next/navigation";
-import { ACCOUNT_PENDING_PATH, isAccountClosed } from "@/lib/deletion/blocked";
-
 type Result = { data?: unknown; error: unknown; count?: number | null };
 
 /** Thrown when a page's data could not be read. The message names what, never the database's own text. */
@@ -41,8 +38,6 @@ function check<R extends Result>(res: R, what: string): R {
   const err = res.error as { code?: string; details?: string } | null | undefined;
   if (!err) return res;
   if (isConfirmedNoRow(err)) return { ...res, data: null, error: null };
-  // draft 128: the database refuses this account (its deletion is pending or under way): the page that says so
-  if (isAccountClosed(err)) redirect(ACCOUNT_PENDING_PATH);
   throw new LoadError(what, err);
 }
 

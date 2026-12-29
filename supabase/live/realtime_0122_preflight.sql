@@ -7,12 +7,10 @@ select 'P2 notifications has row level security on',
   (select relrowsecurity::text from pg_class where oid = 'public.notifications'::regclass),
   case when (select relrowsecurity from pg_class where oid = 'public.notifications'::regclass) then 'OK' else 'STOP' end
 union all
--- (28 Dec, draft 128) "only" counts the policies that GRANT reads (permissive). A restrictive policy can only narrow
--- them (draft 128's "closed accounts read nothing"), so it is shown but never makes this STOP.
 select 'P3 the only read policy is the player''s own rows',
-  coalesce((select string_agg(case when polpermissive then '' else 'restrictive ' end || polname || ': ' || pg_get_expr(polqual, polrelid), '; ' order by polpermissive desc, polname) from pg_policy where polrelid = 'public.notifications'::regclass and polcmd in ('r', '*')), 'none'),
-  case when (select count(*) from pg_policy where polrelid = 'public.notifications'::regclass and polcmd in ('r', '*') and polpermissive) = 1
-        and exists (select 1 from pg_policy where polrelid = 'public.notifications'::regclass and polcmd = 'r' and polpermissive and pg_get_expr(polqual, polrelid) = '(profile_id = auth.uid())') then 'OK' else 'STOP' end
+  coalesce((select string_agg(polname || ': ' || pg_get_expr(polqual, polrelid), '; ') from pg_policy where polrelid = 'public.notifications'::regclass and polcmd in ('r', '*')), 'none'),
+  case when (select count(*) from pg_policy where polrelid = 'public.notifications'::regclass and polcmd in ('r', '*')) = 1
+        and exists (select 1 from pg_policy where polrelid = 'public.notifications'::regclass and polcmd = 'r' and pg_get_expr(polqual, polrelid) = '(profile_id = auth.uid())') then 'OK' else 'STOP' end
 union all
 select 'P4 visitors cannot read notifications',
   'anon select ' || has_table_privilege('anon', 'public.notifications', 'select')::text,

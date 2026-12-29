@@ -5,7 +5,6 @@ import { report } from "@/lib/report";
 import { simulatedProvider } from "@/lib/payments/simulated";
 import { paymentCode } from "@/lib/payments/attempts";
 import { isUuid } from "@/lib/payments/urls";
-import { accountOpen, accountRefusal } from "@/lib/supabase/accountOpen";
 
 /**
  * Start (or resume) payment for a pending payment the caller owns.
@@ -24,8 +23,6 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "not_authenticated" }, { status: 401 });
-  const state = await accountOpen(user.id);
-  if (state !== "open") { const r = accountRefusal(state); return NextResponse.json({ error: r.error }, { status: r.status }); }   // 28 Dec
 
   const { data: payment, error: lookupError } = await supabase
     .from("payments")

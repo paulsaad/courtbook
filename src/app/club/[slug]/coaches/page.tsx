@@ -28,9 +28,9 @@ export default async function ClubCoaches({ params }: { params: Promise<{ slug: 
         {coaches.map((c) => (
           <li key={c.coach_id}>
             <Link href={`/coaches/${c.coach_id}?club=${club.slug}`} className="block rounded-2xl border border-grid bg-white p-4 active:bg-paper">
-              <div className="flex items-baseline justify-between">{c.name ? <span className="text-lg font-medium" translate="no">{c.name}</span> : <span className="text-lg font-medium">Coach</span>}<span className="font-semibold">${Number(c.price_usd).toFixed(0)}/h</span></div>
+              <div className="flex items-baseline justify-between"><span className="text-lg font-medium">{c.name ?? "Coach"}</span><span className="font-semibold">${Number(c.price_usd).toFixed(0)}/h</span></div>
               <div className="mt-1 text-sm text-muted">{sportList(c.sports, sportNames)}{c.levels.length ? ` · ${codeList(c.levels)}` : ""}</div>
-              {c.bio && <p className="mt-2 line-clamp-2 text-sm" translate="no">{c.bio}</p>}
+              {c.bio && <p className="mt-2 line-clamp-2 text-sm">{c.bio}</p>}
             </Link>
           </li>
         ))}

@@ -35,7 +35,7 @@ function input(body: unknown): AppleDeletionInput | null {
 export async function POST(request: Request) {
   const setup = appleDeletionSetup();
   if (!setup) return NextResponse.json({ error: "not_configured" }, { status: 503 });
-  const who = await playerFromBearer(request, { deletionFlow: true });
+  const who = await playerFromBearer(request);
   if (!who) return NextResponse.json({ error: "not_authenticated" }, { status: 401 });
   let body: unknown = null;
   try { body = await request.json(); } catch { /* bad JSON → bad_request */ }

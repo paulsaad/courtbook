@@ -1,4 +1,3 @@
-import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
@@ -17,7 +16,6 @@ import { publishClub, type Done } from "../../lib/desk/manage";
 import type { RpcClient } from "../../lib/desk/source";
 import { supabase } from "../../lib/supabase";
 import { ownerNotice, onboardingLines, setupStatus, setupSummary, websiteFor } from "../../lib/desk/setup";
-import { PlayerPreview } from "../../components/desk/PlayerPreview";
 import { useSportName } from "../../lib/sportNames";
 import { space } from "../../lib/theme";
 
@@ -36,8 +34,6 @@ function Settings() {
   const [showRec, setShowRec] = useState(false);
   // WS11: the club's onboarding as the server derives it (draft 0153); approval and publication are MatchSlot's
   const onb = useQuery({ queryKey: deskKey(d, "onboarding"), enabled: manager, queryFn: () => d.source.onboarding(club.club_id) });
-  // WS11: what players will be offered (club_setup_preview, manager and owner, as the website), before and after publication
-  const pv = useQuery({ queryKey: deskKey(d, "setup-preview"), enabled: manager, queryFn: () => d.source.setupPreview(club.club_id) });
   if (info.isLoading) return <Loading />;
   if (info.data?.kind !== "ok") return <ClubReadFailed read={info.data} onRetry={() => info.refetch()} />;
   const { club: c, courts } = info.data.value;
@@ -52,8 +48,7 @@ function Settings() {
             <Row label="Courts" detail="Add, rename, take out of service" onPress={() => router.push("/desk/courts")} testID="manage-courts" />
             <Row label="Prices" detail="Price per hour and busy-hour prices" onPress={() => router.push("/desk/prices")} testID="manage-prices" />
             <Row label="Club information" detail="Description, facilities, contact, map point, booking rules" onPress={() => router.push("/desk/club-info")} testID="manage-info" />
-            <Row label="Hours & closures" detail="Weekly hours, special days, recurring closures" onPress={() => router.push("/desk/hours")} />
-            <Row label="Coaches" detail="Approve, decline or remove coaches listed at the club" onPress={() => router.push("/desk/coaches")} testID="manage-coaches" last />
+            <Row label="Hours & closures" detail="Weekly hours, special days, recurring closures" onPress={() => router.push("/desk/hours")} last />
           </Card>
         </>
       ) : null}
@@ -87,7 +82,6 @@ function Settings() {
                   {web ? <Button variant="quiet" label="Open club setup on the website" onPress={() => void Linking.openURL(web)} testID="setup-website" /> : null}
                 </Card>
                 {(() => { const n = ownerNotice(onb.data.value); return n ? <NotYet title={n.title} body={n.body} /> : null; })()}
-                <PlayerPreview read={pv.data} loading={pv.isLoading} tz={c.timezone} />
                 {sm.missing.length ? <Card style={{ padding: 0 }}>{sm.missing.map(row)}</Card> : null}
                 {sm.recommended.length ? (showRec ? <><Text variant="label">Recommended</Text><Card style={{ padding: 0 }}>{sm.recommended.map(row)}</Card></>
                   : <Button variant="quiet" label={`Show ${sm.recommended.length} recommended item${sm.recommended.length > 1 ? "s" : ""}`} onPress={() => setShowRec(true)} />) : null}
@@ -144,7 +138,7 @@ function Publish({ state, missing, onDone }: { state: string; missing: number; o
         </>
       ) : hiding ? (
         <>
-          <Field label="Why are you hiding the club?" value={reason} onChangeText={setReason} maxLength={200} placeholder={tr("Closed for renovation")} testID="publish-reason" />
+          <Field label="Why are you hiding the club?" value={reason} onChangeText={setReason} maxLength={200} placeholder="Closed for renovation" testID="publish-reason" />
           <Button variant="secondary" label="Hide the club from players" busy={busy} disabled={reason.trim().length < 3} onPress={() => void go(false)} testID="publish-off" />
           <Text variant="caption">Bookings already made stay valid. You can publish again later.</Text>
         </>
@@ -155,4 +149,3 @@ function Publish({ state, missing, onDone }: { state: string; missing: number; o
 }
 
 export default requireClub(Settings);
-

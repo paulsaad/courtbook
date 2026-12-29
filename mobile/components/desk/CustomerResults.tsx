@@ -1,4 +1,3 @@
-import { ltr, trParts } from "../../lib/i18n";
 import { useState } from "react";
 import { View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
@@ -12,8 +11,6 @@ import { dateIn, timeIn } from "../../lib/desk/format";
 import { pageLabel } from "../../lib/desk/find";
 import type { Customer, CustomerBooking } from "../../lib/desk/types";
 import { color, radius, space } from "../../lib/theme";
-import { offers } from "../../lib/desk/access";
-import { RemoveGuest } from "./RemoveGuest";
 
 /**
  * Customers of this club (draft 0151): the server searches, pages and counts (total = all matches; never counted on
@@ -56,7 +53,7 @@ export function CustomerResults({ term, tz }: { term: string; tz: string }) {
           <View key={c.customer_key}>
             <Row last={i === a.length - 1 && open !== c.customer_key} testID={`customer-${i}`}
               label={`${c.name ?? "Unnamed"}${c.kind === "player" ? " · app" : ""}`}
-              detail={trParts([c.phone ? ltr(c.phone) : null, c.bookings === 1 ? "1 booking" : `${c.bookings} bookings`, c.no_shows ? `${c.no_shows} no-show${c.no_shows > 1 ? "s" : ""}` : null, c.next_visit ? `next ${dateIn(c.next_visit, tz)} ${timeIn(c.next_visit, tz)}` : c.last_visit ? `last ${dateIn(c.last_visit, tz)}` : null])}
+              detail={`${c.phone ? `${c.phone} · ` : ""}${c.bookings} booking${c.bookings === 1 ? "" : "s"}${c.no_shows ? ` · ${c.no_shows} no-show` : ""}${c.next_visit ? ` · next ${dateIn(c.next_visit, tz)} ${timeIn(c.next_visit, tz)}` : c.last_visit ? ` · last ${dateIn(c.last_visit, tz)}` : ""}`}
               onPress={() => setOpen(open === c.customer_key ? null : c.customer_key)} />
             {open === c.customer_key ? <CustomerHistory customerKey={c.customer_key} name={c.name} tz={tz} /> : null}
           </View>
@@ -120,10 +117,6 @@ export function CustomerHistory({ customerKey, name, tz }: { customerKey: string
               </View>
             ))}
             {v.rows.length < v.total ? <Button variant="secondary" label={`Show more (${v.total - v.rows.length} more)`} onPress={() => setPages(pages + 1)} /> : null}
-            {/* a walk-in's privacy request: managers and owners (as on the website); the database decides the rest */}
-            {customerKey.startsWith("guest:") && offers(club.rank, "settings_edit") && !d.useSample
-              ? <RemoveGuest key={customerKey} club={club.club_id} visits={v.rows} onDone={() => void q.refetch()}
-                  label={(b) => `${dateIn(b.start_at, tz)} ${timeIn(b.start_at, tz)} · ${b.court}${b.attendance && ATTEND[b.attendance] ? ` · ${ATTEND[b.attendance]}` : ""}`} /> : null}
           </>
         )}
     </View>

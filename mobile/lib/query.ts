@@ -18,8 +18,6 @@ export function shouldRetryRead(failureCount: number, error: unknown): boolean {
 
 function onFailure(error: unknown) {
   if (classify(error).kind === "auth") void recoverFromAuthFailure();
-  // draft 128 refusals are credited at the client's fetch, to the account whose token the request carried
-  // (lib/accountClosedSignal.ts watchGateRefusals), so every refusal counts, React Query or not
 }
 
 export function makeQueryClient() {

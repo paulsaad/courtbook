@@ -195,22 +195,6 @@ describe("POST /api/native/pay/start", () => {
     expect(provider.startAttempt).not.toHaveBeenCalled();
   });
 
-  it("28 Dec: Auth accepts the token, but the DATABASE says the account is deleted (or can't say): refused, nothing reaches the database or the provider", async () => {
-    const { accountOpen } = await import("@/lib/supabase/accountOpen");
-    for (const state of ["blocked", "unknown"] as const) {
-      vi.mocked(accountOpen).mockResolvedValueOnce(state);
-      const r = await start.POST(req("/api/native/pay/start", { paymentId: PAY, requestKey: KEY }, `Bearer ${GOOD}`));
-      // Aux W1 (29 Dec): never 401 (the app would say the sign-in expired). A failed check may be tried again: not final
-      expect([r.status, await r.json()]).toEqual(state === "blocked" ? [403, { error: "account_closed", final: true }] : [503, { error: "account_check_failed", final: false }]);
-      vi.mocked(accountOpen).mockResolvedValueOnce(state);
-      const q = await status.POST(req("/api/native/pay/status", { paymentId: PAY }, `Bearer ${GOOD}`));
-      // payment_status_unavailable: the app reads it as "says nothing about the payment"
-      expect([q.status, (await q.json()).error]).toEqual(state === "blocked" ? [403, "account_closed"] : [503, "payment_status_unavailable"]);
-    }
-    expect(vi.mocked(accountOpen)).toHaveBeenCalledWith(ME);
-    expect(calls).toEqual([]);
-    expect(provider.startAttempt).not.toHaveBeenCalled();
-  });
   it("acts as the player: the token goes to Auth and in the player client's header — never the service key", async () => {
     userRpc.start_payment_attempt = attempt();
     const r = await start.POST(req("/api/native/pay/start", { paymentId: PAY, requestKey: KEY }, `Bearer ${GOOD}`));

@@ -19,8 +19,6 @@ let keysStatus: number;
 let tokenStatus: number;
 let statusRows: { data: unknown; error: unknown };
 let recent: boolean;
-let gate = false;                       // 0175: the account's deletion is requested, so its other calls are refused
-let signedInAt: number | null = null;   // what the accepted token says (playerFromBearer)
 const metadata: Record<string, unknown>[] = [];
 const reported: string[] = [];
 
@@ -28,9 +26,8 @@ const builder = <T,>(name: string, result: () => T) => ({
   abortSignal: (s: AbortSignal) => { void s; calls.push(name); return Promise.resolve().then(result); },
 });
 vi.mock("@/lib/supabase/bearer", () => ({
-  playerFromBearer: async () => bearerUser ? { userId: bearerUser, signedInAt, player: {
+  playerFromBearer: async () => bearerUser ? { userId: bearerUser, player: {
     rpc: (fn: string) => builder(`user:${fn}`, () => {
-      if (gate && fn !== "close_my_account") return { data: null, status: 403, error: { message: "account_closed", code: "42501" } };
       if (fn === "recently_authenticated") return { data: recent, error: null };
       if (fn === "close_my_account") { if (closeAnswer === "throw") throw new TypeError("fetch failed"); return { data: closeAnswer.error ? null : { status: "closing" }, status: closeAnswer.error ? 400 : 200, ...closeAnswer }; }
       return { data: null, error: { message: "unexpected", code: "X" } };
@@ -113,7 +110,7 @@ async function intentFor(user: string) {
 
 beforeEach(() => {
   calls.length = 0; metadata.length = 0; reported.length = 0; claimed = false;
-  bearerUser = A; recent = true; gate = false; signedInAt = null; closeAnswer = { error: null }; statusRows = { data: [], error: null }; revokeStatus = 200;
+  bearerUser = A; recent = true; closeAnswer = { error: null }; statusRows = { data: [], error: null }; revokeStatus = 200;
   markFails = null; keysStatus = 200; tokenStatus = 200;
   identities = [{ provider: "email", identity_data: { sub: A } }, { provider: "apple", identity_data: { sub: "apple-A" } }];
   appleSubForCode = { "CODE-A": "apple-A", "CODE-B": "apple-B" };
@@ -351,29 +348,5 @@ describe("0151: a club's only owner deleting through the Apple route", () => {
     expect(closeOutcomeOf({ error: null, data: { status: "held", handovers: 2 } })).toEqual({ ok: true, handovers: 2 });
     expect(closeOutcomeOf({ error: null, data: { status: "closing", handovers: 0 } })).toEqual({ ok: true });
     expect(closeOutcomeOf({ error: null, data: null })).toEqual({ ok: true });
-  });
-});
-
-describe("0175 (28 Dec): deleting now while the 24-hour request runs, the database's gate live", () => {
-  const nowS = () => Math.floor(Date.now() / 1000);
-  it("a recent sign-in: closed and revoked, though recently_authenticated is refused", async () => {
-    gate = true; signedInAt = nowS() - 60;
-    const r = await deleteRoute.POST(post({ method: "apple", code: "CODE-A", intent: await intentFor(A) }));
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ closed: true, revocation: "done" });
-    expect(calls).toContain("user:close_my_account");
-  });
-  it.each([["old", 601], ["missing", null]])("%s sign-in: reauth_required, nothing exchanged or closed", async (_n, ago) => {
-    gate = true; signedInAt = ago === null ? null : nowS() - ago;
-    const r = await deleteRoute.POST(post({ method: "apple", code: "CODE-A", intent: await intentFor(A) }));
-    expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({ closed: false, error: "reauth_required" });
-    expect(calls).not.toContain("user:close_my_account");
-    expect(calls).not.toContain("apple:/auth/token");
-  });
-  it("without the gate the database's answer decides, whatever the token says", async () => {
-    recent = false; signedInAt = nowS();
-    const r = await deleteRoute.POST(post({ method: "apple", code: "CODE-A", intent: await intentFor(A) }));
-    expect(await r.json()).toEqual({ closed: false, error: "reauth_required" });
   });
 });

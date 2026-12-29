@@ -66,11 +66,10 @@ describe("an alert Text", () => {
     await r.rerender(<Text accessibilityRole="alert" testID="p">Couldn't save. Try again.</Text>);   // shown again: new
     expect(said()).toEqual(["Couldn't save. Try again.", "Couldn't save. Try again."]);
   });
-  it("AlertText (React Native's own Text) behaves the same; only the interface face is added", async () => {
+  it("AlertText (React Native's own Text) behaves the same, without restyling", async () => {
     await render(<AlertText accessibilityRole="alert" style={{ color: "red" }} testID="a">Enter the 6-digit code.</AlertText>);
     expect(said()).toEqual(["Enter the 6-digit code."]);
-    // its own style, plus only the interface face (Paul 23 Dec: Inter, not the phone's font)
-    expect(screen.getByTestId("a").props.style).toEqual([{ color: "red" }, { fontFamily: "Inter_400Regular", fontWeight: "normal" }]);
+    expect(screen.getByTestId("a").props.style).toEqual({ color: "red" });
   });
 });
 

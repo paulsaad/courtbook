@@ -58,7 +58,7 @@ export function EmblemMark({ height, tone, className = "" }: { height: number; t
 export function Slogan({ className = "" }: { className?: string }) {
   const dot = <span aria-hidden="true" className="text-signature" style={{ fontSize: "1.5em", lineHeight: 0, verticalAlign: "-0.12em" }}>•</span>;
   // a11y (WS11): aria-label is not allowed on a plain span; the words are read from visually hidden text instead
-  return <span dir="ltr" className={`font-brand whitespace-nowrap font-semibold uppercase ${className}`}><span className="sr-only">Find, book, play</span><span aria-hidden="true">FIND {dot} BOOK {dot} PLAY</span></span>;
+  return <span className={`whitespace-nowrap font-semibold uppercase ${className}`}><span className="sr-only">Find, book, play</span><span aria-hidden="true">FIND {dot} BOOK {dot} PLAY</span></span>;
 }
 
 /** The desktop top bar's identity: emblem 64 high and MatchSlot at 24 (A+ amendment 6), one identity per screen. */
@@ -66,7 +66,7 @@ export function BarLockup() {
   return (
     <span className="flex items-center gap-3 text-turf">
       <EmblemMark height={64} tone="light" />
-      <span className="font-brand text-[24px] font-[700] leading-none tracking-[-0.015em]">MatchSlot</span>
+      <span className="text-[24px] font-[700] leading-none tracking-[-0.015em]">MatchSlot</span>
     </span>
   );
 }
@@ -78,7 +78,7 @@ export function HomeLockup() {
     <span className="flex items-center gap-2.5 text-turf">
       <EmblemMark height={64} tone="light" />
       <span className="flex flex-col gap-[6px]">
-        <span className="font-brand text-[24px] font-[700] leading-none tracking-[-0.015em]">MatchSlot</span>
+        <span className="text-[24px] font-[700] leading-none tracking-[-0.015em]">MatchSlot</span>
         <Slogan className="text-[12px] leading-none tracking-[0.18em]" />
       </span>
     </span>
@@ -92,7 +92,7 @@ export function CompactLockup({ narrowEmblemOnly = false }: { narrowEmblemOnly?:
       <EmblemMark height={36} tone="light" />
       {/* a crowded phone bar (admin: Dashboard, Applications with its count, and Profile beside it) shows the emblem
           alone below 480 px; the name stays for screen readers */}
-      <span className={`font-brand text-[18px] font-[700] leading-none tracking-[-0.015em] ${narrowEmblemOnly ? "max-[479px]:sr-only" : ""}`}>MatchSlot</span>
+      <span className={`text-[18px] font-[700] leading-none tracking-[-0.015em] ${narrowEmblemOnly ? "max-[479px]:sr-only" : ""}`}>MatchSlot</span>
     </span>
   );
 }

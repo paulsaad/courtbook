@@ -44,7 +44,7 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
                     <li key={m.profile_id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-turf-soft text-xs font-bold text-turf">{(m.name ?? "?").split(" ").map((x) => x[0]).slice(0, 2).join("")}</span>
                       <span className="min-w-0"><span className="block truncate font-medium">{m.name ?? "Unnamed"}{me ? " (you)" : ""}</span><span className="block truncate text-muted">{m.email ?? ""}</span></span>
-                      <span className="ms-auto rounded-full border border-grid px-2 py-0.5 text-xs font-semibold">{ROLE_LABEL[r] ?? "Staff"}</span>
+                      <span className="ml-auto rounded-full border border-grid px-2 py-0.5 text-xs font-semibold">{ROLE_LABEL[r] ?? "Staff"}</span>
                       <div className="w-full sm:w-auto"><MemberControls slug={slug} club={club.club_id} who={m.profile_id} name={m.name ?? "this person"} roleNow={r} canRole={canRole} canRemove={canRemove} /></div>
                     </li>
                   );
@@ -60,7 +60,7 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{i.note ?? "Invitation"}</span>
                         <span className="rounded-full border border-grid px-2 py-0.5 text-xs">{ROLE_LABEL[i.role] ?? i.role}</span>
-                        <span className={`ms-auto text-xs ${i.status === "awaiting_confirmation" ? "font-semibold text-sand-deep" : "text-muted"}`}>{STATUS[i.status]}</span>
+                        <span className={`ml-auto text-xs ${i.status === "awaiting_confirmation" ? "font-semibold text-sand-deep" : "text-muted"}`}>{STATUS[i.status]}</span>
                       </div>
                       {i.status === "awaiting_confirmation"
                         ? <p className="text-muted">Accepted by <b className="text-ink">{i.accepted_name ?? "an account without a name"}</b>{i.accepted_contact ? ` (${i.accepted_contact})` : ""}. Is this the person you invited?</p>
@@ -85,10 +85,10 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
             <Card title="What each responsibility can do">
               <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="What each responsibility can do (scrolls sideways on narrow screens)">
               <table className="w-full text-sm">
-                <thead><tr className="text-start text-muted"><th className="py-1 font-medium"></th><th className="font-medium">Reception</th><th className="font-medium">Manager</th><th className="font-medium">Owner</th></tr></thead>
+                <thead><tr className="text-left text-muted"><th className="py-1 font-medium"></th><th className="font-medium">Reception</th><th className="font-medium">Manager</th><th className="font-medium">Owner</th></tr></thead>
                 <tbody>
                   {RESPONSIBILITIES.map((r) => (
-                    <tr key={r.what} className="border-t border-grid/60"><td className="py-1.5 pe-2">{r.what}</td>{[r.reception, r.manager, r.owner].map((x, i) => <td key={i} className={x === "no" ? "text-muted" : "text-turf"}>{x === "yes" ? "Yes" : x === "no" ? "No" : x}</td>)}</tr>
+                    <tr key={r.what} className="border-t border-grid/60"><td className="py-1.5 pr-2">{r.what}</td>{[r.reception, r.manager, r.owner].map((x, i) => <td key={i} className={x === "no" ? "text-muted" : "text-turf"}>{x === "yes" ? "Yes" : x === "no" ? "No" : x}</td>)}</tr>
                   ))}
                 </tbody>
               </table>

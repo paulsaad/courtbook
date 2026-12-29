@@ -60,7 +60,7 @@ export function BookingsView({ slug, timezone, rank, viewer, rows, days, counts 
               <li key={r.booking_id} className="grid gap-1 py-2.5 text-sm sm:grid-cols-[12rem_10rem_1fr_auto] sm:items-center sm:gap-3">
                 <span className="tabular-nums">{prettyDate(d)} · {hhmm(r.start_at, timezone)}–{hhmm(r.end_at, timezone)}</span>
                 <span className="truncate font-medium" title={r.court_name}>{r.court_name}</span>
-                <span className="min-w-0 truncate">{r.name ?? "Player"}{r.phone && <span className="text-muted"> · {r.phone}</span>}<span className="ms-2 text-xs text-muted">{r.source === "staff" ? "walk-in" : "app"}</span></span>
+                <span className="min-w-0 truncate">{r.name ?? "Player"}{r.phone && <span className="text-muted"> · {r.phone}</span>}<span className="ml-2 text-xs text-muted">{r.source === "staff" ? "walk-in" : "app"}</span></span>
                 <span className="flex items-center gap-2 justify-self-start sm:justify-self-end">
                   <span className={badge(r.status)}>{STATUS[r.status] ?? r.status}</span>
                   <Link href={`/staff/${slug}?date=${d}`} className="inline-flex min-h-11 items-center font-semibold text-turf underline">Open day</Link>
@@ -79,7 +79,7 @@ export function BookingsView({ slug, timezone, rank, viewer, rows, days, counts 
           <label className="text-sm"><span className="block text-xs text-muted">To (optional)</span><input type="date" name="to" defaultValue={every.to} className="h-10 rounded-lg border border-grid px-2" /></label>
           <button disabled={busy} className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">{busy ? "Searching…" : "Search"}</button>
           <button type="button" onClick={() => { guard.invalidate(); setEvery(null); }} className="inline-flex h-10 items-center px-1 text-sm underline">Back to one day</button>
-          <span className="ms-auto text-sm text-muted" aria-live="polite" data-testid="find-count">{total === 0 ? "None found" : `${first}–${last} of ${total}`} · {where}</span>
+          <span className="ml-auto text-sm text-muted" aria-live="polite" data-testid="find-count">{total === 0 ? "None found" : `${first}–${last} of ${total}`} · {where}</span>
         </form>
         {found.length === 0 ? <Empty title="No booking matches">Nothing for this name or phone in {where}.</Empty>
           : <>{list(found.filter((r) => r.upcoming), "Upcoming")}{list(found.filter((r) => !r.upcoming), "Earlier")}</>}
@@ -100,7 +100,7 @@ export function BookingsView({ slug, timezone, rank, viewer, rows, days, counts 
           <input value={filter} onChange={(e) => setFilter(e.target.value.slice(0, 60))} placeholder="Name or phone" autoComplete="off" aria-label="Name or phone" className="h-10 w-44 rounded-lg border border-grid px-2" /></label>
         {filter && <button type="button" onClick={() => setFilter("")} className="inline-flex h-10 items-center px-1 text-sm underline">Clear search</button>}
         {findSearchable(f) && <button type="button" disabled={busy} onClick={() => find(f)} className="inline-flex h-10 items-center text-sm font-semibold text-turf underline">Search every date</button>}
-        <span className="ms-auto text-sm text-muted">{shown.length} shown · {counts.confirmed} confirmed of {counts.all}</span>
+        <span className="ml-auto text-sm text-muted">{shown.length} shown · {counts.confirmed} confirmed of {counts.all}</span>
       </div>
       {problem === "failed" && <div role="alert" className="mb-4 rounded-2xl border border-danger/30 bg-cedar-soft p-4 text-sm text-danger">Couldn&apos;t search. Check the connection and try again.</div>}
       {shown.length === 0 ? <Empty title="No bookings match">Change the days or filters, or add a walk-in from the calendar.</Empty> : (
@@ -110,7 +110,7 @@ export function BookingsView({ slug, timezone, rank, viewer, rows, days, counts 
               <li key={r.id + r.status} className="grid gap-1 py-2.5 text-sm sm:grid-cols-[9rem_10rem_1fr_auto] sm:items-center sm:gap-3">
                 <span className="tabular-nums">{days > 1 && <span className="text-muted">{prettyDate(bookingDate(r.start, timezone))} </span>}{hhmm(r.start, timezone)}–{hhmm(r.end, timezone)}</span>
                 <span className="truncate font-medium" title={r.court}>{r.court}</span>
-                <span className="min-w-0 truncate">{r.who}{r.phone && <span className="text-muted"> · {r.phone}</span>}{r.source && <span className="ms-2 text-xs text-muted">{r.source === "staff" ? "walk-in" : "app"}</span>}</span>
+                <span className="min-w-0 truncate">{r.who}{r.phone && <span className="text-muted"> · {r.phone}</span>}{r.source && <span className="ml-2 text-xs text-muted">{r.source === "staff" ? "walk-in" : "app"}</span>}</span>
                 <span className="flex items-center gap-2 justify-self-start sm:justify-self-end">
                   {r.price != null && <span className="tabular-nums text-muted">{money(Math.round(r.price * 100))}</span>}
                   <span className={badge(r.status)}>{STATUS[r.status] ?? r.status}</span>

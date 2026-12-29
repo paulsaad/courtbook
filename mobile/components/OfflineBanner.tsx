@@ -1,5 +1,4 @@
-import { StyleSheet, View } from "react-native";
-import { PlainText as Text } from "./Text";
+import { StyleSheet, Text, View } from "react-native";
 import { useWindowInsets } from "../lib/insets";
 import { useOnline } from "../lib/online";
 import { useAnnounce } from "../lib/announce";

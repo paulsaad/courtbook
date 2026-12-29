@@ -1,8 +1,6 @@
-import { tr, ltr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
-import { Alert, Platform, RefreshControl, ScrollView, Share, View } from "react-native";
-import { TextInput } from "../../components/TextInput";
+import { Alert, Platform, RefreshControl, ScrollView, Share, TextInput, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireClub } from "../../components/desk/RequireClub";
 import { Text } from "../../components/Text";
@@ -92,7 +90,7 @@ function Team() {
               onRemove={() => void act(`rm-${m.profile_id}`, () => d.source.changeMember(club.club_id, m.profile_id, "remove"), "Removed: their access ended now.")} />)}
           </Card>
         )}
-      <Text variant="caption">The owner is changed only by an ownership transfer that MatchSlot approves; the club always keeps an owner.</Text>
+      <Text variant="caption">The owner is changed only by an ownership transfer that MatchSlot approves (on the website); the club always keeps an owner.</Text>
 
       <SectionTitle>Invite someone</SectionTitle>
       <Card>
@@ -102,7 +100,7 @@ function Team() {
             <Chip label="Manager" selected={role === "manager"} onPress={() => setRole("manager")} role="radio" />
           </View>
         ) : <Text variant="secondary">You can invite receptionists.</Text>}
-        <TextInput value={note} onChangeText={setNote} maxLength={80} accessibilityLabel={tr("Who the invitation is for")} placeholder={tr("Who it is for, e.g. Rita, weekend desk")} placeholderTextColor={color.muted}
+        <TextInput value={note} onChangeText={setNote} maxLength={80} accessibilityLabel="Who the invitation is for" placeholder="Who it is for, e.g. Rita, weekend desk" placeholderTextColor={color.muted}
           style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} />
         <Text variant="caption">Write a name you will recognise, not a phone number or e-mail.</Text>
         <Button label={`Make an invitation link (${RANK_LABEL[owner ? role : "receptionist"].toLowerCase()})`} busy={busy === "invite"} onPress={() => void invite()} testID="team-invite" />
@@ -159,7 +157,7 @@ function MemberLine({ m, last, owner, myRank, busy, onRole, onRemove }: { m: Sta
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }}>
         <View style={{ flex: 1 }}>
           <Text variant="strong" numberOfLines={2}>{m.name ?? "Unnamed"}{me ? " (you)" : ""}</Text>
-          {m.email ? <Text variant="caption" numberOfLines={1}>{ltr(m.email)}</Text> : null}
+          {m.email ? <Text variant="caption" numberOfLines={1}>{m.email}</Text> : null}
         </View>
         <Text variant="label">{m.role ? RANK_LABEL[m.role] : "Staff"}</Text>
       </View>

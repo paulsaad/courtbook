@@ -52,15 +52,3 @@ describe("loaded / allLoaded (W1, audit B2)", () => {
     expect(allLoaded([{ data: [1], error: null }, head, ref] as const, "club")).toEqual([{ data: [1], error: null }, head, null]);
   });
 });
-
-describe("draft 128: a read refused because the account's deletion is pending goes to /account-pending", () => {
-  it("the gate's refusal redirects (Next's redirect), any other failure still throws LoadError", async () => {
-    const { loaded: l, allLoaded: al, LoadError: LE } = await import("./load");
-    const closed = { data: null, error: { code: "42501", message: "account_closed" } };
-    let thrown: unknown;
-    try { l(closed, "your bookings"); } catch (e) { thrown = e; }
-    expect(String((thrown as { digest?: string }).digest)).toContain("/account-pending");   // NEXT_REDIRECT;…;/account-pending
-    expect(() => al([{ data: [], error: null }, closed] as const, "your profile")).toThrow();
-    expect(() => l({ data: null, error: { code: "42501", message: "permission denied" } }, "x")).toThrow(LE);
-  });
-});

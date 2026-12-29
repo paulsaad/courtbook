@@ -2,7 +2,7 @@
  * Profile (Paul, 26 Nov): the player's details can be seen and edited later; sports and levels are optional and set
  * from Profile (set_player_level, as on the website). Account deletion stays where it was.
  */
-import { cloneElement, isValidElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -30,7 +30,7 @@ jest.mock("expo-updates", () => ({ channel: "production" }));
 let mockSignedIn = true;   // follow-up 27 Nov: a test signs this phone out part way through
 jest.mock("../lib/session", () => ({ useSession: () => (mockSignedIn ? { status: "signed-in", session: { user: { id: "me", email: "rana@example.test" } } } : { status: "signed-out" }) }));
 jest.mock("../lib/buildInfo", () => ({ currentBuild: () => [] }));
-jest.mock("../lib/appIdentity", () => ({ installedVariant: "live", serverVariant: "live" }));
+jest.mock("../lib/appIdentity", () => ({ installedVariant: "live" }));
 jest.mock("../lib/activity", () => ({ useActivity: () => ({ data: [] }), unreadCount: () => 0, badgeText: () => null }));
 jest.mock("../lib/safety", () => ({ useSafety: () => ({ available: false }) }));
 jest.mock("../lib/testFaults", () => ({ FAULT_LABEL: {}, currentFault: () => "off", faultRefusal: () => null, faultsAvailable: () => false, setFault: jest.fn(), subscribeFault: () => () => {} }));
@@ -39,7 +39,6 @@ jest.mock("../components/BlockedPlayers", () => ({ BlockedPlayers: () => null })
 jest.mock("../components/DeleteAccount", () => { const { Text } = jest.requireActual("react-native"); return { DeleteAccount: () => <Text>Delete my account</Text> }; });
 
 import Profile from "../app/(tabs)/profile";
-import Settings from "../app/settings";   // 26 Dec UX simplification: sign out, sign out everywhere and deletion moved here
 
 function tree(qc: QueryClient, children: ReactNode) {
   return (
@@ -51,27 +50,19 @@ function tree(qc: QueryClient, children: ReactNode) {
 async function show(children: ReactNode = <Profile />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
   const view = await render(tree(qc, children));
-  // a fresh element each time, so the screen really renders again with the new sign-in state
-  return Object.assign(view, { again: () => view.rerender(tree(qc, isValidElement(children) ? cloneElement(children) : children)) });
+  return Object.assign(view, { again: () => view.rerender(tree(qc, <Profile />)) });
 }
-const showSettings = () => show(<Settings />);
 beforeEach(() => {
   mockDb.row = { name: "Rana Khoury", phone: "+96170123456", sports: ["padel", "tennis"] }; mockDb.levels = [{ sport: "padel", level: 5 }]; mockDb.rpcError = null;
   mockPush.mockClear(); mockRpc.mockClear();
 });
 
-describe("Settings: the keyboard never covers account deletion's code field", () => {
+describe("Profile: the keyboard never covers account deletion's code field", () => {
   it("the whole page, account deletion included, is inside the keyboard-aware view; taps go through while it is open", async () => {
-    await showSettings();
-    const lift = within(screen.getByTestId("settings-keyboard"));
-    expect(lift.getByText("Delete my account")).toBeTruthy();
-    expect(lift.getByTestId("settings-page").props.keyboardShouldPersistTaps).toBe("handled");
-  });
-  it("Profile keeps its own keyboard-aware page (the levels sheet) and opens Settings from its list", async () => {
     await show();
-    expect(within(screen.getByTestId("profile-keyboard")).getByTestId("profile-page").props.keyboardShouldPersistTaps).toBe("handled");
-    await fireEvent.press(screen.getByTestId("profile-settings"));
-    expect(mockPush).toHaveBeenCalledWith("/settings");
+    const lift = within(screen.getByTestId("profile-keyboard"));
+    expect(lift.getByText("Delete my account")).toBeTruthy();
+    expect(lift.getByTestId("profile-page").props.keyboardShouldPersistTaps).toBe("handled");
   });
 });
 
@@ -84,9 +75,7 @@ describe("Profile: details", () => {
     expect(screen.queryByText("Contact phone")).toBeNull();
     await fireEvent.press(screen.getByText("Edit profile"));
     expect(mockPush).toHaveBeenCalledWith("/my-details");
-    // deletion unchanged and still one tap from Profile: Profile → Settings → Delete account
-    expect(screen.queryByText("Delete my account")).toBeNull();
-    expect(screen.getByTestId("profile-settings")).toBeTruthy();
+    expect(screen.getByText("Delete my account")).toBeTruthy();   // deletion unchanged and still there
   });
   it("no phone yet: the header offers Add your details (the editor says the phone is needed to book)", async () => {
     mockDb.row = { name: "Rana", phone: null, sports: [] };
@@ -104,35 +93,35 @@ describe("Profile: details", () => {
 });
 
 describe("Profile: sports and levels (optional)", () => {
-  it("one row per sport, with the level or 'Set your level' (read aloud as one sentence)", async () => {
+  it("one chip per sport, with the level or 'Set your level'", async () => {
     await show();
-    expect(await screen.findByLabelText("Padel · Level 5 · Intermediate")).toBeTruthy();
-    expect(screen.getByLabelText("Tennis · Set your level")).toBeTruthy();
+    expect(await screen.findByText("Padel · Level 5 · Intermediate")).toBeTruthy();
+    expect(screen.getByText("Tennis · Set your level")).toBeTruthy();
   });
   it("set a level: the sheet saves through set_player_level and the chip updates", async () => {
     await show();
-    await fireEvent.press(await screen.findByLabelText("Tennis · Set your level"));
+    await fireEvent.press(await screen.findByText("Tennis · Set your level"));
     const sheet = screen.getByTestId("level-sheet");
     await fireEvent.press(within(sheet).getByTestId("level-7"));
     await fireEvent.press(within(sheet).getByTestId("level-save"));
     await waitFor(() => expect(mockRpc).toHaveBeenCalledWith("set_player_level", { p_sport: "tennis", p_level: 7 }));
-    expect(await screen.findByLabelText("Tennis · Level 7 · Advanced")).toBeTruthy();
+    expect(await screen.findByText("Tennis · Level 7 · Advanced")).toBeTruthy();
   });
   it("clear a level", async () => {
     await show();
-    await fireEvent.press(await screen.findByLabelText("Padel · Level 5 · Intermediate"));
+    await fireEvent.press(await screen.findByText("Padel · Level 5 · Intermediate"));
     await fireEvent.press(within(screen.getByTestId("level-sheet")).getByText("Clear level"));
     await waitFor(() => expect(mockRpc).toHaveBeenCalledWith("set_player_level", { p_sport: "padel", p_level: null }));
-    expect(await screen.findByLabelText("Padel · Set your level")).toBeTruthy();
+    expect(await screen.findByText("Padel · Set your level")).toBeTruthy();
   });
   it("a failed save keeps the sheet open with the reason", async () => {
     mockDb.rpcError = { message: "TypeError: Network request failed" };
     await show();
-    await fireEvent.press(await screen.findByLabelText("Tennis · Set your level"));
+    await fireEvent.press(await screen.findByText("Tennis · Set your level"));
     await fireEvent.press(within(screen.getByTestId("level-sheet")).getByTestId("level-3"));
     await fireEvent.press(within(screen.getByTestId("level-sheet")).getByTestId("level-save"));
     expect(await screen.findByText("We couldn't confirm it was saved. Check your connection and save again.")).toBeTruthy();
-    expect(screen.getByLabelText("Tennis · Set your level")).toBeTruthy();
+    expect(screen.getByText("Tennis · Set your level")).toBeTruthy();
   });
   // P3 (device test, 5 Dec): alphabetical, like every sport list; the Add/Change sports control is an outlined button.
   it("chips are alphabetical by display name, whatever order the profile stores them in", async () => {
@@ -153,24 +142,24 @@ describe("Profile: sports and levels (optional)", () => {
   it("no sports yet: explains it is optional and offers to add them", async () => {
     mockDb.row = { name: "Rana", phone: "+96170123456", sports: [] };
     await show();
-    expect(await screen.findByText("Add the sports you play. Optional.")).toBeTruthy();   // shortened (26 Dec wording audit)
+    expect(await screen.findByText(/Optional. It helps you find games/)).toBeTruthy();
     await fireEvent.press(screen.getByText("Add sports"));
     expect(mockPush).toHaveBeenCalledWith("/my-details");
   });
 });
 
-describe("Settings: Sign out (F2, Paul 26 Nov; moved from Profile 26 Dec)", () => {
+describe("Profile: Sign out (F2, Paul 26 Nov)", () => {
   it("ends this phone's session only: scope local, never the default (global)", async () => {
     const { supabase } = jest.requireMock("../lib/supabase") as { supabase: { auth: { signOut: jest.Mock } } };
     supabase.auth.signOut.mockClear();
-    await showSettings();
+    await show();
     await fireEvent.press(await screen.findByText("Sign out"));
     await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalledTimes(1));
     expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 });
 
-describe("Settings: Sign out of all devices (F2 review S3, Paul 26 Nov; re-review R103-1; moved from Profile 26 Dec)", () => {
+describe("Profile: Sign out of all devices (F2 review S3, Paul 26 Nov; re-review R103-1)", () => {
   const { supabase } = jest.requireMock("../lib/supabase") as { supabase: { auth: { signOut: jest.Mock; admin: { signOut: jest.Mock } } } };
   const { Alert } = jest.requireActual("react-native") as typeof import("react-native");
   type Btn = { text: string; style?: string; onPress?: () => Promise<void> | void };
@@ -181,7 +170,7 @@ describe("Settings: Sign out of all devices (F2 review S3, Paul 26 Nov; re-revie
   const { SIGN_OUT_ALL } = jest.requireActual("../shared/signOutText") as typeof import("../shared/signOutText");
 
   it("asks first, with the shared wording; Cancel signs nothing out", async () => {
-    await showSettings();
+    await show();
     await fireEvent.press(await screen.findByTestId("profile-signout-all"));
     expect(alert.mock.calls.at(-1)!.slice(0, 2)).toEqual([SIGN_OUT_ALL.title, SIGN_OUT_ALL.body]);
     expect(buttons().map((b) => b.text)).toEqual([SIGN_OUT_ALL.cancel, SIGN_OUT_ALL.confirm]);
@@ -191,7 +180,7 @@ describe("Settings: Sign out of all devices (F2 review S3, Paul 26 Nov; re-revie
 
   it("confirmed: the server's global revocation (once), and only then this phone cleared (local)", async () => {
     supabase.auth.admin.signOut.mockResolvedValue({ error: null });
-    await showSettings();
+    await show();
     await fireEvent.press(await screen.findByTestId("profile-signout-all"));
     await buttons()[1].onPress!();
     expect(supabase.auth.admin.signOut).toHaveBeenCalledTimes(1);
@@ -201,7 +190,7 @@ describe("Settings: Sign out of all devices (F2 review S3, Paul 26 Nov; re-revie
 
   it("refused or offline: says the others may still be signed in; this phone is not signed out", async () => {
     supabase.auth.admin.signOut.mockResolvedValue({ error: { name: "AuthApiError", status: 404, code: "not_found" } });
-    await showSettings();
+    await show();
     await fireEvent.press(await screen.findByTestId("profile-signout-all"));
     await buttons()[1].onPress!();
     expect(await screen.findByText(SIGN_OUT_ALL.failed)).toBeTruthy();
@@ -210,7 +199,7 @@ describe("Settings: Sign out of all devices (F2 review S3, Paul 26 Nov; re-revie
 
   it("this phone's own sign-in already ended on the server: says so", async () => {
     supabase.auth.admin.signOut.mockResolvedValue({ error: { name: "AuthSessionMissingError", status: 400 } });
-    await showSettings();
+    await show();
     await fireEvent.press(await screen.findByTestId("profile-signout-all"));
     await buttons()[1].onPress!();
     expect(await screen.findByText(SIGN_OUT_ALL.thisDeviceEnded)).toBeTruthy();
@@ -222,7 +211,7 @@ describe("Settings: Sign out of all devices (F2 review S3, Paul 26 Nov; re-revie
     supabase.auth.admin.signOut.mockResolvedValue({ error: { name: "AuthSessionMissingError", status: 404 } });
     supabase.auth.signOut.mockImplementation(async () => { mockSignedIn = false; return { error: null }; });
     try {
-      const view = await showSettings();
+      const view = await show();
       await fireEvent.press(await screen.findByTestId("profile-signout-all"));
       await buttons()[1].onPress!();
       expect((await screen.findByTestId("profile-signout-all-problem")).props.children).toBe(SIGN_OUT_ALL.thisDeviceEnded);

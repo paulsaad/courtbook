@@ -49,12 +49,7 @@ for (const u of [P, O, S]) q(`select set_config('request.jwt.claim.sub', '${u}',
 const CLUB = q("select id from clubs where slug = 'batroun'");
 const COURT = q(`select id from courts where club_id = '${CLUB}' and active order by sort limit 1`);
 // Rana's booking (at the desk) and a hold with a payment at a simulated club, both on day +8
-// (or the nearest earlier day on which nothing is on either club's courts: other journeys book ahead too, and a run may pass midnight)
-const FIRST = Number(process.env.ROUTE_DAY ?? 8);
-const DAY = q(`select g from generate_series(2, ${FIRST}) g where not exists (select 1 from bookings where status in ('confirmed', 'pending') and (start_at at time zone 'Asia/Beirut')::date = current_date + g and club_id in (select id from clubs where slug in ('batroun', 'other-club-e2e')))
-  and not exists (select 1 from blocks where (start_at at time zone 'Asia/Beirut')::date <= current_date + g and (end_at at time zone 'Asia/Beirut')::date >= current_date + g and club_id = '${CLUB}') order by g desc limit 1`) || FIRST;
-const BASE = q("select current_date");   // read once: the same day before and after midnight
-const at = (h) => q(`select ((date '${BASE}' + ${DAY})::timestamp + time '${h}') at time zone 'Asia/Beirut'`);
+const at = (h) => q(`select ((current_date + ${Number(process.env.ROUTE_DAY ?? 8)})::timestamp + time '${h}') at time zone 'Asia/Beirut'`);
 const BOOKING = q(`select set_config('request.jwt.claim.sub', '${P}', false); select (t_book_at_desk('${COURT}', '${at("09:00")}', '${at("10:00")}', gen_random_uuid())).booking_id`).split("\n").pop();
 const OTHER = q("select id from clubs where slug = 'other-club-e2e'");
 q(`update clubs set payment_mode = 'simulated', is_demo = true where id = '${OTHER}'`);

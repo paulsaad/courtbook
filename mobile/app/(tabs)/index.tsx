@@ -1,6 +1,4 @@
-import { tr, caps, trList, trParts, isArabic } from "../../lib/i18n";
-import { useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -38,9 +36,6 @@ import { useSportName } from "../../lib/sportNames";
  * are the ones with free courts today, the next booking comes from my_agenda, the games from open_matches().
  * Activity lives in Profile (the unread badge is on the Profile tab).
  */
-/** Home shows the first four sports with free courts today and a "+N" chip for the rest (all in place, wrapping). */
-const SPORTS_FIRST = 4;
-
 function QuickTile({ icon, title, sub, label, onPress, testID }: { icon: React.ReactNode; title: string; sub?: string; label: string; onPress: () => void; testID: string }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID}
@@ -56,13 +51,11 @@ function QuickTile({ icon, title, sub, label, onPress, testID }: { icon: React.R
 
 /** A+ Home action (shared spec §5): a tinted icon tile above the words; the three sit in one row and wrap at large text. */
 function ActionTile({ icon, title, label, onPress, testID }: { icon: IconName; title: string; label: string; onPress: () => void; testID: string }) {
-  const { fontScale } = useWindowDimensions();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID}
-               style={({ pressed }) => [styles.action, pressed && { backgroundColor: color.pressed }, pressed && styles.pressedScale]}>
-      <View style={styles.actionIcon}><Icon name={icon} size={18} color={color.cedar} /></View>
-      {/* Paul 26 Dec: each on one line beside its icon; at large text the words may wrap (never cut) */}
-      <Text style={styles.actionTitle} numberOfLines={fontScale > 1.3 ? undefined : 1} adjustsFontSizeToFit={fontScale <= 1.3} minimumFontScale={0.85}>{title}</Text>
+               style={({ pressed }) => [styles.action, pressed && { backgroundColor: color.pressed }]}>
+      <View style={styles.actionIcon}><Icon name={icon} size={24} color={color.cedar} /></View>
+      <Text style={styles.actionTitle}>{title}</Text>
     </Pressable>
   );
 }
@@ -78,15 +71,11 @@ function AreasTile({ userId }: { userId: string }) {
   const govs = useAreas({ signedIn: true });
   if (prefs.data === null) return null;   // the server has no saved areas (before 0088): nothing to show
   const names = (prefs.data?.areas ?? []).map((a) => a.label ?? areaLabel(govs.data, a.governorate, a.district));
-  // UX 26 Dec: one compact line (pin, the areas, Change) that opens the same area flow; it was a large tile
+  const value = names.length ? names.join(", ") : "Choose";
   return (
-    <Pressable testID="home-areas" accessibilityRole="button" onPress={() => router.push("/areas")}
-               accessibilityLabel={names.length ? `${tr("Your areas")}: ${names.map(tr).join("، ")}. ${tr("Change")}` : tr("Choose your playing areas")}
-               style={({ pressed }) => [styles.areaLine, pressed && { opacity: 0.7 }]}>
-      <Icon name="pin" size={18} color={color.cedar} />
-      <Text style={styles.areaText} numberOfLines={1}>{names.length ? names.join(", ") : "Choose your playing areas"}</Text>
-      <Text style={styles.link}>{names.length ? "Change" : "Choose"}</Text>
-    </Pressable>
+    <QuickTile testID="home-areas" icon={<Icon name="pin" size={20} color={color.cedar} />} sub="Your areas" title={value}
+               label={names.length ? `Your areas: ${names.join(", ")}. Change` : "Choose your playing areas"}
+               onPress={() => router.push("/areas")} />
   );
 }
 
@@ -95,11 +84,11 @@ function UpNext({ row }: { row: { id: string; start_at: string; end_at: string |
   const at = new Date(row.start_at);
   // A+ (shared spec §5): the next booking is the same ticket as the confirmation and My bookings
   return (
-    <Pressable accessibilityRole="button" accessibilityHint={tr("Opens the booking")} testID="home-next-booking"
+    <Pressable accessibilityRole="button" accessibilityHint="Opens the booking" testID="home-next-booking"
                onPress={() => router.push({ pathname: "/booking/[id]", params: { id: row.id } })}
                style={({ pressed }) => [pressed && { opacity: 0.9 }]}>
       <Ticket date={formatInTimeZone(at, tz, "EEEE d MMMM")} start={hhmm(row.start_at, tz)} end={row.end_at ? hhmm(row.end_at, tz) : undefined}
-              stub={{ weekday: caps(formatInTimeZone(at, tz, "EEE")), day: formatInTimeZone(at, tz, "d"), month: caps(formatInTimeZone(at, tz, "MMM")) }}
+              stub={{ weekday: formatInTimeZone(at, tz, "EEE").toUpperCase(), day: formatInTimeZone(at, tz, "d"), month: formatInTimeZone(at, tz, "MMM").toUpperCase() }}
               place={[row.title ?? "Court", row.club_name].join(" · ")}
               logo={<ClubLogo name={row.club_name} uri={null} size={32} testID="home-next-logo" />}
               pills={<TicketPill label="Confirmed" tone="ok" icon={<Icon name="checkCircle" size={14} color={color.ok} />} />} />
@@ -107,58 +96,37 @@ function UpNext({ row }: { row: { id: string; start_at: string; end_at: string |
   );
 }
 
-/** "Club, Town": the club's name as registered, the town translated when the catalogue knows it. */
-export function gamePlace(club: string, town: string | null | undefined): string {
-  return town ? `${club}${isArabic ? "، " : ", "}${tr(town)}` : club;
-}
-
 function GamesStrip() {
   const sportLabel = useSportName();
   const games = useOpenGames(DEFAULT_FILTERS, { signedIn: true });
-  // UX 26 Dec: three compact rows (sport, day and time, place, places left) instead of a sideways strip whose second
-  // card was cut off; the full list is one tap away
-  const rows = (games.data ?? []).slice(0, 3);
+  const rows = (games.data ?? []).slice(0, 6);
   return (
     <View style={styles.section} testID="home-games">
       <View style={styles.sectionHead}>
-        <View style={styles.headWithMark}><View style={styles.redMark} /><Text variant="heading" accessibilityRole="header">Games that need players</Text></View>
+        <Text variant="heading" accessibilityRole="header">Games that need players</Text>
         <Pressable accessibilityRole="link" onPress={() => router.navigate("/games")} hitSlop={{ left: 12, right: 12 }} style={{ minHeight: 44, justifyContent: "center" }}>
           <Text style={styles.link}>See all</Text>
         </Pressable>
       </View>
       {games.isPending ? <Text variant="secondary">Loading…</Text>
         : games.isError && !games.data ? <ErrorState error={games.error} onRetry={() => void games.refetch()} />
-        : rows.length === 0 ? (
-          <View style={styles.gamesEmpty}>
-            <Text variant="secondary">No open games right now.</Text>
-            <Pressable accessibilityRole="link" onPress={() => router.navigate("/games")} style={{ minHeight: 44, justifyContent: "center" }} testID="home-post-game">
-              <Text style={styles.link}>Post a game</Text>
-            </Pressable>
-          </View>
-        )
+        : rows.length === 0 ? <Text variant="secondary">No open games right now. Open Games to post one.</Text>
         : (
-          <View style={styles.gameList}>
-            {rows.map((r, i) => {
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md }}>
+            {rows.map((r) => {
               const c = boardCard(r, undefined, undefined, sportLabel);
               return (
-                <Pressable key={r.match_id} accessibilityRole="button" accessibilityLabel={trList(c.a11yParts, ", ")} testID="home-game"
+                <Pressable key={r.match_id} accessibilityRole="button" accessibilityLabel={c.a11y} testID="home-game"
                            onPress={() => router.push({ pathname: "/game/[id]", params: { id: r.match_id } })}
-                           style={({ pressed }) => [styles.gameRow, i > 0 && styles.gameDivider, pressed && { backgroundColor: color.pressed }]}>
-                  <View style={styles.gameMark}><SportMark sport={r.sport} size={22} /></View>
-                  {/* Paul 26 Dec: the places left share the first line with the time, so the club and town get the full
-                      width below (two lines at most) instead of being cut short */}
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <View style={styles.gameTop}>
-                      <Text style={[styles.gameWhen, { flexShrink: 1 }]} noTranslate>{trParts([c.when.day, hhmm(r.start_at, BEIRUT)])}</Text>
-                      <Text style={styles.spots}>{c.spots.text}</Text>
-                    </View>
-                    {/* Paul 26 Dec: a known town in Arabic; the club's registered name as written */}
-                    <Text variant="secondary" numberOfLines={2} noTranslate>{[tr(sportLabel(r.sport)), gamePlace(r.club_name, r.town)].join(" · ")}</Text>
-                  </View>
+                           style={({ pressed }) => [styles.card, styles.gameMini, pressed && { opacity: 0.9 }]}>
+                  <Text style={styles.overline}>{`${sportLabel(r.sport)} · ${c.when.day}`.toUpperCase()}</Text>
+                  <Text style={styles.gameTime}>{hhmm(r.start_at, BEIRUT)}</Text>
+                  <Text variant="secondary" numberOfLines={2}>{c.place}</Text>
+                  <Text style={styles.spots}>{c.spots.text}</Text>
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
         )}
     </View>
   );
@@ -179,7 +147,6 @@ export default function Home() {
   useOnNewDay(today, () => { void slots.refetch(); if (userId) void games.refetch(); });
   const prefs = usePlayingPrefs(userId);
 
-  const [allSports, setAllSports] = useState(false);
   const summary = freeToday(slots.data, today, BEIRUT);
   const sports = summary.sports;
   const clubsToday = summary.clubs;
@@ -192,30 +159,23 @@ export default function Home() {
     <ScrollView
       testID="home-scroll"
       style={styles.page}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + space.sm }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + space.md }]}
       refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
     >
       {/* Bell and Messages in the brand's top-right corner (device test 5 Dec): no row of their own */}
       <HomeBrand actions={userId ? <HomeHeaderIcons /> : undefined} />
       <PendingReservationBanner />
 
-      {/* UX 26 Dec: a short greeting (the date line went: it did not help a decision), then Book a court as the main action
-          and Find a game / Find a coach beside each other */}
-      <View testID="home-greeting">
-        <Text variant="heading" style={styles.greeting} accessibilityRole="header">{greeting(new Date())}</Text>
+      {/* Direction A+ (Paul, 13 Dec): the date and a greeting, then three actions; the brand block no longer fills the screen */}
+      <View style={{ gap: 2 }} testID="home-greeting">
+        <Text variant="caption">{formatInTimeZone(new Date(), BEIRUT, "EEEE d MMMM")}</Text>
+        <Text variant="title" accessibilityRole="header">{greeting(new Date())}</Text>
       </View>
 
       <View style={styles.actions}>
-        <Pressable accessibilityRole="button" accessibilityLabel={tr("Find a court")} testID="home-find-court" onPress={() => router.navigate("/courts")}
-                   style={({ pressed }) => [styles.primaryAction, pressed && styles.pressedScale]}>
-          <View style={styles.primaryIcon}><Icon name="court" size={26} color={color.onDark} /></View>
-          <Text style={styles.primaryTitle}>Book a court</Text>
-          <Icon name="chevronRight" size={22} color={color.onDark} />
-        </Pressable>
-        <View style={styles.secondaryRow}>
-          <ActionTile testID="home-find-game" icon="players" title="Find a game" label="Find a game" onPress={() => router.navigate("/games")} />
-          <ActionTile testID="home-coaches" icon="coach" title="Find a coach" label="Find a coach. Search coaches by sport, level, town and price" onPress={() => router.push("/coaches")} />
-        </View>
+        <ActionTile testID="home-find-court" icon="court" title="Book a court" label="Find a court" onPress={() => router.navigate("/courts")} />
+        <ActionTile testID="home-find-game" icon="players" title="Find a game" label="Find a game" onPress={() => router.navigate("/games")} />
+        <ActionTile testID="home-coaches" icon="coach" title="Find a coach" label="Find a coach. Search coaches by sport, level, town and price" onPress={() => router.push("/coaches")} />
       </View>
 
       <View style={styles.freeToday} testID="home-free-today">
@@ -224,40 +184,27 @@ export default function Home() {
             ? clubsToday > 0 ? `Free times today at ${summary.capped ? `${clubsToday}+` : clubsToday} ${clubsToday === 1 && !summary.capped ? "club" : "clubs"}` : "Nothing free today. See the coming days."
             : "Free times, today and the coming days"}
         </Text>
-        {/* UX 26 Dec: the sports wrap onto more lines, so none is hidden off the edge of the screen */}
         {sports.length > 0 && (
-          <View style={styles.sportRow} testID="home-sports">
-            {(allSports || sports.length <= SPORTS_FIRST + 1 ? sports : sports.slice(0, SPORTS_FIRST)).map((s) => (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportRow}>
+            {sports.map((s) => (
               <Chip key={s} label={sportLabel(s)} tone="sport"
                     icon={<SportMark sport={s} size={16} />}
                     onPress={() => router.navigate({ pathname: "/courts", params: { sport: s } })} />
             ))}
-            {/* more than six: the rest one tap away, in place, never off the edge of the screen */}
-            {!allSports && sports.length > SPORTS_FIRST + 1 ? (
-              <Chip label={`+${sports.length - SPORTS_FIRST} more`} onPress={() => setAllSports(true)} testID="home-sports-more" />
-            ) : null}
-          </View>
+          </ScrollView>
         )}
       </View>
 
-      {userId ? <AreasTile userId={userId} /> : null}
+      {userId ? <View style={styles.tiles}><AreasTile userId={userId} /></View> : null}
 
       {/* 15 Dec (WS14): with an upcoming booking, the booking comes first and the areas question after it (it stays, as
           approved, but no longer pushes the next booking below the fold); without one, the question keeps its place */}
       {userId && !next ? <AreasQuestionCard userId={userId} /> : null}
 
-      {userId && !next && agenda.data !== undefined ? (
-        // Paul 26 Dec: no upcoming booking is one compact line (mark, words, My bookings), not a section
-        <View style={styles.emptyLine} testID="home-no-booking-row">
-          <View style={styles.headWithMark}><View style={styles.redMark} /><Text variant="secondary" testID="home-no-booking">No upcoming bookings.</Text></View>
-          <Pressable accessibilityRole="link" onPress={() => router.navigate("/bookings")} hitSlop={{ left: 12, right: 12 }} style={{ minHeight: 44, justifyContent: "center" }}>
-            <Text style={styles.link}>My bookings</Text>
-          </Pressable>
-        </View>
-      ) : userId ? (
+      {userId ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <View style={styles.headWithMark}><View style={styles.redMark} /><Text variant="heading" accessibilityRole="header">Your next booking</Text></View>
+            <Text variant="heading" accessibilityRole="header">Your next booking</Text>
             <Pressable accessibilityRole="link" onPress={() => router.navigate("/bookings")} hitSlop={{ left: 12, right: 12 }} style={{ minHeight: 44, justifyContent: "center" }}>
               <Text style={styles.link}>See all</Text>
             </Pressable>
@@ -269,19 +216,22 @@ export default function Home() {
             <Text variant="secondary" testID="home-agenda-offline">You're offline. Your next booking shows when you're back online.</Text>
           ) : agenda.isPending ? (
             <Text variant="secondary">Loading…</Text>
-          ) : (
+          ) : agenda.isError && !agenda.data ? (
             // a failed read is not "no bookings": say it failed and offer a retry (player QA, 26 Nov)
             <ErrorState error={agenda.error} onRetry={() => void agenda.refetch()} />
+          ) : (
+            <View style={styles.empty}>
+              <Text variant="secondary">No upcoming bookings.</Text>
+              <Button label="Find a court" variant="secondary" onPress={() => router.navigate("/courts")} />
+            </View>
           )}
         </View>
       ) : null}
 
-      {/* Paul 26 Dec: favourite clubs, when there are any, right after the booking (they were last, in a sideways row) */}
-      {userId ? <YourClubsRow userId={userId} /> : null}
-
       {userId && next ? <AreasQuestionCard userId={userId} /> : null}
 
       {userId ? <GamesStrip /> : null}
+      {userId ? <YourClubsRow userId={userId} /> : null}
 
       {session.status === "signed-out" ? (
         <View style={styles.empty}>
@@ -295,34 +245,15 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
-  content: { padding: space.xl, gap: space.lg, paddingBottom: 40 },   // Paul 26 Dec: less space between sections
-  emptyLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: space.md },
-  actions: { gap: space.md },
-  pressedScale: { opacity: 0.94, transform: [{ scale: 0.98 }] },   // Paul 26 Dec: a subtle press response on Home's actions
-  greeting: { fontSize: 22, lineHeight: 28 },
-  primaryAction: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: color.cedar, borderRadius: radius.card, ...elevation.card },
-  primaryIcon: { width: 44, height: 44, borderRadius: radius.tile, backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center" },
-  primaryTitle: { flex: 1, fontFamily: font.semibold, fontSize: 18, lineHeight: 24, color: color.onDark },
-  secondaryRow: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
-  areaLine: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
-  areaText: { flex: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.ink },
-  gameList: { backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, overflow: "hidden", ...elevation.card },
-  gameRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, paddingHorizontal: space.lg, paddingVertical: space.sm },
-  gameDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
-  gameMark: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
-  // Paul 26 Dec: a small red mark before Home's section headings (brand red as a mark only, never text or status)
-  headWithMark: { flexDirection: "row", alignItems: "center", gap: space.sm, flexShrink: 1 },
-  redMark: { width: 4, height: 18, borderRadius: 2, backgroundColor: color.red },
-  gameTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm },
-  gameWhen: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.ink },
-  gamesEmpty: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
-  action: { flexGrow: 1, flexBasis: 136, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 52, paddingVertical: space.sm, paddingHorizontal: 10, backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
-  actionIcon: { width: 30, height: 30, borderRadius: radius.tile, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
-  actionTitle: { flexShrink: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.ink },
+  content: { padding: space.xl, gap: space.xl, paddingBottom: 40 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
+  action: { flexGrow: 1, flexBasis: 96, alignItems: "center", gap: space.sm, paddingVertical: space.lg, paddingHorizontal: space.sm, backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, ...elevation.card },
+  actionIcon: { width: 48, height: 48, borderRadius: radius.tile, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  actionTitle: { fontFamily: font.medium, fontSize: 14, lineHeight: 18, color: color.ink, textAlign: "center" },
   freeToday: { gap: space.sm },
   bookTitle: { fontFamily: font.semibold, fontSize: 24, lineHeight: 29, color: color.onDark },
   bookSub: { fontFamily: font.regular, fontSize: 15, color: color.onDarkMuted, marginTop: -space.sm },
-  sportRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  sportRow: { gap: 8 },
   heroButton: { minHeight: 52, borderRadius: radius.md, backgroundColor: color.card, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
   heroButtonText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
@@ -341,7 +272,7 @@ const styles = StyleSheet.create({
   gameMini: { width: 230, padding: space.lg, gap: 4 },
   overline: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.9, color: color.cedar },
   gameTime: { fontFamily: font.semibold, fontSize: 24, lineHeight: 29, color: color.ink },
-  spots: { fontFamily: font.semibold, fontSize: 14, color: color.cedarDeep, flexShrink: 0 },
+  spots: { fontFamily: font.semibold, fontSize: 14, color: color.ink, marginTop: 4 },
   section: { gap: space.md },
   // Wraps at large text sizes so the link drops below the heading instead of off the screen.
   sectionHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 12 },

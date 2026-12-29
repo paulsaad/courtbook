@@ -32,7 +32,7 @@ let mockIdentities: { provider: string }[] = [{ provider: "email" }];
 jest.mock("../lib/appleAuth", () => ({ ...jest.requireActual("../lib/appleAuth"), appleAvailable: async () => true }));   // follow-up 27 Nov: a test signs this phone out part way through
 jest.mock("../lib/session", () => ({ useSession: () => (mockSignedIn ? { status: "signed-in", session: { user: { id: "me", email: "rana@example.test", identities: mockIdentities } } } : { status: "signed-out" }) }));
 jest.mock("../lib/buildInfo", () => ({ currentBuild: () => [] }));
-jest.mock("../lib/appIdentity", () => ({ installedVariant: "live", serverVariant: "live" }));
+jest.mock("../lib/appIdentity", () => ({ installedVariant: "live" }));
 jest.mock("../lib/activity", () => ({ useActivity: () => ({ data: [] }), unreadCount: () => 0, badgeText: () => null }));
 jest.mock("../lib/safety", () => ({ useSafety: () => ({ available: false }) }));
 jest.mock("../lib/testFaults", () => ({ FAULT_LABEL: {}, currentFault: () => "off", faultRefusal: () => null, faultsAvailable: () => false, setFault: jest.fn(), subscribeFault: () => () => {} }));
@@ -41,7 +41,6 @@ jest.mock("../components/BlockedPlayers", () => ({ BlockedPlayers: () => null })
 jest.mock("../components/DeleteAccount", () => { const { Text } = jest.requireActual("react-native"); return { DeleteAccount: () => <Text>Delete my account</Text> }; });
 
 import Profile from "../app/(tabs)/profile";
-import Settings from "../app/settings";
 
 function tree(qc: QueryClient, children: ReactNode) {
   return (
@@ -71,22 +70,19 @@ const order = (root: unknown) => {
   return ids;
 };
 
-describe("WS3 Apple linking is under Account and privacy (Settings since the 26 Dec UX simplification), not on Profile", () => {
-  it("an account without Apple (iPhone): the button is inside Account and privacy, after Sign out everywhere; Profile has none", async () => {
-    await show(<Settings />);
+describe("WS3 Profile: Apple linking is under Account and privacy, not a card at the top", () => {
+  it("an account without Apple (iPhone): the button is inside Account and privacy, after Sign out everywhere, below sports and help", async () => {
+    await show();
     const link = await screen.findByTestId("apple-link-button");
     expect(within(screen.getByTestId("profile-apple-link")).getByTestId("apple-link-button")).toBe(link);
     const ids = order(screen.toJSON());
     const at = ids.indexOf("profile-apple-link");
-    for (const before of ["settings-account", "profile-signout", "profile-signout-all"]) expect(ids.indexOf(before)).toBeLessThan(at);
-    await show();
-    await screen.findByTestId("profile-account");
-    expect(screen.queryByTestId("apple-link")).toBeNull();
-    expect(screen.queryByTestId("profile-apple-link")).toBeNull();
+    for (const before of ["profile-account", "profile-levels", "profile-help", "profile-signout-all"]) expect(ids.indexOf(before)).toBeLessThan(at);
+    expect(within(screen.getByTestId("profile-account")).queryByTestId("apple-link")).toBeNull();
   });
-  it("an account that already has Apple: nothing about Apple is shown", async () => {
+  it("an account that already has Apple: nothing about Apple is shown on Profile", async () => {
     mockIdentities = [{ provider: "apple" }];
-    await show(<Settings />);
+    await show();
     await screen.findByTestId("profile-signout-all");
     expect(screen.queryByTestId("apple-link")).toBeNull();
     // review P1: nothing at all is left in the card (no empty wrapper adding a gap under Sign out everywhere)

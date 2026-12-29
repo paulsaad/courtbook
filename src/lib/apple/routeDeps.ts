@@ -2,7 +2,6 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { BearerPlayer } from "@/lib/supabase/bearer";
 import { processDeletion, serviceDeps, dbCode, type AppleRevocationHook, type AppleTokenHook } from "@/lib/deletion/pipeline";
-import { isAccountClosed } from "@/lib/deletion/blocked";
 import { report } from "@/lib/report";
 import { AppleKeys, appleConfig, exchangeAnyClient, revokeToken, verifyAppleIdToken, type AppleConfig } from "./revoke";
 import { REVOCATION_MARK, appleLinkState, appleSubsFromUser, closureFromRecords, type AppleDeletionDeps, type CloseOutcome } from "./deletion";
@@ -88,10 +87,6 @@ export function appleDeletionDeps(setup: AppleDeletionSetup, who: BearerPlayer, 
     },
     recentlyAuthenticated: async (signal) => {
       const { data, error } = await who.player.rpc("recently_authenticated").abortSignal(signal);
-      // 0175 (28 Dec): an account whose deletion is requested may still delete now, but its calls are refused except the
-      // deletion ones, and this is not one of them. The same answer then comes from the token Auth accepted for this
-      // request (10 minutes, as the function's). close_my_account checks it again in the database, which decides.
-      if (isAccountClosed(error)) return who.signedInAt != null && who.signedInAt >= Math.floor(now().getTime() / 1000) - 600;
       return error || typeof data !== "boolean" ? null : data;
     },
     exchange: (code, signal) => ev.exchange(code, signal),

@@ -35,9 +35,6 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "not_authenticated" }, { status: 401 });
-  // M3 (27 Dec): the page names the account it showed; if this browser is now signed in as someone else (another tab),
-  // nothing is closed. Optional for older pages, which send no subject.
-  if (typeof body.subject === "string" && body.subject !== user.id) return NextResponse.json({ error: "account_changed" }, { status: 409 });
 
   const closed = await supabase.rpc("close_my_account", { p_via: "web" });
   if (closed.error) {

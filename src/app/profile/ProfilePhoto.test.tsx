@@ -156,9 +156,8 @@ describe("crop and save: screening silent, current photo kept", () => {
     fireEvent.click(screen.getByText(PHOTO_TEXT.cancel));
     expect(screen.queryByRole("dialog")).toBeNull();
     await choose(container);
-    // the Escape listener is attached by an effect after the dialog renders: under CI load a single keyDown could come
-    // first (22 Dec, web job on 97d316b9). Pressed until the dialog closes; still nothing may be sent.
-    await waitFor(() => { fireEvent.keyDown(window, { key: "Escape" }); expect(screen.queryByRole("dialog")).toBeNull(); });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(f).not.toHaveBeenCalled();
     expect(src(container)).toContain("v=7");
   });
