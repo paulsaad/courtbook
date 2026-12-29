@@ -1,0 +1,34 @@
+name: Closed-reads check on a real local stack
+# Supabase's own programs on the runner only: no hosted project, no secret, nothing deployed.
+on:
+  push:
+    branches: ["fix/closed-reads-live"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: 3.2.0
+      - run: npm ci --no-audit --no-fund >/dev/null
+      - name: Start a local Supabase, Realtime included
+        run: |
+          mkdir -p /tmp/stack && cd /tmp/stack && supabase init --force >/dev/null
+          sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
+          mkdir -p supabase/.temp; echo "v2.199.0" > supabase/.temp/gotrue-version; echo "v1.112.1" > supabase/.temp/storage-version
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,inbucket,supavisor,postgres-meta >/dev/null
+          supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' | tr -d '"' > /tmp/env
+      - name: The staging check, baseline and after, twice each
+        run: |
+          set -a; . /tmp/env; set +a
+          bash supabase/tests/closedreads/staging_check_real.sh
+      - name: What Realtime logged (only if it failed)
+        if: failure()
+        run: |
+          docker logs $(docker ps -qf name=supabase_realtime) 2>&1 | grep -iE "error|warn|unable|jwt|refus" | sort | uniq -c | sort -rn | cut -c1-600 | head -20
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -XAtc "select entity::text, filters::text, claims_role::text from realtime.subscription limit 5" || true
