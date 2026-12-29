@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { playerFromBearer } from "@/lib/supabase/bearer";
+import { accountRefusal } from "@/lib/supabase/accountOpen";
+import { bearerOrRefusal } from "@/lib/supabase/bearer";
 import { getProvider } from "@/lib/payments";
 import { appReturnUrl, isUuid, paymentSiteOrigin } from "@/lib/payments/urls";
 import { fail, startFeePayment } from "@/lib/payments/startFlow";
@@ -22,8 +23,12 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { paymentId?: unknown; requestKey?: unknown } | null;
   if (!body || !isUuid(body.paymentId) || !isUuid(body.requestKey)) return answer(fail("bad_request", 400));
 
-  const who = await playerFromBearer(request);
-  if (!who) return answer(fail("not_authenticated", 401));
+  const who = await bearerOrRefusal(request);
+  if ("refused" in who) {
+    if (who.refused === "signed_out") return answer(fail("not_authenticated", 401));
+    const r = accountRefusal(who.refused);
+    return answer(fail(r.error, r.status));
+  }
 
   return answer(await startFeePayment(
     { player: who.player, admin: createAdminClient(), provider: getProvider(), origin: paymentSiteOrigin(), returnUrl: appReturnUrl },

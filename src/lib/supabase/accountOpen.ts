@@ -12,6 +12,11 @@ import { createAdminClient } from "@/lib/supabase/admin";   // this spelling: th
  */
 export const BLOCKED_STATES = ["requested", "closing", "closed", "held", "data_removed", "done"] as const;
 
+/** What a route answers when the account is not "open" (Aux W1, 29 Dec): a failed read is not a closed account and not an
+ *  expired sign-in. account_check_failed is worth another try; nothing was done. */
+export const accountRefusal = (state: "blocked" | "unknown") =>
+  state === "blocked" ? { error: "account_closed", status: 403 } as const : { error: "account_check_failed", status: 503 } as const;
+
 type Reader = { from: (t: string) => { select: (c: string) => { eq: (k: string, v: string) => { in: (k: string, v: readonly string[]) => { limit: (n: number) => PromiseLike<{ data: unknown; error: unknown }> } } } } };
 
 export async function accountOpen(userId: string, db: Reader = createAdminClient() as unknown as Reader): Promise<"open" | "blocked" | "unknown"> {

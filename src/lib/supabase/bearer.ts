@@ -42,14 +42,26 @@ export function bearerToken(header: string | null): string | null {
  *  only accepted by Auth. `deletionFlow`: only the account-deletion routes themselves (Apple revocation), which a
  *  closing account must still reach — the database's allowlist counterpart. */
 export async function playerFromBearer(request: Request, opts: { deletionFlow?: true } = {}): Promise<BearerPlayer | null> {
+  const r = await bearerOrRefusal(request, opts);
+  return "refused" in r ? null : r;
+}
+
+/** The same, saying WHY it is refused (Aux W1, 29 Dec): "signed_out" (no token Auth accepts), "blocked" (the account's
+ *  deletion is requested or under way) or "unknown" (the database could not be read just now: never told as an expired
+ *  sign-in). See accountRefusal. */
+export async function bearerOrRefusal(request: Request, opts: { deletionFlow?: true } = {}): Promise<BearerPlayer | { refused: "signed_out" | "blocked" | "unknown" }> {
+  const signedOut = { refused: "signed_out" } as const;
   const token = bearerToken(request.headers.get("authorization"));
-  if (!token) return null;
+  if (!token) return signedOut;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anon) return null;
+  if (!url || !anon) return signedOut;
   const player = clientFor(url, anon, token);
   let user;
-  try { ({ data: { user } } = await player.auth.getUser(token)); } catch { return null; }
-  if (!user?.id) return null;
-  if (!opts.deletionFlow && (await accountOpen(user.id)) !== "open") return null;   // closed, requested or unknown
+  try { ({ data: { user } } = await player.auth.getUser(token)); } catch { return signedOut; }
+  if (!user?.id) return signedOut;
+  if (!opts.deletionFlow) {
+    const state = await accountOpen(user.id);
+    if (state !== "open") return { refused: state };
+  }
   return { userId: user.id, player, signedInAt: lastSignIn(token) };
 }
