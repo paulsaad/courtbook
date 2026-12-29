@@ -20,7 +20,15 @@ const SCRATCH = "aux_staff_deletion";
 let db: LocalDb;
 const CEDARS = "c9000000-0000-4000-8000-0000000c0001", TRIPOLI = "c9000000-0000-4000-8000-0000000c0002", THIRD = "c9000000-0000-4000-8000-0000000c0003";
 const OWNER = PEOPLE.owner, MANAGER = PEOPLE.manager, RECEPTION = U(3), RECEPTION2 = U(4), ADMIN = PEOPLE.admin, CO = U(8);
-const AUTH = {} as never;
+const AUTH = {} as never;   // no session: the bound close refuses before sending (Paul A2)
+// Paul A2 (27 Dec night): the close is sent only for the signed-in account; model that account's session on this phone
+const authFor = (id: string) => {
+  let gone = false;   // 28 Dec (#517): the local sign-out empties the session; signOutAccount reads it again after
+  return {
+    getSession: async () => ({ data: { session: gone ? null : { access_token: `t-${id}`, user: { id } } }, error: null }),
+    admin: { signOut: async () => ({ error: null }) }, signOut: async () => { gone = true; return { error: null }; },
+  } as never;
+};
 
 beforeAll(async () => {
   if (!TEMPLATE) return;
@@ -74,7 +82,7 @@ async function safe(club: string): Promise<boolean> {
 d("0152 staff deletion through the app's closeMyAccount", () => {
   it("a receptionist: the club role ends (logged 'left'), the account closes at once, the club's bookings stay", async () => {
     const before = await bookings(CEDARS);
-    expect(await closeMyAccount(rpc(RECEPTION), AUTH)).toEqual({ ok: true });
+    expect(await closeMyAccount(rpc(RECEPTION), authFor(RECEPTION))).toEqual({ ok: true });
     expect(await roles(RECEPTION)).toEqual([]);
     expect((await deletion(RECEPTION)).status).toBe("closing");
     expect(await bookings(CEDARS)).toBe(before);
@@ -84,7 +92,7 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
   it("the sole owner of Tripoli who manages Cedars: closed now and held for handover; Cedars role ends; Tripoli is hidden at once, nothing else changes", async () => {
     const staffBefore = await db.sql(`select profile_id, role from club_staff where club_id = $1 order by 1`, [TRIPOLI]);
     // two taps on two phones at once: one deletion, one handover
-    const [a, b] = await Promise.all([closeMyAccount(rpc(MANAGER), AUTH), closeMyAccount(rpc(MANAGER), AUTH)]);
+    const [a, b] = await Promise.all([closeMyAccount(rpc(MANAGER), authFor(MANAGER)), closeMyAccount(rpc(MANAGER), authFor(MANAGER))]);
     expect([a, b]).toContainEqual({ ok: true, handovers: 1 });
     expect([a, b].every((r) => r.ok)).toBe(true);
     expect(await deletion(MANAGER)).toMatchObject({ status: "held", held_reason: "ownership_handover" });
@@ -131,7 +139,7 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
   it("an owner with a co-owner leaves at once; a sole owner of two clubs gets two handovers, the deletion waits for both", async () => {
     await db.sql(`insert into club_staff (club_id, profile_id, role) values ($1, $2, 'owner')`, [CEDARS, CO]);
     // OWNER: co-owned Cedars (leaves now) + sole owner of THIRD (handover)
-    expect(await closeMyAccount(rpc(OWNER), AUTH)).toEqual({ ok: true, handovers: 1 });
+    expect(await closeMyAccount(rpc(OWNER), authFor(OWNER))).toEqual({ ok: true, handovers: 1 });
     expect(await roles(OWNER)).toEqual([{ club_id: THIRD, role: "owner" }]);
     expect(await roles(CO)).toEqual([{ club_id: CEDARS, role: "owner" }]);
     const [h] = await handovers(OWNER);
@@ -145,7 +153,7 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
   it("another hold survives the handover (a legal hold keeps the account held, under that reason)", async () => {
     await db.sql(`insert into club_staff (club_id, profile_id, role) values ($1, $2, 'owner') on conflict do nothing`, [THIRD, U(6)]);
     await db.sql(`insert into account_suspensions (profile_id, suspended_at, reason) values ($1, now(), 'test') on conflict do nothing`, [U(6)]);
-    expect(await closeMyAccount(rpc(U(6)), AUTH)).toEqual({ ok: true, handovers: 1 });
+    expect(await closeMyAccount(rpc(U(6)), authFor(U(6)))).toEqual({ ok: true, handovers: 1 });
     const [h] = await handovers(U(6));
     await resolve(ADMIN, h.id, "club_hidden", null, "Club already hidden; handover closed by support.");
     expect(await deletion(U(6))).toMatchObject({ status: "held", held_reason: "suspended" });
@@ -156,7 +164,7 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
       const owner = await person(), mgr = await person();
       const club = await realClub(`Promo ${i}`, owner, mgr);
       await Promise.all([
-        closeMyAccount(rpc(owner), AUTH),
+        closeMyAccount(rpc(owner), authFor(owner)),
         (async () => { const c = await db.pool.connect(); try { await c.query("begin"); await c.query("select lock_club_members($1)", [club]);
           await c.query("update club_staff set role = 'owner' where club_id = $1 and profile_id = $2", [club, mgr]); await c.query("commit"); } finally { c.release(); } })(),
       ]);
@@ -169,7 +177,7 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
       const owner = await person(), co = await person();
       const club = await realClub(`Demote ${i}`, owner, null, co);
       const [r] = await Promise.all([
-        closeMyAccount(rpc(owner), AUTH),
+        closeMyAccount(rpc(owner), authFor(owner)),
         (async () => { const c = await db.pool.connect(); try { await c.query("begin"); await c.query("select lock_club_members($1)", [club]);
           // as every real owner change does (a transfer; 0136 never demotes an owner otherwise), the co-owner steps down
           // only while another owner who is not leaving remains: run after the close, it correctly does nothing
@@ -185,7 +193,7 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
     for (let i = 0; i < 6; i++) {
       const a = await person(), b = await person();
       const club = await realClub(`Twins ${i}`, a, null, b);
-      const rs = await Promise.all([closeMyAccount(rpc(a), AUTH), closeMyAccount(rpc(b), AUTH)]);
+      const rs = await Promise.all([closeMyAccount(rpc(a), authFor(a)), closeMyAccount(rpc(b), authFor(b))]);
       expect(rs.every((r) => r.ok)).toBe(true);
       expect(rs.filter((r) => r.ok && r.handovers === 1)).toHaveLength(1);
       expect(await safe(club)).toBe(true);
@@ -196,9 +204,9 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
     for (let i = 0; i < 6; i++) {
       const owner = await person(), next = await person();
       await realClub(`Handover ${i}`, owner);
-      await closeMyAccount(rpc(owner), AUTH);
+      await closeMyAccount(rpc(owner), authFor(owner));
       const [h] = await handovers(owner);
-      await Promise.all([resolve(ADMIN, h.id, "new_owner", next, "Owner's brother confirmed in person."), closeMyAccount(rpc(next), AUTH)]);
+      await Promise.all([resolve(ADMIN, h.id, "new_owner", next, "Owner's brother confirmed in person."), closeMyAccount(rpc(next), authFor(next))]);
       // either MatchSlot was refused (next was already closing), or next became owner first and then, as the club's
       // only owner, was held with a new handover: never an owner who is leaving without one
       const [{ n }] = await db.sql<{ n: number }>(`select count(*)::int n from club_staff s join account_deletions d on d.subject_id = s.profile_id
@@ -213,7 +221,7 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
     for (let i = 0; i < 6; i++) {
       const owner = await person();
       await realClub(`Two Clubs A${i}`, owner); await realClub(`Two Clubs B${i}`, owner);
-      expect(await closeMyAccount(rpc(owner), AUTH)).toEqual({ ok: true, handovers: 2 });
+      expect(await closeMyAccount(rpc(owner), authFor(owner))).toEqual({ ok: true, handovers: 2 });
       const [h1, h2] = await handovers(owner);
       const outs = await Promise.all([
         resolve(ADMIN, h1.id, "club_hidden", null, "No verified owner after two calls."),
@@ -228,7 +236,7 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
   it("the club gained an owner before MatchSlot resolved: closed as owner_present, nobody else assigned", async () => {
     const owner = await person(), other = await person(), next = await person();
     const club = await realClub("Gained Owner", owner);
-    await closeMyAccount(rpc(owner), AUTH);
+    await closeMyAccount(rpc(owner), authFor(owner));
     await db.sql(`insert into club_staff (club_id, profile_id, role) values ($1, $2, 'owner')`, [club, other]);
     const [h] = await handovers(owner);
     expect(await resolve(ADMIN, h.id, "new_owner", next, "Owner's brother confirmed in person.")).toEqual({ status: "owner_present", remaining: 0 });
@@ -237,7 +245,7 @@ d("0152 staff deletion through the app's closeMyAccount", () => {
   });
 
   it("a platform admin is still refused (another admin removes the role first)", async () => {
-    expect(await closeMyAccount(rpc(ADMIN), AUTH)).toEqual({ ok: false, message: CLOSE_MESSAGES.admin_role });
+    expect(await closeMyAccount(rpc(ADMIN), authFor(ADMIN))).toEqual({ ok: false, message: CLOSE_MESSAGES.admin_role });
   });
 });
 
@@ -245,7 +253,7 @@ describe("a server without 0152", () => {
   it("keeps today's answer (contact support) and makes no other call", async () => {
     const calls: string[] = [];
     const fake = async (fn: string) => { calls.push(fn); return { data: null, error: { message: "staff_role" } }; };
-    expect(await closeMyAccount(fake as never, AUTH)).toEqual({ ok: false, message: CLOSE_MESSAGES.staff_role });
+    expect(await closeMyAccount(fake as never, authFor("me"))).toEqual({ ok: false, message: CLOSE_MESSAGES.staff_role });
     expect(calls).toEqual(["close_my_account"]);
   });
 });
@@ -264,7 +272,7 @@ d("account deletion at the moderation boundary (0151, 16 Dec night)", () => {
     const club = await realClub("Boundary One", x, null, y); await publish(club);
     expect(await suspend(y)).toBe("ok");
     expect(await state(club)).toEqual({ active: true, unpublished_reason: null });
-    expect(await closeMyAccount(rpc(x), AUTH)).toEqual({ ok: true, handovers: 1 });
+    expect(await closeMyAccount(rpc(x), authFor(x))).toEqual({ ok: true, handovers: 1 });
     expect((await handovers(x)).map((h) => [h.club_id, h.status])).toEqual([[club, "pending"]]);
     const s = await state(club);
     expect(s.active).toBe(false);
@@ -275,7 +283,7 @@ d("account deletion at the moderation boundary (0151, 16 Dec night)", () => {
   it("B2: two owners who can run the club, one closes → leaves at once (handovers 0), the other keeps every right, the club stays published", async () => {
     const x = await person(), y = await person();
     const club = await realClub("Boundary Two", x, null, y); await publish(club);
-    expect(await closeMyAccount(rpc(x), AUTH)).toEqual({ ok: true });
+    expect(await closeMyAccount(rpc(x), authFor(x))).toEqual({ ok: true });
     expect(await roles(x)).toEqual([]);
     expect(await roles(y)).toEqual([{ club_id: club, role: "owner" }]);
     expect(await state(club)).toEqual({ active: true, unpublished_reason: null });
@@ -297,8 +305,8 @@ d("account deletion at the moderation boundary (0151, 16 Dec night)", () => {
 
   it("B4: the close answer keeps its shape; staff_role is only 'the role changed during the close' (website N-1 text)", async () => {
     const p = await person();
-    expect(await closeMyAccount(rpc(p), AUTH)).toEqual({ ok: true });
+    expect(await closeMyAccount(rpc(p), authFor(p))).toEqual({ ok: true });
     const fake = async () => ({ data: null, error: { message: "staff_role" } });
-    expect(await closeMyAccount(fake as never, AUTH)).toEqual({ ok: false, message: "Your club role changed while we were closing your account, so nothing was changed. Please try again." });
+    expect(await closeMyAccount(fake as never, authFor("me"))).toEqual({ ok: false, message: "Your club role changed while we were closing your account, so nothing was changed. Please try again." });
   });
 });

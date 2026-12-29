@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useWindowInsets } from "../../lib/insets";
 import type { Governorate } from "@shared/geo";
@@ -36,11 +37,11 @@ export function AreaSheet({ visible, areas, governorate, district, onChoose, onC
   );
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={tr("Close")} accessibilityRole="button" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]}>
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header">Area</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={onClose} style={styles.close}>
             <Icon name="close" size={22} />
           </Pressable>
         </View>

@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { Text } from "./Text";
@@ -22,7 +23,7 @@ export function ClubOwnerEntry() {
   const label = list.length === 0 ? "Register a club" : "Club applications";
   const sub = list.length === 0 ? "Own or run a club? Apply to manage it on MatchSlot"
     : open?.status === "approved" ? `${open.club_name ?? "Your club"} is approved. Open it from your club workspace.`
-    : open ? `${open.club_name ?? "Unnamed club"}: ${STATUS_TEXT[open.status].label}` : "Register another club, or see past applications";
+    : open ? `${open.club_name ?? tr("Unnamed club")}: ${tr(STATUS_TEXT[open.status].label)}` : "Register another club, or see past applications";
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${label}. ${sub}`} testID="profile-club-owner"
       onPress={() => router.push(list.length === 0 ? "/register-club" : "/club-applications")} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>

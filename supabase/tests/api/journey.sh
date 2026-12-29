@@ -13,7 +13,8 @@ chmod 644 /tmp/courtbook-api/env
 if [ "$SCRIPT" = supabase/tests/api/journey.mjs ]; then
   sudo -u postgres psql -q -d courtbook_api -c "update app_settings set value = 'allowed' where key = 'legacy_booking'" >/dev/null || exit 2
 fi
-sudo -u postgres env PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" node --experimental-transform-types --no-warnings \
+# sudo drops the caller's environment: the two rehearsal settings a script may read are passed on explicitly
+sudo -u postgres env PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" ${PUSH_VOLUME_LOST:+PUSH_VOLUME_LOST=$PUSH_VOLUME_LOST} ${CONTROL:+CONTROL=$CONTROL} node --experimental-transform-types --no-warnings \
   --import ./supabase/tests/api/register.mjs $SCRIPT; rc=$?
 bash supabase/tests/api/stop.sh
 exit $rc

@@ -1,3 +1,4 @@
+import { DISPLAY_LOCALE } from "../../lib/i18n";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { hhmm } from "@shared/time";
@@ -20,7 +21,7 @@ export function LessonRow({ l, showDate = false }: { l: Lesson; showDate?: boole
       accessibilityLabel={`${cancelled ? "Cancelled. " : ""}${hhmm(l.start, TZ)} to ${hhmm(end, TZ)}, ${sport(l.sport)}, ${who}${due ? `, ${usd(due)} unpaid` : ""}`}
       style={({ pressed }) => ({ flexDirection: "row", gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: color.card, opacity: pressed ? 0.85 : 1 })}>
       <View style={{ width: 64 }}>
-        {showDate ? <Text variant="caption">{new Date(l.start).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })}</Text> : null}
+        {showDate ? <Text variant="caption">{new Date(l.start).toLocaleDateString(DISPLAY_LOCALE, { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })}</Text> : null}
         <Text variant="label">{hhmm(l.start, TZ)}</Text>
         <Text variant="caption">{hhmm(end, TZ)}</Text>
       </View>

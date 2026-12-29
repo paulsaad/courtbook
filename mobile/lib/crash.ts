@@ -4,7 +4,7 @@ import { setDiagnosticReporter, type Diagnostic } from "./diagnostics";
 import * as Updates from "expo-updates";
 import * as Application from "expo-application";
 import { installedVariant } from "./appIdentity";
-import { variantFromAppId } from "./variant";
+import { CLOSED_TEST_CHANNEL, variantFromAppId } from "./variant";
 import { ERRORS } from "@shared/types";
 import { GAME_ERRORS } from "./gameErrors";
 
@@ -46,6 +46,14 @@ export const SAFE_MESSAGES = new Set<string>([
   // round 2 (16 Dec): the map threw while drawing; the list was shown (no error text, no place, nothing about the person)
   "Map: failed while drawing, list shown",
 ]);
+/**
+ * D6 (Paul, 26 Dec): map failures. Each event carries the category and the app version only (scrubEvent reduces it to
+ * mapFailureEvent's fields): no breadcrumbs, contexts, request, exception, user or extra.
+ */
+export const MAP_FAILURE_MESSAGES = new Set<string>(["Map failed: style", "Map failed: timeout", "Map failed: stopped"]);
+for (const m of MAP_FAILURE_MESSAGES) SAFE_MESSAGES.add(m);
+/** The only fields a map failure event keeps: identity of the event, which app version, and the category (message). */
+const MAP_FAILURE_FIELDS = ["event_id", "timestamp", "environment", "release", "dist"] as const;
 /** Platform messages with no personal content (connection failures). */
 const NETWORK_MESSAGES = new Set(["Network request failed", "Network request timed out", "Aborted", "The operation was aborted.", "Load failed"]);
 /**
@@ -84,6 +92,8 @@ export const ROUTE_SEGMENTS = new Set([
   "register-club", "club-applications", "club-info", "prices",
   // 18 Dec: independent coaching (the coach workspace, lessons, clients, a player's lessons)
   "register-coach", "coach-ws", "today", "clients", "coach-lesson", "coach-client", "my-lessons", "lesson-chat",
+  // 26 Dec UX simplification: Profile → Club & coaching ("settings" is already listed, from the club workspace)
+  "club-coaching",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -94,8 +104,8 @@ export const API_SEGMENTS = new Set([
   // 18 Dec: coaching tables read through RLS (Main's s12, 0159)
   "coaches", "coach_offerings", "coach_qualifications", "coach_clients", "coach_clubs", "lessons", "lesson_participants", "availability_rules", "availability_exceptions",
   // 0.9.0 club workspace: the desk table read and the website's desk functions (lib/desk/source.ts), and Main's new ones
-  "blocks", "block_series", "club_staff", "desk_bookings", "club_booking_contacts", "club_courts_free_now", "staff_book_req",
-  "desk_request_outcome", "desk_withdraw_request", "club_cancel_booking", "mark_no_show", "quote_move", "move_booking_priced",
+  "blocks", "block_series", "club_staff", "desk_bookings", "desk_cancelled_bookings", "club_setup_preview", "club_booking_contacts", "club_courts_free_now", "staff_book_req",
+  "desk_request_outcome", "desk_withdraw_request", "club_cancel_booking", "club_cancel_after_arrival", "mark_no_show", "quote_move", "move_booking_priced",
   "desk_payment_states", "staff_block", "club_recent_guests",
   // Main's 0.9.0 club contract (drafts 0140–0142, docs/club/090/CONTRACTS.md)
   "my_clubs", "club_overview", "club_usage_report", "club_period_report", "club_customers", "club_money_day", "my_cash_session",
@@ -138,9 +148,11 @@ export const API_SEGMENTS = new Set([
   // 18 Dec: independent coaching (lib/coach/contract.ts on Main's s12, #516 0159)
   "my_coach_application", "submit_coach_application", "withdraw_coach_application", "save_coach_offering", "remove_coach_offering",
   "save_coach_qualification", "remove_coach_qualification", "set_coach_hours", "set_coach_day", "save_coach_client", "archive_coach_client",
-  "coach_client_link_code", "accept_coach_client_link", "create_lesson", "update_lesson", "cancel_lesson", "add_lesson_participant",
+  "coach_client_link_code", "accept_coach_client_link", "leave_lesson", "club_coach_requests", "decide_coach_club", "club_remove_guest_details", "create_lesson", "update_lesson", "cancel_lesson", "add_lesson_participant",
   "remove_lesson_participant", "set_lesson_payment", "set_lesson_attendance", "coach_revenue", "my_lessons",
   "coach_search", "lesson_chat_messages", "lesson_chat_send", "lesson_chat_read", "my_lesson_chats", "lesson_chat_unread", "lesson_photo_versions",
+  // isolated development (COACH-BOOKING-PLAN.md): lesson requests
+  "my_lesson_requests", "coach_free_times", "request_lesson", "withdraw_lesson_request", "decide_lesson_request",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 
@@ -237,6 +249,7 @@ export function scrubBreadcrumb(b: Breadcrumb): Breadcrumb | null {
 
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   const e = event as ErrorEvent & Record<string, unknown>;
+  if (typeof e.message === "string" && MAP_FAILURE_MESSAGES.has(e.message)) return mapFailureEvent(e);
   const out: Record<string, unknown> = {};
   for (const k of ["event_id", "timestamp", "environment", "release", "dist"]) if (e[k] !== undefined) out[k] = e[k];
   if (e.platform === "javascript" || e.platform === "native") out.platform = e.platform;
@@ -269,6 +282,17 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   return out as unknown as ErrorEvent;
 }
 
+/** D6: a map failure event, reduced to the category and the app version (release, dist, update ID). */
+function mapFailureEvent(e: ErrorEvent & Record<string, unknown>): ErrorEvent {
+  const out: Record<string, unknown> = {};
+  for (const k of MAP_FAILURE_FIELDS) if (e[k] !== undefined) out[k] = e[k];
+  out.level = "warning";
+  out.message = e.message;
+  const updateId = e.tags?.update_id;
+  if (typeof updateId === "string" && /^([0-9a-f-]{36}|built-in)$/.test(updateId)) out.tags = { update_id: updateId };
+  return out as unknown as ErrorEvent;
+}
+
 /** Kept for the old tests and other callers: masks email addresses in any value. */
 export function maskEmails<T>(value: T): T {
   if (typeof value === "string") return value.replace(EMAIL, "[email]") as T;
@@ -281,12 +305,25 @@ export function maskEmails<T>(value: T): T {
   return value;
 }
 
+/**
+ * The Sentry environment. The closed-test binary carries the live bundle ID, so the bundle alone would file its reports
+ * under "production" next to the real app's; its own channel gives it its own environment. Other builds unchanged.
+ */
+export function crashEnvironment(installed: string | null, channel: string | null | undefined): string {
+  if (channel === CLOSED_TEST_CHANNEL) return "closedtest";
+  return installed ?? "development";
+}
+
+function installedChannel(): string | null {
+  try { return Updates.channel ?? null; } catch { return null; }
+}
+
 export function startCrashReporting(dsn = process.env.EXPO_PUBLIC_SENTRY_DSN) {
   if (!dsn) return false;
   Sentry.init({
     dsn,
     sendDefaultPii: false,
-    environment: installedVariant ?? "development",
+    environment: crashEnvironment(installedVariant, installedChannel()),
     release: `${Application.applicationId ?? "?"}@${Application.nativeApplicationVersion ?? "?"}+${Application.nativeBuildVersion ?? "?"}`,
     dist: Application.nativeBuildVersion ?? undefined,
     initialScope: { tags: { update_id: Updates.updateId ?? "built-in" } },
@@ -337,6 +374,11 @@ export function reportDiagnostic(d: Diagnostic) {
     google_return_wrong_place: "Google sign-in: return to another address",
     payment_status_contradiction: "Payment status: awaiting payment after a succeeded attempt",
     map_render_failed: "Map: failed while drawing, list shown",
+    photo_upload_no_answer: "Photo upload: no answer",
+    photo_upload_unreadable: "Photo upload: unreadable answer",
+    map_failed_style: "Map failed: style",
+    map_failed_timeout: "Map failed: timeout",
+    map_failed_stopped: "Map failed: stopped",
   };
   Sentry.captureMessage(text[d], "warning");
 }

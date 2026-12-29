@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { money } from "../lib/queries";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState, Pressable, StyleSheet, View } from "react-native";
@@ -134,7 +135,7 @@ export function PendingReservationBanner({ style }: { style?: object }) {
 
 function Close({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={12} onPress={onPress} style={styles.close}>
+    <Pressable accessibilityRole="button" accessibilityLabel={tr("Dismiss")} hitSlop={12} onPress={onPress} style={styles.close}>
       <Icon name="close" size={18} color={color.muted} />
     </Pressable>
   );

@@ -54,6 +54,10 @@ export type HourRule = { weekday: number; start: string; end: string };   // wee
 
 /** Refusals in the coach's words (the website's, src/lib/types.ts on #516); never the database's text. */
 export const WORDS: Record<string, string> = {
+  // Main 0173 (dev/101-lesson-place-active 4787af0f): a hidden or retired club refuses lessons and requests
+  place_unavailable: "This club isn't taking lessons right now. Choose another place.",
+  // D-M7 (Paul, 26 Dec; Main 0175 v3): the club has not approved this coach (create, accept, move, reschedule)
+  coach_not_approved: "This club hasn't approved you as a coach, so you can't schedule lessons there, move lessons to it or add players to them. You can still cancel lessons you already have.",
   coach_sports_required: "Choose at least one sport.",
   coach_sport_unknown: "That sport is not in the list.",
   coach_levels_required: "Choose the levels you coach.",
@@ -80,6 +84,13 @@ export const WORDS: Record<string, string> = {
   age_not_confirmed: "Confirm that you are 18 or older first (Profile).",
   not_a_coach: "Only an approved coach can do this.",
   lesson_overlap: "This time overlaps another of your lessons.",
+  // CR-3 (Paul, 21 Dec): a player never has two confirmed lessons at once, whatever the coaches. The coach's own lessons
+  // never overlap (lesson_overlap above), so this one is always another coach's lesson; that coach is not named.
+  client_time_taken: "This player already has a lesson with another coach at that time. Choose another time, or leave them out.",
+  // the player linking to a coach (accept_coach_client_link): their lessons with that coach clash with another of theirs
+  link_time_taken: "You can't link to this coach yet: one of your lessons with them is at the same time as another lesson you have. Ask the coach to move it, then try again.",
+  // two changes to the same players' lessons at the same moment (Postgres deadlock 40P01): one call failed whole
+  try_again: "Someone changed these lessons at the same moment, so nothing was saved. Try again.",
   lesson_full: "This lesson is full.",
   lesson_in_past: "A lesson can't start in the past.",
   lesson_past: "This lesson is over: only attendance and payments can change.",
@@ -104,6 +115,7 @@ export const WORDS: Record<string, string> = {
 };
 export function refusal(error: unknown): { code: string; text: string } {
   const m = typeof error === "string" ? error : ((error as { message?: string } | null)?.message ?? "");
+  if ((error as { code?: string } | null)?.code === "40P01" || /deadlock detected/i.test(m)) return { code: "try_again", text: WORDS.try_again };
   // whole codes only, longest first: "lesson_past" must not match inside "lesson_in_past"
   const code = Object.keys(WORDS).sort((a, b) => b.length - a.length).find((k) => new RegExp(`(^|[^a-z_])${k}([^a-z_]|$)`).test(m))
     ?? (/fetch|network|timeout/i.test(m) ? "network" : "unknown");
@@ -293,6 +305,9 @@ export const createLesson = (l: LessonInput, c?: RpcClient) =>
 export const updateLesson = (id: string, rev: number, l: LessonInput, c?: RpcClient) =>
   call((k) => k.rpc("update_lesson", { p_lesson: id, p_rev: rev, p_start: l.start, p_minutes: l.minutes, p_capacity: l.kind === "group" ? l.capacity : 1,
     p_place_club: l.place_club_id, p_place_text: l.place_text, p_booking: null, p_note: l.note }), (d) => n(one(d)), c);
+/** A player leaves an upcoming lesson (as on the website's My lessons): their place ends, the coach is told, and the
+ *  time is theirs again (CR-3 frees it). Refused once the lesson is over (lesson_past) or not theirs (not_found). */
+export const leaveLesson = (id: string, c?: RpcClient) => call((k) => k.rpc("leave_lesson", { p_lesson: id }), () => null, c);
 export const cancelLesson = (id: string, rev: number, reason: string, c?: RpcClient) => call((k) => k.rpc("cancel_lesson", { p_lesson: id, p_rev: rev, p_reason: reason.trim() || null }), () => null, c);
 export const addParticipant = (lesson: string, clientId: string, priceCents: number, c?: RpcClient) =>
   call((k) => k.rpc("add_lesson_participant", { p_lesson: lesson, p_client: clientId, p_price: toUsd(priceCents) }), (d) => s(one(d)), c);

@@ -60,7 +60,11 @@ if (cfg) {
 
 // --- configuration and dependencies
 const fb = run("node", ["scripts/check-firebase.mjs", "--profile", profile, "--json"]);
-try {
+// 20 Dec: a profile with push off (closedtest, preview, development) has no Firebase file by design; config/firebase.js
+// refuses one in its EAS build. The push-release preflight's P1 "not a push release profile" is then not a fault.
+const NO_PUSH = createRequire(import.meta.url)("../config/firebase.js").NO_PUSH_PROFILES;
+if (NO_PUSH.includes(profile)) add("android push config (Firebase isolation)", "PASS", `push is off for profile ${profile}: no Firebase file is built in (config/firebase.js refuses one in this profile's EAS build)`);
+else try {
   const r = JSON.parse(fb.out.trim().split("\n").pop());
   // WS14 (overnight 7→8 Dec): a Firebase file that lives in EAS (reported set by Paul) is not visible to a local check;
   // the row then says so instead of asking for configuration already done.

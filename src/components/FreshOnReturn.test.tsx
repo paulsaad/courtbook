@@ -120,7 +120,7 @@ describe("mounted on every page", () => {
       if (el.type === FreshOnReturn) found.push(el);
       walk(el.props?.children);
     };
-    walk(RootLayout({ children: null }));
+    walk(await RootLayout({ children: null }));   // async since H2 (the language is read on the server)
     expect(found).toHaveLength(1);
   });
 });

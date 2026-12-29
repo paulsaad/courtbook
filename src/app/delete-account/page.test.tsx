@@ -64,7 +64,7 @@ describe("deletion page: same draft/final behaviour as /privacy and /terms", () 
     expect(notice?.textContent).toMatch(/Draft for review, not yet in force\./);
     expect(notice?.textContent).toMatch(/Highlighted items are not final/);
     expect(container.querySelector("h1")?.nextElementSibling).toBe(notice);
-    expect(container.querySelectorAll('mark[data-pending="legal"]').length).toBeGreaterThan(0);
+    // 19 Dec interim: the deletion page has no marked item left; the draft notice alone says it is not in force
     expect(metadata.robots).toEqual({ index: false, follow: false });
     expect(container.textContent).not.toMatch(/Last updated/);
   });

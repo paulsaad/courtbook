@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
+import ShowNumber from "./ShowNumber";
 
 /**
  * M2 (0086): every closed account not yet finished. Processing is automatic (inline on the website, then retries);
@@ -11,6 +12,7 @@ import { formatInTimeZone } from "date-fns-tz";
  */
 export type Deletion = {
   subject_id: string; status: string; requested_at: string; requested_via: "app" | "web" | "support";
+  /** masked to its last 3 digits since 0164; the full number only through ShowNumber (recorded) */
   name: string | null; phone: string | null; upcoming_bookings: number; upcoming_games_organised: number;
   open_reports_about: number; refusal: string | null;
 };
@@ -110,6 +112,7 @@ export default function DeletionsBoard({ rows, progress, unavailable, failed, se
                 {p.leased ? " · running now" : ""}{p.alerted ? " · alert sent" : ""}
               </div>
             )}
+            {r.phone && !self && status !== "data_removed" && <ShowNumber subject={r.subject_id} />}
             <div>Upcoming bookings: {r.upcoming_bookings} · Games they organise: {r.upcoming_games_organised} · Open reports about them: {r.open_reports_about}</div>
             {!self && (canRetry || canRelease) && (
               <div className="flex gap-2">

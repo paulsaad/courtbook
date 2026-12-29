@@ -2,7 +2,7 @@
 export function Card({ title, children, className = "", aside }: { title?: string; children: React.ReactNode; className?: string; aside?: React.ReactNode }) {
   return (
     <section className={`rounded-2xl border border-grid bg-white p-4 sm:p-5 ${className}`}>
-      {(title || aside) && <div className="mb-3 flex items-center gap-2">{title && <h2 className="text-base font-semibold">{title}</h2>}{aside && <div className="ml-auto text-sm">{aside}</div>}</div>}
+      {(title || aside) && <div className="mb-3 flex items-center gap-2">{title && <h2 className="text-base font-semibold">{title}</h2>}{aside && <div className="ms-auto text-sm">{aside}</div>}</div>}
       {children}
     </section>
   );

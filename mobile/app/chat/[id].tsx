@@ -1,5 +1,7 @@
+import { tr } from "../../lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Alert, FlatList, Keyboard, Pressable, StyleSheet, View } from "react-native";
+import { TextInput } from "../../components/TextInput";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { onScreen } from "../../lib/push/onScreen";
 import { hhmm } from "@shared/time";
@@ -179,7 +181,7 @@ export default function Chat() {
           </View>
         ),
         headerRight: d ? () => (
-          <Pressable accessibilityRole="button" accessibilityLabel="Game details" hitSlop={8} onPress={() => router.navigate({ pathname: "/game/[id]", params: { id: d.match_id } })} style={styles.headerAction}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Game details")} hitSlop={8} onPress={() => router.navigate({ pathname: "/game/[id]", params: { id: d.match_id } })} style={styles.headerAction}>
             <Text style={styles.headerActionText} maxFontSizeMultiplier={1.3}>Game</Text>
           </Pressable>
         ) : undefined,
@@ -323,16 +325,16 @@ export default function Chat() {
             <TextInput
               value={text}
               onChangeText={(t) => { setText(t); if (problem) setProblem(null); }}
-              placeholder="Message the group"
+              placeholder={tr("Message the group")}
               placeholderTextColor={color.booked}
-              accessibilityLabel="Message the group"
+              accessibilityLabel={tr("Message the group")}
               multiline
               maxFontSizeMultiplier={MAX_FONT_SCALE}
               style={styles.input}
               testID="chat-input"
             />
             <Pressable
-              accessibilityRole="button" accessibilityLabel="Send"
+              accessibilityRole="button" accessibilityLabel={tr("Send")}
               accessibilityState={{ disabled: !text.trim() || text.length > MESSAGE_MAX }}
               disabled={!text.trim() || text.length > MESSAGE_MAX}
               onPress={() => void send()}
@@ -369,7 +371,7 @@ const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
 
 function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; photo?: number; tz: string; onLong: (m: ChatMessage) => void; longAction: { name: string; label: string } | null; onRetry: (id: string) => void }) {
   const { m } = r;
-  const who = mine ? "You" : m.name ?? "Player";
+  const who = mine ? "You" : m.deleted ? "Player" : m.name ?? "Player";   // never a deleted message's author (S15)
   const time = hhmm(m.created_at, tz);
   // "failed" is only ever a send with no answer (a refused send is discarded): it may have arrived, and tapping resends
   // the same id, which the database counts as sent (lib/chat.ts). So not "Not sent" (review of #159, 2 Dec).
@@ -378,7 +380,9 @@ function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extrac
   const spoken = `${who}, ${time}: ${shown}${status ? `. ${status}` : ""}`;
   return (
     <View style={[styles.msgWrap, mine ? styles.right : styles.left, r.first && { marginTop: space.sm }]}>
-      {!mine && r.first ? (
+      {/* Paul 26 Dec (A12, with S15): someone else's deleted message shows no name or photo, even before the next read
+          withholds them (0166): "Message deleted" alone */}
+      {!mine && r.first && !m.deleted ? (
         <View style={styles.nameRow}>
           <Avatar id={m.profile_id} name={m.name} version={m.blocked ? null : photo} size={24} />
           <Text variant="caption" style={styles.name}>{who}</Text>
@@ -402,7 +406,7 @@ function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extrac
         style={[styles.bubble, mine ? styles.mine : styles.theirs, m.local === "failed" && styles.failed]}
         testID={`msg-${m.id}`}
       >
-        <Text style={m.deleted || m.blocked ? [styles.deleted, mine && m.local !== "failed" && styles.onMine] : [styles.body, mine && m.local !== "failed" && styles.onMine]}>{shown}</Text>
+        <Text noTranslate={!(m.deleted || m.blocked)} style={m.deleted || m.blocked ? [styles.deleted, mine && m.local !== "failed" && styles.onMine] : [styles.body, mine && m.local !== "failed" && styles.onMine]}>{shown}</Text>
       </Pressable>
       {status ? <Text variant="caption" style={m.local === "failed" ? { color: color.danger } : undefined}>{status}</Text>
         : r.last ? <Text variant="caption">{time}</Text> : null}

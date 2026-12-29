@@ -25,6 +25,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import Courts from "../app/(tabs)/courts";
 import { __setSummaryFn } from "../lib/courtsList";
+
+/** UX 26 Dec: sport, area and search choices sit in the Filters panel; open it (once) before using them. */
+const openFilters = async () => {
+  const { fireEvent: fe, screen: sc } = jest.requireActual("@testing-library/react-native") as typeof import("@testing-library/react-native");
+  if (!sc.queryByTestId("map-filters-panel")) await fe.press(await sc.findByTestId("map-filters-toggle"));
+};
+
 // an older server (before 0129): the Courts list reads club_day_slots; the summary path is courtsSummary.test.tsx
 beforeEach(() => __setSummaryFn(false));
 
@@ -63,23 +70,28 @@ beforeEach(() => {
 describe("Courts discovery", () => {
   it("a visitor can narrow by governorate without an account, and nothing is remembered", async () => {
     await render(wrap(<Courts />));
+    await openFilters();
     await screen.findByTestId("visitor-area-chips");
+    await openFilters();
     fireEvent.press(screen.getByText("North Lebanon"));
     await waitFor(() => expect(calls.some(([fn, a]) => fn === "club_day_slots" && (a as { p_governorate?: string }).p_governorate === "north")).toBe(true));
     expect(calls.some(([fn]) => fn === "remember_last_area" || fn === "set_last_area")).toBe(false);
     expect(mockStore.size).toBe(0);
   });
-  it("a visitor who refuses location is pointed at chips that are on screen", async () => {
+  it("a visitor who refuses location is pointed at the area choice: Filters, on screen, holds the area chips (UX 26 Dec)", async () => {
     mockLoc.perm = { status: "denied", canAskAgain: false };
     await render(wrap(<Courts />));
     await screen.findByText("Tripoli Club");
     fireEvent.press(screen.getByTestId("near-me"));
     await screen.findByTestId("near-note");
+    expect(screen.getByTestId("map-filters-toggle")).toBeTruthy();
+    await openFilters();
     expect(screen.getByTestId("visitor-area-chips")).toBeTruthy();
   });
   it("signed-in players see their own area chips, not the visitor list, and the area list is not fetched", async () => {
     mockSession.current = { status: "signed-in", session: { user: { id: "me" } } };
     await render(wrap(<Courts />));
+    await openFilters();
     await screen.findByTestId("area-chips");
     await act(async () => {});
     expect(screen.queryByTestId("visitor-area-chips")).toBeNull();

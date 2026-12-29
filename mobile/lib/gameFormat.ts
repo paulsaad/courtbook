@@ -48,9 +48,14 @@ export function boardCard(row: OpenGameRow, now: Date = new Date(), tz: string =
   const fit = fitLabel(row.my_level, row.level_min, row.level_max);
   const join = joinModeLabel(row.join_mode);
   const place = row.town ? `${row.club_name}, ${row.town}` : row.club_name;
+  // the sentence's parts, kept apart so each is translated on its own (26 Dec: the joined English sentence had no Arabic)
+  const a11yParts = [
+    name(row.sport), ...when.a11y.split(", "), row.club_name, row.town, court, level, fit.text,
+    `${s.filled} of ${s.capacity} players`, s.text, row.join_mode === "approval" ? "asks to join" : "join straight away",
+  ].filter((x): x is string => !!x);
   const a11y = [
     name(row.sport), when.a11y, place, court, level, fit.text,
     `${s.filled} of ${s.capacity} players`, s.text, row.join_mode === "approval" ? "asks to join" : "join straight away",
   ].join(", ");
-  return { when, spots: s, court, level, fit, join, place, organiser: row.organizer_name, note: row.note, joined: row.i_joined, a11y };
+  return { when, spots: s, court, level, fit, join, place, organiser: row.organizer_name, note: row.note, joined: row.i_joined, a11y, a11yParts };
 }

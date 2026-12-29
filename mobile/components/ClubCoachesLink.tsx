@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { Text } from "./Text";
@@ -17,7 +18,7 @@ export function ClubCoachesLink({ clubId, signedIn }: { clubId: string; signedIn
   const label = n === 1 ? "1 coach" : `${n} coaches`;
   return (
     <View style={styles.wrap}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Coaches at this club, ${label}`} accessibilityHint="Opens the club's coaches"
+      <Pressable accessibilityRole="button" accessibilityLabel={`Coaches at this club, ${label}`} accessibilityHint={tr("Opens the club's coaches")}
                  onPress={() => router.push({ pathname: "/coaches", params: { club: clubId } })}
                  style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]} testID="club-coaches">
         <View style={styles.icon}><Icon name="coach" size={20} color={color.cedarDeep} /></View>

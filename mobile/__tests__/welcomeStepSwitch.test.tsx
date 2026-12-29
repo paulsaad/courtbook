@@ -19,6 +19,7 @@ jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}) }));
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { WelcomeStep } from "../components/WelcomeStep";
+import { welcomeKey } from "../lib/accountKeys";
 
 
 it("switching accounts mid-way: the next account starts empty (no typed name, sports or error carry over)", async () => {
@@ -38,5 +39,5 @@ it("switching accounts mid-way: the next account starts empty (no typed name, sp
   expect(screen.queryByText("Couldn't save")).toBeNull();
   expect(screen.getByTestId("welcome-sport-tennis").props.accessibilityState.selected).toBe(false);
   await act(async () => { fireEvent.press(screen.getByTestId("welcome-skip")); });
-  expect(Object.keys(mockFlags)).toEqual(["welcome-done-u-10"]);   // finishing for one account never finishes it for another
+  expect(Object.keys(mockFlags)).toEqual([welcomeKey("u-10")]);   // finishing for one account never finishes it for another
 });

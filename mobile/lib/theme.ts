@@ -1,3 +1,5 @@
+import { isArabic } from "./i18n";
+import { ARABIC_FAMILY } from "./fonts";
 /**
  * Design tokens. Every colour, size and radius in the app comes from here, so the visual pass
  * after the screen designs are approved is a change to this file, not to every screen.
@@ -80,7 +82,8 @@ export const radius = { sm: 10, md: 14, lg: 18, xl: 20, pill: 999, chip: 10, but
  * Typefaces (SIL Open Font License, files in assets/fonts). Custom fonts carry their weight in the
  * family name, so components set fontFamily and never fontWeight (Android otherwise substitutes).
  */
-export const font = {
+/** Inter: English, and the MatchSlot name and slogan in both languages (brand lockup). */
+export const latinFont = {
   regular: "Inter_400Regular",
   medium: "Inter_500Medium",
   semibold: "Inter_600SemiBold",
@@ -92,6 +95,16 @@ export const font = {
   score: "Inter_600SemiBold", // times, prices, counts (Direction A: the only weight in a row; was Bold)
   scoreSemi: "Inter_600SemiBold",
 } as const;
+
+/** The same roles in the Arabic face (lib/fonts ARABIC_FAMILY), weight for weight. */
+const A = (w: "400Regular" | "500Medium" | "600SemiBold" | "700Bold") => `${ARABIC_FAMILY}_${w}`;
+export const arabicFont: Record<keyof typeof latinFont, string> = {
+  regular: A("400Regular"), medium: A("500Medium"), semibold: A("600SemiBold"), bold: A("700Bold"),
+  display: A("600SemiBold"), displayHeavy: A("600SemiBold"), score: A("600SemiBold"), scoreSemi: A("600SemiBold"),
+};
+
+/** The interface's roles: decided once at start-up, as the language is (a change of language restarts the app). */
+export const font: Record<keyof typeof latinFont, string> = isArabic ? arabicFont : latinFont;
 
 /** Legacy size set used by M1 placeholder screens; new screens use components/Text variants. */
 export const text = {

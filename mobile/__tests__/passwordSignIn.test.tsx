@@ -19,7 +19,7 @@ jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: jest.fn() }));
 jest.mock("../lib/authRedirect", () => ({ AUTH_REDIRECT_URL: "courtbook://auth-callback" }));
 jest.mock("../lib/appleAuth", () => ({ appleAvailable: async () => false, signInWithApple: jest.fn() }));
 let mockVariant: string | null = "production";
-jest.mock("../lib/appIdentity", () => ({ get installedVariant() { return mockVariant; } }));
+jest.mock("../lib/appIdentity", () => ({ get installedVariant() { return mockVariant; }, get serverVariant() { return mockVariant; } }));
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 

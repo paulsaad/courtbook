@@ -99,17 +99,108 @@ jobs:
         env: { PSQL: "sudo -u postgres psql" }
         run: |
           bash supabase/tests/demo093/demo093.sh
+          # 22 Dec: the same at s14 (0162-0165, CR-3), as staging will be after the s14 release
+          DEMO_STAGE=s14 bash supabase/tests/demo093/demo093.sh
           sudo -u postgres psql -XAqc "alter user postgres password 'ci-local'"
           PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-demo-093.sh
-      - name: Draft 0162 retention rules at 0161 (NULL = not enforced; 365-day run purges only old, unreported, decided items; clients locked out)
+      - name: 0162 coach-independence guard (no self-made independent coach; club-coach profile and edits unchanged; apply-and-approve path; control with the old guard)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash supabase/tests/coach_guard/coach_guard.sh
+      - name: Closed-test environment ct-094 at the latest stage (0162) (six test clubs, coaches, games; refresh skips testers' slots; isolation; removal; staging step rehearsed with a stand-in Auth API)
+        run: PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-ct-094.sh
+      - name: ct-094 refresh preserves what testers create (footprint across refreshes at T, T+7, T+14 and a killed run; races with booking, cancelling, desk, games, a second refresh)
+        run: PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-ct-094-preserve.sh
+      # M13 (26 Dec): the club layer's booking-safety suites had run only locally (the evidence the campaign's booking
+      # investigations rely on). Run them on every change, at s9 (club090 as built) and at s14 (0154-0165 on top, as
+      # staging is): cancellation and refund adversarial X1-X7, the 12 Dec decisions (E3 cancellation after check-in),
+      # the desk, late arrival / no-show, money examples and the club reads. About a minute in all.
+      - name: Club booking safety at s9 and at s14 (cancellation, refunds, check-in, no-show, desk, money, reads)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          # the race checks (X5, X6b) drive two sessions with lib/lockstep.mjs, which needs the pg driver (as in database-regression)
+          [ -d /tmp/pgdeps/node_modules/pg ] || (mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          P="sudo -u postgres psql -X -q"
+          $P -d postgres -c "drop database if exists club090s14 with (force)" -c "create database club090s14 template club090"
+          for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql supabase/migrations/017[0-9]_*.sql; do
+            $P -d club090s14 -v ON_ERROR_STOP=1 -1 -f "$f" > /dev/null || { echo "::error::$f did not apply on club090s14"; exit 1; }
+          done
+          for src in club090 club090s14; do
+            for s in aux_cancel_adversarial decisions desk late_arrival money_examples test; do
+              SRC=$src bash supabase/tests/club090/$s.sh > /tmp/c-$src-$s.log 2>&1 || { tail -30 /tmp/c-$src-$s.log; echo "::error::$s failed on $src"; exit 1; }
+              echo "$src $s: $(tail -1 /tmp/c-$src-$s.log)"
+            done
+          done
+      - name: Draft 0163 retention rules (after 0162) (NULL = not enforced; 365-day run purges only old, unreported, decided items; clients locked out)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash supabase/tests/retention/retention.sh
+      - name: Staging exposure audit (what a new player sees of real people; flags a real organiser and a real coach by id prefix only; read only)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash supabase/tests/staging/exposure_audit.sh
       - name: Push switch at 0161 (on refused while the tick would skip in silence; status prints no secret)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash .github/tests/push-switch.test.sh
       - name: CLI dump rehearsal at 0158, 0159, 0160, 0161 (default mode reproduces #38; --keep-comments restores equal)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash supabase/tests/ops/cli_dump_rehearsal.sh 2>/tmp/dump-warnings.log
+  stage-s14:
+    # Development stage s14 (0163 lesson requests + CR-3, 0164 admin phone access, 0165 hardening) on club090 at s9 with
+    # 0154..0165, local only. Each control must make its suite fail with a recorded mutation.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the runner's local PostgreSQL
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: Let the postgres OS user read the checkout
+        run: d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+      - name: Stage s9 build (club090)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: S9=1 bash supabase/tests/club090/build.sh club090 > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+      - name: Lesson requests R1-R30 (races, CR-3, lock order), with controls tokenfirst and noplayerexcl
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/coaching/lesson_requests.sh
+          for c in tokenfirst noplayerexcl; do
+            if CONTROL=$c bash supabase/tests/coaching/lesson_requests.sh > /tmp/control-$c.log 2>&1; then echo "::error::control $c did not make the suite fail"; exit 1; fi
+            { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
+            echo "control $c: fails as it must"
+          done
+      - name: Deleted-message privacy at s15 (0166-0168; C1-C6, K, D0-D4, E0-E9), control no0168, and each file's undo
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          bash supabase/tests/chat101/chat_deleted_author.sh
+          bash supabase/tests/chat101/chat_deleted_direct.sh
+          bash supabase/tests/chat101/chat_deleted_closure.sh
+          # without 0168 at the start: the notice names the author (E7 inverted), then 0168's one-time update clears it (E9)
+          CONTROL=no0168 bash supabase/tests/chat101/chat_deleted_closure.sh
+          bash supabase/tests/chat101/rollback_s15.sh
+      - name: Account deletion with lessons at s16 (0170; D0-D13, R races), control no0170, and each file's undo
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules, REQUIRE_RACE: "1" }
+        run: |
+          [ -d /tmp/pgdeps/node_modules/pg ] || (mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          bash supabase/tests/coaching/closing_cleanup.sh
+          # without 0170: participant and coach deletions with upcoming lessons are refused (the defect, inverted inside the suite)
+          CONTROL=no0170 bash supabase/tests/coaching/closing_cleanup.sh
+          bash supabase/tests/coaching/rollback_s16.sh
+      - name: D-M7 at s17 (0172-0174; T0-T13, races incl. participant add, controls no0175 and nolock), lesson place 0172, and each file's undo
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          [ -d /tmp/pgdeps/node_modules/pg ] || (mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          bash supabase/tests/coaching/lesson_place_lifecycle.sh
+          # the controls are inverted inside the suite (each asserts the gap it shows), so they must pass
+          CONTROL=no0175 bash supabase/tests/coaching/lesson_place_lifecycle.sh
+          CONTROL=nolock bash supabase/tests/coaching/lesson_place_lifecycle.sh
+          bash supabase/tests/coaching/lesson_place101.sh
+          bash supabase/tests/coaching/rollback_s17.sh
+      - name: Admin access to players' phone numbers A1-A13 (0164, incl. bypass checks), with controls nolog, nocase, policy and selfstaff
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/admin/admin_phone.sh
+          for c in nolog nocase policy selfstaff; do
+            if CONTROL=$c bash supabase/tests/admin/admin_phone.sh > /tmp/control-$c.log 2>&1; then echo "::error::control $c did not make the suite fail"; exit 1; fi
+            { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
+            echo "control $c: fails as it must"
+          done
   browser-journeys:
     # The staff calendar and a new player's first booking in Chrome against this commit's website, built for the runner's own scratch database behind
     # PostgREST (supabase/tests/web_e2e/run.sh). Never reaches staging or live: the website is built with the
@@ -165,6 +256,26 @@ jobs:
           # stage s12 (0159-0161 coaching, 18 Dec; release candidate): its own manifest
           if [ -e supabase/migrations/0161_s12_internal_helper_grants.sql ]; then
             EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0159.json'))['schema']['after_local_build'])")
+          fi
+          # stage s13 (0162 coach-independence guard, 19 Dec): its own manifest
+          if [ -e supabase/migrations/0162_s13_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0162.json'))['schema']['after_local_build'])")
+          fi
+          # stage s14 (0163 lesson requests + CR-3, 0164 admin phone access, 0165 hardening; 21 Dec, development): its own manifest
+          if [ -e supabase/migrations/0165_s14_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0163.json'))['schema']['after_local_build'])")
+          fi
+          # stage s15 (0166-0168 deleted-message privacy, 0169 hardening; 26 Dec, development): its own manifest
+          if [ -e supabase/migrations/0169_s15_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0166.json'))['schema']['after_local_build'])")
+          fi
+          # stage s16 (0170 closing clean-up writes, 0171 hardening; 26 Dec, development): its own manifest
+          if [ -e supabase/migrations/0171_s16_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0170.json'))['schema']['after_local_build'])")
+          fi
+          # stage s17 (0172-0173 D-M7 lesson place, 0174 hardening; 26 Dec, development): its own manifest
+          if [ -e supabase/migrations/0174_s17_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0172.json'))['schema']['after_local_build'])")
           fi
           EXPECT_FINGERPRINT="$EXPECT_FINGERPRINT" EXTRA_MIGRATIONS="$EXTRA_MIGRATIONS" bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
           grep '^core stage:' /tmp/run.log

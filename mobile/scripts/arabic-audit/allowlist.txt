@@ -1,0 +1,30 @@
+# Values and test-only controls the audit must not count (one regular expression per line, matched on the whole text).
+# Names of fixture clubs, courts, towns and people, e-mail addresses, URLs and map attribution: data, shown as written.
+^[A-Z][A-Za-z'&().-]*( [A-Z0-9][A-Za-z0-9'&().-]*)*( \(test\))?$
+^[A-Z][A-Za-z'&().-]*( [A-Z0-9][A-Za-z0-9'&().-]*)*( · [A-Z0-9][A-Za-z0-9'&().-]*( [A-Z0-9][A-Za-z0-9'&().-]*)*( \(test\))?)+$
+[^\s@]+@[^\s@]+\.[a-z]+$
+^https?://
+^©
+^(OpenFreeMap|MatchSlot|STAGING|HH:MM|LBP [\d,]+)$
+# test builds only (Profile → Test tools, sample-data banners, connection log, component preview): English by design
+^(Test |Send a test crash report|Sign in to the test account|Staging test account|Club workspace \(sample data|SAMPLE DATA|Component preview|Connection log|Shown (online|OFFLINE)|\d+ s ago|Test tools)
+# a person's own words (game notes, chat previews, closure reasons) are never translated
+^“.*”$
+^[A-Z][a-z]+: 
+^Maintenance: 
+^(damaged|password|test email|visit b-old|visit b-older)$
+# fixture names with lower-case words ("… Club of North Lebanon", "Club of 2026-12-26", "North Coast Padel (test)") and fixture addresses
+^[A-Z][A-Za-z'&().-]*( ([A-Z0-9&][A-Za-z0-9'&().-]*|of|and|the))*( \(test\))?$
+^Main road$
+# a time and a court name only: values
+^[\d:–]+ · [A-Z][A-Za-z]* [\dN]+$
+# a fixture club named "… (test)": the lower-case "test" is part of the name, not interface text
+\(test\)\)?$
+# composed in code from parts each passed through tr() (the English render joins them; in Arabic each part is already
+# Arabic): booking/[id].tsx free-cancel note, club-applications "Still needed", sign-in e-mail (ltr isolates it).
+# Each is checked in Arabic mode by __tests__/arabicDynamic113.test.tsx.
+^Free to cancel the court before .*\. The MatchSlot booking fee
+^Still needed: .*\.$
+^We sent a code to [^ ]+@[^ ]+\. Type it here to sign in\.$
+^You asked to delete your account in the app\. It will be deleted
+^[A-Z][^:]*: (In review|Approved|Declined|Withdrawn|Draft|Needs more information)$

@@ -43,7 +43,10 @@ export default function EscalatedNotices({ initial, unavailable = false }: { ini
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 p-5">
       <h1 className="text-[28px] font-bold">Notices not delivered</h1>
-      {said && <p role="status" className="text-sm">{said}</p>}
+      {/* WS8 (24 Dec): the live region is always in the page, empty until there is something to say. A role="status"
+          element inserted together with its text is often not announced by screen readers, and a check that looked for
+          it before the server's answer arrived failed (CI 51461458442). Visually hidden while empty, so no gap. */}
+      <p role="status" aria-live="polite" className={said ? "text-sm" : "sr-only"}>{said ?? ""}</p>
       {unavailable ? <p className="text-sm text-muted">Not available on this database yet.</p>
         : rows.length === 0 ? <p className="text-sm text-muted">Nothing waiting. Every notice was delivered.</p>
         : (

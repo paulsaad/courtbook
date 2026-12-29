@@ -36,6 +36,12 @@ describe("OTA guard", () => {
     expect(run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\n# EXPO_PUBLIC_PUSH=***** (secret)\n`, "EXPO_PUBLIC_SUPABASE_URL\nEXPO_PUBLIC_PUSH\n").code).toBe(1);
     expect(run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\n`, "EXPO_PUBLIC_SUPABASE_URL\nAPP_VARIANT\n").code).toBe(0);
   });
+  it("closedtest (20 Dec): the Play closed-test app on the staging database: allowed; on the live database, or with payments: refused", () => {
+    // EAS environment "development" holds APP_VARIANT=staging (shared with the staging app); the closedtest profile ignores it
+    expect(run("closedtest", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\n`).code).toBe(0);
+    expect(run("closedtest", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${L}\n`).code).toBe(1);
+    expect(run("closedtest", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_FEE_PAYMENTS=1\n`).code).toBe(1);
+  });
   it("unknown app or unreadable file: refused", () => {
     expect(run("prod", `X=1`).code).toBe(1);
     expect(spawnSync("node", [join(__dirname, "..", "scripts", "ota-guard.mjs"), "staging", "/nonexistent"]).status).toBe(1);

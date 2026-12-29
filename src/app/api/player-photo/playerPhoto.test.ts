@@ -17,16 +17,18 @@ let appUser: { id: string } | null;
 let appRpc: Record<string, { data?: unknown; error?: { message: string; code?: string } | null }>;
 let authAsked: number;
 const TOKEN = "aaaa.bbbb.cccc";
+let appRefused: "blocked" | "unknown" | null = null;   // what the database said of an account Auth accepts
 vi.mock("@/lib/supabase/bearer", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/supabase/bearer")>();
   return {
     ...real,
     // the real header parsing; only the Auth server's answer is simulated
-    playerFromBearer: async (request: Request) => {
+    bearerOrRefusal: async (request: Request) => {
       const token = real.bearerToken(request.headers.get("authorization"));
-      if (!token) return null;
+      if (!token) return { refused: "signed_out" as const };
       authAsked++;
-      if (token !== TOKEN || !appUser) return null;
+      if (appRefused) return { refused: appRefused };
+      if (token !== TOKEN || !appUser) return { refused: "signed_out" as const };
       return {
         userId: appUser.id,
         player: { rpc: async (fn: string, args?: unknown) => { calls.push({ client: "app", fn, args }); return { data: null, error: null, ...(appRpc[fn] ?? {}) }; } },
@@ -642,5 +644,19 @@ describe("API contract: every refusal carries a stable code (5 Dec)", () => {
     serviceRpc = { ...OK_RPCS(), take_photo_screening_unit: { data: false } };
     const b = await (await send()).json();
     expect(a.code).not.toBe(b.code);
+  });
+});
+
+describe("an app request whose account is not open (Aux W1, 29 Dec)", () => {
+  const h = { authorization: `Bearer ${TOKEN}` };
+  it("deletion under way: 403 closed; a failed check: 500, never 'sign in first' and never 'no photo'; nothing stored", async () => {
+    const post = async () => { const f = new FormData(); f.append("file", new Blob(["x"])); const r = await upload.POST(new Request(`${SITE}/api/player-photo`, { method: "POST", headers: h, body: f })); return [r.status, (await r.json()).error]; };
+    const own = async () => (await pending.GET(new Request(`${SITE}/api/player-photo/pending`, { headers: h }))).status;
+    try {
+      calls.length = 0;
+      appRefused = "blocked"; expect(await post()).toEqual([403, "This account is closed."]); expect(await own()).toBe(404);
+      appRefused = "unknown"; expect(await post()).toEqual([500, "account_check_failed"]); expect(await own()).toBe(500);
+      expect(calls).toEqual([]);
+    } finally { appRefused = null; }
   });
 });

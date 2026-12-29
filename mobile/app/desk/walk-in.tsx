@@ -1,8 +1,11 @@
+import { tr } from "../../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
 import { useFollowingDay } from "../../lib/days";
+import { durationLabel } from "../../lib/courts";
 import { requireClub } from "../../components/desk/RequireClub";
-import { ScrollView, TextInput, View, StyleSheet } from "react-native";
+import { ScrollView, View, StyleSheet } from "react-native";
+import { TextInput } from "../../components/TextInput";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
@@ -179,14 +182,14 @@ function WalkInScreen() {
         {startMin !== null && !starts.includes(startMin) && dayQ.data?.kind === "ok" ? <Text variant="secondary" style={{ color: color.danger }}>{hm(startMin)} is no longer free on this court. Choose another start.</Text> : null}
         <SectionTitle>Length</SectionTitle>
         <View style={st.wrap}>
-          {durations.map((m) => <Chip key={m} label={m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`} selected={mins === m} onPress={() => setMins(m)} role="radio" />)}
+          {durations.map((m) => <Chip key={m} label={durationLabel(m)} selected={mins === m} onPress={() => setMins(m)} role="radio" />)}
         </View>
         <SectionTitle>Guest</SectionTitle>
-        <TextInput value={name} onChangeText={setName} placeholder="Name (required)" accessibilityLabel="Guest name, required" autoCapitalize="words" style={st.input} placeholderTextColor={color.muted} testID="guest-name" />
+        <TextInput value={name} onChangeText={setName} placeholder={tr("Name (required)")} accessibilityLabel={tr("Guest name, required")} autoCapitalize="words" style={st.input} placeholderTextColor={color.muted} testID="guest-name" />
         {guests.data?.kind === "ok" && guests.data.value.length > 0 && !guests.data.value.some((g) => g.name === name.trim()) ? (
           <View style={st.wrap}>{guests.data.value.slice(0, 4).map((g) => <Chip key={g.name} label={g.name} onPress={() => { setName(g.name); setPhone(g.phone ?? ""); }} />)}</View>
         ) : null}
-        <TextInput value={phone} onChangeText={setPhone} placeholder="Phone (optional)" accessibilityLabel="Guest phone, optional" keyboardType="phone-pad" style={st.input} placeholderTextColor={color.muted} />
+        <TextInput value={phone} onChangeText={setPhone} placeholder={tr("Phone (optional)")} accessibilityLabel={tr("Guest phone, optional")} keyboardType="phone-pad" style={st.input} placeholderTextColor={color.muted} />
 
         <Card style={{ marginTop: space.md }}>
           <Text variant="eyebrow">Summary</Text>

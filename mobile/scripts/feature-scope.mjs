@@ -21,7 +21,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 export const FEATURE_SWITCHES = { push: ["EXPO_PUBLIC_PUSH"], payments: ["EXPO_PUBLIC_FEE_PAYMENTS", "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS"], photos: ["EXPO_PUBLIC_PHOTO_UPLOADS"] };
-const APPS = ["staging", "live"];
+const APPS = ["staging", "live", "closedtest"];   // "closedtest": the closed-test target only (18 Dec)
 
 /** The app an EAS target builds: pilot is the live app (same package), only its build type and channel differ. */
 export function appOf(target) {
@@ -42,14 +42,26 @@ export function scopeShapeProblem(req) {
   if (!s || typeof s !== "object" || Array.isArray(s)) return '"approvedFeatureApps" must be an object';
   for (const [k, v] of Object.entries(s)) {
     if (!(k in FEATURE_SWITCHES)) return `"approvedFeatureApps" names an unknown feature (${k.slice(0, 20)})`;
-    if (!Array.isArray(v) || v.length === 0 || v.some((x) => !APPS.includes(x)) || new Set(v).size !== v.length) return `"approvedFeatureApps".${k} must be a non-empty list of "staging" and/or "live"`;
+    if (!Array.isArray(v) || v.length === 0 || v.some((x) => !APPS.includes(x)) || new Set(v).size !== v.length) return `"approvedFeatureApps".${k} must be a non-empty list of "staging", "live" and/or "closedtest"`;
     if (a?.[k] !== true) return `"approvedFeatureApps".${k} names apps for a feature that "approvedFeatures" does not approve`;
   }
   return null;
 }
 
+
+/** 18 Dec (Paul: push off in the closed test). The closed-test target shares the staging app's EAS environment, so its
+ *  bundle can carry EXPO_PUBLIC_PUSH=1. That switch is inert there ONLY while lib/push/switch.ts turns push off on the
+ *  closedtest channel. null when the gate is in place, else the problem. Same check in config/buildGuard.js. */
+export function closedTestPushGateProblem(switchSource, variantSource) {
+  const ok = /export function pushOn\(channel: string \| null = installedChannel\(\)\)/.test(switchSource ?? "")
+    && /if \(channel === CLOSED_TEST_CHANNEL\) return false;\s*\/\/ closed-test push gate/.test(switchSource ?? "")
+    && /export const CLOSED_TEST_CHANNEL = "closedtest";/.test(variantSource ?? "");
+  return ok ? null : "EXPO_PUBLIC_PUSH is set for the closed test, but lib/push/switch.ts no longer turns push off on the closedtest channel (the closed-test push gate); the switch would reach the closed-test app";
+}
+const readSrc = (rel) => { try { return readFileSync(new URL(rel, import.meta.url), "utf8"); } catch { return ""; } };
+
 /** null when the environment may go to this target, else the reason (switch names only, never values). */
-export function featureScopeProblem(env, target, req) {
+export function featureScopeProblem(env, target, req, sources = { switch: readSrc("../lib/push/switch.ts"), variant: readSrc("../lib/variant.ts") }) {
   const app = appOf(target);
   if (!app) return `unknown target "${String(target).slice(0, 20)}"`;
   const shape = scopeShapeProblem(req);
@@ -57,10 +69,15 @@ export function featureScopeProblem(env, target, req) {
   for (const [feature, switches] of Object.entries(FEATURE_SWITCHES)) {
     const set = switches.filter((s) => (env[s] ?? "") !== "");
     if (!set.length) continue;
+    if (feature === "push" && target === "closedtest") {   // inert in the closed-test app while the channel gate holds
+      const g = closedTestPushGateProblem(sources.switch, sources.variant);
+      if (g) return g;
+      continue;
+    }
     if (req?.approvedFeatures?.[feature] !== true) return `${set.join(", ")} set, but this release does not approve ${feature} ("approvedFeatures")`;
     const apps = req?.approvedFeatureApps?.[feature];
     if (!apps) return `${set.join(", ")} set, but "approvedFeatureApps" does not say which apps ${feature} may reach; name them`;
-    if (!apps.includes(app)) return `${set.join(", ")} set for the ${app} app (target ${target}), but this release approves ${feature} only for: ${apps.join(", ")}`;
+    if (!apps.includes(app) && !(target === "closedtest" && apps.includes("closedtest"))) return `${set.join(", ")} set for the ${app} app (target ${target}), but this release approves ${feature} only for: ${apps.join(", ")}`;
   }
   return null;
 }

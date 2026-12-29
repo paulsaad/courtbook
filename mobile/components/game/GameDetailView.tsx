@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { ReportRow } from "../ReportRow";
 import type React from "react";
@@ -163,7 +164,8 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
         )}
 
         <View style={styles.detailsCard} testID="details">
-          <DetailRow label="Levels" value={details.level.replace(/^Levels /, "")} />
+          {/* Paul 26 Dec (A7): the hero already shows the levels; this row stays only when the hero has none ("All levels welcome") */}
+          {hero.levels ? null : <DetailRow label="Levels" value={details.level.replace(/^Levels /, "")} />}
           {/* a cancelled game takes no one: "How to join" would read like an offer (5 Dec) */}
           {hero.phase !== "cancelled" ? <DetailRow label="How to join" value={details.joinMode} /> : null}
           <View style={[styles.detailRow, !handlers.onOpenClub && styles.lastRow]}>
@@ -171,7 +173,7 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
             <FitPill text={details.fit.text} tone={details.fit.tone} />
           </View>
           {handlers.onOpenClub ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Club info and directions" onPress={handlers.onOpenClub} style={[styles.detailRow, styles.lastRow, styles.link]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Club info and directions")} onPress={handlers.onOpenClub} style={[styles.detailRow, styles.lastRow, styles.link]}>
               <Text style={styles.linkText}>Club info and directions</Text>
               <Icon name="chevronRight" size={20} color={color.cedar} />
             </Pressable>
@@ -326,7 +328,7 @@ const styles = StyleSheet.create({
   reportLink: { alignSelf: "center", minHeight: TOUCH, justifyContent: "center", paddingHorizontal: space.md },
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxxl },
-  organiserStrip: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.cedarSoft, borderWidth: 1, borderColor: "#BFDFCB" },
+  organiserStrip: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.cedarSoft, borderWidth: 1, borderColor: color.cedarSoft2 },
   organiserDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.cedar },
   organiserStripText: { flex: 1, minWidth: 160, fontFamily: font.semibold, fontSize: 14, letterSpacing: 0.6, textTransform: "uppercase", color: color.cedarDeep },
   request: { gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: color.rule },

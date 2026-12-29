@@ -34,7 +34,7 @@ export default async function AdminClubs() {
                 <div className="text-sm text-muted">{((n) => `${n} ${n === 1 ? "court" : "courts"}`)((c.courts as unknown as { count: number }[])[0]?.count ?? 0)} · fee ${Number(c.service_fee_usd).toFixed(2)}{c.active ? "" : " · inactive"}</div>
               </div>
               {onb.get(c.id) && (
-                <div className="ml-3 max-w-[50%] text-right text-xs">
+                <div className="ms-3 max-w-[50%] text-end text-xs">
                   <div className="font-semibold">{STATE_LABEL[onb.get(c.id)!.state] ?? onb.get(c.id)!.state}</div>
                   {onb.get(c.id)!.owner_count === 0 && <div className="text-sand-deep">No owner yet</div>}
                   {onb.get(c.id)!.missing_required && <div className="text-muted">Missing: {onb.get(c.id)!.missing_required}</div>}

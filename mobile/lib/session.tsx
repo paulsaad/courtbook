@@ -5,6 +5,7 @@ import { supabase } from "./supabase";
 import { accountStatus, signOutIfClosed } from "./accountClosing";
 import { forgetAccountOnPhone, markClosing, settleClosing } from "./forgetOnPhone";
 import { nextCacheGeneration } from "./cacheGeneration";
+import { settleAccountRecords } from "./accountRecords";
 
 export type SessionState =
   | { status: "loading" }
@@ -72,6 +73,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const stillCurrent = () => owner.current === next;
         void Promise.resolve()
           .then(() => signOutIfClosed(rpcAs, (o) => supabase.auth.signOut(o), async () => { if (!(await forgetAccountOnPhone(next))) await markClosing(next); }, stillCurrent))   // a failed removal leaves a marker: retried
+          .then(() => settleAccountRecords(next).catch(() => undefined))   // closed test: records qualified by database
           .then(() => settleClosing(next, () => accountStatus(rpcAs)))
           .catch(() => {});
       } else if (!next) {

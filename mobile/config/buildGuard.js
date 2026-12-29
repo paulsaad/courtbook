@@ -34,6 +34,12 @@ const DISTRIBUTED = {
   preview:    { app: "live",    distribution: "internal", channel: "preview",    environment: "preview" },
   pilot:      { app: "live",    distribution: "store",    channel: "pilot",      environment: "production" },
   production: { app: "live",    distribution: "store",    channel: "production", environment: "production" },
+  // Paul (16 Dec): Google Play closed testing. The live app's identity (app.matchslot.mobile, so the closed track
+  // becomes the production listing) with the STAGING database, Android only, on its own update channel. The app
+  // accepts this pairing only from a binary on this channel (lib/variant.ts), never from a pilot or production one.
+  // 18 Dec (Paul: prepare Android closed testing AND iOS TestFlight): both platforms; the same identity, database and
+  // channel. iOS: an App Store build of app.matchslot.mobile for TestFlight only, never submitted for App Store review.
+  closedtest: { app: "live", backend: "staging", distribution: "store", channel: "closedtest", environment: "development" },
 };
 const DEVELOPMENT_ONLY = { development: { developmentClient: true, distribution: "internal", channel: "development", environment: "development" } };
 const PROFILE_APP = Object.fromEntries(Object.entries(DISTRIBUTED).map(([k, v]) => [k, v.app]));
@@ -82,6 +88,29 @@ function approvedFromRequirements(file = REQ_FILE) {
   return a;
 }
 
+/** Which apps each approved feature may reach (requirements.json "approvedFeatureApps": { push: ["staging"] }).
+ *  WS2 (Paul, 17 Dec): an approved feature with no entry reaches NO app; the apps must be named. Same rule as
+ *  scripts/feature-scope.mjs, which the build workflow runs before a build; here it also holds for a build started
+ *  elsewhere. This file is part of the native fingerprint: this change belongs to the next native build only. */
+function approvedAppsFromRequirements(file = REQ_FILE) {
+  const a = readReq(file).approvedFeatureApps;
+  if (a === undefined) return {};
+  const ok = a && typeof a === "object" && !Array.isArray(a) && Object.entries(a).every(([k, v]) =>
+    k in FEATURE_SWITCH && Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every((x) => x === "staging" || x === "live" || x === "closedtest"));
+  if (!ok) throw new BuildGuardError(`release/requirements.json "approvedFeatureApps" must map known features to a non-empty list of "staging", "live" and/or "closedtest"`);
+  return a;
+}
+
+/** 18 Dec: the closed-test push gate (same rule as scripts/feature-scope.mjs closedTestPushGateProblem). The closed-test
+ *  profile shares the staging app's EAS environment (EAS environment variables win over eas.json), so EXPO_PUBLIC_PUSH=1
+ *  may reach its bundle; it is inert there only while lib/push/switch.ts turns push off on the closedtest channel. */
+function closedTestPushGateOk(read = (rel) => { try { return fs.readFileSync(path.join(__dirname, "..", rel), "utf8"); } catch { return ""; } }) {
+  const sw = read("lib/push/switch.ts"), v = read("lib/variant.ts");
+  return /export function pushOn\(channel: string \| null = installedChannel\(\)\)/.test(sw)
+    && /if \(channel === CLOSED_TEST_CHANNEL\) return false;\s*\/\/ closed-test push gate/.test(sw)
+    && /export const CLOSED_TEST_CHANNEL = "closedtest";/.test(v);
+}
+
 // Payment page hosts: the app's own rule (lib/paymentPage.ts normaliseHosts, the same as the website's src/lib/
 // paymentPage.ts), loaded from that file (explicit .ts: the Expo config loader and jest both compile it). Every listed
 // entry must be one that rule keeps: an entry it would drop silently (a scheme, a port, a path, an IP address, a
@@ -127,9 +156,18 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
   if ((env.E2E_BUILD ?? "") !== "") throw new BuildGuardError(`profile ${profile} has E2E_BUILD set: the emulator-test bundle is never a distributed build.`);
   for (const [feature, sw] of Object.entries(FEATURE_SWITCH)) {
     const v = env[sw] ?? "";
+    if (v !== "" && feature === "push" && profile === "closedtest") {   // inert in the closed-test app (gate above)
+      if (!(opts.closedTestPushGateOk ?? closedTestPushGateOk)()) throw new BuildGuardError(`profile closedtest has ${sw} set, but lib/push/switch.ts no longer turns push off on the closedtest channel (the closed-test push gate); the switch would reach the closed-test app.`);
+      continue;
+    }
     if (v !== "" && approved[feature] !== true) {
       throw new BuildGuardError(`profile ${profile} has ${sw} set, but this release does not approve ${feature} (release/requirements.json "approvedFeatures").`);
     }
+    const apps = (opts.approvedApps ?? approvedAppsFromRequirements())[feature];
+    if (v !== "" && !apps) throw new BuildGuardError(`profile ${profile} has ${sw} set, but release/requirements.json "approvedFeatureApps" does not say which apps ${feature} may reach.`);
+    // "closedtest" (18 Dec): approves the closed-test profile ONLY (the live package on the staging database), never
+    // pilot, production or preview, which "live" would also reach
+    if (v !== "" && !apps.includes(app) && !(profile === "closedtest" && apps.includes("closedtest"))) throw new BuildGuardError(`profile ${profile} has ${sw} set for the ${app} app, but this release approves ${feature} only for: ${apps.join(", ")} ("approvedFeatureApps").`);
     // the app turns a feature on only for exactly "1" (lib/push/switch.ts, lib/payments.ts): any other spelling
     // ("true", "yes", " 1") would build a binary whose guard and runtime disagree; refused
     if (v !== "" && v !== "1") throw new BuildGuardError(`profile ${profile} has ${sw}=${JSON.stringify(v.slice(0, 10))}; the app reads only "1" as on. Use "1" or leave it unset.`);
@@ -142,11 +180,16 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
     const p = paymentHostsProblem(env.EXPO_PUBLIC_PAYMENT_PAGE_HOSTS, "normaliseHosts" in opts ? opts.normaliseHosts : appHostRule());
     if (p) throw new BuildGuardError(`profile ${profile} turns in-app payment on, but EXPO_PUBLIC_PAYMENT_PAGE_HOSTS ${p}.`);
   }
-  const variantApp = env.APP_VARIANT === "staging" ? "staging" : "live";
+  // closedtest builds with the staging app's EAS environment (APP_VARIANT=staging there); app.config.ts ignores it for
+  // this profile, so the live app is built; checkResolvedConfig still requires the live package
+  const variantApp = env.APP_VARIANT === "staging" && profile !== "closedtest" ? "staging" : "live";
   if (variantApp !== app) throw new BuildGuardError(`profile ${profile} must build the ${app} app, but APP_VARIANT makes the ${variantApp} app.`);
+  const only = DISTRIBUTED[profile].platform;
+  if (only && (env.EAS_BUILD_PLATFORM ?? "") !== only) throw new BuildGuardError(`profile ${profile} builds ${only} only; this build is ${env.EAS_BUILD_PLATFORM || "for an unknown platform"}.`);
+  const backend = DISTRIBUTED[profile].backend ?? app;
   const m = /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec((env.EXPO_PUBLIC_SUPABASE_URL ?? "").trim());
-  if (!m || m[1] !== PROJECT_REF[app]) {
-    throw new BuildGuardError(`profile ${profile} (${app} app) needs EXPO_PUBLIC_SUPABASE_URL to be the ${app} project's address; it is ${m ? "another project's" : "missing or not a Supabase project address"}.`);
+  if (!m || m[1] !== PROJECT_REF[backend]) {
+    throw new BuildGuardError(`profile ${profile} (${app} app) needs EXPO_PUBLIC_SUPABASE_URL to be the ${backend} project's address; it is ${m ? "another project's" : "missing or not a Supabase project address"}.`);
   }
   return null;
 }
@@ -177,4 +220,4 @@ function checkResolvedConfig(cfg, env, release = readReq().version, req = undefi
   return null;
 }
 
-module.exports = { checkBuildEnv, checkResolvedConfig, forbiddenFromRequirements, approvedFromRequirements, paymentHostsProblem, profileProblem, BuildGuardError, PROJECT_REF, IDS, DISTRIBUTED, DEVELOPMENT_ONLY };
+module.exports = { checkBuildEnv, checkResolvedConfig, closedTestPushGateOk, forbiddenFromRequirements, approvedFromRequirements, approvedAppsFromRequirements, paymentHostsProblem, profileProblem, BuildGuardError, PROJECT_REF, IDS, DISTRIBUTED, DEVELOPMENT_ONLY };

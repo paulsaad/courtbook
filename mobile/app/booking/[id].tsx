@@ -1,3 +1,4 @@
+import { caps, tr } from "../../lib/i18n";
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { useMinuteTick } from "../../lib/days";
 import { BeforeStart } from "../../components/BeforeStart";
@@ -38,6 +39,7 @@ import { APP_NAME } from "../../lib/brand";
 import { useUnverifiedMark } from "../../lib/useUnverifiedMark";
 import { matchesExpect } from "../../lib/reserve";
 import { bookingCancelRow } from "../../lib/cancellationText";
+import { deviceTimeZone, zoneNote } from "../../lib/timeLabels";
 
 /**
  * One of the player's bookings: the confirmation right after reserving (?new=1) and the detail
@@ -109,11 +111,13 @@ export default function Booking() {
   if (!b) return <NotYourBooking />;
 
   const tz = b.club.timezone;
+  const zone = zoneNote(tz, deviceTimeZone(), Date.now());   // D4: testers abroad (start, end and cutoff are club time)
   const minutes = Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000);
   const { cutoffAt, free } = cancellation(b.start_at, b.club.cancel_cutoff_hours);
   const directions = directionsUrl(b.club.lat, b.club.lng, b.club.location_url);   // the exact point when there is one
   const freeCancel = b.status === "confirmed" && free;
   const upcoming = b.status === "confirmed" && Date.parse(b.end_at) > Date.now();
+  const findPlayers = GAME_WRITES_AVAILABLE && b.status === "confirmed" && Date.parse(b.start_at) > Date.now();
   const cutoffLabel = formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm");
   // WS3: recovered after a lost answer, but not matched to what the player chose: no Pay, no "booked" moment from here
   const unverified = mark ? !markStale : p.unverified === "1" && !verifiedHere;
@@ -166,7 +170,7 @@ export default function Booking() {
         {deskLike
           ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`
           : feeOnly
-            ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
+            ? `${tr(freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`)} ${tr(feeCancelNote(pay.data?.status, fee))}`
           : payUnknown ? `Free cancellation ends ${cutoffLabel}. We couldn't check this booking's payment.`
           : freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start: no refund.`}
       </Text>
@@ -207,7 +211,7 @@ export default function Booking() {
       <SeenRegion names={["summary"]}>
       <Ticket
         date={formatInTimeZone(new Date(b.start_at), tz, "EEEE d MMMM")}
-        stub={{ weekday: formatInTimeZone(new Date(b.start_at), tz, "EEE").toUpperCase(), day: formatInTimeZone(new Date(b.start_at), tz, "d"), month: formatInTimeZone(new Date(b.start_at), tz, "MMM").toUpperCase() }}
+        stub={{ weekday: caps(formatInTimeZone(new Date(b.start_at), tz, "EEE")), day: formatInTimeZone(new Date(b.start_at), tz, "d"), month: caps(formatInTimeZone(new Date(b.start_at), tz, "MMM")) }}
         start={hhmm(b.start_at, tz)}
         end={hhmm(b.end_at, tz)}
         place={b.club.name}
@@ -244,6 +248,7 @@ export default function Booking() {
           last
         />
       </Ticket>
+      {zone && <Text variant="caption" style={{ textAlign: "center", marginTop: 6 }} testID="zone-note">{zone}</Text>}
       </SeenRegion>
       {/* Paul, 13 Dec: the notification card comes after the booking details, so the booking is what the person sees first */}
       <PushExplainer when={justBooked} />
@@ -267,13 +272,17 @@ export default function Booking() {
         )}
         {/* one primary action per area (Direction A): when the fee can be paid, that is it */}
         {isNew && <Button label="See it in Bookings" variant={feeOnly && b.status === "pending" && payOffered ? "secondary" : "primary"} onPress={() => router.dismissTo("/bookings")} />}
-        {upcoming && directions && (
-          <Button label="Directions" variant="secondary" onPress={() => void Linking.openURL(directions)} />
-        )}
-        {GAME_WRITES_AVAILABLE && b.status === "confirmed" && Date.parse(b.start_at) > Date.now() && (
-          // J6 path A: open this booking to other players (the game screen handles an already-posted booking)
-          <Button label="Find players" variant="secondary" onPress={() => router.push({ pathname: "/games/post", params: { booking: b.id } })} testID="find-players" />
-        )}
+        {/* Paul 26 Dec (A5): the two secondary actions share one row (they wrap at large text), so the primary stands out */}
+        {/* Main M7 nit: no empty row (and no extra gap) when neither action shows, e.g. on past bookings */}
+        {((upcoming && !!directions) || findPlayers) && <View style={styles.pairRow}>
+          {upcoming && directions && (
+            <View style={styles.pairItem}><Button label="Directions" variant="secondary" onPress={() => void Linking.openURL(directions)} /></View>
+          )}
+          {findPlayers && (
+            // J6 path A: open this booking to other players (the game screen handles an already-posted booking)
+            <View style={styles.pairItem}><Button label="Find players" variant="secondary" onPress={() => router.push({ pathname: "/games/post", params: { booking: b.id } })} testID="find-players" /></View>
+          )}
+        </View>}
         {isNew && <Button label="Done" variant="quiet" onPress={() => router.dismissTo("/courts")} />}
       </View>
 
@@ -295,6 +304,8 @@ export default function Booking() {
 }
 
 const styles = StyleSheet.create({
+  pairRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  pairItem: { flexGrow: 1, flexBasis: 150 },
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.lg, paddingBottom: 48 },
   hero: { alignItems: "center", gap: 6, marginBottom: 4 },   // A+: centred confirmation

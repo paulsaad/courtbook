@@ -1,3 +1,4 @@
+import { tr, trList } from "../../lib/i18n";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
@@ -6,6 +7,7 @@ import { SportMark } from "../SportMark";
 import { NO_COURT } from "../../lib/gameFormat";
 import { color, elevation, font, radius, space } from "../../lib/theme";
 import type { DetailSection } from "../../lib/gameScreens";
+import { deviceTimeZone, zoneNote } from "../../lib/timeLabels";
 import { useSportName } from "../../lib/sportNames";
 import { APP_NAME } from "../../lib/brand";
 
@@ -32,9 +34,10 @@ export function GameHero({ hero }: { hero: Hero }) {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const place = [hero.club, hero.town].filter(Boolean).join(" · ");
   const times = heroTimeParts(hero.when.time);
-  const a11y = [sportLabel(hero.sport), hero.when.a11y, hero.statusLabel, place, hero.courtText].filter(Boolean).join(", ");
+  const zone = zoneNote(hero.tz ?? "Asia/Beirut", deviceTimeZone(), Date.now());   // D4: testers abroad
+  const a11yParts = [sportLabel(hero.sport), ...hero.when.a11y.split(", "), hero.statusLabel, place, hero.courtText].filter((x): x is string => !!x);
   return (
-    <View style={styles.card} accessible accessibilityLabel={a11y} testID="game-hero">
+    <View style={styles.card} accessible accessibilityLabel={trList(a11yParts, ", ")} testID="game-hero">
       <View style={styles.body}>
         <View style={styles.topRow}>
           <View style={styles.eyebrowRow}>
@@ -53,6 +56,7 @@ export function GameHero({ hero }: { hero: Hero }) {
           </View>
           {hero.minutes ? <Text style={styles.minutes} testID="game-hero-minutes">{`${hero.minutes}\u00A0min`}</Text> : null}
         </View>
+        {zone ? <Text variant="caption" testID="zone-note">{zone}</Text> : null}
         <View style={styles.status} testID="game-status"><Text style={styles.statusText}>{hero.statusLabel}</Text></View>
         <View style={styles.rule} />
         {place ? (

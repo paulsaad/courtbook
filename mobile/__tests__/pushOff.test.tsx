@@ -207,3 +207,23 @@ describe("push OFF cleanup never claims what did not happen (WS2, 8 Dec)", () =>
     expect(mockRpc).not.toHaveBeenCalled();
   });
 });
+
+// 18 Dec (Paul: push off in the closed test): the closed-test binary turns push off by its own channel, whatever the
+// shared EAS environment puts in the bundle; the guards accept the push switch for the closed test only while this holds
+describe("closed-test push gate", () => {
+  const was = process.env.EXPO_PUBLIC_PUSH;
+  afterEach(() => { if (was === undefined) delete process.env.EXPO_PUBLIC_PUSH; else process.env.EXPO_PUBLIC_PUSH = was; });
+  it("EXPO_PUBLIC_PUSH=1 on the closedtest channel: off", () => {
+    process.env.EXPO_PUBLIC_PUSH = "1";
+    expect(pushOn("closedtest")).toBe(false);
+  });
+  it("EXPO_PUBLIC_PUSH=1 on the staging channel, or with no channel: on, as before", () => {
+    process.env.EXPO_PUBLIC_PUSH = "1";
+    expect(pushOn("staging")).toBe(true);
+    expect(pushOn(null)).toBe(true);
+  });
+  it("switch unset: off on every channel", () => {
+    delete process.env.EXPO_PUBLIC_PUSH;
+    for (const c of ["closedtest", "staging", null]) expect(pushOn(c)).toBe(false);
+  });
+});

@@ -56,7 +56,13 @@ await q("update push_devices set owner_since = now() - interval '1 hour', token_
 
 // ---- the stand-in Expo: records each message; fails per its mode
 const delivered = new Map();   // `${notice}|${token}` → count
+const lostFor = new Map();     // `${notice}|${token}` → how many times Expo accepted it and the answer was lost (#518)
 let mode = "mixed", requests = 0;
+// #518 rehearsal knob: the share of requests whose answer is lost after acceptance (default 0.02: the CI scenario, 0.06–0.08
+// of the roll). PUSH_VOLUME_LOST=0.3 makes double losses certain (the case seen in run 50507766364). CONTROL=dupnoloss
+// plants a duplicate delivery with no lost answer: the V2 checks must then fail.
+const LOST_SHARE = Number(process.env.PUSH_VOLUME_LOST ?? 0.02);
+let planted = process.env.CONTROL === "dupnoloss";
 const gone = new Set();        // tokens Expo says are not registered (from their first refusal on)
 const post = async (url, body) => {
   if (url === EXPO_RECEIPTS_URL) return { status: 200, json: { data: Object.fromEntries((body.ids ?? []).map((id) => [id, { status: "ok" }])) } };
@@ -67,15 +73,19 @@ const post = async (url, body) => {
   const roll = rnd();
   if (mode === "mixed" && roll < 0.04) return { status: 503, json: null };                 // an outage
   if (mode === "mixed" && roll < 0.06) throw new Error("socket hang up");                    // a network drop
-  const lost = mode === "mixed" && roll < 0.08;                                              // Expo accepted; the answer is lost
+  const lost = mode === "mixed" && roll < 0.06 + LOST_SHARE;                                 // Expo accepted; the answer is lost
   const tickets = list.map((m) => {
     if (m.title !== "MatchSlot") return { status: "ok", id: randomUUID() };                  // badge syncs and challenges
     if (gone.has(m.to) || (mode === "mixed" && rnd() < 0.02)) { gone.add(m.to); return { status: "error", message: "gone", details: { error: "DeviceNotRegistered" } }; }
     if (mode === "mixed" && rnd() < 0.03) return { status: "error", message: "slow down", details: { error: "MessageRateExceeded" } };
     const key = `${m.data?.id}|${m.to}`; delivered.set(key, (delivered.get(key) ?? 0) + 1);
+    if (planted && !lost) { planted = false; delivered.set(key, (delivered.get(key) ?? 0) + 1); console.log("CONTROL APPLIED: dupnoloss"); }
     return { status: "ok", id: randomUUID() };
   });
-  if (lost) throw new Error("answer lost after acceptance");
+  if (lost) {   // every message Expo accepted in this request loses its answer once: the sender cannot know it went out
+    for (const m of list) { const key = `${m.data?.id}|${m.to}`; if (m.title === "MatchSlot" && delivered.has(key)) lostFor.set(key, (lostFor.get(key) ?? 0) + 1); }
+    throw new Error("answer lost after acceptance");
+  }
   return { status: 200, json: { data: tickets } };
 };
 const run = () => runPushSender(sender, post, report, { budgetMs: 20000 });
@@ -138,8 +148,16 @@ ok("V2 skipped jobs only for a stated reason (a device disabled or switched, a p
 const sentRows = rows.filter((r) => r.status === "sent");
 const notDelivered = sentRows.filter((r) => !delivered.get(`${r.notice_id}|${r.token}`));
 ok("V1 every job recorded as sent reached Expo at least once", notDelivered.length === 0, `${notDelivered.length}`);
-const twice = [...delivered.entries()].filter(([, c]) => c > 1);
-ok("V2 duplicates only where Expo's answer was lost (at least once), never more than twice", twice.every(([, c]) => c <= 2), JSON.stringify(twice.slice(0, 3)));
+// #518 (19 Dec): "never more than twice" is not what the design promises. At-least-once delivery means one more delivery
+// for each answer that was lost after Expo accepted the message, and none otherwise. The draws are seeded but consumed
+// in an order that depends on batching, so a run can lose one message's answer twice (3 deliveries, correct). The exact
+// bound is checked instead, which is stricter where it matters: a duplicate WITHOUT a lost answer fails.
+const dupDeliveries = [...delivered.entries()].filter(([, c]) => c > 1);
+const noLoss = dupDeliveries.filter(([k]) => !(lostFor.get(k) > 0));
+const overBound = [...delivered.entries()].filter(([k, c]) => c > 1 + (lostFor.get(k) ?? 0));
+ok(`V2 duplicates only where Expo's answer was lost (${dupDeliveries.length} duplicated, ${[...lostFor.values()].filter((n) => n > 1).length} lost twice or more)`, noLoss.length === 0, JSON.stringify(noLoss.slice(0, 3)));
+ok("V2 at most one extra delivery per lost answer (deliveries <= 1 + lost answers, per message and device)", overBound.length === 0,
+   JSON.stringify(overBound.slice(0, 3).map(([k, c]) => [k, c, lostFor.get(k) ?? 0])));
 const failedRows = rows.filter((r) => r.status === "failed");
 const exhausted = failedRows.filter((r) => r.last_error !== "DeviceNotRegistered");
 const badFail = exhausted.filter((r) => r.attempts < 5);

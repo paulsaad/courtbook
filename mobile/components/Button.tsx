@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, type PressableProps } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, type PressableProps } from "react-native";
+import { PlainText as Text } from "./Text";
 import { color, font, radius, TOUCH, MAX_FONT_SCALE } from "../lib/theme";
 
 type Props = Omit<PressableProps, "children" | "style"> & {
@@ -49,7 +50,7 @@ const styles = StyleSheet.create({
   inactive: { opacity: 0.5 },
   disabled: { backgroundColor: color.track },
   pressed: { opacity: 0.85 },
-  text: { fontFamily: font.medium, fontSize: 16 },   // buttons: Inter Medium 500 (shared spec §2 Label)
+  text: { fontFamily: font.medium, fontSize: 16, textAlign: "center" },   // a label that wraps (Arabic, 384 pt) stays centred   // buttons: Inter Medium 500 (shared spec §2 Label)
   textOnPrimary: { color: color.onDark },
   textPlain: { color: color.ink },
   textDanger: { color: color.danger },

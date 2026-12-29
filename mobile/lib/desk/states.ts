@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import type { DeskBooking, DeskMark } from "./types";
 
 /**
@@ -39,4 +40,5 @@ export function bookingState(b: Pick<DeskBooking, "status" | "end_at">, mark: Pi
   return ended ? "ended" : "confirmed";
 }
 
-export const stateText = (k: BookingStateKey) => `${STATE_WORDS[k].mark} ${STATE_WORDS[k].word}`;
+/** WS7 (24 Dec): the word is translated on its own; "● Confirmed" as a whole matched no catalogue entry (calendar cards, day list). */
+export const stateText = (k: BookingStateKey) => `${STATE_WORDS[k].mark} ${tr(STATE_WORDS[k].word)}`;

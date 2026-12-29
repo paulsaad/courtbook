@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
@@ -60,12 +61,12 @@ function Courts() {
       <Outcome done={out} testID="courts-outcome" />
       <SectionTitle>Add a court</SectionTitle>
       <Group>
-        <Field label="Name" value={adding.name} onChangeText={(t) => setAdding({ ...adding, name: t })} maxLength={40} placeholder="Court 1" testID="court-new-name" />
+        <Field label="Name" value={adding.name} onChangeText={(t) => setAdding({ ...adding, name: t })} maxLength={40} placeholder={tr("Court 1")} testID="court-new-name" />
         <Text variant="label">Sport</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
           {sports.map((sp) => <Chip key={sp.code} role="radio" label={sp.name} selected={adding.sport === sp.code} onPress={() => setAdding({ ...adding, sport: sp.code })} testID={`court-new-sport-${sp.code}`} />)}
         </View>
-        <Field label="Surface (optional)" value={adding.surface} onChangeText={(t) => setAdding({ ...adding, surface: t })} maxLength={40} placeholder="Artificial grass, indoor" testID="court-new-surface" />
+        <Field label="Surface (optional)" value={adding.surface} onChangeText={(t) => setAdding({ ...adding, surface: t })} maxLength={40} placeholder={tr("Artificial grass, indoor")} testID="court-new-surface" />
         <Button label="Add court" busy={busy} disabled={!adding.name.trim()} testID="court-add"
           onPress={() => run(async () => { const r = await addCourt(client, club.club_id, { name: adding.name, sport: adding.sport, surface: adding.surface }); if (r.ok) setAdding({ ...adding, name: "", surface: "" }); return r; })} />
       </Group>

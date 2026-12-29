@@ -1,3 +1,4 @@
+import { tr, ltr } from "../lib/i18n";
 import { useState, type ReactNode } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
@@ -31,6 +32,7 @@ export function ClubInfoView({ query, onBook }: {
 }) {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const { width, fontScale } = useWindowDimensions();
+  const [aboutOpen, setAboutOpen] = useState(false);
   // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
   if (query.isPending && query.fetchStatus === "paused") return <Empty title="You're offline" body="Connect to the internet to see the club's details." />;
   if (query.isPending) return <Loading label="Loading club details" />;
@@ -58,7 +60,7 @@ export function ClubInfoView({ query, onBook }: {
   const fees = feeSummary(club.payment_mode, club.service_fee_usd);
   const cancelText = cancellationText(club.payment_mode, club.service_fee_usd, club.cancel_cutoff_hours);
   const cards = rateCards(rules, courts);
-  const place = [club.address, club.town?.name_en].filter(Boolean);
+  const place = placeParts(club.address, club.town?.name_en);   // 26 Dec UX: the town once, not "Main road, Batroun · Batroun"
 
   const openMaps = () => { if (maps) { haptic.select(); void Linking.openURL(maps); } };
 
@@ -95,13 +97,25 @@ export function ClubInfoView({ query, onBook }: {
             <Text style={styles.btnPrimaryText} numberOfLines={2}>See free times</Text>
           </Pressable>
           {maps && (
-            <Pressable accessibilityRole="link" accessibilityHint="Opens the map" onPress={openMaps} style={({ pressed }) => [styles.btn, styles.btnSecondary, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="link" accessibilityHint={tr("Opens the map")} onPress={openMaps} style={({ pressed }) => [styles.btn, styles.btnSecondary, pressed && styles.pressed]}>
               <Icon name="pin" size={18} color={color.ink} />
               <Text style={styles.btnSecondaryText} numberOfLines={2}>Directions</Text>
             </Pressable>
           )}
         </View>
       </View>
+
+      {/* Paul 26 Dec (A2): the club's own photos right under its name (none are invented; no placeholder gallery) */}
+      {photos.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.gallery} accessibilityLabel={tr("Photos")}>
+          {photos.map((ph) => (
+            <View key={ph.key} style={styles.photo}>
+              <Image source={{ uri: ph.uri }} style={styles.photoImg} contentFit="cover" transition={fade(200)} accessibilityLabel={ph.label} />
+              {ph.caption && <Text variant="caption" numberOfLines={1} style={styles.photoCaption}>{ph.caption}</Text>}
+            </View>
+          ))}
+        </ScrollView>
+      )}
 
       {/* Quick stats: the three numbers players ask about first. */}
       <View style={[styles.stats, stackStats && styles.statsStacked]}>
@@ -112,17 +126,8 @@ export function ClubInfoView({ query, onBook }: {
         <Stat value={`${club.cancel_cutoff_hours} h before`} label={cancelText.stat} stacked={stackStats} />
       </View>
 
-      {photos.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.gallery} accessibilityLabel="Photos">
-          {photos.map((ph) => (
-            <View key={ph.key} style={styles.photo}>
-              <Image source={{ uri: ph.uri }} style={styles.photoImg} contentFit="cover" transition={fade(200)} accessibilityLabel={ph.label} />
-              {ph.caption && <Text variant="caption" numberOfLines={1} style={styles.photoCaption}>{ph.caption}</Text>}
-            </View>
-          ))}
-        </ScrollView>
-      )}
-
+      {/* Paul 26 Dec (A2): what a player needs in order — prices, courts, facilities, getting there, the rules; then the
+          story and contact */}
       <Section title="Hourly rates">
         <Text style={styles.ratesNote}>{ratesNote(club.is_demo)}</Text>
         {cards.length === 0 ? (
@@ -144,46 +149,22 @@ export function ClubInfoView({ query, onBook }: {
           </View>
         )}
       </Section>
-
-      {info.contact && (
-        <Section title="Contact the club">
-          <View style={styles.card}>
-            {info.contact.contact_phone && (
-              <Pressable accessibilityRole="link" accessibilityLabel={`Call ${info.contact.contact_phone}`} testID="club-call"
-                         onPress={() => void Linking.openURL(`tel:${info.contact!.contact_phone!.replace(/[^0-9+]/g, "")}`)}>
-                <Text style={styles.body}>{info.contact.contact_phone}</Text>
-              </Pressable>
-            )}
-            {info.contact.contact_email && (
-              <Pressable accessibilityRole="link" accessibilityLabel={`Email ${info.contact.contact_email}`} testID="club-email"
-                         onPress={() => void Linking.openURL(`mailto:${info.contact!.contact_email}`)}>
-                <Text style={[styles.body, info.contact.contact_phone ? { marginTop: space.sm } : null]}>{info.contact.contact_email}</Text>
-              </Pressable>
-            )}
-          </View>
-        </Section>
-      )}
-
-      {(place.length > 0 || club.arrival_notes) && (
-        <Section title="Location">
-          <View style={styles.card}>
-            {place.length > 0 && (
-              <View style={styles.locationRow}>
-                <View style={styles.locationIcon}><Icon name="pin" size={18} color={color.cedarDeep} strokeWidth={2} /></View>
-                <Text style={styles.locationText}>{place.join(", ")}</Text>
+      {courts.length > 0 && (
+        <Section title="Courts & surfaces" aside={`${courts.length} ${courts.length === 1 ? "court" : "courts"}`}>
+          <View style={[styles.card, styles.courtsCard]}>
+            {courts.map((c, i) => (
+              // A14: the sport in the reader's language; the surface exactly as the club wrote it
+              <View key={c.id} style={styles.courtRow} accessible accessibilityLabel={`${c.name}, ${courtDetail(c, (code) => tr(sportLabel(code)))}`}>
+                <View style={styles.courtMark}><SportMark sport={c.sport} size={22} /></View>
+                <View style={[styles.courtText, i > 0 && styles.courtDivider]}>
+                  <Text style={styles.courtName}>{c.name}</Text>
+                  <Text noTranslate style={styles.courtDetail}>{courtDetail(c, (code) => tr(sportLabel(code)))}</Text>
+                </View>
               </View>
-            )}
-            {club.arrival_notes && <Text style={[styles.body, place.length > 0 && { marginTop: space.md }]}>{club.arrival_notes}</Text>}
+            ))}
           </View>
         </Section>
       )}
-
-      {club.description && (
-        <Section title="About">
-          <View style={styles.card}><Text style={styles.body}>{club.description}</Text></View>
-        </Section>
-      )}
-
       {(has.length > 0 || notAvailable) && (
         <Section title="Facilities">
           <View style={styles.card}>
@@ -205,23 +186,12 @@ export function ClubInfoView({ query, onBook }: {
           </View>
         </Section>
       )}
-
-      {courts.length > 0 && (
-        <Section title="Courts & surfaces" aside={`${courts.length} ${courts.length === 1 ? "court" : "courts"}`}>
-          <View style={[styles.card, styles.courtsCard]}>
-            {courts.map((c, i) => (
-              <View key={c.id} style={styles.courtRow} accessible accessibilityLabel={`${c.name}, ${courtDetail(c, sportLabel)}`}>
-                <View style={styles.courtMark}><SportMark sport={c.sport} size={22} /></View>
-                <View style={[styles.courtText, i > 0 && styles.courtDivider]}>
-                  <Text style={styles.courtName}>{c.name}</Text>
-                  <Text style={styles.courtDetail}>{courtDetail(c, sportLabel)}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
+      {/* Paul 26 Dec (A2): the address is shown once, in the header beside Directions; here only how to get there, under the agreed 'Location' heading (layout check) */}
+      {club.arrival_notes && (
+        <Section title="Location">
+          <View style={styles.card}><Text style={styles.body}>{club.arrival_notes}</Text></View>
         </Section>
       )}
-
       <Section title="Booking rules">
         <View style={[styles.card, styles.rulesCard]} key={`${width}-${fontScale}`}>
           <Rule stacked={stackRules} label="Book ahead" value={`Up to ${club.booking_window_days} days`} />
@@ -231,6 +201,44 @@ export function ClubInfoView({ query, onBook }: {
           {fees.payment && <Rule stacked={stackRules} strong label="Payment" value={fees.payment} />}
         </View>
       </Section>
+      {club.description && (
+        <Section title="About">
+          <View style={styles.card}>
+            <Text noTranslate style={styles.body} numberOfLines={aboutOpen || club.description.length <= ABOUT_SHORT ? undefined : 4} testID="club-about">{club.description}</Text>
+            {club.description.length > ABOUT_SHORT && (
+              <Pressable accessibilityRole="button" onPress={() => setAboutOpen((v) => !v)} hitSlop={8} style={{ marginTop: space.sm, minHeight: 44, justifyContent: "center" }} testID="club-about-more">
+                <Text style={styles.more}>{aboutOpen ? "Show less" : "Read more"}</Text>
+              </Pressable>
+            )}
+          </View>
+        </Section>
+      )}
+      {info.contact && (
+        <Section title="Contact the club">
+          <View style={styles.card}>
+            {info.contact.contact_phone && (
+              <Pressable accessibilityRole="link" accessibilityLabel={`Call ${info.contact.contact_phone}`} testID="club-call"
+                         onPress={() => void Linking.openURL(`tel:${info.contact!.contact_phone!.replace(/[^0-9+]/g, "")}`)}>
+                <Text style={styles.body}>{ltr(info.contact.contact_phone)}</Text>
+              </Pressable>
+            )}
+            {info.contact.contact_email && (
+              <Pressable accessibilityRole="link" accessibilityLabel={`Email ${ltr(info.contact.contact_email)}`} testID="club-email"
+                         onPress={() => void Linking.openURL(`mailto:${info.contact!.contact_email}`)}>
+                <Text style={[styles.body, info.contact.contact_phone ? { marginTop: space.sm } : null]}>{ltr(info.contact.contact_email)}</Text>
+              </Pressable>
+            )}
+          </View>
+        </Section>
+      )}
+
+
+
+
+
+
+
+
     </View>
   );
 }
@@ -252,6 +260,9 @@ function Stat({ value, label, stacked, wide = false }: { value: string; label: s
     </View>
   );
 }
+
+/** A longer "About" shows four lines, then Read more. */
+const ABOUT_SHORT = 220;
 
 function Section({ title, aside, children }: { title: string; aside?: string; children: ReactNode }) {
   return (
@@ -291,6 +302,7 @@ function Rule({ label, value, stacked, strong = false }: { label: string; value:
 const HAIRLINE = 1;
 
 const styles = StyleSheet.create({
+  more: { fontFamily: font.semibold, fontSize: 15, color: color.cedar },
   wrap: { paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.xl },
 
   // Hero (§4B)
@@ -377,3 +389,12 @@ const styles = StyleSheet.create({
   ruleValueSide: { flex: 1, textAlign: "right" },
   ruleValueStrong: { fontFamily: font.semibold },
 });
+
+/** The club's address and town, without repeating the town when the address already names it (any case, whole word). */
+export function placeParts(address: string | null | undefined, town: string | null | undefined): string[] {
+  const a = address?.trim() || null, t = town?.trim() || null;
+  if (!a) return t ? [t] : [];
+  if (!t) return [a];
+  const esc = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}])${esc}($|[^\\p{L}])`, "iu").test(a) ? [a] : [a, t];
+}

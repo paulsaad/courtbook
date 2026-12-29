@@ -5,7 +5,8 @@
  * Synthetic IDs only. No network, no mutation: a tap navigates as a real tap does.
  */
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { PlainText as Text } from "./Text";
 import { router } from "expo-router";
 import { Button } from "./Button";
 import { diagnosticsState, injectReceived, injectTap, type Inject } from "../lib/push/diagnostics";

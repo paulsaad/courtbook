@@ -1,3 +1,4 @@
+import { ltr, trList } from "../../lib/i18n";
 import { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -54,7 +55,7 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
         <Text style={s.muted}>{statusBody(a)}</Text>
       </View>
       {a.decision_reason ? (
-        <View style={s.note} testID="app-review-note"><Text variant="strong">Message from MatchSlot</Text><Text>{a.decision_reason}</Text></View>
+        <View style={s.note} testID="app-review-note"><Text variant="strong">Message from MatchSlot</Text><Text noTranslate>{a.decision_reason}</Text></View>
       ) : null}
       {a.verification_method === "official_page_code" && a.verification_code && (a.editable || a.status === "submitted") ? (
         <View style={s.note} testID="app-code"><Text variant="strong">{`Your code: ${a.verification_code}`}</Text>
@@ -68,12 +69,12 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
         <Item k="Town" v={a.town_name} optional={!!a.address || a.kind === "claim"} />
         <Item k="Address" v={a.address} optional={!!a.town_id || a.kind === "claim"} />
         <Item k="Map point" v={a.lat != null ? `${a.lat}, ${a.lng}` : null} optional />
-        <Item k="Club phone" v={a.phone} optional={a.kind === "claim"} />
-        <Item k="E-mail" v={a.email} optional />
-        <Item k="Website" v={a.website} optional />
+        <Item k="Club phone" v={ltr(a.phone)} optional={a.kind === "claim"} />
+        <Item k="E-mail" v={ltr(a.email)} optional />
+        <Item k="Website" v={ltr(a.website)} optional />
         <Item k="Social page" v={a.social} optional />
         <Item k="Your name" v={a.applicant_name} />
-        <Item k="Your phone" v={a.applicant_phone} />
+        <Item k="Your phone" v={ltr(a.applicant_phone)} />
         <Item k="Your role" v={a.relationship ? RELATIONSHIP_TEXT[a.relationship] : null} />
         <Item k="How to confirm" v={a.verification_method ? METHOD_TEXT[a.verification_method].label : null} optional />
         <Item k="Details" v={a.evidence} optional />
@@ -82,7 +83,7 @@ function Details({ userId, a }: { userId: string; a: ClubApplication }) {
 
       {canSubmit && a.missing.length ? (
         <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} testID="app-missing">
-          Still needed: {a.missing.map((x) => MISSING_TEXT[x]).join(", ")}.
+          Still needed: {trList(a.missing.map((x) => MISSING_TEXT[x]), ", ")}.
         </AlertText>
       ) : null}
       {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} accessibilityRole="alert">{problem}</AlertText> : null}

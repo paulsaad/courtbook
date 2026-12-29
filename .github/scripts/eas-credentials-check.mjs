@@ -7,11 +7,13 @@
 // credentials that are valid now: an APP_STORE build credential whose certificate and provisioning profile have not
 // expired and whose profile Apple marks ACTIVE. Ad hoc or development credentials (the test-phone
 // builds) do not count. Missing, expired or the wrong kind: refused here, before a build is spent.
-// Usage: node eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging]
+// Usage: node eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging|closedtest]
+// (closedtest: the live package on the staging database; Android is signed with the live app's upload key, one signing line
+// on Play; iOS (18 Dec, TestFlight) with the live app's App Store credentials, like pilot)
 const [bundleId, platform, appName = ""] = process.argv.slice(2);
 const token = process.env.EXPO_TOKEN;
-if (!bundleId || !["android", "ios"].includes(platform) || !["", "live", "pilot", "staging"].includes(appName) || !token) {
-  console.error("usage: eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging] (EXPO_TOKEN set)");
+if (!bundleId || !["android", "ios"].includes(platform) || !["", "live", "pilot", "staging", "closedtest"].includes(appName) || !token) {
+  console.error("usage: eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging|closedtest] (EXPO_TOKEN set)");
   process.exit(2);
 }
 
@@ -19,7 +21,7 @@ const query = `query($fullName: String!, $appId: String!) {
   app { byFullName(fullName: $fullName) {
     androidAppCredentials(filter: { applicationIdentifier: $appId }) {
       applicationIdentifier
-      androidAppBuildCredentialsList { name isDefault androidKeystore { type keyAlias createdAt } }
+      androidAppBuildCredentialsList { name isDefault androidKeystore { type keyAlias createdAt sha256CertificateFingerprint } }
     }
     iosAppCredentials {
       appleAppIdentifier { bundleIdentifier }
@@ -47,10 +49,12 @@ if (body.errors) {
 }
 const app = body.data.app.byFullName;
 
-const android = (app.androidAppCredentials ?? [])
+// 24 Dec (Aux's review): every set, INCLUDING one with no keystore yet, decides which set EAS would use; a set with no
+// keystore is never silently skipped (EAS could then create a new key for it).
+const androidAll = (app.androidAppCredentials ?? [])
   .filter((c) => c.applicationIdentifier === bundleId)
-  .flatMap((c) => c.androidAppBuildCredentialsList)
-  .filter((b) => b.androidKeystore);
+  .flatMap((c) => c.androidAppBuildCredentialsList ?? []);
+const android = androidAll.filter((b) => b.androidKeystore);
 // 11 Dec review: every credential set for the bundle, INCLUDING incomplete ones. eas-cli picks
 // iosAppCredentials[0].iosAppBuildCredentialsList[0] for the distribution type (IosAppBuildCredentialsQuery,
 // eas-cli 28.2.0); dropping incomplete sets first could hide the very set EAS would take.
@@ -71,11 +75,42 @@ if ((platform === "android" ? android : iosAll).length === 0) {
   process.exit(1);
 }
 
+// WS9 (24 Dec): the live package (live, pilot, closedtest) is signed with ONE upload key, the one Play knows: Paul
+// confirmed its certificate on 22 Dec (expo.dev "Build Credentials GxONz1HLpq", SHA-256 B6:20:…:DA:ED; c6 review). EAS
+// signs with the package's default Android build credentials (with a single set, that one); their certificate
+// fingerprint is public, not a secret. Any other key, an ambiguous choice, or no fingerprint: refused before a build is
+// spent, because Play would reject the upload (or, worse, a new key would have to be registered). The staging package
+// must never be signed with the live key.
+const LIVE_UPLOAD_SHA256 = "B6207E4832B5279284C41B7FF410CFA01ADDAF49D048A1DBE0B48A66963BDAED";
+const fp = (s) => (typeof s === "string" ? s.replace(/[^0-9a-f]/gi, "").toUpperCase() : "");
+if (platform === "android" && appName) {
+  const defaults = androidAll.filter((b) => b.isDefault);
+  const used = defaults.length === 1 ? defaults[0] : defaults.length === 0 && androidAll.length === 1 ? androidAll[0] : null;
+  if (!used) {
+    console.log(`::error::${androidAll.length} Android credential sets for ${bundleId} and ${defaults.length} marked default: which key EAS would sign with is ambiguous. Keep one default (expo.dev → the app → Credentials). Nothing was built.`);
+    process.exit(1);
+  }
+  if (!used.androidKeystore) {
+    console.log(`::error::The Android credential set EAS would use for ${bundleId}${used.name ? ` ("${used.name}")` : ""} has no keystore. EAS could create a new key, which Play would refuse. Nothing was built.`);
+    process.exit(1);
+  }
+  const got = fp(used.androidKeystore?.sha256CertificateFingerprint);
+  if (["live", "pilot", "closedtest"].includes(appName) && got !== LIVE_UPLOAD_SHA256) {
+    console.log(`::error::The Android key EAS would sign ${bundleId} with has certificate SHA-256 ${got || "unknown"}, not the Play upload key B6:20:…:DA:ED. Play would refuse this build. Nothing was built.`);
+    process.exit(1);
+  }
+  if (appName === "staging" && got === LIVE_UPLOAD_SHA256) {
+    console.log(`::error::The staging package ${bundleId} would be signed with the LIVE upload key. Nothing was built.`);
+    process.exit(1);
+  }
+  console.log(`Android ${appName}: signing certificate ${got.slice(0, 4)}…${got.slice(-4)}${["live", "pilot", "closedtest"].includes(appName) ? " = the Play upload key" : ""}.`);
+}
+
 // Expo reports a provisioning profile's status in lower case ("active", seen in run #25, 15 Dec); the check accepts
 // that value in either case and nothing else (expired, invalid, empty, padded or missing: refused).
 const profileActive = (status) => typeof status === "string" && status.toLowerCase() === "active";
 
-if (platform === "ios" && appName === "pilot") {
+if (platform === "ios" && (appName === "pilot" || appName === "closedtest")) {
   const now = Date.now();
   const valid = (d) => typeof d === "string" && Number.isFinite(Date.parse(d)) && Date.parse(d) > now;
   const appStore = ios.filter((b) => b.iosDistributionType === "APP_STORE");
@@ -85,10 +120,10 @@ if (platform === "ios" && appName === "pilot") {
     const why = appStore.length === 0
       ? `none of type APP_STORE (found: ${[...new Set(ios.map((b) => b.iosDistributionType))].join(", ")})`
       : "the APP_STORE certificate or provisioning profile has expired or is not active";
-    console.log(`::error::The iOS pilot (App Store / TestFlight) build needs valid App Store distribution credentials in EAS for ${bundleId}: ${why}. Nothing was built.`);
+    console.log(`::error::The iOS ${appName} (App Store / TestFlight) build needs valid App Store distribution credentials in EAS for ${bundleId}: ${why}. Nothing was built.`);
     process.exit(1);
   }
-  console.log(`iOS pilot: App Store distribution credentials valid (${usable.length}).`);
+  console.log(`iOS ${appName}: App Store distribution credentials valid (${usable.length}).`);
 }
 
 // WS2 (10 Dec, after #22): the profile EAS will sign with must already carry what the app needs. Applies to the named
@@ -96,10 +131,10 @@ if (platform === "ios" && appName === "pilot") {
 // written by the workflow to IOS_REQUIRED_ENTITLEMENTS_FILE. Missing file → refused (never "no requirement").
 if (platform === "ios" && appName) {
   const TEAM = "28GH75WDR6";
-  const BUNDLES = { live: "app.matchslot.mobile", pilot: "app.matchslot.mobile", staging: "app.matchslot.mobile.staging" };
+  const BUNDLES = { live: "app.matchslot.mobile", pilot: "app.matchslot.mobile", closedtest: "app.matchslot.mobile", staging: "app.matchslot.mobile.staging" };
   // The distribution EAS will sign for comes from the profile in eas.json (internal → AD_HOC, store/absent → APP_STORE),
   // not from this script's idea of the app (review 10 Dec: check the profile EAS will actually use).
-  const PROFILE_OF = { live: "preview", pilot: "pilot", staging: "staging" };
+  const PROFILE_OF = { live: "preview", pilot: "pilot", closedtest: "closedtest", staging: "staging" };
   let distribution;
   try {
     const eas = JSON.parse(readFileSync(new URL("../../mobile/eas.json", import.meta.url), "utf8"));

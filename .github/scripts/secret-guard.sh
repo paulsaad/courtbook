@@ -27,6 +27,10 @@ set -euo pipefail
 mode="${1:?usage: secret-guard.sh eas-target|eas-in-job|placement|live-placement}"
 fail() { echo "::error::$*"; exit 1; }
 branch="${REF:-}"; branch="${branch#refs/heads/}"
+# Proposal (Aux, 19 Dec; Paul's decision): the closed-test app (live package, STAGING database, channel closedtest) may
+# also build from this ONE branch, created by Paul from the qualified closed-test candidate. Live and pilot stay main only.
+CLOSEDTEST_REF=refs/heads/release/closedtest
+allowed_ref() { [ "${REF:-}" = refs/heads/main ] || { [ "$1" = closedtest ] && [ "${REF:-}" = "$CLOSEDTEST_REF" ]; }; }
 
 repo_level() {
   local found="" name
@@ -42,10 +46,11 @@ case "$mode" in
     case "${APP:-}" in
       live|pilot) env_name=eas-live ;;
       staging)    env_name=eas ;;
-      *) fail "app must be live, pilot or staging. Nothing done." ;;
+      closedtest) env_name=eas ;;   # the staging database's settings; the live PACKAGE, so main only (below)
+      *) fail "app must be live, pilot, staging or closedtest. Nothing done." ;;
     esac
-    if [ "$APP" != staging ] && [ "${REF:-}" != refs/heads/main ]; then
-      fail "The ${APP} app (CourtBook, live database) is built or updated only from main. This run is from '${branch}'. Nothing done."
+    if [ "$APP" != staging ] && ! allowed_ref "$APP"; then
+      fail "The ${APP} app (CourtBook, live database) is built or updated only from main$([ "$APP" = closedtest ] && echo " or release/closedtest"). This run is from '${branch}'. Nothing done."
     fi
     repo_level
     echo "App ${APP} from ${branch} → environment ${env_name}."
@@ -54,6 +59,7 @@ case "$mode" in
         case "$APP" in
           live)  what='CourtBook, channel preview, live database' ;;
           pilot) what='CourtBook for Google Play closed testing, channel pilot, live database' ;;
+          closedtest) what='MatchSlot closed test: live package, channel closedtest, STAGING database (Play closed testing only, never production)' ;;
           *)     what='CourtBook Staging, channel staging, staging database' ;;
         esac
         echo "- App: **${APP}** (${what})"
@@ -66,12 +72,13 @@ case "$mode" in
       live)    want_target=eas-live; want_channel=preview; want_eas=preview ;;
       pilot)   want_target=eas-live; want_channel=pilot;   want_eas=production ;;
       staging) want_target=eas;      want_channel=staging; want_eas=development ;;
-      *) fail "app must be live, pilot or staging. Nothing done." ;;
+      closedtest) want_target=eas;   want_channel=closedtest; want_eas=development ;;
+      *) fail "app must be live, pilot, staging or closedtest. Nothing done." ;;
     esac
     [ "${TARGET_ENV:-}" = "$want_target" ] || fail "The ${APP} app must run in environment ${want_target}, not '${TARGET_ENV:-}'. Nothing done."
     [ "${CHANNEL:-}" = "$want_channel" ]   || fail "The ${APP} app's channel must be ${want_channel}, not '${CHANNEL:-}'. Nothing done."
     [ "${EAS_ENV:-}" = "$want_eas" ]       || fail "The ${APP} app's EAS environment must be ${want_eas}, not '${EAS_ENV:-}'. Nothing done."
-    if [ "$CHANNEL" != staging ] && [ "${REF:-}" != refs/heads/main ]; then
+    if [ "$CHANNEL" != staging ] && ! allowed_ref "$CHANNEL"; then
       fail "Channel ${CHANNEL} (the live app, live database) only from main. This run is from '${branch}'. Nothing done."
     fi
     echo "Target confirmed: app ${APP}, environment ${TARGET_ENV}, channel ${CHANNEL}, EAS environment ${EAS_ENV}, branch ${branch}."

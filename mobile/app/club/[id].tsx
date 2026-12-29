@@ -1,3 +1,4 @@
+import { DISPLAY_LOCALE, tr, trParts } from "../../lib/i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
@@ -22,13 +23,15 @@ import { animate } from "../../lib/motion";
 import { PendingReservationBanner } from "../../components/PendingReservation";
 import { clubsFromSlots, durationLabel, durationOptions, partOfDay, sameInstant, tilesFor } from "../../lib/courts";
 import { BEIRUT, clubSlotsSearch, money, tilePriceLabel, useActiveHold, useClubDaySlots, useClubPayment, useQuote, useTilePrices } from "../../lib/queries";
+import { deviceTimeZone, zoneNote } from "../../lib/timeLabels";
 import { FEE_PAYMENTS_ON } from "../../lib/payments";
 import { BOOKING_UNAVAILABLE, fetchQuote, matchesShown, priceChangeText, sameQuote, type Quote } from "../../lib/quote";
 import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/paymentState";
 import { afterReserve, reservableInApp } from "../../lib/feePayment";
 import { useSession } from "../../lib/session";
 import { MESSAGES, useReservation, type Selection } from "../../lib/reservation";
-import { feeOnlineNote, joinParts, timeRange, unit } from "../../lib/panelText";
+import { joinParts, timeRange, unit } from "../../lib/panelText";
+import { panelTerms } from "../../lib/bookingTerms";
 import { ONLINE_PAYMENT_UNAVAILABLE } from "../../lib/reserveButton";
 import { reserveButton } from "../../lib/reserveButton";
 import { useOnline } from "../../lib/online";
@@ -179,11 +182,21 @@ export default function Club() {
   useEffect(() => { res.clearProblem(); setDetailsProblem(null); }, [selKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What the panel shows: the frozen selection while one is out, otherwise the live one.
+  // Main M7a (27 Dec): opened without a sport at a club with several, the summary shows the chosen court's own sport
+  // (club_day_slots court_sport); a one-sport club keeps the line short
+  const summarySport = sport ?? ((club?.sports.length ?? 0) > 1 ? court?.sport ?? null : null);
   const shown =
     res.pending ??
     (tile && court && dur && club
       ? { date, start: tile.start, minutes: dur, courtId: court.id, courtName: court.name, price: livePrice ?? null }
       : null);
+
+  // 20 Dec (REVIEW-094 D9): a refusal such as slot_taken means the free times on screen are out of date. Re-read them
+  // at once, so the taken time disappears (the selection effect above then says it is no longer free) instead of
+  // staying tappable until the next pull or refresh.
+  useEffect(() => {
+    if (res.refused) void queryClient.invalidateQueries({ queryKey: ["day-slots"] });
+  }, [res.refused, queryClient]);
 
   const scroller = useRef<ScrollViewInstance | null>(null);
   // F6: the panel's details scroll at the largest text. A message about the reservation (offline,
@@ -366,6 +379,12 @@ export default function Club() {
   reserveDisabled.current = reserveBtn.disabled;
   const groups = groupTiles(tiles, club?.timezone ?? BEIRUT);
   const tz = club?.timezone ?? res.pending?.timezone ?? BEIRUT;
+  // Main M7 (26-27 Dec): the whole agreement before Reserve (club, fee line, total, deadline as a date, refund rule)
+  const terms = shown ? panelTerms({
+    price: shown.price, fee, feeClub, atDesk, cutoffHours: cutoff, start: shown.start, timezone: tz,
+    holdMinutes: clubPay.data?.holdMinutes, now: Date.now(),
+  }) : null;
+  const zone = zoneNote(tz, deviceTimeZone(), Date.now());
 
   return (
     <View style={styles.page}>
@@ -408,6 +427,7 @@ export default function Club() {
             </Text>
           )}
           {isDemo && <Text style={styles.demo}>Demo club, not a real venue</Text>}
+          {zone && <Text variant="caption" testID="zone-note">{zone}</Text>}
         </View>
         <View style={styles.pickers}>
           <DateStrip days={days} selected={date} disabled={locked} more windowNote={`Book up to ${windowDays} days ahead`} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setCourtId(null); setNotice(null); }} />
@@ -504,21 +524,41 @@ export default function Club() {
             {!locked && freeCourts.length === 1 && <Text variant="caption">The only court free at this time.</Text>}
             <View testID="booking-summary" style={stackSummary ? styles.summaryStacked : styles.summaryRow}>
               <View style={{ flexShrink: 1 }}>
-                <Text variant="strong">{unit(shortDate(shown.date))}{"\u00A0· "}{timeRange(hhmm(shown.start, tz), hhmm(new Date(Date.parse(shown.start) + shown.minutes * 60_000), tz))}</Text>
-                <Text variant="secondary">{joinParts([sport ? sportLabel(sport) : null, shown.courtName, durationLabel(shown.minutes)].filter((x): x is string => !!x))}</Text>
+                <Text variant="secondary" testID="summary-club" numberOfLines={2} rtlBase>{name}</Text>
+                <Text variant="strong" testID="summary-when" rtlBase>{unit(shortDate(shown.date))}{"\u00A0· "}{timeRange(hhmm(shown.start, tz), hhmm(new Date(Date.parse(shown.start) + shown.minutes * 60_000), tz))}</Text>
+                <Text variant="secondary" testID="summary-court" rtlBase>{joinParts([summarySport ? sportLabel(summarySport) : null, shown.courtName, durationLabel(shown.minutes)].filter((x): x is string => !!x))}</Text>
               </View>
               <View style={{ alignItems: stackSummary ? "flex-start" : "flex-end" }}>
-                {shown.price !== null && !(shown.price > 0) && (atDesk || feeClub) ? (
-                  // paid at the club, a quoted 0 is a price the club has not set: never "$0" (website #235, Aux #199)
-                  <Text style={styles.total} testID="price-set-by-club">Set by the club</Text>
-                ) : shown.price !== null ? (
-                  <Text style={styles.total} accessibilityLabel={`Total ${shown.price} dollars`}>{money(shown.price)}</Text>
-                ) : quote.isError ? (
-                  <Text variant="caption" style={{ color: color.danger }}>Price unavailable</Text>
+                {terms ? (
+                  terms.total !== null ? (
+                    <>
+                      <Text style={styles.total} testID="summary-total" accessibilityLabel={`Total ${terms.total} dollars`}>{money(terms.total)}</Text>
+                      <Text variant="caption">total</Text>
+                    </>
+                  ) : shown.price !== null ? (
+                    // paid at the club, a quoted 0 is a price the club has not set: never "$0" (website #235, Aux #199)
+                    <>
+                      {/* words, not an amount: drawn at body size so the date and court keep their width */}
+                      <Text variant="strong" testID="price-set-by-club">Set by the club</Text>
+                      <Text variant="caption">pay at the club</Text>
+                    </>
+                  ) : quote.isError ? (
+                    <Text variant="caption" style={{ color: color.danger }}>Price unavailable</Text>
+                  ) : (
+                    <Text variant="caption">Getting price…</Text>
+                  )
                 ) : (
-                  <Text variant="caption">Getting price…</Text>
+                  <>
+                    {shown.price !== null ? (
+                      <Text style={styles.total} accessibilityLabel={`Court price ${shown.price} dollars`}>{money(shown.price)}</Text>
+                    ) : quote.isError ? (
+                      <Text variant="caption" style={{ color: color.danger }}>Price unavailable</Text>
+                    ) : (
+                      <Text variant="caption">Getting price…</Text>
+                    )}
+                    <Text variant="caption">court price</Text>
+                  </>
                 )}
-                <Text variant="caption">{atDesk || feeClub ? "pay at the club" : "court price"}</Text>
               </View>
             </View>
             {res.damaged ? <DamagedCheck res={res} /> : res.problem ? (
@@ -530,13 +570,14 @@ export default function Club() {
               </View>
             ) : detailsProblem ? (
               <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite" testID="details-problem">{detailsProblem}</Text>
-            ) : atDesk || (feeClub && fee === 0) ? (
-              // shared spec §6 (A+, the website's footnote): the active contract in one line
-              <Text variant="caption" testID="pay-at-club-note">{atDesk
-                ? ["Confirmed straight away", "nothing is paid through the app", ...(cutoff !== null ? [`free cancellation until ${cutoff} h before`] : [])].join(" · ")
-                : `Nothing is charged in the app.${cutoff !== null ? ` Free cancellation up to ${cutoff} h before.` : ""}`}</Text>
-            ) : feeClub ? (
-              <Text variant="caption">{feeOnlineNote(money(fee), clubPay.data?.holdMinutes)}</Text>
+            ) : terms ? (
+              // Main M7: what is paid where, the deadline as a date, and the refund rule, in every mode this build books in
+              <View style={{ gap: 4 }} testID="booking-terms">
+                {shown.price !== null && <Text variant="caption" testID="terms-price" rtlBase>{trParts(terms.parts)}</Text>}
+                {terms.deadline && <Text variant="caption" testID="terms-deadline" rtlBase>{terms.deadline}</Text>}
+                {terms.late && <Text variant="caption" testID="terms-late" rtlBase>{terms.late}</Text>}
+                <Text variant="caption" testID={atDesk || fee === 0 ? "pay-at-club-note" : "terms-refund"}>{terms.refund.map((x) => tr(x)).join(" ")}</Text>
+              </View>
             ) : mode.isSuccess ? (
               <Text variant="caption" testID="online-payment-unavailable">{ONLINE_PAYMENT_UNAVAILABLE}</Text>
             ) : null}
@@ -584,7 +625,7 @@ export function DamagedCheck({ res }: { res: ReturnType<typeof useReservation> }
           <Text variant="caption">{upcoming.length === 0 ? "MatchSlot shows no upcoming booking for you." : `MatchSlot shows ${upcoming.length} upcoming booking${upcoming.length === 1 ? "" : "s"}:`}</Text>
           {/* every upcoming booking is listed (none hidden) before the player can confirm they reviewed them */}
           {[...upcoming].sort((a, b) => a.start_at.localeCompare(b.start_at)).map((b) => (
-            <Text key={b.id} variant="caption" testID="reservation-damaged-row">{b.club_name} · {new Date(b.start_at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</Text>
+            <Text key={b.id} variant="caption" testID="reservation-damaged-row">{b.club_name} · {new Date(b.start_at).toLocaleString(DISPLAY_LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</Text>
           ))}
           <Button label="I've reviewed my bookings" variant="secondary" busy={busy} onPress={() => void confirm()} testID="reservation-damaged-ack" />
         </View>

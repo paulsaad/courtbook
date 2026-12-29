@@ -25,6 +25,7 @@ const KEY: Record<string, string> = {
   "Identifiers → User ID": "UserID",
   "Identifiers → Device ID": "DeviceID",
   "Purchases → Purchase History": "PurchaseHistory",
+  "Financial Info → Payment Info": "PaymentInfo",
   "Diagnostics → Crash Data": "CrashData",
   "Other Data → Other Data Types": "OtherDataTypes",
   "Location → Coarse Location": "CoarseLocation",
@@ -52,7 +53,7 @@ const declared = new Map<string, boolean>(
 
 it("declares exactly the data types §2 says are collected, with the same 'linked to the user'", () => {
   const want = section2();
-  expect(want.size).toBe(13);   // 13 since B3 (2 Dec): Photos or Videos, for the optional profile picture
+  expect(want.size).toBe(14);   // 19 Dec: Payment Info (recorded form of payment); 18 Dec: Photos or Videos back
   expect(Object.fromEntries(declared)).toEqual(Object.fromEntries(want));
 });
 
@@ -62,9 +63,9 @@ it("game chat is Emails or Text Messages; notes and reports stay Other User Cont
   expect(doc).toMatch(/User Content → Emails or Text Messages \| Yes \| Yes \| App Functionality \| game chat/);
 });
 
-it("Device ID: collected, NOT linked for the push-OFF 0.8.0 binary (expo-updates client ID, Sentry installation ID; decision P-PRIV, Main #374 §2a); linked from the build that turns push on", () => {
-  expect(declared.get("DeviceID")).toBe(false);
-  expect(doc).toMatch(/Identifiers → Device ID \| \*\*Yes\*\* \| \*\*Proposed: No for the push-OFF 0\.8\.0 binary/);
+it("Device ID: collected and LINKED from the next native build, which carries push (push token stored with the account; 18 Dec, WS17); the push-OFF 0.8.0 answer stays recorded", () => {
+  expect(declared.get("DeviceID")).toBe(true);
+  expect(doc).toMatch(/Identifiers → Device ID \| \*\*Yes\*\* \| \*\*Yes from the next native build \(push on/);
   expect(doc).toMatch(/push_devices\.profile_id/);   // the push-ON build's linkage stays documented
   const device = manifest.NSPrivacyCollectedDataTypes.find((t: { NSPrivacyCollectedDataType: string }) => t.NSPrivacyCollectedDataType === "NSPrivacyCollectedDataTypeDeviceID");
   expect(device.NSPrivacyCollectedDataTypePurposes).toEqual(["NSPrivacyCollectedDataTypePurposeAppFunctionality", "NSPrivacyCollectedDataTypePurposeAnalytics"]);
@@ -88,8 +89,50 @@ it("the required-reason API declarations are unchanged", () => {
   expect(got).toEqual(["DiskSpace:E174.1", "FileTimestamp:C617.1", "SystemBootTime:35F9.1", "UserDefaults:CA92.1"]);
 });
 
-it("B3: the optional profile picture is declared as Photos or Videos, linked to the user, not tracking", () => {
+it("18 Dec: profile photos on in the next native build: Photos or Videos declared everywhere (Apple manifest, Apple answers, Google Data safety), linked, optional, App Functionality", () => {
   expect(declared.get("PhotosorVideos")).toBe(true);
-  expect(doc).toMatch(/User Content → Photos or Videos \| Yes \(optional\) \| Yes \| App Functionality \| optional profile picture/);
-  expect(doc).toMatch(/Photos and videos → Photos \| Yes \| \*\*Yes\*\* \(only if you add a profile picture\)/);
+  const photos = manifest.NSPrivacyCollectedDataTypes.find((t: { NSPrivacyCollectedDataType: string }) => t.NSPrivacyCollectedDataType === "NSPrivacyCollectedDataTypePhotosorVideos");
+  expect(photos.NSPrivacyCollectedDataTypeTracking).toBe(false);
+  expect(photos.NSPrivacyCollectedDataTypePurposes).toEqual(["NSPrivacyCollectedDataTypePurposeAppFunctionality"]);
+  expect(doc).toMatch(/User Content → Photos or Videos \| Yes \(optional\) \| Yes \| App Functionality/);
+  expect(doc).toMatch(/Photos and videos → Photos \| Yes .*\| \*\*Yes\*\* \(only if you add a profile photo\) \| App functionality/);
+});
+
+// 19 Dec (Paul): Payment Info = the recorded form of payment of payments made outside the app; no card or bank data.
+it("Payment Info is declared, linked, App Functionality, not tracking; the app takes no payment instrument", () => {
+  const pay = manifest.NSPrivacyCollectedDataTypes.find((t: { NSPrivacyCollectedDataType: string }) => t.NSPrivacyCollectedDataType === "NSPrivacyCollectedDataTypePaymentInfo");
+  expect(pay).toEqual({ NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypePaymentInfo", NSPrivacyCollectedDataTypeLinked: true,
+    NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] });
+  expect(doc).toMatch(/Financial Info → Payment Info \| Yes \| Yes \| App Functionality \|.*processes no payments/);
+  expect(doc).toMatch(/User payment info \*\*No\*\*/);
+});
+
+// 19 Dec (Paul): the closed-test build collects no push token, so its Device ID is NOT linked; nothing else differs.
+describe("closed-test build privacy (app.config.ts closedTestPrivacy)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { closedTestPrivacy } = require("../app.config") as { closedTestPrivacy: (c: unknown) => { ios: { privacyManifests: typeof manifest } } };
+  const out = closedTestPrivacy(app.expo).ios.privacyManifests;
+  const byType = (m: typeof manifest) => Object.fromEntries(m.NSPrivacyCollectedDataTypes.map((t: Record<string, unknown>) => [t.NSPrivacyCollectedDataType, t]));
+  it("Device ID: not linked, same purposes, not tracking", () => {
+    const d = byType(out).NSPrivacyCollectedDataTypeDeviceID;
+    expect(d.NSPrivacyCollectedDataTypeLinked).toBe(false);
+    expect(d.NSPrivacyCollectedDataTypeTracking).toBe(false);
+    expect(d.NSPrivacyCollectedDataTypePurposes).toEqual(byType(manifest).NSPrivacyCollectedDataTypeDeviceID.NSPrivacyCollectedDataTypePurposes);
+  });
+  it("every other declaration, the accessed APIs and tracking flags are app.json's, unchanged", () => {
+    const a = byType(manifest), b = byType(out);
+    delete a.NSPrivacyCollectedDataTypeDeviceID; delete b.NSPrivacyCollectedDataTypeDeviceID;
+    expect(b).toEqual(a);
+    expect(out.NSPrivacyAccessedAPITypes).toEqual(manifest.NSPrivacyAccessedAPITypes);
+    expect(out.NSPrivacyTracking).toBe(false);
+    expect(out.NSPrivacyTrackingDomains).toEqual([]);
+  });
+  it("does not change app.json's own declaration (push-on builds keep Device ID linked)", () => {
+    expect(byType(manifest).NSPrivacyCollectedDataTypeDeviceID.NSPrivacyCollectedDataTypeLinked).toBe(true);
+  });
+  it("refuses a config without a single Device ID declaration", () => {
+    expect(() => closedTestPrivacy({ ios: {} })).toThrow(/no iOS privacy manifest/);
+    const none = { ...app.expo, ios: { ...app.expo.ios, privacyManifests: { ...manifest, NSPrivacyCollectedDataTypes: [] } } };
+    expect(() => closedTestPrivacy(none)).toThrow(/expected one Device ID/);
+  });
 });

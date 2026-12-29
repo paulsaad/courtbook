@@ -123,6 +123,12 @@ rc=$(RUN_APP_VARIANT=staging run pilot "$LIVE" "" ""); check "pilot: APP_VARIANT
 rc=$(RUN_E2E_BUILD=1 run live "" "$LIVE" ""); check "live: E2E_BUILD=1 in the run itself refused, EAS unchanged" "$rc/$(mutations)" "1/0"
 rc=$(LIST_FAILS=1 run pilot "$LIVE" "" ""); check "pilot: a listing that fails stops the run (fail closed), EAS unchanged" "$rc/$(mutations)" "1/0"
 rc=$(run pilot "$STG" "" ""); check "pilot: wrong database refused BEFORE any change (crash-reporting delete not run)" "$rc/$(mutations)" "1/0"
+# closed test (Paul 16 Dec): the staging app's EAS environment and database, its own channel and profile, NO APP_VARIANT handed to the build
+rc=$(run closedtest "" "" "$STG"); check "closedtest: development environment, staging database, channel and profile closedtest, no APP_VARIANT" "$rc/$(tr '\n' ' ' < "$work/ghenv")" "0/EAS_ENV=development CHANNEL=closedtest PROFILE=closedtest "
+rc=$(EXTRA_VARS="project plaintext APP_VARIANT=staging" run closedtest "" "" "$STG"); check "closedtest: the shared environment's APP_VARIANT accepted (the profile ignores it)" "$rc" 0
+rc=$(RUN_APP_VARIANT=staging run closedtest "" "" "$STG"); check "closedtest: APP_VARIANT=staging in the run itself refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(STAGING_URL_OVERRIDE="$LIVE" run closedtest "" "" "$STG"); check "closedtest: a staging secret pointing at the live database is refused before it is copied" "$rc/$(mutations)" "1/0"
+rc=$(EXTRA_VARS="project secret E2E_BUILD=1" run closedtest "" "" "$STG"); check "closedtest: E2E_BUILD in EAS refused" "$rc/$(mutations)" "1/0"
 rc=$(STAGING_URL_OVERRIDE="$LIVE" run staging "" "" "$STG"); check "staging: a staging secret pointing at the live database is refused before it is copied into EAS" "$rc/$(mutations)" "1/0"
 # review 30 Nov (2): the database read-back fails closed; a stale file is never read; the run-level Apple switch;
 # a listing that can't be read reliably stops the run

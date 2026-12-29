@@ -30,7 +30,7 @@ async function show(has0074: boolean) {
 describe("Profile → Help & Feedback", () => {
   it("before 0074: the contact address only", async () => {
     await show(false);
-    expect(await screen.findByText("support@matchslot.app")).toBeTruthy();
+    expect(await screen.findByText("matchslot.contact@gmail.com")).toBeTruthy();
     expect(screen.queryByText("Report an app problem")).toBeNull();
   });
 

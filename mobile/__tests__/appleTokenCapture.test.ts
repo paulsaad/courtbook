@@ -4,7 +4,7 @@
  * never logged.
  */
 jest.mock("../lib/supabase", () => ({ supabase: { auth: { getSession: jest.fn() } }, supabaseOrigin: "https://x.supabase.co" }));
-jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
+jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging", serverVariant: "staging" }));
 jest.mock("../lib/appleDeletionNative", () => ({ DELETION_SERVER: { production: "https://live.example", staging: "https://staging.example" } }));
 import { CAPTURE_TIMEOUT_MS, captureAfterApple, captureAppleToken, type CaptureDeps } from "../lib/appleTokenCapture";
 import { connectApple, type LinkDeps } from "../lib/appleLink";

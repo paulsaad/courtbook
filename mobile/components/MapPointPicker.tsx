@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { StyleSheet, View, type NativeSyntheticEvent } from "react-native";
 import { Camera, Map, type StyleSpecification, type ViewStateChangeEvent } from "@maplibre/maplibre-react-native";
@@ -46,7 +47,7 @@ export function MapPointPicker({ value, onPick, onClose }: { value: Point | null
         {style ? (
           <MapErrorBoundary key={retry} onError={() => setFailed(true)}>
             <Map style={StyleSheet.absoluteFill} mapStyle={style as StyleSpecification} touchRotate={false} touchPitch={false} compass={false} logo={false} attribution
-              accessibilityLabel="Map for choosing your club's location"
+              accessibilityLabel={tr("Map for choosing your club's location")}
               onRegionDidChange={(e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
                 const c = e.nativeEvent.center as unknown as [number, number] | undefined;
                 if (c) setCenter({ lng: c[0], lat: c[1] });

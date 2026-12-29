@@ -15,6 +15,8 @@ import { initialsOf } from "@/lib/initials";
 import { loadMyPhoto } from "@/lib/playerPhoto/myPhoto";
 import { photoUrl } from "@/lib/playerPhoto/shared";
 import { MY_PHOTO_CHANGED_EVENT, type MyPhotoChange } from "@/lib/playerPhoto/myPhotoEvent";
+import { useT } from "@/lib/i18n/I18nProvider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 const HIDDEN = ["/login", "/auth", "/age", "/staff", "/admin", "/pay", "/coach"];
 /** Desktop (≥ 1024 px): staff and admin pages have their own bar (WorkNav); sign-in and payment stay focused. */
@@ -25,25 +27,25 @@ const under = (path: string, list: string[]) => list.some((h) => path === h || p
  *  opens Profile and carries NO count (Paul, 5 Dec): unread notices show only on the Bell and Messages icons, at the
  *  top of Home on a phone and in the top bar on a desktop, as in the app. */
 export const TABS = [
-  { href: "/", label: "Home", Icon: IconHome, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
-  { href: "/courts", label: "Courts", Icon: IconCourt, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
-  { href: "/play", label: "Games", Icon: IconUsers, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
-  { href: "/me", label: "Bookings", Icon: IconCalendar, match: (p: string) => p === "/me" || p.startsWith("/me/") || p.startsWith("/me?") || p.startsWith("/bookings") },
-  { href: "/profile", label: "Profile", Icon: IconUser, match: (p: string) => p.startsWith("/profile") || p.startsWith("/notifications") },
+  { href: "/", label: "Home", key: "nav.home" as MessageKey, Icon: IconHome, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
+  { href: "/courts", label: "Courts", key: "nav.courts" as MessageKey, Icon: IconCourt, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
+  { href: "/play", label: "Games", key: "nav.games" as MessageKey, Icon: IconUsers, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
+  { href: "/me", label: "Bookings", key: "nav.bookings" as MessageKey, Icon: IconCalendar, match: (p: string) => p === "/me" || p.startsWith("/me/") || p.startsWith("/me?") || p.startsWith("/bookings") },
+  { href: "/profile", label: "Profile", key: "nav.profile" as MessageKey, Icon: IconUser, match: (p: string) => p.startsWith("/profile") || p.startsWith("/notifications") },
 ];
-const SIGNED_OUT_TABS = [...TABS.slice(0, 3), { href: "/login", label: "Sign in", Icon: IconUser, match: (p: string) => p.startsWith("/login") }];
+const SIGNED_OUT_TABS = [...TABS.slice(0, 3), { href: "/login", label: "Sign in", key: "nav.signIn" as MessageKey, Icon: IconUser, match: (p: string) => p.startsWith("/login") }];
 
 /** Top bar destinations on desktop. Signed out: only what a visitor can use, plus Sign in. Profile, account settings
  *  and Sign out are in the account menu (decision B). */
 export const DESKTOP_LINKS = [
-  { href: "/", label: "Home", signedIn: false, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
-  { href: "/courts", label: "Courts", signedIn: false, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
-  { href: "/play", label: "Find a game", signedIn: false, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
-  { href: "/me", label: "Bookings", signedIn: true, match: (p: string) => p === "/me" || p.startsWith("/me/") || p.startsWith("/me?") || p.startsWith("/bookings") },
+  { href: "/", label: "Home", key: "nav.home" as MessageKey, signedIn: false, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
+  { href: "/courts", label: "Courts", key: "nav.courts" as MessageKey, signedIn: false, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
+  { href: "/play", label: "Find a game", key: "nav.findGame" as MessageKey, signedIn: false, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
+  { href: "/me", label: "Bookings", key: "nav.bookings" as MessageKey, signedIn: true, match: (p: string) => p === "/me" || p.startsWith("/me/") || p.startsWith("/me?") || p.startsWith("/bookings") },
   // Paul's brief 16 Dec (WS2): a permanent way to the club side, signed in or out
   // 19 Dec (Paul): coaches have their own way in, independent of any club
-  { href: "/for-coaches", label: "For coaches", signedIn: false, match: (p: string) => p.startsWith("/for-coaches") },
-  { href: "/for-clubs", label: "For clubs", signedIn: false, match: (p: string) => p.startsWith("/for-clubs") },
+  { href: "/for-coaches", label: "For coaches", key: "nav.forCoaches" as MessageKey, signedIn: false, match: (p: string) => p.startsWith("/for-coaches") },
+  { href: "/for-clubs", label: "For clubs", key: "nav.forClubs" as MessageKey, signedIn: false, match: (p: string) => p.startsWith("/for-clubs") },
 ];
 
 /**
@@ -66,6 +68,7 @@ function inTopSlot(bar: React.ReactElement) {
 type Account = { id: string; email: string; name: string | null; photo: number | null };
 
 export default function TabBar() {
+  const t = useT();
   const path = usePathname();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [counts, setCounts] = useState<NoticeCounts>({ notices: 0, messages: 0 });
@@ -158,16 +161,16 @@ export default function TabBar() {
   return (
     <>
       {signedIn !== null && !under(path, HIDDEN) && (
-        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 border-t border-grid bg-white/95 backdrop-blur lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <nav aria-label={t("nav.main")} className="fixed inset-x-0 bottom-0 z-20 border-t border-grid bg-white/95 backdrop-blur lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
           <div className={`mx-auto grid max-w-md ${signedIn ? "grid-cols-5" : "grid-cols-4"}`}>
-            {(signedIn ? TABS : SIGNED_OUT_TABS).map(({ href, label, Icon, match }) => {
+            {(signedIn ? TABS : SIGNED_OUT_TABS).map(({ href, key, Icon, match }) => {
               const on = match(path);
               return (
                 <Link key={href} href={href} aria-current={on ? "page" : undefined}
                   className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[12px] ${on ? "font-semibold text-turf" : "font-medium text-[#626e69]"}`}>
                   {/* A+ amendment 4 (Paul, 13 Dec): the selected tab is a filled emerald icon and an emerald label; no red bar */}
                   <span className="relative"><Icon size={25} filled={on} className={on ? "text-turf" : ""} /></span>
-                  {label}
+                  {t(key)}
                 </Link>
               );
             })}
@@ -175,7 +178,7 @@ export default function TabBar() {
         </nav>
       )}
       {signedIn && path === "/" && (
-        <div data-testid="home-indicators" className="fixed right-4 top-4 z-20 flex gap-2 lg:hidden" style={{ marginTop: "env(safe-area-inset-top)" }}>
+        <div data-testid="home-indicators" className="fixed end-4 top-4 z-20 flex gap-2 lg:hidden" style={{ marginTop: "env(safe-area-inset-top)" }}>
           <NoticeIcons path={path} counts={counts} />
         </div>
       )}
@@ -187,43 +190,45 @@ export default function TabBar() {
 /** The Bell (every notice except chat) and Messages (unread CONVERSATIONS, 0121), each with its own red count. Both
  *  always show; a count only above zero. */
 export function NoticeIcons({ path, counts }: { path: string; counts: NoticeCounts }) {
+  const t = useT();
   const onMessages = path.startsWith("/messages");
   const item = (href: string, label: string, n: number, on: boolean, icon: React.ReactNode) => (
-    <Link href={href} aria-label={n > 0 ? `${label}, ${n} unread` : label}
+    <Link href={href} aria-label={n > 0 ? t("nav.unread", { label, n }) : label}
       className={`relative grid h-11 w-11 place-items-center rounded-full border border-grid bg-white shadow-[var(--shadow-card)] focus-visible:outline-2 focus-visible:outline-turf ${on ? "text-turf" : "text-ink"}`}>
       {icon}
-      {n > 0 && <span aria-hidden="true" className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[11px] font-[700] leading-[18px] text-white ring-2 ring-paper">{countLabel(n)}</span>}
+      {n > 0 && <span aria-hidden="true" className="absolute -end-1 -top-1 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[11px] font-[700] leading-[18px] text-white ring-2 ring-paper">{countLabel(n)}</span>}
     </Link>
   );
   return (
     <>
-      {item("/notifications", "Notifications", counts.notices, path.startsWith("/notifications"), <IconBell size={22} />)}
-      {item("/messages", "Messages", counts.messages, onMessages, <IconChat size={22} />)}
+      {item("/notifications", t("nav.notifications"), counts.notices, path.startsWith("/notifications"), <IconBell size={22} />)}
+      {item("/messages", t("nav.messages"), counts.messages, onMessages, <IconChat size={22} />)}
     </>
   );
 }
 
 function DesktopBar({ path, signedIn, counts, account }: { path: string; signedIn: boolean; counts: NoticeCounts; account: Account | null }) {
+  const t = useT();
   return (
     <>
     {/* the layout leaves 64 px for a top bar (staff and admin keep theirs); the player bar is 96 high: 32 more here */}
     <div aria-hidden="true" className="hidden h-8 lg:block" />
     <header className="fixed inset-x-0 top-0 z-20 hidden h-24 border-b border-grid bg-white lg:block">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-30 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:shadow">Skip to content</a>
-      <nav aria-label="Main" className="mx-auto box-border flex h-24 max-w-[1200px] items-center gap-12 px-10">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-3 focus:z-30 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:shadow">{t("nav.skip")}</a>
+      <nav aria-label={t("nav.main")} className="mx-auto box-border flex h-24 max-w-[1200px] items-center gap-12 px-10">
         <Link href="/" aria-label="MatchSlot home" className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><BarLockup /></Link>
         <div className="flex items-center">
-          {DESKTOP_LINKS.filter((l) => signedIn || !l.signedIn).map(({ href, label, match }) => {
+          {DESKTOP_LINKS.filter((l) => signedIn || !l.signedIn).map(({ href, key, match }) => {
             const on = match(path);
             return (
               <Link key={href} href={href} aria-current={on ? "page" : undefined}
                 className={`relative flex h-24 items-center px-4 text-[16px] focus-visible:outline-2 focus-visible:-outline-offset-8 focus-visible:outline-turf ${on ? "font-semibold text-turf" : "font-medium text-muted hover:text-ink"}`}>
-                {label}
+                {t(key)}
               </Link>
             );
           })}
         </div>
-        <div className="ml-auto flex items-center gap-4">
+        <div className="ms-auto flex items-center gap-4">
           {signedIn ? (
             <>
               <NoticeIcons path={path} counts={counts} />
@@ -254,16 +259,16 @@ function AccountMenu({ account }: { account: Account | null }) {
     return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", click); };
   }, [open]);
   const label = account?.name ?? account?.email ?? "";
-  const item = "flex min-h-11 w-full items-center rounded-xl px-3 text-left text-[15px] font-medium text-ink hover:bg-paper focus-visible:outline-2 focus-visible:outline-turf";
+  const item = "flex min-h-11 w-full items-center rounded-xl px-3 text-start text-[15px] font-medium text-ink hover:bg-paper focus-visible:outline-2 focus-visible:outline-turf";
   return (
     <div className="relative">
       <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Account, ${initialsOf(label)}`} onClick={() => setOpen((o) => !o)}
-        className="flex h-11 items-center gap-1.5 rounded-full pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
+        className="flex h-11 items-center gap-1.5 rounded-full pe-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
         <AccountPicture account={account} initials={initialsOf(label)} />
         <IconChevronDown size={18} className="text-muted" />
       </button>
       {open && (
-        <div ref={menu} role="menu" aria-label="Account" className="absolute right-0 top-14 w-72 rounded-[18px] border border-grid bg-white p-2 shadow-[0_18px_48px_rgba(0,42,25,0.16)]">
+        <div ref={menu} role="menu" aria-label="Account" className="absolute end-0 top-14 w-72 rounded-[18px] border border-grid bg-white p-2 shadow-[0_18px_48px_rgba(0,42,25,0.16)]">
           <div className="px-3 pb-2 pt-1.5">
             <div className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Signed in as</div>
             {account?.name && <div className="mt-1 truncate text-[15px] font-semibold">{account.name}</div>}

@@ -28,11 +28,11 @@ The page says plainly that no period is set yet for the items marked "page".
 
 | Data | Today | Proposal (needs Paul; counsel where marked) | Implementation |
 |---|---|---|---|
-| Lesson chat | kept with the lesson | 1 year after the lesson | draft 0162 `lesson_chat` |
-| Game chat | kept with the game | 1 year after the game; not while an open report or legal hold concerns the message | draft 0162 `game_chat` |
-| Read Bell notices | kept | 1 year after creation; unread notices are kept | draft 0162 `read_notices` |
-| Decided coach applications | kept | erase the content (data, reason) 2 years after the decision; keep the decision row | draft 0162 `coach_applications` |
-| Past lessons, participants and recorded amounts | kept (page) | **counsel:** the accounting or evidential period for lesson payments that coaches record. Proposal: 5 years | draft 0162 `lessons` |
+| Lesson chat | kept with the lesson | 1 year after the lesson | draft 0163 `lesson_chat` |
+| Game chat | kept with the game | 1 year after the game; not while an open report or legal hold concerns the message | draft 0163 `game_chat` |
+| Read Bell notices | kept | 1 year after creation; unread notices are kept | draft 0163 `read_notices` |
+| Decided coach applications | kept | erase the content (data, reason) 2 years after the decision; keep the decision row | draft 0163 `coach_applications` |
+| Past lessons, participants and recorded amounts | kept (page) | **counsel:** the accounting or evidential period for lesson payments that coaches record. Proposal: 5 years | draft 0163 `lessons` |
 | Bookings, club ledger, drawers, desk payments | kept; anonymised when the player deletes the account | **counsel:** the Lebanese accounting period for club records (the 30-day deletion aim and "period the law requires", page L10–L11) | not drafted (money records) |
 | Reports (the row after evidence is cleared), moderation and access logs | kept; append-only by design | **counsel:** how long safety records and audit logs may be kept. Proposal: 2 years after closing | needs its own reviewed change to the append-only rule |
 | Photo decision record (moderator approvals before automatic screening) | kept, also after account deletion (append-only, 0111) | **counsel:** anonymise after 1 year | needs its own reviewed change (append-only trigger) |
@@ -42,7 +42,7 @@ The page says plainly that no period is set yet for the items marked "page".
 
 ## 3. Implementation (draft, not applied)
 
-- **`supabase/drafts/093-retention/0162_retention_rules.sql`:**
+- **`supabase/drafts/093-retention/0163_retention_rules.sql`:**
   - **`retention_rules`** has one row per item.
     - `days` is NULL, which means not enforced; the purge skips the item.
     - Set periods must be 30 to 3,650 days.
@@ -64,6 +64,6 @@ The page says plainly that no period is set yet for the items marked "page".
 ## 4. Release path, after Paul approves periods (each step its own GO)
 
 1. Fill in the periods: a reviewed seed in the migration, or `set_retention_days` through a new staging-db action.
-2. Promote the draft to `supabase/migrations/0162_…` in the next database stage (s13), with backup, apply and postcheck as usual.
+2. Promote the draft to `supabase/migrations/0163_…` in the next database stage (s13), with backup, apply and postcheck as usual.
 3. Change the page wording in the same release, with each period stated as enforced. `legal.test.tsx` gets the new allowed periods with their evidence.
 4. Run on staging, then on production at its launch.

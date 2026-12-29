@@ -18,6 +18,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   if (!UUID.test(id)) return NONE();
   const who = await photoCaller(request, { change: false });
+  if (!who.ok && who.reason === "unknown") return new Response(null, { status: 500, headers: { "Cache-Control": "private, no-store" } });   // not "no photo"
   if (!who.ok) return NONE();
 
   const { data, error } = await who.caller.db.rpc("player_photo", { p_subject: id });

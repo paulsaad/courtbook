@@ -40,7 +40,7 @@ export default async function ForClubsPage() {
   return (
     <main id="main" className="flex min-h-screen flex-col pb-28">
       <section className="relative overflow-hidden bg-turf text-white">
-        <svg aria-hidden="true" className="pointer-events-none absolute -right-20 -top-10 h-80 w-80 text-white/10 lg:h-[30rem] lg:w-[30rem]" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <svg aria-hidden="true" className="pointer-events-none absolute -end-20 -top-10 h-80 w-80 text-white/10 lg:h-[30rem] lg:w-[30rem]" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="1.5">
           <rect x="20" y="20" width="160" height="160" rx="6" /><line x1="100" y1="20" x2="100" y2="180" /><line x1="20" y1="100" x2="180" y2="100" /><circle cx="100" cy="100" r="22" />
         </svg>
         <div className="relative mx-auto flex max-w-md flex-col gap-5 px-5 pb-12 pt-12 md:max-w-2xl lg:max-w-[1040px] lg:pb-20 lg:pt-20">
@@ -93,9 +93,9 @@ export default async function ForClubsPage() {
         </section>
 
         <section className="flex flex-col items-start gap-4 rounded-[18px] border border-grid bg-white p-6 lg:flex-row lg:items-center lg:justify-between lg:p-8">
-          <div className="flex items-center gap-4">
-            <span aria-hidden="true" className="grid h-12 w-12 place-items-center rounded-xl bg-turf-soft text-turf"><IconCourt size={24} /></span>
-            <div><p className="text-[18px] font-semibold">Ready when you are</p><p className="text-[15px] text-muted">Questions first? <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf underline underline-offset-2">{CONTACT_EMAIL}</a></p></div>
+          <div className="flex min-w-0 max-w-full items-center gap-4">
+            <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-turf-soft text-turf"><IconCourt size={24} /></span>
+            <div className="min-w-0"><p className="text-[18px] font-semibold">Ready when you are</p><p className="text-[15px] text-muted break-words">Questions first? <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf underline underline-offset-2">{CONTACT_EMAIL}</a></p></div>
           </div>
           <Link href="/for-clubs/apply" className="inline-flex min-h-12 items-center justify-center rounded-[14px] bg-turf px-6 text-[16px] font-semibold text-white">Register your club</Link>
         </section>

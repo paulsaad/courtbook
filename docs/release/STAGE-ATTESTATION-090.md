@@ -106,6 +106,18 @@ Titles are never evidence.
 - `.github/tests/stage-attest-local.sh <ref>`: THE producer on a local database, decided by THE consumer.
 - `.github/tests/build-workflow-run.sh`: the whole `mobile-build.yml` run, with fake EAS operations (§4).
 
+### 3.1 B′: the closed-test build only (Aux, 19 Dec; proposed on `aux/093-closedtest-stagegate`, for Main's review)
+The closed-test native branch stays off the release branch: the camera, the `closedtest` scope and its build tooling
+must not enter the OTA tree. Its commit therefore never equals an attested int commit, so B refused even its
+checks-only runs (#29 and #30, 19 Dec). For `mobile-build.yml` with **app = closedtest only**
+(`STAGE_GATE_APP`), B is replaced by B′:
+- the run's commit is **contained** in the build (`compare-<id>.txt`: GitHub compare status `ahead` or `identical`).
+  Unknown → unverifiable; anything else → contradicted;
+- the differences never touch `supabase/migrations/`, `staging-db.yml` or `stage-attest.sh` → otherwise contradicted.
+
+R, W, H, A, T, E, D and F are unchanged, including the 24 h freshness and the producer blobs. Live, pilot and staging
+builds and every update keep B exactly. Tests: `stage-attestation-check.test.mjs` (13 B′ cases).
+
 ## 4. Proof before integration (WS4)
 
 **Main.** `.github/tests/stage-attestation.sh` runs the producer on a throwaway server, 18 cases, in CI. `.github/tests/staging-promotion-090.sh` drives the whole `staging-db.yml` on a disposable database over real verified TLS:

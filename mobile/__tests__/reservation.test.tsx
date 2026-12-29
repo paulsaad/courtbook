@@ -155,6 +155,7 @@ it("a refusal is final, unlocks, and a different selection gets a new token", as
   await act(async () => { await view.result.current.submit(sel(), "u1"); });
   expect(view.result.current.phase).toBe("idle");
   expect(view.result.current.problem).toBe("That slot was just taken.");
+  expect(view.result.current.refused).toBe(true);   // the club screen re-reads its free times on this (D9)
   rpc.mockResolvedValueOnce(booked("b2"));
   await act(async () => { await view.result.current.submit(sel("court|17:00|90"), "u1"); });
   expect(rpc.mock.calls.map((c) => c[1].p_token)).toEqual(["tok-1", "tok-2"]);

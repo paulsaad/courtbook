@@ -89,7 +89,7 @@ export default async function ClubInfo({ params }: { params: Promise<{ slug: str
           <div className={row}><span className="text-muted">Book ahead</span><span>up to {club.booking_window_days} days</span></div>
           <div className={row}><span className="text-muted">{cancel.label}</span><span>{cancel.text}</span></div>
           <div className={row}><span className="text-muted">Booking fee</span><span>{fees.fee}</span></div>
-          {fees.payment && <div className={row}><span className="text-muted">Payment</span><span className="text-right">{fees.payment}</span></div>}
+          {fees.payment && <div className={row}><span className="text-muted">Payment</span><span className="text-end">{fees.payment}</span></div>}
         </section>
         <section className="rounded-2xl border border-grid bg-white px-4 py-2">
           <h2 className="pt-2 font-medium">Courts</h2>

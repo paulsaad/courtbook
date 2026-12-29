@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { PlainText as Text } from "./Text";
 import { Image } from "expo-image";
 import { usePhotoImage } from "../lib/playerPhoto";
 import { initials } from "../lib/profile";

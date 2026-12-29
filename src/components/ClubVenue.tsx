@@ -82,7 +82,7 @@ export default function ClubVenue({ club }: { club: VenueRow }) {
           <textarea className={`${field} min-h-24`} maxLength={600} value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Two or three lines about the club: the courts, the atmosphere, who plays here." />
-          <span className="text-right text-xs text-muted">{description.length}/600</span>
+          <span className="text-end text-xs text-muted">{description.length}/600</span>
         </label>
 
         <label className="flex flex-col gap-1 text-sm">
@@ -97,7 +97,7 @@ export default function ClubVenue({ club }: { club: VenueRow }) {
           <textarea className={`${field} min-h-16`} maxLength={300} value={arrival}
             onChange={(e) => setArrival(e.target.value)}
             placeholder="The gate is behind the bakery · Ring the bell · Parking is through the side entrance." />
-          <span className="text-right text-xs text-muted">{arrival.length}/300</span>
+          <span className="text-end text-xs text-muted">{arrival.length}/300</span>
         </label>
 
         <fieldset className="flex flex-col gap-2">

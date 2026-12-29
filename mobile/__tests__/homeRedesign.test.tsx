@@ -36,33 +36,35 @@ const emblemWidth = () => StyleSheet.flatten(screen.getByTestId("brand-emblem").
 afterEach(() => { dims.width = 393; dims.fontScale = 1; Object.values(mockRefetch).forEach((f) => f.mockClear()); });
 
 describe("Home branding (Direction A+ revision 2, amendment 6)", () => {
-  it("393 pt, normal text: emblem 64 beside MatchSlot 24 and the slogan 12; the three actions follow", async () => {
+  it("393 pt, normal text: emblem 56 (Paul 26 Dec, lower header) beside MatchSlot 24 and the slogan 12; the three actions follow", async () => {
     await show();
     expect(StyleSheet.flatten(screen.getByTestId("home-brand").props.style).flexDirection).toBe("row");
-    expect(emblemWidth()).toBe(64);
+    expect(emblemWidth()).toBe(56);
     expect(StyleSheet.flatten(screen.getByText("MatchSlot").props.style).fontSize).toBe(24);
     for (const w of ["FIND", "BOOK", "PLAY"]) expect(StyleSheet.flatten(screen.getByText(w).props.style).fontSize).toBe(12);
     for (const t of ["Book a court", "Find a game", "Find a coach"]) expect(screen.getByText(t)).toBeTruthy();
-    // device test 5 Dec: the header icons are in the brand's top-right corner, not on a row of their own
+    // device test 5 Dec: the header icons share the brand's row, not a row of their own. Paul 26 Dec: they are the row's
+    // last item (no absolute corner), centred with the emblem, and the brand takes the rest of the row
     expect(within(screen.getByTestId("home-header-actions-corner")).getByTestId("home-activity-bell")).toBeTruthy();
     expect(screen.queryByTestId("home-header-actions-row")).toBeNull();
-    expect(StyleSheet.flatten(screen.getByTestId("home-header-actions-corner").props.style)).toMatchObject({ position: "absolute", top: 0, right: 0 });
-    // the name and slogan column stops short of the two 44 pt icons
-    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingRight).toBeGreaterThanOrEqual(2 * 44 + 8);
+    const corner = StyleSheet.flatten(screen.getByTestId("home-header-actions-corner").props.style);
+    expect(corner.position).toBeUndefined();
+    expect(corner.flexShrink).toBe(0);
+    expect(StyleSheet.flatten(screen.getByTestId("home-brand").props.style)).toMatchObject({ flexDirection: "row", alignItems: "center", flex: 1 });
   });
   it.each([[393, 1.3], [393, 1.6]])("%d pt at ×%d text: the lockup keeps its size and stays beside the icons (it is artwork)", async (w, s) => {
     dims.width = w; dims.fontScale = s;
     await show();
     expect(screen.getByTestId("home-brand")).toBeTruthy();
-    expect(emblemWidth()).toBe(64);
+    expect(emblemWidth()).toBe(56);
     for (const t of ["MatchSlot", "FIND", "BOOK", "PLAY"]) expect(screen.getByText(t).props.maxFontSizeMultiplier).toBe(1);
     expect(within(screen.getByTestId("home-header-actions-corner")).getByTestId("home-activity-bell")).toBeTruthy();
   });
-  it("very narrow (320 pt): stacked, the emblem still 64, the icons on a compact row above", async () => {
+  it("very narrow (320 pt): stacked, the emblem still 56, the icons on a compact row above", async () => {
     dims.width = 320;
     await show();
     expect(StyleSheet.flatten(screen.getByTestId("home-brand-stacked").props.style).alignItems).toBe("center");
-    expect(emblemWidth()).toBe(64);
+    expect(emblemWidth()).toBe(56);
     expect(within(screen.getByTestId("home-header-actions-row")).getByTestId("home-activity-bell")).toBeTruthy();
   });
 });

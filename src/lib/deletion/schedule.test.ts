@@ -10,6 +10,9 @@ import { RETRY_MONITOR_CONFIG, RETRY_SCHEDULE } from "./monitor";
  */
 const root = join(__dirname, "..", "..", "..");
 const config = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8"));
+// LEGAL-WEB DEPLOYMENT BRANCH ONLY (never merged back): the legal-only Vercel project has no database and no worker, so
+// its vercel.json declares no schedule. The application's schedule lives in int's vercel.json and these tests run there.
+const legalWebBranch = config.schedules === undefined && existsSync(join(root, "docs", "release", "094", "LEGAL-WEB-BRANCH.md"));
 
 /** Minutes between consecutive runs of a "m1,m2,… * * * *" expression, wrapping past the hour. */
 function gaps(expr: string): number[] {
@@ -19,7 +22,7 @@ function gaps(expr: string): number[] {
   return m.map((v, i) => ((m[(i + 1) % m.length] - v + 60) % 60) || 60);
 }
 
-describe("vercel.json schedule", () => {
+describe.skipIf(legalWebBranch)("vercel.json schedule", () => {
   it("declares exactly one schedule, deletion-retry, and nothing else new", () => {
     expect(Object.keys(config).sort()).toEqual(["regions", "schedules"]);
     expect(config.regions).toEqual(["fra1"]);
@@ -49,5 +52,11 @@ describe("vercel.json schedule", () => {
     // worst case on Hobby: a run at the very start of its window, the next two missed, the third at the end of its
     // window → 3 × 15 + 15 = 60 minutes. The app's gate is "heartbeat under 1 hour".
     expect(3 * 15 + 15).toBeLessThanOrEqual(60);
+  });
+});
+
+describe.runIf(legalWebBranch)("vercel.json on the legal-web deployment branch", () => {
+  it("declares no schedule at all (nothing to register on the legal-only project)", () => {
+    expect(Object.keys(config).sort()).toEqual(["regions"]);
   });
 });

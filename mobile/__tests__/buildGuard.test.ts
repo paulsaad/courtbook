@@ -43,9 +43,9 @@ describe("build guard (G4 in code)", () => {
   it("review 10 Dec: preview (the live app's test-phone profile) is distributed, so guarded", () => {
     const preview = { ...pilot, EAS_BUILD_PROFILE: "preview" };
     expect(checkBuildEnv(preview)).toBeNull();
-    // 17 Dec: push is approved; the staging-only scope is enforced for updates by scripts/ota-guard.mjs (approvedFeatureApps)
-    // and joins this build guard at the next native build (config/ is part of the fingerprint)
-    expect(checkBuildEnv({ ...preview, EXPO_PUBLIC_PUSH: "1" })).toBeNull();
+    // 17 Dec: push is approved for staging only; from this (next) native build the build guard enforces that scope too,
+    // so a preview (live app) build with the push switch is refused (04756c24 on the closed-test branch)
+    expect(() => checkBuildEnv({ ...preview, EXPO_PUBLIC_PUSH: "1" })).toThrow(/only for: staging/);
     expect(() => checkBuildEnv({ ...preview, EXPO_PUBLIC_SUPABASE_URL: S })).toThrow(/another project's/);
   });
   it("refuses a requirements file without a valid list", () => {
@@ -57,12 +57,14 @@ describe("build guard (G4 in code)", () => {
 });
 
 // WS3 (10 Dec): the rest of the distributed-build list, each with a build that must be refused.
-import { checkResolvedConfig, approvedFromRequirements, paymentHostsProblem, profileProblem, IDS, DISTRIBUTED, DEVELOPMENT_ONLY } from "../config/buildGuard";
+import { checkResolvedConfig, closedTestPushGateOk, approvedFromRequirements, approvedAppsFromRequirements, paymentHostsProblem, profileProblem, IDS, DISTRIBUTED, DEVELOPMENT_ONLY } from "../config/buildGuard";
 // a release whose database changes are numbered (final review item 2); the real requirements are tested below
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { withReview, writeStage, tmpRoot, hardeningSql, INTERNAL } = require("./fixtures/numberedStage.cjs");
 const NUM = { backend: { minMigration: "0135", stage: withReview({ name: "s8", numbered: true, finalHardening: "club_roles", drafts: ["supabase/migrations/0136_club_roles.sql"] }) } };
 import { normaliseHosts, isAllowedPaymentPage } from "../lib/paymentPage";
+// WS2 (17 Dec): tests that give an approval name every app, so they check only what they are about
+const ALL = { approvedApps: { push: ["staging", "live"], payments: ["staging", "live"], photos: ["staging", "live"] } };
 describe("build guard WS3: E2E bundle, unapproved features, payment hosts, identifiers, version, runtime", () => {
   const none = {};
   it("the emulator-test bundle (E2E_BUILD) is never a distributed build", () => {
@@ -72,7 +74,7 @@ describe("build guard WS3: E2E bundle, unapproved features, payment hosts, ident
   it("push or payments switched on without approval are refused even if removed from the forbidden list", () => {
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], none)).toThrow(/does not approve push/);
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1", EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], none)).toThrow(/does not approve payments/);
-    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true })).toBeNull();
+    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, ALL)).toBeNull();
   });
   it("0.9.0 approves push (17 Dec) and photos (18 Dec)", () => {
     expect(approvedFromRequirements()).toEqual({ push: true, photos: true });
@@ -84,22 +86,22 @@ describe("build guard WS3: E2E bundle, unapproved features, payment hosts, ident
     const pay = { ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1" };
     const ok = { payments: true };
     const rule = { normaliseHosts };
-    expect(() => checkBuildEnv(pay, [], ok, rule)).toThrow(/PAYMENT_PAGE_HOSTS is missing/);
+    expect(() => checkBuildEnv(pay, [], ok, { ...rule, ...ALL })).toThrow(/PAYMENT_PAGE_HOSTS is missing/);
     const bads = ["localhost", "http://pay.example.com", "https://pay.example.com/", "10.0.0.1", "*.example.com", "pay", "pay.example.com:8443",
       "pay.example.com.", "pay.exämple.com", "pay%2eexample.com", "pay.example.com/path", "user@pay.example.com"];
     for (const bad of bads) {
-      expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: bad }, [], ok, rule)).toThrow(/PAYMENT_PAGE_HOSTS/);
+      expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: bad }, [], ok, { ...rule, ...ALL })).toThrow(/PAYMENT_PAGE_HOSTS/);
       // agreement with the runtime: an entry the guard refuses never opens a page in the app either
       expect(isAllowedPaymentPage(`https://pay.example.com/x`, normaliseHosts(bad))).toBe(false);
     }
-    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, localhost" }, [], ok, rule)).toThrow(/does not accept \(localhost\)/);
-    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, checkout.example.org" }, [], ok, rule)).toBeNull();
+    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, localhost" }, [], ok, { ...rule, ...ALL })).toThrow(/does not accept \(localhost\)/);
+    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, checkout.example.org" }, [], ok, { ...rule, ...ALL })).toBeNull();
     // every entry the guard accepts is one the runtime opens
     for (const h of ["pay.example.com", "checkout.example.org"]) expect(isAllowedPaymentPage(`https://${h}/start`, normaliseHosts("pay.example.com, checkout.example.org"))).toBe(true);
     // the guard loads the app's own rule itself (as in a real EAS build); without it, it refuses (never a fallback validator)
-    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok)).toBeNull();
-    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "https://pay.example.com" }, [], ok)).toThrow(/does not accept/);
-    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok, { normaliseHosts: null })).toThrow(/cannot be checked/);
+    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok, ALL)).toBeNull();
+    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "https://pay.example.com" }, [], ok, ALL)).toThrow(/does not accept/);
+    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok, { normaliseHosts: null, ...ALL })).toThrow(/cannot be checked/);
     expect(paymentHostsProblem("pay.example.com", normaliseHosts)).toBeNull();
   });
   it("the guard has no host regex of its own", () => {
@@ -225,11 +227,11 @@ describe("build guard: feature approvals and the requirements file", () => {
   it("boolean spellings: an approved switch must be exactly \"1\" (what the app reads); anything else refused; unapproved refused whatever the spelling", () => {
     const pay = { payments: true };
     for (const v of ["true", "yes", " 1", "1 ", "on", "TRUE", "0"]) {
-      expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: v }, [], { push: true })).toThrow(/reads only "1"/);
+      expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: v }, [], { push: true }, ALL)).toThrow(/reads only "1"/);
       expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: v }, [], {})).toThrow(/does not approve push/);
     }
-    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true })).toBeNull();
-    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "true", EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], pay)).toThrow(/reads only "1"/);
+    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, ALL)).toBeNull();
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "true", EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], pay, ALL)).toThrow(/reads only "1"/);
   });
   it("a switch written into eas.json's profile env is refused (a source the dashboard does not show)", () => {
     const eas = JSON.parse(JSON.stringify(require("../eas.json")));
@@ -325,7 +327,7 @@ describe("WS13 (12 Dec): harder numbered-database guard — inventory, names, du
     // 15 Dec (#487): by the tree's stage; numbered must pass the full guard with the repository REQUIRED (inventory,
     // names, order, bytes, final hardening last)
     if (realStage().state === "drafts") expect(() => cbs13(real, { migrations: repoMigrations(pathWs13.join(__dirname, "..", "..")) })).toThrow(/not numbered yet/);
-    else { const root = pathWs13.join(__dirname, "..", ".."); expect(cbs13(real, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0161" }); }
+    else { const root = pathWs13.join(__dirname, "..", ".."); expect(cbs13(real, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0174" }); }
   });
   it("the repository's real migrations are read (sanity: 0135 is the numbered base and present)", () => {
     const list = repoMigrations(pathWs13.join(__dirname, "..", ".."))!;
@@ -402,14 +404,31 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     expect(st.reviewed.files.map((f: Record<string, string>) => f[key])).toEqual(st.drafts);
     for (const f of st.reviewed.files) expect(sha256(fs.readFileSync(path.join(repo, f[key as "draft"])))).toBe(f.sha256);
     if (rs.state === "numbered") for (const f of st.reviewed.files) expect(fs.existsSync(path.join(repo, f.draft))).toBe(false);
-    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 26 }, (_, i) => String(136 + i).padStart(4, "0")));   // 18 Dec: s12 = s11 + 0159 + 0160 + 0161 (coaching candidate)
+    expect(st.reviewed.files.map((f: { migration: string }) => f.migration.slice(20, 24))).toEqual(Array.from({ length: 39 }, (_, i) => String(136 + i).padStart(4, "0")));   // 26 Dec: s15 = s14 + 0166–0168 (deleted-message privacy) + 0169 (its hardening); 21 Dec: s14 = s13 + 0163 (lesson requests, CR-3) + 0164 (its hardening); 19 Dec: s13 = s12 + 0162 (coach independence guard); 18 Dec: s12 = s11 + 0159 + 0160 + 0161
     // s9 (16 Dec): the final hardening is 0152 (the 15 helpers 0150 and 0151 add); 0149's 18 stay reviewed in the middle
     // 17 Dec (s10, Main's fix/090-acceptance-1): the final hardening is 0155, exactly the 2 helpers 0154 adds; 0153's 18 stay
     // reviewed in the middle (and revoked by 0153 itself)
     // 18 Dec (s11, Main's #515): the final hardening is 0158, exactly the 2 helpers 0157 adds; 0155's 2 stay reviewed in the middle
     // s12 (coaching candidate, Main's #516 1fb29326): the final hardening is 0161, exactly the 15 helpers 0159 and 0160 add
-    expect(st.hardening.migration).toBe("supabase/migrations/0161_s12_internal_helper_grants.sql");
-    expect(st.hardening.internal).toHaveLength(15);
+    // s13 (19 Dec, Main's next/094-coach-guard 9da21cea): the final hardening is 0162, exactly coaches_block_guard(); 0161's 15 stay reviewed
+    // s14 (22 Dec, Main's manifest 0163): 0164 admin phone access (no helper); the final hardening is 0165, exactly the 9 helpers 0163 adds; 0162's one stays reviewed
+    // s15 (26 Dec, Main's manifest 0166): 0166–0168 deleted-message privacy; the final hardening is 0169, exactly the trigger function 0168 adds; 0165's 9 stay reviewed
+    // s16 (26 Dec, Main): the final hardening is 0171_s16_internal_helper_grants.sql
+    // s17 (26 Dec, Main): the final hardening is 0174_s17_internal_helper_grants.sql
+    expect(st.hardening.migration).toBe("supabase/migrations/0174_s17_internal_helper_grants.sql");
+    expect(st.hardening.internal).toEqual(["lesson_place_must_be_open()", "lesson_place_coach_approved()", "lesson_participant_coach_approved()"]);
+    expect(st.hardening._s16_migration).toBe("supabase/migrations/0171_s16_internal_helper_grants.sql");
+    expect(st.hardening._s16_internal).toEqual(["refuse_writes_by_closed_account()", "coaching_on_closing()", "lesson_requests_on_account_event()"]);
+    expect(st.hardening._s15_migration).toBe("supabase/migrations/0169_s15_internal_helper_grants.sql");
+    expect(st.hardening._s15_internal).toEqual(["match_message_deleted_notices()"]);
+    expect(st.hardening._s14_migration).toBe("supabase/migrations/0165_s14_internal_helper_grants.sql");
+    expect(st.hardening._s14_internal).toEqual(["coach_offered_windows(uuid,uuid,date,integer)", "expire_lesson_requests(integer)", "lesson_lock_players(uuid[])",
+      "lesson_participants_occupancy()", "lesson_request_status(lesson_requests)", "lesson_requests_close(uuid)", "lesson_requests_on_account_event()",
+      "lessons_occupancy_refresh()", "push_category(text)"]);
+    expect(st.hardening._s13_migration).toBe("supabase/migrations/0162_s13_internal_helper_grants.sql");
+    expect(st.hardening._s13_internal).toEqual(["coaches_block_guard()"]);
+    expect(st.hardening._s12_migration).toBe("supabase/migrations/0161_s12_internal_helper_grants.sql");
+    expect(st.hardening._s12_internal).toHaveLength(15);
     expect(st.hardening._s11_internal).toEqual(["club_app_notify_admins()", "push_send_tick()"]);
     expect(st.hardening._s10_internal).toEqual(["club_app_notify_decision(uuid)", "claim_decision_emails(integer)"]);
     expect(st.hardening._s9_internal).toHaveLength(18);
@@ -425,7 +444,7 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     const req = JSON.parse(JSON.stringify(real));
     req.backend.stage.numbered = true;
     req.backend.stage.drafts = req.backend.stage.reviewed.files.map((f: { migration: string }) => f.migration);
-    expect(cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0161" });
+    expect(cbs13(req, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true })).toMatchObject({ top: "0174" });
     // s9 (16 Dec): the stage rule itself (config/backendStage.js) is frozen with the installed builds' fingerprint; a
     // stage that does not END with its hardening is still refused by it
     const noHard = JSON.parse(JSON.stringify(req)); noHard.backend.stage.drafts = noHard.backend.stage.drafts.slice(0, -1);
@@ -437,5 +456,71 @@ describe("12 Dec item 7 on the real tree: Main's backend inventory (#439 e0382a1
     const own = JSON.parse(JSON.stringify(real)); own.backend.stage.numbered = true;
     own.backend.stage.drafts = own.backend.stage.reviewed.files.map((f: { draft: string }) => f.draft.replace("supabase/drafts/", "supabase/migrations/"));
     expect(() => cbs13(own, { migrations: null })).toThrow(/not in order|is missing|not the reviewed inventory|same migration number twice/);
+  });
+});
+
+// WS2 (Paul, 17 Dec): approved features reach only the apps release/requirements.json names, inside the build too
+describe("build guard: approvedFeatureApps (next native build)", () => {
+  const scoped = { approvedApps: { push: ["staging"] } };
+  it("push approved for staging: a staging build may carry it", () => {
+    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, scoped)).toBeNull();
+  });
+  it("FAIL: the same approval in a pilot, production or preview (live app) build", () => {
+    for (const prof of ["pilot", "production", "preview"]) {
+      expect(() => checkBuildEnv({ ...pilot, EAS_BUILD_PROFILE: prof, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, scoped)).toThrow(/only for: staging/);
+    }
+  });
+  it("FAIL: approved without naming the apps reaches no app", () => {
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, { approvedApps: {} })).toThrow(/does not say which apps/);
+    expect(() => checkBuildEnv({ ...pilot, EXPO_PUBLIC_PUSH: "1" }, [], { push: true }, { approvedApps: {} })).toThrow(/does not say which apps/);
+  });
+  it("FAIL: an unapproved feature stays refused whatever the scope says", () => {
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { push: true }, { approvedApps: { push: ["staging"], photos: ["staging"] } })).toThrow(/does not approve photos/);
+  });
+  it("no switch set: every app builds, whatever is approved", () => {
+    expect(checkBuildEnv(staging, [], { push: true }, scoped)).toBeNull();
+    expect(checkBuildEnv(pilot, [], { push: true }, scoped)).toBeNull();
+  });
+  it("FAIL: malformed scopes in the requirements file", () => {
+    const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bgs-"));
+    for (const bad of [{ push: [] }, { push: ["prod"] }, { pushh: ["staging"] }, { push: "staging" }, { push: ["staging", "staging"] }, []]) {
+      const f = path.join(dir, "r.json"); fs.writeFileSync(f, JSON.stringify({ forbiddenBuildEnv: [], approvedFeatureApps: bad }));
+      expect(() => approvedAppsFromRequirements(f)).toThrow(/approvedFeatureApps/);
+    }
+  });
+  it("this tree's requirements: photos for staging and the closed test; push for staging only (18 Dec)", () => {
+    expect(approvedAppsFromRequirements()).toEqual({ push: ["staging"], photos: ["staging", "closedtest"] });
+  });
+});
+
+// 18 Dec: "closedtest" approves the closed-test profile only (live package, staging database), never another live build
+describe("build guard: the closedtest scope", () => {
+  const closed = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "closedtest", EAS_BUILD_PLATFORM: "android", APP_VARIANT: "staging", EXPO_PUBLIC_SUPABASE_URL: S };
+  const scope = { approvedApps: { push: ["staging"], photos: ["staging", "closedtest"] } };
+  it("photos approved for closedtest: the closed-test build may carry the photo switch", () => {
+    expect(checkBuildEnv({ ...closed, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { push: true, photos: true }, scope)).toBeNull();
+  });
+  it("FAIL: the closedtest approval never reaches pilot, production or preview", () => {
+    for (const prof of ["pilot", "production", "preview"]) {
+      expect(() => checkBuildEnv({ ...pilot, EAS_BUILD_PROFILE: prof, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { push: true, photos: true }, scope)).toThrow(/only for: staging, closedtest/);
+    }
+  });
+  it("push in the shared environment: inert in the closed-test build while the channel gate holds (this tree)", () => {
+    expect(checkBuildEnv({ ...closed, EXPO_PUBLIC_PUSH: "1" }, [], { push: true, photos: true }, scope)).toBeNull();
+  });
+  it("FAIL: the same build once lib/push/switch.ts loses the closed-test push gate", () => {
+    expect(() => checkBuildEnv({ ...closed, EXPO_PUBLIC_PUSH: "1" }, [], { push: true, photos: true }, { ...scope, closedTestPushGateOk: () => false })).toThrow(/closed-test push gate/);
+  });
+  it("the gate covers push only: photos still need their closedtest approval, and pilot/production never get push", () => {
+    expect(() => checkBuildEnv({ ...closed, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { push: true, photos: true }, { approvedApps: { push: ["staging"], photos: ["staging"] } })).toThrow(/only for: staging/);
+    expect(() => checkBuildEnv({ ...pilot, EXPO_PUBLIC_PUSH: "1" }, [], { push: true, photos: true }, scope)).toThrow(/only for: staging/);
+  });
+  it("the gate check reads the real files", () => {
+    expect(closedTestPushGateOk()).toBe(true);
+    expect(closedTestPushGateOk(() => "")).toBe(false);
+  });
+  it("FAIL: a staging-only approval does not reach the closed test", () => {
+    expect(() => checkBuildEnv({ ...closed, EXPO_PUBLIC_PHOTO_UPLOADS: "1" }, [], { photos: true }, { approvedApps: { photos: ["staging"] } })).toThrow(/only for: staging/);
   });
 });

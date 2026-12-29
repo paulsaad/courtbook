@@ -612,5 +612,40 @@
   "wrappers": [],
   "why": "0112 adminRpc: (fn, args, signal) => admin.rpc(fn, args), the service-role client; its deps.rpc(\"apple_token_\u2026\", {...}) calls in lib/apple/storedTokens.ts are extracted directly (admin)",
   "calls": []
+ },
+ {
+  "file": "app/profile/DeleteAccount.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "4344896c65c4e5e4"
+  ],
+  "wrappers": [
+   "asSubject"
+  ],
+  "why": "boundRpc(supabase, b) returns asSubject(fn, args): each deletion call is sent with the asking account's own token (Paul M2, 27 Dec; fails closed without setHeader). Every asSubject call in this file is re-read and must match a call below",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "request_account_deletion",
+    "keys": [
+     "p_via"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "cancel_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
  }
 ]

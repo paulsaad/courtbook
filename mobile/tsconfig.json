@@ -22,6 +22,7 @@
   ],
   "exclude": [
     "node_modules",
-    "e2e/payments-db"
+    "e2e/payments-db",
+    "scripts/ux-preview"
   ]
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { PlainText as Text } from "./Text";
 import { Image } from "expo-image";
 import { color, font, MAX_FONT_SCALE } from "../lib/theme";
 

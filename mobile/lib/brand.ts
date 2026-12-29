@@ -9,6 +9,9 @@
 export const APP_NAME = "MatchSlot";
 export const STAGING_APP_NAME = "MatchSlot Staging";
 export const TAGLINE = "FIND • BOOK • PLAY";
-/** Support address (D5: forwarded to Paul's inbox). Replaces the old CourtBook Gmail address; forwards to matchslot.contact@gmail.com (Paul, 17 Dec). */
-export const SUPPORT_EMAIL = "support@matchslot.app";
+/**
+ * Support address shown to players (Paul, 19 Dec, D6): the same address as the legal pages. support@matchslot.app still
+ * forwards to it (unchanged), so older texts keep working; it is no longer shown.
+ */
+export const SUPPORT_EMAIL = "matchslot.contact@gmail.com";
 // The public website, https://matchslot.app, is WEBSITE_URL in lib/legal.ts: scripts/check-legal-pages.mjs reads it there.

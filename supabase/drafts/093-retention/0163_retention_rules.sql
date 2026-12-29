@@ -1,4 +1,4 @@
--- 0162 (DRAFT, 19 Dec, Main; Paul's D5) — data retention: one table of periods, one purge, run by the existing
+-- 0163 (DRAFT, renumbered from 0162 on 19 Dec: 0162 is the coach-independence guard, 19 Dec, Main; Paul's D5) — data retention: one table of periods, one purge, run by the existing
 -- 15-minute worker. NOT in supabase/migrations: applied only to local scratch databases until Paul approves it, the
 -- periods are decided (with counsel where marked), and the privacy page is changed in the same release.
 --
@@ -102,7 +102,7 @@ begin
   r := jsonb_build_object('notes_purged', k,
          'notes_overdue', (select count(*) from booking_notes n join bookings b on b.id = n.booking_id
                             where n.body is not null and b.end_at < now() - interval '401 days'),
-         'retention', retention_purge(p_limit));                          -- 0162: the rules above (NULL days: skipped)
+         'retention', retention_purge(p_limit));                          -- 0163: the rules above (NULL days: skipped)
   insert into club_retention_runs (id, last_run_at, last_ok_at, last_counts, last_error) values (true, now(), now(), r, null)
   on conflict (id) do update set last_run_at = now(), last_ok_at = now(), last_counts = r, last_error = null;
   return r;

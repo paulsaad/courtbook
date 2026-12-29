@@ -23,6 +23,7 @@ import { PendingReservations, QUIET_MS, REVIEW_FRESH_MS, SEND_WINDOW_MS, storage
 import { UnverifiedBookings } from "../lib/unverifiedBookings";
 import { payGate } from "../lib/payGate";
 import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
+import { unverifiedRecordKey } from "../lib/accountKeys";
 
 // 15 Dec (Jest open-handle finding, WS16): every store this file makes is disposed after each test. A store holding an
 // unresolved attempt re-checks every 30 s (lib/pendingReservation.ts schedule); the app keeps ONE store for its whole
@@ -173,7 +174,7 @@ describe("successor: damaged unverified-booking record → the payment gate", ()
   const booking = { id: "bk-1", club_id: "club", court_id: "court-OTHER", status: "pending", start_at: expect_.start, end_at: expect_.end, price_usd: 40, fee_usd: 2,
     club: { name: "x", slug: "x", timezone: "Asia/Beirut", cancel_cutoff_hours: 6, location_url: null, payment_mode: "fee_online" }, court: null };
   const payment = { id: "p1", status: "pending", total_usd: 2, kind: "fee_only", provider: "x" };
-  const UK = "courtbook.unverified-bookings.v1.u1".replace(/[^A-Za-z0-9._-]/g, "_");
+  const UK = unverifiedRecordKey("u1").replace(/[^A-Za-z0-9._-]/g, "_");
   beforeEach(() => { mockKeystore.clear(); mockReadFails = null; });
 
   test("control: the mark read correctly closes payment (not-verified)", async () => {

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { Text } from "../Text";
 import { Icon, type IconName } from "../Icon";
-import { color, radius, space, TOUCH, elevation } from "../../lib/theme";
+import { color, radius, space, TOUCH, elevation, font } from "../../lib/theme";
 import type { Figure } from "../../lib/desk/types";
 import { sampleText } from "../../lib/desk/sampleBundle";
 import { STATE_WORDS, stateText, type BookingStateKey } from "../../lib/desk/states";
@@ -108,7 +108,7 @@ export function StatusChip({ kind }: { kind: BookingStateKey | "walk_in" | "clos
   const t = kind in STATE_WORDS ? stateText(kind as BookingStateKey) : words[kind];
   return (
     <View style={[s.chip, { backgroundColor: look[kind].bg, borderWidth: 1, borderColor: kind === "played" || kind === "completed" || kind === "ended" ? color.ink : "transparent" }]}>
-      <Text variant="caption" style={{ color: look[kind].fg, fontFamily: "Inter_600SemiBold" }}>{t}</Text>
+      <Text variant="caption" style={{ color: look[kind].fg, fontFamily: font.semibold }}>{t}</Text>
     </View>
   );
 }

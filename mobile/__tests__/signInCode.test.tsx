@@ -12,7 +12,7 @@ jest.mock("expo-linking", () => ({}));
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: jest.fn() }));
 jest.mock("../lib/authRedirect", () => ({ AUTH_REDIRECT_URL: "courtbook://auth-callback" }));
 jest.mock("../lib/appleAuth", () => ({ appleAvailable: async () => false, signInWithApple: jest.fn() }));
-jest.mock("../lib/appIdentity", () => ({ installedVariant: "production" }));
+jest.mock("../lib/appIdentity", () => ({ installedVariant: "production", serverVariant: "production" }));
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import SignIn from "../app/sign-in";

@@ -1,3 +1,4 @@
+import { caps } from "../lib/i18n";
 import { StyleSheet, View } from "react-native";
 import type { ReactNode } from "react";
 import { Text } from "./Text";
@@ -23,7 +24,7 @@ export function stubFromDate(date: string): TicketStub {
   const parts = date.trim().split(/\s+/);
   const day = parts.find((p) => /^\d{1,2}$/.test(p)) ?? "";
   const i = parts.indexOf(day);
-  return { weekday: (parts[0] ?? "").slice(0, 3).toUpperCase(), day, month: (parts[i + 1] ?? "").slice(0, 3).toUpperCase() };
+  return { weekday: caps((parts[0] ?? "").slice(0, 3)), day, month: caps((parts[i + 1] ?? "").slice(0, 3)) };
 }
 
 export function Ticket({ date, start, end, sport, place, logo, pills, stub, children }: {
@@ -92,7 +93,7 @@ export function TicketRow({ label, value, note, last = false, tone }: { label: s
       <View style={styles.rowValue}>
         {tone === "danger"
           // the approved status style: cancelled in the error colour, in words, on its soft fill (as in Bookings)
-          ? <View style={styles.badge} testID="status-badge"><Text style={styles.badgeText}>{value.toUpperCase()}</Text></View>
+          ? <View style={styles.badge} testID="status-badge"><Text style={styles.badgeText} noTranslate>{caps(value)}</Text></View>
           : <Text variant="strong" style={{ textAlign: "right" }}>{value}</Text>}
         {note ? <Text variant="caption" style={{ textAlign: "right" }}>{note}</Text> : null}
       </View>

@@ -121,6 +121,8 @@ export function pushTarget(push: Push | null, signedIn: string | null): PushTarg
   if (push.k === "coach_application_submitted") return { pathname: "/activity" };
   if (push.k === "lesson_left" || push.k === "lesson_booking_unlinked") return push.l && UUID.test(push.l) ? { pathname: "/coach-lesson/[id]", params: { id: push.l } } : { pathname: "/coach-ws/today" };
   if (push.k === "lesson_update" || push.k === "lesson_cancelled") return { pathname: "/my-lessons" };
+  if (push.k === "lesson_request") return { pathname: "/coach-ws/today" };          // lesson requests (Main's 0163)
+  if (push.k === "lesson_request_update") return { pathname: "/my-lessons" };
   // s11 (0157): photo decisions are pushed too (category account); like their Bell row they open Profile, where the
   // photo's state is read from the server.
   if (push.k === "photo_approved" || push.k === "photo_declined") return { pathname: "/profile" };

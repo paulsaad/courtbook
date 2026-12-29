@@ -52,11 +52,21 @@ export type ConnectionCheck =
  * appId null means no native app (the browser layout checks, unit tests): there is nothing to
  * protect and the check is skipped. Any installed app must match exactly.
  */
-export function checkConnection(appId: string | null | undefined, url: string): ConnectionCheck {
+/** Paul (16 Dec): the Google Play closed test is the live app on the staging database, built on this update channel. */
+export const CLOSED_TEST_CHANNEL = "closedtest";
+
+export function checkConnection(appId: string | null | undefined, url: string, channel: string | null = null): ConnectionCheck {
   if (!appId) return { ok: true, variant: null };
   const variant = variantFromAppId(appId);
   if (!variant) return { ok: false, message: `This app (${appId}) is not a known ${APP_NAME} build, so it will not connect to any database.` };
   const ref = refFromUrl(url);
+  // The channel is native (fixed in the binary, like its identity): no update can change it. The closed-test binary
+  // (app.matchslot.mobile on the closedtest channel) uses the staging database ONLY, never the live one; every other
+  // binary keeps the rule below, so a pilot or production binary never reaches staging.
+  if (channel === CLOSED_TEST_CHANNEL) {
+    if (appId === BUNDLE_ID.production && ref === PROJECT_REF.staging) return { ok: true, variant: "staging" };
+    return { ok: false, message: `This is the ${APP_NAME} closed-test app; it uses the test database only and will not connect elsewhere. Install the latest test version (Google Play or TestFlight), or tell the developer.` };
+  }
   if (ref !== PROJECT_REF[variant]) {
     const other = (Object.keys(PROJECT_REF) as Variant[]).find((v) => PROJECT_REF[v] === ref);
     const target = other ? `the ${other === "production" ? "live" : "staging"} database` : `an unknown database (${url})`;

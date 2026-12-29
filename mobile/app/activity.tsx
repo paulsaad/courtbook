@@ -9,7 +9,7 @@ import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
 import { noticeGameLine, noticeParts, noticeTarget, noticeText, kindIcon, relativeTime, useActivity, type Notice } from "../lib/activity";
 import { useSeenScreen } from "../lib/seenScreen";
-import { installedVariant } from "../lib/appIdentity";
+import { serverVariant } from "../lib/appIdentity";
 import { API_ORIGIN } from "../lib/apiOrigins";
 import { rowRegion } from "../lib/seenMap";
 import { useAgenda } from "../lib/bookings";
@@ -65,7 +65,7 @@ export default function Activity() {
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
 /** This app's own website (fixed per installed app, lib/apiOrigins): where an administrator reviews a new application. */
-const WEBSITE: string | null = installedVariant ? API_ORIGIN[installedVariant] : null;
+const WEBSITE: string | null = serverVariant ? API_ORIGIN[serverVariant] : null;
 
 export function ActivityRow({ n, now, unread = !n.read_at, game = null }: { n: Notice; now?: Date; unread?: boolean; game?: string | null }) {
   const when = relativeTime(n.created_at, now);
@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
   list: { padding: space.lg, paddingBottom: 48 },
   sep: { height: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, ...elevation.card },
-  rowUnread: { borderColor: "#BFDFCB" },
+  rowUnread: { borderColor: color.cedarSoft2 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.redInk },   // the unread mark: notification red (amendment 3)
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.ink },

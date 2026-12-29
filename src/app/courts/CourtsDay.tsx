@@ -326,7 +326,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
           const hidden = (full ? times.length : c.start_times) - CARD_TIMES;
           return (
             <article key={c.club_id} className="card overflow-hidden">
-              <div className="flex items-center pr-2">
+              <div className="flex items-center pe-2">
               <Link href={`/club/${c.slug}?date=${date}`} className="flex min-w-0 flex-1 items-center gap-3 p-4">
                 <ClubLogo name={c.club_name} url={logos[c.club_id]} size={48} />
                 <div className="min-w-0 flex-1">
@@ -336,7 +336,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
                   {c.is_demo && (
                     <span className="mt-1 inline-block rounded-[7px] bg-sand-soft px-2 py-0.5 text-[12px] font-semibold text-sand-deep">Fictional demo club</span>
                   )}
-                  <div className="text-sm text-muted">{c.km != null && <span aria-label={distanceLabel(c.km).a11y}>{distanceLabel(c.km).text} · </span>}{placeLine(c.town, c.district)}{c.price_from != null ? ` · from $${Number(c.price_from).toFixed(0)}/h` : ""}{!prefs.sport && c.sports.length > 1 ? ` · ${c.sports.map(sportName).join(", ")}` : ""}</div>
+                  <div className="text-sm text-muted">{c.km != null && <span aria-label={distanceLabel(c.km).a11y}>{distanceLabel(c.km).text} · </span>}{placeLine(c.town, c.district)}{c.price_from != null ? ` · from $${Number(c.price_from).toFixed(0)}/h` : ""}{!prefs.sport && c.sports.length > 1 && <>{" · "}{c.sports.map((s, i) => <span key={s}>{i > 0 ? ", " : ""}{sportName(s)}</span>)}</>}</div>
                 </div>
                 <IconChevron size={18} className="text-subtle" />
               </Link>

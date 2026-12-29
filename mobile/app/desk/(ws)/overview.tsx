@@ -1,3 +1,4 @@
+import { tr } from "../../../lib/i18n";
 import { ERRORS } from "@shared/types";
 import { ClubReadFailed } from "../../../components/desk/ClubReadFailed";
 import { ClubLogo } from "../../../components/ClubLogo";
@@ -125,7 +126,7 @@ export default function Overview() {
             {o ? (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
                 <Stat label="Bookings today" figure={{ value: o.today.confirmed }} note={`${o.today.still_to_come} still to come · ${o.today.cancelled} cancelled`} />
-                <Stat label="Walk-ins / app" figure={{ value: o.today.walk_ins }} format={(n) => `${n} / ${o.today.app}`} note={o.today.no_shows ? `${o.today.no_shows} no-show${o.today.no_shows > 1 ? "s" : ""}` : undefined} />
+                <Stat label="Walk-ins / app" figure={{ value: o.today.walk_ins }} format={(n) => `${n} / ${o.today.app}`} note={o.today.no_shows ? tr(`${o.today.no_shows} no-show${o.today.no_shows > 1 ? "s" : ""}`) : undefined} />
                 <Stat label="Court time booked" figure={o.occupancy_today.ratio === null ? { value: null, reason: "no court open today" } : { value: o.occupancy_today.ratio }} format={(r) => `${Math.round(r * 100)}%`}
                   note={`${Math.round(o.occupancy_today.booked_min / 60)} h of ${Math.round(o.occupancy_today.available_min / 60)} h open`} />
                 <Stat label="Next 7 days" figure={{ value: o.upcoming_7d }} note="bookings ahead" />

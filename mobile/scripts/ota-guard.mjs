@@ -29,7 +29,7 @@ if (process.argv[2] === "--runner-env") {
   process.exit(0);
 }
 const [app, envFile, namesFile] = process.argv.slice(2);
-const PROFILE = { staging: "staging", live: "preview", pilot: "pilot" };
+const PROFILE = { staging: "staging", live: "preview", pilot: "pilot", closedtest: "closedtest" };   // closedtest: 20 Dec (OTA for the Play closed test)
 if (!PROFILE[app]) refuse(`Unknown app "${app}".`);
 let text;
 try { text = readFileSync(envFile, "utf8"); } catch { refuse("The update's EAS environment could not be read."); }

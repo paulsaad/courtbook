@@ -172,9 +172,12 @@ jobs:
           # would start v2.198.0. The CLI reads this pin (supabase/.temp/<service>-version, as "supabase link" writes).
           # Hosted Storage records migration 0081 "s3-multipart-uploads-parts-index" (storage-api >= v1.97.2, 18 Nov);
           # CLI 3.2.0 would start storage-api v1.96.0 (80 migrations): rehearsal #16 restored 81 ledger rows, source 82.
+          # 19 Dec (staging backup #41): hosted Storage now records 0083 "restore-storage-rls" (84 ledger rows; storage-api
+          # >= v1.112.1, 16 Dec); v1.97.2 stops at 0081 and the precheck refused. Scratch run 50525926855: CLI 3.2.0 starts
+          # v1.112.1 and v1.112.18, both 84 rows, last restore-storage-rls; the earliest matching version is pinned.
           # The restore precheck below fails, naming the service and both versions, if the source moves ahead again.
           mkdir -p supabase/.temp && echo "v2.199.0" > supabase/.temp/gotrue-version
-          echo "v1.97.2" > supabase/.temp/storage-version
+          echo "v1.112.1" > supabase/.temp/storage-version
           supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,inbucket,realtime,supavisor,postgres-meta >/dev/null
           echo "local database up"
 

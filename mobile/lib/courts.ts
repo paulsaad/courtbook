@@ -1,3 +1,4 @@
+import { isArabic } from "./i18n";
 /**
  * Court discovery and availability, derived from club_day_slots — the same function the website
  * uses. Pure functions over its rows; no rule here decides anything the database decides.
@@ -55,12 +56,28 @@ export function durationOptions(club: Pick<ClubDay, "slotMinutes" | "minMinutes"
 }
 
 export function durationLabel(m: number): string {
+  if (isArabic) return arabicDuration(m);
   const h = Math.floor(m / 60), r = m % 60;
   if (h === 0) return `${r} min`;
   return r === 0 ? `${h} h` : `${h} h ${r}`;
 }
 
-export type Tile = { start: string; freeCourts: { id: string; name: string }[] };
+/**
+ * Paul, 28 Dec (after the iPhone C2 check): durations in words, as Arabic says them — ساعة، ساعة ونصف، ساعتان،
+ * ساعتان ونصف، 3 ساعات… (replaces A10's "1 س 30"). Numbers agree with what they count: 1 and 2 are the singular and
+ * dual words, 3–10 take the plural, 11 and above the singular. Minutes the same way (15 دقيقة، 10 دقائق).
+ */
+export function arabicDuration(m: number): string {
+  const h = Math.floor(m / 60), r = m % 60;
+  const count = (n: number, one: string, two: string, few: string) => (n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${one}`);
+  const hours = h === 0 ? "" : count(h, "ساعة", "ساعتان", "ساعات");
+  if (r === 0) return hours || "0 دقيقة";
+  if (r === 30 && h > 0) return `${hours} ونصف`;
+  const minutes = count(r, "دقيقة", "دقيقتان", "دقائق");
+  return h === 0 ? minutes : `${hours} و${minutes}`;
+}
+
+export type Tile = { start: string; freeCourts: { id: string; name: string; sport: string }[] };
 
 /** Same instant? Times arrive in more than one ISO spelling, so never compare them as text. */
 export function sameInstant(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -81,7 +98,7 @@ export function tilesFor(rows: DaySlot[], clubId: string, minutes: number): Tile
   for (let t = first; t <= last; t += step) {
     const free = mine
       .filter((r) => Date.parse(r.start_at) === t && r.free_minutes >= minutes)
-      .map((r) => ({ id: r.court_id, name: r.court_name }))
+      .map((r) => ({ id: r.court_id, name: r.court_name, sport: r.court_sport }))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     tiles.push({ start: new Date(t).toISOString(), freeCourts: free });
   }

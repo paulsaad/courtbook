@@ -31,6 +31,43 @@ const calls = (fn: string) => mockDb.calls.filter((c) => c.fn === fn).map((c) =>
 const msg = (seq: number, mine: boolean, body: string) => ({ id: `m${seq}`, seq, author_id: mine ? "u-player" : "u-coach", author_name: mine ? "Maya" : "Rami", mine, from_coach: !mine, body, created_at: "2026-12-20T15:00:00Z" });
 beforeEach(() => { mockDb.calls = []; mockDb.answers = {}; mockParams = { id: L }; jest.clearAllMocks(); });
 
+/** Keyboard obstruction (as the game chat, 5-6 Dec; found missing here 20 Dec): the reader at the newest message stays there. */
+describe("lesson chat keyboard", () => {
+  const { FlatList, Keyboard } = jest.requireActual("react-native");
+  const listeners: Record<string, () => void> = {};
+  let toEnd: jest.SpyInstance;
+  beforeEach(() => {
+    jest.spyOn(Keyboard, "addListener").mockImplementation(((ev: string, cb: () => void) => { listeners[ev] = cb; return { remove: () => { delete listeners[ev]; } }; }) as never);
+    toEnd = jest.spyOn(FlatList.prototype, "scrollToEnd").mockImplementation(() => {});
+    jest.spyOn(global, "requestAnimationFrame").mockImplementation(((cb: () => void) => { cb(); return 0; }) as never);
+    mockDb.answers.lesson_chat_messages = () => ({ data: Array.from({ length: 30 }, (_, i) => msg(i + 1, i % 2 === 0, `line ${i + 1}`)) });
+    mockDb.answers.my_lesson_chats = () => ({ data: [{ lesson_id: L, starts_at: "2026-12-21T15:00:00Z", sport: "padel", coach_name: "Rami", am_coach: false, last_at: null, last_body: null, unread: 0, open: true }] });
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+  it("at the newest message: the keyboard opening keeps it in view", async () => {
+    await render(wrap(<LessonChat />));
+    await screen.findByText("line 1");
+    toEnd.mockClear();
+    await act(async () => { listeners.keyboardDidShow?.(); });
+    expect(toEnd).toHaveBeenCalled();
+  });
+  it("reading older messages: the keyboard opening does not move the list", async () => {
+    await render(wrap(<LessonChat />));
+    await screen.findByText("line 1");
+    await act(async () => { fireEvent.scroll(screen.getByTestId("lesson-chat-list"), { nativeEvent: { contentOffset: { y: 0 }, contentSize: { height: 3000, width: 390 }, layoutMeasurement: { height: 600, width: 390 } } }); });
+    toEnd.mockClear();
+    await act(async () => { listeners.keyboardDidShow?.(); });
+    expect(toEnd).not.toHaveBeenCalled();
+  });
+  it("the listeners go away with the screen", async () => {
+    await render(wrap(<LessonChat />));
+    await screen.findByText("line 1");
+    await act(async () => { await screen.unmount(); });
+    expect(listeners.keyboardDidShow).toBeUndefined();
+    expect(listeners.keyboardDidChangeFrame).toBeUndefined();
+  });
+});
+
 describe("lesson chat", () => {
   const chat = (open: boolean) => ({ data: [{ lesson_id: L, starts_at: "2026-12-21T15:00:00Z", sport: "padel", coach_name: "Rami", am_coach: false, last_at: null, last_body: null, unread: 1, open }] });
   it("shows the thread, marks it read to the last message, sends once with the body as typed (trimmed)", async () => {
@@ -100,6 +137,27 @@ describe("linking a client account", () => {
     expect(screen.getByTestId("link-out").props.children).toBe(WORDS.link_rate_limited);
   });
   it("Share is the way the coach sends a code (not a typed-out message)", () => { expect(typeof Share.share).toBe("function"); });
+  it("no lessons ahead: says who adds lessons and offers Find a coach (there is no Coaches tab)", async () => {
+    await render(wrap(<MyLessons />));
+    expect((await screen.findByTestId("my-lessons-none")).props.children).toBe("No lessons ahead. Your coach adds your lessons here.");
+    await act(async () => { fireEvent.press(screen.getByTestId("my-lessons-find-coach")); });
+    expect(mockNav.push).toHaveBeenCalledWith("/coaches");
+  });
+  it("D4: lessons ahead on a phone abroad carry the Lebanon-time line; none at home", async () => {
+    const labels = jest.requireActual("../lib/timeLabels");
+    const later = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+    mockDb.answers.my_lessons = () => ({ data: [{ lesson_id: "l9", starts_at: later(30), ends_at: later(31), kind: "individual", sport: "padel", coach_name: "Rami", coach_id: "c9", place_text: "Batroun", status: "scheduled", price_usd: 20, paid_usd: 0 }] });
+    const spy = jest.spyOn(labels, "deviceTimeZone").mockReturnValue("Asia/Kolkata");
+    const r = await render(wrap(<MyLessons />));
+    expect((await screen.findByTestId("zone-note")).props.children).toMatch(/^Times are Lebanon time/);
+    await r.unmount();
+    spy.mockReturnValue("Asia/Beirut");
+    await render(wrap(<MyLessons />));
+    await screen.findByText("Upcoming");
+    expect(screen.queryByTestId("zone-note")).toBeNull();
+    spy.mockRestore();
+    delete mockDb.answers.my_lessons;
+  });
 });
 
 describe("Lessons switch and destinations", () => {

@@ -1,12 +1,13 @@
 import { Platform } from "react-native";
+import { withAppleClient } from "./appleClient";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Crypto from "expo-crypto";
 import { createClient } from "@supabase/supabase-js";
 import { supabase, supabaseOrigin } from "./supabase";
-import { installedVariant } from "./appIdentity";
+import { serverVariant } from "./appIdentity";
 import type { Variant } from "./variant";
 import type { AppleDeletionDeps, Session } from "./appleDeletion";
-import { revokeAllSessions } from "../shared/signOutAll";
+import { bearerRpc, ownDeletion, signOutAccount } from "./accountClosing";
 import { API_ORIGIN } from "./apiOrigins";
 
 /**
@@ -27,8 +28,8 @@ export function ephemeralClient() {
 }
 
 export function nativeAppleDeletionDeps(): AppleDeletionDeps | null {
-  if (Platform.OS !== "ios" || !installedVariant) return null;
-  const server = DELETION_SERVER[installedVariant];
+  if (Platform.OS !== "ios" || !serverVariant) return null;
+  const server = DELETION_SERVER[serverVariant];
   return {
     mainSession: async (): Promise<Session | null> => {
       const { data } = await supabase.auth.getSession();
@@ -40,7 +41,7 @@ export function nativeAppleDeletionDeps(): AppleDeletionDeps | null {
         const r = await fetch(`${server}${path}`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-          body: body ? JSON.stringify(body) : undefined,
+          body: body ? JSON.stringify(path.endsWith("/intent") ? body : withAppleClient(body)) : undefined,
         });
         let json: unknown = null;
         try { json = await r.json(); } catch { /* not JSON */ }
@@ -71,16 +72,14 @@ export function nativeAppleDeletionDeps(): AppleDeletionDeps | null {
         signOut: async () => { await c.auth.signOut({ scope: "local" }); },
       };
     },
-    closedNow: async () => {
-      const { data, error } = await supabase.rpc("my_account_deletion");
-      if (error) return null;
-      return !!(data && typeof data === "object" && (data as { closed?: unknown }).closed === true);
+    // Paul A2: read as the deleted account only (session checked before and after the read)
+    closedNow: async (subject) => {
+      const r = await ownDeletion(bearerRpc((fn, a) => supabase.rpc(fn, a)), supabase.auth, subject);
+      return r.ok ? r.data?.closed === true : null;
     },
     // follow-up 27 Nov (as accountClosing): signOut({ scope: "global" }) can report success without revoking anything,
     // so the revocation is confirmed by the server (revokeAllSessions); this phone is signed out in every case
-    signOutEverywhere: async () => {
-      const r = await revokeAllSessions(supabase.auth);
-      if (r === "failed") await supabase.auth.signOut({ scope: "local" });
-    },
+    // Paul A2: only the deleted account is signed out (accountClosing.signOutAccount)
+    signOutEverywhere: (subject) => signOutAccount(supabase.auth, subject),
   };
 }

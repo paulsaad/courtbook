@@ -49,7 +49,7 @@ export default function LevelSheet({ sport, sportName, current, legacy, onClose,
             const on = pick === level;
             const g = levelGroup(level)!;
             return (
-              <button key={level} role="radio" aria-checked={on} onClick={() => setPick(level)} className={`flex gap-3 rounded-2xl border p-3 text-left ${on ? "border-ink bg-white shadow-[0_0_0_2px_#121614]" : "border-grid bg-white"}`}>
+              <button key={level} role="radio" aria-checked={on} onClick={() => setPick(level)} className={`flex gap-3 rounded-2xl border p-3 text-start ${on ? "border-ink bg-white shadow-[0_0_0_2px_#121614]" : "border-grid bg-white"}`}>
                 <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-extrabold ${on ? "bg-turf text-white" : "bg-turf-soft text-turf"}`}>{level}</span>
                 <span className="min-w-0"><span className="block text-[13px] font-bold">{GROUP_LABEL[g]}</span><span className="block text-sm leading-snug text-ink/80">{text}</span></span>
               </button>

@@ -36,13 +36,23 @@ export type AppleDeletionDeps = {
   /** Supabase sign-in with the Apple identity token on an in-memory client (raw nonce). null: refused. */
   freshSignIn: (identityToken: string, rawNonce: string) => Promise<(Session & { signOut: () => Promise<void> }) | null>;
   /** The app's own deletion status (my_account_deletion): true closed, false open, null unreadable. */
-  closedNow: () => Promise<boolean | null>;
+  /** Paul A2: `subject`'s state, read only as `subject` (null = can't tell). */
+  closedNow: (subject: string) => Promise<boolean | null>;
   /** Sign the app out everywhere (as after any deletion). */
-  signOutEverywhere: () => Promise<void>;
+  /** Paul A2: sign out only `subject` (the account being deleted); another account signed in meanwhile is untouched. */
+  /** accountClosing.signOutAccount: "done" | "elsewhere" | "kept" | "unknown" (anything else counts as unknown) */
+  signOutEverywhere: (subject: string) => Promise<unknown>;
 };
 
+export type PhoneAfter = "elsewhere" | "kept" | "unknown";
+/** 28 Dec: the sign-out's outcome as reported, never assumed; a failure or an unrecognised answer is "unknown". */
+async function phoneAfter(d: AppleDeletionDeps, subject: string): Promise<PhoneAfter | null> {
+  let w: unknown;
+  try { w = await d.signOutEverywhere(subject); } catch { return "unknown"; }
+  return w === "done" ? null : w === "elsewhere" || w === "kept" ? w : "unknown";
+}
 export type AppleDeletionOutcome =
-  | { kind: "closed"; revocation: "done" | "failed" | "skipped"; handovers?: number }
+  | { kind: "closed"; revocation: "done" | "failed" | "skipped"; handovers?: number; phone?: PhoneAfter }   // phone: what this phone shows now (absent = done)
   | { kind: "use_fallback"; intent: string; reason: "cancelled" | "apple_unavailable" | "apple_refused" }   // offer the email code
   | { kind: "not_configured" }                                                            // use the existing flow
   | { kind: "account_mismatch" }
@@ -93,26 +103,28 @@ export async function deleteWithApple(d: AppleDeletionDeps): Promise<AppleDeleti
     return { kind: "account_mismatch" };
   }
   const answer = await d.post("/api/account/apple-delete", fresh.accessToken, { method: "apple", code: sheet.authorizationCode, intent });
-  const out = await settle(d, answer, intent);
+  const out = await settle(d, answer, original.userId, intent);
   if (out.kind !== "closed") await fresh.signOut().catch(() => undefined);
   return out;
 }
 
 /** The fallback, after the existing email code was verified on the app's own session (a recent sign-in). */
-export async function deleteWithFallback(d: AppleDeletionDeps, intent: string): Promise<AppleDeletionOutcome> {
+export async function deleteWithFallback(d: AppleDeletionDeps, intent: string, subject?: string | null): Promise<AppleDeletionOutcome> {
   const s = await d.mainSession();
   if (!s) return { kind: "refused", message: FAILED };
-  return settle(d, await d.post("/api/account/apple-delete", s.accessToken, { method: "fallback", intent }));
+  // Paul A2: the intent belongs to `subject`; with another account signed in, send nothing (the server would refuse too)
+  if (subject && s.userId !== subject) return { kind: "account_mismatch" };
+  return settle(d, await d.post("/api/account/apple-delete", s.accessToken, { method: "fallback", intent }), s.userId);
 }
 
-async function settle(d: AppleDeletionDeps, a: ApiAnswer, intent?: string): Promise<AppleDeletionOutcome> {
+async function settle(d: AppleDeletionDeps, a: ApiAnswer, subject: string, intent?: string): Promise<AppleDeletionOutcome> {
   const body = (a?.body ?? {}) as { closed?: unknown; revocation?: unknown; error?: unknown; handovers?: unknown };
   if (a && a.status === 200 && body.closed === true) {
-    await d.signOutEverywhere().catch(() => undefined);
+    const phone = await phoneAfter(d, subject);
     const r = body.revocation === "done" || body.revocation === "failed" || body.revocation === "skipped" ? body.revocation : "failed";
     // 0152: a club's only owner is closed and held while MatchSlot hands the club over (when the website reports it)
     const handovers = typeof body.handovers === "number" && body.handovers > 0 ? body.handovers : 0;
-    return handovers ? { kind: "closed", revocation: r, handovers } : { kind: "closed", revocation: r };
+    return { kind: "closed", revocation: r, ...(handovers ? { handovers } : {}), ...(phone ? { phone } : {}) };
   }
   if (a && a.status !== 202 && body.closed === false) {
     const code = typeof body.error === "string" ? body.error : "";
@@ -126,8 +138,8 @@ async function settle(d: AppleDeletionDeps, a: ApiAnswer, intent?: string): Prom
     return { kind: "refused", message: FAILED };
   }
   // no answer, an unreadable answer, or the server's own "unknown" (202): the account may be closed. Ask the database.
-  const closed = await d.closedNow().catch(() => null);
-  if (closed === true) { await d.signOutEverywhere().catch(() => undefined); return { kind: "closed", revocation: "failed" }; }
+  const closed = await d.closedNow(subject).catch(() => null);
+  if (closed === true) { const phone = await phoneAfter(d, subject); return { kind: "closed", revocation: "failed", ...(phone ? { phone } : {}) }; }
   // not confirmed closed: still "unknown" (a lost request may yet commit), never "nothing changed"
   return { kind: "unknown" };
 }

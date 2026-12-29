@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { useState } from "react";
 import { ClubReadFailed } from "../../components/desk/ClubReadFailed";
 import { Alert, ScrollView, View } from "react-native";
@@ -76,7 +77,7 @@ function ClosureDetails() {
         {b.weekly ? <Text variant="caption" style={{ color: color.muted }}>One date of a weekly closure. Reopening frees this date only; the other weeks stay closed.</Text> : null}
         <Text variant="caption" style={{ color: color.muted }}>Players see this time as not free. Bookings are never inside a closure.</Text>
       </Card>
-      {may ? <Button label="Reopen this time" variant="danger" onPress={reopen} busy={busy} accessibilityHint="Asks for confirmation before the closure is removed" testID="closure-reopen" /> : null}
+      {may ? <Button label="Reopen this time" variant="danger" onPress={reopen} busy={busy} accessibilityHint={tr("Asks for confirmation before the closure is removed")} testID="closure-reopen" /> : null}
       {past ? <Text style={{ color: color.muted }}>This closure has ended.</Text> : null}
       <Button label="Back to the calendar" variant="secondary" onPress={() => router.back()} testID="closure-back" />
     </ScrollView>

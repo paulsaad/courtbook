@@ -75,6 +75,7 @@ ANON=$(node --input-type=module -e 'import { ANON_KEY } from "./supabase/tests/a
 SERVICE=$(node --input-type=module -e 'import { jwt } from "./supabase/tests/api/lib.mjs"; process.stdout.write(jwt({ role: "service_role" }))')
 export NEXT_PUBLIC_SUPABASE_URL=$API_URL NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON SUPABASE_SERVICE_ROLE_KEY=$SERVICE \
        SITE_URL=http://127.0.0.1:$PORT NEXT_TELEMETRY_DISABLED=1
+export NEXT_PUBLIC_LOCALES=${NEXT_PUBLIC_LOCALES:-en,ar}   # as on staging: Arabic is offered, English unless chosen
 echo "building the website against the local API ($API_URL)"
 npx next build >/tmp/courtbook-api/web-build.log 2>&1 || { tail -40 /tmp/courtbook-api/web-build.log; exit 2; }
 # a server left on the port would answer with an older build: refuse instead
@@ -84,7 +85,7 @@ WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
 export WEB_URL=http://127.0.0.1:$PORT
 fail=0
-for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games read_rules admin_layout price_acceptance route_access club_nav a11y_responsive club_onboarding coaching coach_contact weak_network club_apply club_report}; do
+for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games read_rules admin_layout price_acceptance route_access club_nav a11y_responsive club_onboarding coaching coach_contact weak_network club_apply club_report account_pending}; do
   echo "== $j"
   node "supabase/tests/web_e2e/$j.mjs" || fail=1
 done
@@ -107,7 +108,8 @@ control_sql() {   # journey, SQL that opens a hole in the scratch database, patt
   echo "== CONTROL $1: $2"
   out=$(ROUTE_DAY=9 node "supabase/tests/web_e2e/$1.mjs" 2>&1); crc=$?
   echo "$out" | grep -E "^(FAIL|summary)" | head -4
-  if [ $crc != 0 ] && echo "$out" | grep -qE "^FAIL $3"; then echo "CONTROL $1: caught"; else echo "CONTROL $1 NOT CAUGHT"; exit 1; fi
+  if [ $crc != 0 ] && echo "$out" | grep -qE "^FAIL $3"; then echo "CONTROL $1: caught"
+  else echo "CONTROL $1 NOT CAUGHT (exit $crc); the journey's last lines:"; echo "$out" | tail -15 | sed 's/^/     /'; exit 1; fi
 }
 if [ "${WITH_CONTROL:-}" = 1 ]; then
   # a privilege change: another player becomes an admin (as a broken profile update would allow): the matrix must see it

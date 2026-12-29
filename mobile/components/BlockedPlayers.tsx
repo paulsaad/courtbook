@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Alert, StyleSheet, Text, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "./Button";
 import { afterBlockChange, unblockPlayer, useBlockedPlayers } from "../lib/safety";
 import { color, radius, space, text, MAX_FONT_SCALE, elevation } from "../lib/theme";
-import { AlertText } from "./Text";
+import { AlertText, PlainText as Text } from "./Text";
 
 /**
  * Profile → Blocked players (M3-S; UX §4.6 "Block": "You can unblock them in Profile"). Only the

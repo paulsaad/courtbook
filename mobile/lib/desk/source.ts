@@ -3,7 +3,7 @@ import { classify, type Outcome, type WalkIn } from "./walkIn";
 import type { RawAnswer } from "./payments";
 import type { HoursRow } from "./calendar";
 import type { DateRule, OutsideRow, SeriesRow } from "./hours";
-import type { DeskMark, FindRow, CashSession, Customer, CustomerBooking, CustomerBookingPage, CustomerPage, PeriodTotals, DeskBlock, DeskBooking, DeskClub, DeskCourt, FreeNow, Invitation, Membership, Method, MoneyRow, Origin, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
+import type { DeskMark, FindRow, CashSession, Customer, CustomerBooking, CustomerBookingPage, CustomerPage, PeriodTotals, DeskBlock, DeskBooking, DeskClub, DeskCourt, FreeNow, Invitation, Membership, Method, MoneyRow, Origin, Overview, PeriodRow, Rank, StaffMember, UsageReport, CancelledRow, PreviewRow } from "./types";
 
 /**
  * Everything the club workspace reads or asks, behind one interface with two implementations:
@@ -41,6 +41,10 @@ export interface DeskSource {
   memberships(): Promise<Read<Membership[]>>;
   club(clubId: string): Promise<Read<{ club: DeskClub; courts: DeskCourt[] }>>;
   day(clubId: string, fromIso: string, toIso: string): Promise<Read<{ bookings: DeskBooking[]; blocks: DeskBlock[] }>>;
+  /** WS11 (24 Dec): the day's cancelled bookings, desk_cancelled_bookings (0125), as the website's List and Bookings pages. */
+  cancelledDay(clubId: string, fromIso: string, toIso: string): Promise<Read<CancelledRow[]>>;
+  /** WS11: what players would be offered in the next 3 days (club_setup_preview, 0138; manager and owner), as the website's setup page. */
+  setupPreview(clubId: string): Promise<Read<PreviewRow[]>>;
   /** club_hours_on (draft 0143): opening periods per club date, ≤ 62 days; a closed date is one row with open_min null. */
   hoursOn(clubId: string, fromDay: string, toDay: string): Promise<Read<HoursRow[]>>;
   /** desk_marks (0143): arrivals and no-shows of bookings overlapping [fromIso, toIso) — instants, ≤ 8 days. */
@@ -91,6 +95,9 @@ export interface DeskSource {
   checkRequest(clubId: string, requestId: string): Promise<Read<"landed" | "not_received">>;
   withdraw(clubId: string, requestId: string): Promise<Read<"withdrawn" | "landed">>;
   cancel(bookingId: string, clubCaused: boolean): Promise<Read<true>>;
+  /** club_cancel_after_arrival (0142, rank ≥ 2): a checked-in booking, with a reason code and a request id (a repeat with the
+   *  same id and reason replays). The database decides the money; refund_due_cents is what it says is owed back. */
+  cancelAfterArrival(bookingId: string, reason: string, requestId: string): Promise<Read<{ replayed: boolean; refund_due_cents: number | null }>>;
   noShow(bookingId: string): Promise<Read<true>>;
   /** quote_move (0091): the price before and after a move, decided by the server. */
   quoteMove(bookingId: string, courtId: string, startIso: string, endIso: string): Promise<Read<{ current: number; next: number }>>;
@@ -211,6 +218,8 @@ export function serverSource(db: RpcClient): DeskSource {
         return { kind: "ok", value: { bookings: b.value, blocks: (k.data ?? []) as DeskBlock[] }, origin: "server" };
       } catch (e) { return { kind: "error", message: msg(e) }; }
     },
+    setupPreview: (clubId) => call("club_setup_preview", () => db.rpc("club_setup_preview", { p_club: clubId, p_days: 3 }), (d) => (d ?? []) as PreviewRow[]),
+    cancelledDay: (clubId, fromIso, toIso) => call("desk_cancelled_bookings", () => db.rpc("desk_cancelled_bookings", { p_club: clubId, p_from: fromIso, p_to: toIso }), (d) => (d ?? []) as CancelledRow[]),
     contacts: (clubId, ids) => call("club_booking_contacts", () => db.rpc("club_booking_contacts", { p_club: clubId, p_bookings: ids }),
       (d) => Object.fromEntries(((d ?? []) as { booking_id: string; name: string | null; phone: string | null }[]).map((r) => [r.booking_id, { name: r.name, phone: r.phone }]))),
     freeNow: (clubId) => call("club_courts_free_now", () => db.rpc("club_courts_free_now", { p_club: clubId }), (d) => (d ?? []) as FreeNow[]),
@@ -233,6 +242,12 @@ export function serverSource(db: RpcClient): DeskSource {
     withdraw: (clubId, id) => call("desk_withdraw_request", () => db.rpc("desk_withdraw_request", { p_club: clubId, p_request: id }),
       (d) => (Array.isArray(d) && d.length > 0 && (d[0] as { booking_id?: string }).booking_id ? "landed" : "withdrawn")),
     cancel: (id, clubCaused) => call("club_cancel_booking", () => db.rpc("club_cancel_booking", { p_booking: id, p_club_caused: clubCaused }), () => true as const),
+    cancelAfterArrival: (id, reason, req) => call("club_cancel_after_arrival", () => db.rpc("club_cancel_after_arrival", { p_booking: id, p_reason: reason, p_request: req }), (d) => {
+      const o = (d ?? {}) as Record<string, unknown>;
+      if (o.booking !== id) throw new Error("unexpected answer");   // never show a cancellation the answer doesn't name
+      const due = o.refund_due_cents;
+      return { replayed: o.replayed === true, refund_due_cents: typeof due === "number" && Number.isFinite(due) ? due : null };
+    }),
     noShow: (id) => call("mark_no_show", () => db.rpc("mark_no_show", { p_booking: id }), () => true as const),
     hoursOn: (clubId, from, to) => call("club_hours_on", () => db.rpc("club_hours_on", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<HoursRow>(d)),
     marks: (clubId, from, to) => call("desk_marks", () => db.rpc("desk_marks", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<DeskMark>(d)),

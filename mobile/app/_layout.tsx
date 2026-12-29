@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { translatedTitle } from "../components/HeaderTitle";
+import { tr } from "../lib/i18n";
 import { View } from "react-native";
 import { Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -22,15 +24,19 @@ import { connectionBlocked } from "../lib/supabase";
 import { startCrashReporting, wrapRoot } from "../lib/crash";
 import { color, font } from "../lib/theme";
 import { AgeGate } from "../components/AgeGate";
+import { DeletionGate } from "../components/DeletionGate";
 import { WelcomeStep } from "../components/WelcomeStep";
 import { IntroChoice } from "../components/IntroChoice";
 import { useOnline } from "../lib/online";
 import { currentFault, subscribeFault } from "../lib/testFaults";
 import { WindowInsetsContext, screenInsets } from "../lib/insets";
 import { useCovered } from "../lib/a11yCover";
+import { useDirectionReady } from "../lib/direction";
+import { installAlertTranslation } from "../lib/i18n/alert";
 
 startCrashReporting();
 wireAppLifecycle();
+installAlertTranslation();
 
 // A link straight to a screen (matchslot://club/…, matchslot://booking/…, from WhatsApp or a
 // notification) opens it on top of the tabs, so Back goes to Home instead of leaving the app.
@@ -64,12 +70,15 @@ export function Shell() {
       <WindowInsetsContext.Provider value={window}>
         <SafeAreaInsetsContext.Provider value={inner}>
           <View style={{ flex: 1 }} testID="screens">
+            {/* Paul 28 Dec: an account pending deletion (or closed) sees only the pending-deletion screen; nothing below
+                is mounted, so nothing else is read or sent for it (Main's draft 128) */}
+            <DeletionGate>
             <BehindCover>
             <Stack
               screenOptions={{
                 headerStyle: { backgroundColor: color.card },
                 headerTintColor: color.ink,
-                headerTitleStyle: { fontFamily: font.display, fontSize: 18 },
+                headerTitle: translatedTitle, headerTitleStyle: { fontFamily: font.display, fontSize: 18 },
                 headerShadowVisible: false,
                 // Back is the system chevron alone (iOS reads it as "Back"): the title gets the room,
                 // and the button never names a screen the person may not have come from.
@@ -84,6 +93,8 @@ export function Shell() {
               <Stack.Screen name="pay/[id]" options={{ title: "Booking fee" }} />
               <Stack.Screen name="payment-return" options={{ title: "", headerShown: false }} />
               <Stack.Screen name="design-preview" options={{ title: "Component preview" }} />
+              <Stack.Screen name="settings" options={{ title: "Settings" }} />
+              <Stack.Screen name="club-coaching" options={{ title: "Club & coaching" }} />
               <Stack.Screen name="club/[id]" options={{ title: "" }} />
               <Stack.Screen name="games/post" options={{ title: "Post a game" }} />
               <Stack.Screen name="games/edit" options={{ title: "Edit game" }} />
@@ -114,6 +125,7 @@ export function Shell() {
             <WelcomeStep />
             <AgeGate />
             <IntroChoice />
+            </DeletionGate>
           </View>
         </SafeAreaInsetsContext.Provider>
       </WindowInsetsContext.Provider>
@@ -125,7 +137,9 @@ export function Shell() {
 function RootLayout() {
   const [queryClient] = useState(makeQueryClient);
   const [fontsLoaded, fontError] = useFonts(FONTS);
-  const ready = fontsLoaded || fontError !== null;
+  // the screen direction is settled before anything is drawn (lib/direction.ts): at most one restart, splash kept up
+  const directionReady = useDirectionReady();
+  const ready = (fontsLoaded || fontError !== null) && directionReady;
   useEffect(() => {
     // A font that fails to load is not a reason to keep the app closed: it falls back to the
     // system font and carries on.

@@ -4,6 +4,7 @@ import { normalizePhone, waNumber } from "../shared/phone";
 import { shiftDate, todayIn } from "../shared/time";
 import { sportName, useToday } from "./days";
 import { APP_NAME } from "./brand";
+import { isArabic, perHour, tr } from "./i18n";
 
 /**
  * Coaches (native plan §3 "Coach discovery: Full", M4): the same three reads as the website's /coaches pages, under the
@@ -71,17 +72,17 @@ export function coachesAt(rows: CoachRow[] | undefined, clubId?: string | null):
 
 /** "Padel, Tennis" from sport codes; the catalogue's names where known. */
 export function sportsLine(codes: readonly string[], nameOf: (code: string) => string = sportName): string {
-  return codes.map(nameOf).join(", ");
+  return codes.map((c) => tr(nameOf(c))).join(isArabic ? "، " : ", ");
 }
 
 /** "Beginner, Advanced" from level codes. */
 export function levelsLine(codes: readonly string[]): string {
-  return codes.map(sportName).join(", ");
+  return codes.map((c) => tr(sportName(c))).join(isArabic ? "، " : ", ");
 }
 
 /** "$25/h", whole dollars as on the website. */
 export function priceLine(usd: number | string | null | undefined): string {
-  return usd == null || usd === "" || !Number.isFinite(Number(usd)) ? "Price on request" : `$${Number(usd).toFixed(0)}/h`;
+  return usd == null || usd === "" || !Number.isFinite(Number(usd)) ? "Price on request" : perHour(`$${Number(usd).toFixed(0)}`);
 }
 
 /**

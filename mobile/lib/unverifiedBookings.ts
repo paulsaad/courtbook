@@ -1,4 +1,5 @@
 import type { Expect } from "./reserve";
+import { unverifiedRecordKey } from "./accountKeys";
 
 /**
  * Bookings that recovery found but could not verify (WS2, 8 Dec).
@@ -25,7 +26,7 @@ type Storage = { getItem(k: string): Promise<string | null>; setItem(k: string, 
 export class UnreadableMarks extends Error {}
 
 const PREFIX = "courtbook.unverified-bookings.v1.";
-export const unverifiedKey = (userId: string) => `${PREFIX}${userId}`;
+export const unverifiedKey = unverifiedRecordKey;   // database-qualified (lib/accountKeys.ts)
 /** A hold lasts minutes; a booking that is still unverified after two weeks is long past its start. */
 export const MARK_TTL_MS = 14 * 24 * 3_600_000;
 export const MAX_MARKS = 20;

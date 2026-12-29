@@ -1,5 +1,7 @@
+import { tr, DISPLAY_LOCALE } from "../../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { FlatList, Keyboard, Pressable, StyleSheet, View } from "react-native";
+import { TextInput } from "../../components/TextInput";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hhmm } from "@shared/time";
@@ -54,6 +56,15 @@ export default function LessonChat() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const acceptRules = useAcceptRules();
   const list = useRef<FlatList<ChatMessage>>(null);
+  // Keyboard obstruction (as the game chat, 5-6 Dec): the keyboard shrinks the list from the bottom, so the newest
+  // messages slid under the composer while typing. A reader at the newest message stays there when the keyboard opens;
+  // one reading older messages is left where they are.
+  const atBottom = useRef(true);
+  useEffect(() => {
+    const follow = () => { if (atBottom.current) requestAnimationFrame(() => list.current?.scrollToEnd({ animated: true })); };
+    const subs = [Keyboard.addListener("keyboardDidShow", follow), Keyboard.addListener("keyboardDidChangeFrame", follow)];
+    return () => subs.forEach((x) => x.remove());
+  }, []);
   const last = msgs.data?.[msgs.data.length - 1]?.seq ?? 0;
   const readTo = useRef(0);
   // read up to the last message shown (the Bell row and the unread counts follow on the server)
@@ -84,7 +95,7 @@ export default function LessonChat() {
     void qc.invalidateQueries({ queryKey: lessonChatKey(id ?? "") });
   });
 
-  const title = info ? `${sportName(info.sport)} · ${new Date(info.starts_at).toLocaleDateString("en-GB", { timeZone: TZ, day: "numeric", month: "short" })} ${hhmm(info.starts_at, TZ)}` : "Lesson chat";
+  const title = info ? `${tr(sportName(info.sport))} · ${new Date(info.starts_at).toLocaleDateString(DISPLAY_LOCALE, { timeZone: TZ, day: "numeric", month: "short" })} ${hhmm(info.starts_at, TZ)}` : "Lesson chat";
   const page = (body: React.ReactNode) => <View style={styles.page}><Stack.Screen options={{ title }} />{body}</View>;
   if (session.status === "signed-out") return page(<SignInPrompt title="Lesson chat" body="Sign in to message your coach or your players." />);
   const code = (msgs.error as { code?: string } | null)?.code;
@@ -102,7 +113,9 @@ export default function LessonChat() {
         keyExtractor={(m) => m.id}
         contentContainerStyle={[styles.list, msgs.data.length === 0 && { flexGrow: 1, justifyContent: "center" }]}
         ListEmptyComponent={<Empty title="No messages yet" body={info?.am_coach ? "Write to the players in this lesson." : "Write to your coach about this lesson."} />}
-        onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={() => { if (atBottom.current) list.current?.scrollToEnd({ animated: false }); }}
+        onScroll={(e) => { const n = e.nativeEvent; atBottom.current = n.contentOffset.y + n.layoutMeasurement.height >= n.contentSize.height - 48; }}
+        scrollEventThrottle={100}
         renderItem={({ item, index }) => {
           const prev = msgs.data![index - 1];
           const first = !prev || prev.author_id !== item.author_id;
@@ -114,9 +127,9 @@ export default function LessonChat() {
         {problem ? <Text style={styles.problem} accessibilityRole="alert" testID="lesson-chat-problem">{problem}</Text> : null}
         {open ? (
           <View style={styles.inputRow}>
-            <TextInput value={text} onChangeText={(t) => { setText(t); if (problem) setProblem(null); }} placeholder={info?.am_coach ? "Message your players" : "Message your coach"}
-              placeholderTextColor={color.booked} accessibilityLabel="Message" multiline maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.input} testID="lesson-chat-input" />
-            <Pressable accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !text.trim() || over || busy, busy }} disabled={!text.trim() || over || busy}
+            <TextInput value={text} onChangeText={(t) => { setText(t); if (problem) setProblem(null); }} placeholder={tr(info?.am_coach ? "Message your players" : "Message your coach")}
+              placeholderTextColor={color.booked} accessibilityLabel={tr("Message")} multiline maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.input} testID="lesson-chat-input" />
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")} accessibilityState={{ disabled: !text.trim() || over || busy, busy }} disabled={!text.trim() || over || busy}
               onPress={() => void send()} style={({ pressed }) => [styles.send, (!text.trim() || over) && styles.sendOff, pressed && { opacity: 0.7 }]} testID="lesson-chat-send">
               <Icon name="send" size={22} color={color.onDark} strokeWidth={2.2} />
             </Pressable>
@@ -146,7 +159,7 @@ function Bubble({ m, first, photo, onPress }: { m: ChatMessage; first: boolean; 
       ) : null}
       <Pressable accessibilityLabel={`${who}, ${time}: ${m.body}`} accessibilityRole={onPress ? "button" : "text"} accessibilityHint={onPress ? "Opens: report or block" : undefined}
         onPress={onPress} onLongPress={onPress} delayLongPress={350} style={[styles.bubble, m.mine ? styles.mine : styles.theirs]} testID={`lesson-msg-${m.id}`}>
-        <Text style={[styles.body, m.mine && styles.onMine]}>{m.body}</Text>
+        <Text noTranslate style={[styles.body, m.mine && styles.onMine]}>{m.body}</Text>
       </Pressable>
       <Text variant="caption">{time}</Text>
     </View>

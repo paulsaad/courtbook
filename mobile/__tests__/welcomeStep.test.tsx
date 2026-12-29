@@ -18,6 +18,7 @@ jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}) }));
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { WelcomeStep } from "../components/WelcomeStep";
+import { welcomeKey } from "../lib/accountKeys";
 
 beforeEach(() => { mockState.age = "confirmed"; mockState.name = null; mockState.flag = null; mockState.saved = []; mockState.user = "u-1"; mockState.fail = false; for (const k of Object.keys(mockFlags)) delete mockFlags[k]; });
 const show = async () => { await render(<WelcomeStep />); await act(async () => {}); };
@@ -32,7 +33,7 @@ it("shows for an account with no name, after 18+, saying it is optional, with th
   expect(screen.queryByText(/for adults/)).toBeNull();
 });
 
-it.each([["age not answered", () => { mockState.age = "needed"; }], ["already has a name", () => { mockState.name = "Paul"; }], ["already done on this phone", () => { mockFlags["welcome-done-u-1"] = "1"; }]])(
+it.each([["age not answered", () => { mockState.age = "needed"; }], ["already has a name", () => { mockState.name = "Paul"; }], ["already done on this phone", () => { mockFlags[welcomeKey("u-1")] = "1"; }]])(
   "not shown when %s", async (_n, set) => {
     set();
     await show();

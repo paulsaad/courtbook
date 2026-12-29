@@ -205,7 +205,7 @@ function Hours({ f, setF, sec, blocked, dirty, save }: { f: Settings; setF: SetF
       {opts ? (
         <select className={input} value={f[k]} onChange={(e) => set(k, Number(e.target.value))}>{opts.map((o) => <option key={o} value={o}>{o}</option>)}</select>
       ) : (
-        <input className={`${input} w-24 text-right`} inputMode="numeric" value={f[k]} onChange={(e) => set(k, Number(e.target.value))} />
+        <input className={`${input} w-24 text-end`} inputMode="numeric" value={f[k]} onChange={(e) => set(k, Number(e.target.value))} />
       )}
     </label>
   );
@@ -426,7 +426,7 @@ export function OnePrice({ clubId, hasWholeClub, busy, run, open, close }: { clu
       }}>
       <h3 id="one-price" className="text-sm font-medium">Quick set-up: one price for all opening hours ({open}–{close})</h3>
       <label className="flex items-center justify-between gap-3 text-sm">Price per hour ($)
-        <input className={`${input} w-24 text-right`} inputMode="decimal" required value={base} onChange={(e) => setBase(e.target.value)} />
+        <input className={`${input} w-24 text-end`} inputMode="decimal" required value={base} onChange={(e) => setBase(e.target.value)} />
       </label>
       {peaks.map((p, i) => (
         <fieldset key={i} className="flex flex-col gap-2 rounded-lg border border-grid p-2">
@@ -493,7 +493,7 @@ function Coaches({ clubId, coaches, sec }: { clubId: string; coaches: CoachReq[]
         <ul className="divide-y divide-grid">
           {pending.map((c) => (
             <li key={c.coach_id} className="flex items-center justify-between py-2 text-sm">
-              <div>{c.name ?? "Coach"} <span className="text-muted">· {c.sports.join(", ")} · ${Number(c.price_usd).toFixed(0)}/h</span><span className="ml-2 rounded-full bg-sand-soft px-2 py-0.5 text-xs">wants to be listed</span></div>
+              <div>{c.name ?? "Coach"} <span className="text-muted">· {c.sports.join(", ")} · ${Number(c.price_usd).toFixed(0)}/h</span><span className="ms-2 rounded-full bg-sand-soft px-2 py-0.5 text-xs">wants to be listed</span></div>
               <div className="flex gap-3"><button disabled={busy} onClick={() => decide(c.coach_id, true)} className={`${textBtn} text-action`}>Approve</button><button disabled={busy} onClick={() => decide(c.coach_id, false)} className={`${textBtn} text-muted`}>Decline</button></div>
             </li>
           ))}

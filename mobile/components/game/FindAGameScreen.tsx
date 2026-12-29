@@ -1,3 +1,4 @@
+import { tr } from "../../lib/i18n";
 import { useOnNewDay, useToday } from "../../lib/days";
 import { BEIRUT } from "../../lib/queries";
 import { useMemo, useState } from "react";
@@ -49,6 +50,7 @@ export default function FindAGame() {
   const [filters, setFilters] = useState<GameFilters>(DEFAULT_FILTERS);
   const boardSports = useSports();   // active sports, alphabetical (admin-managed catalogue)
   const [areaOpen, setAreaOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const board = useFindGames(filters, { signedIn });
   // Date rollover (12 Dec): "Today" means the Beirut day; at midnight (or on return to the foreground) the board is read
   // again and its day labels are redrawn, so yesterday's "Today" is never left on screen.
@@ -64,37 +66,51 @@ export default function FindAGame() {
   const myLevel = filters.sport && levels.data?.[filters.sport] != null ? levels.data[filters.sport] : null;
   const levelNote = myLevelNote(filters, levels.data ?? {});
   const cap = capNote(board.rows.length);
+  const sportName = filters.sport ? (boardSports.find((b) => b.code === filters.sport)?.name ?? filters.sport) : "All sports";
+  const summary = [tr(sportName), tr(areaLabel(areas.data, filters.governorate, filters.district)), filters.myLevel ? tr(myLevel != null ? `My level (${myLevel})` : "My level") : null].filter(Boolean).join(" · ");
 
   const header = useMemo(() => (
     <View style={styles.header}>
       <View style={styles.pad}><ScreenTitle title="Games" action={GAME_WRITES_AVAILABLE ? <PostAction onPress={openPost} /> : undefined} /></View>
       {suspended ? <View style={styles.pad}><GameBanner tone="warn" title={SUSPENDED_TITLE} text={SUSPENDED_TEXT} testID="account-suspended" /></View> : null}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sports} accessibilityLabel="Sport">
-        <Chip label="All sports" tone="sport" selected={!filters.sport} onPress={() => set({ sport: null })} />
-        {boardSports.map(({ code: s, name }) => (
-          <Chip key={s} label={name} tone="sport" selected={filters.sport === s} icon={<SportMark sport={s} size={16} />}
-                onPress={() => set({ sport: filters.sport === s ? null : s })} />
-        ))}
-      </ScrollView>
+      {/* Paul 26 Dec: like Courts, one compact Filters button names what is chosen (sport, area, my level) and opens the
+          choices; When stays on screen (the main choice); Clear when anything differs from the start */}
+      <View style={[styles.pad, styles.barRow]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
+          accessibilityLabel={`${tr("Filters")}: ${summary}. ${tr(filtersOpen ? "Double tap to hide them" : "Double tap to change them")}`}
+          onPress={() => setFiltersOpen((v) => !v)} style={[styles.filterBtn, filtersOpen && styles.filterBtnOpen]} testID="games-filters-toggle">
+          <Icon name="filter" size={18} color={color.cedar} />
+          <Text noTranslate numberOfLines={2} style={{ flex: 1 }} testID="games-filter-summary">{summary}</Text>
+          <Text style={styles.clearText}>{filtersOpen ? "Done" : "Filters"}</Text>
+        </Pressable>
+        {active > 0 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Clear filters")} onPress={() => setFilters(DEFAULT_FILTERS)} style={styles.clear} testID="games-filters-clear">
+            <Text style={styles.clearText}>Clear</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {filtersOpen ? (
+        <View style={{ gap: space.sm }} testID="games-filters-panel">
+          <Text variant="eyebrow" style={styles.pad}>Sport</Text>
+          <View style={styles.sports} accessibilityLabel={tr("Sport")} testID="games-sports">
+            <Chip label="All sports" tone="sport" selected={!filters.sport} onPress={() => set({ sport: null })} />
+            {boardSports.map(({ code: s, name }) => (
+              <Chip key={s} label={name} tone="sport" selected={filters.sport === s} icon={<SportMark sport={s} size={16} />}
+                    onPress={() => set({ sport: filters.sport === s ? null : s })} />
+            ))}
+          </View>
+          <Text variant="eyebrow" style={styles.pad}>Where and level</Text>
+          <View style={[styles.pad, styles.filterChips]}>
+            <Chip label={areaLabel(areas.data, filters.governorate, filters.district)} onPress={() => setAreaOpen(true)}
+                  icon={<Icon name="pin" size={16} color={color.muted} />} />
+            <Chip label={myLevel != null ? `My level (${myLevel})` : "My level"} selected={filters.myLevel}
+                  icon={<Icon name="check" size={16} color={filters.myLevel ? color.emInk : color.muted} />}
+                  onPress={() => set({ myLevel: !filters.myLevel })} />
+          </View>
+        </View>
+      ) : null}
       <View style={styles.pad}>
         <Segmented options={WHEN} value={filters.when} onChange={(when) => set({ when })} />
-      </View>
-      <View style={[styles.pad, styles.filterRow]}>
-        <View style={styles.filterChips}>
-          <Chip label={areaLabel(areas.data, filters.governorate, filters.district)} onPress={() => setAreaOpen(true)}
-                icon={<Icon name="pin" size={16} color={color.muted} />} />
-          <Chip label={myLevel != null ? `My level (${myLevel})` : "My level"} selected={filters.myLevel}
-                icon={<Icon name="check" size={16} color={filters.myLevel ? color.emInk : color.muted} />}
-                onPress={() => set({ myLevel: !filters.myLevel })} />
-        </View>
-        {active > 0 ? (
-          <View style={styles.clearRow}>
-            <Text variant="caption">{`Filters · ${active}`}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear filters" onPress={() => setFilters(DEFAULT_FILTERS)} style={styles.clear}>
-              <Text style={styles.clearText}>Clear</Text>
-            </Pressable>
-          </View>
-        ) : null}
       </View>
       {levelNote ? <Text variant="caption" style={styles.pad}>{levelNote}</Text> : null}
       {board.load.kind === "ready" ? (
@@ -108,7 +124,7 @@ export default function FindAGame() {
       ) : null}
     </View>
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [filters, areas.data, levels.data, board.load, board.rows.length, board.updatedAt, online, active, myLevel, levelNote, suspended]);
+  ), [filters, areas.data, levels.data, board.load, board.rows.length, board.updatedAt, online, active, myLevel, levelNote, suspended, filtersOpen, boardSports, summary]);
 
   if (session.status === "signed-out") {
     return (
@@ -129,7 +145,7 @@ export default function FindAGame() {
               <Text style={styles.guestButtonText}>Sign in to see games</Text>
             </Pressable>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Browse courts without an account" onPress={() => router.navigate("/courts")}
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Browse courts without an account")} onPress={() => router.navigate("/courts")}
                      style={({ pressed }) => [styles.browse, pressed && { opacity: 0.9 }]} testID="games-browse-courts">
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="strong">Browse courts without an account</Text>
@@ -187,7 +203,7 @@ const openPost = () => router.push("/games/post");
 /** "Post a game" in the header (04-ux-spec.md §4.3 header: green text action). */
 function PostAction({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Post a game" onPress={onPress} hitSlop={8}
+    <Pressable accessibilityRole="button" accessibilityLabel={tr("Post a game")} onPress={onPress} hitSlop={8}
                style={({ pressed }) => [styles.postAction, pressed && { opacity: 0.6 }]} testID="post-a-game">
       <Icon name="plus" size={18} color={color.onDark} strokeWidth={2.4} />
       <Text style={styles.postActionText} maxFontSizeMultiplier={1.3}>Post a game</Text>
@@ -213,9 +229,12 @@ const styles = StyleSheet.create({
   header: { gap: space.md, paddingTop: space.sm, paddingBottom: space.md },
   title: { paddingHorizontal: space.xl, textTransform: "uppercase" },
   pad: { paddingHorizontal: space.xl },
-  sports: { gap: space.sm, paddingHorizontal: space.xl, paddingVertical: 2 },
+  sports: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, paddingHorizontal: space.xl, paddingVertical: 2 },
   filterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm, rowGap: space.sm },
   filterChips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, flexShrink: 1 },
+  barRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  filterBtn: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: TOUCH, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.md, borderWidth: 1, borderColor: color.line2, backgroundColor: color.card },
+  filterBtnOpen: { borderColor: color.cedar },
   clearRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
   clear: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: "center", alignItems: "center", paddingHorizontal: space.sm },
   clearText: { fontFamily: font.semibold, fontSize: 15, color: color.cedar },

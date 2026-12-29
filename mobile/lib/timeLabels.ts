@@ -1,5 +1,5 @@
 /**
- * WS6 (8 Dec) — PROPOSAL, not used by any screen yet (the approved interface is unchanged until Paul decides).
+ * WS6 (8 Dec) — freshness helpers below are still a PROPOSAL (no screen uses them); zoneNote (D4, 20 Dec) is used by the club screen.
  *
  * Today four "as of" clocks use the PHONE's zone (lib/freshness.ts, booking/[id], (tabs)/bookings, FindAGameScreen),
  * while every court time, hold and cancellation deadline is shown in the CLUB's zone (Asia/Beirut). On a phone set
@@ -36,4 +36,23 @@ export function relativeAge(ms: number, now: number): string | null {
 export function updatedLabel(ms: number, now: number, deviceTz: string, offline = false): string {
   const rel = offline ? null : relativeAge(ms, now);
   return rel ?? `Updated at ${clockLabel(ms, deviceTz)}`;
+}
+
+/** The phone's zone, or null when the platform does not say. */
+export function deviceTimeZone(): string | null {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
+}
+
+/**
+ * D4 (20 Dec): one line above a club's times when the phone's clock differs from the club's at this instant, e.g.
+ * "Times are Lebanon time (now 14:05 there)". null when the clocks agree (every phone in Lebanon), so nothing changes there.
+ * An unknown phone zone counts as different: the line then only restates the club's clock.
+ */
+export function zoneNote(clubTz: string, deviceTz: string | null, now: number): string | null {
+  const club = hhmmIn(now, clubTz);
+  let local = "";
+  try { if (deviceTz) local = hhmmIn(now, deviceTz); } catch { local = ""; }
+  if (local === club) return null;
+  const name = clubTz === REFERENCE_TZ ? "Lebanon time" : "the club's local time";
+  return `Times are ${name} (now ${club} there)`;
 }

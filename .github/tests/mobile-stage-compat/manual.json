@@ -5,13 +5,16 @@
   "name": null,
   "sites": 1,
   "fingerprints": [
-   "58552d27a3d8cc1a"
+   "16dc3065a1072cb3"
   ],
   "wrappers": [
    "rpc"
   ],
   "via": "lib/accountClosing.ts",
-  "why": "const rpc = (fn, a) => supabase.rpc(fn, a), passed to closeMyAccount / verifyAndClose / passwordAndClose (lib/accountClosing.ts)",
+  "also": [
+   "components/DeleteAccount.tsx"
+  ],
+  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)): every deletion call carries the asking account's own token (Paul A2 / Main correction 1, 27 Dec); passed to closeMyAccount / verifyAndClose / passwordAndClose / ownDeletion (lib/accountClosing.ts) and used as rpc(\"fn\", args, token) in this file; the 24-hour request and its cancellation (graceRequest, keep) are rpc(\"fn\", args, token) calls in this file itself ('also')",
   "calls": [
    {
     "kind": "rpc",
@@ -24,6 +27,20 @@
    {
     "kind": "rpc",
     "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "request_account_deletion",
+    "keys": [
+     "p_via"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "cancel_account_deletion",
     "keys": [],
     "admin": false
    }
@@ -555,6 +572,74 @@
    {
     "kind": "rpc",
     "fn": "my_reschedule_proposals",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/appleDeletionNative.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [],
+  "via": "lib/accountClosing.ts",
+  "why": "closedNow(subject): ownDeletion(bearerRpc((fn, a) => supabase.rpc(fn, a)), …): my_account_deletion read as the account being deleted, with its own token (Paul A2)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "components/DeletionGate.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/accountClosing.ts",
+  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)) (Paul, 28 Dec: the pending-deletion screen; every call with the account's own token): Keep my account is rpc(\"cancel_account_deletion\", {}, token) in this file; the state after it is read by ownDeletion (lib/accountClosing.ts, my_account_deletion). \"Delete my account now…\" is DeleteAccount's own entry",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "cancel_account_deletion",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/deletionGate.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [],
+  "via": "lib/accountClosing.ts",
+  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)), passed only to ownDeletion (lib/accountClosing.ts): the signed-in account's my_account_deletion, read with its own token (Paul, 28 Dec: the pending-deletion gate)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
     "keys": [],
     "admin": false
    }
