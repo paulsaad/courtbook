@@ -30,10 +30,10 @@ c6.1 itself never starts the 24-hour request (its deletion closes at once); only
 | Client | Active account at 0176 | Account in the 24 hours at 0176 |
 |--------|------------------------|---------------------------------|
 | c6.1, closed test (`1fd2cae6`) | same as at 0174 | Profile opens, Keep and Delete now work; other screens "Something went wrong" |
-| staging app of 26 Dec (`a9ef1a43`) | same as at 0174 | as c6.1 |
-| C2, on build 7 and build 8 (`96d82b8c`) | same as at 0174 | as c6.1 |
+| staging app of 26 Dec (`a9ef1a43`) | same as at 0174 | the same, in Settings instead of Profile |
+| C2, on build 7 and build 8 (`96d82b8c`) | same as at 0174 | the same, in Settings instead of Profile |
 | Release A app | same as at 0174 | the pending screen: Keep, Delete now, Sign out |
-| website before release A | same as at 0174 | pages fail to load; Keep is not reachable: why the website goes first |
+| website before release A | same as at 0174 | no pending page exists, and signed-in pages can't load their data: why the website goes first |
 | website of release A | same as at 0174 | /account-pending: Keep, Delete now, Sign out (Chrome, English and Arabic) |
 
 Each line is a separate GO from Paul and starts only when the one before it is confirmed.
