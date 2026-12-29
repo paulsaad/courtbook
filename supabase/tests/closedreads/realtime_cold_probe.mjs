@@ -36,13 +36,13 @@ const sub = (u, tag, key, how) => new Promise((resolve) => {
   how === "new" ? c.realtime.setAuth().then(go) : go();
 });
 const X = await mk(), O = await mk(); let n = 0;
-for (const [how, kind, key] of [["old", "publishable", PUB], ["old", "publishable", PUB], ["old", "publishable", PUB], ["old", "legacy", ANON_KEY], ["old", "legacy", ANON_KEY], ["new", "publishable", PUB], ["new", "publishable", PUB], ["new", "legacy", ANON_KEY], ["new", "legacy", ANON_KEY]]) {
+for (const [how, kind, key, gap] of [["old", "legacy", ANON_KEY, 0], ["old", "legacy", ANON_KEY, 3000], ["old", "legacy", ANON_KEY, 8000], ["old", "legacy", ANON_KEY, 8000], ["new", "legacy", ANON_KEY, 0]]) {
   if (n++) execFileSync("bash", ["-c", "docker restart $(docker ps -qf name=supabase_realtime) >/dev/null"]);
   for (let i = 0; i < 60; i++) { const r = await fetch(`${API_URL}/realtime/v1/api/ping`, { headers: { apikey: ANON_KEY } }).catch(() => null); if (r && r.status < 500) break; await sleep(1000); }
-  const x = await sub(X, "x", key, how), o = await sub(O, "o", key, how);
+  const x = await sub(X, "x", key, how); await sleep(gap); const o = await sub(O, "o", key, how);
   const put = (u) => sql(`insert into public.notices (profile_id) values ('${u.id}') returning id`), touch = (ids) => sql(`update public.notices set read_at = now() where id in ('${ids.join("','")}')`);
   const a = [put(X), put(O)]; await sleep(8000); touch(a); await sleep(7000); const b = [put(X), put(O)]; await sleep(17000); touch(b); await sleep(4000); sql(`delete from public.notices`); await sleep(3000);
-  console.log(`TRIAL ${n} ${how} code, ${kind} key; Realtime's table: ${sql("select string_agg(claims_role::text, ',') from realtime.subscription")}\n  X ${x.w.join(" | ")} => ${x.seen.join(" ") || "NOTHING"}\n  O ${o.w.join(" | ")} => ${o.seen.join(" ") || "NOTHING"}`);
+  console.log(`TRIAL ${n} ${how} code, ${kind} key, O joins ${gap / 1000} s after X; Realtime's table: ${sql("select string_agg(claims_role::text, ',') from realtime.subscription")}\n  X ${x.w.join(" | ")} => ${x.seen.join(" ") || "NOTHING"}\n  O ${o.w.join(" | ")} => ${o.seen.join(" ") || "NOTHING"}`);
   await x.stop(); await o.stop();
 }
 process.exit(0);
