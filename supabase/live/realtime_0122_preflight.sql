@@ -12,7 +12,7 @@ union all
 select 'P3 the only read policy is the player''s own rows',
   coalesce((select string_agg(case when polpermissive then '' else 'restrictive ' end || polname || ': ' || pg_get_expr(polqual, polrelid), '; ' order by polpermissive desc, polname) from pg_policy where polrelid = 'public.notifications'::regclass and polcmd in ('r', '*')), 'none'),
   case when (select count(*) from pg_policy where polrelid = 'public.notifications'::regclass and polcmd in ('r', '*') and polpermissive) = 1
-        and exists (select 1 from pg_policy where polrelid = 'public.notifications'::regclass and polcmd = 'r' and polpermissive and pg_get_expr(polqual, polrelid) = '(profile_id = auth.uid())') then 'OK' else 'STOP' end
+        and exists (select 1 from pg_policy where polrelid = 'public.notifications'::regclass and polcmd = 'r' and polpermissive and pg_get_expr(polqual, polrelid) in ('(profile_id = auth.uid())', '(profile_id = ( SELECT auth.uid() AS uid))')) then 'OK' else 'STOP' end
 union all
 select 'P4 visitors cannot read notifications',
   'anon select ' || has_table_privilege('anon', 'public.notifications', 'select')::text,
