@@ -5,7 +5,7 @@ import type { ClubMedia } from "@/lib/media";
 import ClubSettings from "@/components/ClubSettings";
 import type { ReadinessRow } from "@/components/ClubReadiness";
 import { isMissingFunction } from "@/lib/missingFunction";
-import { loadRefDataChecked as loadRefData, loadTownChecked as loadTown } from "@/lib/refData";
+import { loadRefDataChecked as loadRefData, loadTownChecked as loadTown, courtSports } from "@/lib/refData";
 import WorkNav from "@/components/WorkNav";
 import PortalShell, { Empty } from "@/components/club/PortalShell";
 import { can, type MyClub } from "@/lib/club/portal";
@@ -46,7 +46,7 @@ export default async function StaffSettingsPage({ params }: { params: Promise<{ 
   const { data: media } = loaded(await supabase.from("club_media")
     .select("id, kind, path, external_url, caption, sort, width, height").eq("club_id", club.id).order("sort"), "this club's settings");
 
-  const editor = <ClubSettings club={club} courts={courts ?? []} rules={rules ?? []} staff={(staff ?? []) as { profile_id: string; name: string | null; email: string }[]} coaches={(coachReqs ?? []) as { coach_id: string; name: string | null; sports: string[]; price_usd: number; status: string }[]} isAdmin={isAdmin} backHref={`/staff/${slug}`} areas={ref.areas} sports={ref.sports} town={town} media={(media ?? []) as ClubMedia[]} readiness={readiness} />;
+  const editor = <ClubSettings club={club} courts={courts ?? []} rules={rules ?? []} staff={(staff ?? []) as { profile_id: string; name: string | null; email: string }[]} coaches={(coachReqs ?? []) as { coach_id: string; name: string | null; sports: string[]; price_usd: number; status: string }[]} isAdmin={isAdmin} backHref={`/staff/${slug}`} areas={ref.areas} sports={courtSports(ref.sports)} town={town} media={(media ?? []) as ClubMedia[]} readiness={readiness} />;
   if (member) return <PortalShell club={member} clubs={myClubs} active="setup" title="Edit club settings" subtitle="Changes apply at once; set-up shows what is still missing">{editor}</PortalShell>;
   return <><WorkNav area="staff" slug={slug} clubName={club.name} active="settings" />{editor}</>;
 }
