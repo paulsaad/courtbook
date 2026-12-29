@@ -37,6 +37,7 @@ import { ListBulletsIcon } from "phosphor-react-native/src/icons/ListBullets";
 import { MapTrifoldIcon } from "phosphor-react-native/src/icons/MapTrifold";
 import { GearSixIcon } from "phosphor-react-native/src/icons/GearSix";
 import { QuestionIcon } from "phosphor-react-native/src/icons/Question";
+import { SignOutIcon } from "phosphor-react-native/src/icons/SignOut";
 import { SlidersHorizontalIcon } from "phosphor-react-native/src/icons/SlidersHorizontal";
 import { ShieldCheckIcon } from "phosphor-react-native/src/icons/ShieldCheck";
 import { color as palette } from "../lib/theme";
@@ -88,6 +89,7 @@ const MAP = {
   map: [MapTrifoldIcon, "regular"],
   settings: [GearSixIcon, "regular"],                   // Profile → Settings (UX 26 Dec)
   help: [QuestionIcon, "regular"],                      // Help & Feedback
+  signOut: [SignOutIcon, "regular"],                    // Profile → Sign out (Paul 29 Dec)
   phoneAlerts: [DeviceMobileSpeakerIcon, "regular"],    // Profile → Notifications (phone alerts), unlike Activity's bell (Paul 26 Dec)
   filter: [SlidersHorizontalIcon, "regular"],           // filter sheet
   shield: [ShieldCheckIcon, "regular"],                 // privacy
@@ -111,4 +113,4 @@ export function Icon({ name, size = 24, color = palette.ink }: { name: IconName;
 }
 
 /** Icons that point along the reading direction are mirrored in Arabic (right to left): forward, back, send. */
-export const MIRRORED: ReadonlySet<IconName> = new Set<IconName>(["chevronRight", "back", "send"]);
+export const MIRRORED: ReadonlySet<IconName> = new Set<IconName>(["chevronRight", "back", "send", "signOut"]);   // signOut (29 Dec): mirrored like the other direction icons

@@ -25,12 +25,13 @@ import { pushOn } from "../../lib/push/switch";
 import { ClubEntry } from "../../components/desk/ClubEntry";
 import { CoachEntry } from "../../components/CoachEntry";
 export { OFFLINE_SIGN_OUT } from "../settings";
+import { SignOutRow } from "../../components/SignOutRow";
 
 /**
  * Profile (UX simplification, Paul 26 Dec): a personal account screen. The photo, name and Edit profile; an approved
  * coach's or club staff's workspace when there is one; sports and levels; one list (Where I play, Activity,
- * Notifications where push is supported, Club & coaching, Help & Feedback, Settings) and the language. Sign out, sign
- * out everywhere, Apple, blocked players, legal pages, Delete account and About moved to Settings (app/settings.tsx);
+ * Notifications where push is supported, Club & coaching, Help & Feedback, Settings), the language and Sign out at the
+ * bottom (Paul, 29 Dec). Sign out everywhere, Apple, blocked players, legal pages, Delete account and About moved to Settings (app/settings.tsx);
  * club registration and coaching applications to Club & coaching (app/club-coaching.tsx). Nothing was removed.
  */
 
@@ -137,9 +138,12 @@ export default function Profile() {
           {userId && pushOn() ? <MenuRow icon="phoneAlerts" label="Notifications" onPress={() => router.push("/notifications")} testID="profile-notifications" /> : null}
           {userId ? <MenuRow icon="court" label="Club & coaching" a11yLabel={tr("Club & coaching. Register a club, coach, my lessons")} onPress={() => router.push("/club-coaching")} testID="profile-club-coaching" /> : null}
           <MenuRow icon="help" label="Help & Feedback" onPress={() => router.push("/help")} testID="profile-help" />
-          <MenuRow icon="settings" label="Settings" a11yLabel={tr("Settings. Account, privacy, sign out, delete account")} onPress={() => router.push("/settings")} testID="profile-settings" />
+          <MenuRow icon="settings" label="Settings" a11yLabel={tr("Settings. Account, privacy, delete account")} onPress={() => router.push("/settings")} testID="profile-settings" />
         </MenuGroup>
       ) : null}
+
+      {/* Paul, 29 Dec: Sign out in one tap, its own row at the bottom of Profile (moved from Settings) */}
+      {userId ? <SignOutRow /> : null}
 
     </ScrollView>
     </KeyboardAware>

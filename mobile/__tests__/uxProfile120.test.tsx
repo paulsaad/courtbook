@@ -15,6 +15,10 @@ jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", s
 jest.mock("../lib/buildInfo", () => ({ currentBuild: () => [] }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "live", serverVariant: "live" }));
 const mockSafety = { available: false };
+const mockSignOut = { order: [] as string[], online: true };
+jest.mock("../lib/signOut", () => ({ ...jest.requireActual("../lib/signOut"), signOutThisDevice: jest.fn(async () => { mockSignOut.order.push("signOut"); }) }));
+jest.mock("../lib/push/PushRoot", () => ({ device: { beforeSignOut: jest.fn(async () => { mockSignOut.order.push("push"); }) } }));
+jest.mock("../lib/connectivityLive", () => { const real = jest.requireActual("../lib/connectivityLive"); return { ...real, connectivity: new Proxy(real.connectivity, { get: (t, k) => (k === "reachableNow" ? () => mockSignOut.online : Reflect.get(t, k)) }) }; });
 jest.mock("../lib/safety", () => ({ useSafety: () => mockSafety }));
 jest.mock("../lib/testFaults", () => ({ FAULT_LABEL: {}, currentFault: () => "off", faultRefusal: () => null, faultsAvailable: () => false, setFault: jest.fn(), subscribeFault: () => () => {} }));
 jest.mock("../lib/crash", () => ({ E2E_PROBES: false, crashNatively: jest.fn(), sendPrivacyProbe: jest.fn(), sendTestReport: jest.fn() }));
@@ -30,7 +34,7 @@ jest.mock("../lib/desk/source", () => ({ ...jest.requireActual("../lib/desk/sour
 
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import Profile from "../app/(tabs)/profile";
 import Settings from "../app/settings";
@@ -40,7 +44,37 @@ const show = (el: ReactElement) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   return render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 384, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><QueryClientProvider client={qc}>{el}</QueryClientProvider></SafeAreaProvider>);
 };
-beforeEach(() => { mockSafety.available = false; mockPush.mockClear(); mockRole.coach = null; mockRole.clubs = []; mockRole.apps = []; mockPushOn.on = false; });
+beforeEach(() => { mockSignOut.order = []; mockSignOut.online = true; mockSafety.available = false; mockPush.mockClear(); mockRole.coach = null; mockRole.clubs = []; mockRole.apps = []; mockPushOn.on = false; });
+
+describe("Sign out on the main Profile page (Paul, 29 Dec)", () => {
+  it("is its own row at the very bottom of Profile, after the menu, and signs out in one tap (this phone's notifications end first)", async () => {
+    await show(<Profile />);
+    const row = await screen.findByTestId("profile-signout");
+    expect(within(screen.getByTestId("profile-signout-group")).getByText("Sign out")).toBeTruthy();
+    expect(within(screen.getByTestId("profile-menu")).queryByTestId("profile-signout")).toBeNull();
+    const ids: string[] = [];
+    const walk = (n: unknown) => { if (!n || typeof n !== "object") return; const o = n as { props?: { testID?: string }; children?: unknown[] }; if (o.props?.testID) ids.push(o.props.testID); (o.children ?? []).forEach(walk); };
+    walk(screen.toJSON());
+    const content = ids.filter((id) => id.startsWith("profile-") && !id.startsWith("profile-signout"));
+    expect(ids.indexOf("profile-signout-group")).toBeGreaterThan(ids.indexOf(content[content.length - 1]));
+    await fireEvent.press(row);
+    await waitFor(() => expect(mockSignOut.order).toEqual(["push", "signOut"]));
+  });
+  it("offline: asks first (notifications may still arrive); Cancel signs nothing out, Sign out anyway does", async () => {
+    mockSignOut.online = false;
+    const { Alert } = jest.requireActual("react-native");
+    let buttons: Array<{ text?: string; style?: string; onPress?: () => void }> = [];
+    const spy = jest.spyOn(Alert, "alert").mockImplementation(((_t: string, _m: string, b?: typeof buttons) => { buttons = b ?? []; }) as never);
+    await show(<Profile />);
+    await fireEvent.press(await screen.findByTestId("profile-signout"));
+    expect(spy).toHaveBeenCalledWith("Sign out while offline?", expect.any(String), expect.any(Array));
+    buttons.find((b) => b.style === "cancel")?.onPress?.();
+    expect(mockSignOut.order).toEqual([]);
+    buttons.find((b) => b.style === "destructive")?.onPress?.();
+    await waitFor(() => expect(mockSignOut.order).toEqual(["push", "signOut"]));
+    spy.mockRestore();
+  });
+});
 
 describe("Profile, ordinary player", () => {
   it("no club or coaching panels on Profile; one Club & coaching row; the list in order", async () => {
@@ -94,10 +128,11 @@ describe("Club & coaching", () => {
 });
 
 describe("Settings", () => {
-  it("shows the sign-in address, sign out, sign out everywhere, legal pages and Delete account under its own heading", async () => {
+  it("shows the sign-in address, sign out everywhere, legal pages and Delete account under its own heading; Sign out is on Profile (Paul 29 Dec)", async () => {
     await show(<Settings />);
     expect(within(await screen.findByTestId("settings-account")).getByText("rana@example.test", { exact: false })).toBeTruthy();
-    for (const id of ["profile-signout", "profile-signout-all", "profile-legal-privacy", "settings-delete", "settings-about"]) expect(screen.getByTestId(id)).toBeTruthy();
+    for (const id of ["profile-signout-all", "profile-legal-privacy", "settings-delete", "settings-about"]) expect(screen.getByTestId(id)).toBeTruthy();
+    expect(screen.queryByTestId("profile-signout")).toBeNull();
     expect(within(screen.getByTestId("settings-delete")).getByText("Delete account")).toBeTruthy();
     expect(within(screen.getByTestId("settings-delete")).getByText("Delete my account")).toBeTruthy();
   });
@@ -115,8 +150,8 @@ describe("Settings keeps every earlier account item (Paul 26 Dec, item 9)", () =
     await screen.findByTestId("settings-account");
     expect(screen.queryByTestId("blocked-list")).toBeNull();
   });
-  it("sign out, sign out everywhere, legal pages, Delete account and About are all there (the language choice follows its own release control: not offered on this test's production channel)", async () => {
+  it("sign out everywhere, legal pages, Delete account and About are all there (the language choice follows its own release control: not offered on this test's production channel)", async () => {
     await show(<Settings />);
-    for (const id of ["profile-signout", "profile-signout-all", "profile-legal-privacy", "profile-legal-terms", "settings-delete", "settings-about"]) expect(await screen.findByTestId(id)).toBeTruthy();
+    for (const id of ["profile-signout-all", "profile-legal-privacy", "profile-legal-terms", "settings-delete", "settings-about"]) expect(await screen.findByTestId(id)).toBeTruthy();
   });
 });
