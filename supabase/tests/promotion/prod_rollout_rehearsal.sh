@@ -15,7 +15,9 @@ ok() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
 [ "$(psql ${SUPABASE_LOCAL:+"$DB"} ${SUPABASE_LOCAL:-"-dpostgres"} -X -At -c 'select current_user' 2>/dev/null | tail -1)" = postgres ] || [ "${SUPABASE_LOCAL:-}" = 1 ] || { echo "run it as the role postgres"; exit 2; }
 if [ "${SUPABASE_LOCAL:-}" = 1 ]; then [ "$(Q -c "select count(*) from pg_tables where schemaname = 'public'")" = 0 ] || { echo "the stack is not empty"; exit 2; }
 else psql -X -q -d postgres -c "drop database if exists $DBN with (force)" -c "create database $DBN" >/dev/null 2>&1 || exit 2
-  Q -f supabase/tests/supabase_shim.sql >/dev/null 2>&1; Q -c "alter table auth.users add column if not exists last_sign_in_at timestamptz, add column if not exists banned_until timestamptz" -c "create publication supabase_realtime" >/dev/null 2>&1; fi
+  Q -f supabase/tests/supabase_shim.sql >/dev/null 2>&1; Q -c "alter table auth.users add column if not exists last_sign_in_at timestamptz, add column if not exists banned_until timestamptz" -c "create publication supabase_realtime" >/dev/null 2>&1
+  # Supabase's API role, which a fresh PostgreSQL lacks (0124 and 0175 look for it)
+  Q -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname = 'authenticator') then create role authenticator noinherit login; end if; grant anon, authenticated, service_role to authenticator; end \$\$" >/dev/null 2>&1; fi
 last=$(ls supabase/migrations | sed -n 's/^\([0-9]\{4\}\)_.*/\1/p' | sort | tail -1)
 for f in supabase/migrations/*.sql; do n=$(basename "$f"); [ "$((10#${n:0:4}))" -le "$BASE" ] || continue
   Q -1 -f "$f" >/dev/null 2>"$W/e" || { echo "base $n: $(head -2 "$W/e")"; exit 1; }
