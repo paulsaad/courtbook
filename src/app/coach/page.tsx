@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { allLoaded, loaded } from "@/lib/load";
 import CoachDashboard from "./CoachDashboard";
-import { loadRefDataChecked as loadRefData } from "@/lib/refData";
+import { loadRefDataChecked as loadRefData, lessonSports } from "@/lib/refData";
 
 export default async function CoachPage() {
   const supabase = await createClient();
@@ -26,7 +26,7 @@ export default async function CoachPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-16">
       <Link href="/" className="text-sm text-muted">‹ Home</Link>
-      <CoachDashboard coach={coach} sports={ref.sports.filter((s: { code: string }) => s.code !== "other")} clubs={clubs ?? []} links={links ?? []} rules={rules ?? []} exceptions={exceptions ?? []} />
+      <CoachDashboard coach={coach} sports={lessonSports(ref.sports).filter((s: { code: string }) => s.code !== "other")} clubs={clubs ?? []} links={links ?? []} rules={rules ?? []} exceptions={exceptions ?? []} />
     </main>
   );
 }

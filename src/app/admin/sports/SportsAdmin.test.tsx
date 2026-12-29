@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -135,5 +135,49 @@ describe("admin Sports (F15)", () => {
   it("never offers to delete a sport", () => {
     render(<SportsAdmin rows={rows} />);
     expect(screen.queryByRole("button", { name: /delete|remove/i })).toBeNull();
+  });
+});
+
+describe("admin Sports: activity capabilities, icons and usage (M11/M12 draft)", () => {
+  const capRows = [
+    { code: "padel", name_en: "Padel", name_ar: "بادل", aliases: [], active: true, facility: "court" as const, has_lessons: true, has_games: true, has_levels: true, icon: null,
+      usage: { players: 12, coaches: 2, courts: 6, games: 3, offerings: 1, lessons: 4, bookings: 40 } },
+    { code: "yoga", name_en: "Yoga", name_ar: "اليوغا", aliases: [], active: false, facility: null, has_lessons: true, has_games: false, has_levels: false, icon: "yoga",
+      usage: { players: 0, coaches: 0, courts: 0, games: 0, offerings: 0, lessons: 0, bookings: 0 } },
+  ];
+  it("the list shows what each activity allows; usage is counts only", async () => {
+    const { usageText } = await import("./SportsAdmin");
+    render(<SportsAdmin rows={capRows} />);
+    expect(screen.getByTestId("sport-caps-padel").textContent).toBe("Courts · Lessons · Games");
+    expect(screen.getByTestId("sport-caps-yoga").textContent).toBe("Lessons");
+    expect(usageText(capRows[0].usage)).toBe("In use: 12 players · 2 coaches · 6 courts · 40 bookings · 3 games · 1 coach offer · 4 lessons");
+    expect(usageText(capRows[1].usage)).toBe("Not used yet");
+  });
+  it("editing sends the capabilities and the chosen icon with the names (never the code)", async () => {
+    render(<SportsAdmin rows={capRows} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]);
+    const form = screen.getByRole("form", { name: "Edit Yoga" });
+    expect(screen.getByTestId("sport-usage-yoga").textContent).toBe("Not used yet");
+    fireEvent.click(screen.getByLabelText(/Games with other players/));
+    fireEvent.change(within(form).getByLabelText("Icon"), { target: { value: "swimming" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.length).toBe(1));
+    expect(calls[0]).toEqual({ op: "update", eq: ["code", "yoga"],
+      values: { name_en: "Yoga", name_ar: "اليوغا", aliases: [], facility: null, has_lessons: true, has_games: true, has_levels: false, icon: "swimming" } });
+  });
+  it("a new activity starts OFF with coaching only (not booked at clubs, no games) unless the admin changes it", async () => {
+    render(<SportsAdmin rows={capRows} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add a sport" }));
+    fireEvent.change(screen.getByPlaceholderText(/English name/), { target: { value: "Pilates" } });
+    fireEvent.change(screen.getByLabelText("Icon"), { target: { value: "yoga" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add sport" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(calls).toEqual([{ op: "insert", values: { code: "pilates", name_en: "Pilates", name_ar: null, aliases: [], active: false,
+      facility: null, has_lessons: true, has_games: false, has_levels: true, icon: "yoga" } }]);
+  });
+  it("supports a long catalogue (30 activities) with no code change", () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ code: `act_${i}`, name_en: `Activity ${i}`, name_ar: null, aliases: [], active: i % 2 === 0, facility: null, has_lessons: true, has_games: false, has_levels: true, icon: null, usage: null }));
+    render(<SportsAdmin rows={many} />);
+    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(30);
   });
 });

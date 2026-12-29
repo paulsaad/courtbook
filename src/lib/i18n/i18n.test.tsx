@@ -380,3 +380,21 @@ describe("desk 'free right now' panel (24 Dec, scan at 1280 px while the club is
     expect(t.translate("Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.")).not.toMatch(/[A-Za-z]/);
   });
 });
+
+describe("M19: sports an admin adds later read in Arabic from the catalogue's own Arabic name", () => {
+  it("name_en → name_ar, blanks skipped; shipped entries win for known sports", async () => {
+    const { sportsCatalogue } = await import("./DomTranslator");
+    const { makeTranslator } = await import("./catalogue");
+    const sports = sportsCatalogue([
+      { name_en: "Yoga", name_ar: "اليوغا" }, { name_en: "Swimming", name_ar: "السباحة" },
+      { name_en: "Skiing", name_ar: "التزلج" }, { name_en: "Personal training", name_ar: "التدريب الشخصي" },
+      { name_en: "Padel", name_ar: "بادل (admin)" }, { name_en: "Darts", name_ar: null }, { name_en: " ", name_ar: "x" },
+    ]);
+    expect(sports).toEqual({ Yoga: "اليوغا", Swimming: "السباحة", Skiing: "التزلج", "Personal training": "التدريب الشخصي", Padel: "بادل (admin)" });
+    const t = makeTranslator({ Padel: "بادل" }, sports);
+    expect(t.translate("Yoga")).toBe("اليوغا");
+    expect(t.translate("Personal training")).toBe("التدريب الشخصي");
+    expect(t.translate("Padel")).toBe("بادل");      // the shipped catalogue wins
+    expect(t.translate("Darts")).toBe("Darts");     // no Arabic name: stays English, never blank
+  });
+});
