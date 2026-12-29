@@ -316,6 +316,8 @@ jobs:
           bash supabase/tests/closedreads/activation.sh
           # no table read loses its index to the restrictive rule (29 Dec: own notices did), with the control
           bash supabase/tests/closedreads/plan_parity.sh
+          # the staging check itself, whole, in both modes (29 Dec: on staging it stopped half way)
+          bash supabase/tests/closedreads/staging_check_full.sh
       - name: Let the postgres OS user read the checkout (push_api.sh runs node as postgres; /home/runner is 750)
         run: |
           d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
