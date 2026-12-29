@@ -59,103 +59,91 @@ check("the live job may only read the repository (contents: read)", JOBS["live"]
 
 # --- what each action runs ---------------------------------------------------------------------------------------
 ACTIONS = INPUTS["action"]["options"]
-check("actions are exactly check, preflight, apply, postcheck, worker_check, demo_switch_check",
-      ACTIONS == ["check", "preflight", "apply", "postcheck", "worker_check", "demo_switch_check"])
-APPLY = "Apply one approved step (apply)"
+check("actions are exactly identify, ledger, preflight, apply, stage_attest, worker_check, demo_switch_check",
+      ACTIONS == ["identify", "ledger", "preflight", "apply", "stage_attest", "worker_check", "demo_switch_check"])
+check("the default action is read only (identify)", INPUTS["action"]["default"] == "identify")
+APPLY, LEDGER = "Apply one approved group (apply)", "Start production's list of applied files (ledger)"
+PROOF = "Verified live backup from the last 12 hours (ledger, apply)"
+def runs_g(step, action, group):
+    c = str(step.get("if", "True")).replace("inputs.action", repr(action)).replace("inputs.group", repr(group)).replace("always()", "True")
+    c = re.sub(r"steps\.\w+\.\w+(\.\w+)? (==|!=) '[^']*'", "True", c).replace("&&", " and ").replace("||", " or ")
+    return eval(c, {"__builtins__": {}}, {"True": True})
+runs = lambda step, action: runs_g(step, action, "A-0078-0093")
 for a in ACTIONS:
     n = names("live", a)
     check(f"{a}: the target refusal, the CA check and the read-only connect run first",
           n[1:4] == ["Refuse anything but live", "Reviewed Supabase CA certificate", "Connect (read only)"])
-    check(f"{a}: runs the apply step only for apply", (APPLY in n) == (a == "apply"))
-check("the backup proof runs for apply only",
-      [a for a in ACTIONS if "Verified live backup from the last 12 hours (apply only)" in names("live-guard", a)] == ["apply"])
-# every psql call outside the apply step must open a read-only session (run-check.sh does so itself)
+    check(f"{a}: writes only in its own step", (APPLY in n) == (a == "apply") and (LEDGER in n) == (a == "ledger"))
+    check(f"{a}: ends with production's attestation, kept as this run's artifact", n[-2:] == ["Production attestation (release_meta.applied, read only, whatever happened above)", "Keep the attestation"])
+check("the backup proof runs for exactly the two actions that write",
+      [a for a in ACTIONS if PROOF in names("live-guard", a)] == ["ledger", "apply"])
+att_if = [str(s.get("if")) for s in JOBS["live"]["steps"] if s.get("name", "").startswith("Production attestation")][0]
+check("nothing reads an address the first step refused, or before the reviewed CA", "steps.target.outcome == 'success'" in att_if and "steps.ca.outcome == 'success'" in att_if)
+groups = sh("bash", ".github/scripts/live-steps.sh", "--list").stdout.split()
+SERVED = "The website serving traffic is the new one (apply F only)"
+served = [g for g in groups for s in JOBS["live"]["steps"] if s.get("name") == SERVED and runs_g(s, "apply", g)]
+order = [s.get("name") for s in JOBS["live"]["steps"]]
+check("group F, and only F, first proves that the new website is serving", served == ["F-0126-0135"] and order.index(SERVED) < order.index(APPLY))
+# every psql call outside the two writing steps must open a read-only session (the scripts called there do so themselves)
 writable = []
 for st in JOBS["live"]["steps"]:
     run = str(st.get("run", ""))
-    if st.get("name") == APPLY:
+    if st.get("name") in (APPLY, LEDGER):
         continue
     exported = 'export PGOPTIONS="-c default_transaction_read_only=on"' in run
     for line in run.split("\n"):
         if re.search(r'\bpsql "\$DB"', line) and not exported and "default_transaction_read_only=on" not in line:
             writable.append(f"{st.get('name')}: {line.strip()[:60]}")
-check("every psql outside apply opens a read-only session" + (f" (not: {writable})" if writable else ""), not writable)
+check("every psql outside ledger and apply opens a read-only session" + (f" (not: {writable})" if writable else ""), not writable)
 text = open(".github/workflows/live-db.yml").read()
-forbidden = ["seed.sql", "staging_smoke", "staging_cancel", "staging_api", "staging-tester", "web_accept", "rollback/",
-             "_down.sql", "insert into", "update public.", "delete from", "app_settings set", "staging_meta.applied (name"]
+forbidden = ["seed.sql", "staging_smoke", "staging_cancel", "staging_api", "staging-tester", "web_accept", "rollback/", "_down.sql",
+             "insert into", "update public.", "delete from", "app_settings set", "staging_meta.applied (name", "secrets.staging", "stage-attest.sh"]
 runs_only = "\n".join(str(s.get("run", "")) for j in JOBS.values() for s in j["steps"]).lower()
-check("no demo seed, test suite, tester sign-in, undo, switch or data write in any step",
-      not [w for w in forbidden if w in runs_only])
+check("no demo seed, test suite, tester sign-in, undo, direct data write or staging name in any step", not [w for w in forbidden if w in runs_only])
 
-# --- the step map ------------------------------------------------------------------------------------------------
-steps = sh("bash", ".github/scripts/live-steps.sh", "--list").stdout.split()
-check("step choices are the map's steps, in the same order", INPUTS["step"]["options"] == steps)
-applied = []
-for st in steps:
-    out = sh("bash", ".github/scripts/live-steps.sh", st)
-    m = re.search(r"^migrations: (.*)$", out.stdout, re.M)
-    if out.returncode or not m:
-        check(f"step {st}: resolves", False)
-        continue
-    applied += [pathlib.Path(f).name[:4] for f in m.group(1).split()]
-    for kind in ("preflight", "postcheck"):
-        f = re.search(rf"^{kind}: (\S+) (part1|all|status)$", out.stdout, re.M)
-        check(f"step {st}: {kind} file exists with a known mode", bool(f) and pathlib.Path(f.group(1)).is_file())
-prev_post = "none"
-for st in steps:
-    out = sh("bash", ".github/scripts/live-steps.sh", st).stdout
-    req = re.search(r"^requires: (.*)$", out, re.M)
-    check(f"step {st}: requires the previous step's postcheck ({prev_post.split('/')[-1]})", bool(req) and req.group(1) == prev_post)
-    prev_post = re.search(r"^postcheck: (.*)$", out, re.M).group(1)
-apply_run = str(next(s["run"] for s in JOBS["live"]["steps"] if s.get("name") == APPLY))
-check("apply runs the previous step's postcheck, then the preflight, then the migrations",
-      apply_run.index("$req") < apply_run.index('"$pre"') < apply_run.index("psql \"$DB\" -X -v ON_ERROR_STOP=1 -q -1"))
-check("apply checks the step's own phrase again before anything else touches the database",
-      apply_run.index('[ "$AUTHORIZE" = "$phrase" ]') < apply_run.index('if [ "$req" != none ]'))
-want = [f"{n:04d}" for n in list(range(78, 94)) + [99, 100, 101, 102, 103, 104, 111, 112]]
-check("the steps apply 0078–0093, 0099–0104, 0111 and 0112, each exactly once, in number order", applied == want)
-check("0103 (table-privilege hardening) comes right before 0104, with its own read-only preflight and postcheck, and an exact rollback",
-      steps[-4] == "0103" and "preflight: supabase/live/privileges_0103_preflight.sql all" in sh("bash", ".github/scripts/live-steps.sh", "0103").stdout
-      and "postcheck: supabase/live/privileges_0103_postcheck.sql all" in sh("bash", ".github/scripts/live-steps.sh", "0103").stdout
-      and pathlib.Path("supabase/rollback/0103_down.sql").is_file())
-check("0102 (chat notices without text) comes right before 0103, with its own read-only preflight and postcheck",
-      steps[-5] == "0102" and "preflight: supabase/live/chat_0102_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0102").stdout
-      and "postcheck: supabase/live/chat_0102_postcheck.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0102").stdout)
-check("0111 and 0112 are the last steps, each with its own read-only preflight and postcheck",
-      steps[-2:] == ["0111", "0112"]
-      and "preflight: supabase/live/preapproval_0111_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0111").stdout
-      and "postcheck: supabase/live/preapproval_0111_postcheck.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0111").stdout
-      and "preflight: supabase/live/apple_0112_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0112").stdout
-      and "postcheck: supabase/live/apple_0112_postcheck.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0112").stdout)
-auth = {st: sh("bash", ".github/scripts/live-steps.sh", "--authorize", st).stdout.strip() for st in steps}
-check("0111 and 0112 need their own live phrase; every other step needs none",
-      auth["0111"] == "apply 0111 photo pre-approval on live" and auth["0112"] == "apply 0112 apple token storage on live"
-      and all(v == "none" for k, v in auth.items() if k not in ("0111", "0112")))
-check("each step's plan states the same phrase (authorize: line)",
-      all(f"authorize: {auth[st]}" in sh("bash", ".github/scripts/live-steps.sh", st).stdout for st in steps))
+# --- the groups --------------------------------------------------------------------------------------------------
+check("group choices are the map's groups, in the same order", INPUTS["group"]["options"] == groups)
+applied, sets = [], {}
+for g in groups:
+    out = sh("bash", ".github/scripts/live-steps.sh", g)
+    units = [l.split("|") for l in out.stdout.splitlines()]
+    check(f"group {g}: resolves, every unit with a postcheck and every migration with a preflight, in files that exist",
+          out.returncode == 0 and units and all(len(u) == 7 and u[0] == "unit" and pathlib.Path(u[5].split()[0]).is_file() and u[5].split()[1] in ("part1", "all", "status")
+              and (u[4] == "-" and u[2] == "set" or pathlib.Path(u[4].split()[0]).is_file()) for u in units))
+    for u in units:
+        if u[2] == "migrate":
+            applied += [pathlib.Path(f).name[:4] for f in u[3].split(",")]
+        else:
+            sets[u[1]] = (g, u[3], units.index(u))
+on_disk = sorted(f.name[:4] for f in pathlib.Path("supabase/migrations").glob("[0-9][0-9][0-9][0-9]_*.sql") if f.name[:4] > "0077")
+check("every migration after 0077 is applied exactly once, and nothing else", sorted(applied) == on_disk and len(set(applied)) == len(applied))
+pos = {n: i for i, n in enumerate(applied)}
+check("the payment tables come after 0112 and before 0115", all(pos["0112"] < pos[n] < pos["0115"] for n in ("0105", "0106", "0107", "0108", "0109", "0110", "0114")))
+check("apart from that, the order is the numbers' order", [n for n in applied if n not in ("0111", "0112")] == sorted(n for n in applied if n not in ("0111", "0112")))
+check("0125 ends group E, 0126 starts group F (the website is switched between them)", applied[pos["0125"] + 1] == "0126" and sh("bash", ".github/scripts/live-steps.sh", "F-0126-0135").stdout.split("|")[1] == "0126")
+check("the only two settings: photo uploads paused before 0111, the legacy booking route closed before 0136",
+      sets == {"set:photos-paused": ("C-0111-0112", "supabase/recovery/0111_pause_photo_uploads.sql", 0), "set:legacy-closed": ("G-0136-0149", "supabase/recovery/b080_legacy_switch_close.sql", 0)})
+allow = [l.split("|")[1] for g in groups for l in sh("bash", ".github/scripts/live-steps.sh", g).stdout.splitlines() if l.split("|")[6] != "-"]
+check("one unit only may leave one named row red (0157, the platform's grant), and 0158 follows it in the same group", allow == ["0157"] and applied[pos["0157"] + 1] == "0158")
+auth = {g: sh("bash", ".github/scripts/live-steps.sh", "--authorize", g).stdout.strip() for g in groups}
+check("every group has its own phrase, naming it; D names the payment tables, G the closed route",
+      len(set(auth.values())) == len(groups) and all(g in p and p.startswith("apply production group ") for g, p in auth.items())
+      and "inactive payment tables" in auth["D-0105-0114"] and "legacy booking route" in auth["G-0136-0149"])
 staging_text = open(".github/workflows/staging-db.yml").read()
-check("the staging phrases differ from the live ones (a staging approval never applies anything on live)",
-      "apply 0111 photo pre-approval on staging" in staging_text and "apply 0112 apple token storage on staging" in staging_text
-      and auth["0111"] not in staging_text and auth["0112"] not in staging_text)
+check("no production phrase means anything on staging", not [p for p in auth.values() if p in staging_text] and "start the production ledger" not in staging_text)
 guard_run = "\n".join(str(s.get("run", "")) for s in JOBS["live-guard"]["steps"])
-check("the guard (no secret, before Paul's approval) refuses a wrong or missing phrase, and a phrase on any other step",
-      "live-steps.sh --authorize" in guard_run and '[ "$AUTHORIZE" = "$phrase" ]' in guard_run and '[ -z "$AUTHORIZE" ]' in guard_run)
-check("0111 and 0112: no undo or recovery script is ever run by this workflow",
-      "0111_down" not in text and "0112_down" not in text and "recovery/" not in text)
-check("0102 has no down migration (its undo would restore the chat-text trigger); only a recovery file",
-      not pathlib.Path("supabase/rollback/0102_down.sql").exists() and pathlib.Path("supabase/rollback/0102_recovery.sql").is_file()
-      and "left(new.body" not in pathlib.Path("supabase/rollback/0102_recovery.sql").read_text())
-check("0104 (MatchSlot player texts) comes right before 0111, with its own read-only preflight and postcheck and a text-only undo",
-      steps[-3] == "0104" and "preflight: supabase/live/rebrand_0104_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0104").stdout
-      and "postcheck: supabase/live/rebrand_0104_postcheck.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0104").stdout
-      and pathlib.Path("supabase/rollback/0104_down.sql").is_file())
-check("no step applies a payment migration (0094–0098)", not [n for n in applied if "0094" <= n <= "0098"])
-check("an unknown step (0094) is refused", sh("bash", ".github/scripts/live-steps.sh", "0094").returncode != 0)
+apply_run = str(next(s["run"] for s in JOBS["live"]["steps"] if s.get("name") == APPLY))
+check("the phrase is checked before Paul is asked, and again right before applying",
+      "live-steps.sh --authorize" in guard_run and '[ "$AUTHORIZE" = "$phrase" ]' in guard_run and apply_run.index('[ "$AUTHORIZE" = "$phrase" ]') < apply_run.index("live-apply.sh"))
+check("an unknown group is refused", sh("bash", ".github/scripts/live-steps.sh", "K-0179").returncode != 0 and sh("bash", ".github/scripts/live-steps.sh", "--authorize", "K-0179").returncode != 0)
 check("the live launch-1 checks are exactly the generated ones", sh("python3", ".github/scripts/make-live-checks.py", "--check").returncode == 0)
 for f in ("launch1_preflight_live.sql", "launch1_postcheck_live.sql"):
     t = (pathlib.Path("supabase/live") / f).read_text()
     check(f"{f}: refuses the staging database and reads no staging record",
           "to_regclass('staging_meta.applied') is null" in t and "from staging_meta" not in t)
+la = open(".github/scripts/live-apply.sh").read()
+check("live-apply writes the list in the migration's own transaction, prepared whole before anything is sent, and never undoes",
+      'psql "$db" -X -v ON_ERROR_STOP=1 -q -1 -f "$tx"' in la and "insert into release_meta.applied" in la and "rollback/" not in la and "_down" not in la)
 
 # --- the backup proof --------------------------------------------------------------------------------------------
 SHA = "a" * 64

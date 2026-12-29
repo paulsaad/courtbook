@@ -1,0 +1,6 @@
+# Production's migration stage, from production's own attestation (.github/scripts/production-attest.sh, kept by
+# live-db.yml). Separate from staging's record (deployed-stages.txt) in every part; checked with STAGE_GATE_ENV=production.
+# No attestation exists yet: production has never been read. After the launch, exactly these three lines, in this order:
+#   production=0178
+#   production_attested_run_id=<run ID>
+#   production_applied_sha256=<64 hex>

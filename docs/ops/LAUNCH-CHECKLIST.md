@@ -1,0 +1,74 @@
+# Production website launch: release, settings, domain (Main, 29 Dec; prepared, nothing done)
+
+Order and timing: the launch plan. Database: `docs/ops/live-rollout.md`. "Step n" = the launch day's steps there.
+Values are entered by Paul in each service. None goes into chat, code or logs.
+
+## 1. The release
+- Launch commit = int after Release B and the 12 sports, plus the final legal text (`prep/142-launch-legal`), plus the production
+  tooling (`prep/140-production-plan`). Merged to `main` with `[no-deploy]`: nothing is built.
+- Step 5: an empty commit on `main` without `[no-deploy]` builds the Vercel project `courtbook`. Address: courtbook-three.vercel.app.
+- Check it: `launch-site-check.mjs` with `PUBLIC=0`. After the domain move: again with `PUBLIC=1`.
+- `main`'s website of November must never be promoted again once group F is applied.
+
+## 2. Vercel, project `courtbook`, environment Production
+| Variable | Value | When |
+|---|---|---|
+| NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY | production project; the publishable key (`sb_publishable_…`) | there since November: check |
+| SUPABASE_SERVICE_ROLE_KEY | the secret key `vercel_production` | there since November: check |
+| CRON_SECRET | new, long, random; not staging's | before step 5 |
+| DELETION_INTENT_SECRET | new, 48+ characters; not staging's | before step 5 |
+| APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_SIGNIN_KEY, APPLE_CLIENT_ID | Apple key; client id `app.matchslot.mobile` | before step 5 |
+| APPLE_TOKEN_KEY, APPLE_TOKEN_KEY_ID | new encryption key for stored Apple tokens; not staging's | before step 5 |
+| NEXT_PUBLIC_SENTRY_DSN, SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT | as in November | check |
+| NEXT_PUBLIC_LOCALES | `ar` | before step 5 |
+| ADMIN_NOTIFY_EMAIL, GMAIL_USER, GMAIL_APP_PASSWORD, NOTIFY_WEBHOOK_SECRET | application e-mail | before step 5, or later: without them no such e-mail is sent |
+| SITE_URL | `https://matchslot.app` | step 9 (before that, search engines are kept out) |
+| CANONICAL_ORIGIN / OLD_HOSTS | `https://matchslot.app` / `courtbook-three.vercel.app` | step 9, after the domain works |
+
+**Must NOT exist at launch**
+| Variable | Why |
+|---|---|
+| PAYMENT_PROVIDER, PAYMENT_SITE_URL, PAYMENT_PAGE_HOSTS, PAYMENT_ATTEMPTS_ONLY_APPROVAL, NATIVE_PAYMENTS | payments stay off. The database refuses online fees for a real club without a provider |
+| PUSH_ENABLED | push off: the sender answers "disabled". EXPO_ACCESS_TOKEN and SUPABASE_PUSH_SENDER_JWT come with its own GO |
+| NEXT_PUBLIC_PHOTO_UPLOADS | photo upload is not shown; the database also has uploads paused since group C. GCP_* come with its own GO |
+| NEXT_PUBLIC_SITE_SURFACE | would show the legal pages only |
+| NEXT_PUBLIC_UNQUOTED_BOOKING, NEXT_PUBLIC_DESK_LEGACY_BOOKING | the old booking route, closed in group G |
+
+The deletion worker needs nothing else: `vercel.json` runs `/api/internal/deletions/retry` every 15 minutes on the production
+deployment. (The GitHub workflow `deletion-retry` is staging's.) Check after an hour: live-db `worker_check`, `active`.
+
+## 3. Supabase, production project
+| Setting | Value | When |
+|---|---|---|
+| Plan | Pro | before launch day (Paul's purchase GO) |
+| Enforce SSL | on | before launch day |
+| SMTP | Resend, sender `no-reply@matchslot.app`, its own production key | before launch day; one real code received |
+| E-mail templates | the MatchSlot ones, as on staging | same |
+| Google provider | on; in Google Cloud the production client allows `https://lgujfbwunokobjxlvpuf.supabase.co/auth/v1/callback`; consent screen published, privacy and terms links on matchslot.app | before launch day |
+| Apple provider | on; client IDs include `app.matchslot.mobile` (keep `app.courtbook.mobile` until the old app is gone) | before launch day |
+| Manual identity linking | on ("Connect Apple") | before launch day |
+| Return addresses: add | `https://matchslot.app/auth/callback*`, `matchslot://auth-callback` | before step 5 |
+| Return addresses: keep until the launch is accepted | `https://courtbook-three.vercel.app/auth/callback*` | removed after step 10 |
+| Return addresses: remove | `courtbook://**` | step 9 |
+| Site URL | `https://matchslot.app` | step 9 |
+| Exposed schemas | `public` only: never `net`, `private`, `release_meta` | before step 3 |
+| Vault | empty: `push_send_url` and `push_cron_secret` come with push | check |
+
+## 4. Domain (step 9)
+matchslot.app and www are on the Vercel project `matchslot-legal` today.
+1. `matchslot-legal` → Settings → Domains: remove matchslot.app and www.matchslot.app.
+2. `courtbook` → Settings → Domains: add both; www redirects to matchslot.app. Both projects are in the same team, so no DNS record is expected to change. If Vercel asks for one, stop and report.
+3. SITE_URL, CANONICAL_ORIGIN, OLD_HOSTS; redeploy the same commit; Site URL in Supabase.
+4. `launch-site-check.mjs`, `PUBLIC=1`.
+Back: the same two clicks the other way. `matchslot-legal` is kept, untouched, for at least a month.
+The domain is unreachable or shows an error for a minute or two between 1 and 2.
+
+## 5. Plans (what is known, 29 Dec)
+| Service | Now | For launch |
+|---|---|---|
+| Vercel | **Pro**, seen on the billing page: 2 Dec to 2 Jan. Whether it is a trial or paid could not be read | nothing, if it renews on 2 January. **Paul: look at the page on or before 2 January** |
+| Supabase production | recorded as Free (22 Nov); not re-checked | **Pro, from $25 a month** |
+| Supabase staging | Free | nothing. If it is in the same organization, the upgrade covers it too, about $10 a month more |
+| GitHub | public repository, free minutes | nothing |
+| Sentry | Developer plan, free | nothing |
+| Resend, Expo | not checked by Main | Resend: daily limit of the plan against expected sign-ups; Expo: Aux |
