@@ -357,6 +357,10 @@ begin
      or not has_function_privilege('authenticated', 'private.caller_blocked()', 'execute') then
     raise exception '0176: schema private is not exactly 0175''s three functions with their grants';
   end if;
+  -- every role the API can become runs the gate (a role that may not would have every call refused)
+  select string_agg(r.rolname, ', ') into missing from pg_auth_members m join pg_roles a on a.oid = m.member and a.rolname = 'authenticator' join pg_roles r on r.oid = m.roleid
+   where not has_schema_privilege(r.oid, 'private', 'usage') or not has_function_privilege(r.oid, 'private.request_gate()', 'execute');
+  if missing is not null then raise exception '0176: API roles that may not run the gate: %', missing; end if;
   select string_agg(x, ', ') into missing from unnest(internal) x where to_regprocedure(x) is null;
   select string_agg(x, ', ') into granted from unnest(internal) x where to_regprocedure(x) is not null
      and (has_function_privilege('anon', to_regprocedure(x), 'execute') or has_function_privilege('authenticated', to_regprocedure(x), 'execute'));

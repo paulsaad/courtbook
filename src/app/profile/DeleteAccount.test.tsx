@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, SESSION_UNKNOWN, SIGNOUT_FAILED, NO_OWN_SESSION, GRACE_CONFIRM_BUTTON, APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
+import { PENDING_CHECKING, PENDING_UNREAD, ACCOUNT_CHANGED, ACCOUNT_CHANGED_AFTER, SESSION_UNKNOWN, SIGNOUT_FAILED, NO_OWN_SESSION, GRACE_CONFIRM_BUTTON, APPLE_STOP_USING, CLOSE_UNKNOWN, CONFIRM_TEXT, CONFIRM_EFFECTS, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
 
 let state: unknown = null;
 let stateError: unknown = null;
@@ -651,5 +651,34 @@ describe("26 Dec: Apple Hide My Email address without a recent sign-in", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
     await waitFor(() => expect(signInWithOtp).toHaveBeenCalled());
     expect(screen.queryByText(/Hide My Email/)).toBeNull();
+  });
+});
+
+describe("on /account-pending (28 Dec): the page says what the first read found", () => {
+  it("a failed read: said, with Try again, which then shows the request", async () => {
+    stateError = { message: "x" };
+    render(<DeleteAccount keptHref="/profile" account="acct-a" />);
+    expect(screen.getByText(PENDING_CHECKING)).toBeTruthy();
+    const again = await screen.findByText("Try again");
+    expect(screen.getByText(PENDING_UNREAD)).toBeTruthy();
+    stateError = null; state = { status: "requested", requested_at: "2026-12-28T10:00:00Z" };
+    fireEvent.click(again);
+    expect(await screen.findByText("Keep my account")).toBeTruthy();
+  });
+  it("another account signed in since the page was opened: said; nothing asked as it, nobody signed out or moved", async () => {
+    sessionId = "acct-b"; state = { status: "closing", closed: true }; rpc.mockClear(); signOut.mockClear(); assign.mockClear();
+    render(<DeleteAccount keptHref="/profile" account="acct-a" />);
+    expect(await screen.findByText(ACCOUNT_CHANGED_AFTER)).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalled(); expect(signOut).not.toHaveBeenCalled(); expect(assign).not.toHaveBeenCalled();
+  });
+  it("the request was already withdrawn elsewhere: back to the profile", async () => {
+    render(<DeleteAccount keptHref="/profile" account="acct-a" />);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/profile"));
+  });
+  it("without account (the profile page) a failed read stays silent, as before", async () => {
+    stateError = { message: "x" };
+    const { container } = render(<DeleteAccount />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container.textContent).toBe("");
   });
 });

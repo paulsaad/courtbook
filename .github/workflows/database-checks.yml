@@ -301,6 +301,8 @@ jobs:
         run: |
           bash supabase/tests/closedreads/gate_postgrest.sh
           CONTROL=nodraft bash supabase/tests/closedreads/gate_postgrest.sh
+          # switched on and off under live requests: failed, cut off, repeated and wrong undo (28 Dec)
+          bash supabase/tests/closedreads/activation.sh
       - name: Let the postgres OS user read the checkout (push_api.sh runs node as postgres; /home/runner is 750)
         run: |
           d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
@@ -310,6 +312,9 @@ jobs:
       - name: 0124 answer shapes through PostgREST (register, forget, preferences, mark, push_sender's reach)
         env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
         run: bash supabase/tests/api/push_api.sh
+      - name: Delete now while the 24-hour request runs, through the website's Apple routes, the gate live (0175)
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules, SCRIPT: pending_deletion.mjs }
+        run: bash supabase/tests/api/journey.sh
       - name: Push delivery per category through PostgREST and the website sender (WS4, stand-in Expo)
         env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
         run: bash supabase/tests/api/push_delivery.sh

@@ -5,12 +5,14 @@
  *   2        → the dual, no digit                  (درسين)
  *   3–10     → the plural                          (5 دروس)
  *   11–99    → the singular, accusative            (21 درساً)   (also 111–199 etc.: by the last two digits)
+ *              — except the units of a duration, ساعة, دقيقة and ثانية, which stay plain (30 دقيقة, 11 ساعة; Paul, 28 Dec,
+ *                Main's duration wording without tanween); a text written with the tanween is matched and written plain
  *   0, 100…  → the singular                        (100 درس); 0 takes the plural (0 دروس)
  * An adjective right after the noun follows it (متاح, مشغول, معلّق, مؤكد, مدفوع, with or without غير).
  * Only whole numbers written right before a known noun are touched: not times, ranges ("30–60 دقيقة"), amounts
  * ("$21"), digits inside other numbers, or numbers of 1000 and more (years).
  */
-type Noun = { s: string; du: string; pl: string; acc: string; f?: boolean };
+type Noun = { s: string; du: string; pl: string; acc: string; f?: boolean; also?: string };
 const NOUNS: Noun[] = [
   { s: "درس", du: "درسين", pl: "دروس", acc: "درساً" },
   { s: "حجز", du: "حجزين", pl: "حجوزات", acc: "حجزاً" },
@@ -21,9 +23,9 @@ const NOUNS: Noun[] = [
   { s: "يوم", du: "يومين", pl: "أيام", acc: "يوماً" },
   { s: "أسبوع", du: "أسبوعين", pl: "أسابيع", acc: "أسبوعاً" },
   { s: "شهر", du: "شهرين", pl: "أشهر", acc: "شهراً" },
-  { s: "ساعة", du: "ساعتين", pl: "ساعات", acc: "ساعةً", f: true },
-  { s: "دقيقة", du: "دقيقتين", pl: "دقائق", acc: "دقيقةً", f: true },
-  { s: "ثانية", du: "ثانيتين", pl: "ثوانٍ", acc: "ثانيةً", f: true },
+  { s: "ساعة", du: "ساعتين", pl: "ساعات", acc: "ساعة", f: true, also: "ساعةً" },
+  { s: "دقيقة", du: "دقيقتين", pl: "دقائق", acc: "دقيقة", f: true, also: "دقيقةً" },
+  { s: "ثانية", du: "ثانيتين", pl: "ثوانٍ", acc: "ثانية", f: true, also: "ثانيةً" },
   { s: "حرف", du: "حرفين", pl: "أحرف", acc: "حرفاً" },
   { s: "دفعة", du: "دفعتين", pl: "دفعات", acc: "دفعةً", f: true },
   { s: "مكان", du: "مكانين", pl: "أماكن", acc: "مكاناً" },
@@ -38,7 +40,7 @@ const NOUNS: Noun[] = [
 const ADJ = ["متاح", "مشغول", "معلّق", "مؤكد", "مدفوع", "محجوز"];
 const AR = "\u0621-\u064A\u0670\u064B-\u0652";
 const byForm = new Map<string, Noun>();
-for (const n of NOUNS) for (const form of [n.s, n.pl, n.acc, n.s === "نادٍ" ? "نادي" : n.s]) byForm.set(form, n);
+for (const n of NOUNS) for (const form of [n.s, n.pl, n.acc, n.s === "نادٍ" ? "نادي" : n.s, ...(n.also ? [n.also] : [])]) byForm.set(form, n);
 const forms = [...byForm.keys()].sort((a, b) => b.length - a.length).map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 const adjForms = ADJ.flatMap((a) => [a, `${a}ة`, `${a}اً`, `${a}ةً`, `${a}ين`, `${a}تين`]).sort((a, b) => b.length - a.length);
 const PATTERN = new RegExp(

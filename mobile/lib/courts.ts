@@ -56,12 +56,25 @@ export function durationOptions(club: Pick<ClubDay, "slotMinutes" | "minMinutes"
 }
 
 export function durationLabel(m: number): string {
+  if (isArabic) return arabicDuration(m);
   const h = Math.floor(m / 60), r = m % 60;
   if (h === 0) return `${r} min`;
-  // A10 (24 Dec): "h" is one letter and these labels are often joined with no-break spaces or a court name, where the
-  // translator's hour rule (lib/i18n units()) can't reach them: the Arabic unit is written here, as the website shows it
-  const u = isArabic ? "س" : "h";
-  return r === 0 ? `${h} ${u}` : `${h} ${u} ${r}`;
+  return r === 0 ? `${h} h` : `${h} h ${r}`;
+}
+
+/**
+ * Paul, 28 Dec (after the iPhone C2 check): durations in words, as Arabic says them — ساعة، ساعة ونصف، ساعتان،
+ * ساعتان ونصف، 3 ساعات… (replaces A10's "1 س 30"). Numbers agree with what they count: 1 and 2 are the singular and
+ * dual words, 3–10 take the plural, 11 and above the singular. Minutes the same way (15 دقيقة، 10 دقائق).
+ */
+export function arabicDuration(m: number): string {
+  const h = Math.floor(m / 60), r = m % 60;
+  const count = (n: number, one: string, two: string, few: string) => (n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${one}`);
+  const hours = h === 0 ? "" : count(h, "ساعة", "ساعتان", "ساعات");
+  if (r === 0) return hours || "0 دقيقة";
+  if (r === 30 && h > 0) return `${hours} ونصف`;
+  const minutes = count(r, "دقيقة", "دقيقتان", "دقائق");
+  return h === 0 ? minutes : `${hours} و${minutes}`;
 }
 
 export type Tile = { start: string; freeCourts: { id: string; name: string; sport: string }[] };

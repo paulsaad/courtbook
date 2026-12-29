@@ -5,7 +5,10 @@
  * (mobile/lib/i18n/ar.json: one vocabulary for both) and its own entries for website-only text (ar-web.json).
  * A key in both must have the same Arabic (i18n.test.ts), so the two never drift apart.
  */
+import { DURATION_SOURCE, durationWords } from "./durations";
+
 export type Catalogue = Record<string, string>;
+const WHOLE_DURATION = new RegExp(`^${DURATION_SOURCE}$`);
 
 const CALENDAR: ReadonlySet<string> = new Set([
   "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
@@ -62,12 +65,13 @@ export function makeTranslator(...cats: Catalogue[]) {
   }
   // 24 Dec (WS10, seen on the rendered Arabic pages at 320 px): hours are drawn "1 h", "1 h 30", "1 h 30 min" and prices
   // "$15–99/h". "h" is one letter, so no catalogue pattern can carry it ("{0} h" has no word of its own). Converted here,
-  // and only when nothing else English is left: "1 h" → "1 س", "$15/h" → "$15/س" (the catalogue's own "{0} h before the
+  // and only when nothing else English is left: "$15/h" → "$15/س" (durations: in words, below) (the catalogue's own "{0} h before the
   // start" → "{0} س قبل البداية").
+  // 28 Dec (Paul, after the iPhone C2 check; the app's aux-130): a duration is written in words — "1 h 30" → ساعة ونصف,
+  // "2 h" → ساعتان, "1 h 15" → ساعة و15 دقيقة (durations.ts, the app's function). Prices per hour keep "/س".
   function units(v: string): string | undefined {
     if (!/\d h(?![A-Za-z])|\/h(?![A-Za-z])/.test(v)) return undefined;
-    const out = v.replace(/(\d+) h(?: (\d+)( min)?)?(?![A-Za-z])/g, (_, h: string, m?: string, mn?: string) =>
-      m ? `${h} س ${m}${mn ? " دقيقة" : ""}` : `${h} س`).replace(/\/h(?![A-Za-z])/g, "/س");
+    const out = v.replace(new RegExp(DURATION_SOURCE, "g"), (_, h: string, m?: string) => durationWords(h, m)).replace(/\/h(?![A-Za-z])/g, "/س");
     return /[A-Za-z]{2}|(^|[^A-Za-z])h(?![A-Za-z])/.test(out) ? undefined : out;
   }
   function translate(s: string, inGap = false): string {
@@ -78,6 +82,9 @@ export function makeTranslator(...cats: Catalogue[]) {
     const hit = inGap ? undefined : cache.get(core);
     if (hit !== undefined) return lead + hit + trail;
     let out = word(core);
+    // a whole text that is one duration ("1 h 30 min") is the words, before any catalogue pattern ("{0} h {1} min")
+    const whole = out === undefined ? WHOLE_DURATION.exec(core) : null;
+    if (whole) out = durationWords(whole[1], whole[2]);
     if (out === undefined) {
       for (const p of patterns) {
         const m = p.re.exec(core);
