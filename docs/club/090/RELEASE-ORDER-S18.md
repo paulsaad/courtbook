@@ -25,27 +25,65 @@ The count in step 8 names which of those accounts are still on c6.1 (no pending 
 Step 5 uses a test account, never Paul's own: request, see the screen, Keep; request again, "Delete my account now…" opens its confirmation, not confirmed.
 c6.1 itself never starts the 24-hour request (its deletion closes at once); only the website and the staging app do.
 
+**An active account and a requested one are two different questions.** (29 Dec)
+
+| Client | Active account at 0176 | Account in the 24 hours at 0176 |
+|--------|------------------------|---------------------------------|
+| c6.1, closed test (`1fd2cae6`) | same as at 0174 | Profile opens, Keep and Delete now work; other screens "Something went wrong" |
+| staging app of 26 Dec (`a9ef1a43`) | same as at 0174 | as c6.1 |
+| C2, on build 7 and build 8 (`96d82b8c`) | same as at 0174 | as c6.1 |
+| Release A app | same as at 0174 | the pending screen: Keep, Delete now, Sign out |
+| website before release A | same as at 0174 | pages fail to load; Keep is not reachable: why the website goes first |
+| website of release A | same as at 0174 | /account-pending: Keep, Delete now, Sign out (Chrome, English and Arabic) |
+
 Each line is a separate GO from Paul and starts only when the one before it is confirmed.
+
+## Release A: website and app, database unchanged at 0174 (`prep/r1-clients`)
 
 | # | Step | Owner | Confirmed by |
 |---|------|-------|--------------|
-| 1 | Reviews: Aux of 0175–0176, the website and R1; Main of the app branches | both | verdicts on #517 with commit ids |
-| 2 | R1 on int; staging stays 0174 | Main | all CI green on that commit |
-| 3 | R1 website on staging | Main | `/account-pending` opens; nothing else changes for anybody |
-| 4 | Read-only `stage_attest` on the R1 commit, and its record (the update gate needs an attestation of this code, under 24 h old) | Main | run id; staging=0174, 166 applied |
-| 5 | R1 update of the STAGING app over the air: Android build 7, iOS build 8 | Aux | update ids; both opened on Paul's phones, with one 24-hour request made and kept |
-| 6 | R2 on int | Main | all CI green, including the database suites at 0176 |
-| 7 | `closed_reads_check` with `BASELINE=1` | Main | every gap shown |
-| 8 | Accounts in the 24 hours or closing now (0175's preflight row), each named to Paul before going on | Main | the number |
-| 9 | Verified backup, 0175; verified backup, 0176 | Main | preflight and postcheck rows all OK |
-| 10 | `closed_reads_check`; then c6.1 opened on one phone: sign in, book, cancel | Main, Paul | all passed |
-| 11 | Stage attestation and record (the next staging-app update needs it, from R2 or later) | Main | run id |
-| 12 | Production, only with the public launch, in the same order: website and store versions, then the migrations | both | the public-launch checklist |
+| A1 | release A on int | Main | all CI green on int |
+| A2 | website on staging | Main | `/account-pending` opens; signed-in pages as before |
+| A3 | staging-db `stage_attest` (read only) on that commit, and its record | Main | run id; staging=0174, 166 applied |
+| A4 | update of the STAGING app: Android build 7, iOS build 8 (c6.1 is not touched) | Aux | update ids |
+| A5 | Paul's phones, with a TEST account: request, pending screen, Keep; request again, Delete now opens its confirmation, not confirmed | Paul | both phones |
 
-After step 9 a closed-test update (c6.2) needs int's new record merged into its line first, as c6.1 did.
+Undo A: the website's previous deployment is promoted again; the app gets a new update from the C2 commit, or the built-in
+version. The database was not touched.
 
-Applying 0175 locks every table for a moment. If one is busy for 5 seconds it gives up and leaves nothing; it is then
-run again. Under constant traffic it applied at once and no player request failed (apply_under_traffic.sh).
+## Between A and B
+| # | Step | Owner | Confirmed by |
+|---|------|-------|--------------|
+| M1 | backup fix on int (`fix/backup-shared-snapshot`): from then on a backup made by the old code no longer allows an apply | Main | CI green |
+| M2 | one staging backup with it, as its rehearsal | Main | RESTORE VERIFIED, encrypted copy kept |
 
-Turning back: before step 9 there is nothing to undo. After it, 0175's undo removes the gate and the rules at once; no
-client needs a change for it.
+## Release B: the gate (`prep/r2-candidate`: release A + 0175, 0176 + app requirement s18)
+
+| # | Step | Owner | Confirmed by |
+|---|------|-------|--------------|
+| B1 | release B on int | Main | all CI green, the database suites at 0176 included |
+| B2 | staging-db `s18_accounts` (read only) | Main | the numbers; every account in the 24 hours named to Paul before going on |
+| B3 | staging-db `closed_reads_check`, evidence `baseline` (makes and removes 3 throwaway accounts) | Main | every gap shown, clean-up confirmed |
+| B4 | verified backup, then apply 0175 | Main | preflight 10 of 10, postcheck all OK |
+| B5 | verified backup, then apply 0176 | Main | postcheck all OK, the push worker's role included |
+| B6 | `closed_reads_check`, evidence `after`; c6.1 on one phone: sign in, book, cancel; one push arrives | Main, Paul | all passed |
+| B7 | `stage_attest` and its record (the next staging-app update needs it, from release B or later) | Main | run id |
+
+Production comes only with the public launch, in the same order. After B5 a closed-test update needs int's new record first.
+
+Stop between B4 and B5: nothing is broken. 0175 is complete by itself; 0176 only checks it.
+
+**0175 while people use the app** (`activation.sh`, `apply_under_traffic.sh`): it locks every table for a moment. A table
+busy for 5 seconds makes it give up and leave nothing; run it again. An error at its end, or a connection cut before its
+commit, also leaves nothing. No request of a player failed in any of these. PostgREST takes the gate up within about
+50 ms; until then the read rules already return no rows. A call already running when its account asks for deletion finds
+no rows from then on.
+
+**Undo B:** apply `supabase/rollback/0176_down.sql`, then `0175_down.sql` (each with a GO). They reset the setting first and
+keep an empty gate function, because PostgREST fails every request when the function it names is gone. Running them twice
+does no harm. The API then answers exactly as at 0174.
+
+| Can be undone | Cannot be undone |
+|---------------|------------------|
+| the gate, the read rules, the Realtime setting, the own-rows rules, the index, `delete_account_data`'s body | data of an account whose deletion was COMPLETED: name, sign-in, messages, levels, and from 0175 on also its notices. Only a backup from before holds them, and a deleted person's data is not brought back |
+| a request in its 24 hours (Keep my account) | a closed account (from "Delete my account" on) |
