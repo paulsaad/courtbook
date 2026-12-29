@@ -110,9 +110,10 @@ function SportEditor({ row, onDone, onUncertain }: { row: SportRow; onDone: () =
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
-    const values: Record<string, unknown> = { name_en: nameEn.trim(), name_ar: nameAr.trim() || null, aliases: parseAliases(aliases) };
-    if (caps) Object.assign(values, cap, { icon: icon || null });   // only on a database that has the columns
-    const { error } = await createClient().from("sports").update(values).eq("code", row.code);
+    // the capability columns only on a database that has them (0177); written out so the stage check reads both shapes
+    const { error } = caps
+      ? await createClient().from("sports").update({ name_en: nameEn.trim(), name_ar: nameAr.trim() || null, aliases: parseAliases(aliases), facility: cap.facility, has_lessons: cap.has_lessons, has_games: cap.has_games, has_levels: cap.has_levels, icon: icon || null }).eq("code", row.code)
+      : await createClient().from("sports").update({ name_en: nameEn.trim(), name_ar: nameAr.trim() || null, aliases: parseAliases(aliases) }).eq("code", row.code);
     setBusy(false);
     if (error) { const e2 = sportError(error); setError(e2.text); if (e2.uncertain) onUncertain(); return; }
     onDone();
@@ -181,9 +182,9 @@ export default function SportsAdmin({ rows }: { rows: SportRow[] }) {
     if (!CODE_RULE.test(c)) { setError(sportError({ message: "value for domain sport" }).text); return; }
     setBusy(true); setError(null);
     // new sports start OFF: an admin checks the names, then turns it on (as table tennis was added, I-1)
-    const values: Record<string, unknown> = { code: c, name_en: name.trim(), name_ar: nameAr.trim() || null, aliases: parseAliases(aliases), active: false };
-    if (caps) Object.assign(values, cap, { icon: icon || null });
-    const { error } = await createClient().from("sports").insert(values);
+    const { error } = caps
+      ? await createClient().from("sports").insert({ code: c, name_en: name.trim(), name_ar: nameAr.trim() || null, aliases: parseAliases(aliases), active: false, facility: cap.facility, has_lessons: cap.has_lessons, has_games: cap.has_games, has_levels: cap.has_levels, icon: icon || null })
+      : await createClient().from("sports").insert({ code: c, name_en: name.trim(), name_ar: nameAr.trim() || null, aliases: parseAliases(aliases), active: false });
     setBusy(false);
     if (error) { const e2 = sportError(error); setError(e2.text); if (e2.uncertain) router.refresh(); return; }
     setAdding(false); setName(""); setCode(""); setCodeEdited(false); setNameAr(""); setAliases(""); setIcon("");
