@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DRAFT activity capabilities (Paul's M10–M14, 28 Dec). Scratch copy of club090 + 0154..0174 (S17) + the draft.
+# Stage s19, 0177 sport capabilities (Paul's M10–M14, 28 Dec; 29 Dec). Scratch copy of club090 + 0154..0176 (s18) + 0177.
 #   A1 the eight existing sports keep courts, games, offerings, lessons and levels ('court', has_* all on)
 #   A2 the four new activities arrive inactive with their configuration; refused everywhere until activated
 #   A3 yoga (lessons, no levels): no court (sport_no_courts), no game (sport_no_games), no level (sport_no_levels), no
@@ -17,7 +17,7 @@ cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; T=activities; SRC=${SRC:-club090}
 $PSQL -X -q -d postgres -c "drop database if exists $T with (force)" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "cannot copy $SRC"; exit 2; }
 [ -n "${KEEP:-}" ] || trap '$PSQL -X -q -d postgres -c "drop database if exists $T with (force)" >/dev/null 2>&1' EXIT
-for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql supabase/migrations/017[0-4]_*.sql; do
+for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql supabase/migrations/017[0-6]_*.sql; do
   $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/act.err || { echo "$f did not apply"; grep -m3 ERROR /tmp/act.err; exit 2; }
 done
 db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
@@ -33,7 +33,7 @@ at() { echo "((current_date + $1) + time '$2') at time zone 'Asia/Beirut'"; }
 K1=$(db "select id from clubs where active and fixture_retired_at is null order by name limit 1")
 NEW="('personal_training', 'Personal training', 'التدريب الشخصي'), ('skiing', 'Skiing', 'التزلج'), ('swimming', 'Swimming', 'السباحة'), ('yoga', 'Yoga', 'اليوغا')"
 
-DRAFT=supabase/drafts/126-activities/activity_capabilities.sql
+DRAFT=supabase/migrations/0177_sport_capabilities.sql
 if [ "${CONTROL:-}" != nodraft ]; then $PSQL -X -q -d $T -v ON_ERROR_STOP=1 -1 -f $DRAFT >/dev/null 2>/tmp/act.err || { echo "draft did not apply"; grep -m3 ERROR /tmp/act.err; exit 2; }; fi
 ADM=$(mk admin_act); db "update profiles set roles = array_append(roles, 'admin') where id = '$ADM'" >/dev/null
 P=$(mk player_act)

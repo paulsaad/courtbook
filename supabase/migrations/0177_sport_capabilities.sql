@@ -1,6 +1,7 @@
--- DRAFT (not staged; Paul's M10–M14, 28 Dec): activities with their own capabilities, managed by admins, enforced here.
--- Would be a stage of its own after S17 (independent of S18 and of the push-language draft); its number is given when
--- it is staged.
+-- 0177 — stage s19 (Main, 29 Dec; Paul: the 12 sports as proposed, right after Release B): activities with their own
+-- capabilities, managed by admins, enforced here. From the reviewed draft dev/126 (27 Dec). The four new sports arrive
+-- INACTIVE and are switched on by an admin only once the website and the apps in use support them.
+-- Undo: supabase/rollback/0177_down.sql. No BEGIN or COMMIT of its own (applied with psql -1).
 --
 --   sports.facility    — what a club books for it: 'court' | 'lane' | 'pitch' | 'table' (the word the screens use);
 --                        null = not bookable at clubs (no courts, no club application listing it)  [Aux's contract]

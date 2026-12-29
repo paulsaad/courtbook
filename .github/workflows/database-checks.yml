@@ -202,6 +202,13 @@ jobs:
           if CONTROL=nodraft bash supabase/tests/closedreads/closed_reads.sh > /tmp/nodraft.log 2>&1; then echo "::error::closed_reads passed without 0175"; exit 1; fi
           tail -1 /tmp/nodraft.log
           bash supabase/tests/closedreads/staging_check_cleanup.sh
+      - name: Stage s19 (0177 what each sport allows, 0178) - staging checks with controls, undo, and every rule with the races and the control without it
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          bash supabase/tests/activities/rollback_s19.sh
+          bash supabase/tests/activities/capabilities.sh
+          if CONTROL=nodraft bash supabase/tests/activities/capabilities.sh > /tmp/nocap.log 2>&1; then echo "::error::the sport rules passed without 0177"; exit 1; fi
+          tail -1 /tmp/nocap.log
       - name: Admin access to players' phone numbers A1-A13 (0164, incl. bypass checks), with controls nolog, nocase, policy and selfstaff
         env: { PSQL: "sudo -u postgres psql" }
         run: |
@@ -290,6 +297,10 @@ jobs:
           # stage s18 (0175 deleted accounts read nothing, 0176 hardening; 28 Dec, prepared): its own manifest
           if [ -e supabase/migrations/0176_s18_internal_helper_grants.sql ]; then
             EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0175.json'))['schema']['after_local_build'])")
+          fi
+          # stage s19 (0177 what each sport allows, 0178 hardening; 29 Dec, prepared): its own manifest
+          if [ -e supabase/migrations/0178_s19_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0177.json'))['schema']['after_local_build'])")
           fi
           EXPECT_FINGERPRINT="$EXPECT_FINGERPRINT" EXTRA_MIGRATIONS="$EXTRA_MIGRATIONS" bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
           grep '^core stage:' /tmp/run.log
