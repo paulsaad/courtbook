@@ -28,9 +28,12 @@ unrec() { q "delete from staging_meta.applied where name = '$(basename $1)'"; }
 chk() { local s; s=$(stops "$2"); ok "$1: every row OK ($(rows "$2") rows)" "$( [ -z "$s" ] && [ "$(rows "$2")" -ge "$3" ] && echo yes)" "$s"; }
 
 s0=$(fp); x0=$(extra)
-chk "0175 preflight at 0174" supabase/live/c090_0175_preflight.sql 9
+chk "0175 preflight at 0174" supabase/live/c090_0175_preflight.sql 10
 q "alter table towns disable row level security; alter role authenticator in database $DB set pgrst.db_pre_request = 'public.other'"
 s=$(stops supabase/live/c090_0175_preflight.sql); ok "0175 preflight control: a table without row security and an existing pre-request STOP" "$( [[ "$s" == *"row security"* && "$s" == *"pre-request"* ]] && echo yes)" "$s"
+q "alter publication supabase_realtime set (publish = 'insert, update')"
+s=$(stops supabase/live/c090_0175_preflight.sql); ok "0175 preflight control: a publication the undo would not put back STOPs" "$( [[ "$s" == *"default flags"* ]] && echo yes)" "$s"
+q "alter publication supabase_realtime set (publish = 'insert, update, delete, truncate')"
 q "alter table towns enable row level security; alter role authenticator in database $DB reset pgrst.db_pre_request"
 ap $A; rec $A; s1=$(fp); x1=$(extra)
 chk "0175 postcheck after it" supabase/live/c090_0175_postcheck.sql 6
