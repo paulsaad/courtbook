@@ -14,8 +14,8 @@ describe("runtime version", () => {
   it("follows the app version", () => {
     expect((appJson.expo as { runtimeVersion?: unknown }).runtimeVersion).toEqual({ policy: "appVersion" });
   });
-  it("is 0.9.0 (club mode; pilot review 11 Dec), separate from the installed 0.8.0 builds, and package.json agrees", () => {
-    expect(appJson.expo.version).toBe("0.9.0");
+  it("is 1.0.0 (first store version, Paul 29 Dec), separate from the installed 0.9.0 staging builds, and package.json agrees", () => {
+    expect(appJson.expo.version).toBe("1.0.0");
     expect(pkg.version).toBe(appJson.expo.version);
   });
 });

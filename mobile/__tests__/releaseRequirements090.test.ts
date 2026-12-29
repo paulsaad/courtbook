@@ -28,8 +28,8 @@ function sourceFunctions(): string[] {
 }
 
 describe("release/requirements.json is the 0.9.0 description", () => {
-  it("version 0.9.0; the functions list is exactly what the app calls", () => {
-    expect(req.version).toBe("0.9.0");
+  it("version 1.0.0 (Paul, 29 Dec); the functions list is exactly what the app calls", () => {
+    expect(req.version).toBe("1.0.0");
     expect([...req.backend.functions].sort()).toEqual(sourceFunctions());
   });
 

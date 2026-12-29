@@ -20,10 +20,13 @@ const req = require("../release/requirements.json");
 const INSTALLED_080 = { build: "b4a7498df46df0557fe6e8f8bc06a185ef26690d", runtime: "0.8.0" };
 
 describe("this release's runtime", () => {
-  it("is 0.9.0, follows the app version, and 0.8.0 is listed as superseded", () => {
-    expect(checkReleaseRuntime(appJson, req)).toEqual({ runtime: "0.9.0" });
+  it("is 1.0.0 (Paul, 29 Dec), follows the app version, and 0.8.0 and 0.9.0 are listed as superseded", () => {
+    expect(checkReleaseRuntime(appJson, req)).toEqual({ runtime: "1.0.0" });
+    expect(req.supersedes).toEqual(expect.arrayContaining(["0.8.0", "0.9.0"]));
+    expect("1.0.0").not.toBe(INSTALLED_080.runtime);
+    // the installed staging builds 7 and 8 run 0.9.0: no 1.0.0 update can reach them (new staging builds first)
+    expect(() => checkReleaseRuntime({ expo: { ...appJson.expo, version: "0.9.0" } }, req)).toThrow(/stale or mismatched/);
     expect(req.supersedes).toContain(INSTALLED_080.runtime);
-    expect("0.9.0").not.toBe(INSTALLED_080.runtime);
   });
   it("the installed 0.8.0 builds' commit says runtime 0.8.0 (read from git when the history is present)", () => {
     let old: string | null = null;
@@ -68,9 +71,9 @@ describe("resolved configuration of every distributed profile", () => {
     return (mod.default ?? mod)({ config: appJson.expo });
   };
   it.each([[{}], [{ APP_VARIANT: "staging" }], [{ APP_VERSION: "0.8.0", EXPO_RUNTIME_VERSION: "0.8.0", RUNTIME_VERSION: "0.8.0" }]])(
-    "env %j: version 0.9.0 and runtime policy appVersion (environment variables cannot change them)", (env) => {
+    "env %j: version 1.0.0 and runtime policy appVersion (environment variables cannot change them)", (env) => {
       const c = load(env as Record<string, string>);
-      expect([c.version, c.runtimeVersion]).toEqual(["0.9.0", { policy: "appVersion" }]);
+      expect([c.version, c.runtimeVersion]).toEqual(["1.0.0", { policy: "appVersion" }]);
     });
 });
 
@@ -83,13 +86,17 @@ describe("the OTA guard every update runs", () => {
     return { code: r.status, out: r.stdout + r.stderr };
   };
   const GUARD = numberedGuard();   // a copy whose database changes are numbered (final review item 2): runtime checks only
-  it("17 Dec: a staging update with push on (approved for staging) is allowed, runtime 0.9.0", () => {
+  it("17 Dec: a staging update with push on (approved for staging) is allowed, runtime 1.0.0", () => {
     const r = run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_PUSH=1\n`);
-    expect(r.code).toBe(0); expect(r.out).toMatch(/runtime 0\.9\.0/);
+    expect(r.code).toBe(0); expect(r.out).toMatch(/runtime 1\.0\.0/);
   });
-  it("a correct staging update states runtime 0.9.0", () => {
+  it("a correct staging update states runtime 1.0.0", () => {
     const r = run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\n`);
-    expect(r.code).toBe(0); expect(r.out).toMatch(/runtime 0\.9\.0/);
+    expect(r.code).toBe(0); expect(r.out).toMatch(/runtime 1\.0\.0/);
+  });
+  it.each([["pilot"], ["live"]])("29 Dec (Paul: push on at launch): push on in the %s channel is approved for the live app, runtime 1.0.0", (app) => {
+    const r = run(app, `EXPO_PUBLIC_SUPABASE_URL=${L}\nEXPO_PUBLIC_PUSH=1\n`);
+    expect(r.code).toBe(0); expect(r.out).toMatch(/runtime 1\.0\.0/);
   });
   it.each([
     ["staging code to the pilot channel (staging variant in the pilot environment)", "pilot", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\n`],
@@ -97,8 +104,6 @@ describe("the OTA guard every update runs", () => {
     ["live channel wired to the staging database", "live", `EXPO_PUBLIC_SUPABASE_URL=${S}\n`],
     ["staging channel wired to the live database", "staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${L}\n`],
     ["conflicting switch: in-app payment on in the channel's environment", "staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_FEE_PAYMENTS=1\n`],
-    ["push on in the pilot channel (approved for staging only, 17 Dec)", "pilot", `EXPO_PUBLIC_SUPABASE_URL=${L}\nEXPO_PUBLIC_PUSH=1\n`],
-    ["push on in the live channel (approved for staging only, 17 Dec)", "live", `EXPO_PUBLIC_SUPABASE_URL=${L}\nEXPO_PUBLIC_PUSH=1\n`],
     ["push spelled other than 1 on staging", "staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\nEXPO_PUBLIC_PUSH=true\n`],
     ["an unknown channel", "production", `EXPO_PUBLIC_SUPABASE_URL=${L}\n`],
   ])("%s: refused", (_t, app, env) => expect(run(app, env).code).toBe(1));
