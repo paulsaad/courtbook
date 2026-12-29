@@ -352,6 +352,10 @@ begin
        or not exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'closed accounts read nothing' and not p.polpermissive and p.polcmd = 'r'))) then
     raise exception '0176: a public table has no closed-account rule (0175) or has row security off';
   end if;
+  -- an own-rows rule with auth.uid() written directly would scan its whole table beside the restrictive rule (0175 L2a)
+  select string_agg(p.polrelid::regclass || ': ' || p.polname, ', ') into missing from pg_policy p join pg_class c on c.oid = p.polrelid
+   where c.relnamespace = 'public'::regnamespace and p.polpermissive and pg_get_expr(p.polqual, p.polrelid) ~ '^\([a-z_]+ = auth\.uid\(\)\)$';
+  if missing is not null then raise exception '0176: own-rows rules that would scan their table (write "(select auth.uid())"): %', missing; end if;
   if (select count(*) from pg_proc p where p.pronamespace = 'private'::regnamespace) <> 3
      or not has_function_privilege('authenticated', 'private.request_gate()', 'execute') or not has_function_privilege('anon', 'private.request_gate()', 'execute')
      or not has_function_privilege('authenticated', 'private.caller_blocked()', 'execute') then

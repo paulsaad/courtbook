@@ -202,6 +202,8 @@ jobs:
           if CONTROL=nodraft bash supabase/tests/closedreads/closed_reads.sh > /tmp/nodraft.log 2>&1; then echo "::error::closed_reads passed without 0175"; exit 1; fi
           tail -1 /tmp/nodraft.log
           bash supabase/tests/closedreads/staging_check_cleanup.sh
+          # no table read loses its index to the restrictive rule (29 Dec: own notices did), with the control
+          bash supabase/tests/closedreads/plan_parity.sh
       - name: Admin access to players' phone numbers A1-A13 (0164, incl. bypass checks), with controls nolog, nocase, policy and selfstaff
         env: { PSQL: "sudo -u postgres psql" }
         run: |

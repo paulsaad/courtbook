@@ -88,6 +88,24 @@ begin
   end if;
 end $$;
 
+-- L2a the "own rows" rules, written so that they still use their index. Postgres applies a restrictive rule BEFORE the
+-- permissive ones, and then no longer uses an index for a permissive condition it can't prove harmless; auth.uid() written
+-- directly is one (its body has COALESCE). Without this, reading one's own notices scanned the whole table: 2 ms became
+-- 88 ms at 40,000 notices, 880 ms with 20 people at once (perf_gate.sh, 29 Dec). "(select auth.uid())" is the same
+-- value, computed once per query. Same meaning, same rows; the undo puts the direct form back.
+alter policy "profiles: read own" on profiles using (id = (select auth.uid()));
+alter policy "profiles: update own" on profiles using (id = (select auth.uid()));
+alter policy "bookings: read own" on bookings using (player_id = (select auth.uid()));
+alter policy "payments: read own" on payments using (profile_id = (select auth.uid()));
+alter policy "notifications: own mark read" on notifications using (profile_id = (select auth.uid()));
+alter policy "notifications: own read" on notifications using (profile_id = (select auth.uid()));
+alter policy "player_levels: read own" on player_levels using (profile_id = (select auth.uid()));
+alter policy "match_hidden: own" on match_hidden using (profile_id = (select auth.uid()));
+alter policy "player_blocks: own" on player_blocks using (blocker_id = (select auth.uid()));
+alter policy "club_favourites: own read" on club_favourites using (profile_id = (select auth.uid()));
+alter policy "player_areas: own read" on player_areas using (profile_id = (select auth.uid()));
+alter policy "player_prefs: own read" on player_prefs using (profile_id = (select auth.uid()));
+
 -- L2b Realtime DELETE events are not checked against select policies (Supabase: RLS is not applied to deletes; the
 -- old record carries only the primary key). The apps listen to INSERT and UPDATE on notifications only (app:
 -- lib/activityRealtime.ts; website: lib/liveNotices.ts, whose profile_id filter never matches a delete), so the

@@ -19,6 +19,19 @@ begin
     execute 'alter publication supabase_realtime set (publish = ''insert, update, delete, truncate'')';
   end if;
 end $$;
+-- L2a: the own-rows rules as before 0175
+alter policy "profiles: read own" on profiles using (id = auth.uid());
+alter policy "profiles: update own" on profiles using (id = auth.uid());
+alter policy "bookings: read own" on bookings using (player_id = auth.uid());
+alter policy "payments: read own" on payments using (profile_id = auth.uid());
+alter policy "notifications: own mark read" on notifications using (profile_id = auth.uid());
+alter policy "notifications: own read" on notifications using (profile_id = auth.uid());
+alter policy "player_levels: read own" on player_levels using (profile_id = auth.uid());
+alter policy "match_hidden: own" on match_hidden using (profile_id = auth.uid());
+alter policy "player_blocks: own" on player_blocks using (blocker_id = auth.uid());
+alter policy "club_favourites: own read" on club_favourites using (profile_id = auth.uid());
+alter policy "player_areas: own read" on player_areas using (profile_id = auth.uid());
+alter policy "player_prefs: own read" on player_prefs using (profile_id = auth.uid());
 drop function if exists private.caller_blocked();   -- if exists: running the undo twice is harmless
 drop function if exists private.blocked_status(uuid);
 drop index if exists account_deletions_subject_idx;
