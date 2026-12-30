@@ -627,23 +627,9 @@
   },
   "blockers": [
     {
-      "id": "candidate-freeze",
-      "category": "release-configuration",
-      "what": "1.0.0 candidate aux/138-release-1.0.0 is not frozen: it follows the 12-sport release (aux/139) and is frozen only after the final staging 1.0.0 build cycle passes on Paul's phones",
-      "owner": "Paul (authorization), Aux (cut)",
-      "pr": 517
-    },
-    {
-      "id": "staging-at-s19",
-      "category": "release-configuration",
-      "what": "staging is at 0176 (Release B applied 30 Dec, runs 52651220126 + 52653011762, attested by stage_attest 52657384944, phone check passed); the 12-sport stage (0177–0178) must be applied and attested before the staging 1.0.0 builds (Main's release order, each step with Paul's GO)",
-      "owner": "Main, after Paul's authorization",
-      "pr": 517
-    },
-    {
       "id": "live-at-s19",
       "category": "release-configuration",
-      "what": "production database at 0077 or 0093 (read-only live-db check decides); Main's production plan takes it to 0178 (s19) with a production ledger and a live stage attestation next to the live= record, which the store builds need within 24 h",
+      "what": "production database at 0077 (Main's read-only identification, 30 Dec); Main's production plan takes it to 0178 (s19) with a production ledger and production's own attestation (deployed-production.txt), which the store (pilot) builds need within 24 h",
       "owner": "Main, after Paul's authorization",
       "pr": 517
     },
@@ -657,7 +643,7 @@
     {
       "id": "production-website",
       "category": "release-configuration",
-      "what": "production website on matchslot.app (deployed_accept), auth URLs and providers for the live bundle, Resend SMTP, legal pages with L-101; store builds and reviewer accounts come after it",
+      "what": "production website on matchslot.app (deployed_accept), auth URLs and providers for the live bundle, Resend SMTP with sender noreply@mail.matchslot.app, legal pages with L-101; production is locked (Vercel Authentication, sign-ups off) until B19, so store builds and reviewer accounts come after it",
       "owner": "Main, Paul (legal sign-off)",
       "pr": 517
     },
@@ -671,7 +657,7 @@
     {
       "id": "device-acceptance",
       "category": "physical-device",
-      "what": "final staging 1.0.0 cycle on Galaxy A17 and iPhone 11, then production push and photo verification on Paul's private tracks (Play Internal testing, TestFlight internal) before any public rollout",
+      "what": "staging 1.0.0 cycle PASSED (Paul, 30 Dec: 8 of 8 on Android build 8 cbd84f08 and iOS build 9 6716c539); remaining: Apple sign-in, production push and photo verification on Paul's private tracks (Play Internal testing, TestFlight internal) before any public rollout",
       "owner": "Paul",
       "pr": 517
     }
@@ -787,6 +773,8 @@
   "_supersedes": "Versions of installed, earlier releases. An update never carries one of them (config/releaseRuntime.js): 0.9.0 reaches 0.8.0 installs only as a new binary.",
   "_launch100": "Paul, 29 Dec: first store version 1.0.0 (new runtime for every app; staging needs new builds at 1.0.0 before its next update). Push ON and profile photos ON for the live app, each subject to production verification (server switches push_delivery and photo screening stay off until verified, each with its own GO). Online payments OFF (forbiddenBuildEnv unchanged). Notifications in English at launch; Arabic notifications after launch.",
   "_closedBlockers": [
-    "account-closure-notes (B7, #423): closed by 0141 (booking_notes_purge_on_closure: a closing player's booking notes lose their text in the same transaction); Main, #517, 29 Dec 18:53Z"
+    "account-closure-notes (B7, #423): closed by 0141 (booking_notes_purge_on_closure: a closing player's booking notes lose their text in the same transaction); Main, #517, 29 Dec 18:53Z",
+    "candidate-freeze: 1.0.0 frozen at int 0c03114f (launch branch 163a754a + staging=0178 record), built as staging Android 8 cbd84f08 and iOS 9 6716c539 and accepted by Paul 30 Dec (8 of 8); this commit changes only this file",
+    "staging-at-s19: staging at 0178 (0177 + 0178 applied 30 Dec, run 52749961313; website W17; stage_attest 52769904870 on 163a754a); 12-sport OTA confirmed on both phones"
   ]
 }
