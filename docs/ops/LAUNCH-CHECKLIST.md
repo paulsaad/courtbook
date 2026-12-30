@@ -68,7 +68,7 @@ The domain is unreachable or shows an error for a minute or two between 1 and 2.
 ## 5. Plans (prices looked up 30 Dec)
 | Service | Now | For launch |
 |---|---|---|
-| Supabase | recorded as Free (22 Nov); not re-checked | **Pro: $25 a month** for the organization, with one project's compute included; each further project about $10. Both projects in one organization: about **$35**. Leave the spend cap on. Needed for: daily backups, no pausing after inactivity, support |
+| Supabase | Free, both projects in one organization (seen 30 Dec) | **A new organization on Pro, $25 a month, and only the production project transferred into it** (Paul, 30 Dec). Staging stays on Free where it is. The transfer keeps ref, address, keys, connection string, sign-in users and files, without downtime; nothing in this repository names the organization. The throwaway restore project goes into the Pro organization too: only there does it get a daily backup (about $10 a month, by the hour) |
 | Vercel | Pro, period 2 Dec to 2 Jan. A trial lasts 14 days, so this looks like a paid month | nothing, if it renews. Needed: the free plan is for non-commercial use and can't run the deletion worker every 15 minutes |
 | GitHub, Sentry | free | nothing |
 | Resend | free: 100 e-mails a day, 3,000 a month, shared by staging and production (record of 26 Dec) | nothing for launch day. **Pro before the apps are public** (about $20 a month): the 101st sign-in code of a day would not be sent |
