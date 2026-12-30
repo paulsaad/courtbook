@@ -91,6 +91,27 @@ jobs:
           if [ "$rc" = 3 ] && [ "$CHECKS_ONLY" = true ]; then echo "::warning::Database stage UNVERIFIABLE; checks_only builds nothing, so it goes on."; exit 0; fi
           [ "$rc" = 3 ] && echo "::error::Database stage UNVERIFIABLE: a real build or update stops. Run 'Staging database' with action check (it writes a fresh attestation), then run this again. Nothing was built."
           exit 1
+      # 30 Dec (Main's prep/140 3ddbc5a5): the live and pilot apps talk to PRODUCTION, so their stage is proven by
+      # production's OWN attestation (live-db.yml → production-attest.sh → production-attestation-<run>-<attempt>, record
+      # deployed-production.txt), never by staging's. Same rules (stage-attestation-check.mjs), production's names
+      # (STAGE_GATE_ENV=production): workflow, producer, artifact, branch main, project, keys. Staging and closedtest unchanged.
+      - name: The production database stage is proven by its own attestation (no database credential)
+        if: (inputs.app == 'live' || inputs.app == 'pilot') && (inputs.action == 'publish' || inputs.action == 'check')
+        env:
+          CHECKS_ONLY: ${{ inputs.action == 'check' && 'true' || 'false' }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          STAGE_GATE_ENV: production
+        run: |
+          R=.github/tests/website-stage-compat/deployed-production.txt
+          bash .github/scripts/stage-evidence-fetch.sh "$R" "$RUNNER_TEMP/production-evidence"
+          rc=0; node .github/scripts/stage-attestation-check.mjs "$R" "$RUNNER_TEMP/production-evidence" || rc=$?
+          # 0 proven → go on. 1 contradicted → stop, also checks_only. 3 missing, failed or too old (24 h) → checks_only
+          # warns and goes on (it builds nothing); a real build or update STOPS. Never turned into a pass.
+          if [ "$rc" = 0 ]; then exit 0; fi
+          if [ "$rc" = 3 ] && [ "$CHECKS_ONLY" = true ]; then echo "::warning::Production database stage UNVERIFIABLE; checks_only builds nothing, so it goes on."; exit 0; fi
+          [ "$rc" = 3 ] && echo "::error::Production database stage UNVERIFIABLE: a real build or update stops. Run 'Live database' with its production attestation (Main, Paul's GO), record it, then run this again. Nothing was published."
+          exit 1
       - if: inputs.action == 'publish' || inputs.action == 'check'
         uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
@@ -104,8 +125,12 @@ jobs:
         env:
           APP: ${{ inputs.app }}
         run: |
-          db=$(case "$APP" in staging|closedtest) echo staging;; *) echo live;; esac)
-          s=$(sed -n "s/^$db=//p" .github/tests/website-stage-compat/deployed-stages.txt)
+          db=$(case "$APP" in staging|closedtest) echo staging;; *) echo production;; esac)
+          # 30 Dec: production's stage comes from production's own record (deployed-production.txt), never from live= in
+          # staging's file; no record yet means no proven stage: the check stops
+          rec=$(case "$db" in staging) echo .github/tests/website-stage-compat/deployed-stages.txt;; *) echo .github/tests/website-stage-compat/deployed-production.txt;; esac)
+          s=$(sed -n "s/^$db=//p" "$rec")
+          [[ "$s" =~ ^[0-9]{4}$ ]] || { echo "::error::The $db database has no recorded stage in $rec. Nothing can be checked against it."; exit 1; }
           latest=$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | cut -c1-4)
           echo "The $APP app talks to the $db database, recorded at migration $s"
           REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:$s:$latest" \
