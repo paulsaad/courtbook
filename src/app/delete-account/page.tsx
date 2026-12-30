@@ -34,7 +34,7 @@ export default function DeleteAccountInfo() {
           <li>Open <b>Profile</b> and choose <b>Delete my account</b>.</li>
           <li>Confirm. Your account is closed at once and you are signed out. This cannot be undone.</li>
         </ol>
-        {/* PROPOSED (Main, 29 Dec), for Paul's approval: the choice DeleteAccount.tsx offers a Hide My Email account */}
+        {/* Approved by Paul, 30 Dec: the choice DeleteAccount.tsx offers a Hide My Email account */}
         <p className="mt-3 text-sm" data-testid="delete-after-24h">
           If your account uses Apple’s Hide My Email, a sign-in code may not reach you. You can then ask us to delete your account
           after 24 hours instead. It is locked straight away: you can’t make bookings, join games or send messages. The deletion
