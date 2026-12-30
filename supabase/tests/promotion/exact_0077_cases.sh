@@ -23,6 +23,8 @@ spaces at line ends~replace(t, E'\r\n', E'  \r\n')~3
 a return at the very end~t || E'\r'~3
 the space before the closing mark missing~regexp_replace(t, '[ \t]+\$', '')~1
 L
+copy; P -d $C -f supabase/tests/promotion/production_0077_line_ends.sql; out=$(R); [ "$(grep -c 'line ends differ|0|0|' <<<"$out")" = 6 ] && grep -q '^SUMMARY|6 differ|||||131|125$' <<<"$out"; ok "production's own text: the query answers as it did on 30 Dec (six functions, 125 identical)" $?
+P -d $C -1 -f supabase/recovery/production_exact_0077.sql >/tmp/exact_e 2>&1 && [ "$(R)" = "SUMMARY|no function differs|||||131|131" ]; ok "production's own text: repaired, byte for byte" $?
 copy; change . "$crlf"; change '^is_admin$' "t || E'\n-- x'"; P -d $C -Atc "select md5(string_agg(prosrc, '' order by oid)) from pg_proc" > /tmp/exact_b
 P -d $C -1 -f supabase/recovery/production_exact_0077.sql >/tmp/exact_e 2>&1; [ $? != 0 ] && grep -q "in more than line ends" /tmp/exact_e && [ "$(P -d $C -Atc "select md5(string_agg(prosrc, '' order by oid)) from pg_proc")" = "$(cat /tmp/exact_b)" ]; ok "one changed line of code: refused, nothing written" $?
 P -d postgres -c "drop database if exists $C with (force)" -c "drop database if exists $B with (force)" >/dev/null 2>&1

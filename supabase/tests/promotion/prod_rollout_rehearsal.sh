@@ -25,7 +25,7 @@ for f in supabase/migrations/*.sql; do n=$(basename "$f"); [ "$((10#${n:0:4}))" 
   Q -1 -f "$W/f.sql" >/dev/null 2>"$W/e" || { echo "base $n: $(head -2 "$W/e")"; exit 1; }
   if [ "${n:0:4}" = 0077 ]; then Q -f supabase/seed.sql >/dev/null 2>&1; psql "$DB" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/promotion/prod_rollout_data.sql >/dev/null 2>"$W/e" || { echo "data: $(head -3 "$W/e")"; exit 1; }; fi
 done
-[ "$BASE" = 77 ] && { Q -f supabase/tests/promotion/production_0077_live.sql; [ "$(Q -c "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prosrc like E'%\r%'")" -gt 90 ]; ok "the base has production's Windows line ends and its two recorded rights differences" $?; }
+[ "$BASE" = 77 ] && { Q -f supabase/tests/promotion/production_0077_live.sql && Q -f supabase/tests/promotion/production_0077_line_ends.sql && [ "$(Q -c "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prosrc like E'%\r%'")" = 131 ]; ok "the base is production byte for byte: Windows line ends in 131 functions, a space on 31 blank lines of six of them, two rights missing" $?; }
 echo "production-like database at $BASE: $(Q -c "select (select count(*) from bookings) || ' bookings (' || (select count(*) from bookings where start_at > now() and status = 'confirmed') || ' to come), ' || (select count(*) from profiles) || ' people, ' || (select count(*) from matches) || ' games, ' || (select count(*) from match_messages) || ' chat messages'")"
 
 # a digest per column of every table, over its rows in key order

@@ -57,3 +57,10 @@ function text, but only the names of policies, constraints, triggers and indexes
 compares their definitions and must say "exactly 0077, with the two recorded rights differences" before anything is applied.
 Rehearsed from that state, the rollout first stopped twice: before 0093 (Windows line ends) and after 0149 (269 rights instead of
 271). Hence `set:exact-0077`, the first unit of group A.
+
+**Explained, 30 Dec (Paul's second and third read-only queries).** Definitions: all 1,022 lines identical to 0077 with the two rights
+differences. Text: 131 functions have CR-LF line ends; 125 are byte for byte the repository's once those are LF. The other six
+(`assert_valid_court_slot`, `book_at_desk`, `cancel_booking`, `confirm_payment`, `record_club_payout`, `set_club_image`) have one
+space on every blank line, 31 lines in all, and no other difference: no blank line lies inside a text literal, so they do the same.
+`production_0077_line_ends.sql` rebuilds those exact bytes (checked by digest) and the rehearsal starts from them. The first
+version of the `set:exact-0077` unit, CR-LF only, stops there and rolls back; the present one writes the repository's text and passes.
