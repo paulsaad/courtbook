@@ -3,9 +3,8 @@
 Why: every backup is already restored and compared on the GitHub runner. It has never been restored into a hosted project,
 which is what a real recovery would be. Needs its own GO: `GO hosted restore rehearsal`.
 
-**Target:** a NEW, empty, throwaway Supabase project, never production or staging. It may cost money: on a paid organization an
-extra project is billed by the hour while it exists (about $10 a month on the smallest size); on a Free organization it is free, but
-only two active projects are allowed and MatchSlot already has two. Paul decides which.
+**Target:** a NEW, empty, throwaway project in the organization MatchSlot (Pro), never production or staging. Only a Pro project gets the
+daily backup that step 5 needs. About $10 a month, billed by the hour while it exists. Exact inputs: `PRODUCTION-TRIAL.md`.
 **Source:** production's own backup from the trial (LAUNCH-DAY A6), recommended: it also proves production's passphrase and its Windows line
 ends. It holds the three existing accounts' data, so the project is deleted after step 6, the next day. Or a staging backup, test data only.
 

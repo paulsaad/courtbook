@@ -5,10 +5,12 @@ Details: database `live-rollout.md` · settings `LAUNCH-CHECKLIST.md` · push an
 `reviewer/README.md` · after launch `OPERATIONS.md`.
 
 ## A. Before launch day
+A4 to A7 run by run: `PRODUCTION-TRIAL.md`.
+
 | # | What | Who | Stops everything if |
 |---|---|---|---|
 | A1 | 12 sports on staging | done 30 Dec | |
-| A2 | 1.0.0 on staging: two builds, phone check | Paul, Aux | a red check |
+| A2 | 1.0.0 on staging: Android 8, iPhone 9 | accepted 30 Dec, eight of eight checks on both | |
 | A3 | Supabase Pro: done 30 Dec, own organization. The first daily backup is visible under Database → Backups. Vercel's renewal seen | Paul | no daily backup: no launch day |
 | A4 | The launch commit to `main`, `[no-deploy]`: `main` only moves forward, no website is built | Main, GO | Vercel starts a build: cancel it |
 | A5 | GitHub environment `live-db` (branch `main` only, reviewer Paul). `LIVE_DB_URL` in `live-backup` and `live-db`, removed after each session | Paul | — |
