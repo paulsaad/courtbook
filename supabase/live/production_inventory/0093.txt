@@ -1248,7 +1248,7 @@ table right public sports authenticated DELETE,INSERT,REFERENCES,SELECT,TRIGGER,
 table right public sports service_role DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
 table right public towns authenticated DELETE,INSERT,UPDATE
 table right public towns service_role DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
-table storage buckets rls=false
+table storage buckets rls=true
 table storage objects rls=true
 trigger auth users O CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION handle_new_user()
 trigger public account_suspensions O CREATE TRIGGER closed_account_lockout BEFORE INSERT OR DELETE OR UPDATE ON public.account_suspensions FOR EACH STATEMENT EXECUTE FUNCTION refuse_writes_by_closed_account()

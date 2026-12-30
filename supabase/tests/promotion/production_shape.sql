@@ -4,3 +4,4 @@ do $$ begin if not exists (select 1 from pg_roles where rolname = 'authenticator
 -- the stand-in's own example of an old policy and bucket is not production's
 drop policy "legacy: signed-in users may write" on storage.objects;
 delete from storage.buckets where id = 'avatars';
+alter table storage.buckets enable row level security;   -- as Supabase has it (real stack, 30 Dec)

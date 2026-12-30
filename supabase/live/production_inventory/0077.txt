@@ -995,7 +995,7 @@ table right public sports authenticated DELETE,INSERT,REFERENCES,SELECT,TRIGGER,
 table right public sports service_role DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
 table right public towns authenticated DELETE,INSERT,UPDATE
 table right public towns service_role DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
-table storage buckets rls=false
+table storage buckets rls=true
 table storage objects rls=true
 trigger auth users O CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION handle_new_user()
 trigger public blocks O CREATE TRIGGER blocks_booking_check BEFORE INSERT OR UPDATE OF court_id, start_at, end_at ON public.blocks FOR EACH ROW EXECUTE FUNCTION reject_block_over_booking()

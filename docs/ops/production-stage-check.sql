@@ -57,9 +57,9 @@ inventory as (select regexp_replace(x, '[\n\r]+ *', ' ', 'g') as x from (
   union all select 'scheduled job ' || v0::text from unnest(xpath('//v/text()', query_to_xml(case when to_regclass('cron.job') is null then 'select 1 as n where false' else 'select jobname || '' '' || schedule || '' active='' || active || '' '' || command as v from cron.job' end, false, false, ''))) q(v0)
 ) s)
 select case md5(string_agg(x, E'\n' order by x collate "C") || E'\n')
-         when 'eeadcf26a9a8e994d109b11b4b404a10' then 'exactly 0077'
-         when '94d6698efb751bdf91a9e955756af3a4' then 'exactly 0077, with the two recorded rights differences'
-         when 'a4161297cc99fca060810ae31235b95b' then 'exactly 0093'
+         when '28aa0460ea90886f54473b42f961766d' then 'exactly 0077'
+         when '76248dfe6c423bb9c3372c12ebf20be3' then 'exactly 0077, with the two recorded rights differences'
+         when 'b2ddad554fb7afb40f4d0273ca6c5ad4' then 'exactly 0093'
          else 'different: send the CSV' end as production_is,
        count(*) as objects,
        (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and position(E'\r' in prosrc) > 0) as functions_with_windows_line_ends,
