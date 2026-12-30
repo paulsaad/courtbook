@@ -22,7 +22,7 @@ import {
 } from "../../lib/postGame";
 import { newMessageId as newKey } from "../../lib/chat";
 import { color, radius, space, elevation } from "../../lib/theme";
-import { useSports } from "../../lib/sports";
+import { useGameSports } from "../../lib/sports";
 import { useSportName } from "../../lib/sportNames";
 import { NO_COURT } from "../../lib/gameFormat";
 import { recoverFromAuthFailure } from "../../lib/authRecovery";
@@ -63,7 +63,7 @@ function PostGameScreen() {
   const usable = useMemo(() => (bookings.data ?? []).filter((b) => !b.gameId), [bookings.data]);
   const booking = d.bookingId ? (bookings.data ?? []).find((b) => b.id === d.bookingId) ?? null : null;
   // the clubs' sports that are active in the catalogue, by display name (#66 review SF3); the database refuses the rest
-  const catalogue = useSports();
+  const catalogue = useGameSports();   // A12: only activities with matchmaking
   const sports = useMemo(() => {
     const here = new Set((clubs.data ?? []).flatMap((c) => c.sports));
     return catalogue.filter((s) => here.has(s.code)).map((s) => s.code);

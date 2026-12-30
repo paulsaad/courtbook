@@ -12,7 +12,8 @@ import { Field, Group, TimeField } from "../../components/desk/form";
 import { SectionTitle } from "../../components/desk/ui";
 import { Loading } from "../../components/StateView";
 import { TZ } from "../../components/coach/LessonRow";
-import { useSports } from "../../lib/sports";
+import { useLessonSports } from "../../lib/sports";
+import { displaySportName, usesCourts } from "../../lib/sportNames";
 import {
   addParticipant, removeParticipant, createLesson, readApplicationOfferings, readClients, readLesson, updateLesson, usd, type LessonInput, type LessonKind,
 } from "../../lib/coach/contract";
@@ -34,7 +35,7 @@ export default function LessonEdit() {
 
 function Form({ lesson, date, client }: { lesson: import("../../lib/coach/contract").Lesson | null; date: string; client: string | null }) {
   const qc = useQueryClient();
-  const sports = useSports();
+  const sports = useLessonSports();   // A12: only activities coaches can offer
   const offers = useQuery({ queryKey: ["coach-offerings"], queryFn: async () => { const r = await readApplicationOfferings(); return r.ok ? r.value : []; } });
   const clients = useQuery({ queryKey: ["coach-clients", ""], queryFn: async () => { const r = await readClients(""); if (!r.ok) throw new Error(r.text); return r.value; } });
   const [kind, setKind] = useState<LessonKind>(lesson?.kind ?? "individual");
@@ -110,7 +111,7 @@ function Form({ lesson, date, client }: { lesson: import("../../lib/coach/contra
         <TimeField label="Start" value={time} onChange={setTime} testID="le-time" />
         <Field label="Length (minutes)" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" maxLength={3} testID="le-minutes" />
         {kind === "group" ? <Field label="Largest group" value={capacity} onChangeText={setCapacity} keyboardType="number-pad" maxLength={2} testID="le-capacity" /> : null}
-        <Field label="Place" hint="A club, a court or an address" value={place} onChangeText={setPlace} maxLength={160} testID="le-place" />
+        <Field label="Place" hint={sport && !usesCourts(sport) ? "A club, a studio or an address" : "A club, a court or an address"} value={place} onChangeText={setPlace} maxLength={160} testID="le-place" />
       </Group>
 
       <SectionTitle>{kind === "group" ? `Participants (${picked.length}/${capacity || "?"})` : "Client"}</SectionTitle>
@@ -129,7 +130,7 @@ function Form({ lesson, date, client }: { lesson: import("../../lib/coach/contra
           </View>
         )}
         <Button variant="secondary" label="New client" onPress={() => router.push("/coach-ws/clients")} />
-        {offer ? <Text variant="caption">Your {kind} {sport} price: {usd(offer.price_cents)}{kind === "group" ? " per person" : ""}.</Text> : null}
+        {offer ? <Text variant="caption">Your {kind} {displaySportName(sport).toLowerCase()} price: {usd(offer.price_cents)}{kind === "group" ? " per person" : ""}.</Text> : null}
       </Group>
 
       <Field label="Note for yourself (optional)" value={note} onChangeText={setNote} maxLength={300} multiline testID="le-note" />

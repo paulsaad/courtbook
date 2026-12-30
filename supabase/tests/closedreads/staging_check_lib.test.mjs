@@ -6,7 +6,8 @@ import { STAGES, cleanupRun, modeOf, safeSqlError, stageCheck } from "./staging_
 
 const files = readdirSync(new URL("../../migrations/", import.meta.url)).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort();
 const base = files.filter((f) => f <= STAGES.baseline);
-const withAfter = [...base, STAGES.after], after = [...base, STAGES.after];
+const S175 = "0175_closed_account_reads.sql";
+const withAfter = [...base, S175, STAGES.after], after = [...base, S175, STAGES.after];
 
 test("mode: 1 is baseline, unset or 0 is after, anything else refuses", () => {
   assert.equal(modeOf("1"), "baseline"); assert.equal(modeOf(undefined), "after"); assert.equal(modeOf(""), "after"); assert.equal(modeOf("0"), "after");
@@ -17,18 +18,20 @@ test("each mode passes only at its own exact stage", () => {
   assert.equal(stageCheck("after", after, withAfter).ok, true);
   assert.equal(stageCheck("baseline", after, withAfter).ok, false);
   assert.equal(stageCheck("after", base, withAfter).ok, false);
+  assert.equal(stageCheck("after", [...base, S175], withAfter).ok, false);      // half applied: neither mode
+  assert.equal(stageCheck("baseline", [...base, S175], withAfter).ok, false);
 });
 test("a gap, an extra, a later, a same-number or an empty stage fails", () => {
-  const next = "0176_later.sql", same = "0174_other.sql", all = [...withAfter, next];
+  const next = "0177_later.sql", same = "0174_other.sql", all = [...withAfter, next];
   assert.equal(stageCheck("baseline", base.filter((f) => f !== base[5]), withAfter).ok, false);
   assert.equal(stageCheck("baseline", [...base, "0001_other.sql"], withAfter).ok, false);
   assert.equal(stageCheck("after", [...after, next], all).ok, false);
   assert.equal(stageCheck("baseline", [...base.slice(0, -1), same], withAfter).ok, false);
   assert.equal(stageCheck("baseline", [], withAfter).ok, false);
 });
-test("'after' refuses while the draft is not a numbered migration; the constant follows it when it is", () => {
-  if (files.at(-1) === STAGES.baseline) assert.match(stageCheck("after", after, files).detail, /not a migration file/);
-  else assert.ok(files.includes(STAGES.after), "a migration was added after the baseline: set STAGES.after to the draft's file name");
+test("both stages are files of this checkout; a stage whose file is absent refuses", () => {
+  assert.ok(files.includes(STAGES.baseline) && files.includes(STAGES.after) && files.includes(S175));
+  assert.match(stageCheck("after", after, base).detail, /not a migration file/);
 });
 
 const RUN = "0123abcd", ID = "11111111-2222-4333-8444-555555555555";

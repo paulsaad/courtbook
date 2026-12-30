@@ -1,6 +1,5 @@
-// DRAFT (28 Dec, v2 after Paul's review): real staging evidence that a deleted account reads nothing. NOT wired into
-// staging-db.yml yet: the action `closed_reads_check` comes with the stage that applies
-// supabase/drafts/128-closed-reads, after Aux's review and Paul's GO.
+// Real staging evidence that a deleted account reads nothing (28-29 Dec). Run by staging-db.yml, action
+// closed_reads_check, only on Paul's GO; stage s18 (0175-0176).
 //
 // Two modes, the same script:
 //   BASELINE=1  before draft 128 is applied: every gap must still be there (the check would see the fix's absence),
@@ -28,8 +27,9 @@ const record = (id, name, pass, detail = "") => { results.push({ id, pass }); co
 // a gap check: closed after the draft, open before it (BASELINE=1; for the surface sweeps: at least one path still works)
 const gap = (id, name, closed, open, detail = "") => record(id, `${name} [${BASELINE ? "baseline: the gap is there" : "the gap is closed"}]`, BASELINE ? open : closed, detail);
 const info = (id, text) => console.log(`  info  ${id} ${text}`);
+// -q: without it an INSERT … RETURNING answers with its command tag too (staging, 29 Dec: the id was unusable)
 const sql = (q) => {   // a failure never prints the command line: it holds the database address (safeSqlError)
-  try { return execFileSync("psql", [DB, "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); }
+  try { return execFileSync("psql", [DB, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); }
   catch (e) { throw safeSqlError(e); }
 };
 const opts = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
@@ -126,17 +126,28 @@ const workingAll = (sw) => sw.filter((x) => !x.s.open(x.r)).map((x) => `${x.n}=$
 // Realtime: one channel per account, as the app opens it (INSERT and UPDATE on its own notices, filtered), plus DELETE
 // on the table (deletes cannot be filtered by a non-key column, so the listener is unfiltered: what it would leak is
 // exactly what any subscriber gets). The status callback records whether the channel ever left SUBSCRIBED.
-function subscribe(user, tag) {
-  const seen = [], states = [];
-  const c = createClient(URL_, ANON, { ...opts, global: { headers: { Authorization: `Bearer ${user.token}` } } });
-  c.realtime.setAuth(user.token);
+async function subscribe(user, tag) {
+  const seen = [], states = [], told = []; let ready = false;
+  // The channel must carry the ACCOUNT, for as long as it lives. realtime.setAuth(token) does not do that: right after the
+  // join (and at every heartbeat) supabase-js asks the client for its session again, finds none here, and sends the
+  // project's public key instead. With staging's legacy key that is the role anon, and Realtime then refuses the
+  // listeners (run 52554798170; reproduced on a real Realtime, 29 Dec). The accessToken hook is asked every time; it is
+  // awaited once before the join, or the join itself would go out without a token.
+  const c = createClient(URL_, ANON, { accessToken: async () => user.token });
+  await c.realtime.setAuth();
   const ch = c.channel(`cr-${RUN}-${tag}`)
+    // SUBSCRIBED only means the channel is joined; the database half reports itself ready 1-3 s later
+    .on("system", {}, (m) => { told.push(`${m.extension} ${m.status}: ${String(m.message).slice(0, 160)}`); if (m.extension === "postgres_changes" && m.status === "ok") ready = true; })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `profile_id=eq.${user.id}` }, (p) => seen.push(["INSERT", p.new?.id]))
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "notifications", filter: `profile_id=eq.${user.id}` }, (p) => seen.push(["UPDATE", p.new?.id]))
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "notifications" }, (p) => seen.push(["DELETE", p.old?.id]));
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`Realtime ${tag}: not subscribed in 20 s`)), 20000);
-    ch.subscribe((s) => { states.push(s); if (s === "SUBSCRIBED") { clearTimeout(t); resolve({ seen, states, stop: () => c.removeChannel(ch) }); } });
+    ch.subscribe(async (s) => {
+      states.push(s); if (s !== "SUBSCRIBED" || states.length > 1) return;
+      for (let ms = 0; ms < 15000 && !ready; ms += 250) await sleep(250);
+      clearTimeout(t); resolve({ seen, states, ready, told, stop: () => c.removeChannel(ch) });
+    });
   });
 }
 const notice = (who) => sql(`insert into public.notifications (profile_id, kind, body, emailed_at) values ('${who}', 'booking_confirmed', 'cr probe ${RUN}', now()) returning id`);
@@ -157,6 +168,9 @@ try {
   const pubTables = sql("select coalesce(string_agg(schemaname || '.' || tablename, ',' order by 1), '-') from pg_publication_tables where pubname = 'supabase_realtime'");
   const restrictive = sql("select count(*) from pg_policy where polname = 'closed accounts read nothing'");
   gap("Q1a", "the gate is registered on authenticator", gate === "pgrst.db_pre_request=private.request_gate", gate === "none", gate);
+  // the gate runs as the role of the request: a role that may not run it (the push worker's push_sender) would lose every call
+  const shut = sql("select coalesce(string_agg(r.rolname, ','), '-') from pg_auth_members m join pg_roles a on a.oid = m.member and a.rolname = 'authenticator' join pg_roles r on r.oid = m.roleid where to_regprocedure('private.request_gate()') is null or not has_schema_privilege(r.oid, 'private', 'usage') or not has_function_privilege(r.oid, to_regprocedure('private.request_gate()'), 'execute')");
+  gap("Q1f", "every role the API can become may run the gate", shut === "-", shut !== "-", shut === "-" ? "all" : `not: ${shut}`);
   gap("Q1b", "the publication sends no deletes", pub === "true/true/false", pub === "true/true/true", `insert/update/delete ${pub}; tables ${pubTables}`);
   gap("Q1c", "the restrictive read rule is present", Number(restrictive) > 0, restrictive === "0", restrictive);
   graphqlOn = sql("select count(*) from pg_extension where extname = 'pg_graphql'") === "1";
@@ -177,6 +191,7 @@ try {
 
   // ---------------------------------------------------------------- Q3 Realtime is live for X and O BEFORE any request
   const subX = await subscribe(X, "x"), subO = await subscribe(O, "o");
+  record("Q3r", "Realtime reports both subscriptions ready", subX.ready && subO.ready, `X ${subX.ready}, O ${subO.ready}${subX.ready && subO.ready ? "" : `; told: ${[...subX.told, ...subO.told].join(" | ").slice(0, 400) || "nothing"}`}`);
   const x0 = notice(X.id), o0 = notice(O.id);
   await until(subX, "INSERT", x0); await until(subO, "INSERT", o0);
   touch([x0, o0]);
@@ -225,6 +240,9 @@ try {
   record("Q5c", "closing: deletion status and forget-push answer (allowlist)", st5.status === 200 && fg5.status === 200, `status ${st5.status} ${st5.json?.status}; forget ${fg5.status} ${fg5.json}`);
   gap("Q5d", "closing: Keep my account is refused (only while requested)", cancel5.status === 403 && cancel5.closed, cancel5.status !== 403 || !cancel5.closed, `HTTP ${cancel5.status}`);
   const x2 = notice(X.id), o2 = notice(O.id); await until(subO, "INSERT", o2); touch([x2, o2]);
+  // the change must be delivered before the row goes: Realtime asks row security about the row as it is THEN, so an update
+  // of a deleted row reaches nobody. O's (same statement) is the barrier for X's silence; before the gate X gets it as well.
+  await until(subO, "UPDATE", o2); if (BASELINE) await until(subX, "UPDATE", x2);
   remove([x2, o2]); const ob2 = notice(O.id);
   const bar2 = (await until(subO, "INSERT", ob2)) && got(subO, "UPDATE", o2);
   record("Q5e", "closing: O (control) receives INSERT, UPDATE and the barrier in the same window", bar2);

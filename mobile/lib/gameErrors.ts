@@ -13,6 +13,7 @@ import { SUPPORT_EMAIL } from "./brand";
  * keeps the copy in one place and is harmless before then.
  */
 export const GAME_ERRORS: Record<string, string> = {
+  sport_no_games: "Games can't be posted for this activity.",   // Main dev/126 (capabilities)
   not_found: "This game isn't open any more, or isn't available to you.",
   forbidden: "Only the organiser can do that.",
   match_full: "This game just filled up.",

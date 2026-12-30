@@ -192,6 +192,23 @@ jobs:
           CONTROL=nolock bash supabase/tests/coaching/lesson_place_lifecycle.sh
           bash supabase/tests/coaching/lesson_place101.sh
           bash supabase/tests/coaching/rollback_s17.sh
+      - name: Stage s18 (0175 deleted accounts read nothing, 0176) - undo, staging checks with controls, every state and Realtime emulation, clean-up of the staging check
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/closedreads/rollback_s18.sh
+          bash supabase/tests/closedreads/build_base.sh
+          bash supabase/tests/closedreads/closed_reads.sh
+          # the control must FAIL: without 0175 a blocked account reads
+          if CONTROL=nodraft bash supabase/tests/closedreads/closed_reads.sh > /tmp/nodraft.log 2>&1; then echo "::error::closed_reads passed without 0175"; exit 1; fi
+          tail -1 /tmp/nodraft.log
+          bash supabase/tests/closedreads/staging_check_cleanup.sh
+      - name: Stage s19 (0177 what each sport allows, 0178) - staging checks with controls, undo, and every rule with the races and the control without it
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          bash supabase/tests/activities/rollback_s19.sh
+          bash supabase/tests/activities/capabilities.sh
+          # without 0177: no capability columns, and games work as today
+          CONTROL=nodraft bash supabase/tests/activities/capabilities.sh
       - name: Admin access to players' phone numbers A1-A13 (0164, incl. bypass checks), with controls nolog, nocase, policy and selfstaff
         env: { PSQL: "sudo -u postgres psql" }
         run: |
@@ -277,11 +294,30 @@ jobs:
           if [ -e supabase/migrations/0174_s17_internal_helper_grants.sql ]; then
             EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0172.json'))['schema']['after_local_build'])")
           fi
+          # stage s18 (0175 deleted accounts read nothing, 0176 hardening; 28 Dec, prepared): its own manifest
+          if [ -e supabase/migrations/0176_s18_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0175.json'))['schema']['after_local_build'])")
+          fi
+          # stage s19 (0177 what each sport allows, 0178 hardening; 29 Dec, prepared): its own manifest
+          if [ -e supabase/migrations/0178_s19_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0177.json'))['schema']['after_local_build'])")
+          fi
           EXPECT_FINGERPRINT="$EXPECT_FINGERPRINT" EXTRA_MIGRATIONS="$EXTRA_MIGRATIONS" bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
           grep '^core stage:' /tmp/run.log
       - name: Browser journeys in Chrome (staff calendar, player first booking), with their controls
         env: { PSQL: "sudo -u postgres psql", PW_MODULE: /tmp/pwdeps/node_modules, WITH_CONTROL: "1", E2E_SHOT: /tmp/e2e-failure.png }
         run: bash supabase/tests/web_e2e/run.sh
+      - name: Stage s18 gate through the real PostgREST (0175; allowlist, HEAD, GET RPC, near names, keep/close), and the control without it
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/closedreads/gate_postgrest.sh
+          CONTROL=nodraft bash supabase/tests/closedreads/gate_postgrest.sh
+          # switched on and off under live requests: failed, cut off, repeated and wrong undo (28 Dec)
+          bash supabase/tests/closedreads/activation.sh
+          # no table read loses its index to the restrictive rule (29 Dec: own notices did), with the control
+          bash supabase/tests/closedreads/plan_parity.sh
+          # the staging check itself, whole, in both modes (29 Dec: on staging it stopped half way)
+          bash supabase/tests/closedreads/staging_check_full.sh
       - name: Let the postgres OS user read the checkout (push_api.sh runs node as postgres; /home/runner is 750)
         run: |
           d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
@@ -291,6 +327,9 @@ jobs:
       - name: 0124 answer shapes through PostgREST (register, forget, preferences, mark, push_sender's reach)
         env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
         run: bash supabase/tests/api/push_api.sh
+      - name: Delete now while the 24-hour request runs, through the website's Apple routes, the gate live (0175)
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules, SCRIPT: pending_deletion.mjs }
+        run: bash supabase/tests/api/journey.sh
       - name: Push delivery per category through PostgREST and the website sender (WS4, stand-in Expo)
         env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
         run: bash supabase/tests/api/push_delivery.sh

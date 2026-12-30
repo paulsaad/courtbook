@@ -78,7 +78,7 @@ describe("WS3 Apple linking is under Account and privacy (Settings since the 26 
     expect(within(screen.getByTestId("profile-apple-link")).getByTestId("apple-link-button")).toBe(link);
     const ids = order(screen.toJSON());
     const at = ids.indexOf("profile-apple-link");
-    for (const before of ["settings-account", "profile-signout", "profile-signout-all"]) expect(ids.indexOf(before)).toBeLessThan(at);
+    for (const before of ["settings-account", "profile-signout-all"]) expect(ids.indexOf(before)).toBeLessThan(at);
     await show();
     await screen.findByTestId("profile-account");
     expect(screen.queryByTestId("apple-link")).toBeNull();

@@ -1,0 +1,26 @@
+{
+  "_what": "Stage s19 after stage s18 (0176, backend-manifest-0175.json) (Main, 29 Dec; Paul: the 12 sports as proposed; prepared, NOT integrated, nothing applied). 0177: what each sport allows (booking at clubs, lessons, games, levels), enforced in the database, and the four new sports, INACTIVE. 0178: the stage's final hardening (s18's 332 client functions plus admin_sport_usage). Safe before the new website and app: the eight sports keep everything and the four are off. Switching a sport on is an admin's own later step, only once the website and every app in use support it. Applied one file at a time, each with its own phrase, after a verified backup, read-only preflight before and postcheck after. Undo per file (activities/rollback_s19.sh), refused once a new sport is on or used.",
+  "base": "0176",
+  "files": [
+    {
+      "migration": "supabase/migrations/0177_sport_capabilities.sql",
+      "sha256": "9706e3d8ec2fa7a23d4374499a98c55ac67d772f54310fdcf369e023534ec4d6",
+      "preflight": "supabase/live/c090_0177_preflight.sql",
+      "postcheck": "supabase/live/c090_0177_postcheck.sql",
+      "authorize": "apply 0177 sport capabilities on staging",
+      "rollback": "supabase/rollback/0177_down.sql"
+    },
+    {
+      "migration": "supabase/migrations/0178_s19_internal_helper_grants.sql",
+      "sha256": "2fbeb4b63184cfd7195408cedf3ac24ff958e532ccb8c67167b765ae788fa352",
+      "preflight": "supabase/live/c090_0178_preflight.sql",
+      "postcheck": "supabase/live/c090_0178_postcheck.sql",
+      "authorize": "apply 0178 s19 final hardening on staging",
+      "rollback": "supabase/rollback/0178_down.sql"
+    }
+  ],
+  "schema": {
+    "before": "2459faf84a0445a4b5683f91207a36ff",
+    "after_local_build": "b5c2161ddf20bb1ba8c69d4e6e24f3ea"
+  }
+}

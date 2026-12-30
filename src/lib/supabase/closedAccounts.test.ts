@@ -6,7 +6,7 @@ import { join } from "node:path";
 /**
  * 28 Dec (Paul: a deleted account reads nothing; "do not assume that checking Supabase Auth alone proves the account is
  * still active"). The website's routes that act for a signed-in person WITH THE SERVER KEY check the database too
- * (accountOpen), the same states as the database's gate (supabase/drafts/128-closed-reads).
+ * (accountOpen), the same states as the database's gate (supabase/migrations/0175_closed_account_reads.sql).
  */
 vi.mock("server-only", () => ({}));
 let authUser: string | null = "u-1";
@@ -37,7 +37,7 @@ describe("accountOpen (the database's answer, fail closed)", () => {
     expect(await real.accountOpen("", reader({ data: [], error: null }).db as never)).toBe("unknown");
   });
   it("the blocked states are exactly the database gate's (draft 128: the reversible 24 hours included)", () => {
-    const sql = readFileSync("supabase/drafts/128-closed-reads/closed_reads.sql", "utf8");
+    const sql = readFileSync("supabase/migrations/0175_closed_account_reads.sql", "utf8");
     const m = /d\.status in \(([^)]*)\)/.exec(sql);
     expect(m).not.toBeNull();
     const db = m![1].split(",").map((x) => x.trim().replace(/'/g, ""));

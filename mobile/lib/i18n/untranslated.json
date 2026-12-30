@@ -249,6 +249,8 @@
   "© OpenMapTiles",
   "© OpenStreetMap contributors",
   "© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap",
-  "سيُعاد تشغيل MatchSlot باللغة العربية."
+  "سيُعاد تشغيل MatchSlot باللغة العربية.",
+  "code, name_en, name_ar, active",
+  "code, name_en, name_ar, active, icon, facility, has_games, has_lessons, has_levels"
  ]
 }

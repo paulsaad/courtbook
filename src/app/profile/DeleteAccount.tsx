@@ -332,6 +332,10 @@ export default function DeleteAccount({ keptHref, account }: { keptHref?: string
     if (keptHref) window.location.assign(keptHref);
   }
 
+  // 29 Dec (Paul's deletion test): while a 24-hour request runs, "Keep my account" is only ever the button that cancels it.
+  // These buttons just close a step, so there they say "Go back"; with no request, closing the step does keep the account.
+  const closeLabel = state?.status === "requested" ? "Go back" : "Keep my account";
+
   return (
     <section className="flex scroll-mt-28 flex-col gap-3 rounded-[16px] border border-[#f3c9c5] bg-[#fdf2f2] p-4 lg:rounded-[20px] lg:p-5" aria-labelledby="delete-account">
       {/* destructive (standards v1.2): error red on its tint, always with an icon and words */}
@@ -341,14 +345,14 @@ export default function DeleteAccount({ keptHref, account }: { keptHref?: string
           <h4 id="grace-title" className="font-bold">{GRACE_CONFIRM_TITLE}</h4>
           <p id="grace-text" className="text-sm">{GRACE_CONFIRM_TEXT}</p>
           <button type="button" disabled={busy} onClick={() => void requestGrace()} className="btn bg-danger text-white disabled:opacity-50">{busy ? "Sending your request…" : GRACE_CONFIRM_BUTTON}</button>
-          <button type="button" disabled={busy} onClick={() => { setGraceAsk(false); setRelayFor(null); setConfirming(false); setError(null); }} className="btn btn-secondary">Keep my account</button>
+          <button type="button" disabled={busy} onClick={() => { setGraceAsk(false); setRelayFor(null); setConfirming(false); setError(null); }} className="btn btn-secondary">{closeLabel}</button>
         </div>
       ) : relayFor && !codeFor ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm">{RELAY_TEXT}</p>
           <button type="button" disabled={busy} onClick={() => { setRelayFor(null); void sendCode(); }} className="btn btn-secondary">Send a sign-in code</button>
           <button type="button" disabled={busy} onClick={() => setGraceAsk(true)} className="btn btn-danger">{GRACE_BUTTON}</button>
-          <button type="button" disabled={busy} onClick={() => { setRelayFor(null); setConfirming(false); setError(null); }} className="btn btn-secondary">Keep my account</button>
+          <button type="button" disabled={busy} onClick={() => { setRelayFor(null); setConfirming(false); setError(null); }} className="btn btn-secondary">{closeLabel}</button>
         </div>
       ) : codeFor ? (
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void verifyAndConfirm(); }}>
@@ -359,7 +363,7 @@ export default function DeleteAccount({ keptHref, account }: { keptHref?: string
           </label>
           <button type="submit" disabled={busy || code.trim().length < 6} className="btn bg-danger text-white disabled:opacity-50">{busy ? "Closing your account…" : "Confirm and delete my account"}</button>
           <button type="button" disabled={busy} onClick={() => void sendCode()} className="btn btn-secondary">Send a new code</button>
-          <button type="button" disabled={busy} onClick={() => { setCodeFor(null); setConfirming(false); setError(null); }} className="btn btn-secondary">Keep my account</button>
+          <button type="button" disabled={busy} onClick={() => { setCodeFor(null); setConfirming(false); setError(null); }} className="btn btn-secondary">{closeLabel}</button>
         </form>
       ) : state?.status === "requested" && !confirming ? (
         <>
@@ -372,7 +376,7 @@ export default function DeleteAccount({ keptHref, account }: { keptHref?: string
           <h4 id="delete-account-title" className="font-bold">{CONFIRM_TITLE}</h4>
           <p id="delete-account-text" className="text-sm">{CONFIRM_TEXT}</p>
           <button type="button" onClick={confirm} disabled={busy} className="btn bg-danger text-white disabled:opacity-50">{busy ? "Closing your account…" : "Delete my account"}</button>
-          <button type="button" onClick={() => { setConfirming(false); setError(null); }} disabled={busy} className="btn btn-secondary">Keep my account</button>
+          <button type="button" onClick={() => { setConfirming(false); setError(null); }} disabled={busy} className="btn btn-secondary">{closeLabel}</button>
         </div>
       ) : (
         <>

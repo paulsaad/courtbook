@@ -3,6 +3,7 @@
  * windows at the chosen club → optional note → Send. One attempt token per open sheet, so a double tap or a retry after a
  * lost answer is the same request on the server. The coach answers; nothing is booked or paid here.
  */
+import { usesCourts } from "../../lib/sportNames";
 import { tr } from "../../lib/i18n";
 import { useMemo, useState } from "react";
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -120,7 +121,10 @@ export function RequestLessonSheet({ visible, onClose, coachId, coachName, club,
               <TextInput value={note} onChangeText={setNote} multiline maxLength={NOTE_MAX + 50} placeholder={tr("Your level, what you want to work on")}
                 placeholderTextColor={color.booked} accessibilityLabel={tr("Note for the coach")} maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.input} testID="request-note" />
               {expires ? <Text variant="caption" testID="request-expiry">{`If ${coachName} doesn't answer by ${shortDate(expires.toLocaleDateString("en-CA", { timeZone: tz }))} ${hhmm(expires.toISOString(), tz)}, the request expires.`}</Text> : null}
-              <Text variant="caption">Times are the club&apos;s local time. Nothing is paid in the app: you pay the coach directly. A court is not booked for you.</Text>
+              {/* A14: "a court is not booked" only for activities played on courts */}
+              <Text variant="caption">{offering && !usesCourts(offering.sport)
+                ? "Times are Beirut time. Nothing is paid in the app: you pay the coach directly."
+                : "Times are the club's local time. Nothing is paid in the app: you pay the coach directly. A court is not booked for you."}</Text>
             </> : null}
             {problem ? <Text style={{ color: color.danger }} accessibilityRole="alert" testID="request-problem">{problem}</Text> : null}
             <Button label="Send request" busy={busy} disabled={!ready} onPress={() => void send()} testID="request-send" />

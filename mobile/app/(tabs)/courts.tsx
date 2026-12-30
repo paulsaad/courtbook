@@ -12,7 +12,7 @@ import { Icon } from "../../components/Icon";
 import { DateStrip } from "../../components/DateStrip";
 import { ScreenTitle } from "../../components/ScreenTitle";
 import { SportMark } from "../../components/SportMark";
-import { useSports } from "../../lib/sports";
+import { useCourtSports } from "../../lib/sports";
 import { useSportName } from "../../lib/sportNames";
 import { useClubCovers, useClubLogos } from "../../lib/clubInfo";
 import { ClubThumb } from "../../components/ClubLogo";
@@ -54,7 +54,7 @@ export default function Courts() {
   const [date, setDate] = useState(days[0].key);
   useEffect(() => { if (dateLeftWindow(date, days, true)) setDate(days[0].key); }, [days, date]);
   const [sport, setSport] = useState<string | null>(null);
-  const catalogue = useSports();   // active sports, alphabetical (admin-managed catalogue)
+  const catalogue = useCourtSports();   // A13: only activities played on courts   // active sports, alphabetical (admin-managed catalogue)
   // Home's sport chips open this tab with ?sport=…; a later chip tap on Home changes it again
   const p = useLocalSearchParams<{ sport?: string }>();
   useEffect(() => {
