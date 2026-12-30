@@ -9,13 +9,13 @@ Details: database `live-rollout.md` · settings `LAUNCH-CHECKLIST.md` · push an
 |---|---|---|---|
 | A1 | 12 sports on staging | done 30 Dec | |
 | A2 | 1.0.0 on staging: two builds, phone check | Paul, Aux | a red check |
-| A3 | Supabase Pro bought, a night or more before B; the first daily backup is visible under Database → Backups. Vercel's renewal seen | Paul | no daily backup: no launch day |
+| A3 | Supabase Pro: done 30 Dec, own organization. The first daily backup is visible under Database → Backups. Vercel's renewal seen | Paul | no daily backup: no launch day |
 | A4 | The launch commit to `main`, `[no-deploy]`: `main` only moves forward, no website is built | Main, GO | Vercel starts a build: cancel it |
 | A5 | GitHub environment `live-db` (branch `main` only, reviewer Paul). `LIVE_DB_URL` in `live-backup` and `live-db`, removed after each session | Paul | — |
 | A6 | **Trial of the production tools, read only**: `identify`, then a live backup. The last verified live backup is of 20 November and today's workflow has never read production | Paul approves | not "exactly 0077 with two recorded differences"; or the backup isn't RESTORE VERIFIED |
 | A7 | Isolated restore of that backup into a throwaway project (`HOSTED-RESTORE-REHEARSAL.md`) | Paul, Main | anything different |
 | A8 | Settings in LAUNCH-CHECKLIST §2 and §3 marked "before". One real e-mail code and one Google sign-in on the old address | Paul | one fails |
-| A9 | Supabase → Authentication → Users: production's single admin (counted 6 Dec) is Paul's own address | Paul | it isn't: nobody could approve a club; tell Main |
+| A9 | Production's single admin is Paul's own address | confirmed 30 Dec | |
 
 Apple sign-in can't be tried before C2: only the app has it, and no production app exists until then. If it fails there, it is a setting, and
 nobody outside has the app yet.
