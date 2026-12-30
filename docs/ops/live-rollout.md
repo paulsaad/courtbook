@@ -22,7 +22,7 @@ Status: **prepared, never run.** Every run needs Paul's GO and his approval at t
 | `worker_check`, `demo_switch_check` | no | |
 
 ## Groups
-A first makes production exactly the repository's 0077 (`production_exact_0077.sql`: Windows line ends in its functions, two harmless rights), then 0078–0093 · B 0099–0104 · C photos paused, 0111–0112 · D 0105–0110, 0114 (payment tables, inert) · E 0115–0125 ·
+A first makes production exactly the repository's 0077 (`production_exact_0077.sql`: Windows line ends in its functions, two harmless rights), then 0078–0093 · B demo clubs hidden, 0099–0104 · C photos paused, 0111–0112 · D 0105–0110, 0114 (payment tables, inert) · E 0115–0125 ·
 **new website deployed** · F 0126–0135 · G old booking route closed, 0136–0149 · H 0150–0162 · I 0163–0174 · J 0175–0178.
 
 Each unit: preflight → one transaction (its files and their lines in the list) → postcheck. Locks are waited for at most 10 s,

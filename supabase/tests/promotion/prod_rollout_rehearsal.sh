@@ -90,6 +90,9 @@ if [ $rc != 0 ] && [ "${SUPABASE_LOCAL:-}" != 1 ]; then [ "$(grep -c '^[<>]' <<<
 ok "the structure is exactly the repository's $last, definition by definition" $rc
 if [ -f $S/production-attest.sh ]; then bash $S/production-attest.sh "$DB" "$W/att.json"; ok "the production attestation can be read" $?; fi
 
+[ "$(Q -c "select demo_clubs_hidden() and exists (select 1 from clubs where is_demo)")" = t ]; ok "the demo club is still there and hidden" $?
+if [ "${SUPABASE_LOCAL:-}" != 1 ]; then out=$(python3 supabase/tests/promotion/demo_hidden.py "$DBN"); echo "$out" | grep -E "fixture|places"; grep -q "^fixture: ok" <<<"$out" && grep -qE "^hide_demo_clubs=false new player: [1-9][0-9]" <<<"$out" && [ "$(sed -n '/=true/,$p' <<<"$out" | grep -E '^ +(table|function)' | grep -vc 'table public_occupancy')" = 0 ]; ok "a visitor and a new player find the demo club nowhere (only nameless time slots), and find it when the switch is off" $?; fi
+
 echo "--- the data"
 digest > "$W/after"
 LC_ALL=C join -a1 -o 0,1.2,1.3,2.2,2.3 -e none "$W/before" "$W/after" | awk '$2 != $4 || $3 != $5 { print $1, $2 "→" $4 }' > "$W/changed"

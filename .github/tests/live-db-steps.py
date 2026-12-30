@@ -121,8 +121,8 @@ pos = {n: i for i, n in enumerate(applied)}
 check("the payment tables come after 0112 and before 0115", all(pos["0112"] < pos[n] < pos["0115"] for n in ("0105", "0106", "0107", "0108", "0109", "0110", "0114")))
 check("apart from that, the order is the numbers' order", [n for n in applied if n not in ("0111", "0112")] == sorted(n for n in applied if n not in ("0111", "0112")))
 check("0125 ends group E, 0126 starts group F (the website is switched between them)", applied[pos["0125"] + 1] == "0126" and sh("bash", ".github/scripts/live-steps.sh", "F-0126-0135").stdout.split("|")[1] == "0126")
-check("the only three settings: production made exactly 0077 first, photo uploads paused before 0111, the legacy booking route closed before 0136",
-      sets == {"set:exact-0077": ("A-0078-0093", "supabase/recovery/production_exact_0077.sql", 0), "set:photos-paused": ("C-0111-0112", "supabase/recovery/0111_pause_photo_uploads.sql", 0), "set:legacy-closed": ("G-0136-0149", "supabase/recovery/b080_legacy_switch_close.sql", 0)})
+check("the only four settings: production made exactly 0077 first, demo clubs hidden, photo uploads paused before 0111, the legacy booking route closed before 0136",
+      sets == {"set:exact-0077": ("A-0078-0093", "supabase/recovery/production_exact_0077.sql", 0), "set:demo-hidden": ("B-0099-0104", "supabase/recovery/production_demo_hidden.sql", 0), "set:photos-paused": ("C-0111-0112", "supabase/recovery/0111_pause_photo_uploads.sql", 0), "set:legacy-closed": ("G-0136-0149", "supabase/recovery/b080_legacy_switch_close.sql", 0)})
 allow = [l.split("|")[1] for g in groups for l in sh("bash", ".github/scripts/live-steps.sh", g).stdout.splitlines() if l.split("|")[6] != "-"]
 check("one unit only may leave one named row red (0157, the platform's grant), and 0158 follows it in the same group", allow == ["0157"] and applied[pos["0157"] + 1] == "0158")
 auth = {g: sh("bash", ".github/scripts/live-steps.sh", "--authorize", g).stdout.strip() for g in groups}
