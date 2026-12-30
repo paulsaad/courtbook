@@ -54,6 +54,7 @@ pages, so the rest can wait for another day. After 6 hours, stop at the end of t
 |---|---|---|
 | C1 | Two paid `pilot` builds from `main`, within 24 hours of B16 (the build refuses an older attestation) | GO, Aux |
 | C2 | Production app on two phones: sign-in, deletion page, both languages | Paul |
+| C2b | All 12 sports on (`SPORTS-ACTIVATION.md`), before anybody outside uses the app | Paul, GO |
 | C3 | Push on, then photos on, each with its own GO | Paul |
 | C4 | Reviewers' club and accounts | Paul, GO |
 | C5 | App Store submission. Google Play: production access can be asked for from 16 January at the earliest (14-day closed test) | GO, Aux |

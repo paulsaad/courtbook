@@ -32,6 +32,7 @@ jobs:
           sudo -u postgres env SRC=prod_rollout_77 bash supabase/tests/club090/new_club_lifecycle.sh
           sudo -u postgres env SRC=prod_rollout_77 bash supabase/tests/promotion/reviewer_club.sh
           sudo -u postgres env SRC=prod_rollout_77 bash supabase/tests/promotion/switches.sh
+          sudo -u postgres env SRC=prod_rollout_77 bash supabase/tests/promotion/sports_on.sh
   supabase-stack:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
