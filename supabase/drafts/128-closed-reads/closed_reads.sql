@@ -1,41 +1,97 @@
--- Reverse of 0175 (deleted accounts read nothing). Applied with psql -1, after a separate approval.
--- The gate setting is reset and private.request_gate is KEPT, emptied: PostgREST reads its configuration again only after
--- this commits, and until then it still calls the function by name; a missing function would answer 400 to every request.
-set local lock_timeout = '5s';
+-- DRAFT (not numbered, not staged): deleted accounts read nothing (Paul, 28 Dec: public-launch blocker; D1, D2, allowlist).
+-- Separate from C2. Proposal: claude/MatchSlot — PROPOSAL 28 Dec: block deleted accounts from all signed-in reads.
+--
+-- A signed-in caller is BLOCKED while account_deletions holds a record for them in 'requested' (the reversible 24 hours,
+-- Paul D1), 'closing', 'closed', 'held', 'data_removed' or 'done'. A cancelled request unblocks.
+--
+-- L1  the Data API (every table, view and RPC, graphql included): PostgREST's pre-request function private.request_gate
+--     refuses a blocked caller with 'account_closed' (42501 → HTTP 403) before the request runs, except the allowlist
+--     Paul authorized: rpc/my_account_deletion (status, recovery), rpc/close_my_account (an idempotent second close),
+--     rpc/forget_push_device (the phone's push registration), and rpc/cancel_account_deletion ("Keep my account") ONLY
+--     while the record is 'requested'. Anonymous callers and the server key pass unchanged.
+-- L2  everything that does not go through the Data API (Realtime postgres_changes, Storage, any future path): a
+--     RESTRICTIVE select policy on every public table and on storage.objects, for authenticated: a blocked caller sees
+--     no row. Realtime checks each INSERT/UPDATE event against the subscriber's select policies, so an existing
+--     subscription stops delivering from the moment the request commits. DELETE events are not RLS-checked by
+--     Realtime: L2b stops the publication from sending deletes (no client listens to them).
+-- D2  delete_account_data (0086) also deletes the person's own notifications and player levels in its full step;
+--     cancel-only (held) keeps them. Body otherwise byte for byte 0086's.
+-- Functions live in schema private, which the API does not expose: no new client-callable function.
+
+create schema if not exists private;
+revoke all on schema private from public;
+grant usage on schema private to anon, authenticated, service_role;
+
+create index if not exists account_deletions_subject_idx on account_deletions (subject_id);
+
+-- the blocked states, one place
+create or replace function private.blocked_status(p_profile uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select d.status from public.account_deletions d
+   where p_profile is not null and d.subject_id = p_profile
+     and d.status in ('requested', 'closing', 'closed', 'held', 'data_removed', 'done')
+   order by d.requested_at desc limit 1;
+$$;
+revoke all on function private.blocked_status(uuid) from public, anon, authenticated;
+grant execute on function private.blocked_status(uuid) to service_role;
+
+create or replace function private.caller_blocked() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.blocked_status((select auth.uid())) is not null;
+$$;
+revoke all on function private.caller_blocked() from public;
+grant execute on function private.caller_blocked() to anon, authenticated, service_role;
+
+create or replace function private.request_gate() returns void
+language plpgsql stable security definer set search_path = '' as $$
+declare st text; path text;
+begin
+  st := private.blocked_status((select auth.uid()));
+  if st is null then return; end if;                                -- anonymous, server key, open account
+  path := coalesce(current_setting('request.path', true), '');
+  if path in ('/rpc/my_account_deletion', '/rpc/close_my_account', '/rpc/forget_push_device') then return; end if;
+  if path = '/rpc/cancel_account_deletion' and st = 'requested' then return; end if;   -- "Keep my account" (Paul)
+  raise exception 'account_closed' using errcode = '42501';
+end $$;
+revoke all on function private.request_gate() from public;
+grant execute on function private.request_gate() to anon, authenticated, service_role;
+
+-- L1 registration (staging/production: the authenticator role exists; a local database without it skips this).
+-- IN DATABASE, not role-wide: a role's setting applies in every database of the cluster, and PostgREST fails every
+-- request (400) when the named function is missing in the database it serves. Scoped here, the setting lives and dies
+-- with this database. ROLLBACK ORDER: reset this setting (and reload) BEFORE dropping private.request_gate.
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'authenticator') then
-    execute format('alter role authenticator in database %I reset pgrst.db_pre_request', current_database());
+    execute format('alter role authenticator in database %I set pgrst.db_pre_request = %L', current_database(), 'private.request_gate');
   end if;
 end $$;
-create or replace function private.request_gate() returns void
-language plpgsql stable security definer set search_path = '' as $$ begin return; end $$;
+notify pgrst, 'reload config';
+
+-- L2 on every public table (all have RLS on: checked by the preflight), and on storage.objects where it exists
 do $$
 declare t regclass;
 begin
-  for t in select polrelid::regclass from pg_policy where polname = 'closed accounts read nothing' loop
-    execute format('drop policy "closed accounts read nothing" on %s', t);
+  for t in select c.oid::regclass from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') loop
+    execute format('drop policy if exists "closed accounts read nothing" on %s', t);
+    execute format('create policy "closed accounts read nothing" on %s as restrictive for select to authenticated using ((select not private.caller_blocked()))', t);
   end loop;
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    execute 'alter publication supabase_realtime set (publish = ''insert, update, delete, truncate'')';
+  if to_regclass('storage.objects') is not null then
+    execute 'drop policy if exists "closed accounts read nothing" on storage.objects';
+    execute 'create policy "closed accounts read nothing" on storage.objects as restrictive for select to authenticated using ((select not private.caller_blocked()))';
   end if;
 end $$;
--- L2a: the own-rows rules as before 0175
-alter policy "profiles: read own" on profiles using (id = auth.uid());
-alter policy "profiles: update own" on profiles using (id = auth.uid());
-alter policy "bookings: read own" on bookings using (player_id = auth.uid());
-alter policy "payments: read own" on payments using (profile_id = auth.uid());
-alter policy "notifications: own mark read" on notifications using (profile_id = auth.uid());
-alter policy "notifications: own read" on notifications using (profile_id = auth.uid());
-alter policy "player_levels: read own" on player_levels using (profile_id = auth.uid());
-alter policy "match_hidden: own" on match_hidden using (profile_id = auth.uid());
-alter policy "player_blocks: own" on player_blocks using (blocker_id = auth.uid());
-alter policy "club_favourites: own read" on club_favourites using (profile_id = auth.uid());
-alter policy "player_areas: own read" on player_areas using (profile_id = auth.uid());
-alter policy "player_prefs: own read" on player_prefs using (profile_id = auth.uid());
-drop function if exists private.caller_blocked();   -- if exists: running the undo twice is harmless
-drop function if exists private.blocked_status(uuid);
-drop index if exists account_deletions_subject_idx;
--- the body before 0175, byte for byte
+
+-- L2b Realtime DELETE events are not checked against select policies (Supabase: RLS is not applied to deletes; the
+-- old record carries only the primary key). The apps listen to INSERT and UPDATE on notifications only (app:
+-- lib/activityRealtime.ts; website: lib/liveNotices.ts, whose profile_id filter never matches a delete), so the
+-- publication stops sending deletes at all: no closed (or any other) subscriber learns which notices were removed.
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    execute 'alter publication supabase_realtime set (publish = ''insert, update'')';
+  end if;
+end $$;
+
+-- D2
 CREATE OR REPLACE FUNCTION public.delete_account_data(p_subject uuid, p_cancel_only boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -157,6 +213,10 @@ begin
   -- moderation records, not in this permanent deletion record
   select jsonb_build_object('suspended_at', suspended_at) into susp from account_suspensions where profile_id = p_subject;
   update profiles set name = null, phone = null, level = null, sports = '{}', email_notifications = false where id = p_subject;
+  -- Paul D2 (28 Dec): the person's own notifications and levels go in this step, not only later through the profile
+  -- cascade when the sign-in is deleted; a held account (cancel-only, returned above) keeps them for the hold
+  delete from notifications where profile_id = p_subject;
+  delete from player_levels where profile_id = p_subject;
 
   if d.status in ('requested', 'closing', 'closed') then
     update account_deletions set status = 'data_removed', data_removed_at = now(), processed_by = auth.uid(),
@@ -170,4 +230,3 @@ begin
   end if;
   return susp;
 end $function$;
-notify pgrst, 'reload config';

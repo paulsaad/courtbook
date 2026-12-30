@@ -21,7 +21,7 @@ import { useSession } from "../lib/session";
 import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
 import { ACCOUNT_CHANGED, authConfirms, bearerRpc, CLOSE_MESSAGES, closedAlert, ownDeletion, phoneOf, sessionSnapshot, sessionUser, signOutAccount } from "../lib/accountClosing";
 import { GRACE_MESSAGES, GRACE_UNKNOWN } from "../lib/deletionCode";
-import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, RELAY_TEXT_PENDING, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
+import { DELETION_CODE_TEXT, deletionCodeOn, requestDeletionCode, GRACE_BUTTON, GRACE_CONFIRM_BUTTON, GRACE_CONFIRM_LEAD, GRACE_CONFIRM_TITLE, RELAY_TEXT, TRY_CODE_BUTTON, type CloseOutcome } from "../lib/deletionCode";
 import { liveDeletionCodeDeps } from "../lib/deletionCodeNative";
 import { noteAccountClosed } from "../lib/accountClosedSignal";
 import { DeletionCodeStep } from "./DeletionCodeStep";
@@ -92,9 +92,6 @@ export function DeleteAccount({ nowOnly = false }: { nowOnly?: boolean } = {}) {
     }
     return () => { live = false; };
   }, []);
-  // Paul, 29 Dec: every button that only leaves a step. On the pending-deletion screen the deletion stays scheduled, so
-  // "Keep my account" there would be untrue; the button that does cancel it is DeletionGate's own
-  const stepBack = nowOnly ? "Go back" : "Keep my account";
   if (mine === undefined) return null;
 
   // a recent sign-in is needed: send the code, and show the step whenever the account's address is known, even if
@@ -248,10 +245,8 @@ export function DeleteAccount({ nowOnly = false }: { nowOnly?: boolean } = {}) {
     if (!(await sameAccount())) return;   // Paul A2: as above
     if (error) setProblem("That didn't work. Please try again."); else { setMine(null); setRequestedHere(false); }
   });
-  // Paul, 29 Dec: on the pending-deletion screen the 24-hour deletion is already scheduled, so the dialog's cancel button
-  // only closes the dialog; "Keep my account" there would wrongly suggest the deletion was cancelled ("Go back")
   const ask = () => Alert.alert(CONFIRM_TITLE, CONFIRM_TEXT, [
-    { text: stepBack, style: "cancel" },
+    { text: "Keep my account", style: "cancel" },
     { text: "Delete my account", style: "destructive", onPress: close },
   ]);
 
@@ -284,7 +279,7 @@ export function DeleteAccount({ nowOnly = false }: { nowOnly?: boolean } = {}) {
           ) : (
             <Button label="I sign in with a password" variant="quiet" disabled={busy} onPress={() => setUsePassword(true)} testID="delete-account-use-password" />
           )}
-          <Button label={stepBack} variant="quiet" disabled={busy} onPress={() => { setCodeFor(null); setCodeSent(false); setFallbackIntent(null); setProblem(null); setUsePassword(false); setPassword(""); }} />
+          <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setCodeFor(null); setCodeSent(false); setFallbackIntent(null); setProblem(null); setUsePassword(false); setPassword(""); }} />
         </>
       ) : relay && graceAsk ? (
         <View testID="delete-account-grace" accessibilityRole="alert" style={{ gap: space.md }}>
@@ -292,15 +287,14 @@ export function DeleteAccount({ nowOnly = false }: { nowOnly?: boolean } = {}) {
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{GRACE_CONFIRM_LEAD}</Text>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{CONFIRM_EFFECTS}</Text>
           <Button label={GRACE_CONFIRM_BUTTON} variant="dangerSolid" busy={busy} onPress={graceRequest} testID="delete-account-grace-confirm" />
-          <Button label={stepBack} variant="secondary" disabled={busy} onPress={() => { setGraceAsk(false); setRelay(false); setProblem(null); }} testID="delete-account-grace-keep" />
+          <Button label="Keep my account" variant="secondary" disabled={busy} onPress={() => { setGraceAsk(false); setRelay(false); setProblem(null); }} testID="delete-account-grace-keep" />
         </View>
       ) : relay ? (
         <View testID="delete-account-relay" style={{ gap: space.md }}>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{nowOnly ? RELAY_TEXT_PENDING : RELAY_TEXT}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{RELAY_TEXT}</Text>
           <Button label={TRY_CODE_BUTTON} variant="secondary" disabled={busy} onPress={tryCode} testID="delete-account-relay-code" />
-          {/* 30 Dec: on the pending screen a 24-hour request is already running; never offer a second one */}
-          {nowOnly ? null : <Button label={GRACE_BUTTON} variant="danger" disabled={busy} onPress={() => { setProblem(null); setGraceAsk(true); }} testID="delete-account-relay-24h" />}
-          <Button label={stepBack} variant="quiet" disabled={busy} onPress={() => { setRelay(false); setProblem(null); }} />
+          <Button label={GRACE_BUTTON} variant="danger" disabled={busy} onPress={() => { setProblem(null); setGraceAsk(true); }} testID="delete-account-relay-24h" />
+          <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setRelay(false); setProblem(null); }} />
         </View>
       ) : nowOnly && mine?.status === "requested" ? (
         <Button label="Delete my account now…" variant="danger" disabled={busy} onPress={ask} testID="delete-account-request" />

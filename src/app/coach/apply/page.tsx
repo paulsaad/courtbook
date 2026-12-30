@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
-import { loadRefDataChecked as loadRefData, lessonSports } from "@/lib/refData";
+import { loadRefDataChecked as loadRefData } from "@/lib/refData";
 import CoachApplyForm, { type MyApplication } from "./CoachApplyForm";
 
 export const metadata = { title: "Coach listing · MatchSlot" };
@@ -18,7 +18,7 @@ export default async function CoachApplyPage() {
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-5 p-5 pb-16 md:max-w-2xl lg:max-w-[720px]">
       <Link href="/coach" className="inline-flex min-h-11 items-center text-sm text-muted sm:min-h-0">‹ Coach</Link>
       <h1 className="text-2xl font-semibold tracking-tight">Coach listing</h1>
-      <CoachApplyForm mine={(data ?? {}) as MyApplication} areas={ref.areas} sports={lessonSports(ref.sports).filter((s: { code: string; active: boolean }) => s.code !== "other" && s.active)} />
+      <CoachApplyForm mine={(data ?? {}) as MyApplication} areas={ref.areas} sports={ref.sports.filter((s: { code: string; active: boolean }) => s.code !== "other" && s.active)} />
     </main>
   );
 }

@@ -38,15 +38,4 @@ for k, d in [("F1", "every schema dump keeps comments (--keep-comments)"), ("F2"
     expect(f"{k} {d}", got[k])
 expect("control: --keep-comments removed -> F1 fails", not checks(WF.replace(" --keep-comments", ""))["F1"])
 expect("control: another CLI version pinned -> F2 fails", not checks(re.sub(r"(version:\s*)3\.2\.0", r"\g<1>3.2.1", WF))["F2"])
-# 28 Dec (shared snapshot): the data is dumped by the CLI 3.2.0 data script run directly (with --snapshot). It must be
-# that script byte for byte, and the env must be the one `supabase db dump --data-only --use-copy -x …` builds.
-SNAP = (ROOT / ".github/scripts/backup-snapshot-dump.sh").read_text()
-expect("F4 the data script the workflow runs is the CLI 3.2.0 data script, byte for byte",
-       (ROOT / ".github/scripts/supabase-cli-3.2.0-dump-data.sh").read_bytes() == (FX / "supabase-cli-3.2.0" / "dump_data.sh").read_bytes())
-expect("F5 its env: INCLUDED_SCHEMAS='*', the CLI's data exclusions, the two -x tables, no --column-inserts (--use-copy), plus --snapshot",
-       "INCLUDED_SCHEMAS='*'" in SNAP and "EXCL='information_schema|pg_*|graphql|graphql_public|pgsodium|pgsodium_masks|pgtle|repack|tiger|tiger_data|timescaledb_*|_timescaledb_*|topology|vault|etl|extensions|pgbouncer|realtime|supabase_migrations|_analytics|_realtime|_supavisor'" in SNAP
-       and '--exclude-table \\"storage\\".\\"buckets_vectors\\" --exclude-table \\"storage\\".\\"vector_indexes\\" --snapshot=$snap' in SNAP
-       and "column-inserts" not in SNAP.split("EXTRA_FLAGS=")[1].split("\n")[0])
-expect("F6 the workflow no longer dumps data with `supabase db dump` (it would take its own snapshot)",
-       not [l for l in WF.splitlines() if "supabase db dump" in l and "--data-only" in l and not l.strip().startswith("#")])
 print(f"backup dump flags: {'PASS' if not fails else 'FAIL'} ({fails} failure(s))"); sys.exit(1 if fails else 0)

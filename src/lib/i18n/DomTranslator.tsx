@@ -6,24 +6,6 @@ import { makeTranslator, runSpans, type Translator } from "./catalogue";
 // (i18n.test.tsx compares the two files), so both always agree. Importing the app's file directly would make the
 // website's tools read the app's Expo configuration. Applied after translation, before the left-to-right marks.
 import { agreeNumbers } from "./numbers";
-import { createClient } from "@/lib/supabase/client";
-
-/**
- * M19 (27 Dec): a sport an admin adds later has no entry in the shipped catalogues, so its English name would stay English
- * in Arabic. The admin's own Arabic name (sports.name_ar) becomes the last catalogue: the shipped entries still win for the
- * sports they know, and a new sport reads in Arabic with no deployment. Blank names are skipped.
- */
-export function sportsCatalogue(rows: readonly { name_en: string | null; name_ar: string | null }[] | null | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const r of rows ?? []) { const en = r.name_en?.trim(), ar = r.name_ar?.trim(); if (en && ar && /[A-Za-z]/.test(en)) out[en] = ar; }
-  return out;
-}
-async function loadSportNames(): Promise<Record<string, string>> {
-  try {
-    const { data, error } = await createClient().from("sports").select("name_en, name_ar");
-    return error ? {} : sportsCatalogue(data as { name_en: string | null; name_ar: string | null }[]);
-  } catch { return {}; }   // never blocks the page's Arabic: the shipped catalogues still apply
-}
 
 /**
  * H2 (website Arabic): translates what the page shows, after React has drawn it, from the shared catalogue. Every page,
@@ -144,10 +126,10 @@ export default function DomTranslator() {
     let observer: MutationObserver | null = null;
     // places: Lebanon's governorates, districts and seeded towns as the database names them in Arabic (name_ar), so a
     // town or area shown on its own reads in Arabic (generated from the seed; see ar-places.json's test)
-    Promise.all([import("../../../mobile/lib/i18n/ar.json"), import("./ar-web.json"), import("../../../mobile/lib/i18n/ar-places.json"), loadSportNames()]).then(([app, web, places, sports]) => {
+    Promise.all([import("../../../mobile/lib/i18n/ar.json"), import("./ar-web.json"), import("../../../mobile/lib/i18n/ar-places.json")]).then(([app, web, places]) => {
       if (!alive) return;
       const t = makeTranslator((web.default ?? web) as Record<string, string>, (app.default ?? app) as Record<string, string>,
-        (places.default ?? places) as Record<string, string>, sports);
+        (places.default ?? places) as Record<string, string>);
       translateTree(document.body, t);
       html.classList.remove("i18n-pending");
       observer = new MutationObserver((records) => {

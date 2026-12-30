@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
-import { loadRefDataChecked as loadRefData, courtSports } from "@/lib/refData";
+import { loadRefDataChecked as loadRefData } from "@/lib/refData";
 import ApplyForm, { type ApplicationForm } from "./ApplyForm";
 
 export const metadata = { title: "Register your club · MatchSlot" };
@@ -48,7 +48,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   }
   return (
     <Shell>
-      <ApplyForm initial={initial} areas={ref.areas} sports={courtSports(ref.sports)} claimable={((claim ?? []) as { slug: string; name: string }[])} />
+      <ApplyForm initial={initial} areas={ref.areas} sports={ref.sports} claimable={((claim ?? []) as { slug: string; name: string }[])} />
     </Shell>
   );
 }

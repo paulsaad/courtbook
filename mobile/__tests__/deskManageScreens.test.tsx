@@ -24,7 +24,7 @@ const mockDesk = {
 const mockNav = { push: jest.fn(), replace: jest.fn() };
 jest.mock("expo-router", () => ({ useRouter: () => mockNav, router: mockNav, Redirect: () => null }));
 jest.mock("../lib/desk/context", () => ({ useDesk: () => mockDesk, deskKey: (_d: unknown, k: string) => ["desk", k] }));
-jest.mock("../lib/sports", () => ({ useSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useCourtSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useLessonSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useGameSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useSportName: () => (c: string) => c }));
+jest.mock("../lib/sports", () => ({ useSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useSportName: () => (c: string) => c }));
 jest.mock("../lib/sportNames", () => ({ useSportName: () => (c: string) => c }));
 jest.mock("../components/MapPointPicker", () => ({ MapPointPicker: ({ onPick }: { onPick: (p: { lat: number; lng: number }) => void }) => {
   const { Pressable, Text } = require("react-native");

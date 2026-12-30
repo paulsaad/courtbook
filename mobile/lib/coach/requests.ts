@@ -50,7 +50,6 @@ export const pendingCount = (mine: readonly Pick<LessonRequest, "status" | "expi
 export const DECLINE_REASONS = ["Not available then", "Fully booked", "Please message me first"] as const;
 export const NOTE_MAX = 300;
 export const REQUEST_WORDS: Record<string, string> = {
-  sport_no_lessons: "Lessons aren't offered for this activity.",   // Main dev/126 (capabilities)
   coach_time_taken: "The coach is no longer free at that time. Choose another time.",
   // the coach accepting: the lessons exclusion refused the new lesson (create_lesson's own code for the same refusal)
   lesson_overlap: "You already have a lesson at that time. Decline this request, or move the other lesson first.",

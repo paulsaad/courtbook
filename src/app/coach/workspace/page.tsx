@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { allLoaded, loaded } from "@/lib/load";
-import { loadRefDataChecked as loadRefData, lessonSports } from "@/lib/refData";
+import { loadRefDataChecked as loadRefData } from "@/lib/refData";
 import Workspace, { type WsData } from "./Workspace";
 import CoachRequests from "./CoachRequests";
 import { readRequests, type RpcClient } from "@/lib/lessonRequests";
@@ -45,7 +45,7 @@ export default async function CoachWorkspacePage({ searchParams }: { searchParam
     clients: (clients ?? []) as WsData["clients"], offerings: (offerings ?? []) as WsData["offerings"], quals: (quals ?? []) as WsData["quals"],
     rules: (rules ?? []) as WsData["rules"], excs: (excs ?? []) as WsData["excs"], clubs: (clubs ?? []) as WsData["clubs"],
     money: ((money ?? []) as WsData["money"][]).at(0) ?? null, from, to, now: now.getTime(),
-    sports: lessonSports(ref.sports).filter((s: { code: string; active: boolean }) => s.code !== "other" && s.active).map((s: { code: string; name_en: string }) => ({ code: s.code, name: s.name_en })),
+    sports: ref.sports.filter((s: { code: string; active: boolean }) => s.code !== "other" && s.active).map((s: { code: string; name_en: string }) => ({ code: s.code, name: s.name_en })),
   };
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 p-5 pb-16 md:max-w-2xl lg:max-w-3xl">

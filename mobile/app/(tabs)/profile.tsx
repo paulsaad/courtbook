@@ -1,5 +1,5 @@
 import { LanguageChoice } from "../../components/LanguageChoice";
-import { isArabic, tr } from "../../lib/i18n";
+import { tr } from "../../lib/i18n";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
@@ -20,18 +20,17 @@ import { MenuGroup, MenuRow } from "../../components/MenuRow";
 import { Icon } from "../../components/Icon";
 import { color, font, radius, space, text, MAX_FONT_SCALE, elevation } from "../../lib/theme";
 import { PlainText as Text } from "../../components/Text";
-import { hasLevels, useSportName } from "../../lib/sportNames";
+import { useSportName } from "../../lib/sportNames";
 import { pushOn } from "../../lib/push/switch";
 import { ClubEntry } from "../../components/desk/ClubEntry";
 import { CoachEntry } from "../../components/CoachEntry";
 export { OFFLINE_SIGN_OUT } from "../settings";
-import { SignOutRow } from "../../components/SignOutRow";
 
 /**
  * Profile (UX simplification, Paul 26 Dec): a personal account screen. The photo, name and Edit profile; an approved
  * coach's or club staff's workspace when there is one; sports and levels; one list (Where I play, Activity,
- * Notifications where push is supported, Club & coaching, Help & Feedback, Settings), the language and Sign out at the
- * bottom (Paul, 29 Dec). Sign out everywhere, Apple, blocked players, legal pages, Delete account and About moved to Settings (app/settings.tsx);
+ * Notifications where push is supported, Club & coaching, Help & Feedback, Settings) and the language. Sign out, sign
+ * out everywhere, Apple, blocked players, legal pages, Delete account and About moved to Settings (app/settings.tsx);
  * club registration and coaching applications to Club & coaching (app/club-coaching.tsx). Nothing was removed.
  */
 
@@ -88,17 +87,9 @@ export default function Profile() {
                 {/* P3: alphabetical by the catalogue's display name, like every other sport list. UX 26 Dec: one row per
                     sport (mark, name, level), tap to set the level; the label read aloud is the same sentence as before */}
                 {/* Paul 26 Dec: a long list shows three, then "Show all sports" (in place) */}
-                {(() => { const all = [...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), isArabic ? "ar" : "en", { sensitivity: "base" }));
+                {(() => { const all = [...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), "en", { sensitivity: "base" }));
                   return allSports || all.length <= PROFILE_SPORTS_FIRST + 1 ? all : all.slice(0, PROFILE_SPORTS_FIRST); })().map((sp, i) => {
                   const lvl = levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : null;
-                  // Paul A14 (27 Dec night): an activity without levels (catalogue has_levels = false, e.g. personal
-                  // training, yoga) is listed without a level and opens no level sheet; a stored level is kept, not shown
-                  if (!hasLevels(sp)) return (
-                    <View key={sp} accessible accessibilityLabel={tr(sportLabel(sp))} testID={`level-chip-${sp}`} style={[styles.levelRow, i > 0 && styles.levelDivider]}>
-                      <View style={styles.levelMark}><SportMark sport={sp} size={22} /></View>
-                      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.levelSport}>{sportLabel(sp)}</Text>
-                    </View>
-                  );
                   return (
                     <Pressable key={sp} accessibilityRole="button" accessibilityLabel={`${tr(sportLabel(sp))} · ${tr(lvl ?? "Set your level")}`}
                       onPress={() => setLevelFor(sp)} testID={`level-chip-${sp}`}
@@ -138,12 +129,9 @@ export default function Profile() {
           {userId && pushOn() ? <MenuRow icon="phoneAlerts" label="Notifications" onPress={() => router.push("/notifications")} testID="profile-notifications" /> : null}
           {userId ? <MenuRow icon="court" label="Club & coaching" a11yLabel={tr("Club & coaching. Register a club, coach, my lessons")} onPress={() => router.push("/club-coaching")} testID="profile-club-coaching" /> : null}
           <MenuRow icon="help" label="Help & Feedback" onPress={() => router.push("/help")} testID="profile-help" />
-          <MenuRow icon="settings" label="Settings" a11yLabel={tr("Settings. Account, privacy, delete account")} onPress={() => router.push("/settings")} testID="profile-settings" />
+          <MenuRow icon="settings" label="Settings" a11yLabel={tr("Settings. Account, privacy, sign out, delete account")} onPress={() => router.push("/settings")} testID="profile-settings" />
         </MenuGroup>
       ) : null}
-
-      {/* Paul, 29 Dec: Sign out in one tap, its own row at the bottom of Profile (moved from Settings) */}
-      {userId ? <SignOutRow /> : null}
 
     </ScrollView>
     </KeyboardAware>

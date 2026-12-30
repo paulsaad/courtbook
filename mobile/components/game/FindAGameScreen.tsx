@@ -10,7 +10,7 @@ import { Chip } from "../Chip";
 import { Icon } from "../Icon";
 import { Segmented } from "../Segmented";
 import { SportMark } from "../SportMark";
-import { useGameSports } from "../../lib/sports";
+import { useSports } from "../../lib/sports";
 import { Empty, ErrorState, Loading } from "../StateView";
 import { ScreenTitle } from "../ScreenTitle";
 import { Emblem } from "../Brand";
@@ -48,7 +48,7 @@ export default function FindAGame() {
   const signedIn = session.status === "signed-in";
   const online = useOnline();
   const [filters, setFilters] = useState<GameFilters>(DEFAULT_FILTERS);
-  const boardSports = useGameSports();   // A12: only activities with matchmaking   // active sports, alphabetical (admin-managed catalogue)
+  const boardSports = useSports();   // active sports, alphabetical (admin-managed catalogue)
   const [areaOpen, setAreaOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const board = useFindGames(filters, { signedIn });

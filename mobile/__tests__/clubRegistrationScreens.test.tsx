@@ -11,7 +11,7 @@ jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockNav.p
   useLocalSearchParams: () => mockNav.params, usePathname: () => "/register-club" }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "u-1" } } }) }));
 jest.mock("../lib/accountKey", () => ({ useAccountKey: () => "u-1" }));
-jest.mock("../lib/sports", () => ({ useSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useCourtSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useLessonSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }], useGameSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }] }));
+jest.mock("../lib/sports", () => ({ useSports: () => [{ code: "padel", name: "Padel" }, { code: "tennis", name: "Tennis" }] }));
 jest.mock("../lib/clubDirectory", () => ({ useAreaList: () => ({ data: [{ code: "north", name_en: "North", districts: [{ code: "batroun", name_en: "Batroun" }] }], isError: false }) }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}), impactAsync: jest.fn(async () => {}), notificationAsync: jest.fn(async () => {}) }));
 jest.mock("../components/MapPointPicker", () => ({ MapPointPicker: () => null }));

@@ -2,8 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { normalizePhone, waNumber } from "../shared/phone";
 import { shiftDate, todayIn } from "../shared/time";
-import { useToday } from "./days";
-import { displaySportName as sportName } from "./sportNames";
+import { sportName, useToday } from "./days";
 import { APP_NAME } from "./brand";
 import { isArabic, perHour, tr } from "./i18n";
 

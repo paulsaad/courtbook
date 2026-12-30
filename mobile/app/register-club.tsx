@@ -14,7 +14,7 @@ import { Empty, ErrorState, Loading } from "../components/StateView";
 import { MapPointPicker, type Point } from "../components/MapPointPicker";
 import { useSession } from "../lib/session";
 import { useAccountKey } from "../lib/accountKey";
-import { useCourtSports } from "../lib/sports";
+import { useSports } from "../lib/sports";
 import { useAreaList } from "../lib/clubDirectory";
 import { supabase } from "../lib/supabase";
 import { matchTowns, ApplicationError, DECLARATION_TEXT, fieldsFrom, METHOD_TEXT, newRequestId, RELATIONSHIP_TEXT, searchClubsToClaim, useApplicationMutations, useMyApplications, withEdit, type ApplicationFields, type ClubApplication, type Relationship, type VerificationMethod } from "../lib/clubApplications";
@@ -65,7 +65,7 @@ const METHODS: VerificationMethod[] = ["club_phone_callback", "official_page_cod
 function Fields({ userId, start, reloaded, onConflict, onSaved }: {
   userId: string; start: ClubApplication | null; reloaded: boolean; onConflict: (id: string) => Promise<void>; onSaved: (a: { id: string }) => void;
 }) {
-  const sports = useCourtSports();   // A13: only activities played on courts
+  const sports = useSports();
   const govs = useAreaList();
   const { save } = useApplicationMutations(userId);
   const [request] = useState(newRequestId);                   // one id per new application: a retried first save never makes two

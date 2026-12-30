@@ -22,12 +22,12 @@ export default async function ClubMatches({ params }: { params: Promise<{ slug: 
     supabase.from("bookings").select("id, start_at, end_at, courts!bookings_court_id_fkey(name)").eq("player_id", user.id).eq("club_id", club.id).eq("status", "confirmed").gt("start_at", new Date().toISOString()).order("start_at"),
     loadClubHead(supabase, club),
     supabase.rpc("club_sports", { p_club: club.id }),
-    supabase.from("sports").select("*"),   // names for every game; a NEW game offers active sports only (#66 review SF3), and (activities stage) only those with games
+    supabase.from("sports").select("code, name_en, active"),   // names for every game; a NEW game offers active sports only (#66 review SF3)
     supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(),
   ]), "this club's games");
-  const allSports = (sportRows ?? []) as { code: string; name_en: string; active: boolean; has_games?: boolean }[];
+  const allSports = (sportRows ?? []) as { code: string; name_en: string; active: boolean }[];
   const sportNames = Object.fromEntries(allSports.map((s) => [s.code, s.name_en]));
-  const sportsHere = sportsInOrder(allSports.filter((s) => s.active && s.has_games !== false)).filter((s) => ((clubSports ?? []) as string[]).includes(s.code));
+  const sportsHere = sportsInOrder(allSports.filter((s) => s.active)).filter((s) => ((clubSports ?? []) as string[]).includes(s.code));
   return (
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col">
       <ClubHeader club={head} tab="/matches" signedIn={!!user} />

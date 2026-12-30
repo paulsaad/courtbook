@@ -21,7 +21,6 @@ type Table = {
 const table = (c: RpcClient, t: string) => (c.from as unknown as (t: string) => Table)(t);
 
 const WORDS: Record<string, string> = {
-  sport_no_courts: "Courts can't be added for this activity.",   // Main dev/126 (capabilities)
   not_authenticated: "Please sign in again.",
   forbidden: "Only the club's managers and owners can change this.",
   duplicate_name: "A court with this name already exists. Choose another name.",

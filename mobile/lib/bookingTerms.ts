@@ -31,14 +31,11 @@ const money = (n: number) => `$${n % 1 === 0 ? n : n.toFixed(2)}`;
 export function panelTerms(o: {
   price: number | null; fee: number; feeClub: boolean; atDesk: boolean;
   cutoffHours: number | null; start: string; timezone: string; holdMinutes?: number | null; now: number;
-  /** Paul A16: what is booked for this sport (catalogue `facility`): the line names it ("Lane $12, paid at the club") */
-  facility?: "court" | "lane" | "pitch" | "table";
 }): PanelTerms | null {
   if (!o.atDesk && !o.feeClub) return null;
   const fee = o.feeClub ? o.fee : 0;
   const known = o.price !== null && o.price > 0;   // paid at the club, a quoted 0 is a price the club has not set (#235)
-  const noun = ({ court: "Court", lane: "Lane", pitch: "Pitch", table: "Table" } as const)[o.facility ?? "court"];
-  const court = known ? `${noun} ${money(o.price!)}, paid at the club` : `${noun} price set by the club, paid at the club`;
+  const court = known ? `Court ${money(o.price!)}, paid at the club` : "Court price set by the club, paid at the club";
   const feePart = fee > 0 ? `${APP_NAME} booking fee ${money(fee)}, paid in the app` : `No ${APP_NAME} fee`;
   let deadline: string | null = null, late: string | null = null;
   if (o.cutoffHours !== null) {

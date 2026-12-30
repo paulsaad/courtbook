@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { playerGatePath } from "@/lib/playerGate";
 import { createClient } from "@/lib/supabase/server";
-import { loadRefDataChecked as loadRefData, courtSports } from "@/lib/refData";
+import { loadRefDataChecked as loadRefData } from "@/lib/refData";
 import { todayIn } from "@/lib/time";
 import CourtsDay from "./CourtsDay";
 import { realOnlinePaymentReady } from "@/lib/payments/onlineReady";
@@ -33,5 +33,5 @@ export default async function CourtsPage({ searchParams }: { searchParams: Promi
   const club: SheetClub | null = rc ? { id: String(rc.id), name: String(rc.name), slug: String(rc.slug), slot_minutes: Number(rc.slot_minutes), min_minutes: Number(rc.min_booking_minutes),
     max_minutes: Number(rc.max_booking_minutes), service_fee_usd: Number(rc.service_fee_usd), hold_minutes: Number(rc.hold_minutes), cancel_cutoff_hours: Number(rc.cancel_cutoff_hours), timezone: String(rc.timezone), is_demo: rc.is_demo === true } : null;
   const resume = back ? { at: sp.at!, court: sp.court!, dur: sp.dur ? Number(sp.dur) : null, club } : null;
-  return <CourtsDay areas={ref.areas} sports={courtSports(ref.sports)} today={today} date={date} query={sp.q ?? ""} initial={first ?? []} initialError={!first} signedIn={!!user} resume={resume} realOnline={realOnlinePaymentReady()} />;
+  return <CourtsDay areas={ref.areas} sports={ref.sports} today={today} date={date} query={sp.q ?? ""} initial={first ?? []} initialError={!first} signedIn={!!user} resume={resume} realOnline={realOnlinePaymentReady()} />;
 }

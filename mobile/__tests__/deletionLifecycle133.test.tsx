@@ -129,43 +129,6 @@ describe("lifecycle", () => {
     await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" }));
   });
 
-  it("Paul 29 Dec: on the pending screen the confirmation's cancel button reads \"Go back\" (the deletion stays scheduled) and sends nothing", async () => {
-    server.A = requested();
-    let seen: Array<{ text?: string; style?: string; onPress?: () => void }> = [];
-    jest.spyOn(Alert, "alert").mockImplementation(((_t: string, _m: string, buttons?: Array<{ text?: string; style?: string; onPress?: () => void }>) => {
-      seen = buttons ?? [];
-      seen.find((b) => b.style === "cancel")?.onPress?.();
-    }) as never);
-    await render(tree());
-    await fireEvent.press(await screen.findByTestId("delete-account-request")); await tick(60);
-    expect(seen.map((b) => b.text)).toEqual(["Go back", "Delete my account"]);
-    expect(seen.find((b) => b.style === "cancel")?.text).not.toBe("Keep my account");
-    expect(calls.filter(([f]) => f === "close_my_account" || f === "cancel_account_deletion")).toEqual([]);
-    expect(supabase.auth.signOut).not.toHaveBeenCalled();
-  });
-
-  it("Paul 29 Dec: the confirm-it's-you step on the pending screen also reads \"Go back\", never \"Keep my account\"; pressing it sends nothing", async () => {
-    server.A = requested();
-    const answer = rpc.getMockImplementation()!;
-    rpc.mockImplementation(async (fn: string, ...rest: unknown[]) => (fn === "close_my_account"
-      ? (await null, calls.push([fn, whoseToken() ?? "?"]), { data: null, error: { message: "reauth_required" } }) : answer(fn, ...rest)));
-    (supabase.auth.getUser as jest.Mock).mockImplementation(async () => ({ data: { user: { id: "A", email: "a@example.com", identities: [] } }, error: null }));
-    (supabase.auth as unknown as { signInWithOtp: jest.Mock }).signInWithOtp = jest.fn(async () => ({ data: {}, error: null }));
-    jest.spyOn(Alert, "alert").mockImplementation(((_t: string, _m: string, buttons?: Array<{ style?: string; onPress?: () => void }>) => {
-      buttons?.find((b) => b.style === "destructive")?.onPress?.();
-    }) as never);
-    await render(tree());
-    await fireEvent.press(await screen.findByTestId("delete-account-request"));
-    const back = await screen.findByText("Go back");
-    // the only "Keep my account" left is the gate's own button, the one that does cancel the deletion
-    expect(screen.queryAllByText("Keep my account")).toHaveLength(1);
-    const sent = calls.length;
-    await fireEvent.press(back);
-    expect(await screen.findByTestId("delete-account-request")).toBeTruthy();
-    expect(calls.slice(sent).filter(([f]) => f !== "my_account_deletion")).toEqual([]);
-    expect(server.A).toEqual(requested());                           // still scheduled
-  });
-
   it("Delete my account now… from the pending screen → close_my_account with its own token, then signed out", async () => {
     server.A = requested();
     jest.spyOn(Alert, "alert").mockImplementation(((_t: string, _m: string, buttons?: Array<{ style?: string; onPress?: () => void }>) => {

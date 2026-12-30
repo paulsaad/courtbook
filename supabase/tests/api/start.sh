@@ -38,10 +38,6 @@ SQL
 # 0175 (closed accounts): its gate is registered per database, which a template copy does not carry. Registered here as the
 # migration does it on Supabase, so every API suite runs with the gate live once the stage has it.
 # API_UNDO_0175=1: the same database with 0175 undone, to compare a journey with and without the gate.
-# Later stages are undone first, newest first (29 Dec: 0177 adds a client function that 0176, applied again, rightly refuses).
-if [ "${API_UNDO_0175:-}" = 1 ] && [ "$($PSQL -At -d $DB -c "select to_regprocedure('admin_sport_usage()') is not null")" = t ]; then
-  $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0177_down.sql >/dev/null 2>&1 || { echo "0177 undo failed"; exit 2; }
-fi
 [ "${API_UNDO_0175:-}" = 1 ] && { $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0175_down.sql >/dev/null 2>&1 || { echo "0175 undo failed"; exit 2; }; }
 if [ "${API_UNDO_0175:-}" != 1 ] && [ "$($PSQL -At -d $DB -c "select to_regprocedure('private.request_gate()') is not null")" = t ]; then
   $PSQL -q -d $DB -c "alter role authenticator in database $DB set pgrst.db_pre_request = 'private.request_gate'" >/dev/null; echo "API_GATE=on"

@@ -10,7 +10,7 @@
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { API_URL, API_DB, asAnon, asService, asUser, jwt } from "./lib.mjs";
-import { newAttempt as attemptOf, reserve, findByToken } from "../../../mobile/lib/reserve.ts";
+import { newAttempt, reserve, findByToken } from "../../../mobile/lib/reserve.ts";
 import { reserve as webReserve } from "../../../src/lib/reserve.ts";
 import { STAFF_BOOKING_COLUMNS, settlement, SETTLEMENT_TEXT } from "../../../src/lib/types.ts";
 import { paymentsByBooking } from "../../../src/lib/staffPayments.ts";
@@ -84,11 +84,6 @@ const staffDay = async (client, day = 4) => {                          // websit
 const agenda = async (client) => (await client.rpc("my_agenda")).data ?? [];
 const row = (id) => q("select b.status, b.source, b.price_usd::float as price, b.fee_usd::float as fee, b.start_at, b.end_at, b.court_id, p.status as payment from bookings b left join payments p on p.booking_id = b.id where b.id = $1", [id]).then((r) => r[0]);
 const asApp = (client) => { globalThis.__sb = client; };     // the phone's signed-in client for mobile/lib/*.ts
-/** 0130: the app books only with the quote the player accepted; read as the booking panel reads it (booking_quote). */
-const newAttempt = async (x) => {
-  const { data, error } = await globalThis.__sb.rpc("booking_quote", { p_court: x.courtId, p_start: x.start.toISOString(), p_end: x.end.toISOString() });
-  return attemptOf({ ...x, quote: error ? null : data });
-};
 
 const anon = asAnon(), p1 = asUser(P1), p2 = asUser(P2), staff = asUser(STAFF), otherStaff = asUser(OTHER_STAFF), service = asService();
 
@@ -109,7 +104,7 @@ section("2A player journey at a club that takes payment at its desk");
   rep("A5 the price and how to pay are shown: the club's price, paid at the desk", Number(price) > 0 && mode?.payment_mode === "at_desk", { price, mode });
 
   asApp(p1);
-  const attempt = await newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(T10), end: new Date(T11) });
+  const attempt = newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(T10), end: new Date(T11) });
   const r = await reserve(attempt);
   const b = r.kind === "reserved" ? await row(r.value.bookingId) : null;
   rep("A6 the player books (the app's own reserve()): confirmed at once", r.kind === "reserved" && r.value.confirmed && b?.status === "confirmed", r);
@@ -119,7 +114,7 @@ section("2A player journey at a club that takes payment at its desk");
   rep("A8 the club's calendar shows it, with the player's name, to be paid at the desk", !!sb && sb.player_name === "Rana" && settlement(sb) === "at_desk" && SETTLEMENT_TEXT[settlement(sb)].startsWith("take payment at the desk"), sd.error?.message ?? sb);
   rep("A9 availability updates everywhere: not offered in discovery, busy on the club page", !(await offered(anon, D1, COURT, iso(T10))) && busyAt(await occupancy(anon), COURT, iso(T10)));
   asApp(p2);
-  const r2 = await reserve(await newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(T10), end: new Date(T11) }));
+  const r2 = await reserve(newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(T10), end: new Date(T11) }));
   rep("A10 another player cannot book the same slot: a named refusal, nothing created", r2.kind === "refused" && /taken/i.test(r2.failure.message) && Number(await one("select count(*) from bookings where court_id = $1 and status in ('confirmed','pending')", [COURT])) === 1, r2);
   const ag = await agenda(p1);
   rep("A11 the player's bookings list shows it", ag.some((x) => x.id === r.value?.bookingId && x.status === "confirmed"));
@@ -127,7 +122,7 @@ section("2A player journey at a club that takes payment at its desk");
   rep("A12 the player cancels: cancelled in the database", !cx.error && (await row(r.value.bookingId)).status === "cancelled", cx.error?.message);
   rep("A13 the time is offered again, and the club page shows it free", await offered(anon, D1, COURT, iso(T10)) && !busyAt(await occupancy(anon), COURT, iso(T10)));
   rep("A14 the club's calendar no longer shows it", !(await staffDay(staff)).rows.some((x) => x.id === r.value.bookingId));
-  const again = await reserve(await newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(T10), end: new Date(T11) }));
+  const again = await reserve(newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(T10), end: new Date(T11) }));
   rep("A15 ...and the other player can now book it", again.kind === "reserved", again);
   await p2.rpc("cancel_booking", { p_booking: again.value?.bookingId });
 }
@@ -136,7 +131,7 @@ section("2A player journey at a club that takes payment at its desk");
 section("2B holds and payment states (in-app payment, simulated provider)");
 await q("update clubs set payment_mode = 'simulated' where id = $1", [CLUB]);
 const D2 = await DAY(5), H = async (hhmm) => at(5, hhmm);
-const hold = async (client, court, s, e) => { asApp(client); return reserve(await newAttempt({ mode: "simulated", clubId: CLUB, courtId: court, start: new Date(s), end: new Date(e) })); };
+const hold = async (client, court, s, e) => { asApp(client); return reserve(newAttempt({ mode: "simulated", clubId: CLUB, courtId: court, start: new Date(s), end: new Date(e) })); };
 const confirm = (paymentId, ref, total) => service.rpc("confirm_payment", { p_payment: paymentId, p_provider_ref: ref, p_total_usd: total });
 const pay = async (bookingId) => (await q("select id, total_usd from payments where booking_id = $1", [bookingId]))[0];
 const expire = (bookingId) => q("update bookings set hold_expires_at = now() - interval '1 minute' where id = $1", [bookingId]);
@@ -209,14 +204,14 @@ const moneyWithoutBooking = () => one(`select count(*)::int from payments p join
 
   // network: the hold reaches the database but the phone never gets the answer
   s = await H("08:00"); e = await H("09:00");
-  await fault({ match: "rpc/reserve_quoted", mode: "lose_response", count: 1 });
+  await fault({ match: "rpc/hold_slot", mode: "lose_response", count: 1 });
   const net = await hold(p1, COURT2, s, e);
   const n1 = Number(await one("select count(*) from bookings where player_id = $1 and court_id = $2 and start_at = $3", [P1, COURT2, s]));
   rep("B12 the answer is lost after the database committed: the app retries with the same token and gets the SAME booking (no duplicate)", net.kind === "reserved" && net.value.already === true && n1 === 1, { net, n1 });
-  await fault({ match: "rpc/reserve_quoted", mode: "lose_response", count: 3 });
+  await fault({ match: "rpc/hold_slot", mode: "lose_response", count: 3 });
   s = await H("21:00"); e = await H("22:00");
   asApp(p1);
-  const unk = await newAttempt({ mode: "simulated", clubId: CLUB, courtId: COURT, start: new Date(s), end: new Date(e) });
+  const unk = newAttempt({ mode: "simulated", clubId: CLUB, courtId: COURT, start: new Date(s), end: new Date(e) });
   const u = await reserve(unk);
   // the app's recovery read now carries the account it is for (mobile/lib/reserve.ts findByToken(token, auth), review of #197)
   const look = await findByToken(unk.token, { userId: P1, token: jwt({ sub: P1, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }], session_id: randomUUID() }) });
@@ -236,7 +231,7 @@ section("2B-fee court at the desk, CourtBook fee online (fee_online): grants, RL
   const admin = asUser(ADMIN);
   await q("update clubs set payment_mode = 'fee_online', service_fee_usd = 1, max_upcoming_bookings = 20 where id = $1", [CLUB]);
   const F = async (hhmm) => at(6, hhmm);
-  const feeHold = async (client, court, s, e) => { asApp(client); return reserve(await newAttempt({ mode: "fee_online", clubId: CLUB, courtId: court, start: new Date(s), end: new Date(e) })); };
+  const feeHold = async (client, court, s, e) => { asApp(client); return reserve(newAttempt({ mode: "fee_online", clubId: CLUB, courtId: court, start: new Date(s), end: new Date(e) })); };
   const payRow = async (bookingId) => (await q("select id, kind, amount_usd::float as amount, fee_usd::float as fee, total_usd::float as total, status from payments where booking_id = $1", [bookingId]))[0];
   let key = 0; const newKey = () => `a1fee000-0000-4000-8000-${String(++key).padStart(12, "0")}`;
 
@@ -295,7 +290,7 @@ section("2B-fee court at the desk, CourtBook fee online (fee_online): grants, RL
   const staffQueue = await staff.rpc("refunds_due");
   const adminQueue = await admin.rpc("fee_refunds_due");
   rep("BF9 club-caused cancellation: the fee is owed back; the club cannot mark it refunded and does not see it in its queue; the admin does",
-    !cc.error && /courtbook_fee_refund|forbidden/.test(staffMark.error?.message ?? "") && /forbidden/.test(staffDone.error?.message ?? "")
+    !cc.error && /courtbook_fee_refund/.test(staffMark.error?.message ?? "") && /forbidden/.test(staffDone.error?.message ?? "")
     && !(staffQueue.data ?? []).some((r) => r.payment_id === pr2.id) && (adminQueue.data ?? []).some((r) => r.charge_id === charge2),
     { cc: cc.error?.message, staffMark: staffMark.error?.message, staffDone: staffDone.error?.message });
   const done = await admin.rpc("complete_fee_refund", { p_charge: charge2, p_amount: 1, p_method: "provider_portal", p_reference: "WR-journey" });
@@ -352,7 +347,7 @@ const D3 = await DAY(6), S = (hhmm) => at(6, hhmm);
     rep(`C1 a ${label} booking is committed: confirmed, the club's price, NO CourtBook fee, no payment`, !r.error && b?.status === "confirmed" && b.source === "staff" && b.fee === 0 && b.payment === null && b.price > 0, r.error?.message ?? b);
     rep(`C2 ...player-facing availability changes at once (discovery and club page)`, !(await offered(anon, D3, COURT, iso(s))) && busyAt((await occupancy(anon, 6)), COURT, iso(s)));
     asApp(p1);
-    const tryIt = await reserve(await newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(s), end: e }));
+    const tryIt = await reserve(newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(s), end: e }));
     rep(`C3 ...and a player cannot reserve that time`, tryIt.kind === "refused", tryIt);
   }
   const w = made["walk-in"];
@@ -389,7 +384,7 @@ section("2D the same reservation seen from every surface");
   rep("D1 before: free in website/app discovery, on the club page, in the calendar", before.rows.some((r) => r.court_id === COURT && iso(r.start_at) === iso(s))
     && !busyAt((await occupancy(anon, 7)), COURT, iso(s)) && !(await staffDayFor(7)).some((x) => x.court_id === COURT && iso(x.start_at) === iso(s)));
   asApp(p2);
-  const r = await reserve(await newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(s), end: new Date(e) }));
+  const r = await reserve(newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(s), end: new Date(e) }));
   const views = {
     discovery_web: !(await offered(anon, D, COURT, iso(s))),
     discovery_app_signed_in: !(await offered(p1, D, COURT, iso(s))),
@@ -400,7 +395,7 @@ section("2D the same reservation seen from every surface");
   };
   rep("D2 after: every surface agrees it is taken (none shows it free while another shows it confirmed)", Object.values(views).every(Boolean), views);
   asApp(p1);
-  const stale = await reserve(await newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(s), end: new Date(e) }));
+  const stale = await reserve(newAttempt({ mode: "at_desk", clubId: CLUB, courtId: COURT, start: new Date(s), end: new Date(e) }));
   rep("D3 a player acting on the stale page (loaded before) is refused by the server, not double-booked", stale.kind === "refused" && Number(await one("select count(*) from bookings where court_id = $1 and start_at = $2 and status in ('confirmed','pending')", [COURT, s])) === 1, stale);
   rep("D4 a refresh shows it taken", !(await offered(anon, D, COURT, iso(s))));
   const occ = (await p2.from("occupancy").select("id, mine, court_id, start_at").eq("club_id", CLUB)).data ?? [];

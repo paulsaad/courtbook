@@ -104,14 +104,8 @@ describe("A7 Profile account buttons (Edit profile wraps to two lines in Arabic 
     // Sign out moved to Settings, also a shared Button
     const src = readFileSync(join(__dirname, "../app/(tabs)/profile.tsx"), "utf8");
     expect(src).toMatch(/<Button label=\{missing\.length \? "Add your details" : "Edit profile"\}/);
-    // 29 Dec (Paul): Sign out is back on Profile as a menu row (the shared MenuRow: label wraps, no fixed height)
-    const row = readFileSync(join(__dirname, "../components/SignOutRow.tsx"), "utf8");
-    expect(row).toMatch(/<MenuRow icon="signOut" label=\{busy \? "Signing out…" : "Sign out"\}/);
-    expect(src).toMatch(/<SignOutRow \/>/);
-    const menuRow = readFileSync(join(__dirname, "../components/MenuRow.tsx"), "utf8");
-    expect(menuRow).toMatch(/<Text variant="body" style=\{\[s\.label, \{ color: ink \}\]\}>\{label\}<\/Text>/);   // the label: no line limit
-    expect(menuRow).toMatch(/row: \{[^}]*minHeight:/);                                                            // grows, never a fixed height
-    expect(menuRow).not.toMatch(/row: \{[^}]*\bheight:/);
+    const settings = readFileSync(join(__dirname, "../app/settings.tsx"), "utf8");
+    expect(settings).toMatch(/<Button label=\{busy \? "Signing out…" : "Sign out"\}/);
     const button = readFileSync(join(__dirname, "../components/Button.tsx"), "utf8");
     expect(button).not.toMatch(/\bheight: \d/);
   });

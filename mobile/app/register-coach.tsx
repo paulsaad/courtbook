@@ -12,7 +12,7 @@ import { Card, SectionTitle } from "../components/desk/ui";
 import { Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
-import { useLessonSports } from "../lib/sports";
+import { useSports } from "../lib/sports";
 import { supabase } from "../lib/supabase";
 import { matchTowns } from "../lib/clubApplications";
 import {
@@ -21,7 +21,7 @@ import {
   type CoachApplication, type CoachFields, type CoachRow, type Offering,
 } from "../lib/coach/contract";
 import { color, space } from "../lib/theme";
-import { displaySportName as sportName } from "../lib/sportNames";
+import { sportName } from "../lib/days";
 
 /**
  * Become a coach (WS8, Main's s12 contract 0159): one screen. Before approval it is the application MatchSlot reviews
@@ -53,7 +53,7 @@ export default function RegisterCoach() {
 
 function Editor({ uid, start, coach }: { uid: string; start: CoachApplication | null; coach: CoachRow | null }) {
   const qc = useQueryClient();
-  const sports = useLessonSports();   // A12: only activities coaches can offer
+  const sports = useSports();
   const approved = !!coach?.independent && !coach.blocked;
   const [a, setA] = useState(start);
   // an application starts from the last one that can be resent, or from the coach's current profile (existing coaches)
@@ -173,7 +173,7 @@ function Editor({ uid, start, coach }: { uid: string; start: CoachApplication | 
 /** An approved coach's lesson types and qualifications, each saved on its own (0159 save_coach_offering / _qualification). */
 function CoachExtras({ coachId }: { coachId: string }) {
   const qc = useQueryClient();
-  const sports = useLessonSports();   // A12: only activities coaches can offer
+  const sports = useSports();
   const offers = useQuery({ queryKey: ["coach-offerings", coachId], queryFn: async () => { const r = await readOfferings(coachId); if (!r.ok) throw new Error(r.text); return r.value; } });
   const quals = useQuery({ queryKey: ["coach-quals", coachId], queryFn: async () => { const r = await readQualifications(coachId); if (!r.ok) throw new Error(r.text); return r.value; } });
   const [o, setO] = useState<{ kind: "individual" | "group"; sport: string; minutes: string; price: string; capacity: string }>({ kind: "individual", sport: "", minutes: "60", price: "", capacity: "4" });

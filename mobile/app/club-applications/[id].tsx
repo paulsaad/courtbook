@@ -7,7 +7,7 @@ import { Button } from "../../components/Button";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { useSession } from "../../lib/session";
-import { useCourtSports } from "../../lib/sports";
+import { useSports } from "../../lib/sports";
 import { ApplicationError, statusBody, METHOD_TEXT, MISSING_TEXT, RELATIONSHIP_TEXT, STATUS_TEXT, useApplicationMutations, useMyApplications, type ClubApplication } from "../../lib/clubApplications";
 import { color, font, MAX_FONT_SCALE, radius, space } from "../../lib/theme";
 
@@ -37,7 +37,7 @@ export default function ApplicationScreen() {
 }
 
 function Details({ userId, a }: { userId: string; a: ClubApplication }) {
-  const sports = useCourtSports();   // A13: only activities played on courts
+  const sports = useSports();
   const m = useApplicationMutations(userId);
   const [problem, setProblem] = useState<string | null>(null);
   const st = STATUS_TEXT[a.status];

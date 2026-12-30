@@ -159,12 +159,12 @@ describe("Profile: sports and levels (optional)", () => {
   });
 });
 
-describe("Profile: Sign out (F2, Paul 26 Nov; in Settings from 26 Dec; back on the main Profile page 29 Dec)", () => {
+describe("Settings: Sign out (F2, Paul 26 Nov; moved from Profile 26 Dec)", () => {
   it("ends this phone's session only: scope local, never the default (global)", async () => {
     const { supabase } = jest.requireMock("../lib/supabase") as { supabase: { auth: { signOut: jest.Mock } } };
     supabase.auth.signOut.mockClear();
-    await show(<Profile />);
-    await fireEvent.press(await screen.findByTestId("profile-signout"));
+    await showSettings();
+    await fireEvent.press(await screen.findByText("Sign out"));
     await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalledTimes(1));
     expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
   });

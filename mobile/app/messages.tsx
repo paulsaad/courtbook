@@ -12,7 +12,6 @@ import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
 import { useConversationList, type ConversationRow as ServerRow } from "../lib/conversations";
 import { useSportName } from "../lib/sportNames";
-import { isArabic } from "../lib/i18n";
 import { Button } from "../components/Button";
 import { gameWhen } from "../lib/gameFormat";
 import { usePullRefresh } from "../lib/pullRefresh";
@@ -31,7 +30,7 @@ export type Conversation = { id: string; title: string; when: string; club: stri
 export function conversation(r: ServerRow, now: Date = new Date(), sportName: (code: string) => string = (c) => c): Conversation {
   const w = gameWhen(r.start_at, r.end_at, r.timezone ?? "Asia/Beirut", now);
   return {
-    id: r.match_id, title: `${isArabic ? sportName(r.sport) : r.sport_name ?? sportName(r.sport)} game`   /* A11: in Arabic, the admin's Arabic name */, when: `${w.day} ${w.time}`, club: r.club_name ?? "",
+    id: r.match_id, title: `${r.sport_name ?? sportName(r.sport)} game`, when: `${w.day} ${w.time}`, club: r.club_name ?? "",
     unread: r.unread === true, past: new Date(r.end_at ?? r.start_at).getTime() < now.getTime(), cancelled: r.status === "cancelled",
   };
 }

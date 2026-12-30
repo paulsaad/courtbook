@@ -50,22 +50,6 @@ describe("website Delete my account (0086)", () => {
     expect(screen.getByRole("button", { name: "Keep my account" })).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/cancel the request|can cancel|until we process/i);
   });
-  // 29 Dec, Paul's deletion test: he pressed "Keep my account" in this window and the account stayed scheduled
-  it("while the 24 hours run, the only 'Keep my account' is the one that cancels: the window and its steps say 'Go back'", async () => {
-    state = { status: "requested", requested_at: "2026-12-29T13:50:00Z", closed: false };
-    render(<DeleteAccount />);
-    fireEvent.click(await screen.findByText("Delete my account now…"));
-    expect(screen.queryByText("Keep my account")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Go back" }));
-    expect(rpc.mock.calls.filter((c) => c[0] === "cancel_account_deletion")).toHaveLength(0);
-    expect(fetchMock).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Keep my account" }));   // back on the page: this one cancels
-    await waitFor(() => expect(rpc.mock.calls.filter((c) => c[0] === "cancel_account_deletion")).toHaveLength(1));
-    // every button that only closes a step uses the same rule, the code and relay steps included
-    const src = readFileSync("src/app/profile/DeleteAccount.tsx", "utf8");
-    expect(src.match(/<button[^\n]*>Keep my account<\/button>/g)).toHaveLength(1);
-    expect(src).toMatch(/onClick=\{keep\}[^\n]*>Keep my account</);
-  });
   it("Keep my account goes back and calls nothing", async () => {
     await openConfirm();
     fireEvent.click(screen.getByRole("button", { name: "Keep my account" }));

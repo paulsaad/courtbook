@@ -4,9 +4,10 @@
 /**
  * The exact stage each mode runs at: the last migration file recorded in staging_meta.applied.
  *   baseline: before draft 128 (staging today)
- *   after:    stage s18 complete (0175 deleted accounts read nothing, 0176 its hardening)
+ *   after:    draft 128 applied. PROVISIONAL name: the draft gets its number and file name at integration; this constant
+ *             is changed in that same commit. Until a migration file of this name exists, the 'after' mode refuses to run.
  */
-export const STAGES = { baseline: "0174_s17_internal_helper_grants.sql", after: "0176_s18_internal_helper_grants.sql" };
+export const STAGES = { baseline: "0174_s17_internal_helper_grants.sql", after: "0175_closed_account_reads.sql" };
 
 /** BASELINE=1 → baseline, unset or 0 → after; anything else is a mistake, never a guess. */
 export function modeOf(value) {

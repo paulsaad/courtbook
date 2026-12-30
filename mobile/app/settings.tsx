@@ -3,7 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { ltr } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
-import { signOutAllDevices } from "../lib/signOut";
+import { signOutAllDevices, signOutThisDevice } from "../lib/signOut";
 import { SIGN_OUT_ALL } from "@shared/signOutText";
 import { useSession } from "../lib/session";
 import { currentBuild } from "../lib/buildInfo";
@@ -25,16 +25,18 @@ import { MenuGroup, MenuRow } from "../components/MenuRow";
 import { color, font, radius, space, text, MAX_FONT_SCALE, elevation } from "../lib/theme";
 import { AlertText, PlainText as Text } from "../components/Text";
 import { STAGING_APP_NAME } from "../lib/brand";
+import { device } from "../lib/push/PushRoot";
+import { connectivity } from "../lib/connectivityLive";
 import { LEGAL_PAGES, openLegalPage } from "../lib/legal";
 import { ClubEntry } from "../components/desk/ClubEntry";
 
-// Sign out of this phone moved to the main Profile page (Paul, 29 Dec): components/SignOutRow.tsx
-export { OFFLINE_SIGN_OUT } from "../components/SignOutRow";
+/** O3 (plan §3.2): the one case where this phone cannot stop this account's notifications at once. */
+export const OFFLINE_SIGN_OUT = "You're offline. Notifications for this account may still reach this phone until it's back online. Sign out anyway?";
 
 /**
  * Profile → Settings (UX simplification, Paul 26 Dec). The account items that were stacked under Profile, moved here
- * unchanged: the sign-in address, language, Connect Apple (iPhone), blocked players, privacy policy and terms,
- * sign out of all devices (sign out of this phone is on the main Profile page since 29 Dec), Delete account (its own heading, never hidden behind another menu; the warnings stay on its
+ * unchanged: the sign-in address, language, Connect Apple (iPhone), blocked players, privacy policy and terms, sign out,
+ * sign out of all devices, Delete account (its own heading, never hidden behind another menu; the warnings stay on its
  * confirmation steps) and About this app (Paul reads it to say which code he tested). Test tools in test builds only.
  * Works signed out too: language, legal pages, About.
  */
@@ -53,6 +55,23 @@ export default function Settings() {
   const email = signedIn ? session.session.user.email ?? null : null;
   const safety = useSafety(signedIn);
 
+  async function signOutNow() {
+    setBusy(true);
+    // O2 (plan §3.2): this phone's notifications for the account end first (bounded), then the sign-in
+    await Promise.race([device.beforeSignOut(), new Promise((r) => setTimeout(r, 3_000))]);
+    await signOutThisDevice(supabase.auth);
+    setBusy(false);
+  }
+  function signOut() {
+    if (!connectivity.reachableNow()) {
+      Alert.alert("Sign out while offline?", OFFLINE_SIGN_OUT, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign out anyway", style: "destructive", onPress: () => void signOutNow() },
+      ]);
+      return;
+    }
+    void signOutNow();
+  }
   const [allProblem, setAllProblem] = useState<string | null>(null);
   // follow-up 27 Nov: the "this phone was signed out" message stays on the signed-out screen; a new sign-in clears it
   useEffect(() => {
@@ -89,6 +108,7 @@ export default function Settings() {
         <>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section} accessibilityRole="header">Account and privacy</Text>
           <View style={styles.card}>
+            <Button label={busy ? "Signing out…" : "Sign out"} variant="secondary" disabled={busy} onPress={signOut} testID="profile-signout" />
             <Button label={SIGN_OUT_ALL.button} variant="secondary" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
             {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
             {/* WS3 (Paul, 15 Dec): same component and rules (lib/appleLink.ts): iPhone only, hidden once Apple is connected */}

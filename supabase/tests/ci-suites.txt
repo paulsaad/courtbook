@@ -86,5 +86,3 @@ tools/gcloud_readonly.sh
 desk/walkin_requests.sh
 # §8 (7 Dec): the release sequence 0123-0130 with interruption and recovery at every boundary; workflows refuse unapproved numbers
 migrations/sequence.sh
-# 29 Dec: the staging action deletion_test (one throwaway account into the 24 hours and out) and the read-only s18_accounts
-ops/deletion_test.sh

@@ -1,6 +1,0 @@
--- 0177 sport capabilities, preflight: read only (Main, 29 Dec; prepared, never run). Every row must be OK.
-
-select '0176 is the last applied', coalesce((select max(name) from staging_meta.applied)::text, 'none'), case when coalesce(((select max(name) from staging_meta.applied) = '0176_s18_internal_helper_grants.sql'), false) then 'OK' else 'STOP' end
-union all select 'none of the four new sports exists yet', coalesce((select string_agg(code, ', ') from sports where code in ('personal_training', 'skiing', 'swimming', 'yoga'))::text, 'none'), case when coalesce((not exists (select 1 from sports where code in ('personal_training', 'skiing', 'swimming', 'yoga'))), false) then 'OK' else 'STOP' end
-union all select 'sports has none of the new columns', coalesce((select string_agg(attname, ', ') from pg_attribute where attrelid = 'public.sports'::regclass and attname in ('facility', 'has_lessons', 'has_games', 'has_levels', 'icon') and not attisdropped)::text, 'none'), case when coalesce((not exists (select 1 from pg_attribute where attrelid = 'public.sports'::regclass and attname in ('facility', 'has_lessons', 'has_games', 'has_levels', 'icon') and not attisdropped)), false) then 'OK' else 'STOP' end
-union all select 'sports switched on now', (select count(*)::text || ': ' || string_agg(code, ', ' order by code) from sports where active), 'OK';

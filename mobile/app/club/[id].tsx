@@ -32,7 +32,6 @@ import { useSession } from "../../lib/session";
 import { MESSAGES, useReservation, type Selection } from "../../lib/reservation";
 import { joinParts, timeRange, unit } from "../../lib/panelText";
 import { panelTerms } from "../../lib/bookingTerms";
-import { facilityOf } from "../../lib/sportNames";
 import { ONLINE_PAYMENT_UNAVAILABLE } from "../../lib/reserveButton";
 import { reserveButton } from "../../lib/reserveButton";
 import { useOnline } from "../../lib/online";
@@ -384,7 +383,6 @@ export default function Club() {
   const terms = shown ? panelTerms({
     price: shown.price, fee, feeClub, atDesk, cutoffHours: cutoff, start: shown.start, timezone: tz,
     holdMinutes: clubPay.data?.holdMinutes, now: Date.now(),
-    facility: facilityOf(summarySport ?? court?.sport ?? ""),
   }) : null;
   const zone = zoneNote(tz, deviceTimeZone(), Date.now());
 

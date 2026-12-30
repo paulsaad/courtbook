@@ -22,8 +22,7 @@ def check(label, ok):
 
 
 ROOT = "${{ github.workspace }}/.github/certs/supabase-ca.crt"
-SOURCE_STEPS = ["Dump roles and schema (Supabase CLI)", "Dump the data and read the source's checks from one snapshot (read only)",
-                "Counts and fingerprints on the source (read only)"]
+SOURCE_STEPS = ["Dump roles, schema and data (Supabase CLI)", "Counts and fingerprints on the source (read only)"]
 PRECHECK = "Restore precheck (every table and column the data dump writes exists locally)"
 LOCAL_STEPS = ["Start a throwaway local Supabase (Postgres 17)", PRECHECK, "Restore the dump into it (Supabase's restore steps)",
                "Compare the restored copy with the source"]
@@ -37,7 +36,7 @@ for n in LOCAL_STEPS:
     env = BY[n].get("env") or {}
     check(f"{n}: no TLS override (local throwaway database)", "PGSSLMODE" not in env and "PGSSLROOTCERT" not in env)
 check("no job-level TLS setting (it would also hit the local restore)", not any(k.startswith("PGSSL") for k in (W["jobs"]["backup"].get("env") or {})))
-reach = [s.get("name") for s in STEPS if re.search(r'supabase db dump|psql "\$DB_URL"|backup-snapshot-dump\.sh', str(s.get("run", "")))]
+reach = [s.get("name") for s in STEPS if re.search(r'supabase db dump|psql "\$DB_URL"', str(s.get("run", "")))]
 check("every step that reaches the source (dump or psql on DB_URL) has the TLS settings", reach == SOURCE_STEPS)
 check("the target check (backup-target.py) and the CA check run before the first dump",
       "backup-target.py" in str(BY["Which database (refuses a mismatch)"]["run"])
@@ -45,10 +44,7 @@ check("the target check (backup-target.py) and the CA check run before the first
 check("the CA check uses the pinned file and fingerprint (no override)",
       BY["Reviewed Supabase CA certificate (the source's server is verified against it)"].get("run") == "bash .github/scripts/live-ca-check.sh"
       and not BY["Reviewed Supabase CA certificate (the source's server is verified against it)"].get("env"))
-check("the counts step stops unless psql reports an SSL connection", "not encrypted and verified" in str(BY[SOURCE_STEPS[2]]["run"]))
-check("the snapshot step requires TLS before it reads anything (REQUIRE_TLS=1, checked in backup-snapshot-dump.sh)",
-      (BY[SOURCE_STEPS[1]].get("env") or {}).get("REQUIRE_TLS") == "1"
-      and "not encrypted and verified" in open(".github/scripts/backup-snapshot-dump.sh").read())
+check("the counts step stops unless psql reports an SSL connection", "not encrypted and verified" in str(BY[SOURCE_STEPS[1]]["run"]))
 check("the old ref-only check is gone", "sed -nE 's#^postgres(ql)?://postgres" not in str(BY["Which database (refuses a mismatch)"]["run"]))
 check("the live backup still runs only by hand on main", "[ \"$GITHUB_EVENT_NAME\" = workflow_dispatch ] && [ \"$GITHUB_REF_NAME\" = main ]"
       in str(BY["Which database (refuses a mismatch)"]["run"]))
@@ -149,11 +145,11 @@ check("the local Storage is pinned to the version whose ledger matches the hoste
       'echo "v1.112.1" > supabase/.temp/storage-version' in str(BY[LOCAL_STEPS[0]]["run"])
       and str(BY[LOCAL_STEPS[0]]["run"]).index("storage-version") < str(BY[LOCAL_STEPS[0]]["run"]).index("supabase start"))
 check("the source's ledger sizes are recorded too (rows of auth.schema_migrations and storage.migrations)",
-      "storage.migrations rows|" in str(BY[SOURCE_STEPS[2]]["run"]) and "auth.schema_migrations rows|" in str(BY[SOURCE_STEPS[2]]["run"]))
+      "storage.migrations rows|" in str(BY[SOURCE_STEPS[1]]["run"]) and "auth.schema_migrations rows|" in str(BY[SOURCE_STEPS[1]]["run"]))
 check("the local Auth is pinned to the hosted version before the local start",
       'echo "v2.199.0" > supabase/.temp/gotrue-version' in start
       and start.index("gotrue-version") < start.index("supabase start") and start.index("supabase init") < start.index("gotrue-version"))
-counts = str(BY[SOURCE_STEPS[2]]["run"])
+counts = str(BY[SOURCE_STEPS[1]]["run"])
 check("the source versions are read in the counts step (verified TLS, read only) and never fail the backup",
       "/tmp/source-versions.txt" in counts and "default_transaction_read_only=on" in counts.split("ver()")[1].split("\n")[0]
       and "|| echo unreadable" in counts)

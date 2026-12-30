@@ -49,7 +49,7 @@ describe("the same choices on the website as in the app", () => {
   });
 
   it("the coach's sport choices leave out 'Other' too", () => {
-    expect(readFileSync("src/app/coach/page.tsx", "utf8")).toMatch(/lessonSports\(ref\.sports\)\.filter\(\(s: \{ code: string \}\) => s\.code !== "other"\)/);   // M11: coaching activities only
+    expect(readFileSync("src/app/coach/page.tsx", "utf8")).toMatch(/ref\.sports\.filter\(\(s: \{ code: string \}\) => s\.code !== "other"\)/);
   });
 
   it("the levels page lists every active sport but 'Other', each with a guide", () => {

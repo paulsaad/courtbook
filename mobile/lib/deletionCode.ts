@@ -203,9 +203,6 @@ export function deletionCodeOn(flag: string | undefined = process.env.EXPO_PUBLI
 
 /** = src/lib/deletion/copy.ts (Main dev/117 5bad5d77; for Paul's approval, D4). */
 export const RELAY_TEXT = "Your account uses Apple's Hide My Email address, so a sign-in code may not reach you. You can try a code, or ask us to delete your account after 24 hours instead.";
-/** Main and Paul, 30 Dec: on the pending-deletion screen the 24-hour request is already running, so the relay step offers
- *  only the code (and Go back); it never offers a second 24-hour request. */
-export const RELAY_TEXT_PENDING = "Your account uses Apple's Hide My Email address, so a sign-in code may not reach you. You can try requesting a code to delete your account now. Otherwise, your account remains scheduled for deletion after the 24-hour waiting period. To cancel the scheduled deletion, go back and select Keep my account before deletion begins.";
 export const GRACE_BUTTON = "Delete my account after 24 hours…";
 /**
  * Paul, 26 Dec (Main's dev/117 0ece1718, word for word): before the 24-hour request is sent, say that the account is
