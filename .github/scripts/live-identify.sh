@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Which stage is this database's STRUCTURE at? READ ONLY. Compares every function, column, policy, constraint, trigger,
-# index and client right with the inventories built from the repository's own files (supabase/live/production_inventory).
+# Which stage is this database's STRUCTURE at? READ ONLY. Compares the DEFINITION of every object, not only its name (what
+# exactly: supabase/live/production_inventory.sql), with inventories built from the repository's own files. "0077-live" is
+# 0077 as production is recorded: two trigger functions without a right for signed-in users (production_0077_live.sql).
 #   live-identify.sh <db>            prints "STRUCTURE exact: NNNN", or the nearest one and every difference
 #   live-identify.sh <db> <NNNN>     the same, and fails unless it is exactly NNNN
 set -uo pipefail
@@ -12,6 +13,6 @@ best=""; bestn=999999
 for f in "$D"/*.txt; do n=$(LC_ALL=C diff "$f" "$now" | grep -c '^[<>]'); [ "$n" -lt "$bestn" ] && { bestn=$n; best=$f; }; done
 s=$(basename "$best" .txt)
 if [ "$bestn" = 0 ]; then echo "STRUCTURE exact: $s ($(wc -l < "$now") objects compared)"
-else echo "STRUCTURE not exact: nearest $s, $bestn differing lines ('<' only in the files, '>' only in this database):"; LC_ALL=C diff "$best" "$now" | grep '^[<>]' | head -60; fi
+else echo "STRUCTURE not exact: nearest $s, $bestn differing lines ('<' only in the files, '>' only in this database):"; LC_ALL=C diff "$best" "$now" | grep '^[<>]' | cut -c1-700 | head -60; fi
 [ -z "$want" ] && exit 0
-[ "$bestn" = 0 ] && [ "$s" = "$want" ] || { echo "::error::the structure is not exactly $want"; exit 1; }
+[ "$bestn" = 0 ] && [ "${s%%-*}" = "$want" ] || { echo "::error::the structure is not exactly $want"; exit 1; }

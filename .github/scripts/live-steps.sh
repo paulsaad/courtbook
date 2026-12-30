@@ -9,6 +9,7 @@
 #       unit|<id>|set|<file>|<preflight> <mode> or -|<postcheck> <mode>|-
 #
 # Why this order and not the numbers (rehearsed from 0077 and from 0093, 29 Dec):
+#   production is first made exactly the repository's 0077 (line ends, two rights): later files compare it (rehearsed 30 Dec).
 #   0105-0110 and 0114 (payment tables, inert) come after 0112: their preflight requires it, and 0115 onwards needs them.
 #   photo uploads are paused before 0111, which lands as schema only (uploads are a separate, later authorization).
 #   0126 needs the NEW website serving (0125 gives it its functions, 0126 closes the old reads): it starts group F.
@@ -20,7 +21,7 @@ GROUPS_="A-0078-0093 B-0099-0104 C-0111-0112 D-0105-0114 E-0115-0125 F-0126-0135
 L=supabase/live
 members() {   # unit ids in order; "x-y" is one unit of several files; "set:" is a setting
   case "$1" in
-    A-0078-0093) echo "launch1 0085 rc 0093" ;;
+    A-0078-0093) echo "set:exact-0077 launch1 0085 rc 0093" ;;
     B-0099-0104) echo "0099 0100 0101 0102 0103 0104" ;;
     C-0111-0112) echo "set:photos-paused 0111 0112" ;;
     D-0105-0114) echo "0105 0106 0107 0108 0109 0110 0114" ;;
@@ -53,6 +54,7 @@ check_of() {   # <unit> preflight|postcheck
     0103) echo "$L/privileges_0103_$2.sql all" ;;
     0105|0106|0107|0108|0109|0110|0114) echo "$(one "$L/l080_$1_$2.sql") status" ;;
     0136) echo "$L/c090_0136_$2.sql status" ;;
+    set:exact-0077) [ "$2" = preflight ] && echo - || echo "$L/production_exact_0077_check.sql status" ;;
     set:photos-paused) [ "$2" = preflight ] && echo - || echo "$L/production_photos_paused_check.sql status" ;;
     set:legacy-closed) echo "$L/b080_switch_$2.sql status" ;;
     *) local c; c=$(one "$L/*_$1_$2.sql") || return 1; echo "$c status" ;;
@@ -65,6 +67,7 @@ plan() {
     pre=$(check_of "$u" preflight) || return 1; post=$(check_of "$u" postcheck) || return 1
     for f in "${pre%% *}" "${post%% *}"; do [ "$f" = - ] || [ -f "$f" ] || { echo "::error::check file $f is missing" >&2; return 1; }; done
     case "$u" in
+      set:exact-0077) echo "unit|$u|set|supabase/recovery/production_exact_0077.sql|$pre|$post|-" ;;
       set:photos-paused) echo "unit|$u|set|supabase/recovery/0111_pause_photo_uploads.sql|$pre|$post|-" ;;
       set:legacy-closed) echo "unit|$u|set|supabase/recovery/b080_legacy_switch_close.sql|$pre|$post|-" ;;
       *) files=""; for n in $(nums_of "$u"); do f=$(file_of "$n") || return 1; files="$files,$f"; done

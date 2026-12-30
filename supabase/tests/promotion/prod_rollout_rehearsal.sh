@@ -15,14 +15,17 @@ ok() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
 [ "$(psql ${SUPABASE_LOCAL:+"$DB"} ${SUPABASE_LOCAL:-"-dpostgres"} -X -At -c 'select current_user' 2>/dev/null | tail -1)" = postgres ] || [ "${SUPABASE_LOCAL:-}" = 1 ] || { echo "run it as the role postgres"; exit 2; }
 if [ "${SUPABASE_LOCAL:-}" = 1 ]; then [ "$(Q -c "select count(*) from pg_tables where schemaname = 'public'")" = 0 ] || { echo "the stack is not empty"; exit 2; }
 else psql -X -q -d postgres -c "drop database if exists $DBN with (force)" -c "create database $DBN" >/dev/null 2>&1 || exit 2
-  Q -f supabase/tests/supabase_shim.sql >/dev/null 2>&1; Q -c "alter table auth.users add column if not exists last_sign_in_at timestamptz, add column if not exists banned_until timestamptz" -c "create publication supabase_realtime" >/dev/null 2>&1
-  # Supabase's API role, which a fresh PostgreSQL lacks (0124 and 0175 look for it)
-  Q -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname = 'authenticator') then create role authenticator noinherit login; end if; grant anon, authenticated, service_role to authenticator; end \$\$" >/dev/null 2>&1; fi
+  Q -f supabase/tests/supabase_shim.sql >/dev/null 2>&1; Q -c "alter table auth.users add column if not exists last_sign_in_at timestamptz, add column if not exists banned_until timestamptz" >/dev/null 2>&1
+  # the API role, the live channel's publication, and without the stand-in's own example policy and bucket
+  Q -f supabase/tests/promotion/production_shape.sql >/dev/null 2>&1; fi
 last=$(ls supabase/migrations | sed -n 's/^\([0-9]\{4\}\)_.*/\1/p' | sort | tail -1)
 for f in supabase/migrations/*.sql; do n=$(basename "$f"); [ "$((10#${n:0:4}))" -le "$BASE" ] || continue
-  Q -1 -f "$f" >/dev/null 2>"$W/e" || { echo "base $n: $(head -2 "$W/e")"; exit 1; }
+  # production's 0001-0077 were pasted from Windows: every function there has CR-LF line ends (14 Nov record)
+  if [ "$BASE" = 77 ]; then sed 's/$/\r/' "$f" > "$W/f.sql"; else cat "$f" > "$W/f.sql"; fi
+  Q -1 -f "$W/f.sql" >/dev/null 2>"$W/e" || { echo "base $n: $(head -2 "$W/e")"; exit 1; }
   if [ "${n:0:4}" = 0077 ]; then Q -f supabase/seed.sql >/dev/null 2>&1; psql "$DB" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/promotion/prod_rollout_data.sql >/dev/null 2>"$W/e" || { echo "data: $(head -3 "$W/e")"; exit 1; }; fi
 done
+[ "$BASE" = 77 ] && { Q -f supabase/tests/promotion/production_0077_live.sql; [ "$(Q -c "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prosrc like E'%\r%'")" -gt 90 ]; ok "the base has production's Windows line ends and its two recorded rights differences" $?; }
 echo "production-like database at $BASE: $(Q -c "select (select count(*) from bookings) || ' bookings (' || (select count(*) from bookings where start_at > now() and status = 'confirmed') || ' to come), ' || (select count(*) from profiles) || ' people, ' || (select count(*) from matches) || ' games, ' || (select count(*) from match_messages) || ' chat messages'")"
 
 # a digest per column of every table, over its rows in key order
@@ -37,7 +40,7 @@ echo "--- stops where it must"
 first=$([ "$BASE" = 77 ] && echo A-0078-0093 || echo B-0099-0104)
 out=$(bash $S/live-apply.sh "$DB" $first 2>&1); [ $? != 0 ] && grep -q "no list of applied files" <<<"$out"; ok "no apply before production has its own list" $?
 Q -c "create schema staging_meta; create table staging_meta.applied (name text)"; out=$(bash $S/live-ledger.sh "$DB" 2>&1); [ $? != 0 ] && grep -q "staging marker" <<<"$out"; ok "a database with the staging marker is refused" $?; Q -c "drop schema staging_meta cascade" 2>/dev/null
-Q -c "create function public.drifted() returns int language sql as 'select 1'"; out=$(bash $S/live-ledger.sh "$DB" 2>&1); [ $? != 0 ] && grep -q "> function drifted()" <<<"$out" && [ "$(Q -c "select to_regnamespace('release_meta') is null")" = t ]; ok "a structure that differs from the files is refused, the difference is named, nothing is written" $?; Q -c "drop function public.drifted()"
+Q -c "create function public.drifted() returns int language sql as 'select 1'"; out=$(bash $S/live-ledger.sh "$DB" 2>&1); [ $? != 0 ] && grep -q "> function public drifted()" <<<"$out" && [ "$(Q -c "select to_regnamespace('release_meta') is null")" = t ]; ok "a structure that differs from the files is refused, the difference is named, nothing is written" $?; Q -c "drop function public.drifted()"
 bash $S/live-ledger.sh "$DB" | tail -1; [ "$(Q -c "select count(*) from release_meta.applied")" = "$(ls supabase/migrations | awk -v b=$BASE '{ if (substr($0,1,4)+0 <= b) n++ } END { print n }')" ]; ok "production's own list starts at $BASE" $?
 out=$(bash $S/live-ledger.sh "$DB" 2>&1); [ $? != 0 ]; ok "the list can be started only once" $?
 out=$(bash $S/live-apply.sh "$DB" E-0115-0125 2>&1); [ $? != 0 ] && grep -q "earlier group is not complete" <<<"$out"; ok "a later group is refused before the earlier ones" $?
@@ -81,7 +84,10 @@ for g in $(bash $S/live-steps.sh --list); do
 done
 echo "all groups: $(( $(date +%s) - t0 )) s here, failures and restarts included"
 out=$(apply "$W/co" J-0175-0178 2>&1); [ $? = 0 ] && grep -q "already complete" <<<"$out"; ok "running the last group again changes nothing and checks it" $?
-bash $S/live-identify.sh "$DB" "$last"; ok "the structure is exactly the repository's $last" $?
+out=$(bash $S/live-identify.sh "$DB" "$last" 2>&1); rc=$?; echo "$out"
+# a plain PostgreSQL has no pg_cron: exactly the two scheduled jobs may be missing HERE; on Supabase's stack nothing may
+if [ $rc != 0 ] && [ "${SUPABASE_LOCAL:-}" != 1 ]; then [ "$(grep -c '^[<>]' <<<"$out")" = 2 ] && [ "$(grep -c '^< scheduled job matchslot-' <<<"$out")" = 2 ]; rc=$?; fi
+ok "the structure is exactly the repository's $last, definition by definition" $rc
 if [ -f $S/production-attest.sh ]; then bash $S/production-attest.sh "$DB" "$W/att.json"; ok "the production attestation can be read" $?; fi
 
 echo "--- the data"
