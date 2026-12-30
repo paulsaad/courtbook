@@ -17,7 +17,7 @@ db() { $PSQL -X -At -q -d $T -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 [ "${CONTROL:-}" = manager_publish ] && mutate_fn $T 'club_set_published(uuid,boolean,text)' 'or club_rank(p_club) < 3 then' 'or club_rank(p_club) < 2 then'
 [ "${CONTROL:-}" = silent_hours ] && mutate_fn $T 'club_set_hours(uuid,jsonb,jsonb,boolean,integer)' 'if n <> coalesce(p_ack_bookings, 0) then' 'if false then'
 mutation_required
-as() { $PSQL -X -At -q -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
+as() { $PSQL -X -At -q -v VERBOSITY=terse -d $T -c "set role authenticated" -c "select set_config('request.jwt.claim.sub', '$1', false)" -c "$2" 2>&1 \
        | sed -n '2,$p' | sed 's/^ERROR: *//' | grep -vE '^(DETAIL|CONTEXT|HINT|LINE [0-9]+:|PL/pgSQL|SQL statement)|^[[:space:]]*\^' | tail -1; }
 anon() { $PSQL -X -At -q -d $T -c "set role anon" -c "$1" 2>&1 | tail -1; }
 pass=0; fail=0
@@ -91,7 +91,12 @@ ok "L6 published (players see it), hidden only with a reason (players don't), re
 # ---- WS4: an existing booking keeps its contract while the club changes its rules
 D3=$(db "select (current_date + 3)::text")
 t() { db "select to_char((('$D3'::date + time '$1') at time zone 'Asia/Beirut'), 'YYYY-MM-DD\"T\"HH24:MI:SSOF')"; }
-book() { as "$1" "select booking_id from book_at_desk('$COURT', '$2'::timestamptz, '$2'::timestamptz + interval '$3', gen_random_uuid())"; }
+# the route the apps use where the old one is closed (production after the rollout); the old one elsewhere. Same assertions.
+if [ "$(db "select count(*) from app_settings where key = 'legacy_booking' and value = 'refused'")" = 1 ]; then
+  book() { as "$1" "select coalesce(j->>'booking_id', j::text) from (select to_jsonb(r) j from reserve_quoted('$COURT', '$2'::timestamptz, '$2'::timestamptz + interval '$3', gen_random_uuid(), booking_quote('$COURT', '$2'::timestamptz, '$2'::timestamptz + interval '$3')) r) x"; }
+else
+  book() { as "$1" "select booking_id from book_at_desk('$COURT', '$2'::timestamptz, '$2'::timestamptz + interval '$3', gen_random_uuid())"; }
+fi
 B=$(book "$PL" "$(t 10:00)" "60 minutes")
 SNAP() { db "select start_at || '|' || end_at || '|' || price_usd || '|' || cancel_cutoff_hours || '|' || status from bookings where id = '$B'"; }
 S0=$(SNAP)

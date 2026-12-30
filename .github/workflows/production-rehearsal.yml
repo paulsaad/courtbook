@@ -5,7 +5,7 @@ name: Production rollout rehearsal
 on:
   push:
     branches: ["prep/**"]
-    paths: ["supabase/**", ".github/scripts/live-*", ".github/scripts/production-*", ".github/scripts/run-check.sh", ".github/workflows/production-rehearsal.yml"]
+    paths: ["supabase/**", "docs/ops/reviewer/**", "docs/ops/switches/**", ".github/scripts/live-*", ".github/scripts/production-*", ".github/scripts/run-check.sh", ".github/workflows/production-rehearsal.yml"]
   pull_request:
     paths: ["supabase/migrations/**", "supabase/live/**", ".github/scripts/live-*", ".github/scripts/production-*", ".github/workflows/production-rehearsal.yml"]
   workflow_dispatch:
@@ -27,6 +27,11 @@ jobs:
         run: sudo -u postgres bash supabase/tests/promotion/identity_controls.sh && sudo -u postgres bash supabase/tests/promotion/exact_0077_cases.sh
       - name: Rollout from 0077 and from 0093
         run: for b in 77 93; do sudo -u postgres env BASE=$b bash supabase/tests/promotion/prod_rollout_rehearsal.sh || exit 1; done
+      - name: After the rollout, a first real club, the reviewers' club, and the push and photo switches
+        run: |
+          sudo -u postgres env SRC=prod_rollout_77 bash supabase/tests/club090/new_club_lifecycle.sh
+          sudo -u postgres env SRC=prod_rollout_77 bash supabase/tests/promotion/reviewer_club.sh
+          sudo -u postgres env SRC=prod_rollout_77 bash supabase/tests/promotion/switches.sh
   supabase-stack:
     runs-on: ubuntu-24.04
     timeout-minutes: 40

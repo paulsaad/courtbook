@@ -1,7 +1,7 @@
 name: Hosted restore rehearsal
 # Self-test (push, or mode selftest): a throwaway Supabase on the runner is filled, dumped, emptied, restored and compared. No
 # hosted project, no secret. Mode hosted: restores the named STAGING backup (test data) into a new, empty, throwaway project.
-# Only by hand, only after Paul's approval of the environment restore-rehearsal, never production or staging.
+# Only by hand, only after Paul's approval (environment staging-backup, which already holds the backup's passphrase), never production or staging.
 on:
   push:
     branches: ["prep/**"]
@@ -56,7 +56,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'hosted'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    environment: restore-rehearsal
+    environment: staging-backup
     steps:
       - uses: actions/checkout@v4
       - name: The target is the named throwaway project and nothing else

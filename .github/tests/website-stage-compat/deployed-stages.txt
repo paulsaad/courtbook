@@ -3,4 +3,5 @@
 staging=0176
 staging_attested_run_id=52657384944
 staging_applied_sha256=7bc4f39d360f39f3eaa56bedbba7084d2ea90aa21d6d5ee0773a6450bd8829b6
-live=0093
+# production: identified by definition on 30 Dec (two recorded rights differences, Windows line ends; live-rollout.md)
+live=0077

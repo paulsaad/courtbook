@@ -26,6 +26,10 @@ ALLOWED["STAGING_DB_URL"].add("BACKUP")          # db-backup: staging-backup (it
 for name in ("LIVE_DB_URL", "BACKUP_PASSPHRASE"):
     ALLOWED[name] = {"BACKUP"}
 ALLOWED["STAGING_BACKUP_PASSPHRASE"] = {"BACKUP"}  # db-backup: a kept staging backup (staging-backup environment, 4 Dec)
+# hosted-restore-rehearsal.yml (30 Dec): the same environment staging-backup, by its plain name, in that one manual job; the
+# throwaway project's address is stored nowhere else. Held to that file below.
+ALLOWED["STAGING_BACKUP_PASSPHRASE"].add("staging-backup"); ALLOWED["RESTORE_TARGET_DB_URL"] = {"staging-backup"}
+RESTORE_FILE, RESTORE_IF = "hosted-restore-rehearsal.yml", "github.event_name == 'workflow_dispatch' && inputs.mode == 'hosted'"
 ALLOWED["LIVE_DB_URL"].add("live-db")             # live-db.yml: the live rollout (main only, Paul approves)
 for name in ("CRON_SECRET", "CRON_SECRET_STAGING", "VERCEL_BYPASS_STAGING", "DELETION_RETRY_URL_STAGING"):
     ALLOWED[name] = {"staging-deletion-retry"}
@@ -161,6 +165,8 @@ for path in sorted(WF.glob("*.yml")):
                     err(name, jname, f"reads {secret} in a hand-chosen environment (only {DBCHECK_FILE} may, and only STAGING_DB_URL)")
             elif env not in ALLOWED[secret]:
                 err(name, jname, f"reads {secret} in environment {env!r}; allowed: {sorted(ALLOWED[secret])}")
+        if env == "staging-backup" and (name != RESTORE_FILE or jname != "hosted" or job.get("if") != RESTORE_IF):
+            err(name, jname, f"environment staging-backup by its plain name: only {RESTORE_FILE}'s hosted job, started by hand")
         if env == DBCHECK_EXPR and name == DBCHECK_FILE:
             inputs = ((doc.get("on", doc.get(True)) or {}).get("workflow_dispatch") or {}).get("inputs") or {}
             opts = set((inputs.get("environment") or {}).get("options") or [])
