@@ -40,9 +40,11 @@ Before launch: the uptime check moves from the old address to `https://matchslot
 |---|---|---|
 | Supabase's own (Pro) | daily, by itself | 7 days |
 | Our verified one, `db-backup.yml`, source live | launch day: three. Then **every Monday**, and before every production migration | encrypted, two places of Paul's; the GitHub copy is deleted after both are checked |
+| **Club photos** (files; no database backup holds them) | **Club photos backup**: before the first real club is published, then every Monday, and after a club changes its photos | as above |
 | Restore rehearsal | before launch, then every three months | the time it took |
 Our backup starts by hand, because it needs the production address for that session and Paul's approval: an unattended one would
-need that address stored permanently. Photos aren't in either backup: Supabase's restore brings back their list, not the files.
+need that address stored permanently. Players' profile photos are stored in the database and are in every backup. Club photos are files: after a restore they are still there unless
+somebody replaced them since; a lost one is uploaded again from the copy, by the club or under its exact name.
 At most one day can be lost with daily backups. Restoring to any minute costs about $100 a month more; not needed for one club.
 
 ## 5. Support

@@ -200,6 +200,7 @@ jobs:
         if: inputs.action == 'apply' && inputs.group == 'F-0126-0135'
         env:
           WEB: ${{ inputs.website }}
+          BYPASS: ${{ secrets.VERCEL_BYPASS_LIVE }}   # the production site is behind Vercel's login until it opens (LAUNCH-DAY, evening before)
           SWITCH_SHA: f8b599507571fecb487250cbe6239bd1db2e0c04   # M1 stage S (6 Dec): the reviewed commit that moved every staff and admin page to the 0125 functions
         run: node .github/scripts/m1-served-website.mjs
 

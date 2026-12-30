@@ -36,6 +36,8 @@ for name in ("CRON_SECRET", "CRON_SECRET_STAGING", "VERCEL_BYPASS_STAGING", "DEL
 # The staging website's automation bypass also opens the deployed site for staging-db's deployed_accept (2 Dec): it
 # passes Vercel's login wall for the staging address only; it is no database or API credential.
 ALLOWED["VERCEL_BYPASS_STAGING"] = {"staging-deletion-retry", "staging-db"}
+# production's automation bypass (30 Dec): passes Vercel's login wall during the launch, nothing else; deleted when the site opens
+ALLOWED["VERCEL_BYPASS_LIVE"] = {"live-db"}
 for name in ("AUTH_MONITOR_HEALTHCHECKS", "AUTH_MONITOR_LOGS_TOKEN", "AUTH_MONITOR_SENTRY_CRONS"):
     ALLOWED[name] = {"auth-monitor"}
 PUBLIC = {"STAGING_SUPABASE_URL", "STAGING_ANON_KEY", "SENTRY_DSN", "GITHUB_TOKEN"}  # stay repository-level
@@ -137,6 +139,8 @@ for path in sorted(WF.glob("*.yml")):
     if "secrets." in yaml.safe_dump(doc.get("env", {})):
         err(name, "-", "workflow-level env reads a secret (every job would get it)")
     jobs = doc.get("jobs", {})
+    if name == "club-media-backup.yml" and trig != {"workflow_dispatch"}:
+        err(name, "-", "manual only")
     if name == CREDCHECK_FILE:
         check_credcheck(name, doc, jobs, trig)
     for jname, job in jobs.items():

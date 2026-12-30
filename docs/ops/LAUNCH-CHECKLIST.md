@@ -7,7 +7,7 @@ Values are entered by Paul in each service. None goes into chat, code or logs.
 - Launch commit = int after the staging builds, plus `prep/150-launch-final` and Aux's freeze commit: int with the 12 sports, app 1.0.0, the final legal text, the production tooling and `main`'s own
   six commits. `main` only moves forward to it, `[no-deploy]`: nothing is built.
 - Step 5: the commit that sets the legal texts' date to that day (`LEGAL_UPDATED`, `src/lib/legal.ts`), without `[no-deploy]`, builds the Vercel project `courtbook`. Address: courtbook-three.vercel.app.
-- Check it: GitHub workflow **Launch site check**, the old address; after the domain move again, matchslot.app. No approval, no secret.
+- Check it: GitHub workflow **Launch site check**: `locked`, `inside`, and after the domain move `open` (LAUNCH-DAY A2, B10, B19).
 - `main`'s website of November must never be promoted again once group F is applied.
 
 ## 2. Vercel, project `courtbook`, environment Production
@@ -60,7 +60,8 @@ matchslot.app and www are on the Vercel project `matchslot-legal` today.
 1. `matchslot-legal` → Settings → Domains: remove matchslot.app and www.matchslot.app.
 2. `courtbook` → Settings → Domains: add both; www redirects to matchslot.app. Both projects are in the same team, so no DNS record is expected to change. If Vercel asks for one, stop and report.
 3. SITE_URL, CANONICAL_ORIGIN, OLD_HOSTS; redeploy the same commit; Site URL in Supabase.
-4. Workflow **Launch site check**, matchslot.app.
+4. Deployment Protection: scope back to Standard Protection (All Deployments would put Vercel's login in front of matchslot.app). Supabase: new sign-ups on.
+5. Workflow **Launch site check**, mode `open`, matchslot.app.
 Back: the same two clicks the other way. `matchslot-legal` is kept, untouched, for at least a month.
 The domain is unreachable or shows an error for a minute or two between 1 and 2.
 

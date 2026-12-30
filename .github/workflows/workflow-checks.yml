@@ -28,6 +28,8 @@ jobs:
         run: bash .github/tests/secret-guard-cases.sh
       - name: Live database workflow (steps, order, read-only checks, backup proof)
         run: python3 .github/tests/live-db-steps.py
+      - name: A locked production site is recognised, an open one too
+        run: bash .github/tests/launch-site-locked.sh
       - name: Live database workflow TLS (real handshakes with a throwaway local server and test CAs)
         run: bash .github/tests/live-db-tls.sh
       - name: Database backup source connection (exact target, verified TLS on the source steps only)
