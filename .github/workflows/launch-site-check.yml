@@ -1,0 +1,22 @@
+name: Launch site check (read only)
+# The website from outside (launch steps B10 and B19): reads public pages and refused requests, creates nothing. No secret, no
+# environment, no approval. Only the two addresses below can be asked.
+on:
+  workflow_dispatch:
+    inputs:
+      web: { description: "The website", type: choice, options: ["https://courtbook-three.vercel.app", "https://matchslot.app"], default: "https://courtbook-three.vercel.app" }
+      commit: { description: "The full commit it must serve", type: string, default: "" }
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env: { WEB: "${{ inputs.web }}", COMMIT: "${{ inputs.commit }}", PUBLIC: "${{ inputs.web == 'https://matchslot.app' && '1' || '0' }}" }
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be the full 40 characters"; exit 1; }
+          node .github/scripts/launch-site-check.mjs

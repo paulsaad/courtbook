@@ -39,8 +39,8 @@ a statement runs at most 5 min; both leave nothing behind.
 8. More than 6 hours have passed, or the second backup fails: stop at the end of the current group. Every group end is a stable state while the public site shows only the legal pages.
 
 ## Going back
-Nothing is undone automatically. Before anybody uses production: restore the first backup (a separate GO; see
-HOSTED-RESTORE-REHEARSAL.md). After the first real booking: correct forward only.
+Nothing is undone automatically. Before anybody uses production: Supabase's own daily backup of the night before, restored in
+place from its dashboard (a separate GO; `LAUNCH-DAY.md`, "Going back"). After the first real booking: correct forward only.
 After F the website from before the launch must not be promoted again: it cannot read bookings.
 
 ## Rehearsal

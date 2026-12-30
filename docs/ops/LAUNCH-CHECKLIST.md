@@ -4,10 +4,10 @@ Order and timing: the launch plan. Database: `docs/ops/live-rollout.md`. Order: 
 Values are entered by Paul in each service. None goes into chat, code or logs.
 
 ## 1. The release
-- Launch commit = `prep/146-launch`: int with the 12 sports, app 1.0.0, the final legal text, the production tooling and `main`'s own
+- Launch commit = int after the staging builds, plus `prep/150-launch-final` and Aux's freeze commit: int with the 12 sports, app 1.0.0, the final legal text, the production tooling and `main`'s own
   six commits. `main` only moves forward to it, `[no-deploy]`: nothing is built.
-- Step 5: an empty commit on `main` without `[no-deploy]` builds the Vercel project `courtbook`. Address: courtbook-three.vercel.app.
-- Check it: `launch-site-check.mjs` with `PUBLIC=0`. After the domain move: again with `PUBLIC=1`.
+- Step 5: the commit that sets the legal texts' date to that day (`LEGAL_UPDATED`, `src/lib/legal.ts`), without `[no-deploy]`, builds the Vercel project `courtbook`. Address: courtbook-three.vercel.app.
+- Check it: GitHub workflow **Launch site check**, the old address; after the domain move again, matchslot.app. No approval, no secret.
 - `main`'s website of November must never be promoted again once group F is applied.
 
 ## 2. Vercel, project `courtbook`, environment Production
@@ -40,12 +40,13 @@ deployment. (The GitHub workflow `deletion-retry` is staging's.) Check after an 
 ## 3. Supabase, production project
 | Setting | Value | When |
 |---|---|---|
-| Plan | Pro | before launch day (Paul's purchase GO) |
+| Plan | Pro | **at least one night before launch day**: its first daily backup must be visible, it is the way back (`LAUNCH-DAY.md`) |
 | Enforce SSL | on | before launch day |
-| SMTP | Resend, sender `no-reply@matchslot.app`, its own production key | before launch day; one real code received |
+| SMTP | Resend: host `smtp.resend.com`, port 465, user `resend`; sender **`noreply@mail.matchslot.app`** (the domain verified in Resend and registered with Apple is `mail.matchslot.app`, as on staging; another sender is refused), name `MatchSlot`; its own sending-only production key | before launch day; one real code received |
+| Rate limit, e-mails per hour | 30. Resend's free plan stops at 100 a day for staging and production together (record of 26 Dec): enough for launch day, not for a public opening | before launch day |
 | E-mail templates | the MatchSlot ones, as on staging | same |
 | Google provider | on; in Google Cloud the production client allows `https://lgujfbwunokobjxlvpuf.supabase.co/auth/v1/callback`; consent screen published, privacy and terms links on matchslot.app | before launch day |
-| Apple provider | on; client IDs include `app.matchslot.mobile` (keep `app.courtbook.mobile` until the old app is gone) | before launch day |
+| Apple provider (the app only: the website has no Apple button) | on; client IDs include `app.matchslot.mobile` (keep `app.courtbook.mobile` until the old app is gone) | before launch day |
 | Manual identity linking | on ("Connect Apple") | before launch day |
 | Return addresses: add | `https://matchslot.app/auth/callback*`, `matchslot://auth-callback` | before step 5 |
 | Return addresses: keep until the launch is accepted | `https://courtbook-three.vercel.app/auth/callback*` | removed after step 10 |
@@ -59,7 +60,7 @@ matchslot.app and www are on the Vercel project `matchslot-legal` today.
 1. `matchslot-legal` → Settings → Domains: remove matchslot.app and www.matchslot.app.
 2. `courtbook` → Settings → Domains: add both; www redirects to matchslot.app. Both projects are in the same team, so no DNS record is expected to change. If Vercel asks for one, stop and report.
 3. SITE_URL, CANONICAL_ORIGIN, OLD_HOSTS; redeploy the same commit; Site URL in Supabase.
-4. `launch-site-check.mjs`, `PUBLIC=1`.
+4. Workflow **Launch site check**, matchslot.app.
 Back: the same two clicks the other way. `matchslot-legal` is kept, untouched, for at least a month.
 The domain is unreachable or shows an error for a minute or two between 1 and 2.
 
@@ -69,7 +70,7 @@ The domain is unreachable or shows an error for a minute or two between 1 and 2.
 | Supabase | recorded as Free (22 Nov); not re-checked | **Pro: $25 a month** for the organization, with one project's compute included; each further project about $10. Both projects in one organization: about **$35**. Leave the spend cap on. Needed for: daily backups, no pausing after inactivity, support |
 | Vercel | Pro, period 2 Dec to 2 Jan. A trial lasts 14 days, so this looks like a paid month | nothing, if it renews. Needed: the free plan is for non-commercial use and can't run the deletion worker every 15 minutes |
 | GitHub, Sentry | free | nothing |
-| Resend | not readable by Main | the plan's daily limit against expected sign-ups |
+| Resend | free: 100 e-mails a day, 3,000 a month, shared by staging and production (record of 26 Dec) | nothing for launch day. **Pro before the apps are public** (about $20 a month): the 101st sign-in code of a day would not be sent |
 | Expo | paid builds as before | two staging and two production builds |
 | Apple, Google | developer accounts | nothing |
 Links: https://supabase.com/dashboard/org/_/billing · https://vercel.com/paul-bc50/~/settings/billing

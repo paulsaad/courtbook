@@ -1,16 +1,17 @@
 name: Hosted restore rehearsal
 # Self-test (push, or mode selftest): a throwaway Supabase on the runner is filled, dumped, emptied, restored and compared. No
-# hosted project, no secret. Mode hosted: restores the named STAGING backup (test data) into a new, empty, throwaway project.
+# hosted project, no secret. Mode hosted: restores the named backup, staging's or production's, into a new, empty, throwaway project.
 # Only by hand, only after Paul's approval (environment staging-backup, which already holds the backup's passphrase), never production or staging.
 on:
   push:
     branches: ["prep/**"]
-    paths: [".github/scripts/hosted-restore.sh", ".github/scripts/backup-snapshot-dump.sh", ".github/workflows/hosted-restore-rehearsal.yml"]
+    paths: [".github/scripts/hosted-restore.sh", ".github/scripts/db-snapshot.sql", "supabase/tests/promotion/production_0077*", ".github/scripts/backup-snapshot-dump.sh", ".github/workflows/hosted-restore-rehearsal.yml"]
   workflow_dispatch:
     inputs:
       mode: { description: "selftest, or hosted (needs Paul's approval)", type: choice, options: [selftest, hosted], default: selftest }
       target_ref: { description: "hosted: the throwaway project's ref", type: string, default: "" }
-      backup_run: { description: "hosted: the run id of the verified staging backup", type: string, default: "" }
+      source: { description: "hosted: whose verified backup (live: production's own, holds the three accounts' data; delete the project afterwards)", type: choice, options: [staging, live], default: staging }
+      backup_run: { description: "hosted: the run id of that verified backup", type: string, default: "" }
       backup_sha256: { description: "hosted: the sha256 on that run's Kept line", type: string, default: "" }
 permissions:
   contents: read
@@ -20,6 +21,9 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.mode == 'selftest'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    # 0178 = the finished launch database; 0077 = production as recorded on 30 Dec (Windows line ends in 131 functions, two rights)
+    strategy: { fail-fast: false, matrix: { stage: ["0077", "0178"] } }
+    env: { STAGE: "${{ matrix.stage }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
@@ -34,8 +38,13 @@ jobs:
       - name: Fill it, dump it as the backup does, empty it, restore and compare; then the refusals
         run: |
           export PATH=/usr/lib/postgresql/17/bin:$PATH U="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
-          for f in supabase/migrations/*.sql; do psql "$U" -X -q -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>/tmp/e || { echo "$f"; head -3 /tmp/e; exit 1; }
-            case $f in *0077_*) psql "$U" -X -q -f supabase/seed.sql >/dev/null 2>&1; psql "$U" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/promotion/prod_rollout_data.sql >/dev/null 2>/tmp/e || { head -3 /tmp/e; exit 1; };; esac; done
+          for f in supabase/migrations/*.sql; do n=${f##*/}; run=$f
+            # as production's 0001-0077 were entered: from Windows (prod_rollout_rehearsal.sh does the same)
+            if [ "$STAGE" = 0077 ]; then sed 's/$/\r/' "$f" > /tmp/crlf.sql; run=/tmp/crlf.sql; fi
+            psql "$U" -X -q -v ON_ERROR_STOP=1 -1 -f "$run" >/dev/null 2>/tmp/e || { echo "$f"; head -3 /tmp/e; exit 1; }
+            if [ "${n:0:4}" = 0077 ]; then psql "$U" -X -q -f supabase/seed.sql >/dev/null 2>&1; psql "$U" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/promotion/prod_rollout_data.sql >/dev/null 2>/tmp/e || { head -3 /tmp/e; exit 1; }; [ "$STAGE" != 0077 ] || break; fi; done
+          if [ "$STAGE" = 0077 ]; then for f in production_0077_live production_0077_line_ends; do psql "$U" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/promotion/$f.sql >/dev/null || exit 1; done
+            t=$(psql "$U" -XAtc "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and position(chr(13) in prosrc) > 0"); echo "functions with Windows line ends: $t"; [ "$t" = 131 ] || exit 1; fi
           psql "$U" -XAtc "select 'filled: ' || (select count(*) from bookings) || ' bookings, ' || (select count(*) from auth.users) || ' accounts'"
           mkdir -p /tmp/backup; (cd /tmp/backup; supabase db dump --db-url "$U" -f roles.sql --role-only >/dev/null 2>&1; supabase db dump --db-url "$U" -f schema.sql --keep-comments >/dev/null 2>&1)
           bash .github/scripts/backup-snapshot-dump.sh "$U" /tmp/backup /tmp "$PWD" live; cp /tmp/source.txt /tmp/backup/counts.txt
@@ -56,22 +65,24 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'hosted'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    environment: staging-backup
+    # the environment that already holds that backup's passphrase; live-backup admits main only
+    environment: ${{ inputs.source == 'live' && 'live-backup' || 'staging-backup' }}
     steps:
       - uses: actions/checkout@v4
       - name: The target is the named throwaway project and nothing else
-        env: { URL: "${{ secrets.RESTORE_TARGET_DB_URL }}", REF: "${{ inputs.target_ref }}" }
+        env: { URL: "${{ secrets.RESTORE_TARGET_DB_URL }}", REF: "${{ inputs.target_ref }}", SOURCE: "${{ inputs.source }}" }
         run: |
+          [ "$SOURCE" != live ] || [ "$GITHUB_REF_NAME" = main ] || { echo "::error::production's backup is restored only from main. Nothing done."; exit 1; }
           [[ "$REF" =~ ^[a-z]{20}$ ]] || { echo "::error::target_ref is not a project ref. Nothing done."; exit 1; }
           case "$REF" in lgujfbwunokobjxlvpuf|pwznauyioqykdwodwpvx) echo "::error::that is production or staging. Nothing done."; exit 1;; esac
           [[ "$URL" =~ ^postgresql://postgres\.$REF:[^@/]+@aws-[0-9]-eu-central-1\.pooler\.supabase\.com:5432/postgres$ ]] || { echo "::error::RESTORE_TARGET_DB_URL is not the Session pooler address of $REF. Nothing done."; exit 1; }
       - run: bash .github/scripts/live-ca-check.sh
-      - name: The verified staging backup, exactly the named file
-        env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.backup_run }}", SHA: "${{ inputs.backup_sha256 }}", PASS: "${{ secrets.STAGING_BACKUP_PASSPHRASE }}" }
+      - name: The verified backup, exactly the named file
+        env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.backup_run }}", SHA: "${{ inputs.backup_sha256 }}", SOURCE: "${{ inputs.source }}", PASS: "${{ inputs.source == 'live' && secrets.BACKUP_PASSPHRASE || secrets.STAGING_BACKUP_PASSPHRASE }}" }
         run: |
-          [[ "$RUN" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{64}$ && ${#PASS} -ge 32 ]] || { echo "::error::backup_run, backup_sha256 or the passphrase is missing. Nothing done."; exit 1; }
+          [[ "$RUN" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{64}$ && -n "$PASS" && "$SOURCE" =~ ^(staging|live)$ ]] || { echo "::error::backup_run, backup_sha256 or the passphrase is missing. Nothing done."; exit 1; }
           [ "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$RUN --jq '.path + " " + .conclusion')" = ".github/workflows/db-backup.yml success" ] || { echo "::error::that run is not a successful backup. Nothing done."; exit 1; }
-          mkdir -p /tmp/dl && gh run download "$RUN" -D /tmp/dl; f=$(find /tmp/dl -name 'courtbook-staging-*.tar.gpg'); [ "$(wc -l <<<"$f")" = 1 ] && [ -s "$f" ] || { echo "::error::not exactly one staging backup in that run. Nothing done."; exit 1; }
+          mkdir -p /tmp/dl && gh run download "$RUN" -D /tmp/dl; f=$(find /tmp/dl -name "courtbook-$SOURCE-*.tar.gpg"); [ "$(wc -l <<<"$f")" = 1 ] && [ -s "$f" ] || { echo "::error::not exactly one $SOURCE backup in that run. Nothing done."; exit 1; }
           echo "$SHA  $f" | sha256sum -c - >/dev/null || { echo "::error::the file is not the one named. Nothing done."; exit 1; }
           printf '%s' "$PASS" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 -d "$f" | tar -C /tmp -x; ls /tmp/backup
       - name: Restore and compare
