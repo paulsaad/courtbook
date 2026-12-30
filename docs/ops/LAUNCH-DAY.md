@@ -29,8 +29,8 @@ The November website is open to anybody who knows courtbook-three.vercel.app, an
 | E3 | Workflow **Launch site check**, mode `locked`: nine addresses, all refused to an outsider. And by eye: a private browser window shows Vercel's login | Main | one opens: no launch |
 | E4 | Nobody uses the three existing accounts until B19 | Paul | |
 
-Open to outsiders after E1–E3: only what Supabase shows a signed-out visitor, read only. In November's state that is the demo clubs' public pages;
-from group B on, nothing but occupied times without names. No outsider can sign in, register or write.
+Open to outsiders after E1–E3: only what Supabase shows a signed-out visitor, read only. In November's state that is the demo clubs' public data;
+from group B on, general lists (sports, towns) and occupied times without names. No outsider can sign in, register or write.
 
 **The snapshot to go back to, by its time, never "the newest":** in Database → Backups, the daily backup whose time is **after E3 and before
 B3**. Supabase doesn't publish the hour. Write its time down at B1. None in between: wait for it; the launch doesn't start.
@@ -61,7 +61,7 @@ matchslot.app shows the legal pages the whole time. The production website is lo
 | B17 | Live backup 3 | 25 | **R3: the finished launch database** |
 | B18 | Check by hand: sign in by code and by Google, the Admin page opens for Paul, no club is visible to a visitor, Arabic, delete-account page | 20 | |
 | B19 | Opening: domain to the new website (LAUNCH-CHECKLIST §4), Deployment Protection scope back to **Standard Protection**, new sign-ups **on**, bypass secret deleted in Vercel and GitHub; workflow **Launch site check**, mode `open`, matchslot.app | 25 | two clicks back |
-| B20 | `LIVE_DB_URL` removed from both environments; `worker_check` active | 5 | |
+| B20 | `LIVE_DB_URL` removed from both environments; `worker_check` active, at least 20 minutes after B19 (the lock can keep the schedule out) | 5 | |
 
 One approval per group: ten, plus the read-only ones. A group never starts by itself.
 

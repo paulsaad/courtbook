@@ -52,8 +52,13 @@ check("exactly two jobs: live-guard and live", set(JOBS) == {"live-guard", "live
 check("live-guard names no environment", "environment" not in JOBS["live-guard"])
 check("live waits for live-guard and runs in environment live-db",
       JOBS["live"].get("needs") == "live-guard" and JOBS["live"].get("environment") == "live-db")
-check("live reads only LIVE_DB_URL; the guard only checks its presence",
-      set(re.findall(r"secrets\.([A-Z0-9_]+)", yaml.safe_dump(JOBS["live"]))) == {"LIVE_DB_URL"}
+_byp = [s for s in JOBS["live"]["steps"] if "VERCEL_BYPASS_LIVE" in yaml.safe_dump(s)]
+check("the website lock's bypass reaches exactly one step: group F's website check, as BYPASS, next to no database address",
+      len(_byp) == 1 and _byp[0].get("name") == "The website serving traffic is the new one (apply F only)"
+      and _byp[0]["env"].get("BYPASS") == "${{ secrets.VERCEL_BYPASS_LIVE }}" and "LIVE_DB_URL" not in yaml.safe_dump(_byp[0])
+      and "VERCEL_BYPASS_LIVE" not in yaml.safe_dump(JOBS["live"].get("env", {})))
+check("live reads only LIVE_DB_URL and that bypass; the guard only checks its presence",
+      set(re.findall(r"secrets\.([A-Z0-9_]+)", yaml.safe_dump(JOBS["live"]))) == {"LIVE_DB_URL", "VERCEL_BYPASS_LIVE"}
       and re.findall(r"secrets\.([A-Z0-9_]+)(\s*!=\s*'')?", yaml.safe_dump(JOBS["live-guard"])) == [("LIVE_DB_URL", " != ''")])
 check("the live job may only read the repository (contents: read)", JOBS["live"].get("permissions") == {"contents": "read"})
 
