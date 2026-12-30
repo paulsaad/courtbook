@@ -8,6 +8,10 @@ P -d postgres -c "drop database if exists $B with (force)" -c "create database $
 for f in supabase/tests/supabase_shim.sql supabase/tests/promotion/production_shape.sql supabase/migrations/00[0-6]*.sql supabase/migrations/007[0-7]*.sql; do P -d $B -1 -f "$f" >/dev/null 2>&1 || { echo "$f"; exit 2; }; done
 bash .github/scripts/live-identify.sh "$(url $B)" 0077 && echo "ok   the unchanged copy is exactly 0077" || exit 1
 [ -n "${OLD:-}" ] && P -At -d $B -f "$OLD" > /tmp/identity_old.txt
+# the query Paul runs says the same, sent as one message in a read-only session
+q=$(cat docs/ops/production-stage-check.sql); P -d $B -c "revoke execute on function price_rules_no_overlap(), sync_match_with_booking() from authenticated" >/dev/null
+PGOPTIONS='-c default_transaction_read_only=on' psql -X -q -At -d $B -c "$q" 2>&1 | grep -q '^exactly 0077, with the two recorded rights differences|1022|0|yes|none|' && echo "ok   production-stage-check.sql recognises production's 0077" || { echo "FAIL production-stage-check.sql"; bad=1; }
+P -d $B -c "grant execute on function price_rules_no_overlap(), sync_match_with_booking() to authenticated" >/dev/null
 while IFS='~' read -r name sql <&3; do
   [ -n "$name" ] || continue; n=$((n + 1))
   P -d postgres -c "drop database if exists $C with (force)" -c "create database $C template $B" >/dev/null 2>&1

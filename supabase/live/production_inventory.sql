@@ -13,7 +13,7 @@ pusher as (select oid from pg_roles where rolname = 'push_sender' and exists (se
 clients as (select oid, rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role') or oid in (select oid from pusher)),
 rel as (select c.*, n.nspname from pg_class c join ns n on n.oid = c.relnamespace where not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')),
 fn as (select p.*, n.nspname from pg_proc p join ns n on n.oid = p.pronamespace where not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e'))
-select regexp_replace(x, '[\n\r]+ *', ' ', 'g') from (
+select regexp_replace(x, '[\n\r]+ *', ' ', 'g') as x from (
   select 'function ' || nspname || ' ' || oid::regprocedure::text || ' ' || case when prokind in ('a', 'w') then prokind::text || ' ' || prosrc
          else left(encode(sha256(convert_to(regexp_replace(pg_get_functiondef(oid), '[ \t\r]+(\n|$)', '\1', 'g'), 'UTF8')), 'hex'), 32) || case when prosecdef then ' definer' else '' end end x from fn
   union all select 'function right ' || f.nspname || ' ' || f.oid::regprocedure::text || ' ' || string_agg(r.rolname, ',' order by r.rolname) from fn f join clients r on has_function_privilege(r.oid, f.oid, 'execute') group by f.nspname, f.oid
@@ -60,5 +60,5 @@ select regexp_replace(x, '[\n\r]+ *', ' ', 'g') from (
   union all select 'schema ' || nspname from pg_namespace where nspname !~ '^(pg_|_)' and nspname not in ('information_schema', 'public', 'auth', 'storage', 'realtime', 'extensions', 'graphql', 'graphql_public', 'vault', 'pgbouncer', 'net', 'cron', 'supabase_functions', 'supabase_migrations', 'pgsodium', 'pgsodium_masks', 'release_meta')
   union all select 'bucket ' || v from unnest(xpath('//v/text()', query_to_xml('select id || '' public='' || coalesce(public::text, ''-'') || '' limit='' || coalesce(file_size_limit::text, ''-'') || '' types='' || coalesce(array_to_string(allowed_mime_types, '',''), ''-'') as v from storage.buckets', false, false, '')) ) q(v0), lateral (select v0::text v) z
   union all select 'scheduled job ' || v0::text from unnest(xpath('//v/text()', query_to_xml(case when to_regclass('cron.job') is null then 'select 1 as n where false' else 'select jobname || '' '' || schedule || '' active='' || active || '' '' || command as v from cron.job' end, false, false, ''))) q(v0)
-) s order by replace(x, E'\n', ' ') collate "C";
+) s order by replace(s.x, E'\n', ' ') collate "C";
 rollback;

@@ -4,7 +4,7 @@ live-identify.sh uses. --check compares instead of writing."""
 import hashlib, pathlib, sys
 R = pathlib.Path(__file__).resolve().parents[3]
 s = (R / "supabase/live/production_inventory.sql").read_text()
-a, b = s.index("with ns as ("), s.index(' order by replace(x')
+a, b = s.index("with ns as ("), s.index(' order by replace(s.x')
 head, tail = s[a:b].split("select regexp_replace(x, ", 1)
 md5 = lambda n: hashlib.md5((R / f"supabase/live/production_inventory/{n}.txt").read_bytes()).hexdigest()
 raw = (R / "supabase/recovery/production_exact_0077.sql").read_text().split("<> '")[1].split("'")[0]

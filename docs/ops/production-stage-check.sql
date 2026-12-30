@@ -8,7 +8,7 @@ pusher as (select oid from pg_roles where rolname = 'push_sender' and exists (se
 clients as (select oid, rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role') or oid in (select oid from pusher)),
 rel as (select c.*, n.nspname from pg_class c join ns n on n.oid = c.relnamespace where not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')),
 fn as (select p.*, n.nspname from pg_proc p join ns n on n.oid = p.pronamespace where not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')),
-inventory as (select regexp_replace(x, '[\n\r]+ *', ' ', 'g') from (
+inventory as (select regexp_replace(x, '[\n\r]+ *', ' ', 'g') as x from (
   select 'function ' || nspname || ' ' || oid::regprocedure::text || ' ' || case when prokind in ('a', 'w') then prokind::text || ' ' || prosrc
          else left(encode(sha256(convert_to(regexp_replace(pg_get_functiondef(oid), '[ \t\r]+(\n|$)', '\1', 'g'), 'UTF8')), 'hex'), 32) || case when prosecdef then ' definer' else '' end end x from fn
   union all select 'function right ' || f.nspname || ' ' || f.oid::regprocedure::text || ' ' || string_agg(r.rolname, ',' order by r.rolname) from fn f join clients r on has_function_privilege(r.oid, f.oid, 'execute') group by f.nspname, f.oid
