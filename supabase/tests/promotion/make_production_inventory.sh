@@ -22,7 +22,9 @@ for f in supabase/migrations/*.sql; do
     printf '%s\n' 'scheduled job matchslot-push-send * * * * * active=true select public.push_send_tick()' 'scheduled job matchslot-lesson-requests-expire */10 * * * * active=true select public.expire_lesson_requests()' >> "$N"; LC_ALL=C sort -o "$N" "$N"
   fi
   put "$n" "$1"
-  if [ "$n" = 0077 ]; then   # production as it is recorded since 14 November: two trigger functions without a right nobody needs
+  if [ "$n" = 0077 ]; then
+    python3 supabase/tests/promotion/make_exact_0077.py -d $D $([ "$1" = --check ] && echo --check) || bad=1
+    # production as it is recorded since 14 November: two trigger functions without a right nobody needs
     psql -X -q -d $D -v ON_ERROR_STOP=1 -f supabase/tests/promotion/production_0077_live.sql || exit 1
     psql -X -q -At -d $D -v ON_ERROR_STOP=1 -f supabase/live/production_inventory.sql > "$N" || exit 1; put 0077-live "$1"
     psql -X -q -d $D -v ON_ERROR_STOP=1 -c "grant execute on function price_rules_no_overlap(), sync_match_with_booking() to authenticated" || exit 1

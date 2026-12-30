@@ -24,7 +24,7 @@ jobs:
       - name: The inventories production is compared with are the repository's
         run: sudo -u postgres bash supabase/tests/promotion/make_production_inventory.sh --check && python3 supabase/tests/promotion/make_stage_check.py --check
       - name: A changed definition under an unchanged name is noticed (32 changes)
-        run: sudo -u postgres bash supabase/tests/promotion/identity_controls.sh
+        run: sudo -u postgres bash supabase/tests/promotion/identity_controls.sh && sudo -u postgres bash supabase/tests/promotion/exact_0077_cases.sh
       - name: Rollout from 0077 and from 0093
         run: for b in 77 93; do sudo -u postgres env BASE=$b bash supabase/tests/promotion/prod_rollout_rehearsal.sh || exit 1; done
   supabase-stack:

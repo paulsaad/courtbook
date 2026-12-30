@@ -7,7 +7,7 @@ s = (R / "supabase/live/production_inventory.sql").read_text()
 a, b = s.index("with ns as ("), s.index(' order by replace(s.x')
 head, tail = s[a:b].split("select regexp_replace(x, ", 1)
 md5 = lambda n: hashlib.md5((R / f"supabase/live/production_inventory/{n}.txt").read_bytes()).hexdigest()
-raw = (R / "supabase/recovery/production_exact_0077.sql").read_text().split("<> '")[1].split("'")[0]
+raw = (R / "supabase/recovery/production_exact_0077.sql").read_text().rsplit("<> '", 1)[1].split("'")[0]
 known = "\n".join(f"         when '{md5(n)}' then '{t}'" for n, t in (("0077", "exactly 0077"), ("0077-live", "exactly 0077, with the two recorded rights differences"), ("0093", "exactly 0093")))
 out = f"""-- MatchSlot: what exactly is PRODUCTION? (version 2, 30 Dec: compares the definitions, not only the names)
 -- Supabase -> the LIVE project (its address contains lgujfbwunokobjxlvpuf) -> SQL Editor -> new query -> paste ALL -> Run
