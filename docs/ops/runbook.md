@@ -1,6 +1,6 @@
-# CourtBook — incident runbook (website)
+# MatchSlot — incident runbook
 
-W2a, 22 Nov 2026. For Paul. Short on purpose: what to do when something breaks, in order. No secrets in this file.
+W2a, 22 Nov 2026; addresses, plan and switches brought up to date 30 Dec for the launch. For Paul. Short on purpose: what to do when something breaks, in order. No secrets in this file.
 
 ## 0. What watches the site
 
@@ -32,7 +32,7 @@ Open the alert's link in Sentry. Check the **environment** is `production`, then
 
 Quick checks (read-only, from your phone):
 
-1. Open `https://courtbook-three.vercel.app/api/health` — `{"ok":true}` means the site and the database answer.
+1. Open `https://matchslot.app/api/health` — `{"ok":true}` means the site and the database answer.
 2. Open the home page, Play and a club page.
 3. Status pages: Vercel (`vercel-status.com`) and Supabase (`status.supabase.com`). If either reports an outage,
    the fix is theirs: tell the club (step 3) and watch.
@@ -43,14 +43,14 @@ Quick checks (read-only, from your phone):
   media, payment, page) and `code` say where and which database error.
 - **Did it start with a release?** Compare the first-seen time with the last production deployment in Vercel
   (Deployments). If yes, rollback is the fastest fix (step 4).
-- **Vercel runtime logs** (Project → Logs): kept only a short time on Hobby — look early.
+- **Vercel runtime logs** (Project → Logs): kept a short time: look early.
 - **Reproduce on staging**, never by writing to live data.
 
 ## 3. Tell people
 
 For anything critical, tell the pilot club straight away (WhatsApp is fine):
 
-> CourtBook is having a problem with *bookings / sign-in* since *time*. We are fixing it. Until then please take
+> MatchSlot is having a problem with *bookings / sign-in* since *time*. We are fixing it. Until then please take
 > bookings by phone. We will tell you when it is back.
 
 When fixed: a one-line "back to normal" message. No technical detail is needed.
@@ -66,6 +66,10 @@ When fixed: a one-line "back to normal" message. No technical detail is needed.
 | Personal data in Sentry | delete the event or issue in Sentry; fix the filter in `src/lib/monitoring.ts` with a test; note it. |
 | Sentry itself too noisy | mute the alert rule in Sentry, or remove `NEXT_PUBLIC_SENTRY_DSN` in Vercel and redeploy: the site runs the same without monitoring. |
 | Supabase or Vercel outage | nothing to change; wait, keep the club informed. |
+
+**Stops that work at once** (Supabase → LIVE project → SQL Editor): `docs/ops/switches/push-STOP.sql`, `docs/ops/switches/photos-STOP.sql`.
+One club: its page → Hide from players, with a reason; its bookings stay.
+**Never** roll the website back to a version from before the launch: it can't read bookings any more. Only to a later one.
 
 ## 5. Check it is healthy again (read-only)
 

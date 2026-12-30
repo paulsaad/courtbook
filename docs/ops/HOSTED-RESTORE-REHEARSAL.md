@@ -1,4 +1,4 @@
-# Restoring a backup into a hosted Supabase project: the rehearsal (prepared, NOT run)
+# Restoring a backup into a hosted Supabase project: the rehearsal (built and self-tested 30 Dec, NOT run on a hosted project)
 
 Why: every backup is already restored and compared on the GitHub runner. It has never been restored into a hosted project,
 which is what a real recovery would be. Needs its own GO: `GO hosted restore rehearsal`.
@@ -10,13 +10,16 @@ only two active projects are allowed and MatchSlot already has two. Paul decides
 
 | # | Step | Who | Must be true before going on |
 |---|---|---|---|
-| 1 | Supabase → New project `matchslot-restore-test`, region Frankfurt, PostgreSQL 17 | Paul | its ref is neither `lgujf…` nor `pwzna…` |
-| 2 | Download the encrypted staging backup; check its sha256 against the run's Kept line | Paul | equal |
-| 3 | Restore, on Paul's computer with the script, or in a one-off workflow with its own environment and approval: decrypt; `roles.sql`, `schema.sql`, `data.sql` (replication role), `security.sql`, in one transaction | Main, script | no error |
-| 4 | Compare: row counts, data hashes, security, structure (the same comparison as `db-backup.yml`) | Main | 0 different |
-| 5 | Sign in with one test account through the new project's own address; read its bookings | Main | works |
-| 6 | Measure the time from step 3 to 5: this is the real recovery time | Main | noted in the launch plan |
-| 7 | Delete the project | Paul | gone from the list |
+| 1 | Supabase → New project `matchslot-restore-test`, Frankfurt, PostgreSQL 17 | Paul | a new ref |
+| 2 | Connect → Session pooler: the address, with the new project's password, as the secret `RESTORE_TARGET_DB_URL` in the GitHub environment **staging-backup** | Paul | — |
+| 3 | GO; workflow **Hosted restore rehearsal**, mode `hosted`, the new ref, the staging backup's run and sha256; Paul approves | Main starts | "HOSTED RESTORE VERIFIED", 0 different |
+| 4 | Note the seconds it prints: with entering the settings, this is the real recovery time | Main | — |
+| 5 | Delete the project and the secret | Paul | gone |
+
+The job refuses production, staging, a target that holds anything, and a file that isn't the one named; the restore is one transaction,
+so a failure leaves the target empty. Self-test on Supabase's own stack in every change of these files: 2,000 bookings, 300 accounts,
+259 checks, 0 different, and six refusals.
+Supabase's own "Restore to a new project" needs the paid plan and physical backups, and it leaves out photo files, sign-in settings and API keys.
 
 What a restore does not bring back: photo files (Storage objects), Auth settings (providers, SMTP, redirect addresses), API keys,
 Vault secrets, and the database settings of the project. A real recovery needs those entered again: the settings checklist in
@@ -24,5 +27,3 @@ LAUNCH-CHECKLIST.md is that list.
 Real recovery on production, if ever needed, is a different decision: restoring over it, or pointing the website and apps at a
 new project. The second needs a new app build, because the app holds the project's address.
 
-Not yet built: the one-off workflow for step 3. It is written only after Paul chooses where to run it, because it needs a new
-credential place.

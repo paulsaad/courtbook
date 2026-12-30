@@ -1,11 +1,11 @@
 # Production website launch: release, settings, domain (Main, 29 Dec; prepared, nothing done)
 
-Order and timing: the launch plan. Database: `docs/ops/live-rollout.md`. "Step n" = the launch day's steps there.
+Order and timing: the launch plan. Database: `docs/ops/live-rollout.md`. Order: `LAUNCH-DAY.md`; "step 5" = B10 there, "step 9" = B19, "step 3" = B4, "step 10" = C2.
 Values are entered by Paul in each service. None goes into chat, code or logs.
 
 ## 1. The release
-- Launch commit = int after Release B and the 12 sports, plus the final legal text (`prep/142-launch-legal`), plus the production
-  tooling (`prep/140-production-plan`). Merged to `main` with `[no-deploy]`: nothing is built.
+- Launch commit = `prep/146-launch`: int with the 12 sports, app 1.0.0, the final legal text, the production tooling and `main`'s own
+  six commits. `main` only moves forward to it, `[no-deploy]`: nothing is built.
 - Step 5: an empty commit on `main` without `[no-deploy]` builds the Vercel project `courtbook`. Address: courtbook-three.vercel.app.
 - Check it: `launch-site-check.mjs` with `PUBLIC=0`. After the domain move: again with `PUBLIC=1`.
 - `main`'s website of November must never be promoted again once group F is applied.
@@ -63,12 +63,13 @@ matchslot.app and www are on the Vercel project `matchslot-legal` today.
 Back: the same two clicks the other way. `matchslot-legal` is kept, untouched, for at least a month.
 The domain is unreachable or shows an error for a minute or two between 1 and 2.
 
-## 5. Plans (what is known, 29 Dec)
+## 5. Plans (prices looked up 30 Dec)
 | Service | Now | For launch |
 |---|---|---|
-| Vercel | **Pro**, seen on the billing page: 2 Dec to 2 Jan. Whether it is a trial or paid could not be read | nothing, if it renews on 2 January. **Paul: look at the page on or before 2 January** |
-| Supabase production | recorded as Free (22 Nov); not re-checked | **Pro, from $25 a month** |
-| Supabase staging | Free | nothing. If it is in the same organization, the upgrade covers it too, about $10 a month more |
-| GitHub | public repository, free minutes | nothing |
-| Sentry | Developer plan, free | nothing |
-| Resend, Expo | not checked by Main | Resend: daily limit of the plan against expected sign-ups; Expo: Aux |
+| Supabase | recorded as Free (22 Nov); not re-checked | **Pro: $25 a month** for the organization, with one project's compute included; each further project about $10. Both projects in one organization: about **$35**. Leave the spend cap on. Needed for: daily backups, no pausing after inactivity, support |
+| Vercel | Pro, period 2 Dec to 2 Jan. A trial lasts 14 days, so this looks like a paid month | nothing, if it renews. Needed: the free plan is for non-commercial use and can't run the deletion worker every 15 minutes |
+| GitHub, Sentry | free | nothing |
+| Resend | not readable by Main | the plan's daily limit against expected sign-ups |
+| Expo | paid builds as before | two staging and two production builds |
+| Apple, Google | developer accounts | nothing |
+Links: https://supabase.com/dashboard/org/_/billing · https://vercel.com/paul-bc50/~/settings/billing

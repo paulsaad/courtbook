@@ -8,7 +8,7 @@ Order matters: the website and the production apps first, the database switch la
 | # | Where | Do | Check |
 |---|---|---|---|
 | 1 | Expo | production app `app.matchslot.mobile`: APNs key and FCM key present (Aux checks) | Aux says so |
-| 2 | Vercel `courtbook`, Production | `EXPO_ACCESS_TOKEN` (own token for production), `SUPABASE_PUSH_SENDER_JWT` (made for the LIVE project, role `push_sender` as on staging), then `PUSH_ENABLED` = `1`; redeploy the same commit | the send address answers "off", not an error |
+| 2 | Vercel `courtbook`, Production | `EXPO_ACCESS_TOKEN` (own token for production), `SUPABASE_PUSH_SENDER_JWT` (made for the LIVE project, role `push_sender` as on staging), then `PUSH_ENABLED` = `1`; redeploy the same commit | the deployment is ready; the database switch is still off, so nothing is sent |
 | 3 | Supabase LIVE → Vault | `push_cron_secret` = the exact CRON_SECRET of Vercel (32+ characters); `push_send_url` = `https://matchslot.app/api/internal/push/send` | `push-status.sql`: rows 2–6 good |
 | 4 | GO `production push on` | `push-on.sql` | `push_delivery on` |
 | 5 | Two phones | a game message arrives; the tap opens it; read on one phone, gone on the other | by eye |
