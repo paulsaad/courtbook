@@ -1,7 +1,7 @@
 # The migration stage each environment's database is at. Updated by the person who applies a migration, in the same
 # reviewed change that records it (docs/ops). The database-checks workflow reads it; it never connects to either.
 staging=0178
-staging_attested_run_id=52749961313
+staging_attested_run_id=52769904870
 staging_applied_sha256=5b40a6fef5c11227fc2645fcc36afdc21a546fa2e7e6ff48d50b3e010cefec84
 # production: identified by definition on 30 Dec (two recorded rights differences, Windows line ends; live-rollout.md)
 live=0077
