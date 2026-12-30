@@ -207,6 +207,7 @@ jobs:
         run: |
           bash supabase/tests/activities/rollback_s19.sh
           bash supabase/tests/activities/capabilities.sh
+          bash supabase/tests/activities/lanes.sh
           # without 0177: no capability columns, and games work as today
           CONTROL=nodraft bash supabase/tests/activities/capabilities.sh
       - name: Admin access to players' phone numbers A1-A13 (0164, incl. bypass checks), with controls nolog, nocase, policy and selfstaff

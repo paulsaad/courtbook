@@ -40,4 +40,11 @@ ap supabase/rollback/0178_down.sql; unrec $H; ap supabase/rollback/0177_down.sql
 ok "undo: exactly the schema and the sports of before" "$([ "$(fp)" = "$s0" ] && [ "$cat0" = "$(q "select md5(string_agg(s::text, chr(10) order by code)) from sports s")" ] && echo yes)" "$(fp)"
 ap $A; ap $H; ok "applied again: the same schema" "$([ "$(fp)" = "$s1" ] && echo yes)" "$(fp)"
 ap $A; ok "0177 twice: the same schema" "$([ "$(fp)" = "$s1" ] && echo yes)" "$(fp)"
+# the one-paste undo for staging's SQL Editor (docs/ops/undo)
+U=docs/ops/undo/staging-undo-0178-0177.sql; run() { $PSQL -X -At -q -d $DB -v ON_ERROR_STOP=1 < $U 2>&1; }
+ok "one-paste undo: refused at 0176 (nothing to undo)" "$(run | grep -q 'not 0177 or 0178' && [ "$(fp)" = "$s1" ] && echo yes)" ""
+rec $A; rec $H; q "insert into staging_meta.applied (name) values ('0179_later.sql')"; ok "one-paste undo: refused once something later is applied" "$(run | grep -q 'not 0177 or 0178' && [ "$(fp)" = "$s1" ] && echo yes)" ""; q "delete from staging_meta.applied where name = '0179_later.sql'"
+q "update sports set active = true where code = 'swimming'"; ok "one-paste undo: refused while swimming is on" "$(run | grep -q 'undo refused' && [ "$(fp)" = "$s1" ] && echo yes)" ""; q "update sports set active = false where code = 'swimming'"
+R=$(run | tail -1); ok "one-paste undo: exactly 0176 again, schema, sports and list" "$( [ "$R" = 'undone: staging is at 0176_s18_internal_helper_grants.sql' ] && [ "$(fp)" = "$s0" ] && [ "$cat0" = "$(q "select md5(string_agg(s::text, chr(10) order by code)) from sports s")" ] && echo yes)" "$R"
+q "alter schema staging_meta rename to not_staging"; ok "one-paste undo: refused on a database that isn't staging" "$(run | grep -q 'not the staging database' && echo yes)" ""
 echo "schema before $s0 after $s1"; echo "stage s19: $pass passed, $fail failed"; [ $fail = 0 ]
