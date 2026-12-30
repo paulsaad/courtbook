@@ -18,7 +18,7 @@
 #      the same schema as R1. 0126 has no undo (forward fix only: rollback/0126_forward_fix.md): recorded as such.
 # G  no workflow can apply an unapproved migration: staging-db.yml refuses every number without a reviewed step and
 #    takes 0127-0133 only one at a time with their own phrases (8 Dec; rehearsed by .github/tests/staging-080b-steps.sh);
-#    0131 and 0136 have no step; live-db.yml still stops at 0112.
+#    0131 and 0136 have no step; live-db.yml applies only live-steps.sh's groups (see G).
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; DB=courtbook_seq; status=0; n=0
@@ -92,9 +92,26 @@ grep -q "has no reviewed step in this workflow" $wf && ! echo "$reviewed" | grep
   && b_steps_ok \
   && ok "G staging-db.yml refuses any migration without a reviewed step; 0127-0135 each have their own phrase and order; 0131 none; 0136 only the manifest's file (never the staged legacy restrict)" || bad "G staging-db.yml" "$reviewed"
 wf=.github/workflows/live-db.yml
-steps=$(grep -A6 'description: "' $wf | grep -m1 -oE 'options: \[launch1[^]]*\]')
-[ -n "$steps" ] && ! echo "$steps" | grep -qE '012[3-9]|013[0-6]' \
-  && ok "G live-db.yml applies only its listed steps (up to 0112): none of 0123-0136 can reach live" || bad "G live-db.yml" "$steps"
+# 29 Dec (Paul's production assignment): it no longer stops at 0112. In exchange, every file it can apply must be one that
+# live-steps.sh names, in a group with its own phrase; the workflow itself names no migration; 0131 and the staged legacy
+# restrict are in no group; and a migration without a group (0179 onwards, today) can't reach live.
+LS=.github/scripts/live-steps.sh
+live_guard() {
+  local g u offered listed phrases files
+  listed=$(bash $LS --list | tr '\n' ' ' | xargs)
+  offered=$(grep -oE 'options: \[[^]]*A-0078-0093[^]]*\]' $wf | sed 's/options: \[//;s/\]//' | tr -d '",' | xargs)
+  offered=$(for u in $offered; do [ "$u" = none ] || echo "$u"; done | xargs)
+  [ -n "$listed" ] && [ "$listed" = "$offered" ] || { echo "the workflow offers [$offered], live-steps.sh has [$listed]"; return 1; }
+  phrases=$(for g in $listed; do bash $LS --authorize "$g"; done | sort -u | wc -l)
+  [ "$phrases" = "$(echo $listed | wc -w)" ] || { echo "two groups share a phrase"; return 1; }
+  ! grep -v '^ *#' $wf | grep -q 'supabase/migrations' || { echo "the workflow names a migration itself"; return 1; }
+  files=$(for g in $listed; do bash $LS "$g" || return 1; done | grep '|migrate|' | cut -d'|' -f4 | tr ',' '\n')
+  [ "$(echo "$files" | sort -u | wc -l)" = "$(echo "$files" | wc -l)" ] || { echo "a migration is in two groups"; return 1; }
+  [ "$(echo "$files" | sort)" = "$(ls supabase/migrations/*.sql | awk -F/ '{n=substr($3,1,4)} n>"0077" && n<="0178"')" ] || { echo "groups and folder differ for 0078-0178"; return 1; }
+  ! echo "$files" | grep -qE '/0131_|legacy_booking_restrict' || { echo "0131 or the staged restrict is in a group"; return 1; }
+  grep -q 'phrase=$(bash .github/scripts/live-steps.sh --authorize "$GROUP")' $wf || { echo "the phrase is not checked"; return 1; }
+}
+why=$(live_guard) && ok "G live-db.yml applies only live-steps.sh's groups, each with its own phrase: 0078-0178 once each; never 0131, the staged legacy restrict, or a migration without a group" || bad "G live-db.yml" "$why"
 echo
 [ $status = 0 ] && echo "migration sequence: all $n checks passed" || echo "migration sequence: FAILURES"
 exit $status

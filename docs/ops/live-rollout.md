@@ -1,100 +1,50 @@
-# Live (production) database rollout — `Live database (production)` workflow
+# Production (live) database rollout to 0178
 
-Status: **draft, not merged, never run.** Every run needs Paul's go and his approval at the `live-db` gate.
-The workflow file is `.github/workflows/live-db.yml`. Its steps are listed in `.github/scripts/live-steps.sh`.
+Status: **prepared, never run.** Every run needs Paul's GO and his approval at the `live-db` gate. Workflow:
+`.github/workflows/live-db.yml` (from `main` only). Groups and their order: `.github/scripts/live-steps.sh`.
 
-## What it does and does not do
-
-| Action | Writes? | What |
+## What is different on production
+| Subject | Staging | Production |
 |---|---|---|
-| `check` | no | target, schema fingerprint summary, `live_snapshot.sql` (counts and digests, no personal data) |
-| `preflight` | no | the previous step's postcheck, then the chosen step's preflight |
-| `apply` | **yes** | (1) a verified live backup ≤ 12 h old, then (2) the previous step's postcheck, then (3) the step's preflight, then (4) its migrations in **one transaction** (all or none), then (5) its postcheck |
-| `postcheck` | no | the chosen step's postcheck |
-| `worker_check` | no | deletion retry heartbeat and open deletion records (counts) |
-| `demo_switch_check` | no | what `hide_demo_clubs` currently does |
+| List of applied files | `staging_meta.applied` | `release_meta.applied`, started once by the action `ledger`. `staging_meta` must never exist here: its presence is how every script recognises staging |
+| Attestation | `stage-attest.sh`, artifact `stage-attestation-…`, record `deployed-stages.txt`, branch int | `production-attest.sh`, artifact `production-attestation-…`, record `deployed-production.txt`, branch main. Checked with `STAGE_GATE_ENV=production`. Neither can prove the other |
+| Structure | schema md5 of a local build | `live-identify.sh`: every object compared with `supabase/live/production_inventory/<stage>.txt`; the same on PostgreSQL 16 and 17 and whoever owns the objects |
+| Expected red row | 0157, pg_net's queue | the same; 0158 follows in the same group |
 
-It never runs the demo seed, the smoke, cancel, api or browser suites, the tester sign-in, switches, undo scripts or payment migrations (0094–0098). It never touches staging.
-
-The order is proven from the schema itself, because live keeps no applied-migrations record:
-- each step needs the previous step's postcheck to pass;
-- each step needs its own preflight to pass.
-
-Rehearsed locally on a 0001–0077 + seed replica:
-- every out-of-order apply is refused with nothing applied;
-- a failure inside a step leaves the schema unchanged;
-- the end state equals a straight 0001–0101 build;
-- bookings, payments, accounts, clubs and blocks are unchanged.
-
-Run it with `.github/tests/live-db-rehearsal.sh` (53 cases). TLS is checked with real handshakes by `.github/tests/live-db-tls.sh` (14 cases).
-
-## Steps, in this order only
-
-1. `launch1-0078-0084`
-2. `0085`
-3. `rc-0086-0092`
-4. `0093`
-5. `0099`
-6. `0100`
-7. `0101`
-
-## One-time setup (Paul)
-
-1. Settings → Environments → **New environment** `live-db`.
-2. Required reviewer: `paulsaad`.
-3. Deployment branches: **Selected branches → `main` only**.
-4. Add **no secret yet**.
-5. **Confirm the pooler host.** Open Supabase → live project → **Connect** → **Session pooler**. The host must be exactly `aws-1-eu-central-1.pooler.supabase.com` (confirmed 30 Nov 2026; staging is on `aws-0`, live is not), which is `LIVE_POOLER_HOST` in `.github/scripts/live-target.py`. If it differs, every run is refused until that one line is corrected and reviewed.
-
-**What the target check refuses** (before anything runs):
-- any host other than that one, even with the right project ref in the user name;
-- the direct host;
-- port 6543 or any port other than 5432;
-- another user or database;
-- any parameter other than `sslmode`, including `host=`, `hostaddr=` and `port=`;
-- `sslmode` disable, allow or prefer;
-- the staging ref anywhere;
-- control characters.
-
-TLS is verified, not only encrypted:
-- `PGSSLMODE=verify-full` with `PGSSLROOTCERT` set to the reviewed Supabase CA in `.github/certs/` for every psql in the job. libpq checks that the server certificate chains to that CA and names the pooler host.
-- `live-ca-check.sh` refuses the run unless that file is exactly one CA certificate (never an individual server certificate), not expired, with the pinned SHA-256 fingerprint.
-- The connect step also stops unless psql reports an SSL connection.
-
-**Before the first run, a reviewed commit adds the CA** (`.github/certs/README.md`): Paul downloads it from Supabase → live → Database Settings → SSL Configuration. Until then every run is refused at the CA check.
-
-The workflow runs only from `main`. So `int` must first reach `main` with `[no-deploy]` (separate go). The production website stays on 18e4e7a, which works on every step up to 0101.
-
-## A rollout session (B9: no live credential stays on GitHub)
-
-1. **Backup.**
-   - Add `LIVE_DB_URL` to `live-backup`.
-   - Run "Database backup (verified)" on `main` with source `live`, and approve it.
-   - Download both copies and check the sha256 against the run's **Kept:** line.
-   - Note the run number.
-2. **Credential.** Add `LIVE_DB_URL` (the Session pooler address of `lgujfbwunokobjxlvpuf`) to `live-db`.
-3. **Read-only check.** Run `check` with confirm_ref `lgujfbwunokobjxlvpuf`. Expect:
-   - `staging marker present (must be f): f`;
-   - the snapshot recorded.
-4. **Each step.** `apply`, with the step, confirm_ref, `backup_run_id` and `backup_sha256`. Approve, then read the log:
-   - the previous step ok;
-   - the preflight ok;
-   - committed;
-   - the postcheck ok.
-
-   Stop at the first failure and report it. Nothing is undone automatically.
-5. **Read-only check again.** Run `check`. The snapshot must equal the one from step 3, except the expected changes.
-6. **Same day:**
-   - delete `LIVE_DB_URL` from `live-db` and from `live-backup`;
-   - delete the backup artifact from GitHub, after both copies are checked.
-
-The backup proof accepts a run at most 12 hours old. A session longer than that needs a new backup.
-
-## If a step fails
-
-| Where | State | Next |
+## Actions
+| Action | Writes | Needs |
 |---|---|---|
-| guard job (branch, inputs, backup, secret placement) | nothing ran against live | fix the input; rerun |
-| previous-step check or preflight | nothing applied | report; do not force |
-| inside the transaction | rolled back as a whole: nothing applied | report |
-| postcheck after commit | **step applied**; postcheck output in the log | stop; report; any undo is its own reviewed and approved change (rollback scripts exist only for 0093, 0099, 0100, 0101; the rest is a forward fix; the backup is the last resort) |
+| `identify` | no | confirm_ref |
+| `ledger` | the list only | verified live backup ≤ 12 h, phrase `start the production ledger`, structure exactly 0077 or 0093 |
+| `preflight` | no | group |
+| `apply` | one group | backup ≤ 12 h, the group's phrase; group F also the address of the new website |
+| `stage_attest` | no | |
+| `worker_check`, `demo_switch_check` | no | |
+
+## Groups
+A 0078–0093 (only from 0077) · B 0099–0104 · C photos paused, 0111–0112 · D 0105–0110, 0114 (payment tables, inert) · E 0115–0125 ·
+**new website deployed** · F 0126–0135 · G old booking route closed, 0136–0149 · H 0150–0162 · I 0163–0174 · J 0175–0178.
+
+Each unit: preflight → one transaction (its files and their lines in the list) → postcheck. Locks are waited for at most 10 s,
+a statement runs at most 5 min; both leave nothing behind.
+
+## Stop conditions
+1. `identify` is not exactly 0077 or 0093: stop. The differences are printed; they are reviewed first.
+2. The backup is not RESTORE VERIFIED, or older than 12 h: nothing can be applied.
+3. A preflight is not clean: that unit was not applied. Fix the cause, run the group again; it continues there.
+4. A migration fails: that unit was rolled back whole. Same.
+5. A postcheck is not clean: the unit IS applied. Stop, report, correct forward with a reviewed step.
+6. "the outcome is unknown": run `identify` before anything else. Never repeat the group first.
+7. The website does not serve the new commit: F does not start.
+8. More than 6 hours have passed, or the second backup fails: stop at the end of the current group. Every group end is a stable state while the public site shows only the legal pages.
+
+## Going back
+Nothing is undone automatically. Before anybody uses production: restore the first backup (a separate GO; see
+HOSTED-RESTORE-REHEARSAL.md). After the first real booking: correct forward only.
+After F the website from before the launch must not be promoted again: it cannot read bookings.
+
+## Rehearsal
+`supabase/tests/promotion/prod_rollout_rehearsal.sh` runs these same scripts from 0077 and from 0093 on production-like data
+(2,000 bookings, 300 people, a real club), with planted failures: wrong order, staging marker, changed structure, a failing
+migration, a connection cut during one, a lost confirmation after COMMIT. GitHub: `Production rollout rehearsal`, on a plain
+PostgreSQL and on Supabase's own stack with nothing excused.

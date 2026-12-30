@@ -1,0 +1,49 @@
+name: Production rollout rehearsal
+# The production rollout (0077 or 0093 to the newest migration) with its real tools, on throwaway databases on the runner:
+# a plain PostgreSQL, and Supabase's own stack (its auth, storage, pg_cron, pg_net and a postgres role that is not a
+# superuser). It connects to no hosted project, reads no secret and deploys nothing.
+on:
+  push:
+    branches: ["prep/**"]
+    paths: ["supabase/**", ".github/scripts/live-*", ".github/scripts/production-*", ".github/scripts/run-check.sh", ".github/workflows/production-rehearsal.yml"]
+  pull_request:
+    paths: ["supabase/migrations/**", "supabase/live/**", ".github/scripts/live-*", ".github/scripts/production-*", ".github/workflows/production-rehearsal.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plain-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the runner's local PostgreSQL
+        run: |
+          sudo systemctl start postgresql.service
+          d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+      - name: The inventories production is compared with are the repository's
+        run: sudo -u postgres bash supabase/tests/promotion/make_production_inventory.sh --check
+      - name: Rollout from 0077 and from 0093
+        run: for b in 77 93; do sudo -u postgres env BASE=$b bash supabase/tests/promotion/prod_rollout_rehearsal.sh || exit 1; done
+  supabase-stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["77", "93"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: 3.2.0
+      - name: Start a local Supabase (same service versions as the backup restore)
+        run: |
+          mkdir -p /tmp/stack && cd /tmp/stack && supabase init --force >/dev/null
+          sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
+          mkdir -p supabase/.temp; echo "v2.199.0" > supabase/.temp/gotrue-version; echo "v1.112.1" > supabase/.temp/storage-version
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,inbucket,realtime,supavisor,postgres-meta >/dev/null
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -XAtc "select version()"
+      - name: Rollout from ${{ matrix.base }}, with nothing excused
+        env: { SUPABASE_LOCAL: "1", BASE: "${{ matrix.base }}" }
+        run: bash supabase/tests/promotion/prod_rollout_rehearsal.sh

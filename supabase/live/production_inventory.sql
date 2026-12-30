@@ -1,0 +1,18 @@
+-- What the public schema is made of, one line per object. READ ONLY; names and digests only, no data. The same on every
+-- PostgreSQL version and whoever owns the objects, so a hosted database can be compared with one built from the files.
+begin transaction read only;
+select x from (
+  select 'function ' || p.oid::regprocedure::text || ' ' || left(md5(regexp_replace(p.prosrc, '\s+', ' ', 'g') || p.prosecdef::text || coalesce(array_to_string(p.proconfig, ','), '')), 12) x from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and p.prokind in ('f', 'p') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  union all select 'column ' || c.relname || '.' || a.attname || ' ' || format_type(a.atttypid, a.atttypmod) || case when a.attnotnull then ' not null' else '' end from pg_attribute a join pg_class c on c.oid = a.attrelid
+   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm') and a.attnum > 0 and not a.attisdropped
+  union all select 'policy ' || tablename || ' / ' || policyname || ' ' || cmd || ' ' || permissive || ' ' || array_to_string(roles, ',') from pg_policies where schemaname = 'public'
+  union all select 'rls ' || relname || ' ' || relrowsecurity::text from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p')
+  union all select 'constraint ' || conrelid::regclass::text || ' ' || conname || ' ' || contype::text from pg_constraint where connamespace = 'public'::regnamespace and conrelid <> 0 and contype <> 'n'
+  union all select 'trigger ' || tgrelid::regclass::text || ' ' || tgname || ' ' || tgfoid::regproc::text || ' ' || tgenabled::text from pg_trigger t join pg_class c on c.oid = t.tgrelid where not t.tgisinternal and c.relnamespace = 'public'::regnamespace
+  union all select 'index ' || c.relname from pg_index i join pg_class c on c.oid = i.indexrelid where c.relnamespace = 'public'::regnamespace
+  union all select 'client may run ' || p.oid::regprocedure::text || ' ' || concat_ws(',', case when has_function_privilege('anon', p.oid, 'execute') then 'anon' end, case when has_function_privilege('authenticated', p.oid, 'execute') then 'authenticated' end) from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
+  union all select 'client table right ' || c.relname || ' ' || r || ' ' || pr from pg_class c, unnest(array['anon', 'authenticated']) r, unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) pr where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm') and has_table_privilege(r, c.oid, pr)
+) s order by x collate "C";
+rollback;

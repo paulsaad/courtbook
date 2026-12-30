@@ -14,19 +14,26 @@
 #   build.json               the build's facts: migrations, producer blobs, whether its staging-db.yml wires the producer
 set -uo pipefail
 rec=${1:?deployed-stages.txt}; dir=${2:?evidence dir}; repo=${REPO:?owner/repo}
+# which database (29 Dec): staging as always, or production with its own workflow, producer, artifact and record key
+case "${STAGE_GATE_ENV:-staging}" in
+  staging)    WF=staging-db.yml; PROD=.github/scripts/stage-attest.sh; ART=stage-attestation; KEY=staging ;;
+  production) WF=live-db.yml; PROD=.github/scripts/production-attest.sh; ART=production-attestation; KEY=production ;;
+  *) echo "::error::STAGE_GATE_ENV must be staging or production"; exit 2 ;;
+esac
 mkdir -p "$dir"
-python3 -I - "$repo" > "$dir/build.json" <<'PY'
+python3 -I - "$repo" "$WF" "$PROD" "$ART" > "$dir/build.json" <<'PY'
 import json, re, subprocess, sys
 git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True).stdout
 names = [n.rsplit("/", 1)[-1] for n in git("ls-tree", "--name-only", "HEAD", "supabase/migrations/").split()]
-wf = git("show", "HEAD:.github/workflows/staging-db.yml")
+WF, PROD, ART = sys.argv[2:5]
+wf = git("show", f"HEAD:.github/workflows/{WF}")
 print(json.dumps({"repo": sys.argv[1], "migrations": [n for n in names if re.fullmatch(r"[0-9]{4}_.+\.sql", n)],
                   "producer": {p: git("rev-parse", "-q", "--verify", f"HEAD:{p}").strip()
-                               for p in (".github/scripts/stage-attest.sh", ".github/workflows/staging-db.yml")},
-                  "wiring": {"producer": "bash .github/scripts/stage-attest.sh " in wf,
-                             "artifact": "name: stage-attestation-${{ github.run_id }}-${{ github.run_attempt }}" in wf}}))
+                               for p in (PROD, f".github/workflows/{WF}")},
+                  "wiring": {"producer": f"bash {PROD} " in wf,
+                             "artifact": "name: " + ART + "-${{ github.run_id }}-${{ github.run_attempt }}" in wf}}))
 PY
-if gh api --paginate "repos/$repo/actions/workflows/staging-db.yml/runs?per_page=100" > "$dir/runs.pages" 2>/dev/null; then
+if gh api --paginate "repos/$repo/actions/workflows/$WF/runs?per_page=100" > "$dir/runs.pages" 2>/dev/null; then
   python3 -I - "$dir" <<'PY' || rm -f "$dir/runs.json" "$dir/runs-meta.json"
 import json, sys
 d = sys.argv[1]; text = open(f"{d}/runs.pages").read(); dec = json.JSONDecoder(); i = 0; pages = []
@@ -41,14 +48,14 @@ json.dump({"total_count": counts.pop(), "pages": len(pages)}, open(f"{d}/runs-me
 PY
 fi
 rm -f "$dir/runs.pages"
-ids=$(python3 -I - "$dir/runs.json" "$rec" <<'PY'
+ids=$(python3 -I - "$dir/runs.json" "$rec" "$KEY" <<'PY'
 import json, re, sys
 from datetime import datetime
 try: r = json.load(open(sys.argv[1]))
 except Exception: r = []
 t = lambda x: datetime.fromisoformat((x.get("run_started_at") or x.get("created_at") or "1970-01-01T00:00:00Z").replace("Z", "+00:00")).timestamp()
 out = set()
-m = re.search(r"^staging_attested_run_id=(\d{6,})$", open(sys.argv[2]).read(), re.M)
+m = re.search(rf"^{sys.argv[3]}_attested_run_id=(\d{{6,}})$", open(sys.argv[2]).read(), re.M)
 if m: out.add(m.group(1))
 if r:
     out.add(str(max(r, key=lambda x: int(x["id"]))["id"]))
@@ -72,8 +79,8 @@ for id in $ids; do
   fi
   if [[ "$attempt" =~ ^[1-9][0-9]*$ ]]; then
     tmp=$(mktemp -d)
-    if gh run download "$id" -R "$repo" -n "stage-attestation-$id-$attempt" -D "$tmp" >/dev/null 2>&1 && [ -f "$tmp/stage-attestation.json" ]; then
-      cp "$tmp/stage-attestation.json" "$dir/attestation-$id.json"
+    if gh run download "$id" -R "$repo" -n "$ART-$id-$attempt" -D "$tmp" >/dev/null 2>&1 && [ -f "$tmp/$ART.json" ]; then
+      cp "$tmp/$ART.json" "$dir/attestation-$id.json"
     fi
     rm -rf "$tmp"
   fi
