@@ -34,6 +34,13 @@ export default function DeleteAccountInfo() {
           <li>Open <b>Profile</b> and choose <b>Delete my account</b>.</li>
           <li>Confirm. Your account is closed at once and you are signed out. This cannot be undone.</li>
         </ol>
+        {/* Approved by Paul, 30 Dec: the choice DeleteAccount.tsx offers a Hide My Email account */}
+        <p className="mt-3 text-sm" data-testid="delete-after-24h">
+          If your account uses Apple’s Hide My Email, a sign-in code may not reach you. You can then ask us to delete your account
+          after 24 hours instead. It is locked straight away: you can’t make bookings, join games or send messages. The deletion
+          is scheduled for 24 hours after you ask and can take longer to complete. Until it starts you can still choose “Keep my
+          account”.
+        </p>
         {/* Paul (16 Dec): on the legal-only site (matchslot.app before launch) there is no sign-in or profile page, so the
             page points to the app and to e-mail instead of a link that would only lead to /support */}
         {isLegalSurface()
@@ -55,7 +62,7 @@ export default function DeleteAccountInfo() {
         <ul className="mt-2 list-disc space-y-1 ps-5 text-sm">
           <li>We aim to finish deleting your data within 30 days of your request. Once your account is deleted, signing in with your email starts a new, empty account.</li>
           <li><b>Deleted:</b> your name, phone number, email sign-in, profile photo, playing levels and sports, favourite clubs and
-            saved playing areas, coach profile and client list, game chat messages, notifications and blocked-player list. You
+            saved playing areas, coach profile and client list, lesson requests you sent or received, game chat messages, notifications and blocked-player list. You
             are taken out of the games you joined.</li>
           <li><b>Cancelled:</b> your upcoming bookings and the games you organise (their players are told). If you are a coach,
             your upcoming lessons are cancelled and the players are told; if you take part in lessons, you are taken out of the
