@@ -64,3 +64,6 @@ differences. Text: 131 functions have CR-LF line ends; 125 are byte for byte the
 space on every blank line, 31 lines in all, and no other difference: no blank line lies inside a text literal, so they do the same.
 `production_0077_line_ends.sql` rebuilds those exact bytes (checked by digest) and the rehearsal starts from them. The first
 version of the `set:exact-0077` unit, CR-LF only, stops there and rolls back; the present one writes the repository's text and passes.
+
+**Files and accounts, 30 Dec (Paul's read-only query):** no file in club-media, the only bucket; 3 accounts, 1 admin; no sign-in and no file change
+in the last 7 days. So a rollback before the opening can lose no file, and nobody is using production.
