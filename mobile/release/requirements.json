@@ -636,7 +636,7 @@
     {
       "id": "staging-at-s19",
       "category": "release-configuration",
-      "what": "staging is at 0174; Release B (0175–0176) and the 12-sport stage (0177–0178) must be applied and attested before the staging 1.0.0 builds (Main's release order, each step with Paul's GO)",
+      "what": "staging is at 0176 (Release B applied 30 Dec, runs 52651220126 + 52653011762, attested by stage_attest 52657384944, phone check passed); the 12-sport stage (0177–0178) must be applied and attested before the staging 1.0.0 builds (Main's release order, each step with Paul's GO)",
       "owner": "Main, after Paul's authorization",
       "pr": 517
     },
@@ -667,13 +667,6 @@
       "what": "production reviewer accounts (player, review-club owner) for Play Sign in details and App Store review notes, created after the production cutover; never given to testers",
       "owner": "Main (accounts), Paul (store forms)",
       "pr": 517
-    },
-    {
-      "id": "account-closure-notes",
-      "category": "implementation",
-      "what": "B7: booking notes and other staff-written personal text removed or detached at account closure (deletion pipeline): Main to confirm closed or still open for 1.0.0",
-      "owner": "Main",
-      "pr": 423
     },
     {
       "id": "device-acceptance",
@@ -792,5 +785,8 @@
     "0.9.0"
   ],
   "_supersedes": "Versions of installed, earlier releases. An update never carries one of them (config/releaseRuntime.js): 0.9.0 reaches 0.8.0 installs only as a new binary.",
-  "_launch100": "Paul, 29 Dec: first store version 1.0.0 (new runtime for every app; staging needs new builds at 1.0.0 before its next update). Push ON and profile photos ON for the live app, each subject to production verification (server switches push_delivery and photo screening stay off until verified, each with its own GO). Online payments OFF (forbiddenBuildEnv unchanged). Notifications in English at launch; Arabic notifications after launch."
+  "_launch100": "Paul, 29 Dec: first store version 1.0.0 (new runtime for every app; staging needs new builds at 1.0.0 before its next update). Push ON and profile photos ON for the live app, each subject to production verification (server switches push_delivery and photo screening stay off until verified, each with its own GO). Online payments OFF (forbiddenBuildEnv unchanged). Notifications in English at launch; Arabic notifications after launch.",
+  "_closedBlockers": [
+    "account-closure-notes (B7, #423): closed by 0141 (booking_notes_purge_on_closure: a closing player's booking notes lose their text in the same transaction); Main, #517, 29 Dec 18:53Z"
+  ]
 }
