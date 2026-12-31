@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Governorate, Sport, Town } from "./geo";
 import { allLoaded, loaded } from "./load";
+import { sportsInOrder } from "./labels";
 
 /**
  * Website versions of `geo.ts`'s loaders that never pass off a failed read as an empty list (W1, audit B2): a
@@ -10,10 +11,22 @@ import { allLoaded, loaded } from "./load";
 export async function loadRefDataChecked(supabase: SupabaseClient): Promise<{ areas: Governorate[]; sports: Sport[] }> {
   const [{ data: areas }, { data: sports }] = allLoaded(await Promise.all([
     supabase.rpc("areas"),
-    supabase.from("sports").select("*").eq("active", true).order("sort_order"),
+    supabase.from("sports").select("*").eq("active", true).order("name_en"),
   ]), "the areas and sports");
-  return { areas: (areas ?? []) as Governorate[], sports: (sports ?? []) as Sport[] };
+  return { areas: (areas ?? []) as Governorate[], sports: sportsInOrder((sports ?? []) as Sport[]) };   // "Other" last
 }
+
+/**
+ * M11/M14 (activities stage): what each activity allows, as the catalogue says. Before that stage the flags are absent
+ * and every active sport keeps everything (the eight sports as today). The database enforces the same rules; these only
+ * keep the screens from offering what it would refuse.
+ */
+type Capable = { facility?: string | null; has_lessons?: boolean; has_games?: boolean; has_levels?: boolean };
+const cap = (x: object) => x as Capable;
+export const courtSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).facility !== null);   // absent = as today
+export const lessonSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_lessons !== false);
+/** Games are posted at a club, so they need a facility too (the database's sports_games_need_facility; Aux's app rule). */
+export const gameSports = <T extends object>(s: T[]): T[] => s.filter((x) => cap(x).has_games !== false && cap(x).facility !== null);
 
 /** Town with its district and governorate codes, for pre-selecting the pickers. */
 export async function loadTownChecked(supabase: SupabaseClient, townId: string | null) {

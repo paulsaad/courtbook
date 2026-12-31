@@ -1,4 +1,4 @@
-jest.mock("../lib/supabase", () => ({ supabase: { auth: { signOut: jest.fn(async () => ({ error: null })) } } }));
+jest.mock("../lib/supabase", () => ({ supabase: { auth: { signOut: jest.fn(async () => ({ error: null })), getUser: jest.fn(async () => ({ data: { user: null }, error: { status: 401, message: "invalid JWT" } })) } } }));   // the server confirms the session is rejected
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 import { router } from "expo-router";
 import { supabase } from "../lib/supabase";

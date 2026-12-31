@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { directionsUrl } from "@shared/places";
 import { supabase, supabaseOrigin } from "./supabase";
 import { sportName } from "./days";
 
@@ -48,7 +49,18 @@ export type InfoCourt = { id: string; name: string; sport: string; surface: stri
 export type InfoPriceRule = { start_time: string; end_time: string; price_usd: number | string; label: string | null; court_id: string | null; weekday_mask?: number | null };
 export type InfoMedia = { id: string; kind: "cover" | "logo" | "gallery"; path: string | null; external_url: string | null; caption: string | null; sort: number; width: number | null; height: number | null };
 
-export type ClubInfo = { club: ClubInfoRow; courts: InfoCourt[]; rules: InfoPriceRule[]; gallery: InfoMedia[] };
+export type ClubContact = { contact_phone: string | null; contact_email: string | null };
+export type ClubInfo = { club: ClubInfoRow; courts: InfoCourt[]; rules: InfoPriceRule[]; gallery: InfoMedia[]; logo?: string | null; contact: ClubContact | null };
+
+/** 0081 added the club's phone and email. Read on their own: before the columns exist the answer is "no contact". */
+export function contactFrom(r: { data: unknown; error: { code?: string; message?: string } | null }): ClubContact | null {
+  if (r.error) {
+    if (r.error.code === "42703" || /contact_(phone|email)/.test(r.error.message ?? "")) return null;
+    throw r.error;
+  }
+  const c = r.data as ClubContact | null;
+  return c && (c.contact_phone || c.contact_email) ? c : null;
+}
 
 const CLUB_FIELDS =
   "id, name, timezone, open_time, close_time, slot_minutes, min_booking_minutes, max_booking_minutes, cancel_cutoff_hours, " +
@@ -65,14 +77,17 @@ export function useClubInfo(clubId: string | null) {
         supabase.from("clubs").select(CLUB_FIELDS).eq("id", clubId!).eq("active", true).single(),
         supabase.from("courts").select("id, name, sport, surface").eq("club_id", clubId!).eq("active", true).order("sort"),
         supabase.from("price_rules").select("start_time, end_time, price_usd, label, court_id, weekday_mask").eq("club_id", clubId!).order("start_time"),
-        supabase.from("club_media").select("id, kind, path, external_url, caption, sort, width, height").eq("club_id", clubId!).eq("kind", "gallery").order("sort"),
+        supabase.from("club_media").select("id, kind, path, external_url, caption, sort, width, height").eq("club_id", clubId!).in("kind", ["gallery", "logo"]).order("sort"),   // WS3: the logo too
       ]);
       for (const r of [club, courts, rules, media]) if (r.error) throw r.error;
+      const contact = contactFrom(await supabase.from("clubs").select("contact_phone, contact_email").eq("id", clubId!).single());
       return {
         club: club.data as unknown as ClubInfoRow,
         courts: (courts.data ?? []) as InfoCourt[],
         rules: (rules.data ?? []) as InfoPriceRule[],
-        gallery: (media.data ?? []) as InfoMedia[],
+        gallery: ((media.data ?? []) as InfoMedia[]).filter((m) => m.kind === "gallery"),
+        logo: imageUrl(((media.data ?? []) as InfoMedia[]).find((m) => m.kind === "logo") ?? null),
+        contact,
       };
     },
   });
@@ -97,6 +112,31 @@ export function useClubCovers(clubIds: string[]) {
     },
   });
 }
+
+/**
+ * Club logos for a list of clubs, by club id (13 Dec, WS3). Clubs upload a logo on the website (club_media kind 'logo',
+ * one per club, readable by everyone: "club_media: read"), but until now no app screen asked for it, so no logo ever
+ * showed. One read for the whole list; clubs without a logo are absent (the screens draw the club's initials).
+ */
+export function useClubLogos(clubIds: string[]) {
+  const ids = [...new Set(clubIds)].sort();
+  return useQuery({
+    queryKey: ["club-logos", ids.join(",")],
+    enabled: ids.length > 0,
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("club_media").select("club_id, path, external_url").eq("kind", "logo").in("club_id", ids);
+      if (error) throw error;
+      const out = new Map<string, string>();
+      for (const r of (data ?? []) as { club_id: string; path: string | null; external_url: string | null }[]) {
+        const u = imageUrl(r);
+        if (u) out.set(r.club_id, u);
+      }
+      return out;
+    },
+  });
+}
+
 
 /**
  * Where to fetch an image. Stored images live in the public club-media bucket; a cover that predates
@@ -142,14 +182,14 @@ export function lengthRange(min: number, max: number): string {
 }
 
 /** Google Maps at the club's pin when it has one, else the link the club gave, else null. */
+/** "Directions": a route to the club's exact map point, or the club's own map link (shared with the website). */
 export function mapsUrl(club: Pick<ClubInfoRow, "lat" | "lng" | "location_url">): string | null {
-  if (club.lat != null && club.lng != null) return `https://www.google.com/maps/search/?api=1&query=${Number(club.lat)},${Number(club.lng)}`;
-  return club.location_url || null;
+  return directionsUrl(club.lat, club.lng, club.location_url);
 }
 
 /** "Padel · artificial grass" */
-export function courtLine(c: InfoCourt): string {
-  return [sportName(c.sport), c.surface].filter(Boolean).join(" · ");
+export function courtLine(c: InfoCourt, name: (code: string) => string = sportName): string {
+  return [name(c.sport), c.surface].filter(Boolean).join(" · ");
 }
 
 /**
@@ -236,8 +276,8 @@ export function ratesNote(isDemo: boolean | null | undefined): string {
  * grass", "clay" — the approved design keeps the database's wording). The sport is added when the name doesn't already say it ("Court 3" → "Padel · clay"), and
  * stands alone when there is no surface ("Pitch 1" → "Football").
  */
-export function courtDetail(c: InfoCourt): string {
-  const sport = sportName(c.sport);
+export function courtDetail(c: InfoCourt, name: (code: string) => string = sportName): string {
+  const sport = name(c.sport);
   const named = c.name.toLowerCase().includes(sport.toLowerCase());
   if (!c.surface) return sport;
   return named ? c.surface : `${sport} · ${c.surface}`;

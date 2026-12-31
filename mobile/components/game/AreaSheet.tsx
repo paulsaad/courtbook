@@ -1,5 +1,6 @@
+import { tr } from "../../lib/i18n";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useWindowInsets } from "../../lib/insets";
 import type { Governorate } from "@shared/geo";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
@@ -26,21 +27,21 @@ export function AreaSheet({ visible, areas, governorate, district, onChoose, onC
   visible: boolean; areas: Governorate[] | undefined; governorate: string | null; district: string | null;
   onChoose: (governorate: string | null, district: string | null) => void; onClose: () => void;
 }) {
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();   // a Modal: its own window, over the bars
   const Row = ({ label, selected, indent = false, onPress }: { label: string; selected: boolean; indent?: boolean; onPress: () => void }) => (
     <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
-               style={({ pressed }) => [styles.row, indent && styles.indent, pressed && { backgroundColor: "#F7F4ED" }]}>
+               style={({ pressed }) => [styles.row, indent && styles.indent, pressed && { backgroundColor: color.panel }]}>
       <Text style={[styles.rowText, indent && styles.rowTextSub, selected && styles.rowTextOn]}>{label}</Text>
       {selected ? <Icon name="check" size={20} color={color.cedar} strokeWidth={2.4} /> : null}
     </Pressable>
   );
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={tr("Close")} accessibilityRole="button" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]}>
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header">Area</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={onClose} style={styles.close}>
             <Icon name="close" size={22} />
           </Pressable>
         </View>
@@ -66,9 +67,9 @@ const styles = StyleSheet.create({
   sheet: { maxHeight: "75%", backgroundColor: color.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: space.sm },
   close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -space.md },
-  row: { minHeight: TOUCH, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, paddingHorizontal: space.xl, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: "#EEEAE1" },
+  row: { minHeight: TOUCH, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, paddingHorizontal: space.xl, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.rule },
   indent: { paddingLeft: space.xl + space.lg },
   rowText: { flex: 1, fontFamily: font.semibold, fontSize: 16, color: color.ink },
   rowTextSub: { fontFamily: font.regular, color: color.ink },
-  rowTextOn: { fontFamily: font.bold, color: color.cedarDeep },
+  rowTextOn: { fontFamily: font.semibold, color: color.cedarDeep },
 });

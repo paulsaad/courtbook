@@ -1,0 +1,250 @@
+name: Live database (production)
+
+# The live (production) database rollout to 0178, one approved group at a time. Nothing here runs by itself.
+#
+# Input "action":
+#   identify         read only: which project, which stage its structure is at (every difference named), counts and digests
+#   ledger           starts production's own list of applied files (release_meta.applied), once, only if the structure is
+#                    exactly 0077 or 0093; needs the backup proof and the phrase 'start the production ledger'
+#   preflight        read only: the group's order and its next unit's preflight
+#   apply            one group (live-steps.sh), unit by unit: preflight, one transaction, postcheck; stops at the first
+#                    thing that is not right. Needs the backup proof and the group's own phrase
+#   stage_attest     read only: production's attestation (every other action keeps one too)
+#   worker_check     read only: the deletion retry worker's heartbeat and open deletion records (counts only); needs
+#                    worker_expected (active or disabled) and fails when the database disagrees
+#   demo_switch_check  read only: what the hide_demo_clubs switch currently does
+# What it never does: demo seed, smoke / cancel / api / browser tests, test accounts, the tester sign-in, undo /
+# rollback, or anything on staging. Two settings are part of the rollout and are written only inside their group: photo
+# uploads paused (C, before 0111) and the legacy booking route closed (G, before 0136).
+# Groups and the reasons for their order: .github/scripts/live-steps.sh. Payment tables (group D) are inert: no provider
+# is configured, every real club is paid at its desk; the group has its own phrase, which says so.
+#
+# Credentials (G1/G2, B9): LIVE_DB_URL exists only in the GitHub environment live-db (deployment branch main,
+# required reviewer Paul), and only for the rollout session: added before, deleted the same day. The guard job holds
+# no secret: it refuses any branch but main, a missing or wrong confirm_ref, LIVE_DB_URL as a repository secret, and
+# (ledger, apply) a missing, old, failed or non-matching backup, before Paul is asked to approve.
+# In the live job, live-target.py then refuses any LIVE_DB_URL that is not exactly the live project's Session pooler
+# (host, port, user, database; no host/port/sslmode overrides). TLS is verified: PGSSLMODE=verify-full with
+# PGSSLROOTCERT = the reviewed Supabase CA (.github/certs/, checked by live-ca-check.sh), and the connect step stops
+# unless psql reports an SSL connection.
+# A failed postcheck after a committed unit is reported as such; nothing is undone automatically.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "identify | ledger | preflight | apply | stage_attest | worker_check | demo_switch_check (see the file header)"
+        type: choice
+        options: [identify, ledger, preflight, apply, stage_attest, worker_check, demo_switch_check]
+        default: identify
+      group:
+        description: "preflight, apply: the group (only in this order)"
+        type: choice
+        options: [A-0078-0093, B-0099-0104, C-0111-0112, D-0105-0114, E-0115-0125, F-0126-0135, G-0136-0149, H-0150-0162, I-0163-0174, J-0175-0178]
+        default: A-0078-0093
+      confirm_ref:
+        description: "every action: the live project ref, typed exactly (lgujfbwunokobjxlvpuf)"
+        type: string
+        default: ""
+      authorize:
+        description: "ledger, apply: the phrase for exactly this action and group (live-steps.sh --authorize <group>)"
+        type: string
+        default: ""
+      backup_run_id:
+        description: "ledger, apply: the run number (from its address) of today's 'Database backup (verified)' run, source live"
+        type: string
+        default: ""
+      backup_sha256:
+        description: "ledger, apply: the sha256 on that run's Kept line, checked against your two copies"
+        type: string
+        default: ""
+      website:
+        description: "apply F-0126-0135 only: the https address of the NEW website that is serving (checked before anything is applied)"
+        type: string
+        default: ""
+      worker_expected:
+        description: "worker_check only: active = the schedule should be running (fails on a missing or stale heartbeat); disabled = intentionally off (fails if the worker ran in the last 35 min). unset fails"
+        type: choice
+        options: [unset, active, disabled]
+        default: unset
+
+permissions: {}
+
+# one live-database run at a time; a waiting run is never cancelled by a newer one
+concurrency:
+  group: live-db
+  cancel-in-progress: false
+
+jobs:
+  live-guard:
+    name: Branch, inputs, backup proof, secret placement (no secret)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      LIVE_REF: lgujfbwunokobjxlvpuf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: From main, inputs complete
+        env:
+          REF: ${{ github.ref }}
+          ACTION: ${{ inputs.action }}
+          CONFIRM: ${{ inputs.confirm_ref }}
+          GROUP: ${{ inputs.group }}
+          WEBSITE: ${{ inputs.website }}
+          AUTHORIZE: ${{ inputs.authorize }}
+        run: |
+          [ "$REF" = refs/heads/main ] || { echo "::error::The live database is changed or checked only from main (this run: $REF). Nothing done."; exit 1; }
+          [ "$CONFIRM" = "$LIVE_REF" ] || { echo "::error::confirm_ref must be the live project ref, typed exactly. Nothing done."; exit 1; }
+          case "$ACTION" in
+            ledger) phrase='start the production ledger' ;;
+            apply)  phrase=$(bash .github/scripts/live-steps.sh --authorize "$GROUP") || { echo "::error::unknown group. Nothing done."; exit 1; } ;;
+            *)      phrase=
+                    [ -z "$AUTHORIZE" ] || { echo "::error::authorize is only for ledger and apply; leave it empty for $ACTION. Nothing done."; exit 1; } ;;
+          esac
+          if [ -n "$phrase" ]; then
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::authorize must be exactly '$phrase'. Nothing done."; exit 1; }
+          fi
+          if [ "$ACTION/$GROUP" = apply/F-0126-0135 ]; then
+            [[ "$WEBSITE" =~ ^https://[a-z0-9.-]+$ ]] || { echo "::error::group F needs the address of the new website that is serving. Nothing done."; exit 1; }
+          fi
+          echo "Action $ACTION from main @ ${GITHUB_SHA::7}; target: live project $LIVE_REF."
+      - name: Verified live backup from the last 12 hours (ledger, apply)
+        if: inputs.action == 'apply' || inputs.action == 'ledger'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+          BACKUP_SHA256: ${{ inputs.backup_sha256 }}
+        run: python3 -I .github/scripts/live-backup-proof.py
+      - name: LIVE_DB_URL is not a repository secret
+        env:
+          REF: ${{ github.ref }}
+          REPO_LIVE_DB_URL: ${{ secrets.LIVE_DB_URL != '' }}
+        run: bash .github/scripts/secret-guard.sh live-placement
+
+  live:
+    runs-on: ubuntu-latest
+    needs: live-guard
+    environment: live-db
+    permissions:
+      contents: read
+    env:
+      DB: ${{ secrets.LIVE_DB_URL }}
+      LIVE_REF: lgujfbwunokobjxlvpuf
+      STAGING_REF: pwznauyioqykdwodwpvx
+      REF: lgujfbwunokobjxlvpuf
+      ACTION: ${{ inputs.action }}
+      GROUP: ${{ inputs.group }}
+      AUTHORIZE: ${{ inputs.authorize }}
+      # libpq verifies the server certificate against the reviewed Supabase CA and the host name (live-ca-check.sh;
+      # live-target.py refuses any sslmode other than verify-full in the string itself)
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/.github/certs/supabase-ca.crt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Refuse anything but live
+        id: target
+        # exact live Session pooler host, port, user, database; TLS required; no host/port/sslmode overrides
+        run: |
+          python3 -I .github/scripts/live-target.py
+          echo "Branch ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}"
+
+      - name: Reviewed Supabase CA certificate
+        id: ca
+        run: bash .github/scripts/live-ca-check.sh
+
+      - name: Connect (read only)
+        run: |
+          # TLS as psql itself reports it for this session (client to pooler); refuse if not encrypted
+          # (psql up to 17 prints "SSL connection (protocol: …"; psql 18 prints a table row "SSL Connection | true")
+          tls=$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -c '\conninfo' 2>&1 | grep -ioE 'SSL connection \(protocol: [^,)]*|SSL Connection *\| *true' | head -1 || true)
+          [ -n "$tls" ] || { echo "::error::The connection is not encrypted (psql reports no SSL connection). Nothing done."; exit 1; }
+          echo "TLS: $tls"
+          PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -v ON_ERROR_STOP=1 -At -F ' ' <<'SQL'
+          select 'connected as', current_user, 'to', current_database(), '— PostgreSQL', current_setting('server_version');
+          select 'staging marker present (must be f):', to_regclass('staging_meta.applied') is not null;
+          select 'public tables:', count(*) from pg_tables where schemaname = 'public';
+          select 'auth users:', count(*) from auth.users;
+          select 'clubs (published / demo):', count(*) filter (where active), '/', count(*) filter (where is_demo) from public.clubs;
+          SQL
+          [ "$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -At -c "select to_regclass('staging_meta.applied') is null")" = t ] \
+            || { echo "::error::This database has the staging marker table: it is not live. Nothing done."; exit 1; }
+
+      - name: Stage and state, read only (identify)
+        if: inputs.action == 'identify'
+        run: |
+          export PGOPTIONS="-c default_transaction_read_only=on"
+          bash .github/scripts/live-identify.sh "$DB"
+          psql "$DB" -X -v ON_ERROR_STOP=1 -At -c "select 'production list: ' || coalesce(to_regclass('release_meta.applied')::text, 'not started')"
+          psql "$DB" -X -v ON_ERROR_STOP=1 -At -F '|' -f supabase/live/live_snapshot.sql
+
+      - name: Start production's list of applied files (ledger)
+        if: inputs.action == 'ledger'
+        run: |
+          [ "$AUTHORIZE" = 'start the production ledger' ] || { echo "::error::not authorized. Nothing done."; exit 1; }
+          bash .github/scripts/live-ledger.sh "$DB"
+
+      - name: Order and next preflight, read only (preflight)
+        if: inputs.action == 'preflight'
+        run: PGOPTIONS="-c default_transaction_read_only=on" bash .github/scripts/live-apply.sh "$DB" "$GROUP" --preflight
+
+      - name: The website serving traffic is the new one (apply F only)
+        if: inputs.action == 'apply' && inputs.group == 'F-0126-0135'
+        env:
+          WEB: ${{ inputs.website }}
+          BYPASS: ${{ secrets.VERCEL_BYPASS_LIVE }}   # the production site is behind Vercel's login until it opens (LAUNCH-DAY, evening before)
+          SWITCH_SHA: f8b599507571fecb487250cbe6239bd1db2e0c04   # M1 stage S (6 Dec): the reviewed commit that moved every staff and admin page to the 0125 functions
+        run: node .github/scripts/m1-served-website.mjs
+
+      - name: Apply one approved group (apply)
+        if: inputs.action == 'apply'
+        run: |
+          phrase=$(bash .github/scripts/live-steps.sh --authorize "$GROUP")
+          [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$GROUP needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+          bash .github/scripts/live-apply.sh "$DB" "$GROUP"
+
+      - name: Deletion retry worker, read only (worker_check)
+        if: inputs.action == 'worker_check'
+        env:
+          EXPECT: ${{ inputs.worker_expected }}
+        run: PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -v ON_ERROR_STOP=1 -v expect="$EXPECT" -f supabase/live/m86_worker_check.sql
+
+      - name: Demo-club switch, read only (demo_switch_check)
+        if: inputs.action == 'demo_switch_check'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/demo_switch_check.sql all
+
+      - name: Report (read only)
+        if: always() && steps.target.outcome == 'success' && steps.ca.outcome == 'success'
+        run: |
+          PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -At -F ' ' <<'SQL' || true
+          select 'public functions:', count(*) from pg_proc where pronamespace = 'public'::regnamespace;
+          select 'RLS policies:', count(*) from pg_policies where schemaname = 'public';
+          select 'booking exclusion constraint present:', count(*) > 0 from pg_constraint where conrelid = to_regclass('public.bookings') and contype = 'x';
+          select 'switches set:', coalesce(string_agg(key || '=' || value, ', ' order by key), 'none') from public.app_settings where key in ('hide_demo_clubs', 'require_age_confirmation');
+          SQL
+
+      - name: Production attestation (release_meta.applied, read only, whatever happened above)
+        id: attest
+        # never against an address the first step refused, or before the reviewed CA is in place
+        if: always() && steps.target.outcome == 'success' && steps.ca.outcome == 'success'
+        run: |
+          rc=0; bash .github/scripts/production-attest.sh "$DB" "$RUNNER_TEMP/production-attestation.json" || rc=$?
+          { echo "### Production attestation (release_meta.applied, read only)"; echo '```'; cat "$RUNNER_TEMP/production-attestation.json" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$ACTION" != stage_attest ] || exit $rc
+
+      - name: Keep the attestation
+        if: always() && steps.attest.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-attestation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/production-attestation.json
+          if-no-files-found: warn
+          retention-days: 90

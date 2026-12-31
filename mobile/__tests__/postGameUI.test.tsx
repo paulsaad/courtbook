@@ -2,6 +2,8 @@
  * Post a game and Edit game screens: the joining choice is clear and sent as chosen, a booking posts
  * as a booking, a double tap posts once, a refusal is shown, and Edit keeps to what update_match allows.
  */
+// The name rule has its own tests (nameGate.test.tsx); here the account has a name.
+jest.mock("../components/NameSheet", () => ({ useNameGate: () => ({ check: () => true, sheet: null }) }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { getUser: jest.fn(), onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
@@ -10,10 +12,12 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: (...a: unk
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/gameActions", () => ({ ...jest.requireActual("../lib/gameActions"), GAME_WRITES_AVAILABLE: true }));
+const mockRecover = jest.fn(async () => {});
+jest.mock("../lib/authRecovery", () => ({ recoverFromAuthFailure: () => mockRecover(), trackPath: jest.fn() }));
 jest.mock("../lib/postGame", () => ({ ...jest.requireActual("../lib/postGame"), usePostGame: jest.fn(), POST_TOKEN_AVAILABLE: true }));
 
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
@@ -22,6 +26,7 @@ import PostGame from "../app/games/post";
 import EditGame from "../app/games/edit";
 import { bookingDays } from "../lib/days";
 import { gameKeys } from "../lib/games";
+import { sportsKey } from "../lib/sports";
 import type { GameDetail } from "../lib/gameTypes";
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -36,7 +41,7 @@ function client() {
   const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, staleTime: Infinity, retry: false } } });
   const far = Date.now() + 864e5;
   qc.setQueryData(["post-clubs"], CLUBS, { updatedAt: far });
-  qc.setQueryData(["post-bookings"], BOOKINGS, { updatedAt: far });
+  qc.setQueryData(["post-bookings", "me"], BOOKINGS, { updatedAt: far });
   return qc;
 }
 const show = async (ui: ReactNode, qc = client()) =>
@@ -65,6 +70,25 @@ async function chooseTime() {
   await fireEvent.press(screen.getByText("18:00"));
 }
 
+describe("Post a game: a game is not a court booking (A17, 28 Nov)", () => {
+  it("without a booking: says plainly that no court is reserved, and the review repeats it", async () => {
+    fakePost(jest.fn());
+    await show(<PostGame />);
+    const notice = await screen.findByTestId("post-no-court");
+    expect(notice).toHaveTextContent(/No court booked through MatchSlot/);
+    expect(notice).toHaveTextContent(/doesn't reserve a court/);
+    await chooseTime();
+    expect(screen.getByTestId("post-review")).toHaveTextContent(/It will show “No court booked through MatchSlot”/);
+  });
+  it("from a booking: no such notice; the review says the booking is linked", async () => {
+    fakePost(jest.fn());
+    mockParams.current = { booking: "b1" };
+    await show(<PostGame />);
+    expect(await screen.findByTestId("post-review")).toHaveTextContent(/Your court booking is linked to it/);
+    expect(screen.queryByTestId("post-no-court")).toBeNull();
+  });
+});
+
 describe("Post a game", () => {
   it("the joining choice is shown with what each means; Join straight away by default", async () => {
     fakePost(jest.fn());
@@ -80,7 +104,7 @@ describe("Post a game", () => {
     const rpc = jest.fn(async (..._a: unknown[]) => ({ data: "g-new", error: null }));
     fakePost(rpc);
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking — choose a time"));
+    await fireEvent.press(screen.getByText("No booking, choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByText(label));
     expect(screen.getByTestId("post-review").props.children.join("")).toContain("Batroun Padel & Tennis Club");
@@ -101,11 +125,22 @@ describe("Post a game", () => {
     expect((rpc.mock.calls[0] as unknown[])[1]).toMatchObject({ p_booking: "b1", p_club: null, p_start: null, p_sport: "padel", p_players_needed: 1 });
   });
 
+  it("the session ended when posting: nothing posted, the shared recovery runs (sign in over this form), the form stays", async () => {
+    mockParams.current = { booking: "b1" };
+    const rpc = jest.fn(async (..._a: unknown[]) => ({ data: null, error: { message: "JWT expired", status: 401 } }));
+    fakePost(rpc);
+    await show(<PostGame />);
+    await fireEvent.press(screen.getByTestId("post-submit"));
+    await waitFor(() => expect(mockRecover).toHaveBeenCalledTimes(1));
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(screen.getByTestId("post-submit")).toBeTruthy();
+  });
+
   it("a booking that already has a game: offers to open it, no form", async () => {
     mockParams.current = { booking: "b1" };
     fakePost(jest.fn());
     const qc = client();
-    qc.setQueryData(["post-bookings"], [{ ...BOOKINGS[0], gameId: "g-old" }]);
+    qc.setQueryData(["post-bookings", "me"], [{ ...BOOKINGS[0], gameId: "g-old" }]);
     await show(<PostGame />, qc);
     expect(screen.getByText("You already posted a game for this booking")).toBeTruthy();
     expect(screen.queryByTestId("post-submit")).toBeNull();
@@ -116,7 +151,7 @@ describe("Post a game", () => {
     const rpc = jest.fn(() => new Promise((r) => { resolve = r; }));
     fakePost(rpc);
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking — choose a time"));
+    await fireEvent.press(screen.getByText("No booking, choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByTestId("post-submit"));
     await fireEvent.press(screen.getByTestId("post-submit")); // the first call is still waiting for its answer
@@ -128,7 +163,7 @@ describe("Post a game", () => {
   it("a refusal is shown and nothing opens", async () => {
     fakePost(jest.fn(async () => ({ data: null, error: { message: "too_many_games", code: "P0001" } })));
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking — choose a time"));
+    await fireEvent.press(screen.getByText("No booking, choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByTestId("post-submit"));
     expect(await screen.findByText("You already have 10 open games. Close one to post another.")).toBeTruthy();
@@ -141,7 +176,7 @@ describe("Post a game", () => {
       .mockImplementationOnce(async () => ({ data: "g-1", error: null }));
     fakePost(rpc, async () => { throw new TypeError("Network request failed"); });
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking — choose a time"));
+    await fireEvent.press(screen.getByText("No booking, choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByTestId("post-submit"));
     expect(await screen.findByText("We couldn't confirm whether your game was posted. Check again before posting.")).toBeTruthy();
@@ -155,7 +190,7 @@ describe("Post a game", () => {
   it("Post stays off until the time is chosen", async () => {
     fakePost(jest.fn());
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking — choose a time"));
+    await fireEvent.press(screen.getByText("No booking, choose a time"));
     expect(screen.getByTestId("post-submit").props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByText("Choose a sport.")).toBeTruthy();
   });
@@ -211,5 +246,38 @@ describe("Edit game", () => {
     await fireEvent.press(screen.getByTestId("edit-save"));
     expect(await screen.findByText("You already have more players accepted than that.")).toBeTruthy();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+});
+
+describe("Post a game: sports offered (#66 review SF3)", () => {
+  it("offers only the clubs' sports that are active in the catalogue", async () => {
+    fakePost(jest.fn());
+    const qc = client();
+    qc.setQueryData(sportsKey, { choices: [{ code: "padel", name: "Padel" }], names: new Map([["padel", "Padel"], ["tennis", "Tennis"]]) }, { updatedAt: Date.now() + 864e5 });   // tennis deactivated
+    await show(<PostGame />, qc);
+    expect(await screen.findByTestId("sport-padel")).toBeTruthy();
+    expect(screen.queryByTestId("sport-tennis")).toBeNull();
+  });
+});
+
+// 5 Dec review: an answer that arrives after another account signed in (cache generation moved on) neither navigates
+// the new account to the old account's game nor signs the new session out.
+import { nextCacheGeneration } from "../lib/cacheGeneration";
+describe("late answers after an account change", () => {
+  it.each([
+    ["posted", { data: "g-old", error: null }, "navigate"],
+    ["session ended", { data: null, error: { message: "JWT expired", status: 401 } }, "recover"],
+  ] as [string, unknown, string][])("%s, answered after the switch: nothing happens on this screen", async (_what, answer) => {
+    mockParams.current = { booking: "b1" };
+    let release!: () => void;
+    const rpc = jest.fn(() => new Promise<unknown>((r) => { release = () => r(answer); }));
+    fakePost(rpc as never);
+    await show(<PostGame />);
+    await fireEvent.press(screen.getByTestId("post-submit"));
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+    nextCacheGeneration();                               // another account signed in
+    await act(async () => { release(); });
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockRecover).not.toHaveBeenCalled();
   });
 });

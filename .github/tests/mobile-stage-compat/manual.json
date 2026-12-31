@@ -1,0 +1,648 @@
+[
+ {
+  "file": "components/DeleteAccount.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/accountClosing.ts",
+  "also": [
+   "components/DeleteAccount.tsx"
+  ],
+  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)): every deletion call carries the asking account's own token (Paul A2 / Main correction 1, 27 Dec); passed to closeMyAccount / verifyAndClose / passwordAndClose / ownDeletion (lib/accountClosing.ts) and used as rpc(\"fn\", args, token) in this file; the 24-hour request and its cancellation (graceRequest, keep) are rpc(\"fn\", args, token) calls in this file itself ('also')",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "close_my_account",
+    "keys": [
+     "p_via"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "request_account_deletion",
+    "keys": [
+     "p_via"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "cancel_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/session.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/accountClosing.ts",
+  "why": "signOutIfClosed((fn, a) => supabase.rpc(fn, a), …) (lib/accountClosing.ts)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/activity.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "ed8d98576e1b7429"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "defaultRpc = supabase.rpc(fn, args); every rpc(\"fn\", {...}) in this file; 0.8.0: mark_notices_read_v also with p_read_via (0124, CONTRACT-080 §4); on PGRST202 it is retried once with p_items only",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "mark_notifications_read",
+    "keys": [
+     "p_ids"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "mark_notices_read_v",
+    "keys": [
+     "p_items"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "mark_notices_read_v",
+    "keys": [
+     "p_items",
+     "p_read_via"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/age.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "dbfd33fac80f0050"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "defaultRpc; every rpc(\"fn\", {...}) in this file",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_age_status",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "confirm_age",
+    "keys": [
+     "p_is_18_or_over",
+     "p_via"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/chat.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "dbfd33fac80f0050"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "defaultRpc; every rpc(\"fn\", {...}) in this file",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "match_messages_list",
+    "keys": [
+     "p_after",
+     "p_match"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "delete_match_message",
+    "keys": [
+     "p_id"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "conversation_messages",
+    "keys": [
+     "p_after_seq",
+     "p_before_seq",
+     "p_limit",
+     "p_match"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/safety.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "dbfd33fac80f0050"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "defaultRpc; every rpc(\"fn\", {...}) in this file",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_status",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "report_content",
+    "keys": [
+     "p_kind",
+     "p_note",
+     "p_reason",
+     "p_target"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "block_player",
+    "keys": [
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "unblock_player",
+    "keys": [
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "send_feedback",
+    "keys": [
+     "p_context",
+     "p_kind",
+     "p_text"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/gameActions.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "dbfd33fac80f0050"
+  ],
+  "wrappers": [],
+  "why": "defaultRpc(fn, args) with { fn, args } from rpcFor(), one case per game action. A new case's function name fails rule 3 until it is listed here",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "join_match",
+    "keys": [
+     "p_match"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "leave_match",
+    "keys": [
+     "p_match"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "decide_join",
+    "keys": [
+     "p_accept",
+     "p_match",
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "set_match_status",
+    "keys": [
+     "p_match",
+     "p_status"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "update_match",
+    "keys": [
+     "p_join_mode",
+     "p_level_max",
+     "p_level_min",
+     "p_match",
+     "p_note",
+     "p_players_needed"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "hide_match",
+    "keys": [
+     "p_hidden",
+     "p_match"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "remove_player",
+    "keys": [
+     "p_match",
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "resolve_court",
+    "keys": [
+     "p_booking",
+     "p_match"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/postGame.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [],
+  "why": "rpc(\"post_match\", args), args = postArgs(): the keys of the object it returns",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "post_match",
+    "keys": [
+     "p_booking",
+     "p_club",
+     "p_end",
+     "p_join_mode",
+     "p_level_max",
+     "p_level_min",
+     "p_note",
+     "p_players_needed",
+     "p_sport",
+     "p_start",
+     "p_token"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/games.ts",
+  "kind": "rpc",
+  "name": "open_matches",
+  "sites": 1,
+  "fingerprints": [
+   "2517760f6bc92324"
+  ],
+  "why": "toOpenMatchesParams(filters, now) (lib/gameFilters.ts): the keys it returns",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "open_matches",
+    "keys": [
+     "p_district",
+     "p_fit",
+     "p_from",
+     "p_governorate",
+     "p_limit",
+     "p_sport",
+     "p_to"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/chat.ts",
+  "kind": "from",
+  "name": "match_messages",
+  "sites": 1,
+  "fingerprints": [
+   "ff3fd901a17a5148"
+  ],
+  "why": "row = { id, match_id, profile_id, body } (client id: a retry is a duplicate key, read as sent)",
+  "calls": [
+   {
+    "kind": "from",
+    "table": "match_messages",
+    "admin": false,
+    "ops": [
+     {
+      "op": "insert",
+      "keys": [
+       "body",
+       "id",
+       "match_id",
+       "profile_id"
+      ],
+      "unresolved": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "file": "lib/myProfile.ts",
+  "kind": "from",
+  "name": "profiles",
+  "sites": 1,
+  "fingerprints": [
+   "d629bacbd814a5cd"
+  ],
+  "why": "update(patch), patch: Partial<MyProfile> = { name, phone, sports }; .eq(id).select(id)",
+  "calls": [
+   {
+    "kind": "from",
+    "table": "profiles",
+    "admin": false,
+    "ops": [
+     {
+      "op": "update",
+      "keys": [
+       "name",
+       "phone",
+       "sports"
+      ],
+      "unresolved": null
+     },
+     {
+      "op": "filter",
+      "m": "eq",
+      "col": "id"
+     },
+     {
+      "op": "select",
+      "cols": "id"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "file": "lib/courtsList.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "f3cc77f44d6ebf98"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "const call: Rpc = (fn, args) => supabase.rpc(fn, args): the injectable default of readOrdered/readSummary (tests pass their own). Every rpc(\"fn\", {...}) in this file names its parameters (D9, Main 8 Dec): Main's §5 frozen listing club_day_order + club_day_summary_for (0129), the keyset club_day_summary before it. club_day_slots (0.7.0) is a direct supabase.rpc with an object literal, extracted on its own.",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "club_day_order",
+    "keys": [
+     "p_date",
+     "p_district",
+     "p_governorate",
+     "p_query",
+     "p_sport"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "club_day_summary_for",
+    "keys": [
+     "p_date",
+     "p_district",
+     "p_governorate",
+     "p_ids",
+     "p_query",
+     "p_sport"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "club_day_summary",
+    "keys": [
+     "p_after",
+     "p_date",
+     "p_district",
+     "p_governorate",
+     "p_limit",
+     "p_query",
+     "p_sport"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "club_day_summary",
+    "keys": [
+     "p_date",
+     "p_district",
+     "p_governorate",
+     "p_limit",
+     "p_query",
+     "p_sport"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "components/RescheduleProposal.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "0981aa2b2f1eddeb"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/reschedule.ts",
+  "why": "const rpc: Rpc = (fn, a) => supabase.rpc(fn, a ?? {}), passed to fetchProposals / accept / decline (lib/reschedule.ts, draft 0149)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_reschedule_proposals",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "accept_reschedule",
+    "keys": [
+     "p_proposal"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "decline_reschedule",
+    "keys": [
+     "p_proposal"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "components/ProposalsBanner.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "0981aa2b2f1eddeb"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/reschedule.ts",
+  "why": "const rpc: Rpc = (fn, a) => supabase.rpc(fn, a ?? {}), passed to fetchProposals (lib/reschedule.ts, draft 0149)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_reschedule_proposals",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/appleDeletionNative.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [],
+  "via": "lib/accountClosing.ts",
+  "why": "closedNow(subject): ownDeletion(bearerRpc((fn, a) => supabase.rpc(fn, a)), …): my_account_deletion read as the account being deleted, with its own token (Paul A2)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "components/DeletionGate.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/accountClosing.ts",
+  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)) (Paul, 28 Dec: the pending-deletion screen; every call with the account's own token): Keep my account is rpc(\"cancel_account_deletion\", {}, token) in this file; the state after it is read by ownDeletion (lib/accountClosing.ts, my_account_deletion). \"Delete my account now…\" is DeleteAccount's own entry",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "cancel_account_deletion",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/deletionGate.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [],
+  "via": "lib/accountClosing.ts",
+  "why": "const rpc = bearerRpc((fn, a) => supabase.rpc(fn, a)), passed only to ownDeletion (lib/accountClosing.ts): the signed-in account's my_account_deletion, read with its own token (Paul, 28 Dec: the pending-deletion gate)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ }
+]

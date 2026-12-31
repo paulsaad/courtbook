@@ -1,4 +1,5 @@
 import { classify, type Failure } from "./errors";
+import { SUPPORT_EMAIL } from "./brand";
 
 /**
  * Game copy for every server reason Find a Game can meet (docs/m3/04-ux-spec.md §4.8).
@@ -12,13 +13,15 @@ import { classify, type Failure } from "./errors";
  * keeps the copy in one place and is harmless before then.
  */
 export const GAME_ERRORS: Record<string, string> = {
+  sport_no_games: "Games can't be posted for this activity.",   // Main dev/126 (capabilities)
   not_found: "This game isn't open any more, or isn't available to you.",
   forbidden: "Only the organiser can do that.",
   match_full: "This game just filled up.",
   match_closed: "This game is no longer open.",
   match_started: "This game has already started.",
   match_not_finished: "You can delete the conversation once the game is over.",
-  join_declined: "The organiser didn't accept you for this game.",
+  // final for a declined request and for a removed player alike (remove_player stores 'declined'; #185)
+  join_declined: "You can't join this game: the organiser declined your request or removed you.",
   organizer_cannot_join: "You organise this game.",
   not_pending: "That request was withdrawn.",
   cannot_reopen: "A cancelled game can't be reopened.",
@@ -50,7 +53,7 @@ export const GAME_ERRORS: Record<string, string> = {
   rules_not_accepted: "Please accept the community rules first.",
   bad_target: "You can't report or block yourself.",
   bad_reason: "Choose a reason for the report.",
-  account_suspended: "Your account is suspended. Contact courtbook.contact@gmail.com.",
+  account_suspended: `Your account is suspended. Contact ${SUPPORT_EMAIL}.`,
   text_required: "Write a few words first.",
 };
 

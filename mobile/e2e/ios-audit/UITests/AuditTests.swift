@@ -9,7 +9,7 @@ private extension String {
 
 final class AuditTests: XCTestCase {
   private let env = ProcessInfo.processInfo.environment
-  private lazy var app = XCUIApplication(bundleIdentifier: "app.courtbook.mobile.staging")
+  private lazy var app = XCUIApplication(bundleIdentifier: "app.matchslot.mobile.staging")
   private lazy var out = URL(fileURLWithPath: env["OUT_DIR"] ?? NSTemporaryDirectory())
   private lazy var tag = env["AUDIT_TAG"] ?? "run"
   private var lines: [String] = []
@@ -21,7 +21,7 @@ final class AuditTests: XCTestCase {
 
   private func open(_ path: String, settle: UInt32 = 5) {
     dismissSystemSheets()
-    app.open(URL(string: "courtbook-staging://\(path)")!)
+    app.open(URL(string: "matchslot-staging://\(path)")!)
     sleep(settle)
     // What is on screen now, so a run that never reached the screen is visible in the log.
     let texts = labels(14)

@@ -5,7 +5,7 @@
 set -uo pipefail
 OUT=e2e/out; mkdir -p "$OUT/shots/sizes"
 APK=e2e/app-release.apk
-APP=app.courtbook.mobile.staging
+APP=app.matchslot.mobile.staging
 export PATH="$PATH:$HOME/.maestro/bin"
 envs=(-e "E2E_EMAIL=$E2E_EMAIL" -e "E2E_PASSWORD=$E2E_PASSWORD" -e "E2E_CLUB=$E2E_CLUB" -e "E2E_DATE=$E2E_DATE")
 status=0
@@ -31,7 +31,7 @@ if [ "${SUITE:-full}" = "m3-screens" ]; then
     done
     if [ "$4" = 1.0 ]; then
       for route in "e2e-games?view=board" "e2e-games?view=detail&state=A&id=e2e-g" "e2e-games?view=detail&state=D&id=e2e-g" "e2e-games?view=detail&state=E&id=e2e-g"; do
-        adb shell am start -W -a android.intent.action.VIEW -d "courtbook-staging://${route}" "$APP" >/dev/null; sleep 5
+        adb shell am start -W -a android.intent.action.VIEW -d "matchslot-staging://${route}" "$APP" >/dev/null; sleep 5
         adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null
         python3 e2e/a11y_audit.py "$OUT/ui.xml" "$3:/${route}" "$2" | tee -a "$OUT/a11y.txt" || status=1
       done
@@ -104,6 +104,24 @@ print('on screen at failure:', [x for n in nodes for x in re.findall(r'(?:text|c
   adb logcat -d -v brief ReactNativeJS:V AndroidRuntime:E '*:F' '*:S' | tail -200 > "$OUT/logcat.txt"
   m3 cleanup || true
   [ $status = 0 ] && echo "M3 post, edit and chat on staging: every step passed" || echo "::error::M3 post/edit/chat: a step failed (see above)"
+  exit $status
+fi
+
+# crash-privacy (workflow input suite = crash-privacy, M5): the privacy probe (synthetic personal data
+# in every channel), checked on the way out (check_report.py --probe), then a real native crash and a
+# relaunch so the native SDK sends it. What Sentry received is read there (docs/m5/crash-privacy.md);
+# the run prints the time window and release to look for.
+if [ "${SUITE:-full}" = "crash-privacy" ]; then
+  adb logcat -c
+  echo "crash-privacy: window starts $(date -u +%FT%TZ)"
+  for f in 06-privacy-probe 07-native-crash; do
+    if (cd "$OUT" && maestro test "${envs[@]}" "../flows/$f.yaml"); then echo "flow $f: PASS"; else echo "::error::flow $f failed"; status=1; fi
+    [ "$f" = 06-privacy-probe ] && { adb logcat -d -v raw ReactNativeJS:V '*:S' > "$OUT/logcat-js.txt"; python3 e2e/check_report.py "$OUT/logcat-js.txt" --probe || status=1; }
+  done
+  sleep 45   # the native crash report is sent from the relaunched app
+  adb logcat -d -v brief Sentry:V '*:S' | grep -iE "envelope|sent|crash|error" | grep -viE "probe|person|@" | tail -40 || true
+  echo "crash-privacy: window ends $(date -u +%FT%TZ)"
+  adb logcat -d -v brief ReactNativeJS:V AndroidRuntime:E '*:F' '*:S' | tail -200 > "$OUT/logcat.txt"
   exit $status
 fi
 
@@ -200,7 +218,7 @@ for cfg in "${cfgs[@]}"; do
       echo "::group::large text $name $fs"
       if (cd "$OUT" && maestro test "${envs[@]}" -e "SUFFIX=${name}-text${fs}" ../flows/large-text-panel.yaml); then
         adb shell dumpsys window > "$OUT/window-$fs.txt"
-        { dumpui "$OUT/panel-$fs.xml" && python3 e2e/check_reachable.py "$OUT/panel-$fs.xml" "$OUT/window-$fs.txt" "$dpi" "reserve $name text $fs" "Reserve court"; } || status=1
+        { dumpui "$OUT/panel-$fs.xml" && python3 e2e/check_reachable.py "$OUT/panel-$fs.xml" "$OUT/window-$fs.txt" "$dpi" "reserve $name text $fs" "Reserve: you pay at the club"; } || status=1
         if (cd "$OUT" && maestro test "${envs[@]}" -e "SUFFIX=${name}-text${fs}" ../flows/large-text-reserve.yaml); then
           echo "large text $name $fs: PASS"
         else echo "::error::large-text reserve $name $fs failed"; onscreen "reserve-$fs"; status=1; fi
@@ -220,7 +238,7 @@ for cfg in "${cfgs[@]}"; do
   # 3. TalkBack audit of each screen at this size, normal text.
   [ $BOOKING_TEXT = 1 ] && continue
   for route in "" "courts" "bookings" "profile" "club/${E2E_CLUB}?date=${E2E_DATE}" "sign-in"; do
-    adb shell am start -W -a android.intent.action.VIEW -d "courtbook-staging://${route}" "$APP" >/dev/null
+    adb shell am start -W -a android.intent.action.VIEW -d "matchslot-staging://${route}" "$APP" >/dev/null
     sleep 4
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null
     python3 e2e/a11y_audit.py "$OUT/ui.xml" "${name}:/${route%%\?*}" "$dpi" | tee -a "$OUT/a11y.txt" || status=1

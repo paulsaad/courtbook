@@ -20,6 +20,8 @@ type Inputs = {
   isEmergencyLaunch: boolean;
   createdAt: Date | null;
   updatesEnabled: boolean;
+  /** The commit an update was published from (EXPO_PUBLIC_SOURCE_COMMIT, set by the Mobile update workflow). */
+  sourceCommit?: string | null;
 };
 
 export function describeBuild(i: Inputs): BuildInfo {
@@ -34,8 +36,12 @@ export function describeBuild(i: Inputs): BuildInfo {
   } else if (i.isEmbeddedLaunch || !i.updateId) {
     rows.push({ label: "Code", value: "Built-in" });
   } else {
+    // An update is running, not the build's own code (review 5 Dec: a corrective update must be told apart at a glance)
+    rows.push({ label: "Code", value: "Update" });
     rows.push({ label: "Update", value: i.updateId });
     if (i.createdAt) rows.push({ label: "Published", value: i.createdAt.toISOString().slice(0, 16).replace("T", " ") + " UTC" });
+    const c = (i.sourceCommit ?? "").trim();
+    if (/^[0-9a-f]{7,40}$/.test(c)) rows.push({ label: "Commit", value: c.slice(0, 8) });
   }
   return rows;
 }
@@ -51,5 +57,6 @@ export function currentBuild(): BuildInfo {
     isEmergencyLaunch: Updates.isEmergencyLaunch,
     createdAt: Updates.createdAt,
     updatesEnabled: Updates.isEnabled,
+    sourceCommit: process.env.EXPO_PUBLIC_SOURCE_COMMIT ?? null,
   });
 }

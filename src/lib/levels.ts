@@ -1,4 +1,4 @@
-// Player level guide — "player-levels-v1" (Paul's guide, 11 Nov 2026; squash added by Claude in the same style).
+// Player level guide — "player-levels-v1" (Paul's guide, 11 Nov 2026; squash and table tennis (26 Nov; inclusion approved by Paul, wording open to his review) added by Claude in the same style).
 // Groups are derived from the number here and in SQL (level_group): Beginner 1–3 · Intermediate 4–6 · Advanced 7–10.
 
 export const GUIDE_VERSION = "player-levels-v1";
@@ -17,8 +17,8 @@ export function rangeLabel(min: number | null, max: number | null, legacy = fals
 export function fitLabel(my: number | null | undefined, min: number | null, max: number | null): { text: string; tone: "ok" | "warn" | "muted" } {
   if (min == null || max == null) return { text: "All levels welcome", tone: "ok" };
   if (my == null) return { text: "Set your level to see fit", tone: "muted" };
-  if (my < min) return { text: `You're Level ${my} · below range`, tone: "warn" };
-  if (my > max) return { text: `You're Level ${my} · above range`, tone: "warn" };
+  if (my < min) return { text: `You're Level ${my} · below the suggested levels`, tone: "warn" };
+  if (my > max) return { text: `You're Level ${my} · above the suggested levels`, tone: "warn" };
   return { text: `You're Level ${my} · fits`, tone: "ok" };
 }
 
@@ -136,5 +136,45 @@ export const GUIDE: Record<string, { intro: string; levels: { level: number; tex
       { level: 10, text: "Against elite opponents, you maintain shot quality and tactical control at very high rally speeds. You anticipate patterns and exploit small openings with precision." },
     ],
   },
+  table_tennis: {
+    intro: "Topspin makes the ball dip and kick forward; backspin makes it float and stay low. Assess your usual singles or doubles game. Table tennis is also called ping pong.",
+    levels: [
+      { level: 1, text: "You are starting table tennis and learning to hit the ball over the net onto the table. You need help with serving and scoring." },
+      { level: 2, text: "You can serve legally and return slow, easy balls. Rallies are short because your timing is still developing." },
+      { level: 3, text: "You can keep a gentle forehand and backhand rally going and follow the score. You are learning to return simple spin." },
+      { level: 4, text: "You can push and drive the ball at a comfortable pace and return most simple serves. You start to place the ball on purpose." },
+      { level: 5, text: "You play topspin on slower balls and handle basic backspin. You vary your serves, although strong spin still causes errors." },
+      { level: 6, text: "You link serve, receive and the third ball into a plan. You attack loose balls and defend moderate pace from both sides." },
+      { level: 7, text: "You read most serves and spins early and loop consistently from both wings. You control the pace and placement of rallies." },
+      { level: 8, text: "You handle fast, spinny rallies and change speed, spin and direction to your advantage. You adjust your plan during a match." },
+      { level: 9, text: "Against very strong opponents, you combine varied serves, early timing and quick footwork. You turn defensive positions into attacks." },
+      { level: 10, text: "Against elite opponents, you keep quality and control at very high speed and spin. You anticipate patterns and exploit small openings." },
+    ],
+  },
 };
 export const GUIDED_SPORTS = Object.keys(GUIDE);
+
+/**
+ * The guide for a sport an admin added later (catalogue, F15) that has no sport-specific descriptions yet: the same ten
+ * levels and groups, in words that fit any sport. A sport-specific guide always wins. Wording for Paul's review (5 Dec).
+ */
+export const GENERIC_GUIDE: { intro: string; levels: { level: number; text: string }[] } = {
+  intro: "This sport uses the general level guide. Pick the description that fits your usual game; it will be refined for this sport with players' and coaches' feedback.",
+  levels: [
+    { level: 1, text: "You are new to this sport and still learning its basic rules, movements and scoring." },
+    { level: 2, text: "You can take part in simple rallies or passes at a slow pace. You still need help with positioning and the rules." },
+    { level: 3, text: "You play friendly games at a gentle pace and can keep the game going with players of your level." },
+    { level: 4, text: "You play regularly and control the basics most of the time. You start choosing where and how to play on purpose." },
+    { level: 5, text: "You keep good control at a moderate pace, understand positioning and play a full game comfortably." },
+    { level: 6, text: "You play consistently with some variety and can adapt when opponents increase the pace." },
+    { level: 7, text: "You play at a strong club level: you control pace and placement and use tactics deliberately." },
+    { level: 8, text: "You play at the standard of local league or tournament players, whether or not you compete, and keep your level under pressure." },
+    { level: 9, text: "Against very strong opponents, you make very few unforced errors and use a complete range of skills." },
+    { level: 10, text: "You play at the standard of national-level or professional players, whether or not you compete." },
+  ],
+};
+
+/** The level guide for any sport code: its own when written, otherwise the generic guide (never nothing). */
+export function guideFor(code: string | null | undefined): { intro: string; levels: { level: number; text: string }[] } {
+  return (code ? GUIDE[code] : undefined) ?? GENERIC_GUIDE;
+}

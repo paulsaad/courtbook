@@ -37,12 +37,29 @@ vi.mock("@/lib/supabase/client", () => ({
         handler({ table, filters }).then(res, rej);
       return b;
     },
-    rpc: (fn: string, args: unknown) => rpcImpl(fn, args),
+    // M1 (0125): the desk reads bookings through functions; they answer from the same programmed `handler`, as a
+    // "bookings" query whose filters are the function's arguments (rpc names which function was called)
+    rpc: (fn: string, args: unknown) => {
+      const a = (args ?? {}) as Record<string, unknown>;
+      // lazy, like the real client's builder: the query runs when it is awaited, not when it is built
+      const lazy = (q: Query) => ({ then: (res: (v: Resp) => unknown, rej?: (e: unknown) => unknown) => handler(q).then(res, rej) });
+      if (fn === "desk_bookings") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, ...(a.p_court ? { court_id: a.p_court } : {}) } });
+      if (fn === "desk_occupancy") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, court_id: a.p_courts } });
+      if (fn === "desk_cancelled_bookings") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, status: "cancelled" } });
+      if (fn === "desk_booking") return lazy({ table: "bookings", filters: { rpc: fn, id: a.p_booking } });
+      // 0128: these tests describe the desk on a database without request ids (staff_book_req does not exist there);
+      // the request-id path has its own tests (DayCalendar.walkInRequest.test.tsx)
+      if (fn === "staff_book_req") return Promise.resolve({ data: null, error: { message: "Could not find the function", code: "PGRST202" } });
+      return rpcImpl(fn, args);
+    },
     auth: { getUser: async () => ({ data: { user: { id: "staff-1" } } }) },
   }),
 }));
 
-import DayCalendar, { AddSheet } from "./DayCalendar";
+import DayCalendar, { AddSheet, LIVE_POLL_MS } from "./DayCalendar";
+// these tests describe a desk on a database WITHOUT request ids (before 0128): only a deployment configured for it
+// (NEXT_PUBLIC_DESK_LEGACY_BOOKING=1) may book through the old call; without the flag it refuses (walkInRequest.test.ts)
+process.env.NEXT_PUBLIC_DESK_LEGACY_BOOKING = "1";
 import type { Block, Booking, Club, Court } from "@/lib/types";
 
 const club: Club = {
@@ -216,6 +233,99 @@ describe("staff calendar lengths follow the club's limits (Phase 9 / 0066)", () 
     await act(async () => { screen.getByRole("button", { name: "Move" }).click(); });
     const select = screen.getByDisplayValue("30 min (current)") as HTMLSelectElement;
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["30 min (current)", "1 h", "1 h 30", "2 h", "2 h 30", "3 h"]);
+  });
+});
+
+describe("how the desk settles each booking (review 24 Nov: from the verified payment only)", () => {
+  const open = async (b: Booking) => {
+    view({ bookings: [b] });
+    await act(async () => { screen.getAllByRole("button", { name: new RegExp(b.guest_name!) })[0].click(); });
+    return screen.getByText(/\$20\.00/).closest("p")?.textContent ?? "";
+  };
+  const app = (id: string, name: string, extra: Partial<Booking>): Booking => ({ ...booking(id, name), source: "app", fee_usd: 1, ...extra });
+  it("a desk walk-in: take payment at the desk", async () => {
+    expect(await open(booking("w1", "Walk In"))).toMatch(/take payment at the desk, not through MatchSlot/);
+  });
+  it("an app booking at a desk-payment club (no MatchSlot payment): take payment at the desk, never 'paid in the app'", async () => {
+    const text = await open(app("d1", "Desk Player", { fee_usd: 0, payments: null }));
+    expect(text).toMatch(/take payment at the desk/);
+    expect(text).not.toMatch(/paid in the app/);
+  });
+  it("paid through MatchSlot: paid in the app, with the fee", async () => {
+    expect(await open(app("p1", "App Player", { payments: { status: "paid" } }))).toMatch(/\+ \$1\.00 fee · paid in the app/);
+  });
+  it("a fee but NO payment read (missing or failed): 'payment status not loaded', never 'paid in the app'", async () => {
+    const text = await open(app("u1", "Unknown Player", { fee_usd: 1, payments: undefined }));
+    expect(text).toMatch(/payment status not loaded/);
+    expect(text).not.toMatch(/paid in the app/);
+  });
+  for (const [st, words] of [["refund_due", /being refunded, not collected/], ["refunded", /being refunded, not collected/], ["failed", /not paid: take payment at the desk/], ["expired", /not paid: take payment at the desk/]] as const) {
+    it(`payment ${st}: not shown as paid`, async () => {
+      const text = await open(app(`s-${st}`, `Player ${st}`, { payments: { status: st } }));
+      expect(text).toMatch(words);
+      expect(text).not.toMatch(/paid in the app/);
+    });
+  }
+  it("still paying: awaiting payment in the app", async () => {
+    expect(await open(app("h1", "Holding Player", { status: "pending", payments: { status: "pending" } }))).toMatch(/awaiting payment in the app/);
+  });
+});
+
+describe("moving a booking shows the old and new price first (0091)", () => {
+  const calls: Array<[string, unknown]> = [];
+  const quoteWith = (q: { current: number; new: number; kind: string } | "fail") => {
+    calls.length = 0;
+    rpcImpl = async (fn, args) => {
+      calls.push([fn, args]);
+      if (fn === "quote_move") return q === "fail" ? { data: null, error: { message: "network" } } : { data: q, error: null };
+      return { data: { price: 40 }, error: null };
+    };
+  };
+  const openMove = async (b: Booking) => {
+    view({ bookings: [b] });
+    await act(async () => { screen.getAllByRole("button", { name: new RegExp(b.guest_name!) })[0].click(); });
+    await act(async () => { screen.getByRole("button", { name: "Move" }).click(); });
+  };
+  const save = () => screen.getByRole("button", { name: /^Save move/ }) as HTMLButtonElement;
+  afterEach(() => { rpcImpl = async () => ({ data: [], error: null }); });
+
+  it("a walk-in stretched to 2 h: $20.00 → $40.00 shown, and the move is sent with $40", async () => {
+    quoteWith({ current: 20, new: 40, kind: "reprice" });
+    await openMove(booking("m1", "Stretch Me"));
+    fireEvent.change(screen.getByDisplayValue(/1 h \(current\)/), { target: { value: "4" } });
+    await waitFor(() => expect(screen.getByText(/Price changes from/).textContent).toMatch(/\$20\.00.*\$40\.00/));
+    expect(save().textContent).toBe("Save move · new price $40.00");
+    await act(async () => { save().click(); });
+    const sent = calls.find(([fn]) => fn === "move_booking_priced");
+    expect(sent?.[1]).toMatchObject({ p_booking: "m1", p_expected_price: 40 });
+    expect(calls.some(([fn]) => fn === "move_booking")).toBe(false);
+  });
+  it("an app booking paid at the desk, new length: cannot be saved until the player's agreement is ticked", async () => {
+    quoteWith({ current: 20, new: 40, kind: "agreement" });
+    await openMove({ ...booking("m2", "Desk Player"), source: "app", payments: null });
+    await waitFor(() => expect(screen.getByText(/The player agreed to pay \$40\.00/)).toBeTruthy());
+    expect(save().disabled).toBe(true);
+    await act(async () => { (screen.getByRole("checkbox") as HTMLInputElement).click(); });
+    expect(save().disabled).toBe(false);
+  });
+  it("a booking paid in the app, new length: refused with the reason, cannot be saved", async () => {
+    quoteWith({ current: 20, new: 20, kind: "refused" });
+    await openMove({ ...booking("m3", "Paid Player"), source: "app", payments: { status: "paid" } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/paid in the app, so its length can't change/));
+    expect(save().disabled).toBe(true);
+  });
+  it("same price: says so, and saves at that price", async () => {
+    quoteWith({ current: 20, new: 20, kind: "same" });
+    await openMove(booking("m4", "Same Price"));
+    await waitFor(() => expect(screen.getByText("Price unchanged: $20.00")).toBeTruthy());
+    expect(save().textContent).toBe("Save move");
+    expect(save().disabled).toBe(false);
+  });
+  it("the price cannot be checked: says so, and nothing can be saved", async () => {
+    quoteWith("fail");
+    await openMove(booking("m5", "No Quote"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Couldn't check the price/));
+    expect(save().disabled).toBe(true);
   });
 });
 
@@ -523,6 +633,78 @@ describe("Calendar blocks (0076): longer blocks, start/end selectors and the 'No
     expect(ends()[ends().length - 1]).toBe("23:00");
   });
 
+  // Paul, 5 Dec (staging): Tennis 2, 15:00, 3 h, then "Block this time instead" showed 15:00–16:00. The block keeps the
+  // chosen length; the preview, the heading, the end selector and the saved block agree; the end can still go past the
+  // booking maximum (3 h) up to closing; a taken time still stops it.
+  it("switching to a block keeps the chosen booking length (15:00 + 3 h stays 15:00–18:00), and saves exactly that", async () => {
+    view({ date: DAY });
+    await open("Add booking Padel 1 15:00");
+    await act(async () => { screen.getByRole("radio", { name: "3 h" }).click(); });
+    expect(draft()!.textContent).toBe("Not saved15:00–18:00");
+    await toBlock();
+    expect(draft()!.textContent).toBe("Not saved15:00–18:00 · block");
+    expect(screen.getByRole("heading", { name: "Padel 1, 15:00–18:00 · block" })).toBeDefined();
+    expect((screen.getByLabelText("Block start") as HTMLSelectElement).value).toBe(String(15 * 60));
+    expect((screen.getByLabelText("Block end") as HTMLSelectElement).value).toBe(String(18 * 60));
+    await act(async () => { screen.getByRole("button", { name: "Block this time" }).click(); });
+    await waitFor(() => expect(calls.filter((c) => c.fn === "staff_block")).toHaveLength(1));
+    expect(calls.find((c) => c.fn === "staff_block")!.args).toMatchObject({ p_court: "court-a", p_start: z("15:00"), p_end: z("18:00") });
+  });
+
+  it("a block can run past the booking maximum to closing; the kept length is only where it starts", async () => {
+    view({ date: DAY });
+    await open("Add booking Padel 1 15:00");
+    await act(async () => { screen.getByRole("radio", { name: "2 h" }).click(); });
+    await toBlock();
+    expect(draft()!.textContent).toBe("Not saved15:00–17:00 · block");
+    const ends = Array.from((screen.getByLabelText("Block end") as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(ends[ends.length - 1]).toBe("23:00");                                     // closing, well past 3 h
+    pick("Block end", "23:00");
+    expect(draft()!.textContent).toBe("Not saved15:00–23:00 · block");
+  });
+
+  it("blocks ignore the booking minimum and maximum: 30 min, 90 min and 5 h can each be chosen and saved exactly", async () => {
+    view({ date: DAY });
+    await open("Add booking Padel 1 10:00");
+    await toBlock();
+    const ends = Array.from((screen.getByLabelText("Block end") as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(ends[0]).toBe("10:30");                                                    // 30 min, below the 60-min booking minimum
+    expect(ends).toContain("11:30");                                                  // 90 min
+    expect(ends).toContain("15:00");                                                  // 5 h, above the 3-h booking maximum
+    for (const [end, label] of [["10:30", "10:00–10:30"], ["11:30", "10:00–11:30"], ["15:00", "10:00–15:00"]] as const) {
+      pick("Block end", end);
+      expect(draft()!.textContent).toBe(`Not saved${label} · block`);
+      expect(screen.getByRole("heading", { name: `Padel 1, ${label} · block` })).toBeDefined();
+    }
+    pick("Block end", "10:30");
+    await act(async () => { screen.getByRole("button", { name: "Block this time" }).click(); });
+    await waitFor(() => expect(calls.filter((c) => c.fn === "staff_block")).toHaveLength(1));
+    expect(calls.find((c) => c.fn === "staff_block")!.args).toMatchObject({ p_start: z("10:00"), p_end: z("10:30") });
+  });
+
+  it("after switching, the kept start and end can still be moved freely", async () => {
+    view({ date: DAY });
+    await open("Add booking Padel 1 15:00");
+    await act(async () => { screen.getByRole("radio", { name: "3 h" }).click(); });
+    await toBlock();
+    pick("Block start", "14:30");
+    pick("Block end", "15:00");
+    expect(draft()!.textContent).toBe("Not saved14:30–15:00 · block");
+    await act(async () => { screen.getByRole("button", { name: "Block this time" }).click(); });
+    await waitFor(() => expect(calls.find((c) => c.fn === "staff_block")?.args).toMatchObject({ p_start: z("14:30"), p_end: z("15:00") }));
+  });
+
+  it("the kept length still stops at a taken time on that court (the existing collision rule)", async () => {
+    const later: Booking = { ...booking("b-later", "Later Game"), start_at: z("16:30"), end_at: z("17:30") };
+    view({ date: DAY, bookings: [later] });
+    await open("Add booking Padel 1 15:00");
+    expect(draft()!.textContent).toBe("Not saved15:00–16:00");                       // 1 h fits before 16:30
+    await toBlock();
+    const ends = Array.from((screen.getByLabelText("Block end") as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(ends).toEqual(["15:30", "16:00", "16:30"]);                                // never past the booking
+    expect(draft()!.textContent).toBe("Not saved15:00–16:00 · block");
+  });
+
   it("highlights the selected court and the whole interval at once, and follows every change", async () => {
     view({ date: DAY });
     expect(draft()).toBeNull();
@@ -752,9 +934,9 @@ describe("UI corrections from the staging review (21 Nov)", () => {
     expect(off).toMatch(/cursor:\s*not-allowed/);
   });
 
-  it("Home: the greeting's notification bell is for phones and tablets only (the desktop top bar has one)", () => {
-    const src = readFileSync("src/app/page.tsx", "utf8");
-    expect(src).toMatch(/<Link href="\/notifications" aria-label="Activity" className="[^"]*\blg:hidden\b[^"]*">/);
+  it("Home: no second bell on the page (visual design v1, 4 Dec): the phone Profile tab carries the count, the desktop bar has the bell", () => {
+    const src = readFileSync("src/app/page.tsx", "utf8") + readFileSync("src/components/HomeClient.tsx", "utf8");
+    expect(src).not.toMatch(/href="\/notifications"/);
   });
 });
 
@@ -792,6 +974,55 @@ describe("Phase I-2b: keyboard calendar", () => {
     expect(focused().getAttribute("aria-label")).toBe("Add booking Padel 1 08:00");
   });
 
+  it("R8 (workspace): N opens a new walk-in at the active free time", async () => {
+    rpcImpl = async (fn) => (fn === "club_hours_on" ? { data: [{ on_date: DAY, open_min: 480, close_min: 1380, source: "club", note: null }], error: null } : { data: [], error: null });
+    view({ date: DAY, bookings: [rami], blocks: [net], inWorkspace: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { (group().querySelector('[data-cell="court-a:2"]') as HTMLElement).focus(); });   // Padel 1 09:00
+    await key("n");
+    expect(screen.getByRole("button", { name: "Add booking" })).toBeDefined();          // the add form's submit
+  });
+
+  it("R8 (workspace): N on a booking does nothing; / jumps to Find unless typing", async () => {
+    view({ date: DAY, bookings: [rami], blocks: [net], inWorkspace: true });
+    await act(async () => { (group().querySelector('[data-cell="court-a:5"]') as HTMLElement).focus(); });
+    await key("ArrowDown");                                                                 // onto Rami
+    await key("N");
+    expect(screen.queryByRole("button", { name: "Add booking" })).toBeNull();
+    await act(async () => { fireEvent.keyDown(document.body, { key: "/" }); });
+    expect(focused().getAttribute("type")).toBe("search");
+    // typing "/" inside a field is just a character
+    await act(async () => { fireEvent.keyDown(focused(), { key: "/" }); });
+    expect(focused().getAttribute("type")).toBe("search");
+  });
+
+  it("0.9.0 hours (workspace): times outside the day's opening periods are closed, not bookable, and say so", async () => {
+    rpcImpl = async (fn) => (fn === "club_hours_on"
+      ? { data: [{ on_date: DAY, open_min: 480, close_min: 720, source: "week", note: null }, { on_date: DAY, open_min: 960, close_min: 1380, source: "week", note: null }], error: null }
+      : { data: [], error: null });
+    view({ date: DAY, bookings: [], blocks: [], inWorkspace: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const at = (row: number) => group().querySelector<HTMLButtonElement>(`[data-cell="court-a:${row}"]`)!;
+    expect(at(7).getAttribute("aria-label")).toBe("Add booking Padel 1 11:30");           // 11:30–12:00 open
+    expect(at(8).disabled).toBe(true);                                                        // 12:00 closed
+    expect(at(8).getAttribute("aria-label")).toBe("Padel 1 12:00, closed");
+    expect(at(8).dataset.closed).toBe("true");
+    expect(at(16).disabled).toBe(false);                                                      // 16:00 open again
+    await act(async () => { at(8).focus(); });
+    await key("n");
+    expect(screen.queryByRole("button", { name: "Add booking" })).toBeNull();
+  });
+
+  it("without the workspace the 0.8.0 calendar asks nothing about hours and N does nothing", async () => {
+    const calls: string[] = [];
+    rpcImpl = async (fn) => { calls.push(fn); return { data: [], error: null }; };
+    view({ date: DAY, bookings: [], blocks: [] });
+    await act(async () => { (group().querySelector('[data-cell="court-a:2"]') as HTMLElement).focus(); });
+    await key("n");
+    expect(calls).not.toContain("club_hours_on");
+    expect(screen.queryByRole("button", { name: "Add booking" })).toBeNull();
+  });
+
   it("a booking or block is one stop: arrows land on it and step past it; covered slots are not reachable", async () => {
     view({ date: DAY, bookings: [rami], blocks: [net] });
     // the free slots under Rami (11:00–12:30) and the block (10:00–12:00) are not exposed at all
@@ -804,10 +1035,10 @@ describe("Phase I-2b: keyboard calendar", () => {
     // 10:30 → ↓ → Rami (11:00–12:30) → ↓ → 12:30
     await act(async () => { (group().querySelector('[data-cell="court-a:5"]') as HTMLElement).focus(); });
     await key("ArrowDown");
-    expect(focused().getAttribute("aria-label")).toBe("Rami Haddad, Padel 1, 11:00–12:30, desk booking, +961 3 123 456");
+    expect(focused().getAttribute("aria-label")).toBe("Rami Haddad, 11:00–12:30, desk booking, +961 3 123 456, Padel 1");
     // → at 11:00 is the block on Padel 2, announced as what it is; ← back to Rami
     await key("ArrowRight");
-    expect(focused().getAttribute("aria-label")).toBe("Net repair, Padel 2, 10:00–12:00, blocked");
+    expect(focused().getAttribute("aria-label")).toBe("Net repair, 10:00–12:00, Padel 2, blocked");
     await key("ArrowLeft");
     expect(focused().getAttribute("aria-label")).toMatch(/^Rami Haddad,/);
     await key("ArrowDown");
@@ -841,7 +1072,7 @@ describe("Phase I-2b: keyboard calendar", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Customer name" }), { target: { value: "Maya Khoury" } });
     await act(async () => { screen.getByRole("button", { name: "Add booking" }).click(); });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() => expect(focused().getAttribute("aria-label")).toMatch(/^Maya Khoury, Padel 2, 15:00–16:00/));
+    await waitFor(() => expect(focused().getAttribute("aria-label")).toMatch(/^Maya Khoury, 15:00–16:00, /));
   });
 
   it("saved but the refresh failed: focus falls back safely to the calendar (the slot is not offered)", async () => {
@@ -897,7 +1128,7 @@ describe("Phase I-2b review: keyboard at the edges of the day (booking/block end
     const grid = screen.getByRole("group", { name: /^Courts,/ });
     await act(async () => { screen.getByRole("button", { name: "Add booking Padel 1 21:00" }).focus(); });
     await key("ArrowDown");
-    expect(label()).toMatch(/^Late Game, Padel 1, 21:30–23:00/);
+    expect(label()).toMatch(/^Late Game, 21:30–23:00, /);
     for (const k of ["ArrowDown", "ArrowDown", "End"]) {                           // nowhere further down: stays, never lost
       await key(k);
       expect(label()).toMatch(/^Late Game,/);
@@ -907,7 +1138,7 @@ describe("Phase I-2b review: keyboard at the edges of the day (booking/block end
     await key("ArrowUp");
     expect(label()).toBe("Add booking Padel 1 21:00");                             // not trapped
     await key("ArrowDown"); await key("ArrowRight");
-    expect(label()).toBe("Closed, Padel 2, 08:00–23:00, blocked");
+    expect(label()).toBe("Closed, 08:00–23:00, Padel 2, blocked");
     expect(nav.push).not.toHaveBeenCalled();                                        // the arrows never changed the day
   });
 
@@ -916,16 +1147,16 @@ describe("Phase I-2b review: keyboard at the edges of the day (booking/block end
     const grid = screen.getByRole("group", { name: /^Courts,/ });
     await act(async () => { screen.getByRole("button", { name: "Add booking Padel 1 12:00" }).focus(); });
     await key("ArrowRight");
-    expect(label()).toBe("Closed, Padel 2, 08:00–23:00, blocked");
+    expect(label()).toBe("Closed, 08:00–23:00, Padel 2, blocked");
     for (const k of ["ArrowUp", "ArrowDown", "Home", "End"]) {
       await key(k);
-      expect(label()).toBe("Closed, Padel 2, 08:00–23:00, blocked");
+      expect(label()).toBe("Closed, 08:00–23:00, Padel 2, blocked");
       expect(grid.contains(focused())).toBe(true);
     }
     await key("ArrowLeft");
     expect(label()).toBe("Add booking Padel 1 22:30");                              // the block's last row was in use (End)
     await key("ArrowRight"); await key("ArrowRight");                               // past the last court: stays on the block
-    expect(label()).toBe("Closed, Padel 2, 08:00–23:00, blocked");
+    expect(label()).toBe("Closed, 08:00–23:00, Padel 2, blocked");
   });
 
   it("first and last cells: ↑ at opening and ↓ at closing stay put on a free time", async () => {
@@ -1018,7 +1249,7 @@ describe("Phase I-2b: find a booking on this day", () => {
     expect(screen.getByText("2 bookings found")).toBeDefined();
     expect(screen.getByRole("button", { name: /^Rami Haddad,/ }).className).toContain("ring-turf");
     expect(screen.getByRole("button", { name: /^Maya Khoury,/ }).className).not.toContain("ring-turf");
-    fireEvent.change(box, { target: { value: "999 8" } });                 // phone from club_booking_contacts
+    fireEvent.change(box, { target: { value: "70 999" } });                // phone from club_booking_contacts (from its start: campaign III WS4)
     expect(Array.from(screen.getByRole("list", { name: "Matching bookings" }).querySelectorAll("button")).map((b) => b.textContent)).toEqual([expect.stringContaining("Maya Khoury")]);
     expect(queries).toBe(before);                                           // searching read nothing
     // Enter in the box does nothing; ↓ goes to the result; Enter/click opens it; Esc in the box clears it
@@ -1032,6 +1263,32 @@ describe("Phase I-2b: find a booking on this day", () => {
     expect(document.activeElement).toBe(box);                               // back to the search box
     await act(async () => { fireEvent.keyDown(box, { key: "Escape" }); });
     expect((box as HTMLInputElement).value).toBe("");
+  });
+
+  it("R1 (0.9.0 workspace): offers the same name or phone on every date, only in the workspace and only for a usable search; P2: handed over in memory, never in an address", async () => {
+    const { takeHandOff } = await import("./everyDateHandoff");
+    view({ date: DAY, bookings: rows, inWorkspace: true });
+    const box = screen.getByRole("searchbox", { name: /Find a booking/ });
+    fireEvent.change(box, { target: { value: "r" } });                      // too short: nothing offered
+    expect(screen.queryByRole("button", { name: /Search every date/ })).toBeNull();
+    fireEvent.change(box, { target: { value: " zz nobody " } });
+    const button = screen.getByRole("button", { name: /Search every date for “zz nobody”/ });
+    // Paul's P2 (12 Dec): no link, no form, nothing in the page that carries the text to the server
+    expect(screen.queryByRole("link", { name: /Search every date/ })).toBeNull();
+    expect(button.closest("form")).toBeNull();
+    expect(document.querySelector('a[href*="zz"]')).toBeNull();
+    nav.push.mockClear();
+    fireEvent.click(button);
+    expect(nav.push).toHaveBeenCalledWith(`/staff/${club.slug}/bookings`);   // the address carries nothing
+    expect(takeHandOff("another-club")).toBeNull();                          // another club never receives it
+    fireEvent.click(button);
+    expect(takeHandOff(club.slug)).toBe("zz nobody");                        // this club's Bookings page, once
+    expect(takeHandOff(club.slug)).toBeNull();
+    expect(screen.getByText("No booking on this day matches.")).toBeDefined();
+    cleanup();
+    view({ date: DAY, bookings: rows });                                    // the 0.8.0 calendar: nothing offered
+    fireEvent.change(screen.getByRole("searchbox", { name: /Find a booking/ }), { target: { value: "zz nobody" } });
+    expect(screen.queryByRole("button", { name: /Search every date/ })).toBeNull();
   });
 
   it("is not offered on phones, in Now or in Week", async () => {
@@ -1109,7 +1366,7 @@ describe("Phase I-2b: full booking details on hover and keyboard focus", () => {
     expect(screen.getByTestId("peek").textContent).toContain("Alexandrina Montgomery-Haddad");
     await act(async () => { b.blur(); });
     expect(screen.queryByTestId("peek")).toBeNull();
-    expect(b.getAttribute("aria-label")).toBe("Alexandrina Montgomery-Haddad, Padel 1, 11:00–12:00, desk booking, +961 3 555 444");
+    expect(b.getAttribute("aria-label")).toBe("Alexandrina Montgomery-Haddad, 11:00–12:00, desk booking, +961 3 555 444, Padel 1");
   });
 });
 
@@ -1123,7 +1380,7 @@ describe("Phase I-2b: details of a long block appear beside the row in use, not 
     const slot18 = screen.getByRole("button", { name: "Add booking Padel 2 18:00" });     // row 20
     await act(async () => { slot18.focus(); });
     await act(async () => { fireEvent.keyDown(slot18, { key: "ArrowLeft" }); });
-    expect((document.activeElement as HTMLElement).getAttribute("aria-label")).toBe("Tournament, Padel 1, 08:00–23:00, blocked");
+    expect((document.activeElement as HTMLElement).getAttribute("aria-label")).toBe("Tournament, 08:00–23:00, Padel 1, blocked");
     expect(screen.getByTestId("peek").style.top).toBe(`${21 * 36 + 2}px`);                // 30-min grid rows are 36 px
   });
 });
@@ -1360,8 +1617,11 @@ describe("Phase I-2c: All courts week (desktop)", () => {
     for (const q of all) {
       expect(q.filters.court_id).toEqual([courtA.id, courtB.id]);
       expect(q.filters.club_id).toBe(club.id);
-      expect(String(q.filters.select)).not.toMatch(/guest|player|phone|price|reason/);
     }
+    // bookings: desk_occupancy, whose fixed columns are court, start, end, status and hold expiry only (no id, name,
+    // phone or price: checked in supabase/tests/m1/m1.sh); blocks: the columns asked for
+    expect(all.find((q) => q.table === "bookings")!.filters.rpc).toBe("desk_occupancy");
+    expect(String(all.find((q) => q.table === "blocks")!.filters.select)).not.toMatch(/guest|player|phone|price|reason/);
     expect(rpc.mock.calls.map((c) => (c as unknown[])[0])).not.toContain("club_booking_contacts");
     // and no single-court week read was made for the first court on the way
     expect(seen.some((q) => q.filters.court_id === courtA.id)).toBe(false);
@@ -1372,7 +1632,7 @@ describe("Phase I-2c: All courts week (desktop)", () => {
     await waitFor(() => expect(cell("18:30").textContent).toBe("1 free"));
     expect(cell("18:30").tagName).toBe("A");
     expect(cell("18:30").getAttribute("href")).toBe("/staff/batroun?date=2099-01-12&view=grid&sport=padel&time=18:30");
-    expect(screen.getByRole("link", { name: "All courts" }).className).toMatch(/bg-ink/);
+    expect(screen.getByRole("link", { name: "All courts" }).className).toMatch(/bg-turf/);   // selected: A+ emerald (approved 13 Dec; was black)
   });
 
   it("each count equals what the Courts view shows for that day and time", async () => {
@@ -1401,7 +1661,7 @@ describe("Phase I-2c: All courts week (desktop)", () => {
     expect(scrolled).toHaveBeenCalledWith({ block: "center" });
     cleanup();
     view({ date: DAY, focusTime: "18:30", bookings: [{ ...booking("c1", "Covering"), start_at: z("18:00"), end_at: z("19:00") }] });
-    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Covering, Padel 1, 18:00–19:00/);
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Covering, 18:00–19:00, /);
   });
 
   it("following a time on the same day (the calendar stays open, only the view changes) also arrives at that time", async () => {
@@ -1613,7 +1873,7 @@ describe("Phase I-2c: List, colour key and Print the day (desktop)", () => {
       ["12:00–13:00", "Padel 1", "Sami Paying", "Being paid", "☐"],
       ["18:00–19:00", "Padel 1", "Rami Haddad", "Desk", "☐"],
     ]);
-    expect(sheet.textContent).toMatch(/^Batroun — Monday 12 January 2099/);
+    expect(sheet.textContent).toMatch(/^Batroun: Monday 12 January 2099/);
     expect(sheet.textContent).not.toMatch(/\+961|70 123|987 654|\d{3} \d{3}/);
   });
 
@@ -1633,5 +1893,84 @@ describe("Phase I-2c: List, colour key and Print the day (desktop)", () => {
     desktop(false);
     view({ date: DAY });
     expect(screen.queryByTestId("print-day")).toBeNull();
+  });
+});
+
+// Overnight review (5 Dec, the same family as Paul's block-length defect): in "Close all courts", choosing a To and then
+// a From later than it left the hidden To in place. The select then showed another end (the first one offered), and
+// the save sent the old one: what the desk saw and what was sent disagreed (refused as bad_duration, or worse, a
+// different range). The To shown is now the To sent.
+describe("Close all courts: the range shown is the range sent", () => {
+  const DAY = "2099-01-12";
+  const z = (hhmm: string) => new Date(`${DAY}T${hhmm}:00+02:00`).toISOString();
+  let calls: { fn: string; args: Record<string, unknown> }[];
+  beforeEach(() => {
+    handler = async () => ok([]); desktop(true); calls = [];
+    rpcImpl = async (fn, args) => { calls.push({ fn, args: args as Record<string, unknown> }); return { data: fn === "close_club" ? 5 : [], error: null }; };
+  });
+  afterEach(() => { vi.restoreAllMocks(); desktop(false); rpcImpl = async () => ({ data: [], error: null }); });
+  const selectBy = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
+
+  it("To 09:00, then From 20:00: the To shown and sent is the first end after 20:00", async () => {
+    view({ date: DAY });
+    await act(async () => { screen.getByRole("button", { name: "Close courts…" }).click(); });
+    fireEvent.change(selectBy("To"), { target: { value: "09:00" } });
+    fireEvent.change(selectBy("From"), { target: { value: "20:00" } });
+    expect(selectBy("To").value).toBe("20:30");
+    await act(async () => { screen.getByRole("button", { name: "Close courts" }).click(); });
+    await waitFor(() => expect(calls.filter((c) => c.fn === "close_club")).toHaveLength(1));
+    expect(calls.find((c) => c.fn === "close_club")!.args).toMatchObject({ p_start: z("20:00"), p_end: z("20:30") });
+  });
+
+  it("a valid To is kept when From moves earlier; the default is the whole day to closing", async () => {
+    view({ date: DAY });
+    await act(async () => { screen.getByRole("button", { name: "Close courts…" }).click(); });
+    expect(selectBy("From").value).toBe("08:00");
+    expect(selectBy("To").value).toBe("23:00");
+    fireEvent.change(selectBy("From"), { target: { value: "18:00" } });
+    fireEvent.change(selectBy("To"), { target: { value: "21:00" } });
+    fireEvent.change(selectBy("From"), { target: { value: "17:00" } });
+    expect(selectBy("To").value).toBe("21:00");
+    await act(async () => { screen.getByRole("button", { name: "Close courts" }).click(); });
+    await waitFor(() => expect(calls.find((c) => c.fn === "close_club")?.args).toMatchObject({ p_start: z("17:00"), p_end: z("21:00") }));
+  });
+});
+
+describe("R2 live desk (0.9.0 workspace): another device's change appears within seconds", () => {
+  afterEach(() => { rpcImpl = async () => ({ data: [], error: null }); });
+  it("re-reads the day as soon as the fingerprint changes, and never while it stays the same", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let version = "v1"; let polls = 0; let reads = 0;
+    rpcImpl = async (fn) => { if (fn === "desk_day_version") { polls++; return { data: version, error: null }; } return { data: [], error: null }; };
+    handler = async (q) => { if (q.filters.rpc === "desk_bookings") reads++; return ok([]); };
+    view({ inWorkspace: true, date: "2026-11-12" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    const before = reads;
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 3); });     // same fingerprint: no re-read
+    expect(reads).toBe(before);
+    expect(polls).toBeGreaterThanOrEqual(3);
+    version = "v2";                                                                          // a player books on another device
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS); });
+    expect(reads).toBe(before + 1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 2); });     // settled again
+    expect(reads).toBe(before + 1);
+  });
+  it("a failed fingerprint read changes nothing (the 60-second refresh stays the fallback)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let reads = 0;
+    rpcImpl = async (fn) => (fn === "desk_day_version" ? { data: null, error: { message: "boom" } } : { data: [], error: null });
+    handler = async (q) => { if (q.filters.rpc === "desk_bookings") reads++; return ok([]); };
+    view({ inWorkspace: true, date: "2026-11-12" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 4); });
+    expect(reads).toBe(0);
+    expect(screen.queryByText(/Couldn't load the latest/)).toBeNull();
+  });
+  it("is not asked outside the workspace (the 0.8.0 desk keeps its 60-second refresh only)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let polls = 0;
+    rpcImpl = async (fn) => { if (fn === "desk_day_version") polls++; return { data: [], error: null }; };
+    view({ date: "2026-11-12" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 3); });
+    expect(polls).toBe(0);
   });
 });

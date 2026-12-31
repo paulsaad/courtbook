@@ -1,4 +1,5 @@
 "use client";
+import { spotsLabel } from "@/lib/spots";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -8,6 +9,8 @@ import type { Governorate, Sport } from "@/lib/geo";
 import { EMPTY, readPrefs, writePrefs, type Prefs } from "@/lib/prefs";
 import AreaPicker from "./AreaPicker";
 import { rangeLabel } from "@/lib/levels";
+import { placeLine } from "@/app/club/[slug]/ClubHeader";
+import { sportLabel } from "@/lib/labels";
 
 export type ClubCard = {
   club_id: string; name: string; slug: string; town: string | null; district: string | null; governorate: string | null;
@@ -20,7 +23,7 @@ export type OpenMatch = {
 };
 
 const TZ = "Asia/Beirut";
-const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
+const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
 
 export default function Discover({ areas, sports, initialClubs, initialMatches, signedIn, initialError }: { areas: Governorate[]; sports: Sport[]; initialClubs: ClubCard[]; initialMatches: OpenMatch[]; signedIn: boolean; initialError?: boolean }) {
   const [prefs, setPrefs] = useState<Prefs>(EMPTY);
@@ -33,7 +36,7 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
   const [tick, setTick] = useState(0); // bumped by Retry
   // sport chips come from the area/search result *without* the sport filter, so other sports stay reachable
   const [facets, setFacets] = useState<string[]>([...new Set(initialClubs.flatMap((c) => c.sports))]);
-  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
+  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
 
   // restore remembered filters after hydration (deferred so server and first client render match)
   useEffect(() => { const t = setTimeout(() => { setPrefs(readPrefs()); setLoaded(true); }, 0); return () => clearTimeout(t); }, []);
@@ -101,7 +104,7 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
                     once the browser scales 1600px down to about 344. Anything a player must
                     actually read comes from the database and is drawn at the size it is read at. */}
                 {c.is_demo && (
-                  <span className="absolute bottom-2 left-2 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-ink shadow-sm">
+                  <span className="absolute bottom-2 start-2 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-ink shadow-sm">
                     Fictional demo club
                   </span>
                 )}
@@ -112,19 +115,19 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
                 <div className="min-w-0">
                   <h2 className="truncate text-lg font-medium leading-tight">{c.name}</h2>
                   {c.is_demo && !c.cover_url && (
-                    <span className="mt-1 inline-block rounded-full bg-sand-soft px-2.5 py-0.5 text-xs font-semibold text-sand">Fictional demo club</span>
+                    <span className="mt-1 inline-block rounded-full bg-sand-soft px-2.5 py-0.5 text-xs font-semibold text-sand-deep">Fictional demo club</span>
                   )}
-                  <p className="text-sm text-muted">{[c.town, c.district].filter(Boolean).join(" · ") || "Lebanon"}</p>
+                  <p className="text-sm text-muted">{placeLine(c.town, c.district)}</p>
                 </div>
                 {c.price_from != null && <span className="shrink-0 text-sm"><span className="text-muted">from </span><b>${Number(c.price_from).toFixed(0)}</b><span className="text-muted">/h</span></span>}
               </div>
-              <p className="mt-2 text-sm">{c.sports.map(sportName).join(" · ")}</p>
+              <p className="mt-2 text-sm">{c.sports.map((s, i) => <span key={s}>{i > 0 ? " · " : ""}{sportName(s)}</span>)}</p>
             </Link>
             <div className="flex items-center justify-between border-t border-grid px-4 py-2.5 text-sm">
               {c.next_free_at ? (
                 <Link href={`/club/${c.slug}?at=${encodeURIComponent(c.next_free_at)}&court=${c.next_free_court_id ?? ""}`} className="rounded-full bg-turf-soft px-3 py-1 font-medium text-turf">Today {formatInTimeZone(new Date(c.next_free_at), TZ, "HH:mm")} · {c.next_free_court} ›</Link>
               ) : (
-                <span className="text-muted">Full today — see other days</span>
+                <span className="text-muted">Full today. See other days</span>
               )}
               <Link href={`/club/${c.slug}/coaches`} className="text-action">Coaches</Link>
             </div>
@@ -134,10 +137,10 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
 
       {signedIn && <section className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-medium">Open matches</h2>
+          <h2 className="font-medium">Open games</h2>
           <Link href="/play" className="text-sm text-action">All ›</Link>
         </div>
-        {matches.length === 0 && <p className="text-sm text-muted">No open matches in this area. <Link href="/play" className="text-action underline">Post one</Link></p>}
+        {matches.length === 0 && <p className="text-sm text-muted">No open games in this area. <Link href="/play" className="text-action underline">Post one</Link></p>}
         {matches.map((m) => {
           const spots = m.players_needed - m.joined;
           return (
@@ -150,7 +153,7 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
                 <div className="truncate font-medium">{sportName(m.sport)} · {rangeLabel(m.level_min, m.level_max, m.level_legacy)} · {m.club_name}</div>
                 <div className="truncate text-sm text-muted">{m.organizer_name ?? "player"}{m.town ? ` · ${m.town}` : ""}</div>
               </div>
-              <span className="shrink-0 rounded-full bg-turf-soft px-2 py-0.5 text-xs text-turf">{m.i_joined ? "you're in" : `${spots} spot${spots === 1 ? "" : "s"}`}</span>
+              {(() => { const l = spotsLabel(spots, m.i_joined); return <span className={`flex shrink-0 items-center gap-1.5 text-[12px] font-semibold ${l.urgent ? "text-cedar" : m.i_joined ? "text-turf" : "text-muted"}`}>{l.urgent && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-signature" />}{l.text}</span>; })()}
             </Link>
           );
         })}

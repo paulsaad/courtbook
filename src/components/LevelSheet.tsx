@@ -4,8 +4,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { friendlyError } from "@/lib/types";
-import { GROUP_LABEL, GUIDE, levelGroup } from "@/lib/levels";
+import { actionError } from "@/lib/actionError";
+import { GROUP_LABEL, guideFor, levelGroup } from "@/lib/levels";
 import { useDialog } from "@/components/useDialog";
 
 /**
@@ -19,13 +19,13 @@ export default function LevelSheet({ sport, sportName, current, legacy, onClose,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useDialog<HTMLElement>(true, onClose, { canClose: !busy });
-  const guide = GUIDE[sport];
+  const guide = guideFor(sport);
 
   async function save(level: number | null) {
     setBusy(true); setError(null);
     const { error } = await createClient().rpc("set_player_level", { p_sport: sport, p_level: level });
     setBusy(false);
-    if (error) { setError(friendlyError(error.message)); return; }
+    if (error) { setError(actionError(error.message)); return; }
     onSaved(level);
   }
 
@@ -39,17 +39,17 @@ export default function LevelSheet({ sport, sportName, current, legacy, onClose,
             <button disabled={busy} onClick={onClose} className="text-sm text-muted disabled:opacity-50">Close</button>
           </div>
           <p className="mt-1 text-sm text-muted">
-            {legacy && current == null ? <>You chose <b className="text-ink">{legacy}</b> before — now pick your number. </> : null}
+            {legacy && current == null ? <>You chose <b className="text-ink">{legacy}</b> before. Now pick your number. </> : null}
             Choose what you can do consistently in a game. <Link href={`/levels#${sport}`} className="font-semibold text-turf">Help me choose</Link>
           </p>
-          {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
+          {error && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
         </div>
         <div role="radiogroup" aria-label={`${sportName} level`} className="flex flex-col gap-2 overflow-y-auto px-5 py-3">
-          {(guide?.levels ?? Array.from({ length: 10 }, (_, i) => ({ level: i + 1, text: "" }))).map(({ level, text }) => {
+          {guide.levels.map(({ level, text }) => {
             const on = pick === level;
             const g = levelGroup(level)!;
             return (
-              <button key={level} role="radio" aria-checked={on} onClick={() => setPick(level)} className={`flex gap-3 rounded-2xl border p-3 text-left ${on ? "border-ink bg-white shadow-[0_0_0_2px_#121614]" : "border-grid bg-white"}`}>
+              <button key={level} role="radio" aria-checked={on} onClick={() => setPick(level)} className={`flex gap-3 rounded-2xl border p-3 text-start ${on ? "border-ink bg-white shadow-[0_0_0_2px_#121614]" : "border-grid bg-white"}`}>
                 <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-extrabold ${on ? "bg-turf text-white" : "bg-turf-soft text-turf"}`}>{level}</span>
                 <span className="min-w-0"><span className="block text-[13px] font-bold">{GROUP_LABEL[g]}</span><span className="block text-sm leading-snug text-ink/80">{text}</span></span>
               </button>

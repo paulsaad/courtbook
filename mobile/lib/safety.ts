@@ -3,6 +3,9 @@ import { supabase } from "./supabase";
 import type { Failure } from "./errors";
 import { gameFailure } from "./gameErrors";
 import { GAME_WRITES_AVAILABLE } from "./gameActions";
+import { APP_NAME, SUPPORT_EMAIL } from "./brand";
+import { cacheGeneration } from "./cacheGeneration";
+import { recoverFromAuthFailure } from "./authRecovery";
 
 /**
  * Report, block, community rules and Help & Feedback (docs/m3/05-architecture.md §5.6; UX §4.6).
@@ -18,11 +21,8 @@ export const safetyKey = ["safety"] as const;
 export type SafetyState = { available: boolean; suspended: boolean };
 export const SAFETY_OFF: SafetyState = { available: false, suspended: false };
 
-/** PostgREST's answer for a function that is not in the database (before 0074, or after a rollback). */
-export function isMissingFunction(error: unknown): boolean {
-  const e = (error ?? {}) as { code?: unknown; message?: unknown; status?: unknown };
-  return e.code === "PGRST202" || e.code === "42883" || (typeof e.message === "string" && /could not find the function/i.test(e.message));
-}
+import { isMissingFunction } from "./missingFunction";
+export { isMissingFunction };
 
 export async function fetchSafety(rpc: Rpc = defaultRpc): Promise<SafetyState> {
   const { data, error } = await rpc("my_account_status", {});
@@ -44,7 +44,7 @@ export function useSafety(signedIn: boolean): SafetyState {
   return q.data ?? SAFETY_OFF;
 }
 
-export type ReportKind = "message" | "player" | "game";
+export type ReportKind = "message" | "player" | "game" | "coach" | "club" | "lesson_message";   // lesson_message: s12 0160   // coach: 0116 (#267); club: 0152 (Paul, 16 Dec)
 export type ReportReason = "spam" | "abuse" | "inappropriate" | "danger" | "other";
 
 /** UX §4.6, in order. */
@@ -56,6 +56,22 @@ export const REPORT_REASONS: { key: ReportReason; label: string }[] = [
   { key: "other", label: "Something else" },
 ];
 export const REPORT_NOTE_MAX = 500;
+
+/**
+ * B3: reporting a player can name their profile picture. The server copies the reported player's photo into every
+ * player report as evidence (0101), so this needs no new reason in the database: it is sent as "inappropriate" with
+ * the note starting "Profile photo." so the moderator knows what to look at.
+ */
+export type ReportChoice = ReportReason | "photo";
+export const PHOTO_REPORT = { key: "photo" as const, label: "Inappropriate profile photo" };
+export const PLAYER_REPORT_REASONS: { key: ReportChoice; label: string }[] = [
+  ...REPORT_REASONS.slice(0, 3), PHOTO_REPORT, ...REPORT_REASONS.slice(3),
+];
+export function reportArgs(choice: ReportChoice, note: string): { reason: ReportReason; note: string } {
+  if (choice !== "photo") return { reason: choice, note };
+  const n = note.trim();
+  return { reason: "inappropriate", note: `Profile photo.${n ? ` ${n}` : ""}`.slice(0, REPORT_NOTE_MAX) };
+}
 export const REPORT_THANKS = "Thanks for reporting this. We review every report and act when our community rules are broken.";
 export const REPORT_BLOCK_OFFER = "You can also block this player now.";
 export const REPORT_DANGER = "If anyone is in danger, contact the police or emergency services now.";
@@ -69,20 +85,30 @@ export { COMMUNITY_RULES, COMMUNITY_RULES_TITLE } from "@shared/types";
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 const defaultRpc: Rpc = (fn, args) => supabase.rpc(fn, args);
 
+/**
+ * A safety write's failure. If the session has ended (revoked elsewhere, account closed), nothing was saved: sign out on
+ * this phone and sign in over the same screen, as every read does (lib/query.ts). The message is still returned.
+ */
+function writeFailure(error: unknown): Failure {
+  const f = gameFailure(error);
+  if (f.kind === "auth") void recoverFromAuthFailure();
+  return f;
+}
+
 export async function reportContent(kind: ReportKind, target: string, reason: ReportReason, note: string, rpc: Rpc = defaultRpc): Promise<Failure | null> {
   const n = note.trim();
   const { error } = await rpc("report_content", { p_kind: kind, p_target: target, p_reason: reason, p_note: n === "" ? null : n.slice(0, REPORT_NOTE_MAX) });
-  return error ? gameFailure(error) : null;
+  return error ? writeFailure(error) : null;
 }
 
 export async function blockPlayer(profileId: string, rpc: Rpc = defaultRpc): Promise<Failure | null> {
   const { error } = await rpc("block_player", { p_profile: profileId });
-  return error ? gameFailure(error) : null;
+  return error ? writeFailure(error) : null;
 }
 
 export async function unblockPlayer(profileId: string, rpc: Rpc = defaultRpc): Promise<Failure | null> {
   const { error } = await rpc("unblock_player", { p_profile: profileId });
-  return error ? gameFailure(error) : null;
+  return error ? writeFailure(error) : null;
 }
 
 export const rulesKey = ["rules-accepted"] as const;
@@ -104,9 +130,10 @@ export function useRulesAccepted(enabled: boolean) {
 export function useAcceptRules() {
   const qc = useQueryClient();
   return async (): Promise<Failure | null> => {
+    const gen = cacheGeneration();
     const { error } = await supabase.rpc("accept_community_rules");
-    if (error) return gameFailure(error);
-    qc.setQueryData(rulesKey, true);
+    if (error) return writeFailure(error);
+    if (gen === cacheGeneration()) qc.setQueryData(rulesKey, true); // not into another account's cache after a switch
     return null;
   };
 }
@@ -128,9 +155,10 @@ export function useBlockedPlayers(enabled: boolean) {
   });
 }
 
-/** After a block or unblock: my list, and every board and game (blocked organisers' games are hidden). */
+/** After a block or unblock: my list, every board and game (blocked organisers' games are hidden), and photo visibility. */
 export function afterBlockChange(qc: ReturnType<typeof useQueryClient>) {
-  for (const k of [blockedKey, ["games"], ["club-games"], ["game"]]) void qc.invalidateQueries({ queryKey: k });
+  // photo-versions: a blocked player's photo is gone from every open game and chat at once (review of #194, 3 Dec)
+  for (const k of [blockedKey, ["games"], ["club-games"], ["game"], ["photo-versions"]]) void qc.invalidateQueries({ queryKey: k });
 }
 
 /**
@@ -158,10 +186,10 @@ export type FeedbackKind = "app_problem" | "suggestion";
 export const FEEDBACK_MAX = 1000;
 export const FEEDBACK_TEXT: Record<FeedbackKind, { title: string; prompt: string }> = {
   app_problem: { title: "Report an app problem", prompt: "What happened? What did you tap, and what did you expect?" },
-  suggestion: { title: "Suggest an improvement", prompt: "What would make CourtBook better for you?" },
+  suggestion: { title: "Suggest an improvement", prompt: `What would make ${APP_NAME} better for you?` },
 };
-export const FEEDBACK_THANKS = "Thanks. Only the CourtBook team sees this.";
-export const CONTACT_EMAIL = "courtbook.contact@gmail.com";
+export const FEEDBACK_THANKS = `Thanks. Only the ${APP_NAME} team sees this.`;
+export const CONTACT_EMAIL = SUPPORT_EMAIL;
 
 /** What the team needs to look into a problem: platform, version and update. Nothing about the person. */
 export function feedbackContext(os: string, build: { label: string; value: string }[]): string {
@@ -174,7 +202,7 @@ export async function sendFeedback(kind: FeedbackKind, text: string, context: st
   const body = text.trim();
   if (!body) return { kind: "refused", message: "Write a few words first.", reason: "text_required" };
   const { error } = await rpc("send_feedback", { p_kind: kind, p_text: body.slice(0, FEEDBACK_MAX), p_context: context });
-  return error ? gameFailure(error) : null;
+  return error ? writeFailure(error) : null;
 }
 
 export type RecentPlayer = { profile_id: string; name: string | null; last_game: string };
@@ -193,7 +221,7 @@ export function useRecentPlayers(enabled: boolean) {
 }
 
 export const SUSPENDED_TITLE = "Account suspended";
-export const SUSPENDED_TEXT = "You can't post, join or message for now. Contact courtbook.contact@gmail.com.";
+export const SUSPENDED_TEXT = `You can't post, join or message for now. Contact ${SUPPORT_EMAIL}.`;
 
 /** Argument names as on the draft (checked by the unit tests against the SQL file). */
 export const SAFETY_RPC_ARGS = {

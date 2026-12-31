@@ -1,0 +1,36 @@
+name: Club photos backup (read only)
+# Production's club photos, encrypted like the database backup. By hand, from main, Paul approves (live-backup).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  photos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # the live database's backup environment; the second name is never reached (the credential test reads this exact form)
+    environment: ${{ github.ref == 'refs/heads/main' && 'live-backup' || 'staging-backup' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the list, download, verify
+        env:
+          URL: ${{ secrets.LIVE_DB_URL }}
+          PGSSLMODE: verify-full
+          PGSSLROOTCERT: ${{ github.workspace }}/.github/certs/supabase-ca.crt
+        run: |
+          [ "$GITHUB_REF_NAME" = main ] && [ -n "$URL" ] || { echo "::error::only from main, with LIVE_DB_URL set for the session. Nothing done."; exit 1; }
+          echo "::add-mask::$URL"; SOURCE=live URL="$URL" python3 -I .github/scripts/backup-target.py
+          bash .github/scripts/live-ca-check.sh
+          bash .github/scripts/club-media-backup.sh "$URL" https://lgujfbwunokobjxlvpuf.supabase.co /tmp/photos
+      - name: Encrypt
+        env: { PASS: "${{ secrets.BACKUP_PASSPHRASE }}" }
+        run: |
+          [ -n "$PASS" ] || { echo "::error::BACKUP_PASSPHRASE is not set. Nothing kept."; exit 1; }
+          f=/tmp/matchslot-club-photos-$(date -u +%Y%m%d-%H%M).tar.gpg; tar -C /tmp -cf /tmp/p.tar photos
+          printf '%s' "$PASS" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 -o "$f" /tmp/p.tar
+          printf '%s' "$PASS" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 -d "$f" | cmp - /tmp/p.tar || { echo "::error::the encrypted file doesn't open. Nothing kept."; exit 1; }
+          echo "Kept: $(basename "$f")  sha256 $(sha256sum "$f" | cut -d' ' -f1)"; echo "F=$f" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with: { name: club-photos, path: "${{ env.F }}", retention-days: 7, if-no-files-found: error }
+      - if: always()
+        run: rm -rf /tmp/photos /tmp/p.tar

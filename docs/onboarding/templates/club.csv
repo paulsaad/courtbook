@@ -1,0 +1,18 @@
+field,value,notes
+name,,as players know it
+web_name,,lowercase letters numbers dashes; fixed after creation
+governorate,,
+district,,
+town,,
+map_link,,long Google Maps link of the entrance (contains the coordinates)
+latitude,,only if no map link
+longitude,,only if no map link
+contact_phone,,shown to players
+contact_email,,optional
+opens,08:00,one time for all days
+closes,23:00,
+grid_minutes,30,30 or 60
+shortest_booking_minutes,60,
+longest_booking_minutes,120,
+cancellation_cutoff_hours,6,a later change never lengthens an existing booking's cutoff
+payment,at_desk,pilot: at the club's desk

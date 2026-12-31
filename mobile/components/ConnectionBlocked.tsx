@@ -1,11 +1,13 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { PlainText as Text } from "./Text";
 import { color, font, space } from "../lib/theme";
+import { APP_NAME } from "../lib/brand";
 
 /** Shown instead of the whole app when this build was given the wrong database. */
 export function ConnectionBlocked({ message }: { message: string }) {
   return (
     <View style={styles.page} accessibilityRole="alert">
-      <Text style={styles.title}>CourtBook can't connect</Text>
+      <Text style={styles.title}>{APP_NAME} can't connect</Text>
       <Text style={styles.body}>{message}</Text>
     </View>
   );

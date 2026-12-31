@@ -1,0 +1,90 @@
+# Database regression suites run by .github/workflows/database-checks.yml, in order, on a local throwaway PostgreSQL.
+# One path per line, relative to supabase/tests; each must exist and pass. run.sh builds courtbook_test first.
+run.sh
+races/idempotency_limits.sh
+races/booking_races.sh
+races/closed_account_booking.sh
+races/game_court_cancel_race.sh
+staff_day/realistic_day.sh
+web_accept_finish.sh
+rebrand/matchslot_texts.sh
+photo/player_photos.sh
+photo/player_photos_rollback.sh
+races/photo_races.sh
+chat_access/removed_blocked.sh
+# M12 payments (port onto integration, 3 Dec; migrations 0105–0110). The local API scripts (supabase/tests/api: journey,
+# native, security, gateway2) need PostgREST and stay local evidence.
+races/booking_races_fee.sh
+payments/fee_online.sh
+payments/fee_whole_cents.sh
+payments/fees_callbacks.sh
+payments/m12_m1_m3.sh
+payments/optional.sh
+payments/reconciliation.sh
+payments/court_price_never_online.sh
+payments/rollback_0105.sh
+payments/rollback_0106.sh
+races/adversarial_m12.sh
+races/payment_gaps_m12.sh
+races/role_matrix_m12.sh
+races/stress_m12.sh
+races/deletion_lock_order.sh
+payments/platform_fault_owed.sh
+payments/m12_checks.sh
+races/photo_preapproval.sh
+privileges/table_privileges.sh
+privileges/live_checks.sh
+apple/apple_tokens.sh
+m86/worker_check.sh
+notifications/contract.sh
+safety/coach_reports.sh
+photo/screening_cap.sh
+photo/screening_publish.sh
+payments/refund_backlog.sh
+payments/cutoff_snapshot.sh
+payments/cutoff_snapshot_undo.sh
+notifications/retry.sh
+notifications/realtime_0122.sh
+notifications/conversations.sh
+confirmations/c0123.sh
+confirmations/c0123_undo.sh
+confirmations/c0123_controls.sh
+push/push.sh
+push/push_undo.sh
+push/push_controls.sh
+push/p8f.sh
+# M1 (PR #292 §8.1): 0125 expand / 0126 restrict, the served-website preflight, and the planted-failure controls
+m1/m1.sh
+m1/no_reopen.sh
+m1/served_website.sh
+m1/m1_controls.sh
+m1/m1_0126_verify_cases.sh
+# Review item 10.10: 0123 with M1 on the final database (equivalence before/after M1, notices, access, c0123 INTEGRATED)
+integration/m1_0123.sh
+integration/m1_0123_controls.sh
+# P-316 (optional): recovery without the 2-minute grace, 14 scenarios; CONTROL=grace shows the defect
+confirmations/immediate.sh
+# WS1/WS4 (7 Dec campaign): provider-independent payment simulator, its controls, and the read-only finance check
+payments/simulator/sim.sh
+payments/simulator/controls.sh
+finance/finance_check.sh
+# WS5: the deterministic synthetic data generator (presets small and busy; stress is local only)
+synth/synth.sh
+# WS9: operational health checks (failure injection) and the local backup/restore rehearsal
+ops/health.sh
+ops/backup_restore.sh
+# 0129 availability: one rule (equivalence with club_day_slots before 0129), privacy, paging, batch prices
+availability/availability.sh
+availability/integration.sh
+# 0130 price acceptance (P0, 7 Dec §1): Q1–Q18 on concurrent sessions, planted-fault controls, undo/re-apply
+price/price.sh
+price/price_controls.sh
+price/price_undo.sh
+# WS10: the Google Cloud read-only check (offline, fake gcloud)
+tools/gcloud_readonly.sh
+# 0128 desk walk-in request ids: the 7 reproductions of #319 and the request lifecycle
+desk/walkin_requests.sh
+# §8 (7 Dec): the release sequence 0123-0130 with interruption and recovery at every boundary; workflows refuse unapproved numbers
+migrations/sequence.sh
+# 29 Dec: the staging action deletion_test (one throwaway account into the 24 hours and out) and the read-only s18_accounts
+ops/deletion_test.sh

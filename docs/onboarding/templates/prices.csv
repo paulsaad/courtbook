@@ -1,0 +1,3 @@
+kind,price_per_hour_usd,from,until,days,courts,notes
+base,28,,,,all,one price for all opening hours
+peak,35,18:00,23:00,Mo Tu We Th Fr,all,optional; up to six peak rows

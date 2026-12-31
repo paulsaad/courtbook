@@ -1,9 +1,10 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, type PressableProps } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, type PressableProps } from "react-native";
+import { PlainText as Text } from "./Text";
 import { color, font, radius, TOUCH, MAX_FONT_SCALE } from "../lib/theme";
 
 type Props = Omit<PressableProps, "children" | "style"> & {
   label: string;
-  variant?: "primary" | "secondary" | "quiet" | "dark";
+  variant?: "primary" | "secondary" | "quiet" | "dark" | "danger" | "dangerSolid";
   busy?: boolean;
 };
 
@@ -27,9 +28,9 @@ export function Button({ label, variant = "primary", busy = false, disabled, onP
       {...rest}
     >
       {busy ? (
-        <ActivityIndicator color={variant === "primary" || variant === "dark" ? color.onDark : color.ink} />
+        <ActivityIndicator color={variant === "primary" || variant === "dark" || variant === "dangerSolid" ? color.onDark : variant === "danger" ? color.danger : color.ink} />
       ) : (
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.text, off ? styles.textDisabled : variant === "primary" || variant === "dark" ? styles.textOnPrimary : styles.textPlain]}>
+        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.text, off ? styles.textDisabled : variant === "primary" || variant === "dark" || variant === "dangerSolid" ? styles.textOnPrimary : variant === "danger" ? styles.textDanger : styles.textPlain]}>
           {label}
         </Text>
       )}
@@ -38,16 +39,20 @@ export function Button({ label, variant = "primary", busy = false, disabled, onP
 }
 
 const styles = StyleSheet.create({
-  base: { minHeight: TOUCH + 6, borderRadius: radius.md + 2, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
+  base: { minHeight: TOUCH + 4, borderRadius: radius.button, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
   primary: { backgroundColor: color.cedar },
-  secondary: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
+  secondary: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line2 },
   quiet: { backgroundColor: "transparent" },
   dark: { backgroundColor: color.night },
+  // Destructive actions (as the website's btn-danger): an outlined button in the error red; the final confirmation solid.
+  danger: { backgroundColor: color.card, borderWidth: 1.5, borderColor: color.danger },
+  dangerSolid: { backgroundColor: color.danger },
   inactive: { opacity: 0.5 },
-  disabled: { backgroundColor: color.line },
+  disabled: { backgroundColor: color.track },
   pressed: { opacity: 0.85 },
-  text: { fontFamily: font.bold, fontSize: 17 },
+  text: { fontFamily: font.medium, fontSize: 16, textAlign: "center" },   // a label that wraps (Arabic, 384 pt) stays centred   // buttons: Inter Medium 500 (shared spec §2 Label)
   textOnPrimary: { color: color.onDark },
   textPlain: { color: color.ink },
-  textDisabled: { color: color.muted },
+  textDanger: { color: color.danger },
+  textDisabled: { color: color.ink3 },
 });

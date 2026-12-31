@@ -30,6 +30,7 @@
       "channel": "production"
     },
     "staging": {
+      "autoIncrement": true,
       "distribution": "internal",
       "environment": "development",
       "android": {
@@ -39,6 +40,24 @@
       "env": {
         "APP_VARIANT": "staging"
       }
+    },
+    "pilot": {
+      "distribution": "store",
+      "environment": "production",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "channel": "pilot"
+    },
+    "closedtest": {
+      "distribution": "store",
+      "environment": "development",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "channel": "closedtest"
     }
   },
   "submit": {

@@ -20,8 +20,27 @@ done
 # EXTRA_MIGRATIONS: drafts not yet numbered (e.g. docs/favourites/sql/club_favourites.draft.sql), applied after
 # the folder so the whole suite can run against them. Empty by default.
 [ -n "${EXTRA_MIGRATIONS:-}" ] && echo "extra migrations: $EXTRA_MIGRATIONS"
+# WS2 (14 Dec): name the schema these checks qualify, before any seed or fixture: the release fingerprint is taken on the
+# same objects (supabase/tools/attest/schema_fingerprint.sql). EXPECT_FINGERPRINT set: a different schema stops here.
+CORE_FP=$($PSQL -X -At -d $DB -f supabase/tools/attest/schema_fingerprint.sql 2>/dev/null | grep '^schema ' | cut -d' ' -f2)
+LAST=$(for f in $(ls supabase/migrations/*.sql | sort) ${EXTRA_MIGRATIONS:-}; do echo "$f"; done | tail -1)
+echo "core stage: schema $CORE_FP, last applied $(basename "$LAST")"
+if [ -n "${EXPECT_FINGERPRINT:-}" ] && [ "$CORE_FP" != "$EXPECT_FINGERPRINT" ]; then echo "STOP: schema $CORE_FP is not the expected $EXPECT_FINGERPRINT"; exit 1; fi
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/seed.sql || exit 1
 echo "migrations + seed: OK"
+# 0.9.0 drafts given as EXTRA_MIGRATIONS (club roles 0140, desk 0143): this suite's staff are pre-0.9.0 members, so they
+# get 0140's migration rule (existing members -> manager) after each fixture insert (roles090). Expectations that 0.9.0
+# changes on purpose (docs/club/ROLES-AND-EMERGENCY-9DEC.md) branch on ROLES_090; with no drafts nothing changes.
+ROLES_090=$($PSQL -At -d $DB -c "select to_regclass('public.club_access_log') is not null")
+# 0144 (helper grants) among the drafts: next_free_slot, public since 0.7, is internal (only club_discovery calls it; no
+# app or website version ever did: git log -S over every branch), so anon no longer executes it.
+# The 0.9.0 stage is the same whether the 14 files are drafts (EXTRA_MIGRATIONS) or numbered 0136–0149 after the
+# promotion (14 Dec, rc2 numbered CI): both are detected from what is applied, never from the variable alone.
+HELPERS_0144=$( { echo "${EXTRA_MIGRATIONS:-}" | tr ' ' '\n'; ls supabase/migrations; } | grep -c "_internal_helper_grants\.sql" || true)
+# s9 (16 Dec): 0153 is a second hardening file of the same form; any number of them means the helpers are revoked
+if [ "${HELPERS_0144:-0}" -ge 1 ]; then HELPERS_0144=1; fi
+STAGE_090_NUMBERED=$([ -e supabase/migrations/0136_club_roles.sql ] && echo 1 || true)
+roles090() { [ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "update club_staff set role = 'manager' where role = 'receptionist'" >/dev/null; return 0; }
 # SELFTEST=1: deliberately break a privacy rule to prove the suite fails (expect exit 1 with 82f/I9 failing)
 if [ -n "${SELFTEST:-}" ]; then $PSQL -q -d $DB -c "grant select (created_by) on towns to anon; grant select on notifications to anon;"; echo "SELFTEST: privacy deliberately broken"; fi
 
@@ -33,6 +52,13 @@ insert into clubs (name, slug) values ('Other Club', 'other');
 insert into courts (club_id, name, sport) select id, 'Other 1', 'padel' from clubs where slug='other';
 insert into club_staff (club_id, profile_id) select id, '$STAFF_B' from clubs where slug='other';
 EOF
+roles090
+# D-A1 (decided by Paul, 11 Dec): under the 0.9.0 drafts a platform admin is read-only on an approved club; it is no
+# longer a desk actor. This 0.8.0 suite uses the admin account as Batroun's desk actor throughout (walk-ins, blocks,
+# moves, photos), so, as roles090 does for pre-0.9.0 staff, that account is given Batroun's manager membership under
+# the drafts: every 0.8.0 desk behaviour is still checked, now through a member. What D-A1 itself decides (the admin as
+# admin, at a club it is not a member of) is checked at 104@a below and in supabase/tests/club090 (access_matrix.sh).
+[ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "insert into club_staff (club_id, profile_id, role) select id, '$ADMIN', 'manager' from clubs where slug = 'batroun' on conflict do nothing" >/dev/null
 COURT=$($PSQL -At -d $DB -c "select id from courts where name='Padel 1'")
 COURT2=$($PSQL -At -d $DB -c "select id from courts where name='Padel 2'")
 COURT3=$($PSQL -At -d $DB -c "select id from courts where name='Padel 3'")
@@ -150,14 +176,14 @@ as_user $STAFF_B; cat <<EOF
 \echo '17. staff of club B: insert booking on club A court -> court_not_found ; update club A booking -> UPDATE 0 ; move it -> forbidden'
 insert into bookings (club_id, court_id, guest_name, start_at, end_at, source, created_by) values ('$CLUB_B','$COURT2','Walk-in', $S, $E, 'staff', auth.uid());
 update bookings set status='cancelled' where id='$B';
-select move_booking('$B','$COURT3', $S, $E);
+select (case when move_booking_priced('$B','$COURT3', $S, $E, null, (select court_id from bookings where id = '$B'), (select start_at from bookings where id = '$B'), (select end_at from bookings where id = '$B')) is not null then ''::text end);
 EOF
 as_user $ADMIN; cat <<EOF
 \echo '18. admin moves player1 booking to Padel 3 -> ok ; to 02:00 -> outside_opening_hours ; 4h05 -> bad_duration ; 09:45 -> not_on_grid'
-select move_booking('$B','$COURT3', $S, $E);
-select move_booking('$B','$COURT3', (current_date + 1 + time '02:00') at time zone 'Asia/Beirut', (current_date + 1 + time '03:30') at time zone 'Asia/Beirut');
-select move_booking('$B','$COURT3', $S, $S + interval '4 hour 5 min');
-select move_booking('$B','$COURT3', $S + interval '15 min', $E + interval '15 min');
+select (case when move_booking_priced('$B','$COURT3', $S, $E, null, (select court_id from bookings where id = '$B'), (select start_at from bookings where id = '$B'), (select end_at from bookings where id = '$B')) is not null then ''::text end);
+select (case when move_booking_priced('$B','$COURT3', (current_date + 1 + time '02:00') at time zone 'Asia/Beirut', (current_date + 1 + time '03:30') at time zone 'Asia/Beirut', null, (select court_id from bookings where id = '$B'), (select start_at from bookings where id = '$B'), (select end_at from bookings where id = '$B')) is not null then ''::text end);
+select (case when move_booking_priced('$B','$COURT3', $S, $S + interval '4 hour 5 min', null, (select court_id from bookings where id = '$B'), (select start_at from bookings where id = '$B'), (select end_at from bookings where id = '$B')) is not null then ''::text end);
+select (case when move_booking_priced('$B','$COURT3', $S + interval '15 min', $E + interval '15 min', null, (select court_id from bookings where id = '$B'), (select start_at from bookings where id = '$B'), (select end_at from bookings where id = '$B')) is not null then ''::text end);
 \echo '19. staff walk-in 21:30-23:00 -> ok ; 21:00-00:00 -> outside_opening_hours ; 09:30:30 start -> not_on_grid'
 insert into bookings (club_id, court_id, guest_name, guest_phone, start_at, end_at, source, created_by) values ('$CLUB','$COURT','Walk-in','+961', (current_date + 1 + time '21:30') at time zone 'Asia/Beirut', (current_date + 1 + time '23:00') at time zone 'Asia/Beirut', 'staff', auth.uid());
 insert into bookings (club_id, court_id, guest_name, start_at, end_at, source, created_by) values ('$CLUB','$COURT2','X', (current_date + 1 + time '21:00') at time zone 'Asia/Beirut', (current_date + 2 + time '00:00') at time zone 'Asia/Beirut', 'staff', auth.uid());
@@ -196,6 +222,7 @@ insert into payments (booking_id, profile_id, club_id, provider, provider_ref, a
 values ('66666666-6666-6666-6666-666666666666','$ADMIN','$CLUB','simulated','SIM-L2',30,1,31,'paid',now());
 insert into club_staff (club_id, profile_id) values ('$CLUB','$STAFF_B');
 EOF
+roles090
 { as_user $ADMIN; cat <<EOF
 \set ON_ERROR_STOP off
 \echo '23. staff cancels OWN booking inside cutoff -> payment stays paid (no refund) ; flags own as club-caused -> forbidden'
@@ -257,7 +284,9 @@ for round in 1 2 3; do
        { as_user $P1; echo "begin; select booking_id from hold_slot('$CLUB','$COURT2', $S9b, $E9b); select pg_sleep(0.5); commit;"; } | $PSQL -d $DB > /tmp/cb_d2.log 2>&1 & ;;
   esac
   wait
-  if grep -q "deadlock" /tmp/cb_d1.log /tmp/cb_d2.log; then echo "round $round: FAIL deadlock"; cat /tmp/cb_d1.log /tmp/cb_d2.log; else
+  # counted (5 Dec: a deadlock here used to print FAIL without failing the suite; 0115's first version slipped through)
+  CHECKS=$((CHECKS+1))
+  if grep -q "deadlock" /tmp/cb_d1.log /tmp/cb_d2.log; then echo "round $round: FAIL deadlock"; FAILS=$((FAILS+1)); cat /tmp/cb_d1.log /tmp/cb_d2.log; else
     echo "round $round: no deadlock; booking=$($PSQL -At -d $DB -c "select status from bookings where id='$BH'") payment=$($PSQL -At -d $DB -c "select status from payments where id='$PH'")"; fi
   $PSQL -q -d $DB -c "update bookings set status='cancelled' where id in (select id from bookings where player_id='$P1' and status in ('confirmed','pending') and start_at >= $S9)" 
 done
@@ -575,7 +604,7 @@ select decide_join('$MB','$P3', true);
 select post_match(null,'tennis',null,null,null,null,2,'x','99999999-9999-4999-8999-999999999999');
 EOF
 as_user $ADMIN; cat <<EOF
-select move_booking('99999999-9999-4999-8999-999999999999','$COURT3', (current_date + 9 + time '12:30') at time zone 'Asia/Beirut', (current_date + 9 + time '14:00') at time zone 'Asia/Beirut');
+select (case when move_booking_priced('99999999-9999-4999-8999-999999999999','$COURT3', (current_date + 9 + time '12:30') at time zone 'Asia/Beirut', (current_date + 9 + time '14:00') at time zone 'Asia/Beirut', null, (select court_id from bookings where id = '99999999-9999-4999-8999-999999999999'), (select start_at from bookings where id = '99999999-9999-4999-8999-999999999999'), (select end_at from bookings where id = '99999999-9999-4999-8999-999999999999')) is not null then ''::text end);
 EOF
 as_user $P1; cat <<EOF
 select start_at = (current_date + 9 + time '12:30') at time zone 'Asia/Beirut' from matches where booking_id='99999999-9999-4999-8999-999999999999';
@@ -652,7 +681,9 @@ select count(*) > 0 from club_discovery(null, null, null, 'bat');
 select count(*) > 0 from club_discovery(null, null, null, 'البترون');
 EOF
 } | $PSQL -d $DB 2>&1 | filter
-$PSQL -q -d $DB -c "update clubs set open_time='00:00', close_time='24:00', slot_minutes=30, min_booking_minutes=30, max_booking_minutes=180 where slug='other'; delete from price_rules where club_id=(select id from clubs where slug='other');"
+# a published club with no prices at all is now refused (0092 §4, prices_incomplete); this fixture builds that state on
+# purpose for the price_from-null check, so it sets the coverage guard aside for these two statements only
+$PSQL -q -d $DB -c "begin; alter table clubs disable trigger clubs_prices_stay_complete; alter table price_rules disable trigger price_rules_stay_complete; update clubs set open_time='00:00', close_time='24:00', slot_minutes=30, min_booking_minutes=30, max_booking_minutes=180 where slug='other'; delete from price_rules where club_id=(select id from clubs where slug='other'); alter table clubs enable trigger clubs_prices_stay_complete; alter table price_rules enable trigger price_rules_stay_complete; commit;"
 { as_user $P1; cat <<EOF
 \echo '80. next_free_slot (other club, open 24h, 30-min grid): slot found, on grid, >= now ; no price rules -> price_from null  [fails only if Beirut time >= 23:25]'
 select start_at >= now() and extract(minute from start_at at time zone 'Asia/Beirut')::int % 30 = 0 from next_free_slot((select id from clubs where slug='other'));
@@ -722,7 +753,7 @@ check service "I2 at most one live match per booking"         "select count(*) f
 check service "I3 no live match linked to a non-confirmed booking" "select count(*) from matches m join bookings b on b.id=m.booking_id where m.status<>'cancelled' and b.status<>'confirmed';" 0
 check service "I4 every live hold has a pending payment"      "select count(*) from bookings b where b.status='pending' and not exists (select 1 from payments p where p.booking_id=b.id and p.status='pending');" 0
 check service "I5 no player holds two live slots"             "select count(*) from (select player_id from bookings where status='pending' and hold_expires_at>now() group by 1 having count(*)>1) x;" 0
-check service "I6 anon can execute only the public RPCs (effective, incl. PUBLIC)" "select string_agg(distinct p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e') and has_function_privilege('anon', p.oid, 'EXECUTE');" "areas,club_day_slots,club_discovery,club_sports,next_free_slot,quote_price"
+check service "I6 anon can execute only the public RPCs (effective, incl. PUBLIC; 0124: forget_push_device, offline sign-out; 0129: club_day_summary, club_slots, quote_prices, club_day_order, club_day_summary_for; 0130: booking_quote, the price before sign-in as quote_price)" "select string_agg(distinct p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e') and has_function_privilege('anon', p.oid, 'EXECUTE');" "$( [ "$ROLES_090" = t ] && echo "areas,booking_quote,club_day_order,club_day_slots,club_day_summary,club_day_summary_for,club_discovery,club_hours_on,club_hours_week,club_id_readable_by_me,club_id_visible_to_me,club_readable_by_me,club_slots,club_sports,forget_push_device,next_free_slot,quote_price,quote_prices" | { [ "$HELPERS_0144" = 1 ] && sed 's/,next_free_slot//' || cat; } || echo "areas,booking_quote,club_day_order,club_day_slots,club_day_summary,club_day_summary_for,club_discovery,club_id_readable_by_me,club_id_visible_to_me,club_readable_by_me,club_slots,club_sports,forget_push_device,next_free_slot,quote_price,quote_prices")"
 $PSQL -q -d $DB -c "create function _probe_fn() returns int language sql as 'select 1';"
 denied anon    "I6b a new function without grants is not executable by anon" "select _probe_fn();"
 check  service "I6c ...nor by authenticated (explicit grant needed)" "select has_function_privilege('authenticated', '_probe_fn()', 'EXECUTE');" f
@@ -912,7 +943,7 @@ check $P1 "91t chat still works after the re-apply"                "select count
 echo "--- AG. staff calendar (Phase 9a): walk-in entry, suggestions, free now"
 SD="(current_date + 12 + time '09:00') at time zone 'Asia/Beirut'"
 SD2="(current_date + 12 + time '10:00') at time zone 'Asia/Beirut'"
-check $ADMIN "94a admin books a walk-in -> confirmed, desk source, priced, no fee" "select staff_book('$CLUB','$COURT', $SD, $SD2, 'Walk In', '03 111 222') is not null; select status||'/'||source||'/'||price_usd||'/'||fee_usd from bookings where club_id='$CLUB' and guest_name='Walk In';" "confirmed/staff/20.00/0.00"
+check $ADMIN "94a admin books a walk-in -> confirmed, desk source, priced, no fee" "select staff_book('$CLUB','$COURT', $SD, $SD2, 'Walk In', '03 111 222') is not null; select status||'/'||source||'/'||price_usd||'/'||fee_usd from desk_bookings('$CLUB', $SD, $SD2) where guest_name='Walk In';" "confirmed/staff/20.00/0.00"
 check service "94b no payment row was created, so nothing reads as collected" "select count(*) from payments p join bookings b on b.id=p.booking_id where b.guest_name='Walk In';" 0
 denied $ADMIN "94c the same court and time again -> slot_taken"       "select staff_book('$CLUB','$COURT', $SD, $SD2, 'Second', null);"
 denied $P1 "94d a player is not staff"                                "select staff_book('$CLUB','$COURT', (current_date + 12 + time '14:00') at time zone 'Asia/Beirut', (current_date + 12 + time '15:00') at time zone 'Asia/Beirut', 'Nope', null);"
@@ -964,7 +995,9 @@ check $ADMIN "94z same name, different phones -> separate suggestions" "select c
 check $ADMIN "94z2 the one stored without a phone keeps no phone"      "select count(*) from club_recent_guests('$CLUB','Same Name') where phone is null;" 1
 # the week view reads a 7-day range for one court straight from the table, so RLS is what scopes it
 WK="start_at < (current_date + 20) and end_at > (current_date + 13)"
-check $ADMIN "95a staff read the week's rows for one court"           "select count(*) from bookings where club_id='$CLUB' and court_id='$COURT' and $WK;" 4
+# (counts this block's three desk rows only: an earlier check's hold lands in the same week or not depending on the
+#  hour the suite runs, which made the old total of 4 fail between midnight and 08:00 Beirut time)
+check $ADMIN "95a staff read the week's rows for one court"           "select count(*) from desk_bookings('$CLUB', (current_date + 13)::timestamptz, (current_date + 20)::timestamptz, '$COURT') where guest_name = 'Same Name';" 3
 check $STAFF_B "95b staff of another club read none of them"          "select count(*) from bookings where club_id='$CLUB' and court_id='$COURT' and $WK;" 0
 check $P1 "95c a player reads only their own in that range"           "select count(*) from bookings where club_id='$CLUB' and court_id='$COURT' and $WK and player_id is distinct from '$P1';" 0
 
@@ -972,7 +1005,7 @@ check $P1 "95c a player reads only their own in that range"           "select co
 $PSQL -q -d $DB -c "update profiles set phone='03 555 999' where id='$P1';" >/dev/null
 APPB=$($PSQL -At -q -d $DB -c "select id from bookings where player_id='$P1' and club_id='$CLUB' and status='confirmed' limit 1" | head -1)
 check $ADMIN "96a staff get the player's own phone for an app booking" "select name||'/'||phone from club_booking_contacts('$CLUB', array['$APPB']::uuid[]);" "Player One/03 555 999"
-check $ADMIN "96b a desk booking keeps its guest name and phone"       "select name||'/'||phone from club_booking_contacts('$CLUB', (select array_agg(id) from bookings where guest_name='Walk In'));" "Walk In/03 111 222"
+check $ADMIN "96b a desk booking keeps its guest name and phone"       "select name||'/'||phone from club_booking_contacts('$CLUB', (select array_agg(id) from desk_bookings('$CLUB', $SD, $SD2) where guest_name='Walk In'));" "Walk In/03 111 222"
 denied $P1 "96c a player cannot look up contacts"                      "select count(*) from club_booking_contacts('$CLUB', array['$APPB']::uuid[]);"
 denied $STAFF_B "96d staff of another club cannot either"              "select count(*) from club_booking_contacts('$CLUB', array['$APPB']::uuid[]);"
 check $STAFF_B "96e and asking under their own club returns nothing"   "select count(*) from club_booking_contacts('$CLUB_B', array['$APPB']::uuid[]);" 0
@@ -1005,7 +1038,7 @@ $PSQL -q -d $DB -c "update clubs set timezone='Asia/Beirut', open_time='08:00', 
 # moving a booking must land on the day it is given, not on whatever day the calendar happens to show
 $PSQL -q -d $DB -c "delete from bookings where club_id='$CLUB' and court_id='$COURT4';" >/dev/null
 MV=$($PSQL -At -q -d $DB -c "insert into bookings (club_id, court_id, guest_name, start_at, end_at, status, source, created_by, price_usd, fee_usd) values ('$CLUB','$COURT4','Mover', (current_date + 16 + time '09:00') at time zone 'Asia/Beirut', (current_date + 16 + time '10:00') at time zone 'Asia/Beirut', 'confirmed','staff','$ADMIN',20,0) returning id" | head -1)
-check $ADMIN "98a a move lands on the day it was given, three days later" "select move_booking('$MV','$COURT4', (current_date + 19 + time '14:00') at time zone 'Asia/Beirut', (current_date + 19 + time '15:00') at time zone 'Asia/Beirut'); select ((start_at at time zone 'Asia/Beirut')::date - current_date)||'/'||to_char(start_at at time zone 'Asia/Beirut','HH24:MI') from bookings where id='$MV';" "19/14:00"
+check $ADMIN "98a a move lands on the day it was given, three days later" "select (case when move_booking_priced('$MV','$COURT4', (current_date + 19 + time '14:00') at time zone 'Asia/Beirut', (current_date + 19 + time '15:00') at time zone 'Asia/Beirut', null, (select court_id from desk_booking('$MV')), (select start_at from desk_booking('$MV')), (select end_at from desk_booking('$MV'))) is not null then ''::text end); select ((start_at at time zone 'Asia/Beirut')::date - current_date)||'/'||to_char(start_at at time zone 'Asia/Beirut','HH24:MI') from desk_booking('$MV');" "19/14:00"
 
 echo "--- AH. how many players a match is looking for (1-30)"
 # its own organiser: by this point P1 runs many live games, and M3-H caps an organiser at 10 (S12)
@@ -1045,6 +1078,19 @@ $PSQL -q -d $DB -c "insert into match_players (match_id, profile_id, status) sel
 wait
 check service "99m only one of the two got the last spot"           "select count(*) from match_players where match_id='$LS' and status='accepted';" 3
 check service "99n and the match closed itself as full"             "select status||'/'||closed_reason from matches where id='$LS';" "closed/full"
+
+# the organiser accepts two pending requests for the last spot at once (two tabs or two devices): the match row lock
+# decides; exactly one is accepted, the other is refused as full and stays pending (overnight review, 5 Dec)
+LA=$(mk 3 26)
+{ as_user $AHO; echo "select update_match('$LA', 3, null, null, 'approval', 'approval');"; } | $PSQL -q -d $DB >/dev/null
+$PSQL -q -d $DB -c "insert into match_players (match_id, profile_id, status) select '$LA', id, 'accepted' from profiles where id in ('$P2','$ADMIN');
+                    insert into match_players (match_id, profile_id, status) select '$LA', id, 'pending' from profiles where id in ('$P3','$P4');" >/dev/null
+{ as_user $AHO; echo "begin; select pg_sleep(0.1); select decide_join('$LA', '$P3', true); commit;"; } | $PSQL -q -d $DB >/dev/null 2>&1 &
+{ as_user $AHO; echo "begin; select pg_sleep(0.1); select decide_join('$LA', '$P4', true); commit;"; } | $PSQL -q -d $DB >/dev/null 2>&1 &
+wait
+check service "99o two accepts for the last spot at once: exactly one gets it" "select count(*) from match_players where match_id='$LA' and status='accepted';" 3
+check service "99p the other request is still pending, not lost or doubled"  "select count(*) from match_players where match_id='$LA' and status='pending';" 1
+check service "99q and the match closed itself as full"                       "select status||'/'||closed_reason from matches where id='$LA';" "closed/full"
 
 echo "--- AI. pay at the desk (Phase 10)"
 CB=$($PSQL -At -q -d $DB -c "select id from clubs where slug='batroun'" | head -1)
@@ -1188,6 +1234,11 @@ R1=$({ as_user $P2; echo "select payment_id from hold_slot('$CB','$COURT4', (cur
 R2=$({ as_user $P3; echo "select payment_id from hold_slot('$CB','$COURT4', (current_date + 11 + time '10:00') at time zone 'Asia/Beirut', (current_date + 11 + time '11:00') at time zone 'Asia/Beirut');"; } | $PSQL -At -d $DB | tail -1)
 # two legacy rows as the old code left them: owed back, no paid_at, one real gateway and one simulated
 $PSQL -q -d $DB -c "update payments set status='refund_due', provider='whish', provider_ref='legacy-whish', paid_at=null, collected=false where id='$R1'; update payments set status='refund_due', provider='simulated', provider_ref='legacy-sim', paid_at=null, collected=false where id='$R2';" >/dev/null
+# 14 Dec (rc2 numbered CI): re-applying 0055 also puts back its confirm_payment, older than the one in force (0105:
+# a fee-only payment needs an attempt). The whole-folder re-application (AL, below) used to put the newer one back
+# afterwards; at the 0.9.0 stage AL runs on a copy, so 0055's stayed here and payments/fee_online.sh tested it (A15).
+# The definition in force is kept and restored after these checks (data effects unchanged).
+$PSQL -At -d $DB -c "select pg_get_functiondef('confirm_payment(uuid,text,numeric)'::regprocedure)" > /tmp/courtbook_confirm_payment.sql; echo ";" >> /tmp/courtbook_confirm_payment.sql
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/0055_collection_evidence.sql >/dev/null 2>&1
 check service "103a a real gateway row is recovered as collected"     "select collected from payments where id='$R1';" "t"
 check service "103b without claiming a time it does not know"         "select paid_at is null from payments where id='$R1';" "t"
@@ -1195,6 +1246,9 @@ check service "103c a simulated row is not treated as money"          "select co
 { as_user $ADMIN; echo "select set_club_payment_mode('$CB','at_desk');"; } | $PSQL -q -d $DB >/dev/null
 check service "103d the real one can still be refunded in desk mode"  "update payments set status='refunded', refunded_at=now() where id='$R1'; select status from payments where id='$R1';" "refunded"
 denied service "103e the simulated one cannot"                        "update payments set status='refunded' where id='$R2';"
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -f /tmp/courtbook_confirm_payment.sql >/dev/null
+check service "103f the confirm_payment in force is back (a fee-only payment needs an attempt)" \
+  "select (position('use_payment_attempts' in pg_get_functiondef('confirm_payment(uuid,text,numeric)'::regprocedure)) > 0)::text" "true"
 $PSQL -q -d $DB -c "update clubs set payment_mode='simulated' where id='$CB';" >/dev/null
 
 echo "--- AJ. club images (Phase 11a)"
@@ -1225,7 +1279,11 @@ check service "104! only the server-only RPCs are out of a signed-in user's reac
 # and the check itself, from each kind of caller
 # `select void_fn() is null` is false, and a void call in an unreferenced subquery is optimised away
 # entirely — both would pass without testing anything. Concatenating the result forces the call.
+if [ "$ROLES_090" = t ]; then   # D-A1 decided (11 Dec): the admin as admin, at a club it is not a member of, is refused
+denied $ADMIN  "104@a (0.9.0, D-A1) a platform admin who is not a member does not pass the editor check" "select assert_club_editor('$CLUB_B');"
+else
 check $ADMIN   "104@a an admin passes the editor check"               "select 'passed' || coalesce((select assert_club_editor('$CLUB'))::text, '');" "passed"
+fi
 check $STAFF_B "104@b staff pass it for their own club"               "select 'passed' || coalesce((select assert_club_editor('$CLUB_B'))::text, '');" "passed"
 denied $STAFF_B "104@c but not for someone else's"                    "select assert_club_editor('$CLUB');"
 denied $P1     "104@d a player is refused"                            "select assert_club_editor('$CLUB');"
@@ -1406,13 +1464,15 @@ $PSQL -q -d $DB -c "insert into auth.users (id, phone) values ('$STAFF_C','+9617
   insert into profiles (id, name) values ('$STAFF_C','Desk of this club') on conflict do nothing;
   delete from club_staff where profile_id='$STAFF_C';
   insert into club_staff (club_id, profile_id) values ('$CLUB','$STAFF_C');" >/dev/null
+[ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "update club_staff set role = 'owner' where profile_id = '$STAFF_C' and club_id = '$CLUB'" >/dev/null
 denied $STAFF_D "105n nor by staff of a different club"                "select mark_refunded('$REALP');"
 denied $P1     "105o nor by a player"                                  "select mark_refunded('$REALP');"
 # reset it, so this check stands on its own rather than on 105m having already consumed the row
 $PSQL -q -d $DB -c "update payments set status='refund_due', refunded_at=null where id='$SIMP';" >/dev/null
 denied $STAFF_C "105p staff cannot refund uncollected money either"    "select mark_refunded('$SIMP');"
+[ "$ROLES_090" = t ] && denied $STAFF_B "105q0 (0.9.0) a manager of this club cannot settle a refund: it is the owner's" "select mark_refunded('$REALP');"
 check $STAFF_C "105q but staff can complete their own club's refund"   "select 'done' || coalesce((select mark_refunded('$REALP'))::text,'');" "done"
-check $ADMIN   "105r and it is recorded as refunded"                   "select status from payments where id='$REALP';" "refunded"
+check service  "105r and it is recorded as refunded"                   "select status from payments where id='$REALP';" "refunded"
 
 # Payouts: the form used to insert straight into the table from the browser, with the amount and the
 # author both supplied by the client. Only the server knows what a club is owed.
@@ -1423,11 +1483,19 @@ denied $ADMIN "105s the browser cannot write a payout directly"        "insert i
 denied $ADMIN "105t nor pay out more than the club is owed"            "select record_club_payout('$CLUB', 40.01, 'Cash', null);"
 denied $ADMIN "105u nor a negative amount"                             "select record_club_payout('$CLUB', -5, 'Cash', null);"
 denied $P1    "105v and a player cannot record one at all"             "select record_club_payout('$CLUB', 10, 'Cash', null);"
+# 0.9.0 drafts (decided 11 Dec): recording a payout is off for the pilot while online payments are off; the
+# infrastructure stays, so the switch is checked off by default, then turned on here (scratch database) to keep
+# checking the payout rules themselves
+if [ "$ROLES_090" = t ]; then
+out=$({ who_sql $ADMIN; echo "select record_club_payout('$CLUB', 40, 'Cash', 'ref-1');"; } | $PSQL -At -d $DB 2>&1)
+claim "105w0 (0.9.0) payout recording is off for the pilot: a payout within the balance is refused (payouts_disabled)" "$(echo "$out" | grep -q 'ERROR:  payouts_disabled'; echo $?)"
+$PSQL -q -d $DB -c "insert into app_settings (key, value) values ('club090.payout_recording', 'on') on conflict (key) do update set value = 'on'" >/dev/null
+fi
 check $ADMIN "105w a payout within the balance is recorded"            "select record_club_payout('$CLUB', 40, 'Cash', 'ref-1') is not null;" "t"
 check $ADMIN "105x and it is attributed to whoever recorded it"        "select created_by = '$ADMIN' from club_payouts where club_id='$CLUB';" "t"
 check $ADMIN "105y leaving nothing outstanding"                        "select outstanding from club_balances() where club_id='$CLUB';" "0.00"
 denied $ADMIN "105z so a second payout is refused"                     "select record_club_payout('$CLUB', 1, 'Cash', null);"
-$PSQL -q -d $DB -c "delete from payments where club_id='$CLUB'; delete from club_payouts where club_id='$CLUB';" >/dev/null
+$PSQL -q -d $DB -c "delete from payments where club_id='$CLUB'; delete from club_payouts where club_id='$CLUB'; delete from app_settings where key = 'club090.payout_recording';" >/dev/null
 
 check $ADMIN "104at settings are not readable from a browser"         "select count(*) from app_settings;" 0
 check service "104au but the server has the storage address"          "select value like 'https://%' from app_settings where key='storage_base_url';" "t"
@@ -1509,17 +1577,29 @@ echo "--- AN. a staff move keeps the club's minimum and maximum booking length (
 at13() { echo "((current_date + 13 + time '$1') at time zone 'Asia/Beirut')"; }
 MB=$({ who_sql $ADMIN; echo "select staff_book('$CLUB','$COURT3', $(at13 09:00), $(at13 10:00), 'Mover', null);"; } | $PSQL -At -d $DB 2>&1 | grep -E '^[0-9a-f-]{36}$' | tail -1)
 check service "AN0 fixture: a 1 h desk booking" "select count(*) from bookings where id='$MB' and status='confirmed';" 1
-fails_with $ADMIN "AN1 moving it to 30 min (club minimum 1 h) is refused" "select move_booking('$MB','$COURT3', $(at13 09:00), $(at13 09:30));" bad_duration
-fails_with $ADMIN "AN2 moving it to 4 h (club maximum 3 h) is refused" "select move_booking('$MB','$COURT3', $(at13 09:00), $(at13 13:00));" bad_duration
+fails_with $ADMIN "AN1 moving it to 30 min (club minimum 1 h) is refused" "select (case when move_booking_priced('$MB','$COURT3', $(at13 09:00), $(at13 09:30), null, (select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB'))) is not null then ''::text end);" bad_duration
+fails_with $ADMIN "AN2 moving it to 4 h (club maximum 3 h) is refused" "select (case when move_booking_priced('$MB','$COURT3', $(at13 09:00), $(at13 13:00), null, (select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB'))) is not null then ''::text end);" bad_duration
 check service "AN3 ...and it is unchanged" "select to_char(start_at at time zone 'Asia/Beirut','HH24:MI')||'-'||to_char(end_at at time zone 'Asia/Beirut','HH24:MI') from bookings where id='$MB';" "09:00-10:00"
-check $ADMIN "AN4 a new length within the limits is accepted (1 h 30)" "select move_booking('$MB','$COURT3', $(at13 11:00), $(at13 12:30))::text || 'ok';" ok
+# 0091: a new length changes a walk-in's price, so it is moved with the confirmed new price (move_booking_priced)
+check $ADMIN "AN4 a new length within the limits is accepted (1 h 30)" "select 'ok' from (select move_booking_priced('$MB','$COURT3', $(at13 11:00), $(at13 12:30), quote_price('$COURT3', $(at13 11:00), $(at13 12:30)), (select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB')))) x;" ok
 $PSQL -q -d $DB -c "update clubs set min_booking_minutes = 120 where id='$CLUB';" >/dev/null
-check $ADMIN "AN5 after the club raises its minimum to 2 h, the booking can still move at its existing length" "select move_booking('$MB','$COURT2', $(at13 14:00), $(at13 15:30))::text || 'ok';" ok
-fails_with $ADMIN "AN6 ...but not to another length below the new minimum" "select move_booking('$MB','$COURT2', $(at13 14:00), $(at13 15:00));" bad_duration
+check $ADMIN "AN5 after the club raises its minimum to 2 h, the booking can still move at its existing length" "select 'ok' from (select move_booking_priced('$MB','$COURT2', $(at13 14:00), $(at13 15:30), quote_price('$COURT2', $(at13 14:00), $(at13 15:30)), (select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB')))) x;" ok
+fails_with $ADMIN "AN6 ...but not to another length below the new minimum" "select move_booking_priced('$MB','$COURT2', $(at13 14:00), $(at13 15:00), quote_price('$COURT2', $(at13 14:00), $(at13 15:00)), (select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB')));" bad_duration
 $PSQL -q -d $DB -c "update clubs set min_booking_minutes = 60 where id='$CLUB';" >/dev/null
-fails_with $ADMIN "AN7 the slot trigger still refuses an off-grid move" "select move_booking('$MB','$COURT2', $(at13 14:10), $(at13 15:40));" not_on_grid
+fails_with $ADMIN "AN7 the slot trigger still refuses an off-grid move" "select move_booking_priced('$MB','$COURT2', $(at13 14:10), $(at13 15:40), (select price_usd from bookings where id='$MB'), (select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB')));" not_on_grid
 
 echo "--- AL. every migration from 0041 can be applied twice"
+# With EXTRA_MIGRATIONS (drafts), re-applying the folder would put back the folder's versions of the functions the drafts
+# replace (0140's rank gates), and everything after this section, the browser journeys included, would run on a mixture
+# of the two stages. So the re-application and its "afterwards" checks then run on a copy; this database is untouched.
+# Numbered (after the promotion): the same as with drafts. The re-application covers 0041–0135 only, on a copy. The 14
+# files 0136–0149 are applied once by design (staging records each one and refuses a second run; recovery is a forward
+# fix, docs/release/090-final/rc2/INTERRUPTED-PROMOTION-RECOVERY-090.md), exactly as the drafts were never re-applied here.
+RERUN_KEEP=
+if [ -n "${EXTRA_MIGRATIONS:-}" ] || [ -n "$STAGE_090_NUMBERED" ]; then
+  RERUN_KEEP=$DB; $PSQL -q -d postgres -c "drop database if exists ${DB}_rerun" -c "create database ${DB}_rerun template $DB" >/dev/null && DB=${DB}_rerun
+  echo "  (0.9.0 stage: the re-application of 0041–0135 runs on a copy, $DB)"
+fi
 # What this asserts: re-application raises no error. It does NOT assert that a second application
 # leaves the data identical — a migration that rewrites rows would pass this and still change them.
 # Every check above runs against a singly-applied database, so that stronger property is untested.
@@ -1527,18 +1607,71 @@ RERUN_FAILS=""
 for f in $(ls supabase/migrations/*.sql | sort); do
   n=$(basename "$f")
   case "$n" in 00[0-3]*|0040_*) continue;; esac
+  [ -n "$STAGE_090_NUMBERED" ] && [ "${n:0:4}" \> 0135 ] && continue   # the 0.9.0 files: applied once (above)
   err=$($PSQL -d $DB -v ON_ERROR_STOP=1 -1 -f "$f" 2>&1 >/dev/null | grep -m1 ERROR)
   [ -n "$err" ] && RERUN_FAILS="$RERUN_FAILS\n    $n → $err"
 done
-if [ -z "$RERUN_FAILS" ]; then claim "106a re-applying 0041 onwards raises no error" 0
-else claim "106a re-applying 0041 onwards raises no error$(printf "$RERUN_FAILS")" 1; fi
+if [ -z "$RERUN_FAILS" ]; then claim "106a re-applying 0041 onwards (up to 0135 at the 0.9.0 stage) raises no error" 0
+else claim "106a re-applying 0041 onwards (up to 0135 at the 0.9.0 stage) raises no error$(printf "$RERUN_FAILS")" 1; fi
 # Succeeding is not the same as landing in the same place. 0056 grants table-level select on
 # club_media and 0057 takes it away again; applied in order the result is right, but only because
 # of the order. These two assert the end state rather than trusting it.
+# 0100 converges (independent review of the 0.5.0 candidate, S1): re-applying 0041 onwards (0078 re-creates the search
+# functions without its clauses) must end with 0100's catalogue in place, not a silently older schema
+check service "106e and 0100's catalogue is back in place afterwards (search by sport and alias, alphabetical club_sports, the domain)" "select (position('unnest(s.aliases)' in pg_get_functiondef('club_discovery(sport,text,text,text)'::regprocedure)) > 0 and position('unnest(s2.aliases)' in pg_get_functiondef('club_day_slots(date,sport,text,text,text)'::regprocedure)) > 0 and position('order by x.name_en' in pg_get_functiondef('club_sports(uuid)'::regprocedure)) > 0 and (select typtype from pg_type where typname = 'sport' and typnamespace = 'public'::regnamespace) = 'd')::text;" true
+# 0101 converges too: after the loop re-applied 0082 (moderation-log action list) and then 0101, the photo actions,
+# the I-2 rule and the I-3 release guard are all in place, and exactly one release guard trigger exists
+check service "106g and 0101's photo moderation is back in place afterwards (action list, 30-day rule, release guard)" "select (pg_get_constraintdef((select oid from pg_constraint where conname = 'moderation_log_action_check')) like '%view_photo_evidence%' and position('30 days' in pg_get_functiondef('can_see_player_photo(uuid,uuid)'::regprocedure)) > 0 and (select count(*) from pg_trigger where tgname = 'photo_hold_release_guard') = 1 and (select active from sports where code = 'table_tennis') = false)::text;" true
+# 0099 converges too: re-applying 0091 restores the old movers, and 0099 re-applied after it refuses them again
+# (compat.sh adds a TEST-ONLY adapter after 0099 that makes the old calls work again on purpose: then only the
+# 8-argument move is required)
+if ls supabase/migrations | grep -q 'legacy_adapter_TEST_ONLY'; then
+check service "106f and 0099's 8-argument staff move is back in place afterwards (test-only legacy adapter present)" "select (to_regprocedure('move_booking_priced(uuid,uuid,timestamptz,timestamptz,numeric,uuid,timestamptz,timestamptz)') is not null)::text;" true
+else
+check service "106f and 0099's staff moves are back in place afterwards (8-argument move; the 5- and 4-argument calls refuse move_needs_reload)" "select (to_regprocedure('move_booking_priced(uuid,uuid,timestamptz,timestamptz,numeric,uuid,timestamptz,timestamptz)') is not null and position('move_needs_reload' in pg_get_functiondef('move_booking_priced(uuid,uuid,timestamptz,timestamptz,numeric)'::regprocedure)) > 0 and position('move_needs_reload' in pg_get_functiondef('move_booking(uuid,uuid,timestamptz,timestamptz)'::regprocedure)) > 0)::text;" true
+fi
 check service "106b and the uploader is still not public afterwards"  "select has_column_privilege('anon','club_media','created_by','SELECT');" "f"
 check service "106d and still exactly one hold_slot after 0051/0052 re-created the old one" "select count(*)||'/'||max(pronargs) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='hold_slot';" "1/5"
 check service "106c and publication is still server-only afterwards"  "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('set_club_image','add_club_gallery','reorder_club_gallery','set_gallery_caption','remove_club_media','record_media_orphan') and has_function_privilege('authenticated', p.oid, 'EXECUTE');" 0
 
+
+if [ -n "$RERUN_KEEP" ]; then
+  DB=$RERUN_KEEP; $PSQL -q -d postgres -c "drop database if exists ${DB}_rerun" >/dev/null
+  check service "106h (0.9.0) this database kept the 0.9.0 stage: payments_summary is still the owner's (0140 rank gate)" \
+    "select (pg_get_functiondef('payments_summary'::regproc) like '%club_rank_at_least%')::text" "true"
+fi
+
+echo "--- 108. blocks are independent of the booking length rules (Paul, 5 Dec): any whole number of slots, up to closing"
+# A block is validated by the grid, the opening hours and the overlap rules only (assert_valid_block, 0076), never by
+# the club's booking minimum or maximum (those are for bookings: bookings_validate_slot). Day+41, Padel 1, Beirut time.
+BD="(current_date + 41)"
+bt() { echo "(($BD + time '$1') at time zone 'Asia/Beirut')"; }
+# the outcome of one statement as one value: "no error", or the error's message
+err() { echo "do \$\$ begin $1; perform set_config('t.outcome', 'no error', false); exception when others then perform set_config('t.outcome', sqlerrm, false); end \$\$; select current_setting('t.outcome');"; }
+check service "108a the club books 60 min to 3 h on a 30-minute grid (what these checks rely on)" "select slot_minutes||'/'||min_booking_minutes||'/'||max_booking_minutes from clubs where id='$CLUB';" "30/60/180"
+check $ADMIN "108b a 30-minute block (below the 60-minute booking minimum) is saved"  "select (staff_block('$CLUB','$COURT', $(bt 08:00), $(bt 08:30), 'thirty') is not null)::text;" true
+check $ADMIN "108c a 5-hour block (above the 3-hour booking maximum) is saved"       "select (staff_block('$CLUB','$COURT', $(bt 09:00), $(bt 14:00), 'five hours') is not null)::text;" true
+check $ADMIN "108d a 90-minute block is saved"                                        "select (staff_block('$CLUB','$COURT', $(bt 14:00), $(bt 15:30), 'ninety') is not null)::text;" true
+check $ADMIN "108e a block to closing (17:00-23:00, 6 h) is saved"                    "select (staff_block('$CLUB','$COURT', $(bt 17:00), $(bt 23:00), 'evening') is not null)::text;" true
+check $ADMIN "108f a 45-minute block (not whole slots) is refused: bad_duration"      "$(err "perform staff_block('$CLUB','$COURT', $(bt 15:30), $(bt 16:15), 'x')")" "bad_duration"
+check $ADMIN "108g a block off the grid (15:45) is refused: not_on_grid"             "$(err "perform staff_block('$CLUB','$COURT', $(bt 15:45), $(bt 16:15), 'x')")" "not_on_grid"
+check $ADMIN "108h a block past closing is refused: outside_opening_hours"           "$(err "perform staff_block('$CLUB','$COURT', $(bt 22:30), ($BD + 1 + time '00:00') at time zone 'Asia/Beirut', 'x')")" "outside_opening_hours"
+check $ADMIN "108i a block over another block is refused: overlaps_existing_block"   "$(err "perform staff_block('$CLUB','$COURT', $(bt 13:30), $(bt 14:30), 'x')")" "overlaps_existing_block"
+check $ADMIN "108j a desk booking inside a block is refused (staff_book: slot_taken)"                       "$(err "perform staff_book('$CLUB','$COURT', $(bt 10:00), $(bt 11:00), 'Walk-in', '+96170000999')")" "slot_taken"
+check $ADMIN "108k a desk booking 15:30-16:30 between blocks is saved"               "$(err "perform staff_book('$CLUB','$COURT', $(bt 15:30), $(bt 16:30), 'Walk-in', '+96170000999')")" "no error"
+check $ADMIN "108l a block over that booking is refused: block_overlaps_booking"     "$(err "perform staff_block('$CLUB','$COURT', $(bt 16:00), $(bt 17:00), 'x')")" "block_overlaps_booking"
+check $ADMIN "108m a 30-minute block in the gap after it (16:30-17:00) is saved"     "select (staff_block('$CLUB','$COURT', $(bt 16:30), $(bt 17:00), 'gap') is not null)::text;" true
+check service "108n the day holds exactly those five blocks and one booking, none overlapping" "select (select count(*) from blocks where court_id='$COURT' and start_at >= $(bt 00:00) and start_at < $(bt 23:59))||'/'||(select count(*) from bookings where court_id='$COURT' and status='confirmed' and start_at >= $(bt 00:00) and start_at < $(bt 23:59));" "5/1"
+# WS9 (9 Dec): the test-only accepted-price shims the later suites use instead of the legacy doors (fixtures/legacy_shims.sql).
+# Installed after this suite's own checks, so these see exactly the migrations. LEGACY_CLOSED=1 then closes the legacy
+# door in courtbook_test, as the reviewed switch does, so every suite built on it runs with legacy closed.
+# (an older revision checked out in a throwaway worktree has no fixture: nothing to install there)
+if [ -f supabase/tests/fixtures/legacy_shims.sql ]; then
+  $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/legacy_shims.sql >/dev/null || { echo "legacy shims not installed"; FAILS=$((FAILS+1)); }
+fi
+if [ "${LEGACY_CLOSED:-}" = 1 ]; then
+  $PSQL -q -d $DB -v ON_ERROR_STOP=1 -c "update app_settings set value = 'refused' where key = 'legacy_booking'" >/dev/null && echo "legacy door CLOSED in $DB"
+fi
 echo
 echo "checks: $CHECKS, failures: $FAILS"
 [ "$FAILS" -eq 0 ] || { echo "SUITE FAILED"; exit 1; }

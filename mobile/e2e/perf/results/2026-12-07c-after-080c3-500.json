@@ -1,0 +1,76 @@
+{
+  "home": {
+    "requests": 7,
+    "kb": 136,
+    "slowestMs": 284,
+    "idleMs": 526,
+    "duplicates": [],
+    "settleMs": 425,
+    "elements": 147,
+    "texts": 49,
+    "cacheEntries": 9,
+    "cacheBytes": 141925,
+    "intervalsRunning": 1,
+    "realtimeChannels": 0,
+    "intervalsAfterUnmount": 0,
+    "channelsAfterUnmount": 0
+  },
+  "courts (all clubs)": {
+    "requests": 10,
+    "kb": 240,
+    "slowestMs": 318,
+    "idleMs": 2580,
+    "duplicates": [],
+    "settleMs": 2156,
+    "elements": 1481,
+    "texts": 447,
+    "cacheEntries": 9,
+    "cacheBytes": 176858,
+    "intervalsRunning": 1,
+    "realtimeChannels": 0,
+    "intervalsAfterUnmount": 0,
+    "channelsAfterUnmount": 0
+  },
+  "club page": {
+    "requests": 10,
+    "kb": 27,
+    "slowestMs": 46,
+    "idleMs": 429,
+    "duplicates": [],
+    "settleMs": 429,
+    "elements": 194,
+    "texts": 78,
+    "cacheEntries": 12,
+    "cacheBytes": 49101,
+    "intervalsRunning": 2,
+    "realtimeChannels": 0,
+    "intervalsAfterUnmount": 0,
+    "channelsAfterUnmount": 0
+  },
+  "navigation": {
+    "courts": {
+      "requests": 10,
+      "kb": 240,
+      "usableMs": 2115,
+      "idleMs": 2543
+    },
+    "club": {
+      "requests": 10,
+      "kb": 27,
+      "usableMs": 314,
+      "idleMs": 314
+    },
+    "back to courts": {
+      "requests": 0,
+      "kb": 0,
+      "usableMs": 802,
+      "idleMs": 802
+    },
+    "same club again": {
+      "requests": 1,
+      "kb": 0,
+      "usableMs": 22,
+      "idleMs": 123
+    }
+  }
+}

@@ -1,168 +1,171 @@
-import { useState, useSyncExternalStore } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { LanguageChoice } from "../../components/LanguageChoice";
+import { isArabic, tr } from "../../lib/i18n";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
-import * as Updates from "expo-updates";
-import { supabase } from "../../lib/supabase";
 import { useSession } from "../../lib/session";
-import { currentBuild } from "../../lib/buildInfo";
-import { initials, useProfileName } from "../../lib/profile";
-import { installedVariant as appVariant } from "../../lib/appIdentity";
+import { useProfileName } from "../../lib/profile";
+import { missingForBooking, useMyProfile } from "../../lib/myProfile";
+import { useMyLevels } from "../../lib/games";
+import { levelLabel } from "@shared/levels";
+import { LevelSheet } from "../../components/LevelSheet";
+import { ScreenTitle } from "../../components/ScreenTitle";
+import { SportMark } from "../../components/SportMark";
 import { Button } from "../../components/Button";
 import { Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
-import { Segmented } from "../../components/Segmented";
+import { KeyboardAware } from "../../components/KeyboardAware";
+import { ProfilePhotoHeader } from "../../components/ProfilePhoto";
+import { MenuGroup, MenuRow } from "../../components/MenuRow";
 import { Icon } from "../../components/Icon";
-import { badgeText, unreadCount, useActivity } from "../../lib/activity";
-import { FAULT_LABEL, currentFault, faultsAvailable, setFault, subscribeFault, type Fault } from "../../lib/testFaults";
-import { sendTestReport } from "../../lib/crash";
-import { useSafety } from "../../lib/safety";
-import { BlockedPlayers } from "../../components/BlockedPlayers";
-import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
+import { color, font, radius, space, text, MAX_FONT_SCALE, elevation } from "../../lib/theme";
+import { PlainText as Text } from "../../components/Text";
+import { hasLevels, useSportName } from "../../lib/sportNames";
+import { pushOn } from "../../lib/push/switch";
+import { ClubEntry } from "../../components/desk/ClubEntry";
+import { CoachEntry } from "../../components/CoachEntry";
+export { OFFLINE_SIGN_OUT } from "../settings";
+import { SignOutRow } from "../../components/SignOutRow";
 
 /**
- * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
- * ID matches what the Mobile update workflow printed.
+ * Profile (UX simplification, Paul 26 Dec): a personal account screen. The photo, name and Edit profile; an approved
+ * coach's or club staff's workspace when there is one; sports and levels; one list (Where I play, Activity,
+ * Notifications where push is supported, Club & coaching, Help & Feedback, Settings), the language and Sign out at the
+ * bottom (Paul, 29 Dec). Sign out everywhere, Apple, blocked players, legal pages, Delete account and About moved to Settings (app/settings.tsx);
+ * club registration and coaching applications to Club & coaching (app/club-coaching.tsx). Nothing was removed.
  */
-/** Profile → Activity, with the unread count in words and as a badge (§4.7). */
-function ActivityLink() {
-  const q = useActivity({ signedIn: true });
-  const n = unreadCount(q.data);
-  const badge = badgeText(n);
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={n ? `Activity, ${n} unread` : "Activity"} onPress={() => router.push("/activity")}
-               style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-activity">
-      <Icon name="bell" size={22} color={color.cedarDeep} />
-      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Activity</Text>
-      {badge ? <View style={styles.badge}><Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.badgeText}>{badge}</Text></View> : null}
-      <Icon name="chevronRight" size={20} color={color.muted} />
-    </Pressable>
-  );
-}
+
+/** Profile shows three sports, then "Show all sports" when there are five or more (four show in full). */
+const PROFILE_SPORTS_FIRST = 3;
 
 export default function Profile() {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const session = useSession();
-  const [busy, setBusy] = useState(false);
-  const build = [
-    ...(appVariant === "staging" ? [{ label: "App", value: "CourtBook Staging (test database)" }] : []),
-    ...currentBuild(),
-  ];
-  const fault = useSyncExternalStore(subscribeFault, currentFault);
-  const [reportSent, setReportSent] = useState(false);
-  const name = useProfileName(session.status === "signed-in" ? session.session.user.id : null);
+  const userId = session.status === "signed-in" ? session.session.user.id : null;
+  const name = useProfileName(userId);
   const email = session.status === "signed-in" ? session.session.user.email ?? null : null;
   const shownName = name.data?.trim() || null;
-  const safety = useSafety(session.status === "signed-in");
-
-  async function signOut() {
-    setBusy(true);
-    // The session provider empties the cache on every sign-out, however it happens.
-    await supabase.auth.signOut();
-    setBusy(false);
-  }
+  const details = useMyProfile(userId);
+  const levels = useMyLevels({ signedIn: !!userId });
+  const [levelFor, setLevelFor] = useState<string | null>(null);
+  const [allSports, setAllSports] = useState(false);
+  const missing = details.data ? missingForBooking(details.data) : [];
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    <KeyboardAware testID="profile-keyboard">
+    <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="profile-page">
+      <ScreenTitle title={session.status === "signed-out" ? "Sign in" : "Profile"} />
       {session.status === "loading" ? (
         <Loading label="Checking sign-in" />
       ) : session.status === "signed-out" ? (
         <SignInPrompt title="Your profile" body="Sign in to set your levels, see your activity and manage your account." />
       ) : (
-        <View style={styles.card}>
+        <View style={styles.account} testID="profile-account">
           <View style={styles.who}>
-            <View style={styles.avatar} accessible={false}>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.initials}>{initials(shownName ?? email)}</Text>
-            </View>
+            <ProfilePhotoHeader key={session.session.user.id} userId={session.session.user.id} name={shownName ?? email} avatarStyle={styles.avatar} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.name} numberOfLines={2}>{shownName ?? "Signed in"}</Text>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} selectable numberOfLines={1}>{email ?? "your account"}</Text>
+              {missing.includes("name") && details.data ? (
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.nameHint} testID="profile-name-hint">Add your name. Clubs see it on your bookings.</Text>
+              ) : null}
             </View>
           </View>
-          <Button label="Sign out" variant="secondary" busy={busy} onPress={signOut} />
+          <Button label={missing.length ? "Add your details" : "Edit profile"} onPress={() => router.push("/my-details")} testID="profile-edit-details" />
         </View>
       )}
-      {session.status === "signed-in" ? <ActivityLink /> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel="Help & Feedback" onPress={() => router.push("/help")}
-                 style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-help">
-        <Icon name="info" size={22} color={color.cedarDeep} />
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Help & Feedback</Text>
-        <Icon name="chevronRight" size={20} color={color.muted} />
-      </Pressable>
-      {session.status === "signed-in" && safety.available ? (
+
+      {/* Paul 23 Dec: the language is easy to find before and after signing in, right under the sign-in prompt or the
+          account card, in the same place in both states */}
+      {session.status !== "loading" ? <LanguageChoice style={{ marginTop: space.lg }} /> : null}
+      {userId ? (
         <>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>Blocked players</Text>
-          <BlockedPlayers />
+          {/* the workspace of an approved coach or of club staff, at the top so it is found at once (17 Dec) */}
+          <View style={{ gap: space.md }}><ClubEntry /><CoachEntry workspaceOnly /></View>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section} accessibilityRole="header">Sports and levels</Text>
+          <View style={styles.card} testID="profile-levels">
+            {details.data && details.data.sports.length > 0 ? (
+              <View style={styles.levelRows}>
+                {/* P3: alphabetical by the catalogue's display name, like every other sport list. UX 26 Dec: one row per
+                    sport (mark, name, level), tap to set the level; the label read aloud is the same sentence as before */}
+                {/* Paul 26 Dec: a long list shows three, then "Show all sports" (in place) */}
+                {(() => { const all = [...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), isArabic ? "ar" : "en", { sensitivity: "base" }));
+                  return allSports || all.length <= PROFILE_SPORTS_FIRST + 1 ? all : all.slice(0, PROFILE_SPORTS_FIRST); })().map((sp, i) => {
+                  const lvl = levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : null;
+                  // Paul A14 (27 Dec night): an activity without levels (catalogue has_levels = false, e.g. personal
+                  // training, yoga) is listed without a level and opens no level sheet; a stored level is kept, not shown
+                  if (!hasLevels(sp)) return (
+                    <View key={sp} accessible accessibilityLabel={tr(sportLabel(sp))} testID={`level-chip-${sp}`} style={[styles.levelRow, i > 0 && styles.levelDivider]}>
+                      <View style={styles.levelMark}><SportMark sport={sp} size={22} /></View>
+                      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.levelSport}>{sportLabel(sp)}</Text>
+                    </View>
+                  );
+                  return (
+                    <Pressable key={sp} accessibilityRole="button" accessibilityLabel={`${tr(sportLabel(sp))} · ${tr(lvl ?? "Set your level")}`}
+                      onPress={() => setLevelFor(sp)} testID={`level-chip-${sp}`}
+                      style={({ pressed }) => [styles.levelRow, i > 0 && styles.levelDivider, pressed && { backgroundColor: color.pressed }]}>
+                      <View style={styles.levelMark}><SportMark sport={sp} size={22} /></View>
+                      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.levelSport}>{sportLabel(sp)}</Text>
+                      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.levelValue, lvl == null && { color: color.cedarDeep }]}>{lvl ?? "Set your level"}</Text>
+                    </Pressable>
+                  );
+                })}
+                {!allSports && details.data.sports.length > PROFILE_SPORTS_FIRST + 1 ? (
+                  <Pressable accessibilityRole="button" onPress={() => setAllSports(true)} testID="profile-sports-all"
+                    style={({ pressed }) => [styles.levelRow, styles.levelDivider, pressed && { backgroundColor: color.pressed }]}>
+                    <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.levelSport, { color: color.cedar }]}>{`Show all sports (${details.data.sports.length})`}</Text>
+                    <Icon name="chevronDown" size={18} color={color.cedar} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : !details.data && (details.isError || details.fetchStatus === "paused") ? (
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} testID="profile-levels-unread">Couldn't load your sports just now. Check your connection.</Text>
+            ) : !details.data ? (
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} testID="profile-levels-loading">Loading your sports…</Text>
+            ) : (
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Add the sports you play. Optional.</Text>
+            )}
+            <Button label={details.data?.sports.length ? "Change sports" : !details.data ? "Open sports" : "Add sports"} variant="secondary" onPress={() => router.push("/my-details")} testID="profile-sports" />
+          </View>
+          <LevelSheet sport={levelFor} sportName={levelFor ? sportLabel(levelFor) : ""} current={levelFor ? levels.data?.[levelFor] ?? null : null} onClose={() => setLevelFor(null)} />
         </>
       ) : null}
 
-      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>About this app</Text>
-      <View style={styles.card}>
-        {build.map((row) =>
-          row.value.length > 24 ? (
-            // A long value (the update ID) gets its own line, kept on one line, so it can be read
-            // and compared at a glance rather than broken with a character left over.
-            <View key={row.label} style={styles.stacked}>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>{row.label}</Text>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.longValue} selectable numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{row.value}</Text>
-            </View>
-          ) : (
-            <View key={row.label} style={styles.row}>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>{row.label}</Text>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.rowValue} selectable>{row.value}</Text>
-            </View>
-          ),
-        )}
-      </View>
-      {faultsAvailable() && (
-        <>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>Test tools (test builds only)</Text>
-          <View style={styles.card} testID="test-tools">
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.value}>Lose the connection when reserving</Text>
-            <Segmented
-              options={(["off", "answer-lost", "request-lost"] as Fault[]).map((k) => ({ key: k, label: FAULT_LABEL[k] }))}
-              value={fault}
-              onChange={(k) => { setFault(k); }}
-            />
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>
-              Answer lost: the booking is really made, then the app acts as if the answer never arrived.{"\n"}
-              Request lost: nothing is sent; the app acts as if the request never left.{"\n"}
-              While on, the app cannot check bookings either. Closing the app turns this off.
-            </Text>
-            <Button
-              label={reportSent ? "Test report sent" : "Send a test crash report"}
-              variant="secondary"
-              onPress={() => { sendTestReport(); setReportSent(true); }}
-            />
-          </View>
-        </>
-      )}
-      {Updates.channel !== "production" && (
-        <Pressable accessibilityRole="button" onPress={() => router.push("/design-preview")} style={styles.previewLink}>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.previewText}>Component preview (test builds only)</Text>
-        </Pressable>
-      )}
+      {session.status !== "loading" ? (
+        <MenuGroup testID="profile-menu">
+          {userId ? <MenuRow icon="pin" label="Where I play" onPress={() => router.push("/areas")} testID="profile-areas" /> : null}
+          {/* Activity without a count (5 Dec decision: the Home bell is the only unread indicator) */}
+          {userId ? <MenuRow icon="bell" label="Activity" onPress={() => router.push("/activity")} testID="profile-activity" /> : null}
+          {userId && pushOn() ? <MenuRow icon="phoneAlerts" label="Notifications" onPress={() => router.push("/notifications")} testID="profile-notifications" /> : null}
+          {userId ? <MenuRow icon="court" label="Club & coaching" a11yLabel={tr("Club & coaching. Register a club, coach, my lessons")} onPress={() => router.push("/club-coaching")} testID="profile-club-coaching" /> : null}
+          <MenuRow icon="help" label="Help & Feedback" onPress={() => router.push("/help")} testID="profile-help" />
+          <MenuRow icon="settings" label="Settings" a11yLabel={tr("Settings. Account, privacy, delete account")} onPress={() => router.push("/settings")} testID="profile-settings" />
+        </MenuGroup>
+      ) : null}
+
+      {/* Paul, 29 Dec: Sign out in one tap, its own row at the bottom of Profile (moved from Settings) */}
+      {userId ? <SignOutRow /> : null}
+
     </ScrollView>
+    </KeyboardAware>
   );
 }
 
 const styles = StyleSheet.create({
   who: { flexDirection: "row", alignItems: "center", gap: space.md },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.night, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: color.red },
-  initials: { fontFamily: font.display, fontSize: 20, color: color.onDark },
-  name: { fontFamily: font.display, fontSize: 20, lineHeight: 25, color: color.ink },
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  account: { backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.lg, ...elevation.card },
+  nameHint: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.warnInk, marginTop: 2 },
+  name: { fontFamily: font.display, fontSize: 22, lineHeight: 27, color: color.ink },
   page: { flex: 1, backgroundColor: color.ground },
-  content: { padding: space.xl, gap: space.md, paddingBottom: space.xxxl },
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
+  content: { padding: space.xl, paddingTop: 0, gap: space.md, paddingBottom: space.xxxl },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
   section: { ...text.label, color: color.muted, marginTop: space.md },
   label: { ...text.caption, color: color.muted },
-  value: { ...text.body, color: color.ink },
-  row: { flexDirection: "row", justifyContent: "space-between", gap: space.md },
-  previewLink: { minHeight: 48, justifyContent: "center", alignItems: "center" },
-  activity: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 8 },
-  activityText: { ...text.label, flex: 1, color: color.ink, fontSize: 16 },
-  badge: { minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.red },
-  badgeText: { color: color.onDark, fontSize: 13, fontFamily: font.bold },
-  previewText: { ...text.label, color: color.cedarDeep },
-  stacked: { gap: 2 },
-  longValue: { fontFamily: font.semibold, fontSize: 14, lineHeight: 19, color: color.ink, fontVariant: ["tabular-nums"] },
-  rowValue: { ...text.label, color: color.ink, flexShrink: 1, textAlign: "right" },
+  levelRows: { marginHorizontal: -space.lg, marginTop: -space.sm },
+  levelRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 52, paddingHorizontal: space.lg, paddingVertical: space.sm },
+  levelDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
+  levelMark: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.cedarSoft, alignItems: "center", justifyContent: "center" },
+  // the name takes the free space, so the level sits at the far edge in either reading direction (no left/right)
+  levelSport: { fontFamily: font.medium, fontSize: 16, lineHeight: 22, color: color.ink, flex: 1 },
+  levelValue: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: color.muted, flexShrink: 1, maxWidth: "60%" },
 });

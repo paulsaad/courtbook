@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`redirect ${u}`); } }));
 const q = (data: unknown, count = 0) => {
   const b: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "order"]) b[m] = () => b;
+  for (const m of ["select", "eq", "neq", "order", "in", "is", "not", "limit"]) b[m] = () => b;
   b.single = async () => ({ data, error: null });
   b.then = (r: (v: unknown) => unknown) => r({ data: Array.isArray(data) ? data : [], count, error: null });
   return b;

@@ -1,41 +1,73 @@
 @import "tailwindcss";
 
-/* Phase 7 palette: white base, cedar green working colour, red as a signature accent only. */
+/* MatchSlot palette. Direction A+ (Paul, 13 Dec: revision 2 and the six amendments to standards v1.2): a cool neutral
+   page, white cards with a hairline and a soft shadow, emerald for structure, a refined notification red, #FF0000 only
+   for brand graphics (slogan separators). Token names are unchanged so no screen changes its meaning; the values are
+   the shared specification's (design/a-plus/docs/SHARED-VISUAL-SPEC-090.md §1), the same as the app's. */
 @theme {
-  --color-paper: #f6f6f4;
+  --color-paper: #f0f3f2;       /* A+ amendment 1: page ground (was #f7f8f5) */
   --color-card: #ffffff;
-  --color-ink: #121614;
-  --color-muted: #6b7270;
-  --color-grid: #e6e8e5;
-  --color-turf: #0f7a47;        /* primary: buttons, free slots, success */
-  --color-turf-deep: #0a5c36;
-  --color-turf-soft: #e3f3ea;
-  --color-cedar: #c8102e;       /* accent only: brand mark, badges, favourites, selected day, open spots */
-  --color-cedar-soft: #fbe7ea;
+  --color-ink: #141e19;
+  --color-muted: #4b5752;       /* secondary text: 7.0:1 on white, 6.4:1 on paper */
+  --color-subtle: #626e69;      /* tertiary text: 5.3:1 on white, 4.8:1 on paper */
+  --color-grid: #e1e7e4;        /* hairlines and card edges (A+ amendment 2) */
+  --color-line-strong: #cfd8d4; /* secondary buttons, inputs */
+  --color-surface-2: #f7f9f8;   /* inset rows, booked slots */
+  --color-turf: #063d30;        /* primary emerald: buttons, selection, links, the active tab (white on it 12.2:1) */
+  --color-turf-deep: #002a19;   /* dark emerald */
+  --color-turf-soft: #e3eeea;   /* emerald tint: chips, free slots, soft panels */
+  --color-turf-soft-2: #cbe0d7; /* the tint's border */
+  --color-turf-ink: #0a4a3a;    /* emerald text on the tint (8.6:1) */
+  --color-night: #002a19;       /* dark emerald: the brand images' own background */
+  --color-cedar: #d9252a;       /* A+ amendment 3: notification red for badges, unread dots and urgency text, on white only (4.9:1) */
+  --color-cedar-soft: #fce8e9;
+  --color-signature: #ff0000;   /* signature red: brand graphics only (slogan separators), never text, never the tab bar */
   --color-sand: #8a6a1f;
+  --color-sand-deep: #74571a;    /* small text on sand-soft (5.6:1; sand itself is 4.4:1, below AA for small text) */
   --color-sand-soft: #f4efe3;
-  --color-slate-soft: #e9ebe8;
-  --color-action: #0f7a47;
+  --color-slate-soft: #e9eeec;
+  --color-action: #063d30;
   --color-danger: #b42318;      /* errors: always with wording, never bare colour */
   --color-draft: #b45309;       /* staff calendar: a chosen time not saved yet (dashed amber, "Not saved") */
   --color-draft-soft: #fef3c7;
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --radius-card: 20px;
+  /* A+ amendment 5: headings at 600 instead of Bold; `font-bold` follows. The name MatchSlot and badge numbers ask for 700
+     explicitly (font-[700]). */
+  --font-weight-bold: 600;
+  --radius-card: 18px;
+  /* A+ amendment 2: a hairline plus a soft shadow (the card stays visible on the cooler ground) */
+  --shadow-card: 0 1px 2px rgba(20, 30, 25, 0.05), 0 2px 10px rgba(20, 30, 25, 0.04);
+  --shadow-float: 0 2px 4px rgba(20, 30, 25, 0.05), 0 10px 28px rgba(20, 30, 25, 0.08);
 }
 
 html { background: var(--color-paper); color: var(--color-ink); }
-body { font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; }
+body { font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; overflow-x: clip; }
+/* Arabic (23 Dec, Paul: IBM Plex Sans Arabic for the website and the app; Inter for English and the brand): on an
+   Arabic page every text is IBM Plex Sans Arabic, Arabic and Latin alike, exactly as the app draws its Arabic interface
+   (one face per text there), so a club name or a time looks the same in both. Weights 400/500/600/700 as in English.
+   Letter spacing is off (it breaks the joined letters), as in the app. The brand mark (MatchSlot, FIND • BOOK • PLAY)
+   stays Inter in every language (.font-brand). */
+html[lang="ar"] { --font-sans: "IBM Plex Sans Arabic", "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+html[lang="ar"] body :not(.font-brand, .font-brand *) { letter-spacing: normal; }
+.font-brand { font-family: "Inter Variable", system-ui, sans-serif; }
 
-/* shared surfaces */
-.card { background: var(--color-card); border: 1px solid #eceeeb; border-radius: var(--radius-card); box-shadow: 0 1px 2px rgba(18, 22, 20, 0.04); }
-.chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--color-card); color: var(--color-ink); border: 1px solid var(--color-grid); white-space: nowrap; flex-shrink: 0; }
-.chip-on { background: var(--color-ink); color: #fff; border-color: var(--color-ink); }
-.btn { display: block; width: 100%; text-align: center; border-radius: 16px; padding: 15px 16px; font-size: 16px; font-weight: 700; }
+/* shared surfaces: in the components layer, so a utility on the element (w-auto, py-3, border-turf) wins over them */
+@layer components {
+.card { background: var(--color-card); border: 1px solid var(--color-grid); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 500; background: var(--color-card); color: var(--color-ink); border: 1px solid var(--color-grid); white-space: nowrap; flex-shrink: 0; }
+.chip-on { background: var(--color-turf-soft); color: var(--color-turf-ink); border-color: var(--color-turf-soft-2); font-weight: 600; }   /* A+: one selected style everywhere: emerald tint + emerald ink */
+/* a chip whose label may wrap at large text instead of overflowing (H8) */
+.chip-wrap { white-space: normal; flex-shrink: 1; max-width: 100%; text-align: center; padding-block: 8px; }
+.btn { display: block; width: 100%; text-align: center; border-radius: 14px; padding: 15px 16px; font-size: 16px; font-weight: 600; }
 .btn-primary { background: var(--color-turf); color: #fff; }
 .btn-primary:disabled { opacity: .5; }
-.btn-secondary { background: var(--color-card); color: var(--color-ink); border: 1px solid var(--color-grid); }
-.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .5px; color: #8a918e; text-transform: uppercase; }
-h1, h2, h3 { letter-spacing: -0.02em; }
+.btn-secondary { background: var(--color-card); color: var(--color-turf); border: 1px solid var(--color-line-strong); }
+/* Sign out: red text and a red outline on white; not a warning. Destructive (delete, cancel a booking): error red. */
+.btn-signout { background: #fff; color: var(--color-cedar); border: 1px solid var(--color-cedar); }
+.btn-danger { background: #fff; color: var(--color-danger); border: 1px solid var(--color-danger); }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--color-muted); text-transform: uppercase; }   /* #8a918e was 3.2:1 on white (WCAG AA needs 4.5) */
+}
+h1, h2, h3 { letter-spacing: -0.02em; font-weight: 600; }
 
 .hatch {
   background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(23, 32, 28, 0.08) 6px 8px);
@@ -57,9 +89,11 @@ h1, h2, h3 { letter-spacing: -0.02em; }
   background-size: 16px 16px;
   border: 1px solid #8a918e;
   color: var(--color-ink);
-  padding-right: 40px;
+  padding-inline-end: 40px;
   cursor: pointer;
 }
+/* Arabic (right to left): the select arrow sits at the start of the reading direction's end */
+[dir="rtl"] .select-field { background-position: left 12px center; }
 .select-field:hover:not(:disabled) { border-color: var(--color-ink); }
 .select-field:focus-visible { outline: 2px solid var(--color-turf); outline-offset: 2px; border-color: var(--color-turf); }
 .select-field:disabled {
@@ -75,3 +109,15 @@ h1, h2, h3 { letter-spacing: -0.02em; }
   body:has(> #print-day) > :not(#print-day) { display: none !important; }
   @page { size: A4; margin: 14mm; }
 }
+
+/* H2 Arabic: the page stays hidden until the first translation pass (DomTranslator), at most 1.5 s, so English never
+   flashes; the animation reveals it even if the script fails. */
+html.i18n-pending body { visibility: hidden; animation: i18n-reveal 0s linear 1.5s forwards; }
+@keyframes i18n-reveal { to { visibility: visible; } }
+/* H2 Arabic (as the app, Aux b81af4fa): phone numbers, e-mail addresses and web addresses read left to right inside the
+   right-to-left layout, so "+961 3 123 456" never turns into "456 123 3 961+". */
+[dir="rtl"] a[href^="tel:"], [dir="rtl"] a[href^="mailto:"], [dir="rtl"] input[type="tel"], [dir="rtl"] input[type="email"],
+[dir="rtl"] input[type="url"], [dir="rtl"] input[inputmode="tel"], [dir="rtl"] input[autocomplete="tel"],
+[dir="rtl"] input[inputmode="email"], [dir="rtl"] input[inputmode="url"] { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] input[type="tel"], [dir="rtl"] input[type="email"], [dir="rtl"] input[type="url"],
+[dir="rtl"] input[inputmode="tel"], [dir="rtl"] input[inputmode="email"], [dir="rtl"] input[inputmode="url"] { text-align: right; }

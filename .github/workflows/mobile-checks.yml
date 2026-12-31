@@ -1,12 +1,12 @@
 name: Mobile checks
 
-# Runs on every push that touches the app or the web files it shares (src/lib).
+# Runs on every push that touches the app, the web files it shares (src/lib), the migrations or the stage checks.
 # Nothing here talks to Expo or Supabase; it only proves the code is sound.
 on:
   push:
-    paths: ["mobile/**", "src/lib/**", ".github/workflows/mobile-*.yml"]
+    paths: ["mobile/**", "src/lib/**", ".github/workflows/mobile-*.yml", "supabase/migrations/**", ".github/tests/*-stage-compat/**"]
   pull_request:
-    paths: ["mobile/**", "src/lib/**", ".github/workflows/mobile-*.yml"]
+    paths: ["mobile/**", "src/lib/**", ".github/workflows/mobile-*.yml", "supabase/migrations/**", ".github/tests/*-stage-compat/**"]
 
 jobs:
   checks:
@@ -25,18 +25,95 @@ jobs:
       - run: npm ci
       - name: Type-check
         run: npm run typecheck
+      # 0.9.0 review item 4: the tests that need more than the shallow checkout get it, and fail (never skip) without it.
+      # (1) the installed 0.8.0 builds' commit, read by runtimeSeparation090 and releaseRequirements090 (one object fetch).
+      - name: Fetch the installed 0.8.0 build's commit (build/080-c9 b4a7498d) for the runtime-separation tests
+        run: git fetch --no-tags --depth=1 origin b4a7498df46df0557fe6e8f8bc06a185ef26690d
+      # (2) the real image files of e2e/photos/photoLifecycle.test.ts (synthetic, generated here; nothing uploaded).
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Generate the synthetic photo fixtures (Pillow)
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check pillow==12.3.0
+          python3 e2e/photos/make_fixtures.py /tmp/matchslot-photo-fixtures
+      # the localdb suites run in their own job below (the reviewed PostgreSQL of the database jobs); here every other suite
       - name: Unit tests
-        run: npm test -- --ci
+        env: { REQUIRE_HISTORY: "1", REQUIRE_PHOTO_FIXTURES: "1" }
+        run: npm test -- --ci --testPathIgnorePatterns /node_modules/ /__tests__/fixtures/ /__tests__/localdb
       # Test-run clean-up (throwaway PostgreSQL): the demo club's payment mode is restored only from the
       # run's own record (P1); only the run's own account is deleted; one shared concurrency group.
       - name: Staging clean-up regression tests
         run: bash e2e/test-staging-cleanup.sh
       - name: Shared copies match the web app's src/lib
         run: npm run check:shared
+      - name: Legal-pages release check, its own tests (fixture pages, no network)
+        run: node --test scripts/check-legal-pages.nodetest.mjs
+      - name: Store artwork gate, its own tests (no network)
+        run: node --test scripts/check-store-artwork.nodetest.mjs
+      - name: Android push configuration preflight (unit tests)
+        run: node --test scripts/check-firebase.nodetest.mjs
+      - name: Lebanon-time labels on a phone set to India (process zone Asia/Kolkata)
+        run: TZ=Asia/Kolkata npx jest --ci __tests__/zoneIndia.test.ts __tests__/timeLabels.test.ts __tests__/bookingPriceChanged.test.tsx __tests__/gameHeroTime.test.tsx
+      - name: OTA update config is the build's identity (unit tests + the real app.config, closed test)
+        run: node --test scripts/ota-config-check.nodetest.mjs
+      - name: Native configuration (prebuild into a throwaway copy; permissions, privacy, identity, notifications)
+        run: bash scripts/check-native-config.sh
+      - name: Test-only entry points are absent from release bundles (real export, with a positive control)
+        run: bash scripts/check-release-excludes.sh
+      - name: Release manifest and runtime/channel protection (resolved config per profile)
+        run: node --test scripts/release-manifest.nodetest.mjs
+      - name: Release checks (separation, dev tools, notifications, migration level, blocker register)
+        run: node --test scripts/release-checks.nodetest.mjs
+      - name: Feature scope (approved features reach only their apps; WS2)
+        run: node --test scripts/feature-scope.nodetest.mjs
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      # The app's MatchSlot artwork is exactly what brand/exports.py makes from the approved originals (no hand edits).
+      - name: MatchSlot artwork exports are reproducible from the approved originals
+        working-directory: .
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check pillow==12.3.0 numpy==2.5.3 scipy==1.18.1
+          python3 brand/exports.py --check
+      - name: API readiness check rules (no network)
+        run: node --test scripts/check-api-origin.nodetest.mjs
       # The exact release bundling step an EAS build runs, on mobile/ alone. This is the check that
       # would have caught the 0.2.0 iOS build failure before a build was spent on it.
       - name: Release bundling, as EAS runs it (iOS and Android, mobile/ only)
         run: npm run check:bundle
+
+  # Paul (16 Dec): the localdb suites (the app's own calls on a REAL database: the s8 template + this tree's s9 0150–0153)
+  # RUN in CI, never skipped. Same runner image and PostgreSQL as the database jobs (ubuntu-24.04, PostgreSQL 16), whose
+  # schema fingerprints the template is proven against. Without LOCAL_DB, CI fails them (fixtures/localdb/pgrest.ts).
+  localdb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Local PostgreSQL, the pg driver, and the s8 template (schema proven ae0d9b04)
+        working-directory: .
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -Atc "select version()"
+          sudo -u postgres createuser -s "$(whoami)"
+          mkdir -p /tmp/pgdeps && (cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          PSQL="sudo -u postgres psql" bash mobile/__tests__/fixtures/localdb/build-template.sh club090_aux
+          echo "PGUSER=$(whoami)" >> "$GITHUB_ENV"
+      - name: The localdb suites on the real database (s9 applied by each suite from this tree)
+        env: { LOCAL_DB: club090_aux, PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          set -o pipefail
+          npx jest --ci --runInBand __tests__/localdb 2>&1 | tee /tmp/localdb.log
+          # a run where any localdb test was skipped is a failure (they must run here)
+          if grep -Eq "Tests:.* skipped" /tmp/localdb.log; then echo "::error::localdb tests were skipped"; exit 1; fi
 
   # Phone-size layout checks in a browser build with faked data (scripts/layout): times never under
   # the booking panel, ticket times clear of the court marking and above the perforation, Info tab
@@ -64,3 +141,48 @@ jobs:
           name: layout-screenshots
           path: /tmp/layout-shots/
           if-no-files-found: ignore
+
+  # Every database call in the app, against databases built from this commit's migrations (local PostgreSQL; never
+  # staging or live). Gate: the app works at the newest migration. Information: what staging and live need before an
+  # app build for them (store builds refuse to start without it: mobile-build.yml, database-stage).
+  stage-compat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Start the runner's local PostgreSQL
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: This app at the newest migration (gate)
+        run: |
+          latest=$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | cut -c1-4)
+          staging=$(sed -n 's/^staging=//p' .github/tests/website-stage-compat/deployed-stages.txt)
+          REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:$latest:$staging"
+      # Pilot tree only (Aux, 11 Dec): the 0.9.0 app against the TARGET stage Main's release order names (STAGE_PLAN, drafts
+      # applied in order on 0135). A second gate, never a replacement: the step above still fails until the drafts are
+      # promoted to migrations, which is the intended block.
+      # 15 Dec (#487): by the tree's stage. While the reviewed drafts exist, the s7 target is built from them as before.
+      # Once they are numbered (promote_090.sh), the target IS the migrations folder, which the step above already runs
+      # at its newest file; this step then only proves 0149 is there. A tree with neither is refused (mixed state).
+      - name: This app at the 0.9.0 target stage s7 (gate)
+        if: always()
+        run: |
+          if ls supabase/drafts/*.sql >/dev/null 2>&1; then
+            STAGE_PLAN=supabase/tests/club090/stage_plan.txt REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:s7:s7"
+          elif ls supabase/migrations/0149_internal_helper_grants.sql >/dev/null 2>&1; then
+            echo "numbered stage: no drafts; the 0.9.0 target is supabase/migrations up to 0149, run by the step above"
+          else
+            echo "neither the reviewed drafts nor numbered 0149: not a release state"; exit 1
+          fi
+      - name: What an app build needs from each database (information, not a gate)
+        run: |
+          latest=$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | cut -c1-4)
+          for env in staging live; do
+            s=$(sed -n "s/^$env=//p" .github/tests/website-stage-compat/deployed-stages.txt)
+            echo "== $env is at $s"
+            REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:$s:$latest" \
+              && echo "$env: this app works at $s" || echo "$env: apply the migrations above $s before an app build for $env"
+          done
+

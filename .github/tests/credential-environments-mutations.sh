@@ -28,7 +28,7 @@ EOF
   if [ $rc -ne 0 ] && grep -qF -- "$want" <<<"$out"; then pass=$((pass+1)); echo "ok   $id $label"
   else failn=$((failn+1)); echo "FAIL $id $label (rc=$rc, wanted: $want)"; echo "$out" | sed 's/^/     | /' | head -8; fi
 }
-E="\${{ inputs.app == 'live' && 'eas-live' || 'eas' }}"
+E="\${{ (inputs.app == 'staging' || inputs.app == 'closedtest') && 'eas' || 'eas-live' }}"   # 20 Dec: mobile-update.yml also serves closedtest (same form as mobile-build.yml)
 
 mut M1  "e2e job loses its environment"            "e2e: reads STAGING_DB_URL in environment None" \
   'sub("mobile-android-e2e.yml", "    needs: placement\n    environment: staging-db\n", "    needs: placement\n")'
@@ -96,6 +96,17 @@ mut M29 "context job reads a value"                     "context job reads the v
 mut M30 "an extra job reads a secret"                   "only the expo and staging jobs" \
   'sub("credential-check.yml", "\n  staging:\n", "\n  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n        env:\n          T: ${{ secrets.EXPO_TOKEN }}\n\n  staging:\n")'
 fi
+
+mut M31 "live job loses its environment"            "live: reads LIVE_DB_URL in environment None" \
+  'sub("live-db.yml", "    environment: live-db\n", "")'
+mut M32 "live job no longer waits for its guard"    "environment live-db without needs: live-guard" \
+  'sub("live-db.yml", "    needs: live-guard\n", "")'
+mut M33 "live guard stops checking LIVE_DB_URL placement" "guard does not check that LIVE_DB_URL is not a repository secret" \
+  'sub("live-db.yml", "          REPO_LIVE_DB_URL: ${{ secrets.LIVE_DB_URL != '"''"' }}\n", "")'
+mut M34 "live job runs in the staging-db environment" "reads LIVE_DB_URL in environment 'staging-db'" \
+  'sub("live-db.yml", "    environment: live-db\n", "    environment: staging-db\n")'
+mut M35 "staging job reads the live credential"     "reads LIVE_DB_URL in environment 'staging-db'" \
+  'sub("staging-db.yml", "      DB: ${{ secrets.STAGING_DB_URL }}\n", "      DB: ${{ secrets.STAGING_DB_URL }}\n      L: ${{ secrets.LIVE_DB_URL }}\n")'
 
 echo "$pass passed, $failn failed"
 [ "$failn" -eq 0 ]

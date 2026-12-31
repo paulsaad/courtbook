@@ -1,6 +1,6 @@
 {
   "name": "courtbook-mobile",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -13,6 +13,7 @@
     "check:bundle": "bash scripts/check-bundle.sh"
   },
   "dependencies": {
+    "@maplibre/maplibre-react-native": "11.5.2",
     "@react-native-community/netinfo": "^12.0.1",
     "@sentry/react-native": "~8.28.0",
     "@supabase/supabase-js": "^2.119.0",
@@ -25,17 +26,25 @@
     "expo-auth-session": "~58.0.18",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.8",
+    "expo-file-system": "~58.0.13",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.18",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
+    "expo-localization": "~58.0.5",
+    "expo-location": "~58.0.22",
+    "expo-notifications": "~58.1.9",
     "expo-router": "~58.0.31",
     "expo-secure-store": "~58.0.3",
     "expo-splash-screen": "~58.0.14",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-task-manager": "~58.0.14",
     "expo-updates": "~58.0.22",
     "expo-web-browser": "~58.0.8",
+    "phosphor-react-native": "3.0.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
@@ -56,10 +65,21 @@
   "jest": {
     "preset": "jest-expo",
     "moduleNameMapper": {
-      "^@shared/(.*)$": "<rootDir>/shared/$1"
+      "^@shared/(.*)$": "<rootDir>/shared/$1",
+      "^phosphor-react-native/src/icons/(.*)$": "<rootDir>/node_modules/phosphor-react-native/lib/commonjs/icons/$1"
     },
+    "modulePaths": [
+      "<rootDir>/node_modules"
+    ],
     "testPathIgnorePatterns": [
-      "/node_modules/"
+      "/node_modules/",
+      "/__tests__/fixtures/"
+    ],
+    "setupFiles": [
+      "<rootDir>/jest.setup-env.js"
+    ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/jest.setup-after.ts"
     ]
   }
 }

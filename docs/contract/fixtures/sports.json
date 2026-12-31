@@ -1,0 +1,47 @@
+[
+ {
+  "code": "badminton",
+  "name_en": "Badminton",
+  "active": true
+ },
+ {
+  "code": "basketball",
+  "name_en": "Basketball",
+  "active": true
+ },
+ {
+  "code": "football",
+  "name_en": "Football",
+  "active": true
+ },
+ {
+  "code": "other",
+  "name_en": "Other",
+  "active": true
+ },
+ {
+  "code": "padel",
+  "name_en": "Padel",
+  "active": true
+ },
+ {
+  "code": "squash",
+  "name_en": "Squash",
+  "active": true
+ },
+ {
+  "code": "table_tennis",
+  "name_en": "Table tennis",
+  "active": false
+ },
+ {
+  "code": "tennis",
+  "name_en": "Tennis",
+  "active": true
+ },
+ {
+  "code": "volleyball",
+  "name_en": "Volleyball",
+  "active": true
+ }
+]

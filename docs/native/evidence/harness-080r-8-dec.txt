@@ -1,0 +1,59 @@
+PASS        book_at_desk: A books pay-at-club through the app's reserve()
+PASS        my_booking: A reads A's booking (owner field checked)
+PASS        my_booking: A asks for B's booking → null (same as missing)
+PASS        my_booking: staff of the club asks for B's booking → null (M1)
+PASS        my_booking_payment: A reads A's payment (or none)
+PASS        my_booking_payment: A reads the payment of A's online hold (owner and booking fields checked)
+PASS        my_booking_payment: B asks for A's payment → null
+PASS        my_bookings_money: A reads money for [A's, B's] → only A's row
+PASS        my_postable_bookings: A's postable list contains A's confirmed booking only
+PASS        my_booking_by_token: B4 lost answer: A recovers exactly the held booking by token
+PASS        my_booking_by_token: B4: B cannot recover A's booking by A's token
+PASS        cancel_booking: B cannot cancel A's booking  [answer not_found]
+PASS        cancel_booking: club staff cannot cancel B's booking through the player path (0126: owner only)  [answer not_found]
+PASS        unread_notice_counts: A's counts answer has the fields the app reads
+PASS        mark_notices_read_v: accepts p_read_via (else the app falls back without it, PGRST202)  [args: p_items jsonb, p_read_via text]
+PASS        register_push_device: present  [p_installation uuid, p_token text, p_platform text, p_build text, p_rotate boolean, p_current_secret text]
+PASS        forget_push_device: present  [p_installation uuid, p_device_secret text]
+PASS        push_preferences: present  [OUT messages boolean, OUT games boolean, OUT bookings boolean]
+PASS        set_push_preferences: present  [p_messages boolean, p_games boolean, p_bookings boolean, OUT messages boolean, OUT games boolean, OUT bookings boolean]
+PASS        register_push_device: A's first bind (rotate): a 64-hex secret, badge and g parse
+PASS        register_push_device: A's heartbeat with proof: device_secret null, parses  [{"device_secret":null,"badge":1,"g":2}]
+PASS        register_push_device: B without proof is refused with installation_bound (the app's isInstallationBound)  [installation_bound]
+PASS        register_push_device: B with the pending forget's secret as proof takes the installation over
+PASS        forget_push_device: A's late forget with its old secret parses as 'stale' (B's binding untouched)  ["stale"]
+PASS        forget_push_device: B's own forget parses as 'forgotten'  ["forgotten"]
+PASS        push_preferences: one object {messages, games, bookings} parses  [{"messages":true,"games":true,"bookings":true}]
+PASS        set_push_preferences: the answer is the saved state  [{"messages":false,"games":true,"bookings":true}]
+PASS        push_preferences: A's change is not B's (per account)  [{"messages":true,"games":true,"bookings":true}]
+PASS        push_delivery: PO-a delivery is OFF by default  [value=off]
+PASS        push_delivery: PO-b a player (API), the service role and the sender role cannot switch delivery on  [{"api":"42501","service_role":"push_delivery_owner_only","push_sender":"permission denied for table app_settings"}]
+PASS        claim_push_work: PO-c delivery OFF: nothing is handed to any sender (the job stays queued, not marked sent)  [{"handed":0,"stillPending":1}]
+PASS        register_push_device: PO-d delivery OFF: a contested claim issues no challenge (no silent push, no ledger entry); the holder stays live  [{"claim":"push_disabled","ch":0,"vq":0,"led":0,"holder":{"disabled_at":null,"token_proven":true}}]
+PASS        confirm_push_token: PO-e delivery OFF: a direct confirm with a guessed nonce changes nothing  [{"conf":"push_disabled","after":{"disabled_at":null,"token_proven":true}}]
+PASS        register_push_device: PO-f delivery OFF: registration refused on every path (new device, own token refresh, stale secret) and nothing stored; unregister still works  [{"newDev":"push_disabled","refresh":"push_disabled","stale":"push_disabled","kept":true,"forgot":"forgotten"}]
+PASS        register_push_device: WS6 (P-801 proof): B claims A's token 5x: A never paused, A's queue kept, B held for proof, one live row (A)
+PASS        register_push_device: WS6: B cannot take A's installation with the token alone (installation_bound)  [installation_bound]
+PASS        register_push_device: WS6: a guessed secret is refused  [installation_bound]
+PASS        forget_push_device: WS6: B cannot forget A's installation without A's secret ('stale', row kept)  ["stale"]
+PASS        register_push_device: WS6 residual closed (P-801 proof): after B's claim A is NOT paused  [A disabled_reason=null]
+PASS        register_push_device: WS7 (P-801 proof): attacker claims A's token every 10 min for 24 h: A reachable all day  [A reachable 1440 of 1440 min (100.0%)]
+PASS        register_push_device: WS7 race: register vs forget vs the other account's claim vs token refresh, concurrently  [{"liveRows":[],"owners":[{"installation":"2175cf12-c569-4a9f-a1d0-14941ae1b3ed","profile_id":"8c8f04cb-6b00-44d6-91e6-5c0f4b339336"}]}]
+PASS        confirm_push_token: P1 handover: C waits (A untouched), the challenge is data-only {v,t,i,n}, C's app answers → 'proven', A paused, A's queue dropped, C live  [{"proof":"pending","before":null,"silent":true,"ans":"proven","after":"token_moved","qA":0,"live":[{"installation":"e12b00bd-906b-4963-9cd3-5bd3852b3947","profile_id":"cf0a8534-9b47-4900-a006-78cc407fb840"}]}]
+PASS        confirm_push_token: P2 hostile replay: the challenge names B so A's phone ignores it; guessed/foreign answers 'mismatch', expired 'expired'; A live  [{"ignoredOnA":true,"tries":["mismatch","mismatch","mismatch","expired"],"live":[{"installation":"7f9ffe0f-0901-41db-abaa-85cd1329158c","profile_id":"5522b960-bb1d-4f03-88ba-623b69fcc5d5"}]}]
+PASS        register_push_device: P3a 4 claims from one installation: one challenge sent to the owner's phone  [challenges delivered 1]
+PASS        register_push_device: P3b 8 claims from fresh installations in an hour: at most 3 challenges reach the owner's phone (3/token, 5/account)  [{"delivered":3,"answers":["pending","pending","pending","limited","limited","limited","limited","limited"]}]
+PASS        register_push_device: P3c 9 claims of one token by 3 accounts from fresh installations: at most 3 challenges reach the owner's phone  [delivered 3]
+PASS        register_push_device: P7 account switch on one installation: A forgotten, B bound and proven at once (no challenge), nothing of A's queued  [{"f7s":"forgotten","proof":null,"owner":"B","left7s":0}]
+PASS        confirm_push_token: P4 concurrent answer, owner heartbeat, hostile claim and dispatch: at most one live row  [[{"installation":"a397c29f-63fc-4c45-90a8-cc533461202f","profile_id":"cf0a8534-9b47-4900-a006-78cc407fb840"}]]
+PASS        register_push_device: P4b after C proved the token, a heartbeat of A's installation with that token does not make A live again  [{"p4b":"proven","live":["C"]}]
+PASS        claim_push_work: P5 nothing of B's reaches the token while unproven; a withdrawn claim leaves no challenge  [{"sent":0,"skipped":"unproven","left5":0}]
+PASS        register_push_device: P6 token refresh keeps the owner proven and live; a claim outliving its holder proves itself; a deleted row leaves no challenge  [{"refreshed":true,"again":"pending","ans7":"proven","freed":true,"orphan":0}]
+PASS        confirm_push_token: P8a duplicate confirmation: the second identical answer changes nothing (one live owner)  [{"first8a":"proven","second8a":"not_pending","live":1}]
+PASS        confirm_push_token: P8b an expired challenge proves nothing; the owner stays the only live row  [{"ans8b":"expired","live":["owner"]}]
+PASS        register_push_device: P8c lost secret: the same account recovers its own installation (new secret); another account with a wrong secret is refused and cannot forget it  [{"recovered":true,"other8c":"installation_bound","forget8c":"stale","owner":true}]
+PASS        register_push_device: P8d reinstall (new installation, same account and token): at most one live row, never another account's  [{"ans8d":"no challenge","live":1}]
+PASS        claim_push_work: P8e after a transfer, the old owner's queued notice never reaches the token  [{"ans8e":"proven","sent":0}]
+PASS        confirm_push_token: P8f concurrent transfer: two claimants answer together; at most one live row on the token  [{"both":["proven","proven"],"live":0,"rows":[{"who":"O","disabled_reason":"token_moved","token_proven":false,"enabled":false},{"who":"Y","disabled_reason":"token_moved","token_proven":true,"enabled":false},{"who":"Z","disabled_reason":"token_moved","token_proven":false,"enabled":false}]}]
+
+stage 080r: {"PASS":57,"FAIL":0,"UNAVAILABLE":0,"EXPECTED":0}

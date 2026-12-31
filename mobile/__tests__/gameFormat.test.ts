@@ -36,8 +36,8 @@ describe("labels", () => {
     expect(joinModeLabel("approval")).toBe("Ask to join");
     expect(joinModeLabel("open")).toBe("Join straight away");
   });
-  it("P1: a game without a CourtBook booking says so in full", () => {
-    expect(NO_COURT).toBe("No court booked through CourtBook");
+  it("P1: a game without a MatchSlot booking says so in full", () => {
+    expect(NO_COURT).toBe("No court booked through MatchSlot");
     expect(courtLabel(null, false)).toBe(NO_COURT);
     expect(courtLabel("Court 2", false)).toBe(NO_COURT); // a name without a booking never implies one
     expect(courtLabel("Court 2", true)).toBe("Court 2");
@@ -61,7 +61,7 @@ describe("boardCard", () => {
   it("uses the shared level helpers for range and fit", () => {
     const c = boardCard({ ...row, my_level: 8 }, now);
     expect(c.level).toBe("Levels 4–6");
-    expect(c.fit).toEqual({ text: "You're Level 8 · above range", tone: "warn" });
+    expect(c.fit).toEqual({ text: "You're Level 8 · above the suggested levels", tone: "warn" });
     expect(boardCard({ ...row, level_min: null, level_max: null }, now).level).toBe("All levels welcome");
   });
 

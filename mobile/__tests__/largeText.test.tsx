@@ -11,7 +11,8 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({ __esM
 
 import { Platform } from "react-native";
 import { render, screen } from "@testing-library/react-native";
-import { ClubCard, PRICE_BESIDE_NAME_MAX_SCALE } from "../app/(tabs)/courts";
+import { ClubCard, PRICE_BESIDE_NAME_MAX_SCALE, priceStacked } from "../app/(tabs)/courts";
+import { fireEvent } from "@testing-library/react-native";
 import { Row } from "../app/(tabs)/bookings";
 import { TimeTile, tileLabel, SELECTED_WORD_MAX_SCALE } from "../components/TimeTile";
 import { HEADER_MAX_FONT_SCALE, WrappingHeaderTitle, wrappingTitle } from "../components/HeaderTitle";
@@ -129,7 +130,7 @@ describe("F5 booking panel wording never breaks inside a unit", () => {
   });
 });
 
-describe("F7 booking confirmation ticket", () => {
+describe("F7 booking confirmation ticket (A+ revision 2)", () => {
   const { Ticket, TicketRow, TICKET_TIME_MAX_SCALE } = jest.requireActual("../components/Ticket") as typeof import("../components/Ticket");
   const { StyleSheet } = jest.requireActual("react-native");
   const ticket = () => render(
@@ -138,31 +139,54 @@ describe("F7 booking confirmation ticket", () => {
     </Ticket>
   );
 
-  it("start time: one line, follows text size only up to 1.2x, shrinks rather than breaking", async () => {
+  it("time: the whole range in one text, follows text size up to 1.4×, wraps at the dash instead of breaking inside a number", async () => {
     await ticket();
-    const t = screen.getByTestId("ticket-start");
-    expect(t.props.children).toBe("08:00"); // the whole time, unchanged
-    expect(t.props.numberOfLines).toBe(1);
-    expect(t.props.adjustsFontSizeToFit).toBe(true);
+    const t = screen.getByTestId("ticket-time");
+    expect(t.props.children).toBe("08:00–09:30"); // the whole time, unchanged
+    expect(t.props.numberOfLines).toBe(2);
     expect(t.props.maxFontSizeMultiplier).toBe(TICKET_TIME_MAX_SCALE);
-    expect(TICKET_TIME_MAX_SCALE).toBeLessThanOrEqual(1.2);
-    // still the largest text on the ticket, so it stays prominent
+    expect(TICKET_TIME_MAX_SCALE).toBeLessThanOrEqual(1.4);
     const f = StyleSheet.flatten(t.props.style);
-    expect(f.fontSize).toBe(60);
-    expect(f.lineHeight).toBe(64);
+    expect(f.fontSize).toBe(20);   // still the largest text in the ticket body
   });
 
   it("screen readers get the full date and times", async () => {
     await ticket();
     expect(screen.getByLabelText("Thursday 19 November, 08:00 to 09:30")).toBeTruthy();
-    expect(screen.getByText("to 09:30")).toBeTruthy();
   });
 
-  it("sport pill grows with its text instead of clipping it; 28 dp as before at normal size", async () => {
+  it("sport pill grows with its text instead of clipping it", async () => {
     await ticket();
     const pill = StyleSheet.flatten(screen.getByTestId("ticket-sport").props.style);
     expect(pill.height).toBeUndefined();
-    expect(pill.minHeight).toBe(28);
+    expect(pill.minHeight).toBeGreaterThanOrEqual(26);
     expect(screen.getByText("Padel")).toBeTruthy();
+  });
+});
+
+describe("Courts card on a narrow phone (Android test, 5 Dec: the club name wrapped over four lines)", () => {
+  const club = { id: "c1", name: "Batroun Padel & Tennis Club", slug: "b", town: "Batroun", priceFrom: 20, timezone: "Asia/Beirut", slotMinutes: 30, minMinutes: 60, maxMinutes: 120, cancelCutoffHours: 6, isDemo: false, courtCount: 5, sports: ["padel"], starts: [] };
+  const direction = () => jest.requireActual("react-native").StyleSheet.flatten(screen.getByTestId("club-name-row").props.style).flexDirection;
+  const layout = async (width: number) => { await fireEvent(screen.getByTestId("club-name-column"), "layout", { nativeEvent: { layout: { width, height: 60, x: 0, y: 0 } } }); };
+
+  it("the name column of a 360-410 dp phone (about 190-230 dp): the price goes under the name, giving it the full width", async () => {
+    await render(<ClubCard club={club} date="2026-11-19" sport={null} cover={null} />);
+    await layout(196);
+    expect(direction()).not.toBe("row");
+    expect(screen.getByText("Batroun Padel & Tennis Club")).toBeTruthy();
+    expect(screen.getByText("$20")).toBeTruthy();       // the price is still shown
+  });
+  it("a wide screen keeps the price beside the name", async () => {
+    await render(<ClubCard club={club} date="2026-11-19" sport={null} cover={null} />);
+    await layout(420);
+    expect(direction()).toBe("row");
+  });
+  it("the rule: beside only if the name keeps at least 150 dp (scaled with text size); large text always stacks", () => {
+    expect(priceStacked(0, 1)).toBe(false);             // before the first layout: unchanged
+    expect(priceStacked(196, 1)).toBe(true);
+    expect(priceStacked(246, 1)).toBe(false);
+    expect(priceStacked(300, 1.2)).toBe(false);
+    expect(priceStacked(280, 1.2)).toBe(true);
+    expect(priceStacked(1000, PRICE_BESIDE_NAME_MAX_SCALE + 0.01)).toBe(true);
   });
 });

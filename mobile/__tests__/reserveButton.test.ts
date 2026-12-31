@@ -1,6 +1,7 @@
-import { OFFLINE_RESERVE_LABEL, reserveButton, type ReserveButtonInput } from "../lib/reserveButton";
+import { OFFLINE_RESERVE_LABEL, ONLINE_PAYMENT_UNAVAILABLE_LABEL, reserveButton, type ReserveButtonInput } from "../lib/reserveButton";
 
-/** The rule exactly as it was on the club screen at cec5a95, before the offline case. */
+/** The rule exactly as it was on the club screen at cec5a95, before the offline case (wording of the
+ *  payment-unavailable label updated 12 Dec, WS4; the rule is unchanged). */
 function before(i: ReserveButtonInput) {
   const label =
     i.phase === "sending" ? "Reserving…"
@@ -9,8 +10,8 @@ function before(i: ReserveButtonInput) {
     : !i.signedIn ? "Sign in to reserve"
     : i.blocked ? "Earlier booking not confirmed"
     : i.modePending ? "Checking the club…"
-    : !i.atDesk ? "Reserve on the website for now"
-    : "Reserve court";
+    : !i.atDesk ? ONLINE_PAYMENT_UNAVAILABLE_LABEL
+    : "Reserve: you pay at the club";
   return { label, disabled: i.phase === "idle" && i.signedIn && (i.blocked || !i.atDesk || !i.priceKnown) };
 }
 
@@ -31,7 +32,7 @@ it("online: identical to the previous rule in every combination", () => {
 });
 
 it("offline and ready to reserve: disabled, and says why", () => {
-  expect(reserveButton(ready)).toEqual({ label: "Reserve court", disabled: false });
+  expect(reserveButton(ready)).toEqual({ label: "Reserve: you pay at the club", disabled: false });
   expect(reserveButton({ ...ready, online: false })).toEqual({ label: OFFLINE_RESERVE_LABEL, disabled: true });
   expect(OFFLINE_RESERVE_LABEL).toBe("Connect to the internet to reserve");
 });

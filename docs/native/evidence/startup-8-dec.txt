@@ -1,0 +1,5 @@
+# WS10 startup measurement (e2e/journeys/startup.journey.tsx), 080q, player A, root parts + Home. First run includes module loading (jest), so ST-2 "usable" is lower although each request is delayed 600 ms.
+ST-1 normal usable 1791 ms idle 1892 ms requests 10 duplicates 0 channels after 0
+   GET /rest/v1/sports x1, POST /rest/v1/rpc/unread_notice_counts x1, POST /rest/v1/rpc/my_playing_prefs x1, POST /rest/v1/rpc/areas x1, POST /rest/v1/rpc/open_matches x1, POST /rest/v1/rpc/my_favourite_clubs x1, POST /rest/v1/rpc/club_discovery x1, POST /rest/v1/rpc/my_agenda x1, POST /rest/v1/rpc/my_age_status x1, GET /rest/v1/profiles x1
+ST-2 slow 600 ms usable 733 ms idle 935 ms requests 10 duplicates 0 channels after 0
+   GET /rest/v1/sports x1, POST /rest/v1/rpc/unread_notice_counts x1, POST /rest/v1/rpc/my_playing_prefs x1, POST /rest/v1/rpc/areas x1, POST /rest/v1/rpc/open_matches x1, POST /rest/v1/rpc/my_favourite_clubs x1, POST /rest/v1/rpc/club_discovery x1, POST /rest/v1/rpc/my_agenda x1, POST /rest/v1/rpc/my_age_status x1, GET /rest/v1/profiles x1

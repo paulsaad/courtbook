@@ -12,14 +12,17 @@
 # as M3's 0067 can never be applied by accident; 'check' lists what is pending and flags any file
 # numbered below the highest already applied.
 name: Staging database
+# Each run's title says what it was asked to do (for people and the history reader). A title is never stage evidence:
+# the stage is the database's own record, read by the stage attestation below (#412, brought forward 15 Dec).
+run-name: "Staging database: ${{ inputs.action }} ${{ inputs.migrations }}"
 
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: "check = connect and report; apply = apply migrations not yet applied (+ demo seed); smoke = booking checks in SQL; api = checks through Supabase's API and the web payment route (throwaway players, cleaned up); tester = Paul's staging-app sign-in (paul.tester@courtbook.test, password from the STAGING_TESTER_PASSWORD secret) and demo club at the desk; demo_at_desk = only the demo club's payment mode back to at the desk (nothing else); m3_0067_preflight / m3_0067_postcheck and m3_0072_preflight / m3_0072_postcheck, m3_0073_*, m3_0074_* and m3_0075_* = read-only checks before / after applying 0067 0072, 0073 or 0074 (supabase/live/00xx_*.sql); blocks_0076_* / blocks_0077_* = read-only checks before / after 0076 or 0077 (calendar blocks); blocks_functional = the block rules tried as a demo-club desk account, in one transaction that is rolled back"
+        description: "check = connect and report; stage_attest = read only: staging_meta.applied read in one read-only transaction and kept as the run's stage attestation (every run that connects keeps one too); apply = apply migrations not yet applied (+ demo seed), then, only if that succeeded and nothing on this branch is still pending, the same checks as verify, in the same approved run (after an intermediate step, its own preflight and postcheck are the checks); verify = api, smoke and cancel in one run (needs confirm_ref); smoke = booking checks in SQL; cancel = cancellation and refund checks in SQL (temporary courts and accounts, removed after); web_accept = launch-1 website flows in a browser against this branch's website built for staging (throwaway accounts, club and court, removed after; needs confirm_ref); deployed_accept = the website ACTUALLY DEPLOYED on staging (courtbook-staging's staging-web address): staging-web is at expected_sha and Vercel built that commit (not skipped), the address serves the new build, /api/health, then in a browser: the staff calendar on a temporary court, a new player's first booking on that court (18+, details, a phone already on another account, Reserve, cancel), finding players and chat (post, join, accept, chat, outsider, leave, cancel) and the admin and staff refusals (throwaway accounts, court, club and match, removed after; needs confirm_ref and expected_sha; known_gaps optional); api = checks through Supabase's API and the web payment route (throwaway players, cleaned up); tester = Paul's staging-app sign-in (paul.tester@courtbook.test, password from the STAGING_TESTER_PASSWORD secret) and demo club at the desk; demo_at_desk = only the demo club's payment mode back to at the desk (nothing else); m3_0067_preflight / m3_0067_postcheck and m3_0072_preflight / m3_0072_postcheck, m3_0073_*, m3_0074_* and m3_0075_* = read-only checks before / after applying 0067 0072, 0073 or 0074 (supabase/live/00xx_*.sql); blocks_0076_* / blocks_0077_* = read-only checks before / after 0076 or 0077 (calendar blocks); blocks_functional = the block rules tried as a demo-club desk account, in one transaction that is rolled back; m7_0078_* = read-only checks before / after 0078 (hide demo clubs); m7_demo_hidden_on / _off = staging only: set the hide_demo_clubs switch on or off (nothing else); launch1_preflight / launch1_postcheck = read-only checks before / after applying 0078–0084 together (supabase/live/launch1_*.sql); m85_preflight / m85_postcheck = read-only checks before / after applying 0085 (unpublished clubs unreadable); auth_checks = real Supabase Auth behaviour account closing relies on (sign-in time in the token, global sign-out, ban, delete, same email again; throwaway auth-*@courtbook.test users made with the admin API, no email sent, removed after; no migration; needs confirm_ref); m86_worker_check = read only: the deletion retry worker's last run and open deletion records by status (counts only); needs worker_expected (active or disabled) and fails when the database disagrees; m86_old_app = after 0086 only: the released app's deletion calls (request, cancel, status) as a throwaway account in ONE transaction that is rolled back, compared with the answers the released screen is tested against; rc_preflight / rc_postcheck = read-only checks before / after applying the release candidate's 0086–0092 (supabase/live/rc_0086_0091_*.sql); rc87_preflight = read only: the preflight for 0087–0092 once 0086 is applied (supabase/live/rc_0087_0092_preflight.sql; apply runs it itself before 0087); pilot_0093_preflight / pilot_0093_postcheck = read-only checks before / after applying 0093 (supabase/live/pilot_0093_*.sql; apply runs the preflight itself and the postcheck after); pilot_0093_functional = after 0093: closed and open accounts against book_at_desk and the older-app request, in ONE transaction that is rolled back; pilot_0093_rollback = staging only, needs confirm_ref: undo 0093 (supabase/rollback/0093_down.sql) and forget it in staging_meta.applied, in one transaction; refuses and changes nothing if anything after 0093 is applied; f1_0099_* / sports_0100_* / photos_0101_* / chat_0102_* = read-only checks before / after 0099 (staff moves compare what the desk saw), 0100 (sports catalogue), 0101 (player photos) or 0102 (chat notices without text), each failing on any STOP, error or empty result; privileges_0103_* = the same for 0103 (table-privilege hardening: players and visitors lose table rights the app never uses; every row must be ok); apply runs the matching preflight before and postcheck after each of these, and applies them only one at a time, in the one enforced order (0099 0100 0101 0102 0103 0104 0105 … 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124); preapproval_0111_* / apple_0112_* = the same for 0111 (photo pre-approval; the preflight needs uploads held paused, and reports photo moderators for information only) and 0112 (Apple token storage); apply takes them one at a time, only with 'authorize' set to that migration's own phrase, and their recovery is forward only (supabase/recovery pause scripts; never run here); m12_preflight / m12_postcheck = read only: the M12 payment check for the ONE number in 'migrations' (0105–0110 or 0114; docs/m12/STAGING-STEPS.md); apply takes 0105–0110 and 0114 one at a time, in the enforced order (0114 after 0111 and 0112), only with 'authorize' set to 'apply <number> payments on staging'; 0102 has no undo (its recovery, supabase/rollback/0102_recovery.sql, is never run by this workflow); undo_0099_0101 = staging only, needs confirm_ref and migrations = the ONE number to undo (0103, 0101, 0100 or 0099, newest first): runs supabase/rollback/<n>_down.sql and forgets it, in one transaction; refuses and changes nothing if a later migration is applied; it never confirms discarding stored photos (0101_down refuses while photos exist); r070_preflight / r070_postcheck = read-only checks before / after the ONE number in 'migrations' among 0115 (booking notices), 0116 (coach reports), 0117 (photo screening; apply also needs authorize 'apply 0117 photo screening on staging'), 0118 (refund backlog), 0119 (notice delivery retry), 0121 (conversations and read state), 0122 (notifications published for Realtime; apply also needs authorize 'apply 0122 notifications realtime on staging') and 0123 (booking confirmations; apply also needs authorize 'apply 0123 booking confirmations on staging') and 0124 (push infrastructure and read provenance, inert until push activation; apply also needs authorize 'apply 0124 push infrastructure on staging'); apply runs them itself, one migration at a time in the enforced order, and undo_0099_0101 also accepts 0124 (refused once a device registered in the last day), 0123 (refused while a confirmation is waiting in the queue), 0122, 0121, 0119 (refused while a notice is pending), 0118, 0116 (refused once a coach report exists) and 0115 (0117 is forward only: keep uploads paused); notices_health = read only: booking notices lost in the last 24 hours (0115), and with 0119 notices waiting over 30 minutes or failed every attempt; coords_audit = read only: active clubs whose map point can't be trusted (supabase/tests/favourites/club_coordinates_audit.sql); test_conflicts = read only: what occupies the demo courts the smoke/API tests used to book (no player details); legacy_switch_close = 0.8.0 step S1 (docs/release/080-RELEASE-8DEC.md): close the legacy booking doors (hold_slot, book_at_desk answer update_required; reserve_quoted stays), only with authorize 'close the legacy booking doors on staging', after its read-only preflight and before its postcheck; reopening is never done by this workflow; device_fixtures_check / _load / _retire / _remove = synthetic device starting states (#378 successor; load, retire and remove need their own phrase; load needs 'evidence' = Aux's reviewed fixture commit; remove only after retire and its wait); rel080_preflight = READ ONLY: is staging ready for the 0.8.0 migrations (identity, at 0122, the 12 files byte for byte, 0123's preflight, nothing in flight, the tester sign-in, and 'evidence' = '<backup run id> <sha256>' of a kept staging backup at most 12 h old); m1_0126_verify = after 0126 is applied, changes nothing: the 0126 file's fingerprint (and the one in the commit that applied it), the corrected postcheck Q1–Q4 and the state check V1–V5 (both read only), then the eight behavioural probes on their own temporary club, court, booking and payment, in ONE transaction that is rolled back (needs confirm_ref and authorize 'verify 0126 m1 restrict on staging')"
         type: choice
-        options: [check, apply, smoke, api, reset_demo, tester, demo_at_desk, m3_0067_preflight, m3_0067_postcheck, m3_0072_preflight, m3_0072_postcheck, m3_0073_preflight, m3_0073_postcheck, m3_0074_preflight, m3_0074_postcheck, m3_0075_preflight, m3_0075_postcheck, blocks_0076_preflight, blocks_0076_postcheck, blocks_0077_preflight, blocks_0077_postcheck, blocks_functional, m3_accounts, m3_test_games, m3_test_games_shared, m3_test_games_cleanup, m3_moderator_check, m3_moderator_grant]
+        options: [check, stage_attest, apply, verify, smoke, cancel, api, web_accept, deployed_accept, reset_demo, tester, demo_at_desk, m3_0067_preflight, m3_0067_postcheck, m3_0072_preflight, m3_0072_postcheck, m3_0073_preflight, m3_0073_postcheck, m3_0074_preflight, m3_0074_postcheck, m3_0075_preflight, m3_0075_postcheck, blocks_0076_preflight, blocks_0076_postcheck, blocks_0077_preflight, blocks_0077_postcheck, blocks_functional, m7_0078_preflight, m7_0078_postcheck, m7_demo_hidden_on, m7_demo_hidden_off, launch1_preflight, launch1_postcheck, m85_preflight, m85_postcheck, auth_checks, m86_worker_check, m86_old_app, rc_preflight, rc_postcheck, rc87_preflight, pilot_0093_preflight, pilot_0093_postcheck, pilot_0093_functional, pilot_0093_rollback, f1_0099_preflight, f1_0099_postcheck, sports_0100_preflight, sports_0100_postcheck, photos_0101_preflight, photos_0101_postcheck, chat_0102_preflight, chat_0102_postcheck, m12_preflight, m12_postcheck, preapproval_0111_preflight, preapproval_0111_postcheck, apple_0112_preflight, apple_0112_postcheck, privileges_0103_preflight, privileges_0103_postcheck, undo_0099_0101, r070_preflight, r070_postcheck, notices_health, coords_audit, test_conflicts, legacy_switch_close, m3_accounts, m3_test_games, m3_test_games_shared, m3_test_games_cleanup, m3_moderator_check, m3_moderator_grant, access_audit, device_fixtures_check, device_fixtures_load, device_fixtures_retire, device_fixtures_remove, rel080_preflight, m1_0126_verify, club_fixture_090_check, club_fixture_090_load, club_fixture_090_verify, club_fixture_090_retire, club_fixture_090_revoke, club_fixture_090_recover, demo_093_check, demo_093_setup, demo_093_refresh, demo_093_verify, demo_093_remove, ct_094_check, ct_094_setup, ct_094_refresh, ct_094_verify, ct_094_remove, exposure_audit, push_switch_status, push_switch_off, push_switch_on, photo_status, s18_accounts, deletion_test, closed_reads_check]
         default: check
       migrations:
         description: "apply only: the exact migration numbers to apply, e.g. '0068 0069 0070 0071' — nothing else is applied; 'check' lists what is pending"
@@ -30,7 +33,32 @@ on:
         type: string
         default: ""
       confirm_ref:
-        description: "apply and api: the staging project ref, exactly as 'check' reported it"
+        description: "apply, verify, api, web_accept, deployed_accept, auth_checks and access_audit: the staging project ref, exactly as 'check' reported it"
+        type: string
+        default: ""
+      expected_sha:
+        description: "deployed_accept: the full commit staging-web must be at, and that Vercel must have built for courtbook-staging. apply 0136-0149: the full REVIEWED promotion commit; the file, its checks and the 0.9.0 manifest must be byte for byte that commit's"
+        type: string
+        default: ""
+      authorize:
+        description: "apply 0105–0112 or 0114 only: that migration's own authorization, typed exactly: 'apply <number> payments on staging' for 0105–0110 and 0114 (docs/m12/STAGING-STEPS.md), 'apply 0111 photo pre-approval on staging' or 'apply 0112 apple token storage on staging' (docs/release/gates-0111-0112.md). Anything else refuses"
+        type: string
+        default: ""
+      m1_switch_sha:
+        description: "apply 0126 (M1 restrict) only: the full reviewed switch commit (PR #292 §8.1, stage S). Before applying, the website SERVING staging must answer /api/health/m1 'switched' from a commit containing it"
+        type: string
+        default: ""
+      worker_expected:
+        description: "m86_worker_check and deployed_accept (required for both): what you expect. active = the schedule should be running (fails on a missing heartbeat, one older than 35 min, a closed gate or deletions needing attention); disabled = the schedule is intentionally off (fails if the worker ran in the last 35 min). unset fails"
+        type: choice
+        options: [unset, active, disabled]
+        default: unset
+      evidence:
+        description: "club_fixture_090_load / _verify: 'g<N> <YYYY-MM-DD HH:00>' (generation, session start in club time); club_fixture_090_retire / _revoke / _recover: 'g<N>'. device_fixtures_load: the FULL native commit whose mobile/e2e/device-states files are loaded (every file must match .github/scripts/device-fixtures/files.sha256, the reviewed list). rel080_preflight: the kept staging backup, as '<backup run id> <sha256 of the kept file>'"
+        type: string
+        default: ""
+      known_gaps:
+        description: "deployed_accept: checks the deployed release is declared not to have yet, reported as KNOWN instead of failing (only: phone_in_use, for the first release 1ae0559). Empty = every check must pass"
         type: string
         default: ""
 
@@ -50,6 +78,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read   # rel080_preflight: read the staging backup run (as live-db.yml's live-guard does)
+    outputs:
+      backup_ok: ${{ steps.backup.outputs.ok }}
+      backup_line: ${{ steps.backup.outputs.line }}
+      backup_created: ${{ steps.backup.outputs.created }}
+      backup_stage: ${{ steps.backup.outputs.stage }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,7 +94,28 @@ jobs:
           REPO_STAGING_DB_URL: ${{ secrets.STAGING_DB_URL != '' }}
           REPO_STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY != '' }}
           REPO_STAGING_TESTER_PASSWORD: ${{ secrets.STAGING_TESTER_PASSWORD != '' }}
+          REPO_STAGING_DEVICE_PASSWORD: ${{ secrets.STAGING_DEVICE_PASSWORD != '' }}
+          REPO_STAGING_REVIEWER_PASSWORD: ${{ secrets.STAGING_REVIEWER_PASSWORD != '' }}
         run: bash .github/scripts/secret-guard.sh placement
+      # rel080_preflight, and apply 0136 (WS10/WS13, 14 Dec: the first 0.9.0 file needs a verified backup, enforced): the
+      # kept staging backup named in 'evidence' ('<run id> <sha256>'), checked here, in the job that holds no database
+      # secret. The result is reported by the preflight (row R8) or required by the 0136 apply; this step never fails.
+      - name: Verified staging backup (rel080_preflight)
+        id: backup
+        if: inputs.action == 'rel080_preflight' || (inputs.action == 'apply' && (inputs.migrations == '0136' || inputs.migrations == '0150' || inputs.migrations == '0151' || inputs.migrations == '0152' || inputs.migrations == '0154' || inputs.migrations == '0155' || inputs.migrations == '0156' || inputs.migrations == '0157' || inputs.migrations == '0158' || inputs.migrations == '0159' || inputs.migrations == '0160' || inputs.migrations == '0161' || inputs.migrations == '0162' || inputs.migrations == '0163' || inputs.migrations == '0164' || inputs.migrations == '0165' || inputs.migrations == '0166' || inputs.migrations == '0167' || inputs.migrations == '0168' || inputs.migrations == '0169' || inputs.migrations == '0170' || inputs.migrations == '0171' || inputs.migrations == '0172' || inputs.migrations == '0173' || inputs.migrations == '0174' || inputs.migrations == '0175' || inputs.migrations == '0176' || inputs.migrations == '0177' || inputs.migrations == '0178' || inputs.migrations == '0153'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVIDENCE: ${{ inputs.evidence }}
+          # 0136: also which database, restored and compared, encrypted whole, and at which migration stage
+          BACKUP_PURPOSE: ${{ inputs.action == 'apply' && 'c090' || '' }}
+        run: |
+          read -r BACKUP_RUN_ID BACKUP_SHA256 _ <<< "$EVIDENCE"; export BACKUP_RUN_ID BACKUP_SHA256
+          if out=$(python3 -I .github/scripts/staging-backup-proof.py 2>&1); then ok=true; else ok=false; fi
+          echo "$out"
+          { echo "ok=$ok"; echo "line=$(echo "$out" | grep -v '^BACKUP_CREATED=\|^BACKUP_STAGE=\|^BACKUP_IMPLEMENTATION=' | sed 's/::error:://' | head -1)"
+            echo "created=$(echo "$out" | sed -n 's/^BACKUP_CREATED=//p')"
+            echo "stage=$(echo "$out" | sed -n 's/^BACKUP_STAGE=//p')"; } >> "$GITHUB_OUTPUT"
 
   staging:
     runs-on: ubuntu-latest
@@ -69,10 +124,22 @@ jobs:
     env:
       DB: ${{ secrets.STAGING_DB_URL }}
       LIVE_REF: lgujfbwunokobjxlvpuf
+      # the staging project: the job's database connection must be exactly its Session pooler endpoint (the backup
+      # proof requires the backup to be of the same project)
+      STAGING_REF: pwznauyioqykdwodwpvx
+      # 15 Dec (review of #492/#493, F2): every connection of this job is verified TLS, as in db-backup.yml and
+      # live-db.yml: the server's certificate must chain to the reviewed Supabase CA (checked by the step "Reviewed
+      # Supabase CA certificate" before the first connection) and carry the host name. A weaker sslmode in the
+      # connection string would override this; the first step refuses any sslmode there but verify-full.
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/.github/certs/supabase-ca.crt
     steps:
       - uses: actions/checkout@v4
 
+      # 15 Dec (review of #492/#493, F1): the endpoint is checked here, before anything connects; no later step runs
+      # if it fails (the Report step, which runs even after a failure, requires this step's ok as well).
       - name: Refuse anything but staging
+        id: target
         run: |
           if [ -z "$DB" ]; then
             echo "::error::Secret STAGING_DB_URL is not set (Settings → Secrets and variables → Actions)."; exit 1
@@ -85,14 +152,42 @@ jobs:
           if [ -z "$ref" ]; then
             echo "::error::Could not read a project ref from STAGING_DB_URL (expected the Session pooler form postgresql://postgres.<ref>:...)."; exit 1
           fi
+          # The connection string is parsed, not searched (review of #491, finding 2). The validator db-backup.yml runs on
+          # the staging secret (backup-target.py, part of the reviewed backup implementation the 0136 proof binds) must
+          # accept it as exactly staging's Session pooler endpoint: one host, staging's pooler host, port 5432, user
+          # postgres.<staging ref>, database postgres, no parameter but sslmode=verify-full; its answer must name this
+          # job's STAGING_REF. Values are never printed.
+          ep=$(SOURCE=staging URL="$DB" python3 -I .github/scripts/backup-target.py) && case "$ep" in *"(project ${STAGING_REF:-unset}, "*) ;; *) false ;; esac \
+            || { echo "::error::STAGING_DB_URL is not the staging project's Session pooler endpoint (${STAGING_REF:-unset}): ${ep#::error::}"; exit 1; }
+          # verified TLS for every connection (job env, F2); and nothing in the environment may send libpq elsewhere (the
+          # string names host, port, user and database; libpq would still take a host address or a service from these)
+          [ "${PGSSLMODE:-}" = verify-full ] && [ "${PGSSLROOTCERT:-}" = "$GITHUB_WORKSPACE/.github/certs/supabase-ca.crt" ] \
+            || { echo "::error::this job must connect with PGSSLMODE=verify-full and the reviewed CA ($GITHUB_WORKSPACE/.github/certs/supabase-ca.crt). Nothing was done."; exit 1; }
+          for v in PGHOSTADDR PGSERVICE PGSERVICEFILE; do
+            [ -z "${!v:-}" ] || { echo "::error::$v is set in this job's environment: the connection string alone names the database. Nothing was done."; exit 1; }
+          done
           echo "Branch ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}"
           echo "Target project ref: $ref"
           echo "Target host: $host"
+          echo "${ep/#Backing up: staging/Target: staging Session pooler}"
           echo "Live project ref:   $LIVE_REF (refused)"
           echo "REF=$ref" >> "$GITHUB_ENV"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      # the trust root for verify-full: exactly the reviewed Supabase CA (the same check as db-backup.yml and live-db.yml)
+      - name: Reviewed Supabase CA certificate
+        id: ca
+        run: |
+          bash .github/scripts/live-ca-check.sh
+          echo "ok=true" >> "$GITHUB_OUTPUT"
 
       - name: Connect (read only)
         run: |
+          # TLS as psql itself reports it for this session (verify-full, so the server's certificate and host name are
+          # already checked); refuse if not encrypted. psql up to 17 prints "SSL connection (protocol: …", psql 18 a row.
+          tls=$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -c '\conninfo' 2>&1 | grep -ioE 'SSL connection \(protocol: [^,)]*|SSL Connection *\| *true' | head -1 || true)
+          [ -n "$tls" ] || { echo "::error::The connection is not encrypted (psql reports no SSL connection). Nothing was done."; exit 1; }
+          echo "TLS (verify-full): $tls"
           psql "$DB" -v ON_ERROR_STOP=1 -At -F ' ' <<'SQL'
           select 'connected as', current_user, 'to', current_database(), '— PostgreSQL', current_setting('server_version');
           select 'public tables:', count(*) from pg_tables where schemaname = 'public';
@@ -109,6 +204,21 @@ jobs:
           else : > /tmp/applied.txt; fi
           echo "Branch ${GITHUB_REF_NAME}: migrations not yet applied on staging:"
           bash .github/scripts/staging-plan.sh pending supabase/migrations /tmp/applied.txt
+
+      # 15 Dec (review of #492/#493, F1): for 0136 the verified backup is checked here, before the job's first statement
+      # that changes the database (the marker initialisation in the next step). Read-only queries only. The apply step
+      # checks it again (the same script) right before 0136's preflight.
+      - name: "0136: verified staging backup before anything is written"
+        if: inputs.action == 'apply'
+        env:
+          MIGRATIONS: ${{ inputs.migrations }}
+          BACKUP_OK: ${{ needs.placement.outputs.backup_ok }}
+          BACKUP_LINE: ${{ needs.placement.outputs.backup_line }}
+          BACKUP_CREATED: ${{ needs.placement.outputs.backup_created }}
+          BACKUP_STAGE: ${{ needs.placement.outputs.backup_stage }}
+        run: |
+          if ! printf '%s\n' "$MIGRATIONS" | tr ', ' '\n\n' | grep -qxE '0136|015[0-9]|016[0-9]|017[0-8]'; then echo "this run does not name 0136 or 0150-0178: nothing to check here"; exit 0; fi
+          bash .github/scripts/c090-backup-gate.sh
 
       - name: Refuse a database that is not ours to initialise
         if: inputs.action == 'apply'
@@ -127,30 +237,536 @@ jobs:
           psql "$DB" -v ON_ERROR_STOP=1 -q -c "create schema if not exists staging_meta; create table if not exists staging_meta.applied (name text primary key, applied_at timestamptz not null default now(), sha text); revoke all on schema staging_meta from public, anon, authenticated;"
 
       - name: Apply exactly the migrations named
+        id: apply
         if: inputs.action == 'apply'
         env:
           MIGRATIONS: ${{ inputs.migrations }}
+          AUTHORIZE: ${{ inputs.authorize }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          BACKUP_OK: ${{ needs.placement.outputs.backup_ok }}
+          BACKUP_LINE: ${{ needs.placement.outputs.backup_line }}
+          BACKUP_CREATED: ${{ needs.placement.outputs.backup_created }}
+          BACKUP_STAGE: ${{ needs.placement.outputs.backup_stage }}
+          M1_SWITCH_SHA: ${{ inputs.m1_switch_sha }}
+          M1_BYPASS: ${{ secrets.VERCEL_BYPASS_STAGING }}
         run: |
           psql "$DB" -At -c "select name from staging_meta.applied" > /tmp/applied.txt
           plan=$(bash .github/scripts/staging-plan.sh apply supabase/migrations /tmp/applied.txt "$MIGRATIONS") \
             || { echo "::error::$plan"; echo "$plan"; exit 1; }
           echo "plan:"; echo "$plan" | sed 's/^/  /'
+          # launch-1 (0078–0084): starting it requires the launch-1 preflight to pass; nothing is applied otherwise.
+          # Resuming it (0078 already applied) is allowed; anything 0079–0084 without 0078 is refused.
+          if echo "$plan" | grep -qE '^00(7[89]|8[0-4])_'; then
+            if echo "$plan" | grep -q '^0078_'; then
+              echo "launch-1: running the preflight before applying anything"
+              bash .github/scripts/run-check.sh "$DB" supabase/live/launch1_preflight.sql part1 \
+                || { echo "::error::launch-1 preflight failed: nothing was applied."; exit 1; }
+            elif ! grep -q '^0078_' /tmp/applied.txt; then
+              echo "::error::0079–0084 need 0078 first (apply them together, starting with 0078)."; exit 1
+            fi
+          fi
+          # 0085 (unpublished clubs unreadable): on its own, after launch-1; its preflight must pass first.
+          if echo "$plan" | grep -q '^0085_'; then
+            if echo "$plan" | grep -qvE '^0085_'; then echo "::error::apply 0085 on its own (migrations: 0085)."; exit 1; fi
+            echo "0085: running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" supabase/live/0085_preflight.sql part1 \
+              || { echo "::error::0085 preflight failed: nothing was applied."; exit 1; }
+          fi
+          # 0087–0092 (release candidate, after 0086): nothing else in the same run, no gap, 0086 first; starting (0087) needs
+          # the rc87 preflight to pass, resuming needs 0087 already applied.
+          if echo "$plan" | grep -qE '^00(8[7-9]|9[0-2])_'; then
+            grep -q '^0086_' /tmp/applied.txt || { echo "::error::0087–0092 need 0086 applied first."; exit 1; }
+            if echo "$plan" | grep -qvE '^00(8[7-9]|9[0-2])_'; then echo "::error::apply 0087–0092 without any other migration in the same run."; exit 1; fi
+            top=$(echo "$plan" | sed -n 's/^\(00[89][0-9]\)_.*/\1/p' | sort | tail -1)
+            for n in $(seq 87 $((10#$top))); do n=$(printf '%04d' "$n")
+              echo "$plan" | grep -q "^${n}_" || grep -q "^${n}_" /tmp/applied.txt \
+                || { echo "::error::$n is neither applied nor in this run: apply 0087–0092 in order, without gaps."; exit 1; }
+            done
+            if echo "$plan" | grep -q '^0087_'; then
+              echo "0087–0092: running the preflight before applying anything"
+              bash .github/scripts/run-check.sh "$DB" supabase/live/rc_0087_0092_preflight.sql part1 \
+                || { echo "::error::0087–0092 preflight failed: nothing was applied."; exit 1; }
+            fi
+          fi
+          # 0093 (pilot: closed-account refusal under the profile lock, PR-8): on its own, after 0086–0092; its preflight
+          # must pass first; the postcheck runs after.
+          if echo "$plan" | grep -q '^0093_'; then
+            if echo "$plan" | grep -qvE '^0093_'; then echo "::error::apply 0093 on its own (migrations: 0093)."; exit 1; fi
+            grep -q '^0092_' /tmp/applied.txt || { echo "::error::0093 needs 0087–0092 applied first."; exit 1; }
+            echo "0093: running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" supabase/live/pilot_0093_preflight.sql part1 \
+              || { echo "::error::0093 preflight failed: nothing was applied."; exit 1; }
+          fi
+          # The retired payment numbers 0094–0098 must never reappear: a file with one blocks every apply, naming one is
+          # refused, and one recorded on this database stops everything.
+          if ls supabase/migrations | grep -qE '^009[4-8]_'; then echo "::error::a payment migration (0094–0098) is on this branch: nothing was applied."; exit 1; fi
+          if echo "$MIGRATIONS" | tr ', ' '\n\n' | grep -qE '^009[4-8]$'; then echo "::error::0094–0098 (payments) are never applied here: nothing was applied."; exit 1; fi
+          if grep -qE '^009[4-8]_' /tmp/applied.txt; then echo "::error::a retired payment migration (0094–0098) is recorded as applied on this database: stop and report. Nothing was applied."; exit 1; fi
+          # The one agreed rollout order for every reviewed step from 0099 (review of #207/#210, 4 Dec): a step is applied
+          # only when EVERY earlier step in this list is recorded and NO later one is. No step can be skipped, and none
+          # can run after a later one. Each step block below calls order_check after its own authorization and ordering
+          # checks and before its preflight, so those keep their messages; this is the single order they all agree with.
+          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144 0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155 0156 0157 0158 0159 0160 0161 0162 0163 0164 0165 0166 0167 0168 0169 0170 0171 0172 0173 0174 0175 0176 0177 0178"
+          order_check() {  # <number>
+            local num=$1 o before=yes missing= later=
+            for o in $ORDER; do
+              if [ "$o" = "$num" ]; then before=no; continue; fi
+              if [ $before = yes ]; then grep -q "^${o}_" /tmp/applied.txt || missing="$missing $o"
+              else grep -q "^${o}_" /tmp/applied.txt && later="$later $o"; fi
+            done
+            [ -z "$missing" ] || { echo "::error::$num cannot be applied yet: the agreed order ($ORDER) needs$missing first. Nothing was applied."; exit 1; }
+            [ -z "$later" ] || { echo "::error::$num is out of order: a later step ($later) is already recorded on this database. Stop and report. Nothing was applied."; exit 1; }
+            return 0
+          }
+          # M12 payments (0105–0110, then 0114): docs/m12/STAGING-STEPS.md. One per run, only with that migration's OWN
+          # authorization phrase ('apply <number> payments on staging'; the staging-db approval alone is not enough), in
+          # order (0105 after 0103 and 0104; each later one after the previous; 0114 after 0110), and only if its read-only
+          # preflight passes (every part-1 row; each preflight also proves real payments are off: no real provider, no
+          # non-demo club taking fees online). The postcheck runs right after the commit. Recovery is forward: the new
+          # objects stay dormant while every club stays at the desk and real payments stay off (release configuration §4);
+          # any undo (supabase/rollback/<n>_down.sql where one exists; 0109 has none) is a separate approval and never run here.
+          prem12=; postm12=; migm12=
+          if echo "$plan" | grep -qE '^0(10[5-9]|110|114)_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply the payment migrations one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
+            migm12=$(echo "$plan" | cut -c1-4)
+            case $migm12 in
+              0105) needs='^0103_ ^0104_'; n=1 ;;
+              0106) needs='^0105_'; n=2 ;;
+              0107) needs='^0106_'; n=3 ;;
+              0108) needs='^0107_'; n=4 ;;
+              0109) needs='^0108_'; n=5 ;;
+              0110) needs='^0109_'; n=6 ;;
+              0114) needs='^0110_'; n=7 ;;
+            esac
+            phrase="apply $migm12 payments on staging"
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$migm12 needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            for need in $needs; do
+              grep -qE "$need" /tmp/applied.txt || { echo "::error::$migm12 needs ${need:1:4} applied first (order: 0103 and 0104, then 0105 … 0110, then 0114). Nothing was applied."; exit 1; }
+            done
+            prem12=supabase/live/m12_${n}_${migm12}_preflight.sql; postm12=supabase/live/m12_${n}_${migm12}_postcheck.sql
+            order_check "$migm12"
+            echo "$migm12: authorized; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$prem12" part1 \
+              || { echo "::error::$migm12 preflight failed: nothing was applied."; exit 1; }
+          fi
+          # 0099 (staff moves compare what the desk saw), 0100 (sports catalogue), 0101 (player photos), 0102 (chat notices
+          # without text), 0103 (table-privilege hardening): one per run, in
+          # this order, each only after the previous one; its preflight must pass first (nothing is applied otherwise) and
+          # its postcheck runs right after it is committed.
+          pre050=; post050=; mig050=; mode050=status
+          if echo "$plan" | grep -qE '^0(099|100|101|102|103|104)_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0099, 0100, 0101, 0102, 0103 and 0104 one at a time, each on its own (migrations: one number)."; exit 1; }
+            mig050=$(echo "$plan" | cut -c1-4)
+            case $mig050 in
+              0099) need='^0093_'; pre050=supabase/live/staff_moves_preflight.sql;  post050=supabase/live/staff_moves_postcheck.sql ;;
+              0100) need='^0099_'; pre050=supabase/live/sports_0100_preflight.sql;  post050=supabase/live/sports_0100_postcheck.sql ;;
+              0101) need='^0100_'; pre050=supabase/live/photos_0101_preflight.sql;  post050=supabase/live/photos_0101_postcheck.sql ;;
+              0102) need='^0101_'; pre050=supabase/live/chat_0102_preflight.sql;    post050=supabase/live/chat_0102_postcheck.sql ;;
+              0103) need='^0102_'; pre050=supabase/live/privileges_0103_preflight.sql; post050=supabase/live/privileges_0103_postcheck.sql; mode050=all ;;
+              0104) need='^0102_'; pre050=supabase/live/rebrand_0104_preflight.sql; post050=supabase/live/rebrand_0104_postcheck.sql ;;
+            esac
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig050 needs the previous step applied first (order: 0093, 0099, 0100, 0101, 0102, then 0103 and 0104, which are independent of each other). Nothing was applied."; exit 1; }
+            order_check "$mig050"
+            echo "$mig050: running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre050" "$mode050" \
+              || { echo "::error::$mig050 preflight failed: nothing was applied."; exit 1; }
+          fi
+          # 0.7.0 staging release 2 (5 Dec): 0115 (booking notices), 0116 (coach reports), 0117 (photo screening) and 0118
+          # (refund backlog). One per run, in this order, each only after the previous one; its read-only preflight must pass
+          # first and its postcheck runs right after the commit. 0117 also needs its own authorization phrase and lands
+          # with uploads paused (its preflight requires it). Recovery: 0115, 0116 and 0118 have an undo (undo_0099_0101,
+          # separate approval; 0116's refuses once a coach report exists); 0117 is forward only (keep uploads paused).
+          # 0.7.0 follow-up (5-6 Dec): 0119 (notice delivery retry) after 0118; 0121 (conversations and read state) after
+          # 0119; 0122 (notifications published for Realtime, an ACTIVATION: its own phrase) last. 0120 is a retired number
+          # (Realtime was drafted as 0120 and renumbered 0122 before it was applied anywhere, so activation stays last). All
+          # three have an undo (0119's refuses while a notice is pending; 0121's keeps every row it added).
+          pre070=; post070=; mig070=
+          # 0.8.0 (PR #292 §1.1): 0123 (booking confirmations: one per booking, recovery from committed bookings) after
+          # 0122, with its own phrase (it changes what every player is told); its undo refuses while a confirmation waits.
+          # 0124 (push infrastructure and read provenance; nothing is sent until push is activated) after 0123, own phrase.
+          if echo "$plan" | grep -qE '^(011[5-9]|012[1-4])_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0115 to 0124 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
+            mig070=$(echo "$plan" | cut -c1-4)
+            case $mig070 in
+              0115) need='^0114_'; pre070=supabase/live/notices_0115_preflight.sql;  post070=supabase/live/notices_0115_postcheck.sql ;;
+              0116) need='^0115_'; pre070=supabase/live/reports_0116_preflight.sql;  post070=supabase/live/reports_0116_postcheck.sql ;;
+              0117) need='^0116_'; pre070=supabase/live/photos_0117_preflight.sql;   post070=supabase/live/photos_0117_postcheck.sql
+                    [ "$AUTHORIZE" = "apply 0117 photo screening on staging" ] || { echo "::error::0117 needs its own authorization: authorize must be exactly 'apply 0117 photo screening on staging'. Nothing was applied."; exit 1; } ;;
+              0118) need='^0117_'; pre070=supabase/live/payments_0118_preflight.sql; post070=supabase/live/payments_0118_postcheck.sql ;;
+              0119) need='^0118_'; pre070=supabase/live/notices_0119_preflight.sql;  post070=supabase/live/notices_0119_postcheck.sql ;;
+              0121) need='^0119_'; pre070=supabase/live/conversations_0121_preflight.sql; post070=supabase/live/conversations_0121_postcheck.sql ;;
+              0122) need='^0121_'; pre070=supabase/live/realtime_0122_preflight.sql; post070=supabase/live/realtime_0122_postcheck.sql
+                    [ "$AUTHORIZE" = "apply 0122 notifications realtime on staging" ] || { echo "::error::0122 needs its own authorization: authorize must be exactly 'apply 0122 notifications realtime on staging'. Nothing was applied."; exit 1; } ;;
+              0123) need='^0122_'; pre070=supabase/live/confirmations_0123_preflight.sql; post070=supabase/live/confirmations_0123_postcheck.sql
+                    [ "$AUTHORIZE" = "apply 0123 booking confirmations on staging" ] || { echo "::error::0123 needs its own authorization: authorize must be exactly 'apply 0123 booking confirmations on staging'. Nothing was applied."; exit 1; } ;;
+              0124) need='^0123_'; pre070=supabase/live/push_0124_preflight.sql; post070=supabase/live/push_0124_postcheck.sql
+                    [ "$AUTHORIZE" = "apply 0124 push infrastructure on staging" ] || { echo "::error::0124 needs its own authorization: authorize must be exactly 'apply 0124 push infrastructure on staging'. Nothing was applied."; exit 1; } ;;
+            esac
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig070 needs ${need:1:4} applied first (order: 0114, 0115, 0116, 0117, 0118, 0119, 0121, 0122, 0123, 0124). Nothing was applied."; exit 1; }
+            order_check "$mig070"
+            echo "$mig070: running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre070" status \
+              || { echo "::error::$mig070 preflight failed: nothing was applied."; exit 1; }
+          fi
+          # 0111 (photo pre-approval) and 0112 (Apple token storage): migrations M4 and M5 of docs/release/CONFIGURATION.md.
+          # Each on its own, only with its OWN authorization phrase (the staging-db approval alone is not enough), only
+          # after what it builds on, and only if its read-only preflight passes (0111's includes the hold: uploads paused, so
+          # 0111 lands as schema only; moderators are reported for information, never required: review 4 Dec). The postcheck runs right after the commit. Recovery is forward only (pause
+          # scripts in supabase/recovery); their undo files are local development only and this workflow never runs them.
+          # Production has its own phrases in live-db.yml: a staging phrase never applies anything on live.
+          pre0111=; post0111=; mig0111=
+          if echo "$plan" | grep -qE '^011[12]_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0111 and 0112 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
+            mig0111=$(echo "$plan" | cut -c1-4)
+            case $mig0111 in
+              0111) need='^0101_'; phrase='apply 0111 photo pre-approval on staging'
+                    pre0111=supabase/live/preapproval_0111_preflight.sql; post0111=supabase/live/preapproval_0111_postcheck.sql ;;
+              0112) need='^0086_'; phrase='apply 0112 apple token storage on staging'
+                    pre0111=supabase/live/apple_0112_preflight.sql;       post0111=supabase/live/apple_0112_postcheck.sql ;;
+            esac
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$mig0111 needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig0111 needs ${need:1:4} applied first. Nothing was applied."; exit 1; }
+            order_check "$mig0111"
+            echo "$mig0111: authorized; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre0111" status \
+              || { echo "::error::$mig0111 preflight failed: nothing was applied."; exit 1; }
+          fi
+          # M1 (PR #292 §8.1): 0125 EXPAND (functions only), then the website SWITCH is deployed and accepted, then 0126
+          # RESTRICT. Each on its own, with its OWN phrase, in order. 0126 also needs the website half of its preflight:
+          # the website actually SERVING staging must answer /api/health/m1 'switched', three times, from one deployed
+          # commit that contains the reviewed switch commit (m1_switch_sha); a release record alone is not enough
+          # (Paul, 6 Dec). 0125 has an undo only while the switch is not deployed (supabase/rollback/0125_down.sql,
+          # separate approval, never run here); 0126 is forward only (supabase/rollback/0126_forward_fix.md).
+          pre_m1=; post_m1=; mig_m1=
+          if echo "$plan" | grep -qE '^012[56]_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0125 and 0126 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
+            mig_m1=$(echo "$plan" | cut -c1-4)
+            case $mig_m1 in
+              0125) need='^0122_'; phrase='apply 0125 m1 expand on staging'
+                    pre_m1=supabase/live/m1_0125_preflight.sql; post_m1=supabase/live/m1_0125_postcheck.sql ;;
+              0126) need='^0125_'; phrase='apply 0126 m1 restrict on staging'
+                    pre_m1=supabase/live/m1_0126_preflight.sql; post_m1=supabase/live/m1_0126_postcheck.sql ;;
+            esac
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$mig_m1 needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig_m1 needs ${need:1:4} applied first. Nothing was applied."; exit 1; }
+            order_check "$mig_m1"
+            echo "$mig_m1: authorized; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre_m1" status \
+              || { echo "::error::$mig_m1 preflight failed: nothing was applied."; exit 1; }
+            if [ "$mig_m1" = 0126 ]; then
+              echo "0126: the website serving staging must be the switched one"
+              WEB="https://courtbook-staging-git-staging-web-paul-bc50.vercel.app" SWITCH_SHA="$M1_SWITCH_SHA" BYPASS="$M1_BYPASS" \
+                node .github/scripts/m1-served-website.mjs \
+                || { echo "::error::0126 preflight (website serving staging) failed: nothing was applied."; exit 1; }
+            fi
+          fi
+          # 0.8.0 B (docs/release/080-RELEASE-8DEC.md, prepared 8 Dec, never run): 0127 cutoff snapshot, 0128 walk-in
+          # request ids, 0129 availability, 0130 price acceptance, 0132 payment state, 0133 legacy booking expand, 0134
+          # lock order fixes, 0135 push token possession (9 Dec). Each on its own, with its OWN phrase, after 0126 (the M1 restrict), in order;
+          # read-only preflight before, postcheck after. 0131 is a retired number (folded into 0124). The legacy restrict
+          # (supabase/staged/0136_legacy_booking_restrict.sql, renumbered from 0134 on 9 Dec) stays staged, not in the
+          # folder, so nothing here can apply it; 0136 in the folder is 0.9.0's club roles (below), and the restrict takes
+          # the next free number in its own PR (docs/club/090/PROMOTION-SEQUENCE-090.md, N1). Undo files exist for each
+          # (supabase/rollback/<n>_down.sql); never run by this workflow.
+          pre_b=; post_b=; mig_b=
+          if echo "$plan" | grep -qE '^01(2[789]|3[0-5])_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0127 to 0135 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
+            mig_b=$(echo "$plan" | cut -c1-4)
+            case $mig_b in
+              0127) need='^0126_'; phrase='apply 0127 booking cutoff snapshot on staging' ;;
+              0128) need='^0127_'; phrase='apply 0128 walk-in request ids on staging' ;;
+              0129) need='^0128_'; phrase='apply 0129 availability api on staging' ;;
+              0130) need='^0129_'; phrase='apply 0130 price acceptance on staging' ;;
+              0132) need='^0130_'; phrase='apply 0132 payment state on staging' ;;
+              0133) need='^0132_'; phrase='apply 0133 legacy booking expand on staging' ;;
+              0134) need='^0133_'; phrase='apply 0134 lock order fixes on staging' ;;
+              0135) need='^0134_'; phrase='apply 0135 push token possession on staging' ;;
+              *) echo "::error::$mig_b has no reviewed step (0131 is retired): nothing was applied."; exit 1 ;;
+            esac
+            pre_b=supabase/live/b080_${mig_b}_preflight.sql; post_b=supabase/live/b080_${mig_b}_postcheck.sql
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$mig_b needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig_b needs ${need:1:4} applied first. Nothing was applied."; exit 1; }
+            order_check "$mig_b"
+            echo "$mig_b: authorized; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre_b" status \
+              || { echo "::error::$mig_b preflight failed: nothing was applied."; exit 1; }
+          fi
+          # 0.9.0 club workspace (0136–0149; docs/club/090/PROMOTION-SEQUENCE-090.md, prepared 13 Dec, never run): the 14
+          # reviewed drafts as promoted by supabase/tools/promotion/promote_090.sh. Each on its own, with its OWN phrase,
+          # in the manifest's order (0149, the internal helper grants, last); the file must be byte for byte the
+          # manifest's (docs/club/090/backend-manifest-090.json: sha256); read-only preflight before (which also refuses
+          # while an 0.8.0 device fixture exists), postcheck after. Recovery is forward (the same document, §5); no undo
+          # is run by this workflow.
+          pre_c=; post_c=; mig_c=
+          if echo "$plan" | grep -qE '^01(3[6-9]|4[0-9])_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0136 to 0149 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
+            mig_c=$(echo "$plan" | cut -c1-4); name_c=$plan
+            case $mig_c in
+              0136) need='^0135_' ;; 0137) need='^0136_' ;; 0138) need='^0137_' ;; 0139) need='^0138_' ;;
+              0140) need='^0139_' ;; 0141) need='^0140_' ;; 0142) need='^0141_' ;; 0143) need='^0142_' ;;
+              0144) need='^0143_' ;; 0145) need='^0144_' ;; 0146) need='^0145_' ;; 0147) need='^0146_' ;;
+              0148) need='^0147_' ;; 0149) need='^0148_' ;;
+              *) echo "::error::$mig_c has no reviewed step: nothing was applied."; exit 1 ;;
+            esac
+            want_c=$(python3 -c "import json,sys; m=json.load(open('docs/club/090/backend-manifest-090.json')); r=[f['sha256'] for f in m['files'] if f['migration']=='supabase/migrations/'+sys.argv[1]]; print(r[0] if len(r)==1 else '')" "$name_c") \
+              || { echo "::error::the 0.9.0 manifest could not be read: nothing was applied."; exit 1; }
+            [ -n "$want_c" ] || { echo "::error::$name_c is not in docs/club/090/backend-manifest-090.json (a 0.9.0 file under another name): nothing was applied."; exit 1; }
+            [ "$(sha256sum "supabase/migrations/$name_c" | cut -d' ' -f1)" = "$want_c" ] || { echo "::error::$name_c differs from the reviewed manifest (sha256 $want_c): nothing was applied."; exit 1; }
+            phrase="apply $mig_c $(echo "${name_c:5}" | sed 's/\.sql$//; s/_/ /g') on staging"
+            pre_c=supabase/live/c090_${mig_c}_preflight.sql; post_c=supabase/live/c090_${mig_c}_postcheck.sql
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$mig_c needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            # pinned to the reviewed commit (review of #458/#459, 13 Dec): a manifest in the same branch could be changed
+            # together with the file; the bytes must be those of the commit Paul names (the frozen promotion commit)
+            echo "${EXPECTED_SHA:-}" | grep -qE '^[0-9a-f]{40}$' || { echo "::error::$mig_c needs expected_sha = the full reviewed promotion commit. Nothing was applied."; exit 1; }
+            git cat-file -e "$EXPECTED_SHA^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$EXPECTED_SHA" 2>/dev/null \
+              || { echo "::error::$mig_c: the reviewed commit $EXPECTED_SHA could not be read. Nothing was applied."; exit 1; }
+            git diff --quiet "$EXPECTED_SHA" HEAD -- "supabase/migrations/$name_c" docs/club/090/backend-manifest-090.json "$pre_c" "$post_c" \
+              || { echo "::error::$mig_c: the file, its checks or the 0.9.0 manifest differ from the reviewed commit $EXPECTED_SHA. Nothing was applied."; exit 1; }
+            git diff --quiet HEAD -- "supabase/migrations/$name_c" docs/club/090/backend-manifest-090.json "$pre_c" "$post_c" \
+              || { echo "::error::$mig_c: the checked-out files differ from their commit. Nothing was applied."; exit 1; }
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig_c needs ${need:1:4} applied first. Nothing was applied."; exit 1; }
+            order_check "$mig_c"
+            # The first 0.9.0 file needs a verified staging backup (WS10/WS13, 14 Dec): 'evidence' = '<backup run id>
+            # <sha256>' of a kept, restore-verified staging backup at most 12 h old (the placement job checked it with
+            # staging-backup-proof.py), taken after the last applied migration. Later files rely on that backup.
+            if [ "$mig_c" = 0136 ]; then
+              # the endpoint was checked by the job's first step ("Refuse anything but staging", before any connection)
+              # and the backup by "0136: verified staging backup before anything is written"; checked again here
+              bash .github/scripts/c090-backup-gate.sh || exit 1
+            fi
+            echo "$mig_c: authorized, byte for byte the manifest's; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre_c" status \
+              || { echo "::error::$mig_c preflight failed: nothing was applied."; exit 1; }
+          fi
+          # Stage s9 (Main, 16 Dec; Paul's brief; docs/club/090/ONBOARDING-0150.md): 0150 club applications, 0151 staff account
+          # deletion, 0152 club reports, 0153 the final hardening (Aux): after the 0.9.0 base (0149), in that order. Each on its own, with its OWN phrase (the manifest's "authorize":
+          # 'apply 0150 club applications on staging', 'apply 0151 staff account deletion on staging'), byte for byte the
+          # manifest (docs/club/090/backend-manifest-0150.json) at the reviewed commit Paul names (expected_sha), after a
+          # verified staging backup at staging's stage now (the 0136 gate, reused), with a read-only preflight before and a
+          # postcheck after. Recovery is forward; no undo is run here.
+          # Stage s10 (Main, 17 Dec; Paul's acceptance): 0154 club application corrections, 0155 its hardening, after 0153,
+          # the same way, from their own manifest (docs/club/090/backend-manifest-0154.json).
+          # Stage s11 (Main, 17-18 Dec): 0156 push token possession hardening (Aux's P8f), 0157 push events, section saves,
+          # immutable decision emails and the sender's schedule (inert until push_delivery is on and the Vault secrets
+          # exist), 0158 the stage's final hardening; after 0155, one at a time, the same way, from their own manifest
+          # (docs/club/090/backend-manifest-0156.json).
+          # Stage s12 (Main, 18 Dec; release candidate cand/092-rc accepted by Paul): 0159 independent coaching platform,
+          # 0160 lesson chat, coaching e-mails and lifecycle, 0161 the stage's final hardening; after 0158, one at a time,
+          # the same way, from their own manifest (docs/club/090/backend-manifest-0159.json).
+          # Stage s13 (Main, 19 Dec; closed-test privilege review C8): 0162 the coach-independence guard, after 0161, the
+          # same way, from its own manifest (docs/club/090/backend-manifest-0162.json).
+          # Stage s14 (Main, 21 Dec): 0163 lesson requests with CR-3, 0164 admin access to players' phone numbers, 0165 the
+          # stage's final hardening; after 0162, one at a time, the same way, from their own manifest
+          # (docs/club/090/backend-manifest-0163.json). 0163's preflight stops on any existing overlapping lessons for one player.
+          # Stage s15 (Main, 26 Dec; Paul: no exposure of deleted-message authors during the external campaign): 0166
+          # conversation_messages, 0167 the old list and the table's read policy, 0168 chat notices (and, once, those already
+          # written), 0169 the stage's final hardening; after 0165, one at a time, the same way, from their own manifest (docs/club/090/backend-manifest-0166.json).
+          # Stage s16 (Main, 26 Dec): 0170 account deletion with lessons (closing clean-up writes), 0171 its hardening; after 0169,
+          # one at a time, the same way, from their own manifest (docs/club/090/backend-manifest-0170.json).
+          # Stage s17 (Main, 26 Dec; D-M7, Paul's rules): 0172 a lesson's club must be open, 0173 the coach must be approved there
+          # (create, accept, move, reschedule, extend, add players), 0174 its hardening; after 0171, from backend-manifest-0172.json.
+          # Stage s18 (Main, 28 Dec): 0175 deleted accounts read nothing, 0176 its hardening; after 0174, from backend-manifest-0175.json,
+          # and only once the app and website that understand account_closed are out (docs/club/090/RELEASE-ORDER-S18.md).
+          # Stage s19 (Main, 29 Dec): 0177 what each sport allows + four new sports, inactive; 0178 its hardening; after 0176, from
+          # backend-manifest-0177.json.
+          if echo "$plan" | grep -qE '^01(5[0-9]|6[0-9]|7[0-8])_'; then
+            mig_c=$(echo "$plan" | head -1 | cut -c1-4)
+            man_c=$(case $mig_c in 0154|0155) echo docs/club/090/backend-manifest-0154.json;; 0156|0157|0158) echo docs/club/090/backend-manifest-0156.json;; 0159|0160|0161) echo docs/club/090/backend-manifest-0159.json;; 0162) echo docs/club/090/backend-manifest-0162.json;; 0163|0164|0165) echo docs/club/090/backend-manifest-0163.json;; 0166|0167|0168|0169) echo docs/club/090/backend-manifest-0166.json;; 0172|0173|0174) echo docs/club/090/backend-manifest-0172.json;; 0175|0176) echo docs/club/090/backend-manifest-0175.json;; 0177|0178) echo docs/club/090/backend-manifest-0177.json;; 0170|0171) echo docs/club/090/backend-manifest-0170.json;; *) echo docs/club/090/backend-manifest-0150.json;; esac)
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply $mig_c on its own (migrations: $mig_c): nothing was applied."; exit 1; }
+            name_c=$plan
+            want_c=$(python3 -c "import json,sys; m=json.load(open(sys.argv[2])); r=[f['sha256'] for f in m['files'] if f['migration']=='supabase/migrations/'+sys.argv[1]]; print(r[0] if len(r)==1 else '')" "$name_c" "$man_c") \
+              || { echo "::error::the stage manifest $man_c could not be read: nothing was applied."; exit 1; }
+            [ -n "$want_c" ] || { echo "::error::$name_c is not in $man_c: nothing was applied."; exit 1; }
+            phrase_c=$(python3 -c "import json,sys; m=json.load(open(sys.argv[2])); r=[f['authorize'] for f in m['files'] if f['migration']=='supabase/migrations/'+sys.argv[1]]; print(r[0] if len(r)==1 else '')" "$name_c" "$man_c")
+            [ -n "$phrase_c" ] || { echo "::error::$name_c has no authorization phrase in its manifest: nothing was applied."; exit 1; }
+            [ "$(sha256sum "supabase/migrations/$name_c" | cut -d' ' -f1)" = "$want_c" ] || { echo "::error::$name_c differs from its reviewed manifest (sha256 $want_c): nothing was applied."; exit 1; }
+            pre_c=supabase/live/c090_${mig_c}_preflight.sql; post_c=supabase/live/c090_${mig_c}_postcheck.sql
+            [ "$AUTHORIZE" = "$phrase_c" ] || { echo "::error::$mig_c needs its own authorization: authorize must be exactly '$phrase_c'. Nothing was applied."; exit 1; }
+            echo "${EXPECTED_SHA:-}" | grep -qE '^[0-9a-f]{40}$' || { echo "::error::$mig_c needs expected_sha = the full reviewed commit. Nothing was applied."; exit 1; }
+            git cat-file -e "$EXPECTED_SHA^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$EXPECTED_SHA" 2>/dev/null \
+              || { echo "::error::$mig_c: the reviewed commit $EXPECTED_SHA could not be read. Nothing was applied."; exit 1; }
+            git diff --quiet "$EXPECTED_SHA" HEAD -- "supabase/migrations/$name_c" "$man_c" "$pre_c" "$post_c" \
+              || { echo "::error::$mig_c: the file, its checks or its manifest differ from the reviewed commit $EXPECTED_SHA. Nothing was applied."; exit 1; }
+            git diff --quiet HEAD -- "supabase/migrations/$name_c" "$man_c" "$pre_c" "$post_c" \
+              || { echo "::error::$mig_c: the checked-out files differ from their commit. Nothing was applied."; exit 1; }
+            prev_c=$(case $mig_c in 0150) echo 0149;; 0151) echo 0150;; 0152) echo 0151;; 0153) echo 0152;; 0154) echo 0153;; 0155) echo 0154;; 0156) echo 0155;; 0157) echo 0156;; 0158) echo 0157;; 0159) echo 0158;; 0160) echo 0159;; 0161) echo 0160;; 0162) echo 0161;; 0163) echo 0162;; 0164) echo 0163;; 0165) echo 0164;; 0166) echo 0165;; 0167) echo 0166;; 0168) echo 0167;; 0169) echo 0168;; 0172) echo 0171;; 0173) echo 0172;; 0174) echo 0173;; 0175) echo 0174;; 0176) echo 0175;; 0177) echo 0176;; 0178) echo 0177;; 0170) echo 0169;; 0171) echo 0170;; esac)
+            grep -qE "^${prev_c}_" /tmp/applied.txt || { echo "::error::$mig_c needs $prev_c applied first. Nothing was applied."; exit 1; }
+            order_check $mig_c
+            bash .github/scripts/c090-backup-gate.sh || exit 1
+            echo "$mig_c: authorized, byte for byte its manifest; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre_c" status \
+              || { echo "::error::$mig_c preflight failed: nothing was applied."; exit 1; }
+          fi
+          # Every migration from 0099 on needs a reviewed step here (preflight, postcheck, and for 0111/0112 their own
+          # authorization). A number without one is refused, so a new migration can never go through the generic apply
+          # unchecked. Retired numbers 0094–0098 are refused above; 0103 (#170), 0104 (#190) and M12 (0105–0110, 0114) have their own steps.
+          for name in $plan; do
+            num=${name:0:4}
+            [ "$((10#$num))" -ge 99 ] || continue
+            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149|0150|0151|0152|0153|0154|0155|0156|0157|0158|0159|0160|0161|0162|0163|0164|0165|0166|0167|0168|0169|0170|0171|0172|0173|0174|0175|0176|0177|0178) ;;
+              *) echo "::error::$name has no reviewed step in this workflow (read-only preflight, postcheck, authorization): nothing was applied."; exit 1 ;;
+            esac
+          done
+          # Settles a migration whose psql run FAILED (review of #212, 4 Dec). The run's first statement prints its
+          # transaction id, so the database itself says whether that transaction committed, aborted, or is STILL RUNNING
+          # (a client-side disconnect can leave the server finishing the COMMIT): txid_status is polled until it is no
+          # longer 'in progress' (up to 2 minutes), and only then is staging_meta.applied read. Without a transaction id
+          # (the failure came before the first statement answered), the run's own session (its application_name) is
+          # waited for in pg_stat_activity first. Never "rolled back" while the transaction might still commit.
+          # "Rolled back" is reported ONLY on the database's own word (txid_status 'aborted'). Without a transaction id,
+          # an absent session is not proof (review of base -d, 4 Dec: session identification through the Supabase session
+          # pooler is not demonstrated), so an unrecorded run without an id is "undetermined"; a record in
+          # staging_meta.applied is written in the migration's own transaction, so it alone proves the commit.
+          settle() {  # <migration name> <psql log> <application_name>
+            local name=$1 log=$2 app=$3 txid st seen i
+            txid=$(sed -n 's/^staging-apply-txid \([0-9][0-9]*\)$/\1/p' "$log" | head -1)
+            for i in $(seq 1 24); do
+              if [ -n "$txid" ]; then st=$(psql "$DB" -X -At -c "select coalesce(txid_status($txid), 'unknown')" 2>/dev/null) || st=unavailable
+              else st=$(psql "$DB" -X -At -c "select case when exists (select 1 from pg_stat_activity where application_name = '$app' and pid <> pg_backend_pid()) then 'in progress' else 'ended' end" 2>/dev/null) || st=unavailable
+              fi
+              [ "$st" = "in progress" ] || break
+              echo "$name: the transaction is still running on the server; waiting (${i}/24)"; sleep 5
+            done
+            seen=$(psql "$DB" -X -At -c "select count(*) from staging_meta.applied where name = '$name'" 2>/dev/null) || seen=unknown
+            echo "$name: transaction ${txid:-(id not received)}, status ${st}; recorded in staging_meta.applied: ${seen}"
+            case "$st:$seen" in
+              committed:1|ended:1) echo "::error::$name IS APPLIED (committed and recorded in staging_meta.applied), although this job did not receive the confirmation. Nothing after it was applied. Stop and report; do not re-run it." ;;
+              aborted:0)           echo "::error::$name failed; it was rolled back (not recorded in staging_meta.applied) and nothing after it was applied." ;;
+              *) echo "::error::$name: the outcome could not be determined (status '$st', record '$seen'). Nothing after it was applied. Stop: run 'check' and report; do not re-run the step." ;;
+            esac
+          }
           n=0
           for name in $plan; do
             f=supabase/migrations/$name
             echo "applying $name"
-            # each file in its own transaction, recorded in the same one (0040 must run alone: it does)
-            { cat "$f"; echo; echo "insert into staging_meta.applied (name, sha) values ('$name', '${GITHUB_SHA::7}');"; } \
-              | psql "$DB" -v ON_ERROR_STOP=1 -q -1 \
-              || { echo "::error::$name failed; it was rolled back and nothing after it was applied."; exit 1; }
+            # each file in its own transaction, recorded in the same one (0040 must run alone: it does). The first statement
+            # prints the transaction id; the session is named, so a failure can be settled by the database (settle above).
+            app="staging-apply-${GITHUB_RUN_ID:-local}-${name:0:4}"
+            log=$(mktemp)
+            if { printf '%s\n' 'select txid_current() as staging_apply_txid \gset' '\echo staging-apply-txid :staging_apply_txid'
+                 cat "$f"; echo; echo "insert into staging_meta.applied (name, sha) values ('$name', '${GITHUB_SHA::7}');"; } \
+               | PGAPPNAME="$app" psql "$DB" -v ON_ERROR_STOP=1 -q -1 > "$log" 2>&1; then
+              grep -v '^staging-apply-txid ' "$log" || true
+            else
+              grep -v '^staging-apply-txid ' "$log" || true
+              settle "$name" "$log" "$app"
+              exit 1
+            fi
             n=$((n+1))
           done
           echo "applied $n migration(s)"
+          # all seven launch-1 migrations now applied: the postcheck runs here and fails the job if any row is not ok
+          if [ "$(psql "$DB" -At -c "select count(*) from staging_meta.applied where name ~ '^00(7[89]|8[0-4])_'")" = 7 ] \
+             && echo "$plan" | grep -qE '^00(7[89]|8[0-4])_'; then
+            echo "launch-1: all seven applied; running the postcheck"
+            bash .github/scripts/run-check.sh "$DB" supabase/live/launch1_postcheck.sql all
+          fi
+          if [ "$(psql "$DB" -At -c "select count(*) from staging_meta.applied where name ~ '^00(8[6-9]|9[0-2])_'")" = 7 ] \
+             && echo "$plan" | grep -qE '^00(8[7-9]|9[0-2])_'; then
+            echo "0086–0092: all seven applied; running the postcheck"
+            bash .github/scripts/run-check.sh "$DB" supabase/live/rc_0086_0091_postcheck.sql all
+          fi
+          if echo "$plan" | grep -q '^0085_'; then
+            echo "0085: applied; running the postcheck"
+            bash .github/scripts/run-check.sh "$DB" supabase/live/0085_postcheck.sql all
+          fi
+          if echo "$plan" | grep -q '^0093_'; then
+            echo "0093: applied and recorded (committed); running the postcheck"
+            bash .github/scripts/run-check.sh "$DB" supabase/live/pilot_0093_postcheck.sql all \
+              || { echo "::error::0093 IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. Do not roll back without separate approval."; exit 1; }
+          fi
+          if [ -n "$postm12" ]; then
+            echo "$migm12: applied and recorded (committed); running the postcheck"
+            bash .github/scripts/run-check.sh "$DB" "$postm12" all \
+              || { echo "::error::$migm12 IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. Recovery is forward: keep every club at the desk and real payments off (the new objects stay dormant); any undo is a separate approval and is never run by this workflow."; exit 1; }
+          fi
+          if [ -n "$post050" ]; then
+            echo "$mig050: applied and recorded (committed); running the postcheck"
+            if [ "$mig050" = 0102 ]; then undo="0102 has no undo (it would restore the chat-text trigger); its recovery, supabase/rollback/0102_recovery.sql, needs separate approval"
+            else undo="Undoing it (undo_0099_0101, supabase/rollback/${mig050}_down.sql) needs separate approval"; fi
+            bash .github/scripts/run-check.sh "$DB" "$post050" "$mode050" \
+              || { echo "::error::$mig050 IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. $undo."; exit 1; }
+          fi
+          if [ -n "$post_m1" ]; then
+            echo "$mig_m1: applied and recorded (committed); running the postcheck"
+            if [ "$mig_m1" = 0126 ]; then fwd="0126 is forward only (supabase/rollback/0126_forward_fix.md): never reopen the table policies"
+            else fwd="Undoing 0125 (supabase/rollback/0125_down.sql) needs separate approval and only while the switched website is not deployed"; fi
+            bash .github/scripts/run-check.sh "$DB" "$post_m1" status \
+              || { echo "::error::$mig_m1 IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. $fwd."; exit 1; }
+            if [ "$mig_m1" = 0126 ]; then
+              echo "0126: behavioural probes as a temporary staff member, in one transaction that is rolled back"
+              out=$( { echo "begin;"; cat supabase/live/m1_0126_probes.sql; echo "rollback;"; } | psql "$DB" -X -v ON_ERROR_STOP=1 -At -F '|' 2>&1 ) \
+                || { echo "$out"; echo "::error::0126 IS APPLIED but its probes could not run. Stop and report. $fwd."; exit 1; }
+              echo "$out" | grep '|'
+              echo "$out" | grep '|' | grep -qv '|OK$' && { echo "::error::0126 IS APPLIED but a probe failed. Stop and report. $fwd."; exit 1; }
+            fi
+          fi
+          if [ -n "$post_b" ]; then
+            echo "$mig_b: applied and recorded (committed); running the postcheck"
+            bash .github/scripts/run-check.sh "$DB" "$post_b" status \
+              || { echo "::error::$mig_b IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. Undoing it (supabase/rollback/${mig_b}_down.sql) needs separate approval; never run here."; exit 1; }
+          fi
+          if [ -n "$post_c" ]; then
+            echo "$mig_c: applied and recorded (committed); running the postcheck"
+            bash .github/scripts/run-check.sh "$DB" "$post_c" status \
+              || { echo "::error::$mig_c IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. Recovery is forward (docs/club/090/PROMOTION-SEQUENCE-090.md §5); never edit or re-run an applied file; no undo is run by this workflow."; exit 1; }
+          fi
+          if [ -n "$post0111" ]; then
+            echo "$mig0111: applied and recorded (committed); running the postcheck"
+            case $mig0111 in
+              0111) fwd="Recovery is forward only: supabase/recovery/0111_pause_photo_uploads.sql (separate approval). Never run 0111_down here" ;;
+              0112) fwd="Recovery is forward only: supabase/recovery/0112_pause_capture.sql (separate approval). Never run 0112_down here" ;;
+            esac
+            bash .github/scripts/run-check.sh "$DB" "$post0111" status \
+              || { echo "::error::$mig0111 IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. $fwd."; exit 1; }
+          fi
+          if [ -n "$post070" ]; then
+            echo "$mig070: applied and recorded (committed); running the postcheck"
+            case $mig070 in
+              0117) rec070="Recovery is forward only: keep uploads paused (supabase/recovery/0111_pause_photo_uploads.sql, separate approval)" ;;
+              *)    rec070="Undoing it (undo_0099_0101 with migrations $mig070, supabase/rollback/${mig070}_down.sql) needs separate approval" ;;
+            esac
+            bash .github/scripts/run-check.sh "$DB" "$post070" status \
+              || { echo "::error::$mig070 IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. $rec070."; exit 1; }
+          fi
+          # The demo seed runs LAST (review of #212, 4 Dec): every postcheck above checks the database exactly as the
+          # migration left it, before any seed data is written. Keep every postcheck above this line.
           psql "$DB" -v ON_ERROR_STOP=1 -q -f supabase/seed.sql
           echo "demo seed applied (idempotent)"
 
+      # Post-apply checks only when the database matches this branch (4 Dec). The checks below (api, smoke, cancel) are
+      # this branch's code: its web app and suites expect EVERY migration on the branch. After an intermediate step of the
+      # one-per-run sequence (0103 … 0112) the database is deliberately behind the branch (for example /api/pay/simulate
+      # reads payments.kind, which 0105 adds), so running them would report failures that are only the stage. Each step's
+      # own preflight and postcheck (above) are its stage-matched evidence; the full checks run in the same approved run
+      # that applies the branch's last pending migration (0114), and 'verify' runs them at any time.
+      - name: Is the database now complete for this branch (apply)
+        id: complete
+        if: inputs.action == 'apply' && steps.apply.outcome == 'success'
+        run: |
+          # Fail closed (review of #229, 4 Dec): the planner must finish successfully and every line it prints must be
+          # either its "nothing pending" line or a migration file name. Anything else (an error, an empty or unreadable
+          # answer) stops here: the checks do not run, and the step fails so the run is red with the "ARE applied" note.
+          psql "$DB" -X -v ON_ERROR_STOP=1 -At -c "select name from staging_meta.applied" > /tmp/applied-after.txt \
+            || { echo "::error::could not read staging_meta.applied after the apply: the post-apply checks were not run."; exit 1; }
+          if ! plan_out=$(bash .github/scripts/staging-plan.sh pending supabase/migrations /tmp/applied-after.txt 2>&1); then
+            echo "::error::the migration planner failed after the apply, so it is not known whether the database is complete: the post-apply checks were not run."; exit 1
+          fi
+          none=$(printf '%s\n' "$plan_out" | grep -c '^(none: every migration on this branch is applied' || true)
+          left=$(printf '%s\n' "$plan_out" | grep -cE '^[0-9]{4}_[A-Za-z0-9_]+\.sql( |$)' || true)
+          other=$(printf '%s\n' "$plan_out" | grep -vcE '^(\(none: every migration on this branch is applied.*|[0-9]{4}_[A-Za-z0-9_]+\.sql( .*)?)$' || true)
+          if [ "$other" != 0 ] || { [ "$none" = 1 ] && [ "$left" != 0 ]; } || { [ "$none" = 0 ] && [ "$left" = 0 ]; } || [ "$none" -gt 1 ]; then
+            echo "::error::the migration planner's answer is not readable, so it is not known whether the database is complete: the post-apply checks were not run."; exit 1
+          fi
+          if [ "$none" = 1 ]; then
+            echo "complete=true" >> "$GITHUB_OUTPUT"; echo "nothing on this branch is pending: the post-apply checks run now"
+          else
+            echo "complete=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$left migration(s) on this branch are still pending, so the post-apply checks (api, smoke, cancel) are not run in this step's run: they expect the whole branch. They run with the last migration (0114), or with 'verify'."
+          fi
+
       - name: API credentials are staging's (api)
-        if: inputs.action == 'api'
+        if: inputs.action == 'api' || inputs.action == 'verify' || inputs.action == 'apply' || inputs.action == 'web_accept' || inputs.action == 'auth_checks' || inputs.action == 'deployed_accept' || inputs.action == 'access_audit' || inputs.action == 'closed_reads_check' || inputs.action == 'exposure_audit'
         env:
           CONFIRM: ${{ inputs.confirm_ref }}
           S_URL: ${{ secrets.STAGING_SUPABASE_URL }}
@@ -164,14 +780,36 @@ jobs:
           [ "$host" = "$REF.supabase.co" ] || { echo "::error::STAGING_SUPABASE_URL is $host, expected $REF.supabase.co"; exit 1; }
           echo "API URL host: $host (matches the database's ref $REF)"
 
+      # M12.4 staging plan, conditions 2 and 3 (24 Nov). READ ONLY: one public GET of Supabase Auth's settings (the same
+      # answer any holder of the anon key gets) and one read-only SQL audit. Prints no address, name, phone or text.
+      - name: Staging access audit (access_audit)
+        if: inputs.action == 'access_audit'
+        env:
+          S_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          S_ANON: ${{ secrets.STAGING_ANON_KEY }}
+        run: |
+          settings=$(curl -sS --fail --max-time 20 -H "apikey: $S_ANON" "${S_URL%/}/auth/v1/settings") || { echo "::error::could not read the Auth settings"; exit 1; }
+          echo "Auth settings (staging):"
+          echo "$settings" | jq -r '"  new sign-ups: " + (if .disable_signup then "BLOCKED (only existing accounts can sign in)" else "ALLOWED" end),
+            "  email confirmation skipped (mailer_autoconfirm): " + (.mailer_autoconfirm | tostring),
+            "  sign-in methods on: " + ([.external | to_entries[] | select(.value == true) | .key] | join(", "))'
+          bash .github/scripts/run-check.sh "$DB" supabase/staging/access_audit.sql all
+
+      # 19 Dec (closed-test blocker B5, Aux's C6). READ ONLY, run with default_transaction_read_only = on: what an
+      # ordinary new player can see of REAL (non-test) people, through the same RLS and public functions as the app.
+      # Prints counts and 8-character id prefixes only (the log is public).
+      - name: Exposure audit for a new player (exposure_audit)
+        if: inputs.action == 'exposure_audit'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/staging/exposure_audit.sql all
+
       - uses: actions/setup-node@v4
-        if: inputs.action == 'api'
+        if: inputs.action == 'api' || inputs.action == 'verify' || inputs.action == 'apply' || inputs.action == 'web_accept' || inputs.action == 'auth_checks' || inputs.action == 'deployed_accept' || inputs.action == 'closed_reads_check'
         with:
           node-version: 22
           cache: npm
 
       - name: Build this branch's web app against staging (api)
-        if: inputs.action == 'api'
+        if: inputs.action == 'api' || inputs.action == 'verify' || (inputs.action == 'apply' && steps.complete.outputs.complete == 'true') || inputs.action == 'web_accept'
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
@@ -184,7 +822,7 @@ jobs:
           curl -s -o /dev/null -w "web app up: HTTP %{http_code}\n" http://localhost:3100/
 
       - name: Checks through Supabase's API and the payment route (api)
-        if: inputs.action == 'api'
+        if: inputs.action == 'api' || inputs.action == 'verify' || (inputs.action == 'apply' && steps.complete.outputs.complete == 'true')
         env:
           STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
@@ -193,8 +831,80 @@ jobs:
           APP_URL: http://localhost:3100
         run: node supabase/tests/staging_api.mjs
 
+      - name: Real Supabase Auth checks for account closing (auth_checks)
+        if: inputs.action == 'auth_checks'
+        env:
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+          EXPECTED_REF: ${{ inputs.confirm_ref }}
+        run: |
+          npm ci --no-audit --no-fund
+          node supabase/tests/staging_auth.mjs
+
+      - name: Website acceptance in a browser (web_accept)
+        if: inputs.action == 'web_accept'
+        env:
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+          EXPECTED_REF: ${{ inputs.confirm_ref }}
+          APP_URL: http://localhost:3100
+        run: |
+          mkdir -p /tmp/tools && (cd /tmp/tools && npm init -y >/dev/null && npm i --no-audit --no-fund puppeteer@23 >/dev/null)
+          node supabase/tests/staging_web_accept.mjs
+
+      - name: Website acceptance screenshots (web_accept)
+        if: always() && inputs.action == 'web_accept'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-accept-screens
+          path: /tmp/web-accept
+          if-no-files-found: ignore
+
+      # G2 reopened (5 Dec): a website deployment must not hide a stopped worker. deployed_accept needs worker_expected
+      # (active or disabled, never unset) and fails when the worker's heartbeat disagrees, before any browser check.
+      - name: Deletion worker matches what you expect (deployed_accept)
+        if: inputs.action == 'deployed_accept'
+        env:
+          EXPECT: ${{ inputs.worker_expected }}
+        run: |
+          case "$EXPECT" in active|disabled) ;; *) echo "::error::deployed_accept needs worker_expected = active or disabled"; exit 1;; esac
+          psql "$DB" -X -v ON_ERROR_STOP=1 -v expect="$EXPECT" -c "set default_transaction_read_only = on" -f supabase/live/m86_worker_check.sql
+
+      - name: Deployed website acceptance on staging (deployed_accept)
+        if: inputs.action == 'deployed_accept'
+        env:
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+          BYPASS: ${{ secrets.VERCEL_BYPASS_STAGING }}
+          EXPECTED_REF: ${{ inputs.confirm_ref }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          KNOWN_GAPS: ${{ inputs.known_gaps }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PW_MODULE: /tmp/tools/node_modules
+          CHROME: /usr/bin/google-chrome
+          SHOTS: /tmp/deployed-accept
+        run: |
+          echo "$EXPECTED_SHA" | grep -qE '^[0-9a-f]{40}$' || { echo "::error::expected_sha must be a full 40-character commit"; exit 1; }
+          echo "$KNOWN_GAPS" | grep -qE '^(phone_in_use)?$' || { echo "::error::known_gaps may only be empty or phone_in_use"; exit 1; }
+          [ -n "$BYPASS" ] || { echo "::error::VERCEL_BYPASS_STAGING is not available in the staging-db environment"; exit 1; }
+          npm ci --no-audit --no-fund
+          mkdir -p /tmp/tools && (cd /tmp/tools && npm init -y >/dev/null && npm i --no-audit --no-fund playwright-core@1 >/dev/null)
+          node supabase/tests/staging_deployed_accept.mjs
+
+      - name: Deployed website acceptance screenshot (deployed_accept)
+        if: always() && inputs.action == 'deployed_accept'
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployed-accept-screens
+          path: /tmp/deployed-accept
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Web app log (api, on failure)
-        if: failure() && inputs.action == 'api'
+        if: failure() && (inputs.action == 'api' || inputs.action == 'verify' || inputs.action == 'apply' || inputs.action == 'web_accept')
         run: tail -60 /tmp/next.log || true
 
       - name: Paul's sign-in for the staging app (tester)
@@ -213,6 +923,132 @@ jobs:
       # One row, one column: the staging demo club's payment mode, back to "at the desk" for phone tests
       # (finding P1, 18 Nov). Refuses unless this is the staging database (marker table) and the club is
       # the demo club; changes no account, booking or setting.
+      # 0.8.0 S1 (prepared 9 Dec, never run): close the legacy booking doors. One statement, its own phrase, a
+      # read-only preflight before (0133 applied, the door open, reserve_quoted present) and postcheck after (the door
+      # closed). It changes only app_settings.legacy_booking from 'allowed' to 'refused'; anything else (a missing row,
+      # another value, a second run) changes nothing and fails. There is no reopen action here: reopening is a
+      # separate, explicit decision (docs/release/LEGACY-BOOKING-0133.md §recovery).
+      - name: Legacy booking switch, close the doors (legacy_switch_close)
+        if: inputs.action == 'legacy_switch_close'
+        env:
+          AUTHORIZE: ${{ inputs.authorize }}
+        run: |
+          set -uo pipefail
+          [ "$AUTHORIZE" = "close the legacy booking doors on staging" ] \
+            || { echo "::error::legacy_switch_close needs authorize exactly 'close the legacy booking doors on staging'. Nothing was changed."; exit 1; }
+          psql "$DB" -X -At -v ON_ERROR_STOP=1 -c "select 1 from staging_meta.applied limit 1" >/dev/null \
+            || { echo "::error::not the staging database (no staging marker). Nothing was changed."; exit 1; }
+          bash .github/scripts/run-check.sh "$DB" supabase/live/b080_switch_preflight.sql status \
+            || { echo "::error::switch preflight failed: nothing was changed."; exit 1; }
+          n=$(psql "$DB" -X -At -v ON_ERROR_STOP=1 -1 -f supabase/recovery/b080_legacy_switch_close.sql -c "select count(*) from app_settings where key = 'legacy_booking' and value = 'refused'" | tail -1) \
+            || { echo "::error::the switch statement failed: nothing was changed (one transaction)."; exit 1; }
+          [ "$n" = 1 ] || { echo "::error::the switch did not leave exactly one closed setting ($n)."; exit 1; }
+          bash .github/scripts/run-check.sh "$DB" supabase/live/b080_switch_postcheck.sql status \
+            || { echo "::error::switch postcheck failed: the doors may be closed but the postcheck did not confirm it. Do not reopen by hand; investigate."; exit 1; }
+          echo "legacy booking doors closed on staging"
+
+      # 0126 verification only (9 Dec, after staging run #330 committed 0126 and stopped at a false positive in postcheck
+      # Q4). Applies nothing and never re-applies 0126: (1) the 0126 file here and in the commit that applied it
+      # (7554922, recorded in staging_meta.applied) both have the register's fingerprint; (2) the corrected postcheck and
+      # (3) the state check, read only; (4) the eight behavioural probes in ONE transaction that is rolled back (their own
+      # temporary club, court, price rule, player, booking, payment and staff member), with counts of accounts, staff rows,
+      # bookings, payments, clubs, courts and price rules and a hash of every booking row, before and after, that must match.
+      - name: Verify 0126 (M1 restrict) without changing anything (m1_0126_verify)
+        if: inputs.action == 'm1_0126_verify'
+        env:
+          AUTHORIZE: ${{ inputs.authorize }}
+          CONFIRM: ${{ inputs.confirm_ref }}
+        run: |
+          set -uo pipefail
+          [ "$AUTHORIZE" = "verify 0126 m1 restrict on staging" ] \
+            || { echo "::error::m1_0126_verify needs authorize exactly 'verify 0126 m1 restrict on staging'. Nothing was run."; exit 1; }
+          [ "$CONFIRM" = "$REF" ] || { echo "::error::confirm_ref '$CONFIRM' is not the database's ref '$REF'. Nothing was run."; exit 1; }
+          psql "$DB" -X -At -v ON_ERROR_STOP=1 -c "set default_transaction_read_only = on" -c "select 1 from staging_meta.applied limit 1" >/dev/null \
+            || { echo "::error::not the staging database (no staging marker). Nothing was run."; exit 1; }
+          want=fa973f52861563b1; applied_by=7554922daa97ee9ecf137d67f7b27c9d150b4375; f=supabase/migrations/0126_m1_restrict.sql
+          here=$(sha256sum "$f" | cut -c1-16)
+          git fetch -q --depth=1 origin "$applied_by" || { echo "::error::could not fetch the commit that applied 0126 ($applied_by)."; exit 1; }
+          then=$(git show "$applied_by:$f" | sha256sum | cut -c1-16)
+          echo "0126 fingerprint: this branch $here; the applying commit ${applied_by::7} $then; register $want"
+          [ "$here" = "$want" ] && [ "$then" = "$want" ] || { echo "::error::the 0126 file differs from the register's fingerprint."; exit 1; }
+          bash .github/scripts/run-check.sh "$DB" supabase/live/m1_0126_postcheck.sql status || exit 1
+          bash .github/scripts/run-check.sh "$DB" supabase/live/m1_0126_state.sql status || exit 1
+          census="select (select count(*) from auth.users) || '/' || (select count(*) from club_staff) || '/' || (select count(*) from bookings) || '/' || (select count(*) from payments) || '/' || (select count(*) from clubs) || '/' || (select count(*) from courts) || '/' || (select count(*) from price_rules) || '/' || md5(coalesce((select string_agg(row(b.*)::text, ',' order by b.id) from bookings b), ''))"
+          before=$(psql "$DB" -X -At -v ON_ERROR_STOP=1 -c "set default_transaction_read_only = on" -c "$census" | tail -1)
+          out=$( { echo "begin;"; cat supabase/live/m1_0126_probes.sql; echo "rollback;"; } | psql "$DB" -X -v ON_ERROR_STOP=1 -At -F '|' 2>&1 ) \
+            || { echo "$out"; echo "::error::the probes could not run (their transaction was rolled back)."; exit 1; }
+          echo "$out" | grep '|'
+          after=$(psql "$DB" -X -At -v ON_ERROR_STOP=1 -c "set default_transaction_read_only = on" -c "$census" | tail -1)
+          echo "accounts/staff rows/bookings/payments/clubs/courts/price rules/bookings hash before $before, after $after"
+          [ "$before" = "$after" ] || { echo "::error::the counts changed across the rolled-back probes ($before -> $after). Stop and report."; exit 1; }
+          [ "$(echo "$out" | grep -c '|')" = 8 ] || { echo "::error::expected 8 probe rows."; exit 1; }
+          echo "$out" | grep '|' | grep -qv '|OK$' && { echo "::error::a probe failed. Stop and report; 0126 is forward only."; exit 1; }
+          echo "0126 VERIFIED: fingerprint, postcheck Q1-Q4, state V1-V5 and the eight probes OK. Nothing was changed."
+
+      # Synthetic device starting states (Main, 8 Dec; PR #378; never run without Paul's written authorization).
+      # check = read only. load / remove only with their own phrase. First, positively, the staging project: database,
+      # API address and service key all name it, and the database and the API answer as the same project. The five
+      # sign-ins are staging email/password accounts (admin API; password from STAGING_DEVICE_PASSWORD; no SMS).
+      # Then ONE transaction: guard (marker, 0135, push off, doors closed, fixture phones and emails unused) → every
+      # public table locked against writers → fixture rows found; refused if any is linked to a real row → every real
+      # row hashed → fixture rows removed → (load) Aux's reviewed files from the commit in 'evidence', his verify → no link to a real
+      # row and every real row unchanged. Remove then deletes the five accounts and proves no fixture row is left.
+      # 0.8.0 release preflight (Main, 8 Dec), READ ONLY, before step 1 of the register (AUTHORIZATION-REGISTER-8DEC.md):
+      # R1 the exact staging project; R2 marker, read-only session; R3 staging at 0122; R4 the 12 migrations to apply
+      # and staged 0136 byte for byte as the register; R5 0123's own preflight; R6 nothing in flight; R7 Paul's staging
+      # sign-in; R8 a kept, restore-verified staging backup at most 12 h old (placement job), after the last migration.
+      - name: 0.8.0 release preflight (rel080_preflight, read only)
+        if: inputs.action == 'rel080_preflight'
+        env:
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+          BACKUP_OK: ${{ needs.placement.outputs.backup_ok }}
+          BACKUP_LINE: ${{ needs.placement.outputs.backup_line }}
+          BACKUP_CREATED: ${{ needs.placement.outputs.backup_created }}
+        run: bash .github/scripts/rel080-preflight.sh
+
+      - name: Device fixtures (device_fixtures_check / _load / _retire / _remove)
+        if: startsWith(inputs.action, 'device_fixtures_')
+        env:
+          OP: ${{ inputs.action == 'device_fixtures_load' && 'load' || inputs.action == 'device_fixtures_retire' && 'retire' || inputs.action == 'device_fixtures_remove' && 'remove' || 'check' }}
+          AUTHORIZE: ${{ inputs.authorize }}
+          FIXTURE_REF: ${{ inputs.evidence }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+          STAGING_DEVICE_PASSWORD: ${{ secrets.STAGING_DEVICE_PASSWORD }}
+          STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
+        run: bash .github/scripts/device-fixtures.sh
+
+      - name: 0.9.0 club fixture dfx-090-club.1 (club_fixture_090_check / _load / _verify / _retire / _revoke / _recover)
+        if: startsWith(inputs.action, 'club_fixture_090_')
+        env:
+          OP: ${{ inputs.action == 'club_fixture_090_load' && 'load' || inputs.action == 'club_fixture_090_verify' && 'verify' || inputs.action == 'club_fixture_090_retire' && 'retire' || inputs.action == 'club_fixture_090_revoke' && 'revoke' || inputs.action == 'club_fixture_090_recover' && 'recover' || 'check' }}
+          AUTHORIZE: ${{ inputs.authorize }}
+          EVIDENCE: ${{ inputs.evidence }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+          STAGING_DEVICE_PASSWORD: ${{ inputs.action == 'club_fixture_090_load' && secrets.STAGING_DEVICE_PASSWORD || '' }}
+        run: bash .github/scripts/club-fixture-090.sh
+
+      - name: Reviewer and demo club demo-093 (demo_093_check / _setup / _refresh / _verify / _remove)
+        if: startsWith(inputs.action, 'demo_093_')
+        env:
+          OP: ${{ inputs.action == 'demo_093_setup' && 'setup' || inputs.action == 'demo_093_refresh' && 'refresh' || inputs.action == 'demo_093_verify' && 'verify' || inputs.action == 'demo_093_remove' && 'remove' || 'check' }}
+          AUTHORIZE: ${{ inputs.authorize }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+          STAGING_REVIEWER_PASSWORD: ${{ inputs.action == 'demo_093_setup' && secrets.STAGING_REVIEWER_PASSWORD || '' }}
+        run: bash .github/scripts/demo-093.sh
+
+      - name: Closed-test environment ct-094 (ct_094_check / _setup / _refresh / _verify / _remove)
+        if: startsWith(inputs.action, 'ct_094_')
+        env:
+          OP: ${{ inputs.action == 'ct_094_setup' && 'setup' || inputs.action == 'ct_094_refresh' && 'refresh' || inputs.action == 'ct_094_verify' && 'verify' || inputs.action == 'ct_094_remove' && 'remove' || 'check' }}
+          AUTHORIZE: ${{ inputs.authorize }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+        run: bash .github/scripts/ct-094.sh
+
       - name: Demo club at the desk only (demo_at_desk)
         if: inputs.action == 'demo_at_desk'
         run: |
@@ -314,6 +1150,228 @@ jobs:
       - name: 0077 postcheck, read only (blocks_0077_postcheck)
         if: inputs.action == 'blocks_0077_postcheck'
         run: psql "$DB" -v ON_ERROR_STOP=1 -c "set default_transaction_read_only = on" -f supabase/live/0077_postcheck.sql
+      - name: launch-1 preflight, read only (launch1_preflight)
+        if: inputs.action == 'launch1_preflight'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/launch1_preflight.sql part1
+      - name: 0085 preflight, read only (m85_preflight)
+        if: inputs.action == 'm85_preflight'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/0085_preflight.sql part1
+      - name: 0085 postcheck, read only (m85_postcheck)
+        if: inputs.action == 'm85_postcheck'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/0085_postcheck.sql all
+      - name: Deletion retry worker, read only (m86_worker_check)
+        if: inputs.action == 'm86_worker_check'
+        env:
+          EXPECT: ${{ inputs.worker_expected }}
+        run: psql "$DB" -X -v ON_ERROR_STOP=1 -v expect="$EXPECT" -c "set default_transaction_read_only = on" -f supabase/live/m86_worker_check.sql
+      - name: Old published app against this database, rolled back (m86_old_app)
+        if: inputs.action == 'm86_old_app'
+        run: DBNAME="$DB" COMPARE=1 bash supabase/tests/m86/old_app_answers.sh
+      - name: Release candidate 0086–0091 preflight, read only (rc_preflight)
+        if: inputs.action == 'rc_preflight'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/rc_0086_0091_preflight.sql part1
+      - name: Release candidate 0087–0092 preflight after 0086, read only (rc87_preflight)
+        if: inputs.action == 'rc87_preflight'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/rc_0087_0092_preflight.sql part1
+      - name: 0099 / 0100 / 0101 preflight or postcheck, read only
+        if: startsWith(inputs.action, 'f1_0099_') || startsWith(inputs.action, 'sports_0100_') || startsWith(inputs.action, 'photos_0101_')
+        run: |
+          case "${{ inputs.action }}" in
+            f1_0099_preflight)      f=supabase/live/staff_moves_preflight.sql ;;
+            f1_0099_postcheck)      f=supabase/live/staff_moves_postcheck.sql ;;
+            sports_0100_preflight)  f=supabase/live/sports_0100_preflight.sql ;;
+            sports_0100_postcheck)  f=supabase/live/sports_0100_postcheck.sql ;;
+            photos_0101_preflight)  f=supabase/live/photos_0101_preflight.sql ;;
+            photos_0101_postcheck)  f=supabase/live/photos_0101_postcheck.sql ;;
+            *) echo "::error::unknown action"; exit 1 ;;
+          esac
+          bash .github/scripts/run-check.sh "$DB" "$f" status
+      - name: 0115-0124 (staging release 2, follow-up and 0.8.0 confirmations and push) preflight or postcheck, read only (r070_preflight / r070_postcheck)
+        if: inputs.action == 'r070_preflight' || inputs.action == 'r070_postcheck'
+        env:
+          MIGRATIONS: ${{ inputs.migrations }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          num=$(echo "$MIGRATIONS" | tr -d ' ,')
+          case "$num" in
+            0115) f=notices_0115 ;; 0116) f=reports_0116 ;; 0117) f=photos_0117 ;; 0118) f=payments_0118 ;;
+            0119) f=notices_0119 ;; 0121) f=conversations_0121 ;; 0122) f=realtime_0122 ;; 0123) f=confirmations_0123 ;; 0124) f=push_0124 ;;
+            *) echo "::error::migrations must be exactly one of 0115, 0116, 0117, 0118, 0119, 0121, 0122, 0123, 0124."; exit 1 ;;
+          esac
+          bash .github/scripts/run-check.sh "$DB" "supabase/live/${f}_${ACTION#r070_}.sql" status
+      - name: Booking notices that could not be written, read only (notices_health)
+        if: inputs.action == 'notices_health'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/notices_health.sql status
+      - name: 0102 (chat notices without text) preflight or postcheck, read only
+        if: inputs.action == 'chat_0102_preflight' || inputs.action == 'chat_0102_postcheck'
+        run: |
+          case "${{ inputs.action }}" in
+            chat_0102_preflight)  f=supabase/live/chat_0102_preflight.sql ;;
+            chat_0102_postcheck)  f=supabase/live/chat_0102_postcheck.sql ;;
+            *) echo "::error::unknown action"; exit 1 ;;
+          esac
+          bash .github/scripts/run-check.sh "$DB" "$f" status
+      - name: 0103 (table-privilege hardening) preflight or postcheck, read only
+        if: inputs.action == 'privileges_0103_preflight' || inputs.action == 'privileges_0103_postcheck'
+        run: |
+          case "${{ inputs.action }}" in
+            privileges_0103_preflight)  f=supabase/live/privileges_0103_preflight.sql ;;
+            privileges_0103_postcheck)  f=supabase/live/privileges_0103_postcheck.sql ;;
+            *) echo "::error::unknown action"; exit 1 ;;
+          esac
+          bash .github/scripts/run-check.sh "$DB" "$f" all
+      - name: 0111 (photo pre-approval) or 0112 (Apple token storage) preflight or postcheck, read only
+        if: inputs.action == 'preapproval_0111_preflight' || inputs.action == 'preapproval_0111_postcheck' || inputs.action == 'apple_0112_preflight' || inputs.action == 'apple_0112_postcheck'
+        run: |
+          case "${{ inputs.action }}" in
+            preapproval_0111_preflight) f=supabase/live/preapproval_0111_preflight.sql ;;
+            preapproval_0111_postcheck) f=supabase/live/preapproval_0111_postcheck.sql ;;
+            apple_0112_preflight)       f=supabase/live/apple_0112_preflight.sql ;;
+            apple_0112_postcheck)       f=supabase/live/apple_0112_postcheck.sql ;;
+            *) echo "::error::unknown action"; exit 1 ;;
+          esac
+          bash .github/scripts/run-check.sh "$DB" "$f" status
+      - name: M12 payment preflight or postcheck, read only (m12_preflight, m12_postcheck)
+        if: inputs.action == 'm12_preflight' || inputs.action == 'm12_postcheck'
+        env:
+          MIGRATIONS: ${{ inputs.migrations }}
+        run: |
+          case "$MIGRATIONS" in 0105) n=1 ;; 0106) n=2 ;; 0107) n=3 ;; 0108) n=4 ;; 0109) n=5 ;; 0110) n=6 ;; 0114) n=7 ;;
+            *) echo "::error::migrations must be exactly one of 0105, 0106, 0107, 0108, 0109, 0110, 0114."; exit 1 ;; esac
+          case "${{ inputs.action }}" in
+            m12_preflight) bash .github/scripts/run-check.sh "$DB" "supabase/live/m12_${n}_${MIGRATIONS}_preflight.sql" part1 ;;
+            m12_postcheck) bash .github/scripts/run-check.sh "$DB" "supabase/live/m12_${n}_${MIGRATIONS}_postcheck.sql" all ;;
+          esac
+      - name: Undo ONE of 0101, 0100, 0099 (newest first), one transaction (undo_0099_0101)
+        if: inputs.action == 'undo_0099_0101'
+        env:
+          CONFIRM: ${{ inputs.confirm_ref }}
+          MIGRATIONS: ${{ inputs.migrations }}
+        run: |
+          if [ "$CONFIRM" != "$REF" ]; then echo "::error::confirm_ref '$CONFIRM' does not match the target ref '$REF'."; exit 1; fi
+          num=$(echo "$MIGRATIONS" | tr -d ' ,')
+          case "$num" in 0099|0100|0101|0103|0115|0116|0118|0119|0121|0122|0123|0124) ;; *) echo "::error::migrations must be exactly one of 0124, 0123, 0122, 0121, 0119, 0118, 0116, 0115, 0103, 0101, 0100, 0099 (0102 and 0117 have no undo)."; exit 1 ;; esac
+          name=$(psql "$DB" -At -c "select name from staging_meta.applied where name like '${num}\_%'")
+          [ -n "$name" ] || { echo "::error::$num is not recorded as applied here: nothing to undo."; exit 1; }
+          later=$(psql "$DB" -At -c "select string_agg(name, ' ' order by name) from staging_meta.applied where name > '$name'")
+          [ -z "$later" ] || { echo "::error::migrations after $num are applied ($later): undo them first, newest first. Nothing was changed."; exit 1; }
+          [ -f "supabase/rollback/${num}_down.sql" ] || { echo "::error::no supabase/rollback/${num}_down.sql on this branch."; exit 1; }
+          # the rollback's own refusals (e.g. 0101 while photos exist, 0100 while a new sport is in use) roll everything back
+          { cat "supabase/rollback/${num}_down.sql"; echo; echo "delete from staging_meta.applied where name = '$name';"; } \
+            | psql "$DB" -X -v ON_ERROR_STOP=1 -1 -q \
+            || { echo "::error::$num rollback refused or failed: one transaction, so nothing changed."; exit 1; }
+          echo "$num undone; staging_meta.applied: $(psql "$DB" -At -c "select count(*) from staging_meta.applied") files, highest $(psql "$DB" -At -c "select max(name) from staging_meta.applied")"
+      - name: 0093 (pilot) preflight, read only (pilot_0093_preflight)
+        if: inputs.action == 'pilot_0093_preflight'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/pilot_0093_preflight.sql part1
+      - name: 0093 (pilot) postcheck, read only (pilot_0093_postcheck)
+        if: inputs.action == 'pilot_0093_postcheck'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/pilot_0093_postcheck.sql all
+      - name: 0093 (pilot) functional checks, one transaction rolled back (pilot_0093_functional)
+        if: inputs.action == 'pilot_0093_functional'
+        run: |
+          # the suite begins with BEGIN and ends with ROLLBACK: nothing it does persists
+          head -12 supabase/live/pilot_0093_functional.sql | grep -qx 'begin;' && tail -1 supabase/live/pilot_0093_functional.sql | grep -qx 'rollback;' \
+            || { echo "::error::the suite is not wrapped in begin/rollback: refused"; exit 1; }
+          out=$(psql "$DB" -X -q -At -f supabase/live/pilot_0093_functional.sql 2>&1); rc=$?
+          echo "$out" | grep -v '^$'
+          [ $rc = 0 ] && ! echo "$out" | grep -qE '^FAIL|ERROR' && echo "$out" | grep -q ' 0 failed$' \
+            || { echo "::error::0093 functional checks failed"; exit 1; }
+          left=$(psql "$DB" -X -v ON_ERROR_STOP=1 -At -c "select count(*) from auth.users where id::text like 'f0930000-%'") \
+            || { echo "::error::could not check what is left after the run"; exit 1; }
+          echo "after the run: $left test accounts in the database (must be 0)"
+          [ "$left" = 0 ] || { echo "::error::$left test accounts exist after the rolled-back run"; exit 1; }
+      - name: Undo 0093 (pilot), one transaction (pilot_0093_rollback)
+        if: inputs.action == 'pilot_0093_rollback'
+        env:
+          CONFIRM: ${{ inputs.confirm_ref }}
+        run: |
+          if [ "$CONFIRM" != "$REF" ]; then echo "::error::confirm_ref '$CONFIRM' does not match the target ref '$REF'."; exit 1; fi
+          [ "$(psql "$DB" -At -c "select count(*) from staging_meta.applied where name = '0093_closed_account_booking_lock_order.sql'")" = 1 ] \
+            || { echo "::error::0093 is not recorded as applied here: nothing to undo."; exit 1; }
+          later=$(psql "$DB" -At -c "select string_agg(name, ' ' order by name) from staging_meta.applied where name > '0093_closed_account_booking_lock_order.sql'")
+          [ -z "$later" ] || { echo "::error::migrations after 0093 are applied ($later): undo them first, newest first. Nothing was changed."; exit 1; }
+          { cat supabase/rollback/0093_down.sql; echo "delete from staging_meta.applied where name = '0093_closed_account_booking_lock_order.sql';"; } \
+            | psql "$DB" -X -v ON_ERROR_STOP=1 -1 -q
+          echo "0093 undone; staging_meta.applied: $(psql "$DB" -At -c "select count(*) from staging_meta.applied") files, highest $(psql "$DB" -At -c "select max(name) from staging_meta.applied")"
+      - name: Release candidate 0086–0091 postcheck, read only (rc_postcheck)
+        if: inputs.action == 'rc_postcheck'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/rc_0086_0091_postcheck.sql all
+      - name: Club coordinates audit, read only (coords_audit)
+        if: inputs.action == 'coords_audit'
+        run: psql "$DB" -X -v ON_ERROR_STOP=1 -c "set default_transaction_read_only = on" -f supabase/tests/favourites/club_coordinates_audit.sql
+      - name: What occupies the old smoke/API test slots, read only (test_conflicts)
+        if: inputs.action == 'test_conflicts'
+        run: psql "$DB" -v ON_ERROR_STOP=1 -c "set default_transaction_read_only = on" -f supabase/live/test_conflicts.sql
+      - name: launch-1 postcheck, read only (launch1_postcheck)
+        if: inputs.action == 'launch1_postcheck'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/launch1_postcheck.sql all
+      - name: 0078 preflight, read only (m7_0078_preflight)
+        if: inputs.action == 'm7_0078_preflight'
+        run: psql "$DB" -v ON_ERROR_STOP=1 -c "set default_transaction_read_only = on" -f supabase/live/0078_preflight.sql
+      - name: 0078 postcheck, read only (m7_0078_postcheck)
+        if: inputs.action == 'm7_0078_postcheck'
+        run: |
+          if [ "$(psql "$DB" -At -c "select count(*) from staging_meta.applied where name like '0084_%'")" != 0 ]; then
+            echo "::error::0084 is applied: the 0078 postcheck pins a function 0084 replaces. Use launch1_postcheck."; exit 1
+          fi
+          bash .github/scripts/run-check.sh "$DB" supabase/live/0078_postcheck.sql all
+      # 29 Dec, stage s18 (docs/club/090/RELEASE-ORDER-S18.md). s18_accounts: READ ONLY, who the gate touches.
+      # closed_reads_check: writes only its own throwaway accounts and removes them (a failed clean-up fails the run);
+      # evidence = 'baseline' before 0175 (every gap must show), 'after' once 0176 is applied (every gap closed).
+      - name: Accounts the closed-account gate touches, read only (s18_accounts)
+        if: inputs.action == 's18_accounts'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/s18_accounts.sql status
+      - name: Which closed-reads check (closed_reads_check)
+        if: inputs.action == 'closed_reads_check'
+        env: { MODE: "${{ inputs.evidence }}" }
+        run: |
+          case "$MODE" in baseline) echo "BASELINE=1" >> "$GITHUB_ENV";; after) echo "BASELINE=0" >> "$GITHUB_ENV";;
+            *) echo "::error::evidence must be 'baseline' or 'after'"; exit 1;; esac
+      - name: Closed accounts read nothing, on real staging (closed_reads_check)
+        if: inputs.action == 'closed_reads_check'
+        env:
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+          EXPECTED_REF: ${{ env.REF }}
+        run: |
+          npm ci --no-audit --no-fund >/dev/null
+          node supabase/tests/staging_closed_reads.mjs
+      # 29 Dec (Paul): one throwaway account into the reversible 24 hours, to see the pending screen on a phone.
+      # evidence = check (read only), request, keep or remove; each but check needs confirm_ref, accounts and authorize.
+      - name: One throwaway account in the 24 hours (deletion_test)
+        if: inputs.action == 'deletion_test'
+        env:
+          MODE: ${{ inputs.evidence }}
+          ID: ${{ inputs.accounts }}
+          AUTHORIZE: ${{ inputs.authorize }}
+          CONFIRM: ${{ inputs.confirm_ref }}
+        run: bash .github/scripts/deletion-test.sh
+
+      - name: Photo uploads, read only (photo_status; reports on or paused, never fails for either)
+        if: inputs.action == 'photo_status'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/photo_status.sql status
+      - name: Push switch, read only (push_switch_status)
+        if: inputs.action == 'push_switch_status'
+        run: bash .github/scripts/push-switch.sh "$DB" status
+      - name: Push EMERGENCY STOP (push_switch_off; no phrase needed, always allowed)
+        if: inputs.action == 'push_switch_off'
+        run: bash .github/scripts/push-switch.sh "$DB" off
+      - name: Push on (push_switch_on; phrase 'turn push delivery on on staging', s11 complete, schedule and Vault secrets present)
+        if: inputs.action == 'push_switch_on'
+        env: { AUTHORIZE: "${{ inputs.authorize }}" }
+        run: |
+          [ "$AUTHORIZE" = "turn push delivery on on staging" ] || { echo "::error::push_switch_on needs authorize = 'turn push delivery on on staging'. Nothing was changed."; exit 1; }
+          bash .github/scripts/push-switch.sh "$DB" on
+      - name: Hide demo clubs on staging (m7_demo_hidden_on)
+        if: inputs.action == 'm7_demo_hidden_on'
+        run: |
+          bash .github/scripts/demo-switch.sh "$DB" on
+      - name: Show demo clubs on staging again (m7_demo_hidden_off)
+        if: inputs.action == 'm7_demo_hidden_off'
+        run: |
+          bash .github/scripts/demo-switch.sh "$DB" off
       - name: Block rules as a desk account, rolled back (blocks_functional)
         if: inputs.action == 'blocks_functional'
         run: |
@@ -323,11 +1381,48 @@ jobs:
           echo "$out" | grep -q "RESULT: 0 failure(s)" && [ "$rc" = 0 ] || { echo "::error::block checks failed (psql exit $rc)"; exit 1; }
 
       - name: Booking-protection checks on staging
-        if: inputs.action == 'smoke'
+        if: inputs.action == 'smoke' || inputs.action == 'verify' || (inputs.action == 'apply' && steps.complete.outputs.complete == 'true')
         run: bash supabase/tests/staging_smoke.sh
 
+      - name: Cancellation and refunds (cancel)
+        if: inputs.action == 'cancel' || inputs.action == 'verify' || (inputs.action == 'apply' && steps.complete.outputs.complete == 'true')
+        run: bash supabase/tests/staging_cancel.sh
+
+      - name: After apply, a check failed
+        if: failure() && inputs.action == 'apply' && steps.apply.outcome == 'success'
+        run: |
+          echo "::error::The migration(s) named ARE applied and recorded (the apply step and its postcheck passed); a check after it failed (see the red step above). Nothing was undone. Undoing needs its own approved undo run."
+
+      # Stage attestation (#412 brought forward, 15 Dec): at the end of EVERY run that passed both connection gates, whatever
+      # failed in between, the database's own record of applied migrations, read in one explicitly read-only,
+      # repeatable-read transaction together with the database clock. A migration that committed before a later step
+      # failed is recorded in its own transaction, so it shows here although the run is red; an undo that committed has
+      # deleted its row. Never runs when either gate did not pass (nothing may connect then).
+      - name: Stage attestation (read only, every run that connected)
+        id: attest
+        if: always() && steps.target.outputs.ok == 'true' && steps.ca.outputs.ok == 'true'
+        env:
+          ACTION: ${{ inputs.action }}
+          MIGRATIONS: ${{ inputs.migrations }}
+        run: |
+          rc=0; bash .github/scripts/stage-attest.sh "$DB" "$RUNNER_TEMP/stage-attestation.json" || rc=$?
+          { echo "### Stage attestation (staging_meta.applied, read only)"; echo '```'; cat "$RUNNER_TEMP/stage-attestation.json"; echo '```'
+            echo "Run ID ${GITHUB_RUN_ID} (in this run's address), run number #${GITHUB_RUN_NUMBER}, attempt ${GITHUB_RUN_ATTEMPT}"; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # kept whatever the attestation answered (a failed read is evidence too); named by the run ID, the API identity
+      - name: Keep the stage attestation
+        if: always() && steps.attest.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage-attestation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stage-attestation.json
+          retention-days: 90
+          if-no-files-found: error
+
       - name: Report
-        if: always()
+        # never against an address the first step refused, or before the reviewed CA is in place (review of #492/#493, F1)
+        if: always() && steps.target.outputs.ok == 'true' && steps.ca.outputs.ok == 'true'
         run: |
           psql "$DB" -At -F ' ' <<'SQL'
           select 'migrations applied:', count(*), coalesce(min(name), '-'), '…', coalesce(max(name), 'none') from staging_meta.applied;

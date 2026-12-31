@@ -1,4 +1,5 @@
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { usePullRefresh } from "../../lib/pullRefresh";
 import { router } from "expo-router";
 import { Text } from "../Text";
 import { Empty, ErrorState, Loading } from "../StateView";
@@ -14,7 +15,7 @@ import type { ClubGameRow, OpenGameRow } from "../../lib/gameTypes";
  * the game's state (match_board also returns the player's own full, private and paused games).
  */
 export function clubGameLabel(r: ClubGameRow): string | undefined {
-  if (r.i_organize) return "Organiser";
+  if (r.i_organize) return "You're organising";   // agreed terms (Paul, 4 Dec)
   if (r.my_status === "accepted") return "Joined";
   if (r.my_status === "pending") return "Requested";
   if (r.status === "closed") return r.closed_reason === "full" ? "Full" : r.closed_reason === "no_court" ? "Court cancelled" : "Private";
@@ -33,6 +34,7 @@ export function asCardRow(r: ClubGameRow): OpenGameRow {
 export function ClubGames({ clubId, signedIn, bottom }: { clubId: string; signedIn: boolean; bottom: number }) {
   const online = useOnline();
   const q = useClubGames(clubId, { signedIn });
+  const pull = usePullRefresh(() => q.refetch());
   const load = loadView({ signedIn, online, hasData: q.data !== undefined, isPending: q.isPending, fetchStatus: q.fetchStatus, error: q.error });
   if (load.kind === "signed-out") return <SignInPrompt title="Sign in to see games here" body="Games at this club are shown to signed-in players." />;
   if (load.kind === "loading") return <Loading label="Loading games" />;
@@ -41,10 +43,10 @@ export function ClubGames({ clubId, signedIn, bottom }: { clubId: string; signed
   const rows = q.data ?? [];
   return (
     <ScrollView contentContainerStyle={[styles.list, { paddingBottom: bottom + space.xxxl }]}
-                refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}>
+                refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}>
       <Text variant="caption">{`Open games and yours, the next ${CLUB_GAMES_DAYS} days`}</Text>
       {rows.length === 0 ? (
-        <Empty title="No games at this club yet" body="See games at every club on Find a game." action="Find a game" onAction={() => router.push("/games")} />
+        <Empty title="No games at this club yet" body="See games at every club on Find a game." action="Find a game" onAction={() => router.navigate("/games")} />
       ) : rows.map((r) => (
         <View key={r.match_id}>
           <GameCard row={asCardRow(r)} label={clubGameLabel(r)} onPress={() => router.push({ pathname: "/game/[id]", params: { id: r.match_id } })} />

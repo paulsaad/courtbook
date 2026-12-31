@@ -1,5 +1,5 @@
 # Post a game 2/4 — the organiser edits the game to Join straight away; the waiting request is accepted.
-appId: app.courtbook.mobile.staging
+appId: app.matchslot.mobile.staging
 ---
 - extendedWaitUntil: { visible: { id: "game-detail" }, timeout: 30000 }
 - runFlow: _m3-refresh.yaml

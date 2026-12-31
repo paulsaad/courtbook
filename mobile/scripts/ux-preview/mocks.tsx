@@ -1,0 +1,8 @@
+// Preview-only stand-ins: language from UX_LANG, no network, a fixed clock. Screens read their data from fixtures.
+const mockLang = process.env.UX_LANG === "ar" ? "ar" : "en";
+jest.mock("expo-secure-store", () => ({ getItem: (k: string) => (k === "matchslot.language.v1" ? mockLang : null), setItem: () => {}, getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
+jest.mock("expo-updates", () => ({ channel: "staging", reloadAsync: async () => {}, isEmbeddedLaunch: true }));
+jest.mock("expo-haptics", () => ({ selectionAsync: async () => {}, impactAsync: async () => {}, notificationAsync: async () => {}, ImpactFeedbackStyle: {}, NotificationFeedbackType: {} }));
+jest.mock("expo-router", () => ({ router: { push() {}, replace() {}, back() {}, navigate() {} }, Stack: { Screen: () => null }, Tabs: { Screen: () => null }, useFocusEffect: () => {}, useLocalSearchParams: () => ({}), useRouter: () => ({ push() {}, back() {} }), Link: ({ children }: any) => children, Redirect: () => null }));
+jest.mock("../../lib/supabase", () => ({ supabase: { rpc: async () => ({ data: null, error: null }), from: () => ({ select: () => ({}) }), storage: { from: () => ({ getPublicUrl: () => ({ data: { publicUrl: "" } }) }) }, channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {}, auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: null } }), getUser: async () => ({ data: { user: null } }) } } }));
+jest.mock("../../lib/online", () => ({ useOnline: () => true }));

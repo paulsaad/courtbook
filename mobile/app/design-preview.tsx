@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { PushExplainerCard } from "../components/PushExplainerCard";
+import { Redirect } from "expo-router";
+import { TEST_BUILD } from "../lib/testBuild";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../components/Text";
 import { Button } from "../components/Button";
@@ -27,7 +30,12 @@ const TILES = [
   { time: "18:30", free: 0 }, { time: "19:00", free: 2 }, { time: "19:30", free: 1 },
 ];
 
-export default function DesignPreview() {
+/** Test builds only (lib/testBuild.ts): a store build that opens this route by link goes home instead. */
+export default function DesignPreviewRoute() {
+  return TEST_BUILD ? <DesignPreview /> : <Redirect href="/" />;
+}
+
+function DesignPreview() {
   const [day, setDay] = useState("1");
   const [slot, setSlot] = useState(4);
   const [seg, setSeg] = useState<"courts" | "games">("courts");
@@ -45,7 +53,7 @@ export default function DesignPreview() {
       <Text variant="caption">Captions at 13 points, the smallest text in the app.</Text>
 
       <Section title="Buttons">
-        <Button label="Reserve court" onPress={() => {}} />
+        <Button label="Reserve: you pay at the club" onPress={() => {}} />
         <Button label="Directions" variant="secondary" onPress={() => {}} />
         <Button label="Reserving…" busy onPress={() => {}} />
       </Section>
@@ -87,12 +95,13 @@ export default function DesignPreview() {
       </Section>
 
       <Section title="Ticket">
-        <Ticket date="Saturday 14 November" start="18:30" end="20:00" sport={{ key: "padel", label: "Padel" }}>
-          <TicketRow label="Club" value="Sample Padel Club" />
-          <TicketRow label="Court" value="Court 2 · Padel · 1 h 30" />
+        <Ticket date="Saturday 14 November" start="18:30" end="20:00" place="Sample Padel Club" sport={{ key: "padel", label: "Padel" }}>
+          <TicketRow label="Court" value="Court 2 · 1 h 30" />
           <TicketRow label="Payment" value="$30 at the club" note="Nothing was charged in the app" />
           <TicketRow label="Cancellation" value="Free until Sat 12:30" note="6 hours before you play" last />
         </Ticket>
+        {/* the notification card as it sits under the booking details (push builds only; here inert, nothing is asked) */}
+        <PushExplainerCard onEnable={() => {}} onLater={() => {}} />
       </Section>
     </ScrollView>
   );

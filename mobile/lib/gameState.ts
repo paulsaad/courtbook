@@ -1,5 +1,6 @@
 import { NO_COURT, spots } from "./gameFormat";
 import type { GameDetail } from "./gameTypes";
+import { APP_NAME } from "./brand";
 
 /**
  * Presentation of one game (docs/m3/03-journeys.md §3.0 GR-1…GR-12 and J2; 04-ux-spec.md §4.4).
@@ -13,8 +14,8 @@ import type { GameDetail } from "./gameTypes";
 
 export type Phase = "open" | "full" | "private" | "court_lost" | "playing" | "played" | "cancelled";
 export type Role = "organiser" | "accepted" | "pending" | "waiting" | "declined" | "outsider";
-export type Tone = "warn" | "ok" | "plain";
-export type Banner = { kind: "court_lost" | "pending" | "waiting" | "accepted" | "declined"; tone: Tone; text: string };
+export type Tone = "warn" | "ok" | "plain" | "danger";
+export type Banner = { kind: "cancelled" | "court_lost" | "pending" | "waiting" | "accepted" | "declined"; tone: Tone; text: string };
 export type Primary =
   | { kind: "join"; label: "Join" }
   | { kind: "ask"; label: "Ask to join" }
@@ -67,7 +68,21 @@ function who(d: GameDetail): string {
   return d.organizer_name?.trim() || "The organiser";
 }
 
-export function gameView(d: GameDetail): GameView {
+/**
+ * How a player stopped being in a game, from their own notices (A17 acceptance, 2 Dec). The database records a player
+ * the organiser removed exactly like a declined request (remove_player, 0072: status 'declined'), so the game alone
+ * cannot tell them apart; the notice the player received can ('player_removed' or 'join_declined', the newer one wins).
+ * Unknown (no such notice among the latest the app reads): a sentence true in both cases.
+ */
+export type OutHow = "removed" | "declined" | "unknown";
+
+export function outHow(notices: { kind: string; match_id: string | null; created_at: string }[] | undefined, matchId: string): OutHow {
+  const mine = (notices ?? []).filter((n) => n.match_id === matchId && (n.kind === "player_removed" || n.kind === "join_declined"))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return mine.length === 0 ? "unknown" : mine[0].kind === "player_removed" ? "removed" : "declined";
+}
+
+export function gameView(d: GameDetail, how: OutHow = "unknown"): GameView {
   const phase = phaseOf(d);
   const role = roleOf(d, phase);
   const org = who(d);
@@ -77,11 +92,21 @@ export function gameView(d: GameDetail): GameView {
   const isPrivate = d.status === "closed" && d.closed_reason === "organizer";
 
   const banners: Banner[] = [];
-  if (courtLost) banners.push({ kind: "court_lost", tone: "warn", text: `The court booking for this game was cancelled. Joining is paused until ${org === "The organiser" ? "the organiser" : org} decides.` });
-  if (role === "pending") banners.push({ kind: "pending", tone: "warn", text: `Request sent — ${org} will accept or decline.` });
-  if (role === "waiting") banners.push({ kind: "waiting", tone: "warn", text: `The game is full. You're on the waiting list — ${org} can still add you if a place opens.` });
-  if (role === "accepted") banners.push({ kind: "accepted", tone: "ok", text: "You're in." });
-  if (role === "declined") banners.push({ kind: "declined", tone: "plain", text: `${org} didn't accept you for this game.` });
+  const cancelled = phase === "cancelled";
+  // Device test, 5 Dec: a cancelled game still said "You're in" and showed free places. Cancellation comes first: one
+  // prominent notice, and no membership, request or capacity banner beside it (the players list stays, as history).
+  if (cancelled) banners.push({ kind: "cancelled", tone: "danger", text: role === "organiser"
+    ? "You cancelled this game. It won't take place. Your players were told."
+    : "The organiser cancelled this game. It won't take place." });
+  // The organiser reads "until you decide", not their own name (A17 acceptance, 2 Dec).
+  if (courtLost) banners.push({ kind: "court_lost", tone: "warn", text: `The court booking for this game was cancelled. Joining is paused until ${role === "organiser" ? "you decide" : `${org === "The organiser" ? "the organiser" : org} decides`}.` });
+  if (!cancelled && role === "pending") banners.push({ kind: "pending", tone: "warn", text: `Request sent. ${org} will accept or decline.` });
+  if (!cancelled && role === "waiting") banners.push({ kind: "waiting", tone: "warn", text: `The game is full. You're on the waiting list. ${org} can still add you if a place opens.` });
+  if (!cancelled && role === "accepted") banners.push({ kind: "accepted", tone: "ok", text: "You're in." });
+  if (!cancelled && role === "declined") banners.push({ kind: "declined", tone: "plain", text:
+    how === "removed" ? "The organiser removed you from this game."
+    : how === "declined" ? `${org} didn't accept you for this game.`
+    : "You're not in this game. The organiser declined your request or removed you." });   // true for both (Main, #185)
 
   let primary: Primary | null = null;
   if (role === "organiser" && courtLost) primary = { kind: "resolve_court", label: "Choose what to do" };
@@ -97,7 +122,7 @@ export function gameView(d: GameDetail): GameView {
 
   const joinConfirm: string[] = [];
   if (primary?.kind === "join" || primary?.kind === "ask") {
-    if (!d.has_court) joinConfirm.push(`No court is booked through CourtBook for this game. ${org} says they are arranging the court. ${primary.kind === "ask" ? "Ask to join" : "Join"} anyway?`);
+    if (!d.has_court) joinConfirm.push(`No court is booked through ${APP_NAME} for this game. ${org} says they are arranging the court. ${primary.kind === "ask" ? "Ask to join" : "Join"} anyway?`);
     const outside = d.my_level != null && d.level_min != null && d.level_max != null && (d.my_level < d.level_min || d.my_level > d.level_max);
     if (outside) joinConfirm.push(`This game is for levels ${d.level_min}–${d.level_max}. You're ${d.my_level}. ${primary.kind === "ask" ? "Ask to join" : "Join"} anyway?`);
   }
@@ -105,8 +130,15 @@ export function gameView(d: GameDetail): GameView {
   return {
     phase, role, statusLabel: STATUS_LABEL[phase], isPrivate, courtLost,
     courtText: d.has_court && d.court_name ? d.court_name : NO_COURT,
-    banners, primary, secondary, joinConfirm, spots: spots(d.players_needed, d.joined), showsNames: member,
+    // a cancelled game advertises no places: the count stays as history ("2 of 4 played"), never "2 spots left"
+    banners, primary, secondary, joinConfirm, spots: cancelled ? cancelledSpots(d.players_needed, d.joined) : spots(d.players_needed, d.joined), showsNames: member,
   };
+}
+
+/** A cancelled game's count: the same numbers, worded as history, with no free places. */
+export function cancelledSpots(playersNeeded: number, joined: number) {
+  const s = spots(playersNeeded, joined);
+  return { ...s, open: 0, text: "Cancelled" };
 }
 
 /** Sentence for a game the server did not return (GR-2): never says why, never confirms it exists. */

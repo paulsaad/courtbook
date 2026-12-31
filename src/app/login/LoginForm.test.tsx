@@ -21,7 +21,7 @@ const { default: LoginForm } = await import("./LoginForm");
 async function signIn() {
   render(<LoginForm />);
   fireEvent.change(screen.getByPlaceholderText("you@example.com"), { target: { value: "a@b.example" } });
-  fireEvent.click(screen.getByText("Send sign-in email"));
+  fireEvent.click(screen.getByText("Email me a sign-in code"));
   const code = await screen.findByPlaceholderText("12345678");
   fireEvent.change(code, { target: { value: "12345678" } });
   fireEvent.click(screen.getByText("Continue"));

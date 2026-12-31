@@ -25,6 +25,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Type check
         run: npx tsc --noEmit
+      - name: Lint (errors fail; warnings are reported)
+        run: npx eslint .
       - name: Tests (including the 360 px club settings check in Chrome)
         env:
           CHROME: /usr/bin/google-chrome

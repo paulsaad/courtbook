@@ -1,28 +1,29 @@
+import { formatInTimeZone } from "date-fns-tz";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
+import { REFUND_DUE_NOTE, refundLines, type MoneyRow } from "@shared/checkoutTerms";
+import { isMissingFunction } from "./safety";
+import { useSession } from "./session";
+import { fetchMyBooking, fetchMyBookingsMoney, fetchMyPayment, myKeys, type MyBooking, type MyPayment } from "./myBookings";
 
-export type BookingDetail = {
-  id: string; status: string; start_at: string; end_at: string; price_usd: number | null; fee_usd: number | null;
-  club: { name: string; slug: string; timezone: string; cancel_cutoff_hours: number; location_url: string | null; payment_mode: string | null };
-  court: { name: string; sport: string } | null;
-};
+export type BookingDetail = MyBooking;
 
-/** One of the player's own bookings (row-level security returns only their own). */
+/** The signed-in account's id, or null. Personal reads run only for a signed-in account and carry its id in their key. */
+export function useMyId(): string | null {
+  const s = useSession();
+  return s.status === "signed-in" ? s.session.user.id : null;
+}
+
+/**
+ * One of the player's OWN bookings, through `my_booking` (M1): another player's booking gives null, whatever the
+ * account's role. The id of the account that asked is part of the key, and the answer is checked against it.
+ */
 export function useBooking(id: string | undefined) {
+  const me = useMyId();
   return useQuery({
-    queryKey: ["booking", id],
-    enabled: !!id,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("bookings")
-        .select("id, status, start_at, end_at, price_usd, fee_usd, clubs(name, slug, timezone, cancel_cutoff_hours, location_url, payment_mode), courts!bookings_court_id_fkey(name, sport)")
-        .eq("id", id!)
-        .maybeSingle();
-      if (error) throw error;
-      if (!data) return null;
-      const d = data as unknown as Record<string, unknown>;
-      return { ...(d as object), club: d.clubs, court: d.courts } as unknown as BookingDetail;
-    },
+    queryKey: myKeys.booking(id ?? "", me ?? ""),
+    enabled: !!id && !!me,
+    queryFn: () => fetchMyBooking((a) => supabase.rpc("my_booking", { p_booking: a.p_booking }), me!, id!),
   });
 }
 
@@ -31,10 +32,17 @@ export type AgendaRow = {
   timezone: string; title: string | null; status: string; role: string | null;
 };
 
-export function useAgenda(enabled: boolean) {
+export const agendaKey = ["my-agenda"] as const;
+/**
+ * `live` (Home's Messages icon and the Messages inbox, review 5 Dec): who may chat in which game changes on other
+ * devices (accepted, removed, left, cancelled), so those screens read the agenda again every 60 s while shown and on
+ * every return to the app, not only on a pull.
+ */
+export function useAgenda(enabled: boolean, { live = false }: { live?: boolean } = {}) {
   return useQuery({
-    queryKey: ["my-agenda"],
+    queryKey: agendaKey,
     enabled,
+    ...(live ? { refetchInterval: 60_000, refetchOnWindowFocus: "always" as const, staleTime: 30_000 } : {}),
     queryFn: async () => {
       const { data, error } = await supabase.rpc("my_agenda");
       if (error) throw error;
@@ -73,27 +81,134 @@ export function rowStatus(r: AgendaRow, now = Date.now()): { tone: RowTone; labe
   if (!GAME_STATUSES.has(r.status)) return UNKNOWN;
   if (ended) return { tone: "past", label: "Played" };
   if (r.role === "organizer") return { tone: "confirmed", label: "You're organising" };
-  if (r.role === "accepted") return { tone: "confirmed", label: "You're in" };
-  if (r.role === "pending") return { tone: "waiting", label: "Waiting for the organiser" };
+  if (r.role === "accepted") return { tone: "confirmed", label: "Joined" };   // agreed terms (Paul, 4 Dec)
+  if (r.role === "pending") return { tone: "waiting", label: "Requested" };   // the website's word (design standards v1)
   return UNKNOWN;
 }
 
 export function splitAgenda(rows: AgendaRow[], now = Date.now()) {
   const end = (r: AgendaRow) => Date.parse(r.end_at ?? r.start_at);
-  const upcoming = rows.filter((r) => end(r) > now && r.status !== "cancelled").sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
-  const past = rows.filter((r) => !(end(r) > now && r.status !== "cancelled")).sort((a, b) => Date.parse(b.start_at) - Date.parse(a.start_at));
+  // a no-show is over even while its slot is still running (same rule as the website's /me, #235)
+  const live = (r: AgendaRow) => end(r) > now && r.status !== "cancelled" && r.status !== "no_show";
+  const upcoming = rows.filter(live).sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
+  const past = rows.filter((r) => !live(r)).sort((a, b) => Date.parse(b.start_at) - Date.parse(a.start_at));
   return { upcoming, past };
 }
 
 /** The payment behind a booking at a club that takes payment in the app (none for pay-at-the-club). */
+/** The player's own payment row for a booking. kind: 'fee_only' (Model 2: only the CourtBook fee online, M12.1) or
+ *  'court_and_fee' (Model 1 demo clubs). provider 'simulated' means no real money. */
+export type BookingPayment = MyPayment;
 export function usePayment(bookingId: string | undefined) {
+  const me = useMyId();
   return useQuery({
-    queryKey: ["payment", bookingId],
-    enabled: !!bookingId,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("payments").select("status, total_usd").eq("booking_id", bookingId!).maybeSingle();
-      if (error) throw error;
-      return data as { status: string; total_usd: number | null } | null;
+    queryKey: myKeys.payment(bookingId ?? "", me ?? ""),
+    enabled: !!bookingId && !!me,
+    // my_booking_payment (M1): only the caller's own payment; null = no payment record (paid at the club)
+    queryFn: () => fetchMyPayment((a) => supabase.rpc("my_booking_payment", { p_booking: a.p_booking }), me!, bookingId!),
+  });
+}
+
+/**
+ * Money owed back and refunded on the player's own booking (my_booking_money, 0114): one row per currency
+ * {currency, kept, owed_back, refunded}; no rows = nothing on record. Amounts in different currencies are never added
+ * and never assumed to be USD. The function missing (a database before 0114) → "unavailable" (nothing is shown); any
+ * other failure is an error, so the screen says it couldn't check — never "nothing owed".
+ */
+export type BookingMoneyRead = { kind: "unavailable" } | { kind: "ok"; rows: MoneyRow[] };
+type MoneyRpc = (args: { p_booking: string }) => PromiseLike<{ data: unknown; error: unknown }>;
+export async function fetchBookingMoney(bookingId: string, rpc: MoneyRpc = (args) => supabase.rpc("my_booking_money", { p_booking: args.p_booking })): Promise<BookingMoneyRead> {
+  const { data, error } = await rpc({ p_booking: bookingId });
+  if (error) { if (isMissingFunction(error)) return { kind: "unavailable" }; throw error; }
+  const list = (Array.isArray(data) ? data : data ? [data] : []) as Record<string, unknown>[];
+  const rows: MoneyRow[] = [];
+  for (const r of list) {
+    const currency = typeof r.currency === "string" && r.currency.trim() ? r.currency.trim() : null;
+    const kept = Number(r.kept ?? 0), owedBack = Number(r.owed_back ?? 0), refunded = Number(r.refunded ?? 0);
+    // a row without its currency, or with an amount that isn't a number, can't be shown truthfully: an error, not zero
+    if (!currency || ![kept, owedBack, refunded].every(Number.isFinite)) throw new Error("my_booking_money: unreadable row");
+    rows.push({ currency, kept, owedBack, refunded });
+  }
+  return { kind: "ok", rows };
+}
+export function useBookingMoney(bookingId: string | undefined) {
+  return useQuery({ queryKey: ["booking-money", bookingId], enabled: !!bookingId, queryFn: () => fetchBookingMoney(bookingId!) });
+}
+
+export const REFUND_CHECK_FAILED = { label: "Refunds", value: "Couldn't check", note: "We couldn't check for a refund due on this booking. Open it again to check." };
+/** The refund rows shown on a booking, whatever its status: one per currency and kind (due / refunded); "couldn't
+ *  check" when the read failed; nothing while loading or before 0114. */
+export function refundRows(read: "loading" | "failed" | "ready", r: BookingMoneyRead | undefined): { label: string; value: string; note?: string }[] {
+  if (read === "failed") return [REFUND_CHECK_FAILED];
+  if (read === "loading" || !r || r.kind === "unavailable") return [];
+  return refundLines(r.rows).map((l) => ({ label: l.label, value: l.amount, note: l.label === "Refund due to you" ? REFUND_DUE_NOTE : undefined }));
+}
+
+
+/**
+ * A court booking's own terms for its agenda line. What it says about money comes from THE BOOKING'S OWN payment record,
+ * as the booking page does (review of #234, 5 Dec), never from the club's current payment mode, which may have changed
+ * since the booking was made:
+ *  - no payment record (read successfully): the court is paid at the club ("at_club");
+ *  - a fee_only record with the booking's own fee above $0 and status "paid": the court is paid at the club and the
+ *    MatchSlot booking fee was taken online ("fee_only"). A record existing is not proof of payment: any other status
+ *    (pending, failed, expired, refund_due, refunded, or one added later) says nothing about the fee ("fee_unsettled":
+ *    the court is still paid at the club). With a $0 fee nothing was kept, so it reads as "at_club" (as on the website);
+ *  - any other record: paid in the app ("online");
+ *  - the payment records could not be read: "unknown", and the line makes no payment claim.
+ */
+export type CourtPay = "at_club" | "fee_only" | "fee_unsettled" | "online" | "unknown";
+export type CourtTerms = { price: number | null; cutoffHours: number; pay: CourtPay };
+
+export function useCourtTerms(ids: string[]) {
+  const me = useMyId();
+  const key = [...ids].sort().join(",");
+  return useQuery({
+    // under my-agenda: every agenda refresh (payment, cancel, reserve) refreshes these too
+    queryKey: myKeys.courtTerms(key, me ?? ""),
+    enabled: ids.length > 0 && !!me,
+    staleTime: 60_000,
+    queryFn: async (): Promise<Record<string, CourtTerms>> => {
+      // my_bookings_money (M1): price, fee, cutoff and payment kind of the caller's own bookings only, in one read.
+      // A failed read is an error (no line), as a failed bookings read was before.
+      const rows = await fetchMyBookingsMoney((a) => supabase.rpc("my_bookings_money", { p_ids: a.p_ids }), me!, ids);
+      const out: Record<string, CourtTerms> = {};
+      for (const r of rows) {
+        const rec = r.payment;
+        const pay: CourtPay = rec === null ? "at_club"
+          : rec.kind === "fee_only" ? (!(Number(r.fee_usd ?? 0) > 0) ? "at_club" : rec.paid ? "fee_only" : "fee_unsettled")
+          : "online";
+        const price = r.price_usd;
+        out[r.id] = { price: price != null && Number.isFinite(price) ? price : null, cutoffHours: r.cancel_cutoff_hours, pay };
+      }
+      return out;
     },
   });
+}
+
+const money = (n: number) => `$${n % 1 === 0 ? n : n.toFixed(2)}`;
+
+/**
+ * The agenda line of an upcoming court booking (same wording as the website):
+ *  - at_club: "Pay $30 at the club · free cancellation until Fri 14:00" ("Pay at the club" without a known price, never $0);
+ *  - fee_only: "Pay $30 at the club · court free to cancel until Fri 14:00 · booking fee not refunded if you cancel"
+ *    (the fee IS refunded if the club cancels, so the words name the player's own cancellation);
+ *  - fee_unsettled: "Pay $30 at the club · court free to cancel until Fri 14:00" (no claim about the fee);
+ *  - online: "Free cancellation until Fri 14:00" (the booking page has the payment record);
+ *  - unknown: "Court free to cancel until Fri 14:00", with no claim about paying or refunds.
+ */
+export function courtLine(r: Pick<AgendaRow, "start_at" | "timezone">, t: CourtTerms | undefined, now: number): string | null {
+  if (!t) return null;
+  const atClub = t.pay === "at_club" || t.pay === "fee_only" || t.pay === "fee_unsettled";
+  const pay = atClub ? (t.price != null && t.price > 0 ? `Pay ${money(t.price)} at the club` : "Pay at the club") : null;
+  const cutoff = new Date(new Date(r.start_at).getTime() - t.cutoffHours * 3600_000);
+  const until = formatInTimeZone(cutoff, r.timezone, "EEE HH:mm");
+  const open = cutoff.getTime() > now;
+  const courtOnly = t.pay === "fee_only" || t.pay === "fee_unsettled" || t.pay === "unknown";
+  const cancel = courtOnly
+    ? (open ? `court free to cancel until ${until}` : "inside the court's cancellation cutoff")
+    : (open ? `free cancellation until ${until}` : "inside the cancellation cutoff");
+  const parts = [pay, cancel, t.pay === "fee_only" ? "booking fee not refunded if you cancel" : null].filter(Boolean) as string[];
+  const line = parts.join(" · ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }

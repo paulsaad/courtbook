@@ -1,0 +1,85 @@
+name: Mobile Android release lint
+
+# 25 Dec: staging build 6 (EAS 0515e546) failed after 16 minutes in :app:lintVitalRelease, a check the free
+# checks-only run never reaches (it runs no Gradle). This runs the same release lint on a GitHub runner, for free, on
+# every change that can alter the generated Android project. No secrets, no Expo account, nothing uploaded.
+on:
+  push:
+    paths: ["mobile/app.json", "mobile/app.config.ts", "mobile/eas.json", "mobile/config/**", "mobile/locales/**", "mobile/plugins/**",
+            "mobile/assets/**", "mobile/package.json", "mobile/package-lock.json", ".github/workflows/mobile-android-lint.yml",
+            ".github/scripts/manifest-permissions.py"]
+  pull_request:
+    paths: ["mobile/app.json", "mobile/app.config.ts", "mobile/eas.json", "mobile/config/**", "mobile/locales/**", "mobile/plugins/**",
+            "mobile/assets/**", "mobile/package.json", "mobile/package-lock.json", ".github/workflows/mobile-android-lint.yml",
+            ".github/scripts/manifest-permissions.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # the two Android apps EAS builds from this tree: the staging app, and the closed-test app (staging variant,
+        # closedtest profile, as eas.json gives it)
+        include:
+          - name: staging
+            app_variant: staging
+            profile: staging
+          - name: closedtest
+            app_variant: staging
+            profile: closedtest
+          # 26 Dec (M3): the live package's own profiles, so a paid pilot or live Android build has evidence too
+          # (android-lint-evidence.sh requires the job for the app it builds)
+          - name: pilot
+            app_variant: ""
+            profile: pilot
+          - name: live
+            app_variant: ""
+            profile: preview
+    name: "lintVitalRelease (${{ matrix.name }})"
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      APP_VARIANT: ${{ matrix.app_variant }}
+      EAS_BUILD_PROFILE: ${{ matrix.profile }}
+      CI: "1"
+      # as in EAS development and the e2e job: no source-map upload (no Sentry token here, none needed)
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci --no-audit --no-fund
+      - name: Generate the Android project (as EAS prebuild does)
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Generated Arabic resources (for the log)
+        run: |
+          for f in android/app/src/main/res/values-b+ar/strings.xml; do [ -f "$f" ] && { echo "== $f"; cat "$f"; echo; }; done; true
+      - name: Release lint, the task that failed build 6
+        working-directory: mobile/android
+        run: ./gradlew :app:lintVitalRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      # M3 (26 Dec): the merged release manifest must not ask for a permission the app blocks (app.json
+      # android.blockedPermissions) or the advertising ID. Read from the manifest Gradle merges for the release build
+      # (every library's permissions included), before any paid build. The full permission list is printed as evidence.
+      - name: Merged release manifest has no blocked permission and no advertising ID
+        working-directory: mobile/android
+        run: |
+          ./gradlew :app:processReleaseMainManifest -PreactNativeArchitectures=x86_64 --no-daemon -q
+          m=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml | grep -E 'merged_manifest' | head -1)
+          [ -n "$m" ] || { echo "::error::merged release manifest not found"; exit 1; }
+          python3 -I ../../.github/scripts/manifest-permissions.py "$m" ../app.json

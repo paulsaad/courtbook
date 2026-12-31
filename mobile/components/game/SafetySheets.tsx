@@ -1,16 +1,17 @@
+import { tr } from "../../lib/i18n";
 import { useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { TextInput } from "../TextInput";
+import { useWindowInsets } from "../../lib/insets";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
 import { Button } from "../Button";
 import { ChoiceRow } from "./GameFields";
-import {
-  COMMUNITY_RULES, COMMUNITY_RULES_TITLE, FEEDBACK_MAX, FEEDBACK_TEXT, FEEDBACK_THANKS, type FeedbackKind, REPORT_BLOCK_OFFER, REPORT_DANGER, REPORT_NOTE_MAX, REPORT_REASONS, REPORT_THANKS, type ReportReason,
-} from "../../lib/safety";
+import { COMMUNITY_RULES, COMMUNITY_RULES_TITLE, FEEDBACK_MAX, FEEDBACK_TEXT, FEEDBACK_THANKS, type FeedbackKind, REPORT_BLOCK_OFFER, REPORT_DANGER, REPORT_NOTE_MAX, REPORT_REASONS, REPORT_THANKS, type ReportReason, type ReportChoice } from "../../lib/safety";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 
-export const BLOCK_EXPLAINED = "You won't see their messages or games, and they can't join yours. They aren't told. You can unblock them in Profile.";
+// "already in together": blocking changes no game you share now; an organiser can still remove the player (A17, 2 Dec)
+export const BLOCK_EXPLAINED = "You won't see their messages or games, and they can't join yours. Games you're already in together don't change. They aren't told. You can unblock them in Profile.";
 
 /** The one confirmation before blocking, wherever the block starts (chat, a report, Help & Feedback). */
 export function confirmBlock(name: string | null, onBlock: () => void) {
@@ -21,17 +22,22 @@ export function confirmBlock(name: string | null, onBlock: () => void) {
 }
 
 function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();   // a Modal: its own window, over the bars
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+      {/* A17, 28 Nov: the keyboard covered the sheet. A modal is its own window and the app draws edge to edge, so
+          Android does not resize it for the keyboard: the sheet is lifted by padding instead (as KeyboardAware does for
+          screens), and its scrolling body keeps the text field and the send button reachable above the keyboard. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" testID="sheet-keyboard">
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel={tr("Close")} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]}>
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{title}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="none">{children}</ScrollView>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -41,11 +47,13 @@ function Sheet({ visible, title, onClose, children }: { visible: boolean; title:
  * the emergency line for "Threat or danger", and — for a message or a player — the offer to block.
  * No response time is promised.
  */
-export function ReportSheet({ visible, what, onSend, onBlock, onClose }: {
-  visible: boolean; what: string; onSend: (reason: ReportReason, note: string) => Promise<string | null>;
+export function ReportSheet({ visible, what, onSend, onBlock, onClose, reasons = REPORT_REASONS }: {
+  visible: boolean; what: string; onSend: (reason: ReportChoice, note: string) => Promise<string | null>;
+  /** B3: a player report also offers "Inappropriate profile photo" (PLAYER_REPORT_REASONS) */
+  reasons?: { key: ReportChoice; label: string }[];
   onBlock?: () => void; onClose: () => void;
 }) {
-  const [reason, setReason] = useState<ReportReason | null>(null);
+  const [reason, setReason] = useState<ReportChoice | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -69,11 +77,11 @@ export function ReportSheet({ visible, what, onSend, onBlock, onClose }: {
         </>
       ) : (
         <>
-          {REPORT_REASONS.map((r) => <ChoiceRow key={r.key} title={r.label} selected={reason === r.key} onPress={() => setReason(r.key)} testID={`reason-${r.key}`} />)}
+          {reasons.map((r) => <ChoiceRow key={r.key} title={r.label} selected={reason === r.key} onPress={() => setReason(r.key)} testID={`reason-${r.key}`} />)}
           <TextInput
-            value={note} onChangeText={(t) => setNote(t.slice(0, REPORT_NOTE_MAX))} placeholder="Anything else we should know (optional)"
+            value={note} onChangeText={(t) => setNote(t.slice(0, REPORT_NOTE_MAX))} placeholder={tr("Anything else we should know (optional)")}
             placeholderTextColor={color.booked} multiline maxLength={REPORT_NOTE_MAX} maxFontSizeMultiplier={MAX_FONT_SCALE}
-            style={styles.note} accessibilityLabel="Note for the report"
+            style={styles.note} accessibilityLabel={tr("Note for the report")}
           />
           {problem ? <Text style={{ color: color.danger }} accessibilityRole="alert">{problem}</Text> : null}
           <Button label="Send report" busy={busy} disabled={!reason} onPress={() => void send()} testID="report-send" />
@@ -112,7 +120,7 @@ const styles = StyleSheet.create({
     fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink,
   },
   rule: { flexDirection: "row", gap: space.md, alignItems: "flex-start" },
-  ruleNumber: { fontFamily: font.score, fontSize: 22, lineHeight: 24, color: color.red, minWidth: 18 },
+  ruleNumber: { fontFamily: font.score, fontSize: 22, lineHeight: 24, color: color.cedarDeep, minWidth: 18 },
 });
 
 /** Help & Feedback: an app problem or a suggestion, one text box, private to the CourtBook team. */

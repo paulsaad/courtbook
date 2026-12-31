@@ -1,0 +1,343 @@
+name: Database checks
+# Local, throwaway PostgreSQL on the runner only: this workflow never connects to staging or production, reads no
+# database secret and deploys nothing.
+#   stage-compat         every Supabase call in this commit's website (src/), against databases built from this
+#                        commit's migrations: at the newest migration it must have nothing missing or refused, and no
+#                        call may be unaccounted for (resolve.py, with its planted-failure controls). Then, for
+#                        information, what the website would miss at the stage staging and live are at
+#                        (.github/tests/website-stage-compat/deployed-stages.txt): those migrations must be applied
+#                        before this website is deployed there.
+#   database-regression  the suites listed in supabase/tests/ci-suites.txt.
+# Limits: RLS is checked for a permissive policy's presence, not for whether its condition admits the caller's rows; the
+# regression suites are what test that.
+on:
+  pull_request:
+    paths: ["src/**", "supabase/**", ".github/tests/website-stage-compat/**", ".github/workflows/database-checks.yml"]
+  push:
+    branches: [int/pilot-26nov-staging]
+    paths: ["src/**", "supabase/**", ".github/tests/website-stage-compat/**", ".github/workflows/database-checks.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: database-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  stage-compat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Start the runner's local PostgreSQL
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: This website at its own newest migration (gate)
+        run: |
+          latest=$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | cut -c1-4)
+          staging=$(sed -n 's/^staging=//p' .github/tests/website-stage-compat/deployed-stages.txt)
+          REPO_ROOT=$PWD bash .github/tests/website-stage-compat/run.sh "HEAD:$latest:$staging"
+      - name: What this website needs before it is deployed (information, not a gate)
+        run: |
+          latest=$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | cut -c1-4)
+          for env in staging live; do
+            s=$(sed -n "s/^$env=//p" .github/tests/website-stage-compat/deployed-stages.txt)
+            echo "== $env is at $s"
+            REPO_ROOT=$PWD bash .github/tests/website-stage-compat/run.sh "HEAD:$s:$latest" \
+              && echo "$env: this website works at $s" || echo "$env: apply the migrations above $s before deploying this website there"
+          done
+  database-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the runner's local PostgreSQL
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: Let the postgres OS user read the checkout (the race suites run node as postgres; /home/runner is 750)
+        run: |
+          d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+          sudo -u postgres test -r "$GITHUB_WORKSPACE/supabase/tests/races/booking_races.mjs"
+      - name: The pg driver for the race suites (outside the repository)
+        run: mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null
+      - name: Suites in supabase/tests/ci-suites.txt
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          fail=0
+          while read -r s; do
+            case "$s" in ""|\#*) continue;; esac
+            [ -f "supabase/tests/$s" ] || { echo "::error::listed suite supabase/tests/$s does not exist"; fail=1; continue; }
+            echo "::group::$s"
+            if bash "supabase/tests/$s"; then echo "::endgroup::"; echo "PASS $s"; else echo "::endgroup::"; echo "::error::FAIL $s"; fail=1; fi
+          done < supabase/tests/ci-suites.txt
+          exit $fail
+  backup-dump-rehearsal:
+    # Staging backup #38 (18 Dec): the CLI 3.2.0 dump scripts (verbatim fixtures) on stages 0158-0161 built like staging;
+    # without --keep-comments the restored function code differs from 0159 on (reproduced), with it every check is equal.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the runner's local PostgreSQL
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: Let the postgres OS user read the checkout
+        run: d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+      - name: Stage s9 build (club090)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: S9=1 bash supabase/tests/club090/build.sh club090 > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+      - name: Coaching suite K1-K35 at 0161 (registration, approval, search, clients, lessons, overlaps, payments, attendance, chat, access), with 3 controls
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/coaching/coaching.sh
+          for c in noexcl nocap leaky; do
+            if CONTROL=$c bash supabase/tests/coaching/coaching.sh > /tmp/control-$c.log 2>&1; then echo "::error::control $c did not make the suite fail"; exit 1; fi
+            { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
+            echo "control $c: fails as it must"
+          done
+      - name: Reviewer and demo club demo-093 at 0161 (setup, weekly refresh, verify, isolation, removal; staging step rehearsed with a stand-in Auth API)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/demo093/demo093.sh
+          # 22 Dec: the same at s14 (0162-0165, CR-3), as staging will be after the s14 release
+          DEMO_STAGE=s14 bash supabase/tests/demo093/demo093.sh
+          sudo -u postgres psql -XAqc "alter user postgres password 'ci-local'"
+          PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-demo-093.sh
+      - name: 0162 coach-independence guard (no self-made independent coach; club-coach profile and edits unchanged; apply-and-approve path; control with the old guard)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash supabase/tests/coach_guard/coach_guard.sh
+      - name: Closed-test environment ct-094 at the latest stage (0162) (six test clubs, coaches, games; refresh skips testers' slots; isolation; removal; staging step rehearsed with a stand-in Auth API)
+        run: PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-ct-094.sh
+      - name: ct-094 refresh preserves what testers create (footprint across refreshes at T, T+7, T+14 and a killed run; races with booking, cancelling, desk, games, a second refresh)
+        run: PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=ci-local bash .github/tests/staging-ct-094-preserve.sh
+      # M13 (26 Dec): the club layer's booking-safety suites had run only locally (the evidence the campaign's booking
+      # investigations rely on). Run them on every change, at s9 (club090 as built) and at s14 (0154-0165 on top, as
+      # staging is): cancellation and refund adversarial X1-X7, the 12 Dec decisions (E3 cancellation after check-in),
+      # the desk, late arrival / no-show, money examples and the club reads. About a minute in all.
+      - name: Club booking safety at s9 and at s14 (cancellation, refunds, check-in, no-show, desk, money, reads)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          # the race checks (X5, X6b) drive two sessions with lib/lockstep.mjs, which needs the pg driver (as in database-regression)
+          [ -d /tmp/pgdeps/node_modules/pg ] || (mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          P="sudo -u postgres psql -X -q"
+          $P -d postgres -c "drop database if exists club090s14 with (force)" -c "create database club090s14 template club090"
+          for f in supabase/migrations/015[4-9]_*.sql supabase/migrations/016[0-9]_*.sql supabase/migrations/017[0-9]_*.sql; do
+            $P -d club090s14 -v ON_ERROR_STOP=1 -1 -f "$f" > /dev/null || { echo "::error::$f did not apply on club090s14"; exit 1; }
+          done
+          for src in club090 club090s14; do
+            for s in aux_cancel_adversarial decisions desk late_arrival money_examples test; do
+              SRC=$src bash supabase/tests/club090/$s.sh > /tmp/c-$src-$s.log 2>&1 || { tail -30 /tmp/c-$src-$s.log; echo "::error::$s failed on $src"; exit 1; }
+              echo "$src $s: $(tail -1 /tmp/c-$src-$s.log)"
+            done
+          done
+      - name: Draft 0163 retention rules (after 0162) (NULL = not enforced; 365-day run purges only old, unreported, decided items; clients locked out)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash supabase/tests/retention/retention.sh
+      - name: Staging exposure audit (what a new player sees of real people; flags a real organiser and a real coach by id prefix only; read only)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash supabase/tests/staging/exposure_audit.sh
+      - name: Push switch at 0161 (on refused while the tick would skip in silence; status prints no secret)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash .github/tests/push-switch.test.sh
+      - name: CLI dump rehearsal at 0158, 0159, 0160, 0161 (default mode reproduces #38; --keep-comments restores equal)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash supabase/tests/ops/cli_dump_rehearsal.sh 2>/tmp/dump-warnings.log
+  stage-s14:
+    # Development stage s14 (0163 lesson requests + CR-3, 0164 admin phone access, 0165 hardening) on club090 at s9 with
+    # 0154..0165, local only. Each control must make its suite fail with a recorded mutation.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the runner's local PostgreSQL
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: Let the postgres OS user read the checkout
+        run: d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+      - name: Stage s9 build (club090)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: S9=1 bash supabase/tests/club090/build.sh club090 > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+      - name: Lesson requests R1-R30 (races, CR-3, lock order), with controls tokenfirst and noplayerexcl
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/coaching/lesson_requests.sh
+          for c in tokenfirst noplayerexcl; do
+            if CONTROL=$c bash supabase/tests/coaching/lesson_requests.sh > /tmp/control-$c.log 2>&1; then echo "::error::control $c did not make the suite fail"; exit 1; fi
+            { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
+            echo "control $c: fails as it must"
+          done
+      - name: Deleted-message privacy at s15 (0166-0168; C1-C6, K, D0-D4, E0-E9), control no0168, and each file's undo
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          bash supabase/tests/chat101/chat_deleted_author.sh
+          bash supabase/tests/chat101/chat_deleted_direct.sh
+          bash supabase/tests/chat101/chat_deleted_closure.sh
+          # without 0168 at the start: the notice names the author (E7 inverted), then 0168's one-time update clears it (E9)
+          CONTROL=no0168 bash supabase/tests/chat101/chat_deleted_closure.sh
+          bash supabase/tests/chat101/rollback_s15.sh
+      - name: Account deletion with lessons at s16 (0170; D0-D13, R races), control no0170, and each file's undo
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules, REQUIRE_RACE: "1" }
+        run: |
+          [ -d /tmp/pgdeps/node_modules/pg ] || (mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          bash supabase/tests/coaching/closing_cleanup.sh
+          # without 0170: participant and coach deletions with upcoming lessons are refused (the defect, inverted inside the suite)
+          CONTROL=no0170 bash supabase/tests/coaching/closing_cleanup.sh
+          bash supabase/tests/coaching/rollback_s16.sh
+      - name: D-M7 at s17 (0172-0174; T0-T13, races incl. participant add, controls no0175 and nolock), lesson place 0172, and each file's undo
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          [ -d /tmp/pgdeps/node_modules/pg ] || (mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null)
+          bash supabase/tests/coaching/lesson_place_lifecycle.sh
+          # the controls are inverted inside the suite (each asserts the gap it shows), so they must pass
+          CONTROL=no0175 bash supabase/tests/coaching/lesson_place_lifecycle.sh
+          CONTROL=nolock bash supabase/tests/coaching/lesson_place_lifecycle.sh
+          bash supabase/tests/coaching/lesson_place101.sh
+          bash supabase/tests/coaching/rollback_s17.sh
+      - name: Stage s18 (0175 deleted accounts read nothing, 0176) - undo, staging checks with controls, every state and Realtime emulation, clean-up of the staging check
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/closedreads/rollback_s18.sh
+          bash supabase/tests/closedreads/build_base.sh
+          bash supabase/tests/closedreads/closed_reads.sh
+          # the control must FAIL: without 0175 a blocked account reads
+          if CONTROL=nodraft bash supabase/tests/closedreads/closed_reads.sh > /tmp/nodraft.log 2>&1; then echo "::error::closed_reads passed without 0175"; exit 1; fi
+          tail -1 /tmp/nodraft.log
+          bash supabase/tests/closedreads/staging_check_cleanup.sh
+      - name: Stage s19 (0177 what each sport allows, 0178) - staging checks with controls, undo, and every rule with the races and the control without it
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: |
+          bash supabase/tests/activities/rollback_s19.sh
+          bash supabase/tests/activities/capabilities.sh
+          bash supabase/tests/activities/lanes.sh
+          # without 0177: no capability columns, and games work as today
+          CONTROL=nodraft bash supabase/tests/activities/capabilities.sh
+      - name: Admin access to players' phone numbers A1-A13 (0164, incl. bypass checks), with controls nolog, nocase, policy and selfstaff
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/admin/admin_phone.sh
+          for c in nolog nocase policy selfstaff; do
+            if CONTROL=$c bash supabase/tests/admin/admin_phone.sh > /tmp/control-$c.log 2>&1; then echo "::error::control $c did not make the suite fail"; exit 1; fi
+            { grep -q "^MUTATION APPLIED" /tmp/control-$c.log && grep -q "^FAIL" /tmp/control-$c.log; } || { echo "::error::control $c: no mutation recorded"; tail -5 /tmp/control-$c.log; exit 1; }
+            echo "control $c: fails as it must"
+          done
+  browser-journeys:
+    # The staff calendar and a new player's first booking in Chrome against this commit's website, built for the runner's own scratch database behind
+    # PostgREST (supabase/tests/web_e2e/run.sh). Never reaches staging or live: the website is built with the
+    # local API's URL and keys only. WITH_CONTROL=1: each journey must also FAIL once the function it books through is taken
+    # away in the scratch database.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45   # 16 Dec night: + the club_report journey and its control (the run ended at ~30 min)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Start the runner's local PostgreSQL
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: Browser driver for the system Chrome (outside the repository)
+        run: |
+          mkdir -p /tmp/pwdeps && cd /tmp/pwdeps && npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1 axe-core@4 >/dev/null   # axe-core: the WS11 accessibility journey
+          /usr/bin/google-chrome --version
+      - name: Scratch database (supabase/tests/run.sh)
+        env: { PSQL: "sudo -u postgres psql" }
+        # A release branch that carries database drafts (supabase/drafts, e.g. 0.9.0's 0140-0143) is checked at the stage
+        # its website needs: the drafts are applied after the migrations. Branches without drafts (int) are unchanged.
+        run: |
+          # Review of #435 round 2 (WS5): in the REVIEWED stage order (the last stage of stage_plan.txt: 0150 before 0145,
+          # 0144 last), never in number order; every draft must be in that stage (a draft left out fails here)
+          EXTRA_MIGRATIONS=""
+          if ls supabase/drafts/*.sql >/dev/null 2>&1; then
+            PLAN=supabase/tests/club090/stage_plan.txt
+            [ -f "$PLAN" ] || { echo "drafts without a stage plan"; exit 1; }
+            EXTRA_MIGRATIONS="$(grep -v '^#' "$PLAN" | tail -1 | cut -d' ' -f2-)"
+            for f in supabase/drafts/*.sql; do case " $EXTRA_MIGRATIONS " in *" $f "*) ;; *) echo "draft not in the final stage: $f"; exit 1;; esac; done
+          fi
+          [ -n "$EXTRA_MIGRATIONS" ] && echo "drafts applied for the journeys (final stage, reviewed order): $EXTRA_MIGRATIONS"
+          # WS2 (14 Dec): with the drafts, the schema under test must be the reviewed one (the manifest's fingerprint);
+          # the suite stops before any check otherwise, and the log names the schema it qualified
+          EXPECT_FINGERPRINT=""
+          # numbered (after the promotion, 0136_club_roles.sql in the folder): the same reviewed schema is required
+          if [ -n "$EXTRA_MIGRATIONS" ] || [ -e supabase/migrations/0136_club_roles.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-090.json'))['schema']['local_build'])")
+          fi
+          # stage s9 (0150-0153, 16 Dec): the reviewed schema after them is in their own manifest
+          if [ -e supabase/migrations/0153_s9_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0150.json'))['schema']['after_local_build'])")
+          fi
+          # stage s10 (0154-0155, 17 Dec): the reviewed schema after them is in their own manifest
+          if [ -e supabase/migrations/0155_s10_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0154.json'))['schema']['after_local_build'])")
+          fi
+          # stage s11 (0156-0158, 17-18 Dec): the reviewed schema after them is in their own manifest
+          if [ -e supabase/migrations/0158_s11_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0156.json'))['schema']['after_local_build'])")
+          fi
+          # stage s12 (0159-0161 coaching, 18 Dec; release candidate): its own manifest
+          if [ -e supabase/migrations/0161_s12_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0159.json'))['schema']['after_local_build'])")
+          fi
+          # stage s13 (0162 coach-independence guard, 19 Dec): its own manifest
+          if [ -e supabase/migrations/0162_s13_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0162.json'))['schema']['after_local_build'])")
+          fi
+          # stage s14 (0163 lesson requests + CR-3, 0164 admin phone access, 0165 hardening; 21 Dec, development): its own manifest
+          if [ -e supabase/migrations/0165_s14_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0163.json'))['schema']['after_local_build'])")
+          fi
+          # stage s15 (0166-0168 deleted-message privacy, 0169 hardening; 26 Dec, development): its own manifest
+          if [ -e supabase/migrations/0169_s15_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0166.json'))['schema']['after_local_build'])")
+          fi
+          # stage s16 (0170 closing clean-up writes, 0171 hardening; 26 Dec, development): its own manifest
+          if [ -e supabase/migrations/0171_s16_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0170.json'))['schema']['after_local_build'])")
+          fi
+          # stage s17 (0172-0173 D-M7 lesson place, 0174 hardening; 26 Dec, development): its own manifest
+          if [ -e supabase/migrations/0174_s17_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0172.json'))['schema']['after_local_build'])")
+          fi
+          # stage s18 (0175 deleted accounts read nothing, 0176 hardening; 28 Dec, prepared): its own manifest
+          if [ -e supabase/migrations/0176_s18_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0175.json'))['schema']['after_local_build'])")
+          fi
+          # stage s19 (0177 what each sport allows, 0178 hardening; 29 Dec, prepared): its own manifest
+          if [ -e supabase/migrations/0178_s19_internal_helper_grants.sql ]; then
+            EXPECT_FINGERPRINT=$(python3 -c "import json; print(json.load(open('docs/club/090/backend-manifest-0177.json'))['schema']['after_local_build'])")
+          fi
+          EXPECT_FINGERPRINT="$EXPECT_FINGERPRINT" EXTRA_MIGRATIONS="$EXTRA_MIGRATIONS" bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; echo "--- the checks that failed, by name:"; grep -nE "^ *(FAIL|not ok)|MIGRATION FAILED" /tmp/run.log; exit 1; }
+          grep '^core stage:' /tmp/run.log
+      - name: Browser journeys in Chrome (staff calendar, player first booking), with their controls
+        env: { PSQL: "sudo -u postgres psql", PW_MODULE: /tmp/pwdeps/node_modules, WITH_CONTROL: "1", E2E_SHOT: /tmp/e2e-failure.png }
+        run: bash supabase/tests/web_e2e/run.sh
+      - name: Stage s18 gate through the real PostgREST (0175; allowlist, HEAD, GET RPC, near names, keep/close), and the control without it
+        env: { PSQL: "sudo -u postgres psql" }
+        run: |
+          bash supabase/tests/closedreads/gate_postgrest.sh
+          CONTROL=nodraft bash supabase/tests/closedreads/gate_postgrest.sh
+          # switched on and off under live requests: failed, cut off, repeated and wrong undo (28 Dec)
+          bash supabase/tests/closedreads/activation.sh
+          # no table read loses its index to the restrictive rule (29 Dec: own notices did), with the control
+          bash supabase/tests/closedreads/plan_parity.sh
+          # the staging check itself, whole, in both modes (29 Dec: on staging it stopped half way)
+          bash supabase/tests/closedreads/staging_check_full.sh
+      - name: Let the postgres OS user read the checkout (push_api.sh runs node as postgres; /home/runner is 750)
+        run: |
+          d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+          sudo -u postgres test -r "$GITHUB_WORKSPACE/supabase/tests/api/register.mjs"
+      - name: The pg driver for push_api.mjs (outside the repository; as the database job installs it)
+        run: mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null
+      - name: 0124 answer shapes through PostgREST (register, forget, preferences, mark, push_sender's reach)
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: bash supabase/tests/api/push_api.sh
+      - name: Delete now while the 24-hour request runs, through the website's Apple routes, the gate live (0175)
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules, SCRIPT: pending_deletion.mjs }
+        run: bash supabase/tests/api/journey.sh
+      - name: Push delivery per category through PostgREST and the website sender (WS4, stand-in Expo)
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: bash supabase/tests/api/push_delivery.sh
+      - name: Push sender at volume (300 accounts, 2,000 notices) with a failing stand-in Expo (WS4, 19 Dec)
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: bash supabase/tests/api/push_volume.sh
+      - name: Screenshot of the step that stopped (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: browser-journey-failure, path: /tmp/e2e-failure.png, if-no-files-found: ignore }

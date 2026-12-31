@@ -14,7 +14,7 @@ import Constants from "expo-constants";
  *
  * The host segment (`auth-callback`) is deliberate. Supabase's own guidance is
  * `[SCHEME]://[HOSTNAME]`, and a redirect carrying only a scheme has been a
- * source of breakage in their auth service, so the bare `courtbook://` form is
+ * source of breakage in their auth service, so the bare `matchslot://` form is
  * avoided.
  */
 

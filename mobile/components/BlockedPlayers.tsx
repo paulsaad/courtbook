@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Alert, StyleSheet, Text, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "./Button";
 import { afterBlockChange, unblockPlayer, useBlockedPlayers } from "../lib/safety";
-import { color, radius, space, text, MAX_FONT_SCALE } from "../lib/theme";
+import { color, radius, space, text, MAX_FONT_SCALE, elevation } from "../lib/theme";
+import { AlertText, PlainText as Text } from "./Text";
 
 /**
  * Profile → Blocked players (M3-S; UX §4.6 "Block": "You can unblock them in Profile"). Only the
@@ -29,7 +30,8 @@ export function BlockedPlayers() {
   return (
     <View style={styles.card} testID="blocked-players">
       {q.isLoading ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Loading…</Text>
-        : q.isError ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Couldn't load the list. Pull down to try again later.</Text>
+        // only a first load that failed: a failed refresh keeps the list (and its Unblock buttons) on screen
+        : q.isError && !q.data ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Couldn't load the list. Pull down to try again later.</Text>
         : (q.data ?? []).length === 0 ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>You haven't blocked anyone.</Text>
         : (q.data ?? []).map((b) => (
           <View key={b.profile_id} style={styles.row}>
@@ -37,13 +39,13 @@ export function BlockedPlayers() {
             <Button label="Unblock" variant="secondary" busy={busy === b.profile_id} onPress={() => unblock(b.profile_id, b.name)} testID={`unblock-${b.profile_id}`} />
           </View>
         ))}
-      {problem ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
+      {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{problem}</AlertText> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
+  card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md, ...elevation.card },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
   name: { ...text.label, color: color.ink, flex: 1 },
   muted: { ...text.caption, color: color.muted },

@@ -1,0 +1,53 @@
+name: Launch site check (read only)
+# The production website from outside: reads pages and refused requests, creates nothing. Only the two addresses below.
+#   locked    an outsider is refused everywhere (evening before the launch, and again before the first database group). No secret
+#   inside    the new website behind the lock, at its commit (B10). Environment live-db: Paul approves
+#   open      the launched website, for everybody (B19). No secret
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { description: "locked | inside | open", type: choice, options: [locked, inside, open], default: locked }
+      web: { description: "The website", type: choice, options: ["https://courtbook-three.vercel.app", "https://matchslot.app"], default: "https://courtbook-three.vercel.app" }
+      commit: { description: "inside, open: the full commit it must serve", type: string, default: "" }
+permissions:
+  contents: read
+jobs:
+  outside:
+    if: inputs.mode != 'inside'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env: { WEB: "${{ inputs.web }}", COMMIT: "${{ inputs.commit }}", MODE: "${{ inputs.mode }}" }
+        run: |
+          if [ "$MODE" = locked ]; then LOCKED=1 node .github/scripts/launch-site-check.mjs; exit; fi
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be the full 40 characters"; exit 1; }
+          PUBLIC=$([ "$WEB" = https://matchslot.app ] && echo 1 || echo 0) node .github/scripts/launch-site-check.mjs
+  live-guard:
+    if: inputs.mode == 'inside'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, sparse-checkout: .github/scripts }
+      - name: LIVE_DB_URL is not a repository secret
+        env:
+          REF: ${{ github.ref }}
+          REPO_LIVE_DB_URL: ${{ secrets.LIVE_DB_URL != '' }}
+        run: bash .github/scripts/secret-guard.sh live-placement
+  inside:
+    if: inputs.mode == 'inside'
+    needs: live-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: live-db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env: { WEB: "${{ inputs.web }}", COMMIT: "${{ inputs.commit }}", PUBLIC: "0", BYPASS: "${{ secrets.VERCEL_BYPASS_LIVE }}" }
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ && -n "$BYPASS" ]] || { echo "::error::commit (40 characters) or VERCEL_BYPASS_LIVE is missing"; exit 1; }
+          node .github/scripts/launch-site-check.mjs
