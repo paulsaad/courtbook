@@ -64,6 +64,8 @@ jobs:
           COMPARE_ONLY=1 bash $R "$U" /tmp/broken >/tmp/o 2>&1 || true; grep -q "differs from the backup" /tmp/o && echo "ok   compare: a difference is noticed" || { echo "FAIL difference"; bad=1; }
           (cd /tmp/stack && supabase db reset >/dev/null 2>&1); sleep 5
           no "$U" /tmp/broken "a copy that differs from its backup" "differs from the backup"
+          export REQUIRE_TLS=1; no "${U/:postgres@/:wrong@}" /tmp/backup "a wrong password, named as such" "the password in the address is wrong"
+          no "$U" /tmp/backup "an unencrypted connection" "the connection is not encrypted"; unset REQUIRE_TLS
           exit $bad
   hosted:
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'hosted'

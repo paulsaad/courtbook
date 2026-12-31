@@ -9,7 +9,17 @@ stop() { echo "::error::$1"; exit 1; }
 case "$url" in *lgujfbwunokobjxlvpuf*|*pwznauyioqykdwodwpvx*) stop "the target is production or staging. Nothing done." ;; esac
 for f in roles.sql schema.sql data.sql security.sql counts.txt; do [ -s "$dir/$f" ] || stop "$f is missing from the backup. Nothing done."; done
 q() { psql "$url" -X -q -At -v ON_ERROR_STOP=1 -c "$1"; }
-if [ "${REQUIRE_TLS:-}" = 1 ]; then psql "$url" -X -c '\conninfo' 2>&1 | grep -qiE 'SSL connection \(protocol: |SSL Connection *\| *true' || stop "the connection is not encrypted and verified. Nothing done."; fi
+if [ "${REQUIRE_TLS:-}" = 1 ]; then
+  # 31 Dec: a refused sign-in was reported as "not encrypted". The cause is named now, never the server's own text (it could quote the address).
+  if ! c=$(psql "$url" -X -c '\conninfo' 2>&1); then case "$c" in
+    *"password authentication failed"*|*"SASL"*|*"Wrong password"*) why="the password in the address is wrong" ;;
+    *"enant or user not found"*|*"tenant/user"*) why="this pooler does not know the project: the aws-0 or aws-1 part of the address is wrong, or the project is not ready" ;;
+    *"certificate"*) why="the server's certificate could not be verified" ;;
+    *"ircuit breaker"*|*"oo many"*) why="the pooler refuses for now after too many failed attempts: wait some minutes" ;;
+    *"could not translate"*|*"timeout"*|*"timed out"*|*"refused"*|*"nreachable"*) why="the server could not be reached" ;;
+    *) why="cause not recognised" ;; esac; stop "no connection to the target: $why. Nothing done."; fi
+  grep -qiE 'SSL connection \(protocol: |SSL Connection *\| *true' <<<"$c" || stop "the connection is not encrypted. Nothing done."
+fi
 if [ "${COMPARE_ONLY:-}" != 1 ]; then
 have=$(q "select (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v')) + (select count(*) from auth.users) + (select count(*) from storage.objects)") || stop "the target did not answer. Nothing done."
 [ "$have" = 0 ] || stop "the target is not empty ($have tables, accounts or files). Nothing done."
