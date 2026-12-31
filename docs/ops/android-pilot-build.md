@@ -1,5 +1,9 @@
 # Android pilot builds: process and exact prerequisites (draft, 26 Nov; updated 29 Nov for 0.5.0 and G1/G2)
 
+**Changed 31 Dec: the 1.0.0 production app goes to Play's INTERNAL testing only.** Where this page of November says "closed testing" for the
+pilot app, that no longer holds: the closed-testing track keeps the closed-test build (staging) and its testers, and an upload there would move
+them onto production.
+
 Nothing here builds, uploads or distributes anything. Every build run and every Play upload needs Paul's go.
 
 ## Two builds, in this order
