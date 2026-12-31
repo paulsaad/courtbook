@@ -20,7 +20,10 @@ ends. It holds the three existing accounts' data, so the project is deleted afte
 
 The job refuses production, staging, a target that holds anything, and a file that isn't the one named; the restore is one transaction,
 so a failure leaves the target empty. Self-test on Supabase's own stack in every change of these files, from the finished database and from production's exact 0077.
-Supabase's own "Restore to a new project" needs the paid plan and physical backups, and it leaves out photo files, sign-in settings and API keys.
+**If step 5's own daily backup doesn't appear in time:** Supabase's "Restore to new project" (LIVE project → Database → Backups) copies one of production's daily
+backups into a new project and leaves production untouched; `compare` then runs against that copy. It is available now (paid plan, physical backups). It shows its cost first, leaves out
+photo files, sign-in settings and API keys, and such a copy can't be copied again. Only before launch: from group H on the database holds scheduled jobs, and they
+start by themselves in the copy, with production's Vault secrets.
 
 What a restore does not bring back: club photo files (Storage bucket `club-media`; workflow **Club photos backup** keeps those. Players' profile photos are inside the database and do come back), Auth settings (providers, SMTP, redirect addresses), API keys,
 Vault secrets, and the database settings of the project. A real recovery needs those entered again: the settings checklist in

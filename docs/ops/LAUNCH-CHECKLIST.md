@@ -57,13 +57,18 @@ deployment. (The GitHub workflow `deletion-retry` is staging's.) Check after an 
 
 ## 4. Domain (step 9)
 matchslot.app and www are on the Vercel project `matchslot-legal` today.
-1. `matchslot-legal` → Settings → Domains: remove matchslot.app and www.matchslot.app.
-2. `courtbook` → Settings → Domains: add both; www redirects to matchslot.app. Both projects are in the same team, so no DNS record is expected to change. If Vercel asks for one, stop and report.
-3. SITE_URL, CANONICAL_ORIGIN, OLD_HOSTS; redeploy the same commit; Site URL in Supabase.
-4. Deployment Protection: scope back to Standard Protection (All Deployments would put Vercel's login in front of matchslot.app). Supabase: new sign-ups on.
-5. Workflow **Launch site check**, mode `open`, matchslot.app.
-Back: the same two clicks the other way. `matchslot-legal` is kept, untouched, for at least a month.
-The domain is unreachable or shows an error for a minute or two between 1 and 2.
+Never remove the domain first: that leaves it without a website. Vercel moves it in one step inside a team (its guide "Transferring domains
+between projects"), so the legal pages stay reachable throughout. E-mail and DNS are not part of it: no record is added, changed or deleted.
+1. `courtbook` → Environment Variables → SITE_URL. Then Deployments → the one marked **Production** (B10's, not a newer `[no-deploy]` commit) → Redeploy.
+2. Deployment Protection → **Standard Protection**, before the move: All Deployments would put Vercel's login in front of matchslot.app and its legal pages.
+   For these minutes the new website is open at its old address; new sign-ups are still off.
+3. `courtbook` → Domains → Add Existing → matchslot.app → the window **Move Domain** → it must name `matchslot-legal` as the source, and matchslot.app and www → confirm.
+   www redirects to matchslot.app. If Vercel asks for a DNS record, stop and report.
+4. matchslot.app, /privacy and /delete-account open and show the new website.
+5. CANONICAL_ORIGIN and OLD_HOSTS → Redeploy, as in 1. Supabase: Site URL, then new sign-ups on.
+6. Workflow **Launch site check**, mode `open`, matchslot.app. Then the bypass secret is deleted.
+Back: the same move the other way (`matchslot-legal` → Domains → Add Existing), after CANONICAL_ORIGIN and OLD_HOSTS are removed and redeployed.
+`matchslot-legal` is kept, untouched, for at least a month.
 
 ## 5. Plans (prices looked up 30 Dec)
 | Service | Now | For launch |

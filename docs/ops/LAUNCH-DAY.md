@@ -11,7 +11,7 @@ A4 to A7 run by run: `PRODUCTION-TRIAL.md`.
 |---|---|---|---|
 | A1 | 12 sports on staging | done 30 Dec | |
 | A2 | 1.0.0 on staging: Android 8, iPhone 9 | accepted 30 Dec, eight of eight checks on both | |
-| A3 | Supabase Pro: done 30 Dec, own organization. The first daily backup is visible under Database → Backups. Vercel's renewal seen | Paul | no daily backup: no launch day |
+| A3 | Supabase Pro: done 30 Dec, own organization. Daily backups are visible (seven, 31 Dec). **Their times tell the hour: E1–E3 must be finished before that hour on the last evening.** Vercel's renewal (2 Jan) seen | Paul | no daily backup after E3: no launch |
 | A4 | The launch commit to `main`, `[no-deploy]`: `main` only moves forward, no website is built | Main, GO | Vercel starts a build: cancel it |
 | A5 | GitHub environment `live-db` (branch `main` only, reviewer Paul). `LIVE_DB_URL` in `live-backup` and `live-db`, removed after each session | Paul | — |
 | A6 | **Trial of the production tools, read only**: `identify`, then a live backup. The last verified live backup is of 20 November and today's workflow has never read production | Paul approves | not "exactly 0077 with two recorded differences"; or the backup isn't RESTORE VERIFIED |
@@ -62,7 +62,7 @@ matchslot.app shows the legal pages the whole time. The production website is lo
 | B16 | `stage_attest`; its record committed to `main`, `[no-deploy]` | 10 | |
 | B17 | Live backup 3 | 25 | **R3: the finished launch database** |
 | B18 | Check by hand: sign in by code and by Google, the Admin page opens for Paul, no club is visible to a visitor, Arabic, delete-account page | 20 | |
-| B19 | Opening: domain to the new website (LAUNCH-CHECKLIST §4), Deployment Protection scope back to **Standard Protection**, new sign-ups **on**, bypass secret deleted in Vercel and GitHub; workflow **Launch site check**, mode `open`, matchslot.app | 25 | two clicks back |
+| B19 | Opening, in the order of LAUNCH-CHECKLIST §4: scope back to **Standard Protection**, domain **moved** in one step, new sign-ups **on**; workflow **Launch site check**, mode `open`, matchslot.app; bypass secret deleted in Vercel and GitHub | 25 | the same move back |
 | B20 | `LIVE_DB_URL` removed from both environments; `worker_check` active, at least 20 minutes after B19 (the lock can keep the schedule out) | 5 | |
 
 One approval per group: ten, plus the read-only ones. A group never starts by itself.

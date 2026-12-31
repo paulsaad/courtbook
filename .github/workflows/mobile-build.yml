@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       app:
-        description: "Which app: live (CourtBook test phones, APK), pilot (CourtBook for Google Play closed testing, app bundle; live database), staging (CourtBook Staging, staging database) or closedtest (the live package on the STAGING database: Android for the Play closed-testing track, iOS for TestFlight; never promoted to production or submitted for App Store review)"
+        description: "Which app: live (CourtBook test phones, APK), pilot (MatchSlot for Google Play INTERNAL testing only, app bundle; live database), staging (CourtBook Staging, staging database) or closedtest (the live package on the STAGING database: Android for the Play closed-testing track, iOS for TestFlight; never promoted to production or submitted for App Store review)"
         type: choice
         options: ["live", "pilot", "staging", "closedtest"]
         default: "live"
@@ -351,7 +351,7 @@ jobs:
             echo "with the release name starting 'CLOSED TEST staging - do not promote'. Never promote it: the production release is a separate production-profile build (docs/release/090-final/CLOSED-TEST-TRANSITION-090.md)."
             echo "Nothing is sent to Google Play by this workflow."
           elif [ "${{ inputs.app }}" = pilot ]; then
-            echo "Pilot (Android): download the .aab; it is uploaded by hand in Play Console > Test and release > Closed testing (docs/ops/android-pilot-build.md)."
+            echo "Pilot (Android): download the .aab; it is uploaded by hand in Play Console > Test and release > INTERNAL testing only. Never Closed testing: that track keeps the closed-test build and its testers."
             echo "Nothing is sent to Google Play by this workflow."
           else
             echo "The newest build has an install page with a QR code."
